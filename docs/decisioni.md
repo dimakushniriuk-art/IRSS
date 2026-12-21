@@ -21,6 +21,15 @@ Decisioni prese il 21 dicembre 2026. Dalla domanda 5 in poi Dima ha accettato le
 | 15 | Registrazione video (v2) | Opzionale con consenso nella finestra «Accetta» | Provvisorio |
 | 16 | GDPR | Valutazione d'impatto a carico di chi usa IRSS come titolare del trattamento; IRSS fornisce il modello | Provvisorio |
 | 17 | DeepL | No nella prima versione | Deciso |
-| 18 | YubiKey per le prove | Servono almeno 2, meglio 3 | Aperto: Dima le ha? |
-| 19 | PC Windows di prova | Windows 10/11 | Aperto: Dima ne ha uno? |
+| 18 | Chiavi per le prove | Fase 0: due chiavette USB normali che simulano le chiavi hardware (backend `sim-usb`, solo sviluppo, mai nei rilasci). Le YubiKey vere servono prima di chiudere il passo 6 (chiave del cliente) | Deciso per la fase 0 |
+| 19 | PC di prova | Windows 10 e Windows 11 (cliente e tecnico), Mac disponibile per sviluppo | Deciso |
 | 20 | Programma QR in Python | Da caricare nel progetto solo come riferimento | Aperto |
+
+## Nota sulla simulazione con chiavette USB
+
+Una chiavetta USB normale si copia: la chiave privata è un file. Serve solo a sviluppare il protocollo, le finestre e il flusso di sessione senza comprare hardware. Regole:
+
+- tutto il codice delle chiavi passa da un'interfaccia comune (`HwKey`) con due implementazioni: `piv` (YubiKey reale) e `sim-usb` (simulazione);
+- `sim-usb` è attivabile solo con una feature di compilazione di sviluppo; la CI verifica che i binari di rilascio non la contengano;
+- i certificati emessi per chiavi simulate sono firmati da una CA di sviluppo separata, che i software di produzione rifiutano;
+- presenza della chiave simulata = chiavetta montata e file presente; la firma della sfida ogni 500 ms si prova comunque.
