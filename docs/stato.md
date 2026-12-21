@@ -46,7 +46,7 @@ $B/irss-ca-tool emetti-tecnico --ca ./ca --usb /percorso/chiavetta-tecnico --pin
 $B/irss-server prova-sessione --ca ./ca --usb-cliente /percorso/chiavetta --pin-cliente 123456 --usb-tecnico /percorso/chiavetta-tecnico --pin-tecnico 222222
 ```
 
-Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\\`.
+Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 
 ## Limiti noti (accettati per la fase 0)
 
