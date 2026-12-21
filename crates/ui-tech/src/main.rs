@@ -6,8 +6,6 @@
 use std::process::ExitCode;
 
 #[cfg(feature = "sim-usb")]
-mod tools;
-#[cfg(feature = "sim-usb")]
 mod viewer;
 
 #[cfg_attr(not(feature = "sim-usb"), allow(dead_code))]
@@ -73,59 +71,60 @@ async fn headless(
     granted: irss_proto::Profile,
     files_dir: std::path::PathBuf,
 ) -> irss_transport::CloseReason {
+    use irss_chat::Side;
     use irss_transport::console::console_lines;
     use irss_transport::{Event, Outgoing, run_session};
+    use irss_ui_common::{ChatLink, parse_console};
+    use std::sync::Arc;
     use tokio::sync::mpsc;
-    use tools::{Action, Tools, chat_text, command};
-    println!("{}", tools::COMMANDS);
+    println!(
+        "Comandi: testo = chat · /critico TESTO · /sicurezza CODICE · /codici · /invia PERCORSO · /fine"
+    );
     let (out_tx, out_rx) = mpsc::channel(32);
     let (ev_tx, mut ev_rx) = mpsc::channel(64);
-    let tools = std::sync::Arc::new(Tools::start(
+    let peer = machine.to_owned();
+    let link = ChatLink::start(
+        Side::Technician,
         out_tx.clone(),
         granted.files,
         files_dir,
-        Box::new(|t| println!("{t}")),
-    ));
+        Arc::new(move |l| println!("{}", l.console_text(&peer))),
+    );
     let (line_tx, mut line_rx) = mpsc::channel::<String>(16);
     console_lines(line_tx);
     let commands = {
-        let tools = tools.clone();
+        let link = link.clone();
         let out = out_tx.clone();
         tokio::spawn(async move {
             while let Some(line) = line_rx.recv().await {
-                if line == "/fine" {
+                if line.trim() == "/fine" {
                     let _ = out.send(Outgoing::End).await;
                     break;
                 }
-                match command(&line, false, &tools) {
-                    Action::Send { echo, out: o } => {
-                        println!("{echo}");
-                        if out.send(o).await.is_err() {
+                match parse_console(&line) {
+                    Ok(Some(a)) => {
+                        if let Some(o) = link.apply(a)
+                            && out.send(o).await.is_err()
+                        {
                             break;
                         }
                     }
-                    Action::Info(t) => println!("{t}"),
-                    Action::None => {}
+                    Ok(None) => {}
+                    Err(t) => println!("{t}"),
                 }
             }
         })
     };
     drop(out_tx);
-    let label = machine.to_owned();
     let printer = {
-        let tools = tools.clone();
+        let link = link.clone();
         tokio::spawn(async move {
             let mut dec = irss_screen::Decoder::new();
             let mut updates = 0u64;
             while let Some(ev) = ev_rx.recv().await {
                 match ev {
-                    Event::Chat(b) => {
-                        let t = chat_text(&b, &tools.chat, &label);
-                        if !t.is_empty() {
-                            println!("{t}");
-                        }
-                    }
-                    Event::File(b) => tools.files.incoming(b),
+                    Event::Chat(b) => link.chat_in(&b),
+                    Event::File(b) => link.file_in(b),
                     Event::Screen(b) => match dec.apply(&b) {
                         Ok(_) => {
                             updates += 1;
@@ -148,9 +147,7 @@ async fn headless(
     let reason = run_session(channel, None, out_rx, ev_tx).await;
     commands.abort();
     let _ = printer.await;
-    if let Ok(t) = std::sync::Arc::try_unwrap(tools) {
-        let _ = tokio::task::spawn_blocking(move || t.finish()).await;
-    }
+    let _ = tokio::task::spawn_blocking(move || link.finish()).await;
     reason
 }
 
@@ -164,60 +161,55 @@ fn windowed(
     granted: irss_proto::Profile,
     files_dir: std::path::PathBuf,
 ) -> Result<irss_transport::CloseReason, String> {
+    use irss_chat::Side;
     use irss_transport::{Event, Outgoing, run_session};
+    use irss_ui_common::{ChatLink, system_fonts};
     use std::sync::{Arc, Mutex};
     use tokio::sync::mpsc;
-    use viewer::{Shared, Viewer, system_fonts};
+    use viewer::{Shared, Viewer};
 
     let fonts = system_fonts().ok_or("nessun carattere di sistema trovato per la finestra")?;
     let shared = Arc::new(Mutex::new(Shared::default()));
     let (out_tx, out_rx) = mpsc::channel(256);
     let (ev_tx, mut ev_rx) = mpsc::channel(64);
-    let tools = {
+    let peer = channel.peer.subject.clone();
+    let link = {
         let sh = shared.clone();
-        Arc::new(tools::Tools::start(
+        ChatLink::start(
+            Side::Technician,
             out_tx.clone(),
             granted.files,
             files_dir,
-            Box::new(move |t| {
+            Arc::new(move |l| {
                 if let Ok(mut s) = sh.lock() {
-                    s.push_chat(t);
+                    s.log.push(l);
                     s.repaint();
                 }
             }),
-        ))
+        )
     };
     let sh = shared.clone();
-    let label = channel.peer.subject.clone();
-    let tl = tools.clone();
+    let lk = link.clone();
     let session = rt.spawn(async move {
         let events = tokio::spawn({
             let sh = sh.clone();
+            let lk = lk.clone();
             async move {
                 while let Some(ev) = ev_rx.recv().await {
-                    if let Event::File(b) = ev {
-                        tl.files.incoming(b);
-                        continue;
-                    }
-                    let chat_line = match &ev {
-                        Event::Chat(b) => Some(tools::chat_text(b, &tl.chat, &label)),
-                        _ => None,
-                    };
-                    let Ok(mut s) = sh.lock() else { break };
                     match ev {
-                        Event::Screen(b) => match s.decoder.apply(&b) {
-                            Ok(true) => s.version += 1,
-                            Ok(false) => {}
-                            Err(e) => s.push_chat(format!("[schermo] {e}")),
-                        },
-                        Event::Chat(_) => {
-                            if let Some(t) = chat_line.filter(|t| !t.is_empty()) {
-                                s.push_chat(t);
+                        Event::Chat(b) => lk.chat_in(&b),
+                        Event::File(b) => lk.file_in(b),
+                        Event::Screen(b) => {
+                            let Ok(mut s) = sh.lock() else { break };
+                            match s.decoder.apply(&b) {
+                                Ok(true) => s.version += 1,
+                                Ok(false) => {}
+                                Err(e) => s.push_chat(format!("Schermo: {e}")),
                             }
+                            s.repaint();
                         }
-                        Event::File(_) | Event::Input(_) => {}
+                        Event::Input(_) => {}
                     }
-                    s.repaint();
                 }
             }
         });
@@ -227,6 +219,7 @@ fn windowed(
             s.closed = Some(reason.to_string());
             s.repaint();
         }
+        let _ = tokio::task::spawn_blocking(move || lk.finish()).await;
         reason
     });
 
@@ -253,7 +246,8 @@ fn windowed(
                 title,
                 permissions,
                 granted.control,
-                tools,
+                link,
+                &peer,
             )))
         }),
     );

@@ -1,0 +1,18 @@
+[package]
+name = "irss-ui-common"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+egui = { version = "0.38.1", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp"] }
+irss-chat = { version = "0.0.0", path = "../chat" }
+irss-files = { version = "0.0.0", path = "../files" }
+irss-transport = { version = "0.0.0", path = "../transport" }
+tokio = { version = "1.55.0", features = ["sync"] }
+
+[lints]
+workspace = true

@@ -1,11 +1,10 @@
 //! Finestra del tecnico: schermo del cliente, mouse e tastiera, chat e «Termina».
 
-use crate::tools::{Action, COMMANDS, Tools, command};
 use eframe::egui;
-use irss_chat::SAFETY_TEXTS;
 use irss_input::{Button, InputEvent, KeyCode, NamedKey};
 use irss_screen::Decoder;
 use irss_transport::Outgoing;
+use irss_ui_common::{ChatLink, ChatLog, ChatWindow, Line, Role, save_pasted_image};
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -18,8 +17,8 @@ pub struct Shared {
     pub decoder: Decoder,
     /// Aumenta a ogni aggiornamento dello schermo.
     pub version: u64,
-    /// Messaggi di chat (ultimi).
-    pub chat: Vec<String>,
+    /// Chat (tutta la cronologia).
+    pub log: ChatLog,
     /// Motivo di chiusura, quando la sessione è finita.
     pub closed: Option<String>,
     /// Per chiedere alla finestra di ridisegnarsi.
@@ -27,13 +26,9 @@ pub struct Shared {
 }
 
 impl Shared {
-    /// Aggiunge una riga di chat tenendo solo le ultime.
+    /// Aggiunge un avviso alla chat.
     pub fn push_chat(&mut self, line: String) {
-        self.chat.push(line);
-        let n = self.chat.len();
-        if n > 8 {
-            self.chat.drain(..n - 8);
-        }
+        self.log.push(Line::System(line));
     }
 
     /// Chiede un nuovo disegno della finestra.
@@ -42,28 +37,6 @@ impl Shared {
             c.request_repaint();
         }
     }
-}
-
-/// Carica un carattere di sistema (nessun carattere incluso nel programma).
-pub fn system_fonts() -> Option<egui::FontDefinitions> {
-    const CANDIDATES: &[&str] = &[
-        "C:\\Windows\\Fonts\\segoeui.ttf",
-        "C:\\Windows\\Fonts\\arial.ttf",
-        "/System/Library/Fonts/Supplemental/Arial.ttf",
-        "/Library/Fonts/Arial.ttf",
-        "/System/Library/Fonts/Geneva.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-    ];
-    let data = CANDIDATES.iter().find_map(|p| std::fs::read(p).ok())?;
-    let mut fonts = egui::FontDefinitions::empty();
-    fonts
-        .font_data
-        .insert("sistema".into(), Arc::new(egui::FontData::from_owned(data)));
-    for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
-        fonts.families.insert(family, vec!["sistema".into()]);
-    }
-    Some(fonts)
 }
 
 /// La finestra.
@@ -75,17 +48,15 @@ pub struct Viewer {
     control: bool,
     tex: Option<egui::TextureHandle>,
     seen: u64,
-    chat_line: String,
     remote_focus: bool,
     mods: (bool, bool, bool),
     keys_down: HashSet<KeyCode>,
     buttons_down: HashSet<Button>,
     last_move: Option<(u16, u16)>,
     ended: bool,
-    tools: Arc<Tools>,
-    critical: bool,
-    file_path: String,
-    safety: usize,
+    link: Arc<ChatLink>,
+    chat: ChatWindow,
+    pasted: u32,
 }
 
 impl Viewer {
@@ -96,7 +67,8 @@ impl Viewer {
         title: String,
         permissions: String,
         control: bool,
-        tools: Arc<Tools>,
+        link: Arc<ChatLink>,
+        peer: &str,
     ) -> Self {
         Viewer {
             shared,
@@ -106,33 +78,15 @@ impl Viewer {
             control,
             tex: None,
             seen: 0,
-            chat_line: String::new(),
             remote_focus: false,
             mods: (false, false, false),
             keys_down: HashSet::new(),
             buttons_down: HashSet::new(),
             last_move: None,
             ended: false,
-            tools,
-            critical: false,
-            file_path: String::new(),
-            safety: 0,
-        }
-    }
-
-    fn run_command(&mut self, line: &str, critical: bool) {
-        let (echo, out) = match command(line, critical, &self.tools) {
-            Action::Send { echo, out } => (echo, Some(out)),
-            Action::Info(t) => (t, None),
-            Action::None => return,
-        };
-        if let Ok(mut s) = self.shared.lock() {
-            for l in echo.lines() {
-                s.push_chat(l.to_owned());
-            }
-        }
-        if let Some(o) = out {
-            let _ = self.out.try_send(o);
+            link,
+            chat: ChatWindow::new(Role::Technician, peer),
+            pasted: 0,
         }
     }
 
@@ -157,7 +111,16 @@ impl Viewer {
         self.send_input(InputEvent::Key { key, down });
     }
 
-    fn forward(&mut self, events: &[egui::Event], rect: egui::Rect) {
+    /// `over(p)`: il punto è sull'immagine e non sotto la chat.
+    /// `typing`: un campo di testo ha la tastiera.
+    fn forward(
+        &mut self,
+        events: &[egui::Event],
+        rect: egui::Rect,
+        over: &dyn Fn(egui::Pos2) -> bool,
+        typing: bool,
+    ) {
+        let kb = self.remote_focus && !typing;
         let norm = |p: egui::Pos2| {
             let x = ((p.x - rect.min.x) / rect.width()).clamp(0.0, 1.0);
             let y = ((p.y - rect.min.y) / rect.height()).clamp(0.0, 1.0);
@@ -165,7 +128,7 @@ impl Viewer {
         };
         for ev in events {
             match ev {
-                egui::Event::PointerMoved(p) if rect.contains(*p) => {
+                egui::Event::PointerMoved(p) if over(*p) => {
                     let (x, y) = norm(*p);
                     if self.last_move != Some((x, y)) {
                         self.last_move = Some((x, y));
@@ -186,7 +149,7 @@ impl Viewer {
                     };
                     // Pressione solo sull'immagine; rilascio solo se la pressione è stata inviata.
                     let send = if *pressed {
-                        rect.contains(*pos) && self.buttons_down.insert(button)
+                        over(*pos) && self.buttons_down.insert(button)
                     } else {
                         self.buttons_down.remove(&button)
                     };
@@ -211,7 +174,7 @@ impl Viewer {
                         self.send_input(InputEvent::Wheel { dy });
                     }
                 }
-                egui::Event::ModifiersChanged(m) if self.remote_focus => {
+                egui::Event::ModifiersChanged(m) if kb => {
                     let now = (m.ctrl || m.mac_cmd, m.shift, m.alt);
                     // Ctrl o Alt rilasciati: si rilasciano anche le lettere delle scorciatoie.
                     if (self.mods.0 && !now.0) || (self.mods.2 && !now.2) {
@@ -237,9 +200,7 @@ impl Viewer {
                     }
                     self.mods = now;
                 }
-                egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_)
-                    if self.remote_focus =>
-                {
+                egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_) if kb => {
                     // Scorciatoie: si inviano i tasti, non il contenuto degli appunti.
                     let c = match ev {
                         egui::Event::Copy => 'c',
@@ -248,12 +209,12 @@ impl Viewer {
                     };
                     self.key(KeyCode::Char(c), true);
                 }
-                egui::Event::Key { key, pressed, .. } if self.remote_focus => {
+                egui::Event::Key { key, pressed, .. } if kb => {
                     if let Some(k) = map_key(*key, self.mods.0 || self.mods.2) {
                         self.key(k, *pressed);
                     }
                 }
-                egui::Event::Text(t) if self.remote_focus && !self.mods.0 => {
+                egui::Event::Text(t) if kb && !self.mods.0 => {
                     self.send_input(InputEvent::Text(t.clone()));
                 }
                 _ => {}
@@ -310,31 +271,27 @@ fn map_key(key: egui::Key, with_command: bool) -> Option<KeyCode> {
 impl eframe::App for Viewer {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        let (chat, closed) = {
-            let Ok(s) = self.shared.lock() else {
-                return;
-            };
-            if s.version != self.seen {
-                self.seen = s.version;
-                if let Some(f) = s.decoder.frame() {
-                    let img = egui::ColorImage::from_rgba_unmultiplied(
-                        [f.width as usize, f.height as usize],
-                        &f.rgba,
-                    );
-                    match &mut self.tex {
-                        Some(t) => t.set(img, egui::TextureOptions::LINEAR),
-                        None => {
-                            self.tex = Some(ctx.load_texture(
-                                "schermo",
-                                img,
-                                egui::TextureOptions::LINEAR,
-                            ));
-                        }
+        let shared_arc = self.shared.clone();
+        let Ok(mut shared) = shared_arc.lock() else {
+            return;
+        };
+        if shared.version != self.seen {
+            self.seen = shared.version;
+            if let Some(f) = shared.decoder.frame() {
+                let img = egui::ColorImage::from_rgba_unmultiplied(
+                    [f.width as usize, f.height as usize],
+                    &f.rgba,
+                );
+                match &mut self.tex {
+                    Some(t) => t.set(img, egui::TextureOptions::LINEAR),
+                    None => {
+                        self.tex =
+                            Some(ctx.load_texture("schermo", img, egui::TextureOptions::LINEAR));
                     }
                 }
             }
-            (s.chat.clone(), s.closed.clone())
-        };
+        }
+        let closed = shared.closed.clone();
         if ctx.input(|i| i.viewport().close_requested()) {
             self.end();
         }
@@ -358,73 +315,14 @@ impl eframe::App for Viewer {
                     }
                 }
                 ui.label(&self.permissions);
+                self.chat.toggle_button(ui, &shared.log);
                 if closed.is_none() && ui.button("Termina").clicked() {
                     self.end();
                 }
             });
         });
 
-        let mut chat_focus = false;
-        let open = closed.is_none();
-        egui::Panel::bottom("chat").show(ui, |ui| {
-            for line in &chat {
-                ui.label(line);
-            }
-            ui.horizontal(|ui| {
-                ui.label("Chat:");
-                let r = ui.add(
-                    egui::TextEdit::singleline(&mut self.chat_line)
-                        .desired_width(420.0)
-                        .hint_text("messaggio o /comando"),
-                );
-                chat_focus = r.has_focus();
-                ui.checkbox(&mut self.critical, "Istruzione critica")
-                    .on_hover_text("Il cliente deve confermare di averla capita");
-                if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && open {
-                    let t = std::mem::take(&mut self.chat_line);
-                    let critical = std::mem::take(&mut self.critical);
-                    self.run_command(&t, critical);
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.label("Sicurezza:");
-                let current = SAFETY_TEXTS.get(self.safety).map_or("", |s| s.texts[0]);
-                egui::ComboBox::from_id_salt("sicurezza")
-                    .width(420.0)
-                    .selected_text(current)
-                    .show_ui(ui, |ui| {
-                        for (i, s) in SAFETY_TEXTS.iter().enumerate() {
-                            ui.selectable_value(&mut self.safety, i, s.texts[0]);
-                        }
-                    });
-                if ui.add_enabled(open, egui::Button::new("Invia")).clicked()
-                    && let Some(s) = SAFETY_TEXTS.get(self.safety)
-                {
-                    self.run_command(&format!("/sicurezza {}", s.code), false);
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.label("File:");
-                let r = ui.add(
-                    egui::TextEdit::singleline(&mut self.file_path)
-                        .desired_width(420.0)
-                        .hint_text("percorso del file da inviare"),
-                );
-                chat_focus |= r.has_focus();
-                if ui
-                    .add_enabled(open, egui::Button::new("Invia file"))
-                    .clicked()
-                {
-                    let p = std::mem::take(&mut self.file_path);
-                    self.run_command(&format!("/invia {p}"), false);
-                }
-                ui.label("?").on_hover_text(COMMANDS);
-            });
-        });
-        if chat_focus {
-            self.remote_focus = false;
-        }
-
+        let mut central = None;
         egui::CentralPanel::default_margins().show(ui, |ui| {
             let Some(tex) = &self.tex else {
                 ui.centered_and_justified(|ui| ui.label("In attesa dello schermo del cliente..."));
@@ -440,11 +338,41 @@ impl eframe::App for Viewer {
                 self.remote_focus = true;
                 ui.memory_mut(|m| m.stop_text_input());
             }
-            if self.control && closed.is_none() {
-                let events = ui.input(|i| i.events.clone());
-                self.forward(&events, resp.rect);
-            }
+            central = Some((resp.rect, ui.layer_id()));
         });
+
+        // Chat: finestra libera sopra lo schermo.
+        let actions = self.chat.show(&ctx, &mut shared.log, closed.is_none());
+        drop(shared);
+        for a in actions {
+            if let Some(o) = self.link.apply(a) {
+                let _ = self.out.try_send(o);
+            }
+        }
+
+        let typing = ctx.egui_wants_keyboard_input();
+        let events = ctx.input(|i| i.events.clone());
+        // Immagine incollata (Ctrl+V) mentre si scrive in chat: si invia come file.
+        if typing || !self.remote_focus {
+            for ev in &events {
+                if let egui::Event::PasteImage(img) = ev {
+                    self.pasted += 1;
+                    let dir = std::env::temp_dir().join("irss-incollate");
+                    if let Some(p) = save_pasted_image(img, &dir, self.pasted)
+                        && let Some(o) = self.link.apply(irss_ui_common::ChatAction::File(p))
+                    {
+                        let _ = self.out.try_send(o);
+                    }
+                }
+            }
+        }
+        if let Some((rect, layer)) = central
+            && self.control
+            && closed.is_none()
+        {
+            let over = |p: egui::Pos2| rect.contains(p) && ctx.layer_id_at(p) == Some(layer);
+            self.forward(&events, rect, &over, typing);
+        }
         ctx.request_repaint_after(Duration::from_millis(100));
     }
 }

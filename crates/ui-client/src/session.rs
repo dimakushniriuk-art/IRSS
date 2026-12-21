@@ -1,16 +1,15 @@
 //! Sessione sulla macchina: schermo verso il tecnico, mouse e tastiera filtrati
-//! dal profilo accettato, chat nel terminale.
+//! dal profilo accettato, chat e file (nella finestra o nel terminale).
 
-use irss_chat::{Chat, ChatEvent, ChatWire, Side};
-use irss_files::{FileWorker, Notice, WorkerConfig};
+use irss_chat::Side;
 use irss_input::{Injector, InputEvent, InputGate, LogInjector};
 use irss_proto::Profile;
 use irss_screen::{Encoder, FrameSource, SyntheticSource};
 use irss_transport::console::console_lines;
 use irss_transport::{CloseReason, Event, Outgoing, SecureChannel, run_session};
+use irss_ui_common::{ChatAction, ChatLink, Show, parse_console};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -54,40 +53,51 @@ fn open_injector(mode: ScreenMode) -> Result<Box<dyn Injector>, String> {
 pub const COMMANDS: &str = " Comandi: testo + Invio = chat · /ok N = confermo l'istruzione N · \
 /invia PERCORSO = invia un file · /fine = Termina";
 
-fn print_notice(n: Notice) {
-    match n {
-        Notice::Incoming {
-            name,
-            size,
-            executable,
-            resumed,
-        } => {
-            let r = if resumed { " (ripresa)" } else { "" };
-            println!("[file] In arrivo dal tecnico: {name} ({size} byte){r}");
-            if executable {
-                println!(
-                    "[file] ATTENZIONE: è un programma eseguibile. Aprilo solo se sei sicuro."
-                );
+/// Richieste dell'utente (dalla finestra o dal terminale).
+#[derive(Debug)]
+pub enum UserCmd {
+    /// Chat o file.
+    Chat(ChatAction),
+    /// «Termina».
+    End,
+}
+
+/// Interfaccia della sessione: da dove arrivano i comandi e dove si mostra la chat.
+pub struct Front {
+    /// Comandi dell'utente.
+    pub cmds: mpsc::Receiver<UserCmd>,
+    /// Righe della chat da mostrare.
+    pub show: Show,
+}
+
+/// Interfaccia da terminale.
+pub fn console_front(peer: &str) -> Front {
+    let (line_tx, mut line_rx) = mpsc::channel::<String>(16);
+    console_lines(line_tx);
+    let (tx, cmds) = mpsc::channel(16);
+    tokio::spawn(async move {
+        while let Some(line) = line_rx.recv().await {
+            let cmd = if line.trim() == "/fine" {
+                UserCmd::End
+            } else {
+                match parse_console(&line) {
+                    Ok(Some(a)) => UserCmd::Chat(a),
+                    Ok(None) => continue,
+                    Err(t) => {
+                        println!("{t}");
+                        continue;
+                    }
+                }
+            };
+            if tx.send(cmd).await.is_err() {
+                break;
             }
         }
-        Notice::Progress {
-            name,
-            percent,
-            outgoing,
-        } => {
-            let d = if outgoing { "inviato" } else { "ricevuto" };
-            println!("[file] {name}: {d} {percent}%");
-        }
-        Notice::Received { path, record } => println!(
-            "[file] Ricevuto e verificato: {} (SHA-256 {})",
-            path.display(),
-            record.sha256
-        ),
-        Notice::Sent(r) => println!(
-            "[file] Inviato e verificato: {} (SHA-256 {})",
-            r.name, r.sha256
-        ),
-        Notice::Failed { name, reason } => println!("[file] Non riuscito: {name}: {reason}"),
+    });
+    let peer = peer.to_owned();
+    Front {
+        cmds,
+        show: Arc::new(move |l| println!("{}", l.console_text(&peer))),
     }
 }
 
@@ -95,78 +105,40 @@ fn print_notice(n: Notice) {
 pub async fn machine_session<S>(
     channel: SecureChannel<S>,
     presence: Box<dyn FnMut() -> bool + Send>,
-    peer_label: &str,
     profile: Profile,
     mode: ScreenMode,
     files_dir: PathBuf,
+    front: Front,
 ) -> CloseReason
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     let (out_tx, out_rx) = mpsc::channel(8);
     let (ev_tx, mut ev_rx) = mpsc::channel(64);
-    let chat = Arc::new(Mutex::new(Chat::new(Side::Machine, "it")));
-
     // File: consentiti solo se il cliente li ha concessi.
-    let (files, files_thread) = {
-        let out = out_tx.clone();
-        FileWorker::spawn(
-            WorkerConfig {
-                log: Some(files_dir.join("registro-file.log")),
-                dest: files_dir,
-                allowed: profile.files,
-            },
-            Box::new(move |b| out.blocking_send(Outgoing::File(b)).is_ok()),
-            Box::new(print_notice),
-        )
-    };
+    let link = ChatLink::start(
+        Side::Machine,
+        out_tx.clone(),
+        profile.files,
+        files_dir,
+        front.show,
+    );
 
-    // Comandi digitati dal cliente.
-    let (line_tx, mut line_rx) = mpsc::channel::<String>(16);
-    console_lines(line_tx);
     let commands = {
         let out = out_tx.clone();
-        let chat = chat.clone();
-        let files = files.clone();
+        let link = link.clone();
+        let mut cmds = front.cmds;
         tokio::spawn(async move {
-            while let Some(line) = line_rx.recv().await {
-                let msg = if line == "/fine" {
-                    let _ = out.send(Outgoing::End).await;
-                    break;
-                } else if let Some(p) = line.strip_prefix("/invia ") {
-                    files.send_file(PathBuf::from(p.trim().trim_matches('"')));
-                    continue;
-                } else if let Some(n) = line.strip_prefix("/ok") {
-                    let r = n
-                        .trim()
-                        .parse::<u32>()
-                        .map_err(|_| irss_chat::ChatError::NothingToConfirm)
-                        .and_then(|id| {
-                            chat.lock()
-                                .map_err(|_| irss_chat::ChatError::Invalid)?
-                                .confirm(id)
-                        });
-                    if r.is_ok() {
-                        println!("[chat] Conferma inviata al tecnico.");
-                    }
-                    r
-                } else if line.starts_with('/') {
-                    println!("{COMMANDS}");
-                    continue;
-                } else if line.is_empty() {
-                    continue;
-                } else {
-                    chat.lock()
-                        .map_err(|_| irss_chat::ChatError::Invalid)
-                        .and_then(|mut c| c.compose(&line, false).map(|(_, w)| w))
+            while let Some(cmd) = cmds.recv().await {
+                let msg = match cmd {
+                    UserCmd::End => Some(Outgoing::End),
+                    UserCmd::Chat(a) => link.apply(a),
                 };
-                match msg {
-                    Ok(w) => {
-                        if out.send(Outgoing::Chat(w.to_bytes())).await.is_err() {
-                            break;
-                        }
-                    }
-                    Err(e) => println!("[chat] {e}"),
+                let end = matches!(msg, Some(Outgoing::End));
+                if let Some(m) = msg
+                    && (out.send(m).await.is_err() || end)
+                {
+                    break;
                 }
             }
         })
@@ -237,45 +209,23 @@ where
         }
     });
 
-    let label = peer_label.to_owned();
-    let events = tokio::spawn(async move {
-        while let Some(ev) = ev_rx.recv().await {
-            match ev {
-                Event::Chat(b) => {
-                    let r = ChatWire::from_bytes(&b).and_then(|w| {
-                        chat.lock()
-                            .map_err(|_| irss_chat::ChatError::Invalid)?
-                            .receive(w)
-                    });
-                    match r {
-                        Ok(ChatEvent::Message {
-                            id,
-                            text,
-                            critical: true,
-                            ..
-                        }) => {
-                            println!("!!! ISTRUZIONE CRITICA n.{id} da {label}: {text}");
-                            println!("!!! Quando hai capito scrivi /ok {id} e premi Invio.");
+    let events = {
+        let link = link.clone();
+        tokio::spawn(async move {
+            while let Some(ev) = ev_rx.recv().await {
+                match ev {
+                    Event::Chat(b) => link.chat_in(&b),
+                    Event::File(b) => link.file_in(b),
+                    Event::Input(b) => {
+                        if in_tx.send(b).is_err() {
+                            break;
                         }
-                        Ok(ChatEvent::Message { text, .. }) => println!("[{label}] {text}"),
-                        Ok(ChatEvent::Safety { id, text, .. }) => {
-                            println!("!!! SICUREZZA n.{id}: {text}");
-                            println!("!!! Quando hai capito scrivi /ok {id} e premi Invio.");
-                        }
-                        Ok(ChatEvent::Confirmed { .. }) => {}
-                        Err(e) => println!("[chat] messaggio ignorato: {e}"),
                     }
+                    Event::Screen(_) => {}
                 }
-                Event::File(b) => files.incoming(b),
-                Event::Input(b) => {
-                    if in_tx.send(b).is_err() {
-                        break;
-                    }
-                }
-                Event::Screen(_) => {}
             }
-        }
-    });
+        })
+    };
 
     let reason = run_session(channel, Some(presence), out_rx, ev_tx).await;
     stop.store(true, Ordering::Relaxed);
@@ -284,7 +234,7 @@ where
     let _ = tokio::task::spawn_blocking(move || {
         let _ = injector.join();
         let _ = capture.join();
-        let _ = files_thread.join();
+        link.finish();
     })
     .await;
     reason

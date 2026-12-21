@@ -125,8 +125,18 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [ ] Traduzioni dei testi di sicurezza da far approvare (traduttore + responsabile sicurezza) ← bozza
 - [ ] Registro dei file anche nel registro del centralino (oggi solo sui due PC)
 - [ ] Scelta del file con finestra di dialogo e cartella di arrivo configurabile dalla finestra
-- [ ] Finestra grafica sul PC del cliente (chat, conferme, file in arrivo); oggi terminale
+- [x] Finestra grafica sul PC del cliente (sessione attiva, permessi, chat, conferme, Termina); `--senza-finestra` per il terminale
 - [ ] Prova su Windows vero
+
+#### 10.1 Chat libera, in stile TeamViewer `[x]` (in sviluppo)
+- [x] Una sola chat comune per tecnico e cliente (`ui-common`): finestra spostabile, ridimensionabile, riducibile, chiudibile e riapribile con il pulsante «Chat (N nuovi)»
+- [x] Messaggi liberi senza limite di numero, uno dopo l'altro; cronologia completa per tutta la sessione; testo fino a 10 000 caratteri per messaggio
+- [x] Immagini mostrate dentro la chat (PNG, JPEG, GIF, BMP; anteprima ridotta); Ctrl+V incolla un'immagine e la invia come file
+- [x] File trascinati nella finestra e inviati (sempre solo se il cliente ha concesso «file»)
+- [x] Prova a due finestre: 40 messaggi di fila con chat chiusa → «Chat (40 nuovi)», tutti presenti alla riapertura
+- [ ] Prova su Windows vero
+
+> **Requisito di sicurezza (non togliere):** la chat è libera, **tranne** le istruzioni marcate come critiche e i testi di sicurezza. Solo per questi il cliente deve confermare («Ho capito, confermo» o `/ok N`), e il tecnico non può inviarne un altro finché il precedente non è confermato. Serve a provare che il cliente ha capito un'istruzione che può mettere a rischio persone o impianti.
 
 ### 11. Traduzione `[ ]`
 - [ ] OPUS-MT int8 locale (it, en, de, fr, es)

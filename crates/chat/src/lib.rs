@@ -15,13 +15,13 @@ mod catalog;
 pub use catalog::{LANGUAGES, SAFETY_TEXTS, SafetyText, safety_text};
 
 /// Lunghezza massima di un messaggio (caratteri).
-pub const MAX_TEXT: usize = 2000;
+pub const MAX_TEXT: usize = 10_000;
 
 /// Errori della chat.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum ChatError {
     /// Testo vuoto o troppo lungo.
-    #[error("messaggio vuoto o troppo lungo (massimo 2000 caratteri)")]
+    #[error("messaggio vuoto o troppo lungo (massimo 10000 caratteri)")]
     BadText,
     /// Azione non consentita a questo capo.
     #[error("non consentito: {0}")]

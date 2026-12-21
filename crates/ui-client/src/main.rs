@@ -8,6 +8,8 @@ use std::process::ExitCode;
 
 #[cfg(feature = "sim-usb")]
 mod session;
+#[cfg(feature = "sim-usb")]
+mod window;
 
 #[cfg_attr(not(feature = "sim-usb"), allow(dead_code))]
 const HELP: &str = "irss-ui-client: programma del cliente (fase 0)
@@ -15,12 +17,14 @@ const HELP: &str = "irss-ui-client: programma del cliente (fase 0)
 Comandi:
   qr --usb DIR --pin P [--server IP:PORTA --cert-server FILE]
       genera il codice di assistenza firmato dalla chiave (con --server usa l'ora del centralino)
-  attendi --server IP:PORTA --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE [--schermo-finto] [--cartella-file DIR]
+  attendi --server IP:PORTA --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE [--schermo-finto] [--cartella-file DIR] [--senza-finestra]
       resta in attesa di richieste, mostra la finestra «Accetta» e apre la sessione cifrata;
       invia lo schermo e riceve mouse e tastiera (solo se il cliente concede il controllo);
       togliere la chiave chiude tutto subito. --schermo-finto: immagine di prova e input
       solo stampato (automatico fuori da Windows). File ricevuti e registro dei file in
-      --cartella-file (predefinita: IRSS-ricevuti nella cartella dell'utente)";
+      --cartella-file (predefinita: IRSS-ricevuti nella cartella dell'utente).
+      Durante la sessione si apre una finestra con chat e «Termina»
+      (--senza-finestra: tutto nel terminale)";
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -252,8 +256,103 @@ async fn run(args: &[String]) -> Result<(), String> {
                 .unwrap_or_else(|| ".".into());
             std::path::PathBuf::from(home).join("IRSS-ricevuti")
         });
-    let reason = machine_session(channel, presence, &technician, profile, mode, files_dir).await;
+    let reason = if args.iter().any(|a| a == "--senza-finestra") {
+        let front = session::console_front(&technician);
+        machine_session(channel, presence, profile, mode, files_dir, front).await
+    } else {
+        session_window(
+            channel,
+            presence,
+            technician.clone(),
+            profile,
+            mode,
+            files_dir,
+        )
+        .await?
+    };
     println!("Sessione chiusa: {reason}");
     client.shutdown().await;
     Ok(())
+}
+
+/// Sessione con la finestra grafica del cliente. La finestra gira nel thread
+/// principale (obbligatorio su macOS), la sessione nei thread di tokio.
+#[cfg(feature = "sim-usb")]
+async fn session_window(
+    channel: irss_transport::SecureChannel<irss_transport::RelayStream>,
+    presence: Box<dyn FnMut() -> bool + Send>,
+    technician: String,
+    profile: irss_proto::Profile,
+    mode: session::ScreenMode,
+    files_dir: std::path::PathBuf,
+) -> Result<irss_transport::CloseReason, String> {
+    use session::{Front, UserCmd, machine_session};
+    use std::sync::{Arc, Mutex};
+    use window::{ClientApp, ClientShared};
+
+    let fonts = irss_ui_common::system_fonts()
+        .ok_or("nessun carattere di sistema trovato per la finestra")?;
+    let shared = Arc::new(Mutex::new(ClientShared::default()));
+    let (cmd_tx, cmds) = tokio::sync::mpsc::channel::<UserCmd>(64);
+    let show = {
+        let sh = shared.clone();
+        Arc::new(move |l| {
+            if let Ok(mut s) = sh.lock() {
+                s.log.push(l);
+                s.repaint();
+            }
+        })
+    };
+    let sh = shared.clone();
+    let session = tokio::spawn(async move {
+        let reason = machine_session(
+            channel,
+            presence,
+            profile,
+            mode,
+            files_dir,
+            Front { cmds, show },
+        )
+        .await;
+        if let Ok(mut s) = sh.lock() {
+            s.closed = Some(reason.to_string());
+            s.repaint();
+        }
+        reason
+    });
+
+    let mut permissions = vec!["vede il tuo schermo"];
+    if profile.control {
+        permissions.push("può usare mouse e tastiera");
+    }
+    if profile.files {
+        permissions.push("può inviarti e ricevere file");
+    }
+    let options = eframe::NativeOptions {
+        viewport: eframe::egui::ViewportBuilder::default()
+            .with_title("IRSS - Sessione di assistenza")
+            .with_inner_size([820.0, 560.0]),
+        ..Default::default()
+    };
+    let sh = shared.clone();
+    let tx = cmd_tx.clone();
+    let result = tokio::task::block_in_place(|| {
+        eframe::run_native(
+            "IRSS",
+            options,
+            Box::new(move |cc| {
+                cc.egui_ctx.set_fonts(fonts);
+                if let Ok(mut s) = sh.lock() {
+                    s.ctx = Some(cc.egui_ctx.clone());
+                }
+                Ok(Box::new(ClientApp::new(sh, tx, technician, permissions)))
+            }),
+        )
+    });
+    // Finestra chiusa: «Termina» se la sessione è ancora aperta.
+    let _ = cmd_tx.try_send(UserCmd::End);
+    drop(cmd_tx);
+    let reason = session.await.map_err(|e| format!("sessione: {e}"))?;
+    result.map_err(|e| format!("finestra: {e}"))?;
+    Ok(reason)
 }

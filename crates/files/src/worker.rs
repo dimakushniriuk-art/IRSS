@@ -63,6 +63,7 @@ pub enum Notice {
 enum Cmd {
     Incoming(Vec<u8>),
     Send(PathBuf),
+    Stop,
 }
 
 /// Maniglia verso il lavoratore. Quando tutte le copie sono eliminate il lavoratore termina.
@@ -92,6 +93,12 @@ impl FileWorker {
     /// Mette in coda un file da inviare.
     pub fn send_file(&self, path: PathBuf) {
         let _ = self.tx.send(Cmd::Send(path));
+    }
+
+    /// Ferma il lavoratore (a fine sessione). I trasferimenti in corso restano
+    /// riprendibili.
+    pub fn stop(&self) {
+        let _ = self.tx.send(Cmd::Stop);
     }
 }
 
@@ -388,6 +395,7 @@ fn run(
         };
         match cmd {
             Some(Cmd::Incoming(b)) => s.handle(&b),
+            Some(Cmd::Stop) => break,
             Some(Cmd::Send(p)) => {
                 s.queue.push_back(p);
                 s.start_next();

@@ -10,6 +10,7 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 - **Fase 0, tappa 4 completata (passo 6):** centralino di rete `irss-server avvia` (centralino + relay sulla stessa porta QUIC), codici usati salvati su disco, registro eventi a catena di hash, relay solo per sessioni accettate. Cliente `attendi` e tecnico `assisti` lavorano in rete. Provato a tre processi, anche il riavvio del centralino (codice riusato → «QR già usato»).
 - **Fase 0, tappa 5 completata (passo 9, prima parte):** il cliente invia lo schermo (riquadri cambiati, LZ4), il tecnico lo vede in una finestra egui e usa mouse e tastiera; la macchina filtra ogni evento con il profilo accettato. Provato a tre processi con finestra vera su Linux (Xvfb) e schermo sintetico.
 - **Passo 10 (file e chat) fatto in sviluppo:** file a blocchi con SHA-256, ripresa, nomi sicuri, registro dei file; chat con istruzioni critiche da confermare e testi di sicurezza pre-approvati in 5 lingue. Provato a tre processi su Linux.
+- **Chat libera (passo 10.1) fatta in sviluppo:** chat in stile TeamViewer uguale per tecnico e cliente (crate `ui-common`): finestra spostabile, ridimensionabile, riducibile, messaggi senza limite, immagini mostrate nella chat, Ctrl+V e trascinamento di file. Il cliente ora ha una finestra grafica (`--senza-finestra` per il terminale). Conferma obbligatoria solo per istruzioni critiche e testi di sicurezza (requisito di sicurezza). Provato con due finestre vere su Linux (Xvfb).
 - **In attesa di Dima:** prova su Windows ([prova-windows.md](prova-windows.md)), pacchetto da GitHub Actions.
 - **Prossimo lavoro senza Dima:** passo 11 (traduzione locale) oppure passo 12 (registri, installazione).
 - **Serve da Dima:** secondo revisore, secondo custode della CA, dominio; YubiKey vere prima di chiudere il passo 6.
@@ -97,7 +98,7 @@ Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 | `proto` | Certificati, revoca, QR, anti-riuso persistente, base45, messaggi API |
 | `hwkey-client` | Interfaccia `HwKey`, simulazione USB; manca PIV |
 | `ca-tool` | CA di sviluppo: macchine, tecnici, revoche |
-| `ui-client` | Comandi `qr` e `attendi` (schermo e input in `session.rs`) |
+| `ui-client` | Comandi `qr` e `attendi`; finestra del cliente (`window.rs`), sessione (`session.rs`) |
 | `server` | `Broker` + registro a catena di hash + comandi `avvia`, `verifica-registro`, `verifica-qr`, `prova-sessione` |
 | `screen` | Cattura (Windows), sorgente sintetica, riquadri LZ4, decodifica controllata |
 | `input` | Eventi mouse/tastiera, filtro `InputGate`, invio su Windows |
@@ -105,4 +106,5 @@ Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 | `ui-tech` | Comando `assisti`, finestra egui (`viewer.rs`) |
 | `files` | Trasferimento a blocchi, ripresa, nomi sicuri, registro, lavoratore per la sessione |
 | `chat` | Messaggi, istruzioni critiche, catalogo dei testi di sicurezza |
+| `ui-common` | Chat comune (finestra, cronologia, immagini), collegamento chat/file alla sessione, caratteri di sistema |
 | Altri | Vuoti (`hwkey-tech`, `translate`, `updater`) |
