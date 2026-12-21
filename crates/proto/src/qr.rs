@@ -117,6 +117,13 @@ impl SignedQr {
         Ok(SignedQr(from_cbor(&bytes)?))
     }
 
+    /// ID macchina dichiarato nel QR, **non verificato**: serve solo a cercare
+    /// il certificato della macchina prima della verifica.
+    pub fn machine_hint(&self) -> Result<String, ProtoError> {
+        let p: QrPayload = self.0.peek()?;
+        Ok(p.1)
+    }
+
     /// Verifica completa lato server. Il numero casuale viene registrato solo
     /// se tutti gli altri controlli sono passati.
     pub fn verify(

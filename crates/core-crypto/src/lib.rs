@@ -49,6 +49,10 @@ pub enum Domain {
     QrToken,
     /// Sfida periodica di presenza della chiave.
     PresenceChallenge,
+    /// Login del tecnico sul centralino.
+    TechLogin,
+    /// Risposta del cliente («Accetta» o «Rifiuta») a una richiesta di sessione.
+    SessionDecision,
 }
 
 impl Domain {
@@ -58,6 +62,8 @@ impl Domain {
             Domain::RevocationList => b"IRSS/v1/revocation-list",
             Domain::QrToken => b"IRSS/v1/qr-token",
             Domain::PresenceChallenge => b"IRSS/v1/presence-challenge",
+            Domain::TechLogin => b"IRSS/v1/tech-login",
+            Domain::SessionDecision => b"IRSS/v1/session-decision",
         }
     }
 }

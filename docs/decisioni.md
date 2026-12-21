@@ -47,3 +47,9 @@ Una chiavetta USB normale si copia: la chiave privata è un file. Serve solo a s
 | 2026-12-21 | Codice testo `IRSS1-` in base32, QR in base45 | Il prefisso rende riconoscibile il codice; base45 è il modo più compatto per i QR |
 | 2026-12-21 | `compile_error!` se `sim-usb` è attiva in rilascio, più controllo in CI | Doppia barriera contro chiavi simulate nel prodotto |
 | 2026-12-21 | La CA di produzione non si può creare con `ca-tool` | Richiede hardware e cerimonia a due persone (passo 4) |
+| 2026-12-21 | Login del tecnico = firma di una sfida casuale monouso valida 60 s | Stesso schema di FIDO2; impedisce il riuso di un login intercettato |
+| 2026-12-21 | Clienti abilitati scritti nel certificato del tecnico (firmato dalla CA) | Il centralino non può abilitare da solo un tecnico per un nuovo cliente |
+| 2026-12-21 | Revoca del tecnico ricontrollata a ogni azione, non solo al login | Una revoca deve valere subito |
+| 2026-12-21 | «Accetta» firmata dalla chiave del cliente; profilo concesso ⊆ profilo richiesto | Il centralino non può inventare un consenso né allargare i permessi |
+| 2026-12-21 | Richiesta valida 5 minuti sul server, risposta entro 2 minuti | Dal documento di progetto |
+| 2026-12-21 | Certificato tecnico valido 90 giorni per default, macchina 365 | Tecnici ruotano più spesso; valori da rivedere nell'analisi dei rischi |

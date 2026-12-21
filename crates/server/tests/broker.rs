@@ -1,0 +1,349 @@
+//! Prove del flusso: login tecnico → richiesta → «Accetta» / «Rifiuta».
+#![allow(clippy::unwrap_used, missing_docs)]
+
+use irss_core_crypto::{Domain, Signer, SoftKey};
+use irss_proto::*;
+use irss_server::*;
+
+const NOW: u64 = 1_800_000_000;
+const DAY: u64 = 86_400;
+
+struct Mondo {
+    ca: SoftKey,
+    broker: Broker,
+    cliente: SoftKey,
+    tecnico: SoftKey,
+    cert_tecnico: Certificate,
+}
+
+fn cert(
+    ca: &SoftKey,
+    kind: CertKind,
+    key: &SoftKey,
+    subject: &str,
+    org: &str,
+    customers: &[&str],
+    serial: u8,
+) -> Certificate {
+    Certificate::issue(
+        CertBody {
+            v: FORMAT_VERSION,
+            env: Env::Dev,
+            kind,
+            serial: [serial; 16],
+            subject: subject.into(),
+            organization: org.into(),
+            customers: customers.iter().map(|s| s.to_string()).collect(),
+            key_serial: "SIM".into(),
+            public_key: key.public_key().to_sec1(),
+            not_before: NOW - DAY,
+            not_after: NOW + 365 * DAY,
+            issuer: [0; 8],
+        },
+        ca,
+    )
+    .unwrap()
+}
+
+fn crl(ca: &SoftKey, revoked: Vec<[u8; 16]>) -> RevocationList {
+    RevocationList::issue(Env::Dev, revoked, NOW - 60, NOW + 7 * DAY, ca).unwrap()
+}
+
+fn mondo() -> Mondo {
+    let ca = SoftKey::generate().unwrap();
+    let anchor = TrustAnchor::new(Env::Dev, &ca.public_key());
+    let mut broker = Broker::new(anchor, crl(&ca, vec![]));
+    let cliente = SoftKey::generate().unwrap();
+    let tecnico = SoftKey::generate().unwrap();
+    broker
+        .register_machine(
+            cert(
+                &ca,
+                CertKind::Machine,
+                &cliente,
+                "MAC-0001",
+                "Cliente Srl",
+                &[],
+                1,
+            ),
+            NOW,
+        )
+        .unwrap();
+    let cert_tecnico = cert(
+        &ca,
+        CertKind::Technician,
+        &tecnico,
+        "Mario Rossi",
+        "Tecnico IRSS",
+        &["Cliente Srl"],
+        2,
+    );
+    Mondo {
+        ca,
+        broker,
+        cliente,
+        tecnico,
+        cert_tecnico,
+    }
+}
+
+fn login(b: &mut Broker, key: &SoftKey, cert: &Certificate) -> Result<Id, BrokerError> {
+    let c = b.login_challenge(NOW).unwrap();
+    let sig = key.sign(Domain::TechLogin, &c).unwrap();
+    b.login(cert, c, &sig, NOW)
+}
+
+fn qr(m: &Mondo) -> SignedQr {
+    SignedQr::create("MAC-0001", NOW, 600, &m.cliente).unwrap()
+}
+
+fn risposta(id: Id, accept: bool, profile: Profile, key: &SoftKey) -> SignedDecision {
+    SignedDecision::sign(
+        &DecisionBody {
+            v: FORMAT_VERSION,
+            request_id: id,
+            machine: "MAC-0001".into(),
+            accept,
+            profile,
+            language: "de".into(),
+            at: NOW + 10,
+        },
+        key,
+    )
+    .unwrap()
+}
+
+#[test]
+fn flusso_completo_accettato_con_profilo_ridotto() {
+    let mut m = mondo();
+    let cert = m.cert_tecnico.clone();
+    let t = login(&mut m.broker, &m.tecnico, &cert).unwrap();
+    let id = m
+        .broker
+        .request_session(&t, &qr(&m), Profile::FULL, NOW + 5)
+        .unwrap();
+    let vista = m.broker.pending_for("MAC-0001", NOW + 6).unwrap();
+    assert_eq!(vista.technician, "Mario Rossi");
+    assert_eq!(vista.requested, Profile::FULL);
+    assert_eq!(
+        m.broker.request_state(&t, &id, NOW + 7).unwrap(),
+        RequestState::Pending
+    );
+    let ridotto = Profile {
+        view: true,
+        control: true,
+        files: false,
+    };
+    let d = risposta(id, true, ridotto, &m.cliente);
+    let s = m.broker.decide(&d, NOW + 10).unwrap();
+    assert_eq!(
+        s,
+        RequestState::Accepted {
+            profile: ridotto,
+            language: "de".into()
+        }
+    );
+    assert_eq!(m.broker.request_state(&t, &id, NOW + 11).unwrap(), s);
+    assert!(m.broker.pending_for("MAC-0001", NOW + 12).is_none());
+}
+
+#[test]
+fn rifiuto() {
+    let mut m = mondo();
+    let cert = m.cert_tecnico.clone();
+    let t = login(&mut m.broker, &m.tecnico, &cert).unwrap();
+    let id = m
+        .broker
+        .request_session(&t, &qr(&m), Profile::FULL, NOW)
+        .unwrap();
+    let d = risposta(id, false, Profile::VIEW_ONLY, &m.cliente);
+    assert_eq!(
+        m.broker.decide(&d, NOW + 10).unwrap(),
+        RequestState::Rejected
+    );
+}
+
+#[test]
+fn nessuna_risposta_entro_due_minuti() {
+    let mut m = mondo();
+    let cert = m.cert_tecnico.clone();
+    let t = login(&mut m.broker, &m.tecnico, &cert).unwrap();
+    let id = m
+        .broker
+        .request_session(&t, &qr(&m), Profile::FULL, NOW)
+        .unwrap();
+    assert!(m.broker.pending_for("MAC-0001", NOW + 121).is_none());
+    assert_eq!(
+        m.broker.request_state(&t, &id, NOW + 122).unwrap(),
+        RequestState::TimedOut
+    );
+    let d = risposta(id, true, Profile::VIEW_ONLY, &m.cliente);
+    assert_eq!(
+        m.broker.decide(&d, NOW + 130),
+        Err(BrokerError::UnknownRequest)
+    );
+}
+
+#[test]
+fn il_cliente_non_puo_concedere_piu_del_richiesto() {
+    let mut m = mondo();
+    let cert = m.cert_tecnico.clone();
+    let t = login(&mut m.broker, &m.tecnico, &cert).unwrap();
+    let id = m
+        .broker
+        .request_session(&t, &qr(&m), Profile::VIEW_ONLY, NOW)
+        .unwrap();
+    let d = risposta(id, true, Profile::FULL, &m.cliente);
+    assert_eq!(
+        m.broker.decide(&d, NOW + 10),
+        Err(BrokerError::ProfileEscalation)
+    );
+}
+
+#[test]
+fn il_server_non_puo_falsificare_l_accetta() {
+    let mut m = mondo();
+    let cert = m.cert_tecnico.clone();
+    let t = login(&mut m.broker, &m.tecnico, &cert).unwrap();
+    let id = m
+        .broker
+        .request_session(&t, &qr(&m), Profile::FULL, NOW)
+        .unwrap();
+    let falsario = SoftKey::generate().unwrap();
+    let d = risposta(id, true, Profile::FULL, &falsario);
+    assert!(matches!(
+        m.broker.decide(&d, NOW + 10),
+        Err(BrokerError::Proto(ProtoError::Crypto(_)))
+    ));
+    assert!(m.broker.pending_for("MAC-0001", NOW + 11).is_some());
+}
+
+#[test]
+fn login_con_chiave_sbagliata() {
+    let mut m = mondo();
+    let cert = m.cert_tecnico.clone();
+    let altra = SoftKey::generate().unwrap();
+    assert!(matches!(
+        login(&mut m.broker, &altra, &cert),
+        Err(BrokerError::Crypto(_))
+    ));
+}
+
+#[test]
+fn sfida_di_login_monouso() {
+    let mut m = mondo();
+    let c = m.broker.login_challenge(NOW).unwrap();
+    let sig = m.tecnico.sign(Domain::TechLogin, &c).unwrap();
+    let cert = m.cert_tecnico.clone();
+    m.broker.login(&cert, c, &sig, NOW).unwrap();
+    assert_eq!(
+        m.broker.login(&cert, c, &sig, NOW),
+        Err(BrokerError::BadChallenge)
+    );
+}
+
+#[test]
+fn sfida_di_login_scaduta() {
+    let mut m = mondo();
+    let c = m.broker.login_challenge(NOW).unwrap();
+    let sig = m.tecnico.sign(Domain::TechLogin, &c).unwrap();
+    let cert = m.cert_tecnico.clone();
+    assert_eq!(
+        m.broker.login(&cert, c, &sig, NOW + 61),
+        Err(BrokerError::BadChallenge)
+    );
+}
+
+#[test]
+fn certificato_macchina_non_vale_per_login() {
+    let mut m = mondo();
+    let finto = cert(
+        &m.ca,
+        CertKind::Machine,
+        &m.tecnico,
+        "Mario Rossi",
+        "X",
+        &["Cliente Srl"],
+        3,
+    );
+    assert!(matches!(
+        login(&mut m.broker, &m.tecnico, &finto),
+        Err(BrokerError::Proto(ProtoError::WrongKind))
+    ));
+}
+
+#[test]
+fn tecnico_non_abilitato_per_il_cliente() {
+    let mut m = mondo();
+    let altro = cert(
+        &m.ca,
+        CertKind::Technician,
+        &m.tecnico,
+        "Luca Bianchi",
+        "Tecnico",
+        &["Altro Cliente"],
+        4,
+    );
+    let t = login(&mut m.broker, &m.tecnico, &altro).unwrap();
+    assert_eq!(
+        m.broker.request_session(&t, &qr(&m), Profile::FULL, NOW),
+        Err(BrokerError::NotAuthorized)
+    );
+}
+
+#[test]
+fn tecnico_revocato_dopo_il_login() {
+    let mut m = mondo();
+    let cert = m.cert_tecnico.clone();
+    let t = login(&mut m.broker, &m.tecnico, &cert).unwrap();
+    m.broker.update_revocations(crl(&m.ca, vec![[2; 16]]));
+    assert_eq!(
+        m.broker.request_session(&t, &qr(&m), Profile::FULL, NOW),
+        Err(BrokerError::Proto(ProtoError::Revoked))
+    );
+}
+
+#[test]
+fn senza_login_nessuna_richiesta() {
+    let mut m = mondo();
+    let q = qr(&m);
+    assert_eq!(
+        m.broker.request_session(&[9; 16], &q, Profile::FULL, NOW),
+        Err(BrokerError::NotLoggedIn)
+    );
+}
+
+#[test]
+fn qr_riusato() {
+    let mut m = mondo();
+    let cert = m.cert_tecnico.clone();
+    let t = login(&mut m.broker, &m.tecnico, &cert).unwrap();
+    let q = qr(&m);
+    m.broker
+        .request_session(&t, &q, Profile::FULL, NOW)
+        .unwrap();
+    assert_eq!(
+        m.broker.request_session(&t, &q, Profile::FULL, NOW + 1),
+        Err(BrokerError::Proto(ProtoError::Replay))
+    );
+}
+
+#[test]
+fn macchina_sconosciuta() {
+    let mut m = mondo();
+    let cert = m.cert_tecnico.clone();
+    let t = login(&mut m.broker, &m.tecnico, &cert).unwrap();
+    let q = SignedQr::create("MAC-XXXX", NOW, 600, &m.cliente).unwrap();
+    assert_eq!(
+        m.broker.request_session(&t, &q, Profile::FULL, NOW),
+        Err(BrokerError::UnknownMachine)
+    );
+}
+
+#[test]
+fn i_rifiuti_finiscono_nel_registro() {
+    let mut m = mondo();
+    let q = qr(&m);
+    let _ = m.broker.request_session(&[9; 16], &q, Profile::FULL, NOW);
+    assert!(m.broker.log().iter().any(|e| e.what.starts_with("RIFIUTO")));
+}

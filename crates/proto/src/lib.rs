@@ -9,12 +9,14 @@ pub mod base45;
 pub mod cert;
 pub mod nonce;
 pub mod qr;
+pub mod session;
 
 mod signed;
 
 pub use cert::{CertBody, CertKind, Certificate, Env, RevocationList, TrustAnchor};
 pub use nonce::NonceStore;
 pub use qr::{QrPayload, QrPolicy, SignedQr, VerifiedQr};
+pub use session::{DecisionBody, Profile, SignedDecision};
 
 /// Versione dei formati.
 pub const FORMAT_VERSION: u8 = 1;

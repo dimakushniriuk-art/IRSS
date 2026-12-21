@@ -10,4 +10,10 @@ publish = false
 workspace = true
 
 [dependencies]
+irss-core-crypto = { version = "0.0.0", path = "../core-crypto" }
+irss-hwkey-client = { version = "0.0.0", path = "../hwkey-client", optional = true }
 irss-proto = { version = "0.0.0", path = "../proto" }
+thiserror = "2.0.21"
+
+[features]
+sim-usb = ["dep:irss-hwkey-client", "irss-hwkey-client/sim-usb"]

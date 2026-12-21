@@ -41,7 +41,7 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [x] `proto`: certificati macchina/tecnico, elenco di revoca, ambiente Dev/Prod separato, CBOR
 - [x] `ca-tool` di sviluppo: init, emetti-macchina, revoca (produzione rifiutata finché manca l'hardware)
 - [x] Test: firma, alterazione, CA sbagliata, ambiente sbagliato, scadenza, revoca
-- [ ] `ca-tool`: emetti-tecnico (chiave FIDO2)
+- [x] `ca-tool emetti-tecnico` (in fase 0 con chiave simulata; clienti abilitati nel certificato, validità 90 giorni)
 - [ ] CA di produzione su YubiKey/HSM e procedura di cerimonia a due persone
 - [ ] Fuzzing dei parser CBOR e base45
 
@@ -58,19 +58,25 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 
 ## C. Prodotto prima versione
 
-### 6. Server centralino **(c)** `[ ]`
-- [ ] Server axum/tokio con TLS, PostgreSQL
-- [ ] Registro macchine e tecnici, autorizzazioni tecnico → cliente
-- [ ] Registro anti-riuso persistente (oggi in memoria)
+### 6. Server centralino **(c)** `[~]`
+- [x] Logica del centralino (`irss_server::Broker`), in memoria: registrazione macchine, login tecnico, richieste, risposte, registro eventi con i motivi di rifiuto
+- [x] Autorizzazione tecnico → cliente dal certificato del tecnico; revoca ricontrollata a ogni azione
+- [x] Login del tecnico con sfida monouso (60 s) firmata dalla sua chiave (fase 0: chiave simulata)
+- [ ] Server di rete axum/tokio con TLS, PostgreSQL
+- [ ] **Registro anti-riuso persistente** (oggi in memoria: `verifica-qr` e `prova-sessione` dimenticano i codici usati a ogni avvio) ← limite noto da chiudere qui
 - [ ] Verifica QR via API
-- [ ] Login FIDO2 dei tecnici (webauthn-rs), chiave di riserva
+- [ ] Login FIDO2 vero dei tecnici (webauthn-rs), chiave di riserva
 - [ ] Registro sessioni a catena di hash, monitoraggio, backup
 
-### 7. Autorizzazione tecnico e conferma cliente **(c)** `[ ]`
-- [ ] `hwkey-tech` via webauthn.dll
+### 7. Autorizzazione tecnico e conferma cliente **(c)** `[~]`
+- [x] Richiesta di sessione: tecnico autenticato + QR valido + tecnico abilitato per quel cliente
+- [x] Risposta «Accetta / Rifiuta» firmata dalla chiave del cliente: il centralino non può falsificarla
+- [x] Il cliente può solo ridurre il profilo (vista / controllo / file); rifiuto automatico dopo 2 minuti
+- [x] Prova a riga di comando: `irss-server prova-sessione` (finestra testuale)
+- [ ] `hwkey-tech` via webauthn.dll (chiave FIDO2 vera)
+- [ ] Finestra grafica «Accetta» (egui) con nome verificato, profilo, lingua
 - [ ] App tecnico: incolla codice / leggi QR, stato richiesta
-- [ ] Finestra «Accetta / Rifiuta» con nome verificato, profilo, lingua, timeout 2 min
-- [ ] Profilo predefinito: solo visualizzazione
+- [ ] Profilo predefinito «solo visualizzazione» nella finestra grafica
 
 ### 8. Canale cifrato e relay **(c)** `[ ]`
 - [ ] Relay QUIC UDP/443, ripiego TLS TCP/443

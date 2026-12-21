@@ -333,7 +333,10 @@ version = "0.0.0"
 name = "irss-server"
 version = "0.0.0"
 dependencies = [
+ "irss-core-crypto",
+ "irss-hwkey-client",
  "irss-proto",
+ "thiserror",
 ]
 
 [[package]]

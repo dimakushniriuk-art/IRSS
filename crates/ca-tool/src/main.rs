@@ -24,6 +24,8 @@ Comandi:
                                           crea una chiave simulata sulla chiavetta (feature sim-usb)
   emetti-macchina --ca DIR --usb DIR --pin P --macchina ID --cliente NOME [--giorni N]
                                           firma il certificato della macchina e lo scrive sulla chiavetta
+  emetti-tecnico --ca DIR --usb DIR --pin P --nome NOME --ruolo RUOLO --clienti \"A,B\" [--giorni N]
+                                          firma il certificato del tecnico (chiave simulata al posto di FIDO2)
   revoca --ca DIR [--seriale HEX]         aggiunge un seriale revocato (opzionale) e riemette l'elenco di revoca";
 
 fn main() -> ExitCode {
@@ -62,8 +64,10 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("prepara-chiavetta") => sim::provision(args),
         #[cfg(feature = "sim-usb")]
         Some("emetti-macchina") => sim::issue_machine(args),
+        #[cfg(feature = "sim-usb")]
+        Some("emetti-tecnico") => sim::issue_technician(args),
         #[cfg(not(feature = "sim-usb"))]
-        Some("prepara-chiavetta" | "emetti-macchina") => {
+        Some("prepara-chiavetta" | "emetti-macchina" | "emetti-tecnico") => {
             Err("questo comando richiede la feature di sviluppo sim-usb".into())
         }
         Some("revoca") => revoke(args),
@@ -179,6 +183,43 @@ mod sim {
     }
 
     pub fn issue_machine(args: &[String]) -> Result<(), String> {
+        issue(
+            args,
+            CertKind::Machine,
+            req(args, "--macchina")?,
+            req(args, "--cliente")?,
+            vec![],
+            365,
+        )
+    }
+
+    pub fn issue_technician(args: &[String]) -> Result<(), String> {
+        let customers: Vec<String> = req(args, "--clienti")?
+            .split(',')
+            .map(|c| c.trim().to_owned())
+            .filter(|c| !c.is_empty())
+            .collect();
+        if customers.is_empty() {
+            return Err("--clienti: indicare almeno un cliente".into());
+        }
+        issue(
+            args,
+            CertKind::Technician,
+            req(args, "--nome")?,
+            req(args, "--ruolo")?,
+            customers,
+            90,
+        )
+    }
+
+    fn issue(
+        args: &[String],
+        kind: CertKind,
+        subject: String,
+        organization: String,
+        customers: Vec<String>,
+        default_days: u64,
+    ) -> Result<(), String> {
         let dir = PathBuf::from(req(args, "--ca")?);
         let ca = load_ca(&dir)?;
         let usb = PathBuf::from(req(args, "--usb")?);
@@ -186,16 +227,16 @@ mod sim {
         let days: u64 = opt(args, "--giorni")
             .map(|d| d.parse().map_err(|_| "--giorni non valido".to_string()))
             .transpose()?
-            .unwrap_or(365);
+            .unwrap_or(default_days);
         let now = now()?;
         let body = CertBody {
             v: FORMAT_VERSION,
             env: Env::Dev,
-            kind: CertKind::Machine,
+            kind,
             serial: irss_core_crypto::random_nonce().map_err(|e| e.to_string())?,
-            subject: req(args, "--macchina")?,
-            organization: req(args, "--cliente")?,
-            customers: vec![],
+            subject,
+            organization,
+            customers,
             key_serial: key.serial().to_owned(),
             public_key: key.public_key().to_sec1(),
             not_before: now - 60,
@@ -204,11 +245,15 @@ mod sim {
         };
         let serial = body.serial;
         let cert = Certificate::issue(body, &ca).map_err(|e| e.to_string())?;
-        std::fs::write(key.cert_path(), cert.to_bytes().map_err(|e| e.to_string())?)
+        let (path, what) = match kind {
+            CertKind::Machine => (key.cert_path(), "macchina"),
+            CertKind::Technician => (key.tech_cert_path(), "tecnico"),
+        };
+        std::fs::write(&path, cert.to_bytes().map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
         println!(
-            "Certificato macchina scritto in {} (seriale {}, valido {days} giorni)",
-            key.cert_path().display(),
+            "Certificato {what} scritto in {} (seriale {}, valido {days} giorni)",
+            path.display(),
             hex(&serial)
         );
         Ok(())

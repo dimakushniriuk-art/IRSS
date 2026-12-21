@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 env:
-  DEV_FEATURES: irss-ca-tool/sim-usb,irss-ui-client/sim-usb
+  DEV_FEATURES: irss-ca-tool/sim-usb,irss-ui-client/sim-usb,irss-server/sim-usb
 jobs:
   check:
     strategy:
