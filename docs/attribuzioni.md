@@ -8,8 +8,11 @@ Language Technology dell'Università di Helsinki (Helsinki-NLP):
 - Jörg Tiedemann e Santhosh Thottingal, «OPUS-MT – Building open translation
   services for the World», EAMT 2020.
 - Modelli: `Helsinki-NLP/opus-mt-<da>-<a>` su Hugging Face.
-- Licenza: CC-BY 4.0 (progetto OPUS-MT); la licenza indicata nella scheda di
-  ogni modello è copiata in `ATTRIBUZIONE.txt` nella sua cartella.
+- Licenza: quella indicata nella scheda di ogni modello, copiata in
+  `ATTRIBUZIONE.txt` nella sua cartella insieme alla revisione usata.
+  Verificato il 21/12/2026: `opus-mt-it-en` e `opus-mt-en-it` sono Apache-2.0;
+  per gli altri modelli del progetto OPUS-MT può valere CC-BY 4.0. In ogni
+  caso si citano autori e fonte.
 - Modifiche fatte per IRSS: pesi convertiti in float16, vocabolario esportato
   in JSON (`scripts/prepara-modelli-traduzione.py`).
 

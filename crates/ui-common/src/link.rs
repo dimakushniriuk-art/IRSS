@@ -350,7 +350,7 @@ impl TrWorker {
         let msg = match &self.tr {
             Some(t) if t.route(&me, peer).is_some() && t.route(peer, &me).is_some() => format!(
                 "Il cliente scrive in {name}: traduzione automatica attiva su questo PC \
-                 (modelli OPUS-MT di Helsinki-NLP, licenza CC-BY 4.0). Il cliente vede \
+                 (modelli OPUS-MT di Helsinki-NLP, licenza in ATTRIBUZIONE.txt). Il cliente vede \
                  sempre anche il tuo testo originale."
             ),
             Some(_) => format!(
