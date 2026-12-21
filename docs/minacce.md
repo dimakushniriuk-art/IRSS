@@ -1,0 +1,54 @@
+# IRSS: analisi delle minacce (STRIDE)
+
+Versione 0.1, 21 dicembre 2026. Base per il passo 13 e per il penetration test (passo 14).
+Si aggiorna a ogni cambiamento di architettura.
+
+## Cosa proteggiamo
+- La **macchina del cliente**: nessuno deve comandarla senza le tre prove (chiave del cliente nella macchina, chiave del tecnico, «Accetta» del cliente).
+- Le **persone vicino alla macchina**: le istruzioni critiche devono arrivare giuste e confermate.
+- I **dati della sessione** (schermo, file, chat): leggibili solo dai due capi.
+- Le **chiavi**: CA, aggiornamenti, registri (offline); chiavi di tecnico e macchina (hardware).
+- I **registri**: prova di chi ha fatto cosa, non falsificabili.
+
+## Confini di fiducia
+1. Internet ↔ centralino (relay + API): chiunque può connettersi. Il centralino **non è fidato** per i contenuti.
+2. Centralino ↔ capi: il canale interno TLS 1.3 è legato alle chiavi hardware; il relay vede solo byte cifrati.
+3. Tecnico ↔ macchina: il PC del cliente controlla ogni comando (profilo, frequenza, tasti); non si fida del tecnico.
+4. Postazione offline della CA ↔ resto del mondo: passa solo ciò che è firmato a mano (certificati, revoche, aggiornamenti).
+
+## Minacce e difese
+
+| # | Tipo | Minaccia | Difesa | Prova | Stato |
+|---|---|---|---|---|---|
+| S1 | Falsificazione | Qualcuno si spaccia per tecnico | Login con firma su sfida casuale (60 s, una volta), certificato della CA | `centralino_senza_chiave_nessun_accesso` (sequenze casuali: mai login) | fatto (FIDO2 vero da fare) |
+| S2 | Falsificazione | QR rubato e riusato | Scadenza 10 min, codice usato salvato su disco con fsync | `qr_valido_accettato_una_sola_volta`, prova a tre processi con riavvio | fatto |
+| S3 | Falsificazione | Centralino che inventa un «Accetta» | Decisione firmata dalla chiave del cliente | test broker | fatto |
+| S4 | Falsificazione | Centralino che si mette in mezzo | Exporter TLS firmato dalle chiavi hardware dei due capi | test transport (relay ostile) | fatto |
+| T1 | Manomissione | Certificato, QR, manifesto o registro alterati | Firme P-256 con separazione dei domini | 4 prove «ogni bit cambiato» (`abusi.rs`) | fatto |
+| T2 | Manomissione | File alterato durante il trasferimento | SHA-256 riletto dal disco; file scartato | `file_ostili_restano_nella_cartella` | fatto |
+| T3 | Manomissione | Aggiornamento falso o vecchio | Manifesto firmato da chiave offline, niente downgrade, scadenza | test updater + `manifesto_aggiornamento_alterato_rifiutato` | fatto |
+| T4 | Manomissione | Modello di traduzione alterato | Manifesto SHA-256 dei modelli | test translate | fatto (firma del manifesto da fare) |
+| R1 | Ripudio | Il tecnico nega un'azione | Registro firmato da entrambi i capi + SHA-256 nel registro a catena del centralino | test broker e proto | fatto |
+| I1 | Divulgazione | Il centralino legge la sessione | TLS 1.3 da capo a capo dentro il relay | test transport | fatto |
+| I2 | Divulgazione | Il centralino legge i registri | Cifrati per la chiave dei registri offline | `registro_di_sessione_alterato_rifiutato` | fatto |
+| I3 | Divulgazione | Gli appunti del tecnico finiscono sulla macchina | Copia/Incolla inviati come tasti, mai il contenuto | test input | fatto |
+| I4 | Divulgazione | File scritto fuori dalla cartella (`..\`, `C:\`, `CON`) | Nomi ripuliti, mai sovrascrivere | `file_ostili_restano_nella_cartella`, `nomi_di_file_sicuri` | fatto |
+| D1 | Negazione del servizio | Raffica di richieste anonime al centralino | Massimo 10 000 sfide aperte, poi «occupato» | `raffica_di_sfide_anonime_limitata` | fatto |
+| D2 | Negazione del servizio | Dati malformati che bloccano un programma | Limiti di dimensione su ogni formato, nessun panico | 7 prove con dati casuali (20 000 casi ciascuna) | fatto |
+| D3 | Negazione del servizio | Raffica di connessioni QUIC | Limite di connessioni per indirizzo | — | **da fare** (passo 14) |
+| E1 | Elevazione | Il tecnico comanda con «solo visione» | Il PC del cliente rifiuta ogni comando | `solo_visione_nessun_comando` | fatto |
+| E2 | Elevazione | Raffica di comandi o tasti pericolosi (Win, F13+) | Massimo 400 eventi/s, tasti filtrati | `raffica_di_comandi_tagliata` | fatto |
+| E3 | Elevazione | Il centralino allarga i permessi | Il profilo concesso può solo ridursi, ed è firmato | test broker | fatto |
+| E4 | Elevazione | Istruzioni critiche accavallate o confermate dal tecnico | Una alla volta, solo il cliente conferma | `istruzioni_critiche_non_si_accavallano` | fatto |
+| E5 | Elevazione | Uso di una chiavetta simulata in produzione | Simulazione non compilabile in rilascio; CA di sviluppo rifiutata | CI | fatto |
+
+## Rischi aperti (accettati per ora)
+- Chiavi di tecnico e macchina simulate da file: si chiudono con YubiKey e FIDO2 veri (passo 6).
+- Chiavi di CA, aggiornamenti e registri su file di sviluppo: vanno su hardware offline prima del pilota.
+- Programmi non firmati con Authenticode: scelta «Aspettare» di Dima (vedi decisioni).
+- Nessun limite di connessioni per indirizzo sul relay (D3).
+- Il decodificatore di immagini (`image`) è un punto delicato: formati limitati e dimensioni massime; da sottoporre a fuzzing prolungato.
+- Crittografia post-quantistica: da valutare.
+
+## Vulnerabilità note nelle librerie
+`cargo deny check` (in CI a ogni commit) controlla anche l'archivio RustSec delle vulnerabilità note: un avviso blocca la CI.

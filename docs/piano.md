@@ -169,16 +169,21 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [x] `ca-tool chiave-aggiornamenti`, `ca-tool firma-aggiornamento`, `irss-updater installa|stato`
 - [ ] Scaricamento automatico degli aggiornamenti dal centralino (oggi: cartella locale)
 - [ ] Chiave dei registri e chiave degli aggiornamenti su hardware offline (oggi: file di sviluppo)
-- [ ] Installatore Windows (MSI) con firma Authenticode: **serve un certificato di firma del codice (decisione e costo di Dima)**
+- [ ] Installatore Windows (MSI) con firma Authenticode: **decisione di Dima: «Aspettare»** (prove e pilota senza firma; certificato Certum o SSL.com prima della vendita, Azure Artifact Signing se nasce una società)
 - [x] Decisione provvisoria: nessun servizio a riposo; il programma del cliente gira solo quando l'operatore lo avvia (vedi decisioni)
 - [ ] Servizio SYSTEM per finestre UAC e schermata di accesso: rimandato alla V2, da rivalutare dopo il pilota
 
 ## D. Verifica
 
-### 13. Rinforzo e test interni **(c)** `[ ]`
+### 13. Rinforzo e test interni **(c)** `[~]`
+- [x] Analisi delle minacce STRIDE con difese e prove collegate (`docs/minacce.md`)
+- [x] Prove con dati casuali (proptest) su ogni formato: certificati, revoche, decisioni, registri, messaggi del centralino, chat, file, comandi, schermo, aggiornamenti, testi e nomi di file (crate `robustezza`, 400 casi in CI, provate a 20 000)
+- [x] Prove di abuso: ogni bit cambiato in certificato/manifesto/registro e ogni carattere del QR mai accettati; centralino con richieste casuali senza chiave: mai accesso; file ostili mai fuori cartella né con impronta falsa; raffica di comandi tagliata a 400/s; solo visione = nessun comando; istruzioni critiche una alla volta
+- [x] Difesa trovata con le prove: limite di 10 000 sfide di login aperte (prima crescevano senza limite)
+- [x] Vulnerabilità note nelle librerie: `cargo deny check` (RustSec) in CI
 - [ ] Test per ogni `REQ-xxx`
-- [ ] Fuzzing prolungato, analisi statica
-- [ ] Prove d'attacco interne
+- [ ] Fuzzing prolungato guidato dalla copertura (cargo-fuzz, su macchina dedicata) e analisi statica
+- [ ] Limite di connessioni per indirizzo sul relay (minaccia D3)
 - [ ] Misure: latenza < 150 ms, client < 15 MB, RAM < 150 MB
 
 ### 14. Penetration test e pilota **(c)** `[ ]`

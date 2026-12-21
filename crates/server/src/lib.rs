@@ -19,6 +19,10 @@ use std::path::Path;
 
 /// Validità di una sfida di login (secondi).
 pub const LOGIN_CHALLENGE_TTL: u64 = 60;
+
+/// Massimo di sfide di login aperte insieme: oltre, il centralino risponde
+/// «occupato» invece di consumare memoria (difesa da raffiche anonime).
+pub const MAX_OPEN_CHALLENGES: usize = 10_000;
 /// Validità di un login del tecnico (secondi).
 pub const TECH_SESSION_TTL: u64 = 8 * 3600;
 /// Validità di una richiesta di sessione sul server (secondi).
@@ -43,6 +47,9 @@ pub enum BrokerError {
     /// Sfida di login sconosciuta, già usata o scaduta.
     #[error("sfida di login non valida o scaduta")]
     BadChallenge,
+    /// Troppe sfide di login aperte: riprovare tra poco.
+    #[error("centralino occupato, riprovare tra poco")]
+    Busy,
     /// Login del tecnico mancante o scaduto.
     #[error("tecnico non autenticato")]
     NotLoggedIn,
@@ -244,6 +251,9 @@ impl Broker {
     /// Sfida casuale per il login del tecnico, valida 60 secondi, usabile una volta.
     pub fn login_challenge(&mut self, now: u64) -> Result<Id, BrokerError> {
         self.challenges.retain(|_, exp| *exp >= now);
+        if self.challenges.len() >= MAX_OPEN_CHALLENGES {
+            return Err(BrokerError::Busy);
+        }
         let c = random_nonce()?;
         self.challenges.insert(c, now + LOGIN_CHALLENGE_TTL);
         Ok(c)

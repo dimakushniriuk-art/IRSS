@@ -1,0 +1,28 @@
+[package]
+name = "irss-robustezza"
+description = "Prove di robustezza: dati casuali e alterati contro tutti i formati in ingresso"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+irss-chat = { path = "../chat" }
+irss-core-crypto = { path = "../core-crypto" }
+irss-files = { path = "../files" }
+irss-input = { path = "../input" }
+irss-proto = { path = "../proto" }
+irss-screen = { path = "../screen" }
+irss-server = { path = "../server" }
+irss-translate = { path = "../translate" }
+irss-ui-common = { path = "../ui-common" }
+irss-updater = { path = "../updater" }
+proptest = "1.12.0"
+sha2 = "0.11.3"
+tempfile = "3.27.0"
