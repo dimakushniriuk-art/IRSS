@@ -16,6 +16,8 @@ Prova su un solo PC Windows 10/11, con chiavi simulate (solo sviluppo).
 
 7. Facoltativo, chat e file: premere «Chat» in alto in una delle due finestre. La chat si può spostare, allargare, ridurre e chiudere; con la chat chiusa il pulsante mostra «Chat (N nuovi)». Scrivere più messaggi, incollare un'immagine con Ctrl+V o trascinare un file nella finestra (arriva in `%USERPROFILE%\IRSS-ricevuti`). Nel tecnico spuntare «Istruzione critica» e inviare: nel cliente premere «Ho capito, confermo».
 
+8. Facoltativo, finestra completa del tecnico: rilanciare lo script con `-FinestraTecnico` (anche insieme a `-ChiaveCliente`/`-ChiaveTecnico`). Si apre «IRSS - Tecnico»: scrivere il PIN `222222` e Invio, premere Ctrl+V nel campo del codice (lo script lo mette negli appunti), scegliere i permessi e premere «Invia richiesta»; nel cliente rispondere `a`. Con la chiavetta del tecnico vera la chiave viene trovata da sola; toglierla prima della richiesta riporta alla schermata della chiave. Descrizione: [interfaccia-tecnico.md](interfaccia-tecnico.md).
+
 Da riportare: versione di Windows, esito dei punti 4-6, fluidità (fluido / a scatti / lento), se il clic arriva nel punto giusto (con scala dello schermo diversa da 100%), eventuali errori e una foto della finestra del tecnico.
 
 ## Programmare le due chiavette USB

@@ -1,0 +1,70 @@
+# Interfaccia del tecnico
+
+Programma `irss-ui-tech`: senza argomenti apre la finestra completa. Il comando `assisti` resta per le prove automatiche e gli script.
+
+## Da chi e per cosa
+
+Il tecnico lavora spesso al telefono con un operatore in reparto, sotto pressione, e può seguire più clienti nella stessa giornata. L'interfaccia deve quindi:
+
+1. **Dire sempre con chi è collegato e cosa può fare.** Cliente e macchina vengono dal certificato verificato, non da un nome scritto a mano. I permessi concessi dal cliente sono sempre visibili.
+2. **Evitare gli errori costosi.** Il codice del cliente vale una sola volta: un clic sbagliato su «Termina» obbliga il cliente a crearne un altro. Per questo «Termina» e la chiusura della finestra chiedono conferma.
+3. **Pochi passi, niente impostazioni.** Il tecnico inserisce la chiave, scrive il PIN, incolla il codice. Indirizzi e file di fiducia sono nel file di configurazione preparato da chi installa.
+4. **Errori in italiano semplice, con cosa fare.** Esempio: «Il cliente ha rifiutato. Chiedi al cliente un codice nuovo.»
+5. **Mai più di quanto serve.** Si chiede solo il controllo predefinito (vedere + mouse e tastiera); i file solo se spuntati.
+
+Volutamente **non** c'è una rubrica di macchine da aprire con un clic (come in altri prodotti): ogni sessione parte dal codice firmato dal cliente, che deve essere presente con la sua chiave.
+
+## Stile
+
+Richiesta di Dima: prendere il meglio di TeamViewer e AnyDesk (una sola casella per collegarsi, barra mobile sopra lo schermo) ma con un'interfaccia più decisa, più semplice e con tutte le funzioni. Bozza visiva: [IRSS: interfaccia del tecnico, nuovo stile](https://claude.ai/artifact/V2aLudvcgRH2DogsLXgFXJ).
+
+- **Tema scuro grafite con un solo accento ambra** (`irss-ui-common::theme`): ambra = azione principale e «stai comandando»; verde = verificato/confermato; rosso = sicurezza e «Termina»; azzurro = file. Gli stessi colori significano la stessa cosa in tutte le schermate.
+- **Caratteri di sistema** (normale, grassetto, monospazio): Segoe UI / Consolas su Windows, DejaVu su Linux. Nessun carattere incluso nel programma (licenze OFL/UFL vietate).
+- **Pochi pulsanti, nessuna funzione nascosta:** tutto è raggiungibile da **Ctrl+K** (cerca e premi Invio), compresi tutti i testi di sicurezza.
+
+## Schermate
+
+| Schermata | Cosa mostra | Come si esce |
+|---|---|---|
+| 1. Chiave | «Scrivi il PIN della chiave.»: la chiave viene trovata da sola (unità D:…Z: su Windows, `/media`, `/run/media`, `/mnt`, `/Volumes` altrove). Campo PIN grande e «SBLOCCA». | PIN giusto: certificato del tecnico verificato su questo PC (firma CA, scadenza, revoca, chiave corrispondente) → 2 |
+| 2. Nuova assistenza (schermata unica) | Al centro: grande campo del codice (bordo verde se leggibile, rosso se no, ambra se scaduto) con «Codice per la macchina MAC-0001 · scade tra 9:58»; tre riquadri con interruttori (Vedere sempre, Comandare, File); pulsante pieno **COLLEGATI** (anche con Invio). A sinistra: tecnico, giorni del certificato, centralino raggiungibile con il ritardo in ms, traduzione, clienti abilitati. A destra: **ultime sessioni** su questo PC (solo cronologia: per ricollegarsi serve sempre un codice nuovo). Le colonne laterali spariscono sotto i 1180 pixel. | COLLEGATI → 3. Chiave tolta → 1 |
+| 3. Collegamento in corso | Anello con il conto alla rovescia dei 2 minuti, tre nodi (Tu, Centralino, macchina) che diventano verdi uno dopo l'altro, «Annulla (Esc)». | Accettata → 4. Rifiutata, scaduta, annullata, errore → 2 con il motivo; se il codice era già stato consumato il campo si svuota |
+| 4. Sessione | Schermo del cliente quasi a tutta finestra, **cornice ambra** quando mouse e tastiera vanno alla macchina. **Barra mobile** in alto: cliente · macchina verificati, durata, permessi concessi, banda, 1:1/Adatta, Chat (con il numero di non letti), Sicurezza, Ctrl K, **Termina**. Sotto: dove vanno mouse e tastiera. **Chat** in una colonna fissa a destra: fumetti, istruzioni critiche e testi di sicurezza come schede rosse che diventano verdi alla conferma, file con anteprima. **Ctrl+K**: tutte le funzioni (testi di sicurezza, istruzione critica, invia file, chat, 1:1, riprendi mouse e tastiera, rilascia i tasti, Termina). | «Termina» o chiusura della finestra → conferma → 5 |
+| 5. Fine | Schermata intera: esito, durata, istruzioni critiche inviate e confermate, file ricevuti e inviati, esito del registro di sessione. **NUOVA ASSISTENZA**, «Rileggi la chat», «Esci». | 2 (o 1 se la chiave è stata tolta) |
+
+### Cronologia
+
+File `cronologia-sessioni.txt` nella cartella dei file ricevuti: una riga per sessione (data, cliente, macchina, durata, permessi, esito), separata da tabulazioni, solo su questo PC. Contiene anche le richieste fallite dopo l'invio del codice (rifiutate, scadute). Non contiene testo della chat né codici.
+
+## Configurazione
+
+File `irss-tecnico.cfg` accanto al programma (oppure `irss-ui-tech finestra --config FILE`). Una voce per riga, `#` per i commenti, percorsi relativi alla cartella del file.
+
+```
+server = 203.0.113.10:4433      # centralino (obbligatorio)
+cert-server = server.der        # certificato del centralino (obbligatorio)
+radice = radice.anchor          # radice di fiducia IRSS (obbligatorio)
+revoche = revoche.crl           # elenco di revoca (obbligatorio, riletto a ogni richiesta)
+chiave-registri = registri.pub  # chiave pubblica dei registri (facoltativa)
+modelli = modelli-traduzione    # modelli di traduzione (facoltativa)
+lingua = it                     # it, en, de, fr, es
+cartella-file = D:\IRSS         # file ricevuti e registri (predefinita: IRSS-ricevuti)
+chiave = E:\                    # solo se la chiave non va cercata da sola
+```
+
+Voci sconosciute, ripetute o vuote sono un errore con il numero di riga: un errore di battitura non deve passare inosservato. Senza configurazione la finestra spiega cosa manca e mostra un esempio.
+
+## Prova
+
+**Nuovo stile (21/12):** provato di nuovo con finestre vere su Linux: PIN, codice con controllo immediato, permessi, attesa, sessione con chat a fumetti, istruzione critica confermata dal cliente, testo di sicurezza da Ctrl+K, conferma di Termina, riepilogo, cronologia aggiornata.
+
+Provato su Linux con finestre vere (Xvfb + xdotool), centralino e cliente veri: chiave trovata in `/mnt`, PIN sbagliato, codice da e-mail su due righe con «>», attesa, sessione con controllo, conferma di «Termina», riepilogo con registro salvato, «Nuova assistenza», rifiuto del cliente (campo svuotato), permessi ridotti a «solo visualizzazione» (nessun clic inviato), chiave tolta sulla schermata del codice. Il comando `assisti` funziona come prima. Su Windows: `prova-windows.ps1 -FinestraTecnico` (vedi [prova-windows.md](prova-windows.md)).
+
+## Da fare
+
+- Lettura del QR dalla fotocamera o da un'immagine (oggi solo codice testo o base45 incollato).
+- Chiave FIDO2 vera al posto della chiavetta simulata (PIN + tocco).
+- «Annulla» avvisato al centralino: oggi il cliente vede la richiesta finché non risponde o scade (2 minuti); se accetta, nessuno entra nella sessione e il relay la scarta dopo 2 minuti.
+- Ritardo di andata e ritorno nella barra durante la sessione (oggi: banda ricevuta in sessione; ritardo verso il centralino solo nella schermata iniziale).
+- Scelta del file con la finestra di dialogo del sistema; più schermi; testi dell'interfaccia in altre lingue.
+- Prova su Windows vero e su schermi con scala diversa da 100%.

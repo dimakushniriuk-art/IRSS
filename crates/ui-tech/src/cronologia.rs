@@ -1,0 +1,191 @@
+//! Cronologia delle sessioni sul PC del tecnico: solo da leggere (per
+//! ricollegarsi serve sempre un codice nuovo del cliente). Una riga per
+//! sessione o richiesta, campi separati da tabulazioni, nel file
+//! `cronologia-sessioni.txt` della cartella dei file ricevuti.
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+/// Nome del file.
+pub const FILE_NAME: &str = "cronologia-sessioni.txt";
+
+/// Esito, per il colore del pallino.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    /// Sessione chiusa normalmente.
+    Ok,
+    /// Chiusa per un motivo da notare (chiave tolta, rete).
+    Warning,
+    /// Rifiutata, scaduta, errore.
+    Failed,
+}
+
+impl Outcome {
+    fn code(self) -> &'static str {
+        match self {
+            Outcome::Ok => "ok",
+            Outcome::Warning => "attenzione",
+            Outcome::Failed => "fallita",
+        }
+    }
+
+    fn parse(s: &str) -> Option<Self> {
+        match s {
+            "ok" => Some(Outcome::Ok),
+            "attenzione" => Some(Outcome::Warning),
+            "fallita" => Some(Outcome::Failed),
+            _ => None,
+        }
+    }
+}
+
+/// Una voce della cronologia.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    /// Inizio (secondi Unix).
+    pub when: u64,
+    /// Cliente (vuoto se la sessione non è partita).
+    pub customer: String,
+    /// Macchina.
+    pub machine: String,
+    /// Durata in secondi (0 se non è partita).
+    pub seconds: u64,
+    /// Permessi concessi, in breve.
+    pub perms: String,
+    /// Come è finita.
+    pub result: String,
+    /// Esito.
+    pub outcome: Outcome,
+}
+
+fn clean(s: &str) -> String {
+    s.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect::<String>()
+        .trim()
+        .to_string()
+}
+
+impl Entry {
+    fn to_line(&self) -> String {
+        format!(
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            self.when,
+            clean(&self.customer),
+            clean(&self.machine),
+            self.seconds,
+            clean(&self.perms),
+            self.outcome.code(),
+            clean(&self.result)
+        )
+    }
+
+    fn parse(line: &str) -> Option<Self> {
+        let f: Vec<&str> = line.split('\t').collect();
+        let [when, customer, machine, seconds, perms, outcome, result] = f.as_slice() else {
+            return None;
+        };
+        Some(Entry {
+            when: when.parse().ok()?,
+            customer: (*customer).into(),
+            machine: (*machine).into(),
+            seconds: seconds.parse().ok()?,
+            perms: (*perms).into(),
+            outcome: Outcome::parse(outcome)?,
+            result: (*result).into(),
+        })
+    }
+}
+
+/// Percorso del file nella cartella indicata.
+pub fn path(dir: &Path) -> PathBuf {
+    dir.join(FILE_NAME)
+}
+
+/// Aggiunge una voce (errori ignorati: la cronologia è solo un aiuto).
+pub fn append(dir: &Path, e: &Entry) {
+    let _ = std::fs::create_dir_all(dir);
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path(dir))
+    {
+        let _ = f.write_all(e.to_line().as_bytes());
+    }
+}
+
+/// Ultime `n` voci, la più recente per prima; righe illeggibili saltate.
+pub fn recent(dir: &Path, n: usize) -> Vec<Entry> {
+    let text = std::fs::read_to_string(path(dir)).unwrap_or_default();
+    let mut v: Vec<Entry> = text.lines().filter_map(Entry::parse).collect();
+    v.reverse();
+    v.truncate(n);
+    v
+}
+
+/// «adesso», «12 min fa», «3 ore fa», «ieri», «5 giorni fa».
+pub fn ago(when: u64, now: u64) -> String {
+    let s = now.saturating_sub(when);
+    match s {
+        0..=59 => "adesso".into(),
+        60..=3599 => format!("{} min fa", s / 60),
+        3600..=86_399 => {
+            let h = s / 3600;
+            if h == 1 {
+                "1 ora fa".into()
+            } else {
+                format!("{h} ore fa")
+            }
+        }
+        86_400..=172_799 => "ieri".into(),
+        _ => format!("{} giorni fa", s / 86_400),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    fn e(when: u64, customer: &str, outcome: Outcome) -> Entry {
+        Entry {
+            when,
+            customer: customer.into(),
+            machine: "MAC-0001".into(),
+            seconds: 754,
+            perms: "comando".into(),
+            result: "chiusa\tcon\nritorni".into(),
+            outcome,
+        }
+    }
+
+    #[test]
+    fn scrive_e_rilegge_le_ultime() {
+        let d = tempfile::tempdir().unwrap();
+        append(d.path(), &e(1, "Uno", Outcome::Ok));
+        append(d.path(), &e(2, "Due", Outcome::Failed));
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(path(d.path()))
+            .unwrap()
+            .write_all(b"riga rotta\n")
+            .unwrap();
+        append(d.path(), &e(3, "Tre", Outcome::Warning));
+        let r = recent(d.path(), 2);
+        assert_eq!(r.len(), 2);
+        assert_eq!(r[0].customer, "Tre");
+        assert_eq!(r[0].result, "chiusa con ritorni");
+        assert_eq!(r[1].outcome, Outcome::Failed);
+        assert!(recent(Path::new("/non/esiste"), 5).is_empty());
+    }
+
+    #[test]
+    fn tempo_trascorso() {
+        assert_eq!(ago(100, 130), "adesso");
+        assert_eq!(ago(0, 720), "12 min fa");
+        assert_eq!(ago(0, 3600), "1 ora fa");
+        assert_eq!(ago(0, 7300), "2 ore fa");
+        assert_eq!(ago(0, 90_000), "ieri");
+        assert_eq!(ago(0, 432_000), "5 giorni fa");
+    }
+}

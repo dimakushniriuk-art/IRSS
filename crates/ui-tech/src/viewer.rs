@@ -1,13 +1,17 @@
-//! Finestra del tecnico: schermo del cliente, mouse e tastiera, chat e «Termina».
+//! Sessione nella finestra del tecnico: barra (cliente verificato, durata,
+//! permessi, rete, «Termina»), schermo del cliente, mouse e tastiera, chat.
 
 use eframe::egui;
 use irss_input::{Button, InputEvent, KeyCode, NamedKey};
+use irss_proto::Profile;
 use irss_screen::Decoder;
 use irss_transport::Outgoing;
-use irss_ui_common::{ChatLink, ChatLog, ChatWindow, Line, Role, save_pasted_image};
+use irss_ui_common::{
+    ChatAction, ChatLink, ChatLog, ChatWindow, Line, Role, save_pasted_image, theme,
+};
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
 /// Stato condiviso tra la rete e la finestra.
@@ -23,12 +27,29 @@ pub struct Shared {
     pub closed: Option<String>,
     /// Per chiedere alla finestra di ridisegnarsi.
     pub ctx: Option<egui::Context>,
+    /// Byte dello schermo ricevuti dall'ultima misura.
+    pub rx_bytes: u64,
+    rx_since: Option<Instant>,
+    rx_bps: u64,
 }
 
 impl Shared {
     /// Aggiunge un avviso alla chat.
     pub fn push_chat(&mut self, line: String) {
         self.log.push(Line::System(line));
+    }
+
+    /// Banda dello schermo ricevuta (bit/s), media sull'ultimo secondo.
+    pub fn rx_rate(&mut self) -> u64 {
+        let now = Instant::now();
+        let since = *self.rx_since.get_or_insert(now);
+        let dt = now.duration_since(since).as_secs_f64();
+        if dt >= 1.0 {
+            self.rx_bps = (self.rx_bytes as f64 * 8.0 / dt) as u64;
+            self.rx_bytes = 0;
+            self.rx_since = Some(now);
+        }
+        self.rx_bps
     }
 
     /// Chiede un nuovo disegno della finestra.
@@ -39,13 +60,38 @@ impl Shared {
     }
 }
 
-/// La finestra.
+/// Scelta del tecnico dopo la fine della sessione.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EndChoice {
+    /// Torna alla schermata «Nuova assistenza».
+    New,
+    /// Chiude il programma.
+    Exit,
+}
+
+/// Chi è dall'altra parte e cosa può fare il tecnico.
+#[derive(Debug, Clone)]
+pub struct SessionInfo {
+    /// Nome verificato della macchina (dal certificato).
+    pub machine: String,
+    /// Cliente (organizzazione del certificato della macchina).
+    pub customer: String,
+    /// Profilo concesso dal cliente.
+    pub granted: Profile,
+    /// Profilo chiesto dal tecnico.
+    pub requested: Profile,
+    /// Lingua del cliente.
+    pub language: String,
+}
+
+/// Lo schermo del cliente con la barra della sessione.
+/// Larghezza della colonna della chat durante la sessione.
+const CHAT_WIDTH: f32 = 400.0;
+
 pub struct Viewer {
     shared: Arc<Mutex<Shared>>,
     out: mpsc::Sender<Outgoing>,
-    title: String,
-    permissions: String,
-    control: bool,
+    info: SessionInfo,
     tex: Option<egui::TextureHandle>,
     seen: u64,
     remote_focus: bool,
@@ -57,25 +103,41 @@ pub struct Viewer {
     link: Arc<ChatLink>,
     chat: ChatWindow,
     pasted: u32,
+    started: Instant,
+    closed_after: Option<Duration>,
+    real_size: bool,
+    confirm_end: bool,
+    show_summary: bool,
+    palette: Option<Palette>,
+    /// Messaggi da mostrare a fine sessione (registro salvato, consegnato…);
+    /// `None` finché il salvataggio è in corso.
+    pub notes: Option<Vec<String>>,
+    /// Offrire «Nuova assistenza» a fine sessione (finestra completa).
+    pub offer_new: bool,
 }
 
 impl Viewer {
-    /// Nuova finestra.
+    /// Nuova vista della sessione.
     pub fn new(
         shared: Arc<Mutex<Shared>>,
         out: mpsc::Sender<Outgoing>,
-        title: String,
-        permissions: String,
-        control: bool,
+        info: SessionInfo,
         link: Arc<ChatLink>,
-        peer: &str,
     ) -> Self {
+        let chat = ChatWindow::new(Role::Technician, &info.machine);
+        if let Ok(mut s) = shared.lock() {
+            let (r, g) = (info.requested, info.granted);
+            if (r.control && !g.control) || (r.files && !g.files) {
+                s.push_chat(format!(
+                    "Il cliente ha concesso meno di quanto chiesto: {}.",
+                    g.describe()
+                ));
+            }
+        }
         Viewer {
             shared,
             out,
-            title,
-            permissions,
-            control,
+            info,
             tex: None,
             seen: 0,
             remote_focus: false,
@@ -85,8 +147,16 @@ impl Viewer {
             last_move: None,
             ended: false,
             link,
-            chat: ChatWindow::new(Role::Technician, peer),
+            chat,
             pasted: 0,
+            started: Instant::now(),
+            closed_after: None,
+            real_size: false,
+            confirm_end: false,
+            show_summary: true,
+            palette: None,
+            notes: None,
+            offer_new: false,
         }
     }
 
@@ -268,12 +338,206 @@ fn map_key(key: egui::Key, with_command: bool) -> Option<KeyCode> {
     Some(KeyCode::Named(named))
 }
 
-impl eframe::App for Viewer {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+/// Durata come «m:ss» oppure «h:mm:ss».
+pub fn clock(d: Duration) -> String {
+    let s = d.as_secs();
+    if s >= 3600 {
+        format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
+    } else {
+        format!("{}:{:02}", s / 60, s % 60)
+    }
+}
+
+/// Nome della lingua per il tecnico.
+pub fn language_name(code: &str) -> &str {
+    match code {
+        "it" => "italiano",
+        "en" => "inglese",
+        "de" => "tedesco",
+        "fr" => "francese",
+        "es" => "spagnolo",
+        other => other,
+    }
+}
+
+/// Banda ricevuta in forma leggibile.
+fn rate_text(bps: u64) -> String {
+    if bps >= 1_000_000 {
+        format!("{:.1} Mbit/s", bps as f64 / 1e6)
+    } else {
+        format!("{} kbit/s", bps / 1000)
+    }
+}
+
+/// Permesso concesso (colorato) o no (barrato).
+fn perm(ui: &mut egui::Ui, name: &str, on: bool, color: egui::Color32) {
+    let t = egui::RichText::new(name).small();
+    let t = if on {
+        t.color(color)
+    } else {
+        t.color(theme::MUTED).strikethrough()
+    };
+    ui.label(t).on_hover_text(if on {
+        "Concesso dal cliente"
+    } else {
+        "Non concesso dal cliente"
+    });
+}
+
+/// Funzioni raggiungibili da Ctrl+K.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Command {
+    Safety(&'static str),
+    Critical,
+    File,
+    Chat,
+    Scale,
+    TakeBack,
+    ReleaseKeys,
+    End,
+}
+
+/// Una riga della casella dei comandi.
+struct Item {
+    group: &'static str,
+    label: String,
+    hint: &'static str,
+    keys: &'static str,
+    command: Command,
+}
+
+fn items(real_size: bool, chat_open: bool) -> Vec<Item> {
+    let mut v: Vec<Item> = irss_chat::SAFETY_TEXTS
+        .iter()
+        .map(|s| Item {
+            group: "Sicurezza",
+            label: format!("Testo di sicurezza: {}", s.texts[0]),
+            hint: "nella lingua del cliente, da confermare",
+            keys: "",
+            command: Command::Safety(s.code),
+        })
+        .collect();
+    v.push(Item {
+        group: "Sicurezza",
+        label: "Istruzione critica".into(),
+        hint: "il cliente deve confermare di averla capita",
+        keys: "",
+        command: Command::Critical,
+    });
+    let it = |group, label: &str, hint, keys, command| Item {
+        group,
+        label: label.into(),
+        hint,
+        keys,
+        command,
+    };
+    v.push(it(
+        "Comunicazione",
+        "Invia un file",
+        "anche trascinandolo nella finestra",
+        "",
+        Command::File,
+    ));
+    v.push(it(
+        "Comunicazione",
+        if chat_open {
+            "Nascondi la chat"
+        } else {
+            "Mostra la chat"
+        },
+        "",
+        "",
+        Command::Chat,
+    ));
+    v.push(it(
+        "Macchina",
+        "Riprendi mouse e tastiera",
+        "smetti di comandare la macchina",
+        "",
+        Command::TakeBack,
+    ));
+    v.push(it(
+        "Macchina",
+        "Rilascia tutti i tasti",
+        "se un tasto sembra bloccato",
+        "",
+        Command::ReleaseKeys,
+    ));
+    v.push(it(
+        "Vista",
+        if real_size {
+            "Adatta alla finestra"
+        } else {
+            "Dimensione reale (1:1)"
+        },
+        "",
+        "",
+        Command::Scale,
+    ));
+    v.push(it(
+        "Sessione",
+        "Termina la sessione",
+        "con conferma",
+        "",
+        Command::End,
+    ));
+    v
+}
+
+/// Casella dei comandi aperta.
+#[derive(Debug, Default)]
+struct Palette {
+    query: String,
+    selected: usize,
+}
+
+impl Viewer {
+    /// Rilascia tasti e pulsanti tenuti premuti (cambio di fuoco, fine).
+    fn release_all(&mut self) {
+        for k in self.keys_down.clone() {
+            self.key(k, false);
+        }
+        for b in std::mem::take(&mut self.buttons_down) {
+            self.send_input(InputEvent::Button {
+                button: b,
+                down: false,
+            });
+        }
+        self.mods = (false, false, false);
+    }
+
+    fn take_back(&mut self) {
+        if self.remote_focus {
+            self.release_all();
+            self.remote_focus = false;
+        }
+    }
+
+    fn run(&mut self, c: Command) {
+        match c {
+            Command::Safety(code) => {
+                if let Some(o) = self.link.apply(ChatAction::Safety(code.into())) {
+                    let _ = self.out.try_send(o);
+                }
+                self.chat.open = true;
+            }
+            Command::Critical => self.chat.start_critical(),
+            Command::File | Command::Chat if !self.chat.open => self.chat.open = true,
+            Command::File => {}
+            Command::Chat => self.chat.open = false,
+            Command::Scale => self.real_size = !self.real_size,
+            Command::TakeBack => self.take_back(),
+            Command::ReleaseKeys => self.release_all(),
+            Command::End => self.confirm_end = true,
+        }
+    }
+
+    /// Disegna la sessione. A sessione chiusa restituisce la scelta del tecnico.
+    pub fn draw(&mut self, ui: &mut egui::Ui) -> Option<EndChoice> {
         let ctx = ui.ctx().clone();
         let shared_arc = self.shared.clone();
         let Ok(mut shared) = shared_arc.lock() else {
-            return;
+            return None;
         };
         if shared.version != self.seen {
             self.seen = shared.version;
@@ -291,59 +555,199 @@ impl eframe::App for Viewer {
                 }
             }
         }
+        let rate = shared.rx_rate();
         let closed = shared.closed.clone();
-        if ctx.input(|i| i.viewport().close_requested()) {
-            self.end();
+        let active = closed.is_none();
+        if !active && self.closed_after.is_none() {
+            self.closed_after = Some(self.started.elapsed());
+            self.remote_focus = false;
+        }
+        if ctx.input(|i| i.viewport().close_requested()) && active {
+            // Chiudere la finestra a sessione aperta chiede conferma.
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.confirm_end = true;
+        }
+        // Ctrl+K: tutte le funzioni (il tasto non arriva alla macchina).
+        if active && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::K)) {
+            self.take_back();
+            self.palette = Some(Palette::default());
+        }
+        let elapsed = self.closed_after.unwrap_or_else(|| self.started.elapsed());
+        let g = self.info.granted;
+
+        if let Some(reason) = &closed
+            && self.show_summary
+        {
+            let (sent, confirmed, files_in, files_out) = shared.log.summary();
+            drop(shared);
+            return self.summary(ui, reason, elapsed, sent, confirmed, files_in, files_out);
         }
 
-        egui::Panel::top("barra").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                match &closed {
-                    None => {
-                        ui.label(
-                            egui::RichText::new(format!("● Sessione attiva con {}", self.title))
-                                .strong()
-                                .color(egui::Color32::from_rgb(0, 140, 60)),
-                        );
-                    }
-                    Some(r) => {
-                        ui.label(
-                            egui::RichText::new(format!("Sessione chiusa: {r}"))
-                                .strong()
-                                .color(egui::Color32::from_rgb(180, 30, 30)),
-                        );
-                    }
-                }
-                ui.label(&self.permissions);
-                self.chat.toggle_button(ui, &shared.log);
-                if closed.is_none() && ui.button("Termina").clicked() {
-                    self.end();
-                }
-            });
-        });
-
+        // Schermo del cliente a sinistra, chat in una colonna fissa a destra
+        // (spazio diviso a mano: niente pannelli che si allargano da soli).
+        let mut actions = Vec::new();
         let mut central = None;
-        egui::CentralPanel::default_margins().show(ui, |ui| {
-            let Some(tex) = &self.tex else {
-                ui.centered_and_justified(|ui| ui.label("In attesa dello schermo del cliente..."));
-                return;
-            };
-            let avail = ui.available_size();
-            let img = tex.resolution_vec2();
-            let scale = (avail.x / img.x).min(avail.y / img.y).min(1.0);
-            let resp = ui.add(
-                egui::Image::new((tex.id(), img * scale)).sense(egui::Sense::click_and_drag()),
-            );
-            if resp.clicked() || resp.drag_started() {
-                self.remote_focus = true;
-                ui.memory_mut(|m| m.stop_text_input());
-            }
-            central = Some((resp.rect, ui.layer_id()));
-        });
-
-        // Chat: finestra libera sopra lo schermo.
-        let actions = self.chat.show(&ctx, &mut shared.log, closed.is_none());
+        let chat_open = self.chat.open;
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(theme::BG_DEEP))
+            .show(ui, |ui| {
+                let full = ui.max_rect();
+                let chat_w = if chat_open {
+                    CHAT_WIDTH.min(full.width() * 0.45)
+                } else {
+                    0.0
+                };
+                if chat_open {
+                    let chat_rect = egui::Rect::from_min_max(
+                        egui::pos2(full.right() - chat_w, full.top()),
+                        full.max,
+                    );
+                    ui.painter().rect_filled(chat_rect, 0.0, theme::SIDE);
+                    ui.painter().vline(
+                        chat_rect.left(),
+                        chat_rect.y_range(),
+                        egui::Stroke::new(1.0, theme::LINE),
+                    );
+                    let inner = chat_rect.shrink(12.0);
+                    ui.scope_builder(
+                        egui::UiBuilder::new()
+                            .max_rect(inner)
+                            .layout(egui::Layout::top_down(egui::Align::Min)),
+                        |ui| {
+                            ui.set_clip_rect(inner.expand(4.0));
+                            ui.horizontal(|ui| {
+                                ui.label(irss_ui_common::bold("Chat", 16.0));
+                                ui.label(
+                                    egui::RichText::new(format!(
+                                        "cliente: {}",
+                                        language_name(&self.info.language)
+                                    ))
+                                    .small()
+                                    .color(theme::MUTED),
+                                );
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        if ui.small_button("Chiudi").clicked() {
+                                            self.chat.open = false;
+                                        }
+                                    },
+                                );
+                            });
+                            ui.separator();
+                            actions = self.chat.show_in(ui, &mut shared.log, active);
+                        },
+                    );
+                }
+                let screen_rect = egui::Rect::from_min_max(
+                    egui::pos2(full.left() + 14.0, full.top() + 70.0),
+                    egui::pos2(full.right() - chat_w - 14.0, full.bottom() - 14.0),
+                );
+                let mut ui = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(screen_rect)
+                        .layout(egui::Layout::top_down(egui::Align::Min)),
+                );
+                ui.set_clip_rect(screen_rect.expand(4.0));
+                let ui = &mut ui;
+                let panel = ui.max_rect();
+                let Some(tex) = &self.tex else {
+                    ui.centered_and_justified(|ui| {
+                        ui.label(
+                            egui::RichText::new(if active {
+                                "In attesa dello schermo del cliente..."
+                            } else {
+                                "Nessuna immagine ricevuta."
+                            })
+                            .color(theme::MUTED),
+                        )
+                    });
+                    central = Some((panel, panel, panel, ui.layer_id(), false));
+                    return;
+                };
+                let img = tex.resolution_vec2();
+                let sense = egui::Sense::click_and_drag();
+                let clip = ui.clip_rect();
+                let resp = if self.real_size {
+                    let source = if self.remote_focus {
+                        egui::scroll_area::ScrollSource::SCROLL_BAR
+                    } else {
+                        egui::scroll_area::ScrollSource::ALL
+                    };
+                    egui::ScrollArea::both()
+                        .auto_shrink(false)
+                        .scroll_source(source)
+                        .show(ui, |ui| {
+                            ui.add(egui::Image::new((tex.id(), img)).sense(sense))
+                        })
+                        .inner
+                } else {
+                    let avail = ui.available_size();
+                    let scale = (avail.x / img.x).min(avail.y / img.y).min(1.0);
+                    ui.vertical_centered(|ui| {
+                        ui.add(egui::Image::new((tex.id(), img * scale)).sense(sense))
+                    })
+                    .inner
+                };
+                let visible = resp.rect.intersect(clip);
+                let (w, c) = if self.remote_focus {
+                    (3.0, theme::ACCENT)
+                } else {
+                    (1.0, theme::LINE)
+                };
+                ui.painter().rect_stroke(
+                    visible.expand(w),
+                    egui::CornerRadius::same(4),
+                    egui::Stroke::new(w, c),
+                    egui::StrokeKind::Inside,
+                );
+                if (resp.clicked() || resp.drag_started()) && g.control && active {
+                    self.remote_focus = true;
+                    ui.memory_mut(|m| m.stop_text_input());
+                }
+                central = Some((panel, resp.rect, visible, ui.layer_id(), true));
+            });
+        let unread = self.chat.unread(&shared.log);
         drop(shared);
+        let panel = central.map_or(ctx.content_rect(), |c| c.0);
+
+        self.toolbar(&ctx, panel, active, elapsed, rate, unread);
+
+        // Sotto lo schermo: dove vanno mouse e tastiera.
+        let (hint, fill, color) = match &closed {
+            Some(r) => (format!("Sessione chiusa: {r}"), theme::DANGER, egui::Color32::WHITE),
+            None if !g.control => (
+                "Solo visualizzazione: il cliente non ha concesso mouse e tastiera".into(),
+                theme::PANEL,
+                theme::MUTED,
+            ),
+            None if self.remote_focus => (
+                "Stai comandando la macchina · clic fuori dallo schermo per riprendere mouse e tastiera"
+                    .into(),
+                theme::ACCENT,
+                theme::ON_ACCENT,
+            ),
+            None => (
+                "Clic sullo schermo per comandare la macchina · Ctrl+K: tutte le funzioni".into(),
+                theme::PANEL,
+                theme::MUTED,
+            ),
+        };
+        egui::Area::new(egui::Id::unique("suggerimento"))
+            .order(egui::Order::Foreground)
+            .pivot(egui::Align2::CENTER_BOTTOM)
+            .fixed_pos(egui::pos2(panel.center().x, panel.bottom() - 22.0))
+            .interactable(false)
+            .show(&ctx, |ui| {
+                egui::Frame::new()
+                    .fill(fill)
+                    .corner_radius(egui::CornerRadius::same(16))
+                    .inner_margin(egui::Margin::symmetric(14, 7))
+                    .show(ui, |ui| {
+                        ui.label(egui::RichText::new(hint).small().color(color));
+                    });
+            });
+
         for a in actions {
             if let Some(o) = self.link.apply(a) {
                 let _ = self.out.try_send(o);
@@ -353,26 +757,464 @@ impl eframe::App for Viewer {
         let typing = ctx.egui_wants_keyboard_input();
         let events = ctx.input(|i| i.events.clone());
         // Immagine incollata (Ctrl+V) mentre si scrive in chat: si invia come file.
-        if typing || !self.remote_focus {
+        if active && (typing || !self.remote_focus) {
             for ev in &events {
                 if let egui::Event::PasteImage(img) = ev {
                     self.pasted += 1;
                     let dir = std::env::temp_dir().join("irss-incollate");
                     if let Some(p) = save_pasted_image(img, &dir, self.pasted)
-                        && let Some(o) = self.link.apply(irss_ui_common::ChatAction::File(p))
+                        && let Some(o) = self.link.apply(ChatAction::File(p))
                     {
                         let _ = self.out.try_send(o);
                     }
                 }
             }
         }
-        if let Some((rect, layer)) = central
-            && self.control
-            && closed.is_none()
+        let modal_open = self.confirm_end || self.palette.is_some();
+        if let Some((_, rect, visible, layer, true)) = central
+            && g.control
+            && active
+            && !modal_open
         {
-            let over = |p: egui::Pos2| rect.contains(p) && ctx.layer_id_at(p) == Some(layer);
+            let over = |p: egui::Pos2| visible.contains(p) && ctx.layer_id_at(p) == Some(layer);
+            // Clic fuori dallo schermo: mouse e tastiera tornano al tecnico.
+            if self.remote_focus
+                && ctx.input(|i| i.pointer.any_pressed())
+                && let Some(p) = ctx.input(|i| i.pointer.interact_pos())
+                && !over(p)
+            {
+                self.take_back();
+            }
             self.forward(&events, rect, &over, typing);
+        } else if modal_open {
+            self.take_back();
+        }
+
+        self.palette_ui(&ctx, active);
+        if self.confirm_end && active {
+            let m = egui::Modal::new(egui::Id::unique("conferma-termina")).show(&ctx, |ui| {
+                ui.set_max_width(420.0);
+                ui.label(irss_ui_common::bold("Terminare la sessione?", 20.0));
+                ui.label(
+                    egui::RichText::new(
+                        "Per collegarti di nuovo il cliente dovrà creare un nuovo codice.",
+                    )
+                    .color(theme::MUTED),
+                );
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if ui.add(theme::danger("Termina")).clicked() {
+                        self.confirm_end = false;
+                        self.release_all();
+                        self.end();
+                    }
+                    if ui.button("Continua la sessione").clicked() {
+                        self.confirm_end = false;
+                    }
+                });
+            });
+            if m.should_close() {
+                self.confirm_end = false;
+            }
         }
         ctx.request_repaint_after(Duration::from_millis(100));
+        None
+    }
+
+    /// Barra mobile sopra lo schermo.
+    fn toolbar(
+        &mut self,
+        ctx: &egui::Context,
+        panel: egui::Rect,
+        active: bool,
+        elapsed: Duration,
+        rate: u64,
+        unread: usize,
+    ) {
+        let g = self.info.granted;
+        egui::Area::new(egui::Id::unique("barra-sessione"))
+            .order(egui::Order::Foreground)
+            .pivot(egui::Align2::CENTER_TOP)
+            .fixed_pos(egui::pos2(panel.center().x, panel.top() - 58.0))
+            .show(ctx, |ui| {
+                egui::Frame::new()
+                    .fill(theme::PANEL)
+                    .stroke(egui::Stroke::new(1.0, theme::LINE))
+                    .corner_radius(egui::CornerRadius::same(24))
+                    .inner_margin(egui::Margin::symmetric(14, 7))
+                    .shadow(egui::Shadow {
+                        offset: [0, 8],
+                        blur: 24,
+                        spread: 0,
+                        color: egui::Color32::from_black_alpha(140),
+                    })
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            theme::dot(ui, if active { theme::OK } else { theme::DANGER }, 4.5);
+                            ui.label(irss_ui_common::bold(
+                                format!("{} · {}", self.info.customer, self.info.machine),
+                                14.5,
+                            ))
+                            .on_hover_text(
+                                "Cliente e macchina verificati dal certificato della macchina (CA IRSS)",
+                            );
+                            ui.label(egui::RichText::new("verificata").small().color(theme::OK));
+                            ui.label(
+                                egui::RichText::new(clock(elapsed))
+                                    .monospace()
+                                    .color(theme::MUTED),
+                            )
+                            .on_hover_text("Durata della sessione");
+                            ui.separator();
+                            perm(ui, "Vista", g.view, theme::OK);
+                            perm(ui, "Comando", g.control, theme::ACCENT);
+                            perm(ui, "File", g.files, theme::INFO);
+                            if active {
+                                ui.separator();
+                                ui.label(egui::RichText::new(rate_text(rate)).small().color(theme::MUTED))
+                                    .on_hover_text("Dati dello schermo ricevuti al secondo");
+                            }
+                            ui.separator();
+                            if self.tex.is_some() {
+                                let l = if self.real_size { "Adatta" } else { "1:1" };
+                                if ui
+                                    .button(l)
+                                    .on_hover_text("Dimensione reale o adatta alla finestra")
+                                    .clicked()
+                                {
+                                    self.real_size = !self.real_size;
+                                }
+                            }
+                            let chat = if unread > 0 && !self.chat.open {
+                                egui::RichText::new(format!("Chat ({unread})")).color(theme::ACCENT)
+                            } else {
+                                egui::RichText::new("Chat")
+                            };
+                            if ui.selectable_label(self.chat.open, chat).clicked() {
+                                self.chat.open = !self.chat.open;
+                            }
+                            if active {
+                                if ui
+                                    .button(egui::RichText::new("Sicurezza").color(theme::DANGER_TEXT))
+                                    .on_hover_text("Testi di sicurezza e istruzioni critiche")
+                                    .clicked()
+                                {
+                                    self.take_back();
+                                    self.palette = Some(Palette {
+                                        query: "sicurezza".into(),
+                                        selected: 0,
+                                    });
+                                }
+                                if ui
+                                    .button(egui::RichText::new("Ctrl K").monospace())
+                                    .on_hover_text("Tutte le funzioni")
+                                    .clicked()
+                                {
+                                    self.take_back();
+                                    self.palette = Some(Palette::default());
+                                }
+                                if ui.add(theme::danger("Termina")).clicked() {
+                                    self.confirm_end = true;
+                                }
+                            } else if ui.add(theme::primary("Riepilogo", 13.0)).clicked() {
+                                self.show_summary = true;
+                            }
+                        });
+                    });
+            });
+    }
+
+    /// Casella dei comandi (Ctrl+K): si scrive e si trova ogni funzione.
+    fn palette_ui(&mut self, ctx: &egui::Context, active: bool) {
+        let Some(p) = &mut self.palette else {
+            return;
+        };
+        if !active {
+            self.palette = None;
+            return;
+        }
+        let all = items(self.real_size, self.chat.open);
+        let q = p.query.to_lowercase();
+        let found: Vec<&Item> = all
+            .iter()
+            .filter(|i| {
+                q.split_whitespace().all(|w| {
+                    i.label.to_lowercase().contains(w)
+                        || i.hint.contains(w)
+                        || i.group.to_lowercase().contains(w)
+                })
+            })
+            .collect();
+        let (up, down, enter) = ctx.input(|i| {
+            (
+                i.key_pressed(egui::Key::ArrowUp),
+                i.key_pressed(egui::Key::ArrowDown),
+                i.key_pressed(egui::Key::Enter),
+            )
+        });
+        if down {
+            p.selected = (p.selected + 1).min(found.len().saturating_sub(1));
+        }
+        if up {
+            p.selected = p.selected.saturating_sub(1);
+        }
+        p.selected = p.selected.min(found.len().saturating_sub(1));
+        let mut chosen = None;
+        let m = egui::Modal::new(egui::Id::unique("comandi"))
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::PANEL)
+                    .stroke(egui::Stroke::new(1.0, theme::LINE))
+                    .corner_radius(egui::CornerRadius::same(16))
+                    .inner_margin(egui::Margin::same(12)),
+            )
+            .show(ctx, |ui| {
+                ui.set_width(620.0);
+                let r = ui.add(
+                    egui::TextEdit::singleline(&mut p.query)
+                        .hint_text("Cerca una funzione: sicurezza, file, tasti, termina...")
+                        .desired_width(f32::INFINITY)
+                        .min_size(egui::vec2(0.0, 36.0)),
+                );
+                r.request_focus();
+                if r.changed() {
+                    p.selected = 0;
+                }
+                ui.add_space(4.0);
+                let mut group = "";
+                for (n, it) in found.iter().enumerate() {
+                    if it.group != group {
+                        group = it.group;
+                        ui.add_space(4.0);
+                        ui.label(theme::kicker(group, theme::MUTED));
+                    }
+                    let sel = n == p.selected;
+                    let resp = egui::Frame::new()
+                        .fill(if sel {
+                            theme::ACCENT_SOFT
+                        } else {
+                            egui::Color32::TRANSPARENT
+                        })
+                        .corner_radius(egui::CornerRadius::same(8))
+                        .inner_margin(egui::Margin::symmetric(10, 6))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                let c = if it.group == "Sicurezza" {
+                                    theme::DANGER
+                                } else {
+                                    theme::MUTED
+                                };
+                                theme::dot(ui, c, 4.0);
+                                // Larghezza fissa: i testi lunghi si accorciano con «…».
+                                let text = if sel {
+                                    irss_ui_common::bold(it.label.clone(), 14.5)
+                                } else {
+                                    egui::RichText::new(&it.label)
+                                };
+                                let w = (ui.available_width() - 210.0).max(120.0);
+                                ui.allocate_ui(egui::vec2(w, 22.0), |ui| {
+                                    ui.set_width(w);
+                                    ui.add(egui::Label::new(text).truncate());
+                                });
+                                ui.add(
+                                    egui::Label::new(
+                                        egui::RichText::new(it.hint).small().color(theme::MUTED),
+                                    )
+                                    .truncate(),
+                                );
+                                if !it.keys.is_empty() {
+                                    ui.label(egui::RichText::new(it.keys).monospace().small());
+                                }
+                            });
+                        })
+                        .response
+                        .interact(egui::Sense::click());
+                    if resp.clicked() {
+                        chosen = Some(it.command.clone());
+                    }
+                }
+                if found.is_empty() {
+                    ui.label(egui::RichText::new("Nessuna funzione trovata.").color(theme::MUTED));
+                }
+                ui.add_space(4.0);
+                ui.label(
+                    egui::RichText::new(
+                        "Su e giù per scegliere · Invio per eseguire · Esc per chiudere",
+                    )
+                    .small()
+                    .color(theme::MUTED),
+                );
+            });
+        if enter && let Some(it) = found.get(p.selected) {
+            chosen = Some(it.command.clone());
+        }
+        let close = m.should_close();
+        if let Some(c) = chosen {
+            self.palette = None;
+            self.run(c);
+        } else if close {
+            self.palette = None;
+        }
+    }
+
+    /// Riepilogo a fine sessione, a schermo intero.
+    #[allow(clippy::too_many_arguments)]
+    fn summary(
+        &mut self,
+        ui: &mut egui::Ui,
+        reason: &str,
+        elapsed: Duration,
+        sent: usize,
+        confirmed: usize,
+        files_in: usize,
+        files_out: usize,
+    ) -> Option<EndChoice> {
+        let mut choice = None;
+        egui::CentralPanel::default().show(ui, |ui| {
+            let width = ui.available_width().min(720.0);
+            let top = ((ui.available_height() - 520.0) / 2.0).max(20.0);
+            ui.add_space(top);
+            ui.horizontal(|ui| {
+                ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
+                ui.vertical(|ui| {
+                    ui.set_width(width);
+                    ui.horizontal(|ui| {
+                        let (rect, _) =
+                            ui.allocate_exact_size(egui::vec2(56.0, 56.0), egui::Sense::hover());
+                        let p = ui.painter();
+                        p.circle(
+                            rect.center(),
+                            26.0,
+                            theme::OK_SOFT,
+                            egui::Stroke::new(2.0, theme::OK),
+                        );
+                        let c = rect.center();
+                        p.line_segment(
+                            [c + egui::vec2(-10.0, 0.0), c + egui::vec2(-3.0, 8.0)],
+                            egui::Stroke::new(3.0, theme::OK),
+                        );
+                        p.line_segment(
+                            [c + egui::vec2(-3.0, 8.0), c + egui::vec2(11.0, -8.0)],
+                            egui::Stroke::new(3.0, theme::OK),
+                        );
+                        ui.vertical(|ui| {
+                            ui.label(irss_ui_common::bold("Sessione chiusa", 36.0));
+                            ui.label(
+                                egui::RichText::new(format!(
+                                    "{} · {} · {reason}",
+                                    self.info.customer, self.info.machine
+                                ))
+                                .color(theme::MUTED),
+                            );
+                        });
+                    });
+                    ui.add_space(14.0);
+                    ui.columns(3, |cols| {
+                        let stat = |ui: &mut egui::Ui, label: &str, big: String, small: String| {
+                            theme::card(theme::PANEL, theme::PANEL).show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.label(egui::RichText::new(label).small().color(theme::MUTED));
+                                ui.horizontal(|ui| {
+                                    ui.label(irss_ui_common::bold(big, 28.0));
+                                    ui.label(egui::RichText::new(small).color(theme::OK));
+                                });
+                            });
+                        };
+                        stat(&mut cols[0], "Durata", clock(elapsed), String::new());
+                        stat(
+                            &mut cols[1],
+                            "Istruzioni critiche",
+                            sent.to_string(),
+                            format!("{confirmed} confermate"),
+                        );
+                        stat(
+                            &mut cols[2],
+                            "File",
+                            (files_in + files_out).to_string(),
+                            format!("{files_in} ricevuti, {files_out} inviati"),
+                        );
+                    });
+                    ui.add_space(10.0);
+                    theme::card(theme::PANEL, theme::PANEL).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.label(theme::kicker("Registro di sessione", theme::MUTED));
+                        match &self.notes {
+                            None => {
+                                ui.horizontal(|ui| {
+                                    ui.spinner();
+                                    ui.label("Firma, cifratura e consegna del registro...");
+                                });
+                            }
+                            Some(n) => {
+                                for line in n {
+                                    ui.label(egui::RichText::new(line).small());
+                                }
+                            }
+                        }
+                    });
+                    ui.add_space(14.0);
+                    let ready = self.notes.is_some();
+                    ui.horizontal(|ui| {
+                        if self.offer_new
+                            && ui
+                                .add_enabled(
+                                    ready,
+                                    theme::primary("NUOVA ASSISTENZA", 17.0)
+                                        .min_size(egui::vec2(width - 260.0, 50.0)),
+                                )
+                                .clicked()
+                        {
+                            choice = Some(EndChoice::New);
+                        }
+                        if ui
+                            .add(
+                                egui::Button::new("Rileggi la chat")
+                                    .min_size(egui::vec2(120.0, 50.0)),
+                            )
+                            .clicked()
+                        {
+                            self.show_summary = false;
+                            self.chat.open = true;
+                        }
+                        if ui
+                            .add_enabled(
+                                ready,
+                                egui::Button::new("Esci").min_size(egui::vec2(100.0, 50.0)),
+                            )
+                            .clicked()
+                        {
+                            choice = Some(EndChoice::Exit);
+                        }
+                    });
+                });
+            });
+        });
+        ui.ctx().request_repaint_after(Duration::from_millis(250));
+        choice
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn durata_e_banda_leggibili() {
+        assert_eq!(clock(Duration::from_secs(5)), "0:05");
+        assert_eq!(clock(Duration::from_secs(754)), "12:34");
+        assert_eq!(clock(Duration::from_secs(3_725)), "1:02:05");
+        assert_eq!(rate_text(2_150_000), "2.1 Mbit/s");
+        assert_eq!(rate_text(256_000), "256 kbit/s");
+    }
+
+    #[test]
+    fn comandi_per_ogni_testo_di_sicurezza() {
+        let all = items(false, false);
+        for s in irss_chat::SAFETY_TEXTS {
+            assert!(all.iter().any(|i| i.command == Command::Safety(s.code)));
+        }
+        assert!(all.iter().any(|i| i.command == Command::End));
     }
 }
