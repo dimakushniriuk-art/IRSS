@@ -84,6 +84,13 @@ impl Recorder {
                 .push(t, &format!("istruzione n.{id} confermata dal cliente")),
             Line::FileIn(p) => s.log.push(t, &format!("file ricevuto: {}", p.display())),
             Line::FileOut(p) => s.log.push(t, &format!("file inviato: {}", p.display())),
+            Line::Control(true) => s
+                .log
+                .push(t, "mouse e tastiera del tecnico abilitati dal cliente"),
+            Line::Control(false) => s
+                .log
+                .push(t, "mouse e tastiera del tecnico bloccati dal cliente"),
+            Line::ControlRequest => s.log.push(t, "il tecnico chiede mouse e tastiera"),
             Line::System(x) if !x.ends_with('%') => s.log.push(t, x),
             Line::System(_) | Line::Note(_) => {}
         }
@@ -172,14 +179,24 @@ mod tests {
         show(Line::Confirmed(1));
         show(Line::System("x.bin: ricevuto 50%".into()));
         show(Line::FileIn("a/b.txt".into()));
+        show(Line::Control(true));
+        show(Line::Control(false));
         let log = r.finish("terminata").unwrap();
-        assert_eq!(*seen.lock().unwrap(), 6);
+        assert_eq!(*seen.lock().unwrap(), 8);
         let all: Vec<&str> = log.events.iter().map(|e| e.text.as_str()).collect();
         assert!(
             all.iter()
                 .any(|t| t.contains("testo di sicurezza n.1 ricevuto"))
         );
         assert!(all.iter().any(|t| t.contains("confermata")));
+        assert!(
+            all.iter()
+                .any(|t| t.contains("tastiera del tecnico abilitati"))
+        );
+        assert!(
+            all.iter()
+                .any(|t| t.contains("tastiera del tecnico bloccati"))
+        );
         assert!(all.iter().any(|t| t.contains("1 inviati, 1 ricevuti")));
         assert!(
             !all.iter()

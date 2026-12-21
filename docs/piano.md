@@ -51,7 +51,7 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [x] Token QR firmato `[v, m, n, iat, exp]`, forma testo `IRSS1-…` (base32) e QR (base45)
 - [x] Verifica lato server: firma, certificato, revoca, macchina, durata ≤ 10 min, tolleranza orologio, anti-riuso
 - [x] `irss-ui-client qr` e `irss-server verifica-qr` da riga di comando
-- [ ] Immagine QR sullo schermo del cliente
+- [x] Immagine QR sullo schermo del cliente (`qrcodegen`, MIT; contenuto base45 in modo alfanumerico, correzione media), con codice in testo, «Copia codice», «Invia per e-mail», «Nuovo codice» e rinnovo automatico prima della scadenza. Provato: QR letto da `zbarimg` e incollato nel programma del tecnico → sessione aperta
 - [ ] Controllo di presenza continuo ogni 500 ms durante la sessione
 - [ ] Backend `piv` per YubiKey reale via PC/SC su Windows (serve hardware)
 - [ ] Ora del QR presa dal server invece che dall'orologio della macchina
@@ -80,7 +80,9 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [x] Il cliente può solo ridurre il profilo (vista / controllo / file); rifiuto automatico dopo 2 minuti
 - [x] Prova a riga di comando: `irss-server prova-sessione` (finestra testuale)
 - [ ] `hwkey-tech` via webauthn.dll (chiave FIDO2 vera)
-- [ ] Finestra grafica «Accetta» (egui) con nome verificato, profilo, lingua
+- [x] Finestra grafica «Accetta» (egui) con nome verificato, ruolo, cosa chiede, file da spuntare apposta, conto alla rovescia; lingua della configurazione nella decisione firmata ([interfaccia-cliente.md](interfaccia-cliente.md))
+- [x] **Secondo consenso per mouse e tastiera (richiesta di Dima):** a sessione aperta mouse e tastiera del tecnico partono **bloccati**; il cliente li abilita con un clic e li blocca quando vuole; il tecnico può solo chiederli («Chiedi comando»). Filtro sulla macchina cambiato prima dell'avviso al tecnico, tasti rilasciati al blocco, conferme critiche sospese 1 s dopo ogni evento del tecnico, tutto nel registro di sessione
+- [x] Programma del cliente, finestra completa senza riga di comando: chiave trovata da sola + PIN, certificato della macchina verificato sul PC, codice QR, richiesta, sessione, riepilogo con «Nuova assistenza»; impostazioni in `irss-cliente.cfg`; riconnessione automatica al centralino; chiave tolta → torna inerte
 - [x] App tecnico, finestra completa ([interfaccia-tecnico.md](interfaccia-tecnico.md)): chiave trovata da sola + PIN, certificato del tecnico verificato sul PC, codice incollato (anche da e-mail su più righe) con primo controllo di macchina e scadenza, permessi da chiedere (predefinito: vedere + controllo, file solo se spuntati), stato della richiesta in 4 passi con conto alla rovescia, «Annulla», configurazione `irss-tecnico.cfg`
 - [x] Nuovo stile dell'interfaccia del tecnico (richiesta di Dima: come TeamViewer/AnyDesk ma più deciso e più semplice): tema scuro con accento ambra, schermata unica per collegarsi, attesa con conto alla rovescia, barra mobile, chat a fumetti in colonna, Ctrl+K con tutte le funzioni, riepilogo, cronologia delle sessioni, ritardo del centralino
 - [x] Sessione del tecnico: cliente e macchina verificati sempre visibili, durata, permessi concessi, banda, dove vanno mouse e tastiera, «Termina» e chiusura con conferma, riepilogo con esito del registro, «Nuova assistenza»
@@ -118,7 +120,7 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [x] Ritocco senza perdita più compatto: deflate con filtro sulle righe (3-5 volte meno byte di LZ4 su schermate vere: 74 kB invece di 406 kB per 1400×900), decompressione limitata alla dimensione del riquadro
 - [ ] Schermo su canale non ordinato (datagrammi QUIC) per evitare l'attesa dopo un pacchetto perso
 - [ ] Cattura più veloce (DXGI Desktop Duplication / Windows.Graphics.Capture), più schermi, puntatore
-- [ ] Indicatore grafico «Sessione attiva – Termina» anche sul PC del cliente (oggi nel terminale)
+- [x] Indicatore grafico «Sessione attiva – Termina» anche sul PC del cliente (finestra completa)
 
 ### 10. File e chat `[~]`
 - [x] File a blocchi di 256 KiB, SHA-256 del file intero ricalcolato dal disco prima di renderlo visibile; contenuto alterato → scartato

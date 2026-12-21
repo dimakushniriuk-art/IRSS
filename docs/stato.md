@@ -20,6 +20,7 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 - **Rete scarsa fatta in sviluppo (requisito di Dima):** prima di oggi, con 1 Mbit/s, 150 ms e 1% di perdite la sessione cadeva senza mostrare nulla. Ora: controllo del flusso con conferme, priorità a mouse/tastiera/chat, banda e risoluzione del video adattive, QUIC con BBR. Misure (1920×1080, finestra trascinata, `cargo run --release -p irss-robustezza --example rete-scarsa`): rete buona prima immagine 0,1 s e mouse→schermo 103 ms; scarsa 1,2 s e 611 ms; pessima (256 kbit/s, 300 ms, 3%) 4,1 s e 1,6 s, senza cadute. Prova automatica `tests/rete_scarsa.rs` in CI.
 - **Ritocco nitido più leggero:** deflate con filtro invece di LZ4 per il ritocco (3-5 volte meno byte su schermate vere). Stima: una schermata 1400×900 a 256 kbit/s torna nitida in circa 2-3 s invece di circa 13 s (calcolo dai byte, non misurato da capo a capo).
 - **Interfaccia del tecnico fatta in sviluppo ([interfaccia-tecnico.md](interfaccia-tecnico.md)):** `irss-ui-tech` senza argomenti apre la finestra completa: chiave trovata da sola e PIN, codice incollato (anche da e-mail), permessi, attesa di «Accetta» passo per passo, sessione con cliente e macchina verificati sempre in vista, «Termina» con conferma, riepilogo e «Nuova assistenza». Impostazioni in `irss-tecnico.cfg`. Provato con finestre vere su Linux; su Windows con `prova-windows.ps1 -FinestraTecnico`. **Nuovo stile** (tema scuro ambra, schermata unica, barra mobile, chat a fumetti a destra, Ctrl+K per tutte le funzioni, cronologia, riepilogo) provato con finestre vere su Linux; da provare su Windows. Bozza: https://claude.ai/artifact/V2aLudvcgRH2DogsLXgFXJ
+- **Programma del cliente fatto in sviluppo ([interfaccia-cliente.md](interfaccia-cliente.md)):** `irss-ui-client` senza argomenti apre la finestra completa: chiave trovata da sola e PIN, **codice con immagine QR** (più testo, copia, e-mail, nuovo codice), richiesta del tecnico con **«Accetta / Rifiuta»** grafico, sessione con **mouse e tastiera del tecnico bloccati finché il cliente non li abilita** (e bloccabili in ogni momento), riepilogo e «Nuova assistenza». Impostazioni in `irss-cliente.cfg`. Provato con finestre vere su Linux (Xvfb): QR letto da `zbarimg` e incollato nel tecnico, Accetta, abilita/blocca (eventi del tecnico passano solo da abilitati), richiesta del tecnico, istruzione critica confermata, chiave tolta. Da provare su Windows: `prova-windows.ps1 -FinestraCliente`.
 - **Prossimo lavoro senza Dima:** procedura di confronto con TeamViewer/AnyDesk sulla stessa rete limitata; limite di connessioni sul relay.
 - **Serve da Dima:** secondo revisore, secondo custode della CA, dominio; YubiKey vere prima di chiudere il passo 6.
 
@@ -76,6 +77,10 @@ $B/irss-ui-tech assisti --server 127.0.0.1:4433 --cert-server server.der --usb /
 # Il cliente risponde a/v/c/r. Nella chat: /invia PERCORSO, /ok N (cliente), /critico, /sicurezza, /codici (tecnico). Togliere la chiavetta del cliente: la sessione si chiude su entrambi i lati.
 $B/irss-server verifica-registro --dati ./dati
 
+# Finestra completa del cliente (al posto di «attendi»): file irss-cliente.cfg con
+# server, cert-server, radice, revoche (ed eventualmente chiave = /percorso/chiavetta)
+$B/irss-ui-client --config irss-cliente.cfg
+
 # Finestra completa del tecnico (al posto di «assisti»): file irss-tecnico.cfg con
 # server, cert-server, radice, revoche (ed eventualmente chiave = /percorso/chiavetta-tecnico)
 $B/irss-ui-tech finestra --config irss-tecnico.cfg
@@ -86,7 +91,7 @@ Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 
 - Cattura e input reali scritti per Windows ma non ancora provati su un PC Windows vero (la CI li compila soltanto).
 - Schermo: VP8 a banda fissa (2 Mbit/s) e 10 immagini al secondo; in movimento l'immagine è un po' morbida. Solo lo schermo principale, puntatore non disegnato.
-- Sul PC del cliente l'indicatore «Sessione attiva», la chat e le conferme sono nel terminale, non ancora una finestra.
+- Testi della finestra del cliente solo in italiano.
 - Traduzioni dei testi di sicurezza: bozza da far approvare. Registro dei file solo sui due PC.
 
 - La chiave simulata è un file copiabile; il PIN non la cifra.
@@ -95,7 +100,7 @@ Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 - Il login del tecnico usa una chiave simulata al posto di FIDO2.
 - Dati del centralino su file (nessun database); un solo centralino.
 - Il registro a catena di hash scopre le modifiche ma non la cancellazione della coda: serve una firma periodica con chiave separata (passo 12).
-- La finestra «Accetta» è testuale.
+- Con `attendi` (comando di prova) la domanda «Accetta» è ancora nel terminale; la finestra completa la mostra in grafica.
 - Revoca e durata massima non vengono ancora comunicate dal centralino durante una sessione già aperta.
 - Il cliente usa una porta UDP temporanea in uscita per QUIC (non accetta connessioni nuove). Il ripiego su TCP/443 non è ancora fatto.
 - TLS usa il provider `ring`, senza scambio di chiavi post-quantistico.
@@ -110,7 +115,7 @@ Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 | `proto` | Certificati, revoca, QR, anti-riuso persistente, base45, messaggi API |
 | `hwkey-client` | Interfaccia `HwKey`, simulazione USB; manca PIV |
 | `ca-tool` | CA di sviluppo: macchine, tecnici, revoche |
-| `ui-client` | Comandi `qr` e `attendi`; finestra del cliente (`window.rs`), sessione (`session.rs`) |
+| `ui-client` | Finestra completa (`app.rs`), configurazione (`config.rs`), immagine QR (`qr.rs`), chiave/codice/attesa/«Accetta» (`rete.rs`), vista della sessione con consenso a mouse e tastiera (`window.rs`), sessione (`session.rs`); comandi `qr` e `attendi` per le prove |
 | `server` | `Broker` + registro a catena di hash + comandi `avvia`, `verifica-registro`, `verifica-qr`, `prova-sessione` |
 | `screen` | Cattura (Windows), sorgente sintetica, riquadri LZ4, video VP8 con ritocco senza perdita (`video.rs`), decodifica controllata, esempio `misura-schermo` |
 | `input` | Eventi mouse/tastiera, filtro `InputGate`, invio su Windows |

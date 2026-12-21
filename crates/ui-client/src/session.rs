@@ -1,5 +1,11 @@
 //! Sessione sulla macchina: schermo verso il tecnico, mouse e tastiera filtrati
-//! dal profilo accettato, chat e file (nella finestra o nel terminale).
+//! dal profilo accettato e dal consenso del cliente, chat e file (nella
+//! finestra o nel terminale).
+//!
+//! Mouse e tastiera del tecnico partono sempre **bloccati**, anche se il
+//! profilo accettato comprende il controllo: passano solo dopo che il cliente
+//! li abilita (pulsante nella finestra o `/comando si`), e il cliente li può
+//! bloccare di nuovo in ogni momento.
 
 use irss_chat::Side;
 use irss_input::{Injector, InputEvent, InputGate, LogInjector};
@@ -10,7 +16,7 @@ use irss_transport::{CloseReason, Event, Outgoing, SecureChannel, run_session};
 use irss_ui_common::{ChatAction, ChatLink, LinkConfig, Show, parse_console};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Instant;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::mpsc;
@@ -18,6 +24,26 @@ use tokio::sync::mpsc;
 /// Schermo solo senza perdita (`--senza-perdita`): più banda, mai sfocato.
 /// Predefinito: video VP8 in movimento, nitido appena lo schermo è fermo.
 pub static LOSSLESS: AtomicBool = AtomicBool::new(false);
+
+/// Inizio del programma: base per [`LAST_TECH_INPUT`].
+static EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+/// Ultimo evento del tecnico inviato al sistema (ms da [`EPOCH`], 0 = mai).
+static LAST_TECH_INPUT: AtomicU64 = AtomicU64::new(0);
+
+fn now_ms() -> u64 {
+    let e = *EPOCH.get_or_init(Instant::now);
+    u64::try_from(e.elapsed().as_millis())
+        .unwrap_or(u64::MAX)
+        .max(1)
+}
+
+/// Vero se il tecnico ha mosso mouse o tastiera di questo PC nell'ultimo
+/// secondo. In quel momento la finestra del cliente sospende i pulsanti che
+/// solo il cliente può premere (conferme), perché un clic potrebbe essere suo.
+pub fn tech_input_recent() -> bool {
+    let last = LAST_TECH_INPUT.load(Ordering::Relaxed);
+    last != 0 && now_ms().saturating_sub(last) < 1000
+}
 
 /// Da dove prendere lo schermo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,7 +78,8 @@ fn open_injector(mode: ScreenMode) -> Result<Box<dyn Injector>, String> {
 
 /// Testo di aiuto dei comandi nel terminale del cliente.
 pub const COMMANDS: &str = " Comandi: testo + Invio = chat · /ok N = confermo l'istruzione N · \
-/invia PERCORSO = invia un file · /fine = Termina";
+/comando si|no = abilito o blocco mouse e tastiera del tecnico · /invia PERCORSO = invia un file · \
+/fine = Termina";
 
 /// Richieste dell'utente (dalla finestra o dal terminale).
 #[derive(Debug)]
@@ -61,6 +88,14 @@ pub enum UserCmd {
     Chat(ChatAction),
     /// «Termina».
     End,
+}
+
+/// Verso il thread di mouse e tastiera.
+enum InputMsg {
+    /// Evento dal tecnico (ancora da controllare).
+    Event(Vec<u8>),
+    /// Consenso del cliente cambiato.
+    Control(bool),
 }
 
 /// Interfaccia della sessione: da dove arrivano i comandi e dove si mostra la chat.
@@ -132,6 +167,9 @@ where
         front.show,
     );
 
+    // Input: un thread dedicato che possiede filtro e iniettore.
+    let (in_tx, in_rx) = std::sync::mpsc::channel::<InputMsg>();
+    let ctl_tx = in_tx.clone();
     let commands = {
         let out = out_tx.clone();
         let link = link.clone();
@@ -140,6 +178,17 @@ where
             while let Some(cmd) = cmds.recv().await {
                 let msg = match cmd {
                     UserCmd::End => Some(Outgoing::End),
+                    // Prima il filtro sulla macchina, poi l'avviso al tecnico:
+                    // bloccando, nessun evento passa dopo il clic del cliente.
+                    UserCmd::Chat(ChatAction::Control(on)) => {
+                        if on && !profile.control {
+                            continue;
+                        }
+                        if ctl_tx.send(InputMsg::Control(on)).is_err() {
+                            continue;
+                        }
+                        link.apply(ChatAction::Control(on))
+                    }
                     UserCmd::Chat(a) => link.apply(a),
                 };
                 let end = matches!(msg, Some(Outgoing::End));
@@ -176,10 +225,9 @@ where
     };
     drop(out_tx);
 
-    // Input: un thread dedicato che possiede filtro e iniettore.
-    let (in_tx, in_rx) = std::sync::mpsc::channel::<Vec<u8>>();
     let injector = std::thread::spawn(move || {
-        let mut gate = InputGate::new(profile);
+        // Bloccato finché il cliente non abilita mouse e tastiera.
+        let mut gate = InputGate::paused(profile);
         let mut inj = match open_injector(mode) {
             Ok(i) => i,
             Err(e) => {
@@ -188,11 +236,24 @@ where
             }
         };
         let mut warned = false;
-        while let Ok(bytes) = in_rx.recv() {
+        while let Ok(msg) = in_rx.recv() {
+            let bytes = match msg {
+                InputMsg::Event(b) => b,
+                InputMsg::Control(on) => {
+                    for ev in gate.set_enabled(on).unwrap_or_default() {
+                        let _ = inj.inject(&ev);
+                    }
+                    warned = false;
+                    continue;
+                }
+            };
             let checked =
                 InputEvent::from_bytes(&bytes).and_then(|ev| gate.check(ev, Instant::now()));
             match checked {
                 Ok(ev) => {
+                    // Prima dell'invio: la finestra vede subito che il
+                    // prossimo clic può venire dal tecnico.
+                    LAST_TECH_INPUT.store(now_ms(), Ordering::Relaxed);
                     if let Err(e) = inj.inject(&ev) {
                         eprintln!("{e}");
                     }
@@ -217,7 +278,7 @@ where
                     Event::Chat(b) => link.chat_in(&b),
                     Event::File(b) => link.file_in(b),
                     Event::Input(b) => {
-                        if in_tx.send(b).is_err() {
+                        if in_tx.send(InputMsg::Event(b)).is_err() {
                             break;
                         }
                     }

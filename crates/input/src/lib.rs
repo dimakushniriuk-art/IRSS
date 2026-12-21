@@ -2,7 +2,8 @@
 //!
 //! Il tecnico invia eventi; la macchina li fa passare da [`InputGate`], che
 //! applica il profilo accettato dal cliente (senza «controllo» nessun evento
-//! passa), accetta solo tasti di un elenco chiuso, limita la frequenza e
+//! passa) e il consenso dato durante la sessione (mouse e tastiera abilitati
+//! dal cliente con un clic, bloccabili in ogni momento), accetta solo tasti di un elenco chiuso, limita la frequenza e
 //! rilascia tutti i tasti premuti a fine sessione.
 #![forbid(unsafe_code)]
 
@@ -131,6 +132,7 @@ impl InputEvent {
 #[derive(Debug)]
 pub struct InputGate {
     profile: Profile,
+    enabled: bool,
     keys_down: HashSet<KeyCode>,
     buttons_down: HashSet<Button>,
     window_start: Option<Instant>,
@@ -138,10 +140,20 @@ pub struct InputGate {
 }
 
 impl InputGate {
-    /// Nuovo filtro per il profilo accettato dal cliente.
+    /// Nuovo filtro per il profilo accettato dal cliente, già abilitato
+    /// (prove e terminale). Il programma del cliente usa [`InputGate::paused`].
     pub fn new(profile: Profile) -> Self {
+        let mut g = Self::paused(profile);
+        g.enabled = profile.control;
+        g
+    }
+
+    /// Nuovo filtro che non lascia passare nulla finché il cliente non abilita
+    /// mouse e tastiera con [`InputGate::set_enabled`].
+    pub fn paused(profile: Profile) -> Self {
         InputGate {
             profile,
+            enabled: false,
             keys_down: HashSet::new(),
             buttons_down: HashSet::new(),
             window_start: None,
@@ -149,11 +161,34 @@ impl InputGate {
         }
     }
 
+    /// Il cliente abilita o blocca mouse e tastiera. Abilitare è possibile solo
+    /// se il profilo accettato comprende il controllo. Bloccando, restituisce
+    /// gli eventi per rilasciare tasti e pulsanti rimasti premuti.
+    pub fn set_enabled(&mut self, on: bool) -> Result<Vec<InputEvent>, InputError> {
+        if on && !self.profile.control {
+            return Err(InputError::Rejected(
+                "il cliente ha concesso solo la visualizzazione",
+            ));
+        }
+        self.enabled = on;
+        Ok(if on { Vec::new() } else { self.release_all() })
+    }
+
+    /// Vero se mouse e tastiera del tecnico passano.
+    pub fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
     /// Controlla un evento. Se passa, lo restituisce pronto per l'invio al sistema.
     pub fn check(&mut self, ev: InputEvent, now: Instant) -> Result<InputEvent, InputError> {
         if !self.profile.control {
             return Err(InputError::Rejected(
                 "il cliente ha concesso solo la visualizzazione",
+            ));
+        }
+        if !self.enabled {
+            return Err(InputError::Rejected(
+                "il cliente non ha abilitato mouse e tastiera",
             ));
         }
         match self.window_start {
@@ -275,6 +310,33 @@ mod tests {
         ] {
             assert!(g.check(ev, now).is_err());
         }
+    }
+
+    #[test]
+    fn mouse_e_tastiera_solo_dopo_il_consenso_del_cliente() {
+        let now = Instant::now();
+        let click = InputEvent::Button {
+            button: Button::Left,
+            down: true,
+        };
+        let mut g = InputGate::paused(full());
+        assert!(!g.is_enabled());
+        assert!(g.check(click.clone(), now).is_err());
+        assert!(g.set_enabled(true).unwrap().is_empty());
+        assert!(g.check(click.clone(), now).is_ok());
+        // Bloccando, il pulsante rimasto premuto viene rilasciato.
+        assert_eq!(
+            g.set_enabled(false).unwrap(),
+            vec![InputEvent::Button {
+                button: Button::Left,
+                down: false
+            }]
+        );
+        assert!(g.check(click, now).is_err());
+        // Senza «controllo» nel profilo firmato il cliente non può abilitare.
+        let mut v = InputGate::paused(Profile::VIEW_ONLY);
+        assert!(v.set_enabled(true).is_err());
+        assert!(!v.is_enabled());
     }
 
     #[test]

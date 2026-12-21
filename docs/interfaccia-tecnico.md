@@ -68,3 +68,7 @@ Provato su Linux con finestre vere (Xvfb + xdotool), centralino e cliente veri: 
 - Ritardo di andata e ritorno nella barra durante la sessione (oggi: banda ricevuta in sessione; ritardo verso il centralino solo nella schermata iniziale).
 - Scelta del file con la finestra di dialogo del sistema; più schermi; testi dell'interfaccia in altre lingue.
 - Prova su Windows vero e su schermi con scala diversa da 100%.
+
+## Mouse e tastiera: consenso del cliente
+
+Dal 21/12 mouse e tastiera del tecnico partono **bloccati** anche se il cliente ha accettato il controllo: il cliente li abilita con un secondo clic nella sua finestra e li può bloccare quando vuole ([interfaccia-cliente.md](interfaccia-cliente.md)). Nella barra «Comando» resta barrato e sotto lo schermo compare «Mouse e tastiera bloccati: il cliente deve abilitarli»; il pulsante **Chiedi comando** (anche da Ctrl+K, o `/comando` nel terminale) riapre la domanda sul PC del cliente. Se il cliente blocca durante l'uso, il programma riprende subito mouse e tastiera e rilascia i tasti premuti.

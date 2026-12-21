@@ -110,6 +110,10 @@ pub enum ChatAction {
     Confirm(u32),
     /// Invio di un file (anche immagini).
     File(PathBuf),
+    /// Il cliente abilita (`true`) o blocca mouse e tastiera del tecnico.
+    Control(bool),
+    /// Il tecnico chiede al cliente mouse e tastiera.
+    RequestControl,
 }
 
 /// Una riga della chat.
@@ -140,6 +144,10 @@ pub enum Line {
     FileIn(PathBuf),
     /// File inviato (se è un'immagine viene mostrata).
     FileOut(PathBuf),
+    /// Il cliente ha abilitato (`true`) o bloccato mouse e tastiera.
+    Control(bool),
+    /// Il tecnico chiede mouse e tastiera.
+    ControlRequest,
 }
 
 impl Line {
@@ -174,8 +182,40 @@ impl Line {
             Line::Confirmed(id) => format!("[chat] Istruzione n.{id} confermata."),
             Line::FileIn(p) => format!("[file] Ricevuto: {}", p.display()),
             Line::FileOut(p) => format!("[file] Inviato: {}", p.display()),
+            Line::Control(true) => {
+                "[comando] Mouse e tastiera del tecnico ABILITATI dal cliente.".into()
+            }
+            Line::Control(false) => {
+                "[comando] Mouse e tastiera del tecnico BLOCCATI dal cliente.".into()
+            }
+            Line::ControlRequest => format!(
+                "[comando] {peer} chiede di usare mouse e tastiera. Per abilitarli scrivi /comando si"
+            ),
         }
     }
+}
+
+/// Cartelle in cui può trovarsi una chiavetta IRSS (unità rimovibili):
+/// D:\\ ... Z:\\ su Windows, `/media`, `/run/media`, `/mnt`, `/Volumes` altrove.
+pub fn removable_roots() -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    if cfg!(windows) {
+        out.extend(('D'..='Z').map(|c| PathBuf::from(format!("{c}:\\"))));
+    } else {
+        let user = std::env::var("USER").unwrap_or_default();
+        for base in [
+            format!("/media/{user}"),
+            "/media".into(),
+            format!("/run/media/{user}"),
+            "/mnt".into(),
+            "/Volumes".into(),
+        ] {
+            if let Ok(rd) = std::fs::read_dir(&base) {
+                out.extend(rd.flatten().map(|e| e.path()));
+            }
+        }
+    }
+    out
 }
 
 /// Vero se il nome indica un'immagine da mostrare nella chat.
@@ -252,6 +292,8 @@ struct Entry {
 pub struct ChatLog {
     entries: Vec<Entry>,
     unread: usize,
+    control: bool,
+    control_asks: u32,
 }
 
 impl std::fmt::Debug for ChatLog {
@@ -266,6 +308,11 @@ impl std::fmt::Debug for ChatLog {
 impl ChatLog {
     /// Aggiunge una riga.
     pub fn push(&mut self, line: Line) {
+        match line {
+            Line::Control(on) => self.control = on,
+            Line::ControlRequest => self.control_asks += 1,
+            _ => {}
+        }
         if let Line::Confirmed(id) = line {
             for e in &mut self.entries {
                 if matches!(e.line, Line::Critical { id: x, .. } if x == id) {
@@ -313,6 +360,25 @@ impl ChatLog {
         out
     }
 
+    /// Vero se il cliente ha abilitato mouse e tastiera del tecnico (ultimo
+    /// stato comunicato nella sessione).
+    pub fn control_enabled(&self) -> bool {
+        self.control
+    }
+
+    /// Quante volte il tecnico ha chiesto mouse e tastiera.
+    pub fn control_requests(&self) -> u32 {
+        self.control_asks
+    }
+
+    /// Istruzioni critiche e testi di sicurezza ricevuti e già confermati.
+    pub fn confirmed_received(&self) -> usize {
+        self.entries
+            .iter()
+            .filter(|e| e.confirmed && matches!(e.line, Line::Critical { mine: false, .. }))
+            .count()
+    }
+
     /// Istruzioni ricevute ancora da confermare.
     pub fn pending_confirmations(&self) -> Vec<u32> {
         self.entries
@@ -342,6 +408,9 @@ pub struct ChatWindow {
     seen: usize,
     zoom: Option<Zoom>,
     focus_input: bool,
+    /// Conferme delle istruzioni critiche sospese (lato cliente: il tecnico
+    /// sta usando mouse e tastiera e non deve poter confermare al suo posto).
+    pub lock_confirm: bool,
 }
 
 /// Immagine aperta a grandezza piena (clic sull'anteprima).
@@ -371,6 +440,7 @@ impl ChatWindow {
             seen: 0,
             zoom: None,
             focus_input: false,
+            lock_confirm: false,
         }
     }
 
@@ -526,7 +596,7 @@ impl ChatWindow {
         let bottom_height = if self.role == Role::Technician {
             136.0
         } else {
-            70.0
+            100.0
         };
         let mut zoom = None;
         egui::ScrollArea::vertical()
@@ -535,7 +605,15 @@ impl ChatWindow {
             .max_height((ui.available_height() - bottom_height).max(60.0))
             .show(ui, |ui| {
                 for e in &mut log.entries {
-                    entry_ui(ui, e, &self.peer, self.role, enabled, actions, &mut zoom);
+                    entry_ui(
+                        ui,
+                        e,
+                        &self.peer,
+                        self.role,
+                        enabled && !self.lock_confirm,
+                        actions,
+                        &mut zoom,
+                    );
                 }
             });
         if let Some(path) = zoom {
@@ -653,7 +731,7 @@ fn entry_ui(
     e: &mut Entry,
     peer: &str,
     role: Role,
-    enabled: bool,
+    can_confirm: bool,
     actions: &mut Vec<ChatAction>,
     zoom: &mut Option<PathBuf>,
 ) {
@@ -715,7 +793,10 @@ fn entry_ui(
                         });
                     } else if role == Role::Customer
                         && ui
-                            .add_enabled(enabled, theme::primary("Ho capito, confermo", 14.0))
+                            .add_enabled(can_confirm, theme::primary("Ho capito, confermo", 14.0))
+                            .on_disabled_hover_text(
+                                "Il tecnico sta usando mouse e tastiera: conferma tu, con il tuo mouse, appena si ferma",
+                            )
                             .clicked()
                     {
                         actions.push(ChatAction::Confirm(*id));
@@ -724,6 +805,31 @@ fn entry_ui(
         }
         Line::Confirmed(id) => {
             ui.label(RichText::new(format!("Istruzione n. {id} confermata")).color(theme::OK));
+        }
+        Line::Control(on) => {
+            let (t, c) = if *on {
+                (
+                    "Mouse e tastiera del tecnico abilitati dal cliente",
+                    theme::ACCENT,
+                )
+            } else {
+                (
+                    "Mouse e tastiera del tecnico bloccati dal cliente",
+                    theme::MUTED,
+                )
+            };
+            ui.vertical_centered(|ui| {
+                ui.label(RichText::new(t).small().strong().color(c));
+            });
+        }
+        Line::ControlRequest => {
+            let t = match role {
+                Role::Customer => format!("{peer} chiede di usare mouse e tastiera"),
+                Role::Technician => "Hai chiesto mouse e tastiera al cliente".into(),
+            };
+            ui.vertical_centered(|ui| {
+                ui.label(RichText::new(t).small().strong().color(theme::ACCENT));
+            });
         }
         Line::FileIn(p) | Line::FileOut(p) => {
             let incoming = matches!(e.line, Line::FileIn(_));

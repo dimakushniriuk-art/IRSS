@@ -1,0 +1,826 @@
+//! Finestra completa del programma del cliente, senza riga di comando:
+//! chiave IRSS e PIN, codice di assistenza con immagine QR, richiesta del
+//! tecnico con «Accetta / Rifiuta», sessione e riepilogo.
+
+use crate::config::Config;
+use crate::qr::QrMatrix;
+use crate::rete::{self, Answer, Code, MachineIdentity, Net, Update};
+use crate::session::{Front, ScreenMode, UserCmd, machine_session};
+use crate::window::{ClientShared, EndChoice, SessionInfo, SessionView};
+use eframe::egui;
+use egui::RichText;
+use irss_hwkey_client::HwKey;
+use irss_proto::{PendingView, Profile};
+use irss_transport::client_api::server_now;
+use irss_ui_common::{Recorder, bold, theme};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tokio::sync::mpsc;
+
+/// Messaggi dalle attività di rete alla finestra.
+enum Msg {
+    Update(Update),
+    Notes(Vec<String>),
+}
+
+/// Richiesta del tecnico in attesa della risposta del cliente.
+struct Request {
+    view: PendingView,
+    offset: i64,
+    files: bool,
+    /// Risposta data: si attende l'apertura del canale.
+    answered: bool,
+}
+
+/// Attesa del tecnico con il codice in vista.
+struct Waiting {
+    /// `None`: collegamento in corso; `Some(Err)`: centralino non raggiungibile.
+    online: Option<Result<(), String>>,
+    code: Option<Code>,
+    qr: Option<egui::TextureHandle>,
+    request: Option<Request>,
+    notice: Option<String>,
+    copied: Option<Instant>,
+    answers: mpsc::Sender<Answer>,
+    new_code: Arc<AtomicBool>,
+    stop: Arc<AtomicBool>,
+}
+
+/// Schermata attuale.
+enum Phase {
+    /// Configurazione mancante o errata.
+    Setup(String),
+    /// Inserire la chiave e il PIN.
+    Key {
+        found: Vec<PathBuf>,
+        chosen: usize,
+        pin: String,
+        error: Option<String>,
+    },
+    /// Codice in vista, in attesa del tecnico.
+    Waiting(Box<Waiting>),
+    /// Sessione (anche chiusa, finché il cliente non sceglie).
+    Session(Box<SessionView>),
+}
+
+/// Il programma.
+pub struct ClientApp {
+    rt: tokio::runtime::Handle,
+    cfg: Option<Config>,
+    net: Option<Net>,
+    phase: Phase,
+    tx: Sender<Msg>,
+    rx: Receiver<Msg>,
+    ctx: egui::Context,
+    identity: Option<Arc<MachineIdentity>>,
+    last_scan: Instant,
+}
+
+fn key_phase(error: Option<String>) -> Phase {
+    Phase::Key {
+        found: Vec::new(),
+        chosen: 0,
+        pin: String::new(),
+        error,
+    }
+}
+
+impl ClientApp {
+    /// Nuovo programma; `cfg` è il risultato della lettura della configurazione.
+    pub fn new(
+        rt: tokio::runtime::Handle,
+        cfg: Result<Config, String>,
+        ctx: egui::Context,
+    ) -> Self {
+        theme::apply(&ctx);
+        let (tx, rx) = channel();
+        let (cfg, net, phase) = match cfg.and_then(|c| Net::from_config(&c).map(|n| (c, n))) {
+            Ok((c, n)) => (Some(c), Some(n), key_phase(None)),
+            Err(e) => (None, None, Phase::Setup(e)),
+        };
+        let mut app = ClientApp {
+            rt,
+            cfg,
+            net,
+            phase,
+            tx,
+            rx,
+            ctx,
+            identity: None,
+            last_scan: Instant::now() - Duration::from_secs(10),
+        };
+        app.scan_keys();
+        app
+    }
+
+    /// Cerca la chiave (ogni secondo nella schermata della chiave).
+    fn scan_keys(&mut self) {
+        if self.last_scan.elapsed() < Duration::from_secs(1) {
+            return;
+        }
+        self.last_scan = Instant::now();
+        let Phase::Key { found, chosen, .. } = &mut self.phase else {
+            return;
+        };
+        let roots = match self.cfg.as_ref().and_then(|c| c.chiave.clone()) {
+            Some(p) => vec![p],
+            None => irss_ui_common::removable_roots(),
+        };
+        let now = rete::find_machine_keys(&roots);
+        if now != *found {
+            *found = now;
+            *chosen = 0;
+        }
+    }
+
+    fn files_dir(&self) -> PathBuf {
+        self.cfg
+            .as_ref()
+            .map_or_else(crate::config::default_files_dir, Config::files_dir)
+    }
+
+    /// Collegamento al centralino e codice di assistenza.
+    fn start_waiting(&mut self, notice: Option<String>) {
+        let (Some(net), Some(cfg), Some(id)) = (&self.net, &self.cfg, &self.identity) else {
+            self.phase = key_phase(None);
+            return;
+        };
+        let (answers, answers_rx) = mpsc::channel(4);
+        let new_code = Arc::new(AtomicBool::new(false));
+        let stop = Arc::new(AtomicBool::new(false));
+        let tx = self.tx.clone();
+        let ctx = self.ctx.clone();
+        self.rt.spawn(rete::wait_for_technician(
+            net.clone(),
+            id.clone(),
+            cfg.lingua.clone(),
+            self.files_dir().join("registri-sessione"),
+            rete::Control {
+                answers: answers_rx,
+                new_code: new_code.clone(),
+                stop: stop.clone(),
+            },
+            Box::new(move |u| {
+                let _ = tx.send(Msg::Update(u));
+                ctx.request_repaint();
+            }),
+        ));
+        self.phase = Phase::Waiting(Box::new(Waiting {
+            online: None,
+            code: None,
+            qr: None,
+            request: None,
+            notice,
+            copied: None,
+            answers,
+            new_code,
+            stop,
+        }));
+    }
+
+    fn poll(&mut self) {
+        while let Ok(msg) = self.rx.try_recv() {
+            match msg {
+                Msg::Update(Update::Session(s)) => self.start_session(*s),
+                Msg::Update(Update::KeyRemoved) => {
+                    self.identity = None;
+                    self.phase = key_phase(Some(
+                        "Chiave IRSS tolta: nessuno può collegarsi a questo PC.".into(),
+                    ));
+                }
+                Msg::Update(u) => {
+                    let Phase::Waiting(w) = &mut self.phase else {
+                        continue;
+                    };
+                    match u {
+                        Update::Online => w.online = Some(Ok(())),
+                        Update::Offline(e) => {
+                            w.online = Some(Err(e));
+                            w.code = None;
+                            w.qr = None;
+                            w.request = None;
+                        }
+                        Update::Code(c) => {
+                            w.qr = QrMatrix::encode(&c.qr).ok().map(|m| {
+                                self.ctx.load_texture(
+                                    "codice-qr",
+                                    m.image(8),
+                                    egui::TextureOptions::NEAREST,
+                                )
+                            });
+                            w.code = Some(c);
+                            w.copied = None;
+                        }
+                        Update::Request(view, offset) => {
+                            w.request = Some(Request {
+                                view,
+                                offset,
+                                files: false,
+                                answered: false,
+                            });
+                            self.ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                            self.ctx.send_viewport_cmd(
+                                egui::ViewportCommand::RequestUserAttention(
+                                    egui::UserAttentionType::Critical,
+                                ),
+                            );
+                        }
+                        Update::Closed(m) => {
+                            w.request = None;
+                            w.notice = Some(m);
+                        }
+                        Update::Session(_) | Update::KeyRemoved => {}
+                    }
+                }
+                Msg::Notes(n) => {
+                    if let Phase::Session(v) = &mut self.phase {
+                        v.notes = Some(n);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Sessione accettata: schermo, mouse e tastiera (bloccati), chat e file.
+    fn start_session(&mut self, s: rete::Started) {
+        let (Some(cfg), Some(id)) = (&self.cfg, &self.identity) else {
+            return;
+        };
+        let machine = id.body.subject.clone();
+        let shared = Arc::new(Mutex::new(ClientShared {
+            ctx: Some(self.ctx.clone()),
+            ..Default::default()
+        }));
+        let (cmd_tx, cmds) = mpsc::channel::<UserCmd>(64);
+        let rec = Recorder::new(s.session_id, "cliente", &machine, &s.technician);
+        rec.event(&format!(
+            "accettato {}: {}",
+            s.technician,
+            s.profile.describe()
+        ));
+        let show = {
+            let sh = shared.clone();
+            rec.wrap(Arc::new(move |l| {
+                if let Ok(mut s) = sh.lock() {
+                    s.log.push(l);
+                    s.repaint();
+                }
+            }))
+        };
+        let presence: Box<dyn FnMut() -> bool + Send> = {
+            let id = id.clone();
+            Box::new(move || irss_hwkey_client::presence_check(&id.key).is_ok())
+        };
+        crate::session::LOSSLESS.store(cfg.senza_perdita, Ordering::Relaxed);
+        let mode = if cfg!(windows) && !cfg.schermo_finto {
+            ScreenMode::Real
+        } else {
+            ScreenMode::Synthetic
+        };
+        let info = SessionInfo {
+            technician: s.technician.clone(),
+            technician_org: s.technician_org.clone(),
+            machine,
+            profile: s.profile,
+        };
+        let files_dir = self.files_dir();
+        let logs_dir = files_dir.join("registri-sessione");
+        let audit = cfg.chiave_registri.clone();
+        let lang = cfg.lingua.clone();
+        let (id, tx, sh, ctx) = (
+            id.clone(),
+            self.tx.clone(),
+            shared.clone(),
+            self.ctx.clone(),
+        );
+        let rete::Started {
+            channel,
+            client,
+            profile,
+            ..
+        } = s;
+        self.rt.spawn(async move {
+            let reason = machine_session(
+                channel,
+                presence,
+                profile,
+                mode,
+                files_dir,
+                lang,
+                Front { cmds, show },
+            )
+            .await;
+            if let Ok(mut s) = sh.lock() {
+                s.closed = Some(reason.to_string());
+                s.repaint();
+            }
+            let notes = rete::finish_log(
+                rec.finish(&reason.to_string()),
+                &id,
+                audit.as_deref(),
+                &client,
+                &logs_dir,
+            )
+            .await;
+            client.shutdown().await;
+            let _ = tx.send(Msg::Notes(notes));
+            ctx.request_repaint();
+        });
+        let mut view = SessionView::new(shared, cmd_tx, info);
+        view.offer_new = true;
+        self.phase = Phase::Session(Box::new(view));
+    }
+
+    fn draw_setup(ui: &mut egui::Ui, error: &str) {
+        ui.label(theme::kicker("Configurazione", theme::ACCENT));
+        ui.label(bold("Programma non configurato", 34.0));
+        ui.add_space(8.0);
+        ui.label(RichText::new(error).color(theme::DANGER_TEXT));
+        ui.add_space(8.0);
+        ui.label(format!(
+            "Il file {} accanto al programma deve indicare il centralino e i file di fiducia IRSS. Esempio:",
+            crate::config::FILE_NAME
+        ));
+        ui.code(
+            "server = 203.0.113.10:4433\ncert-server = server.der\nradice = radice.anchor\nrevoche = revoche.crl\nchiave-registri = registri.pub\nlingua = it",
+        );
+    }
+
+    fn draw_key(&mut self, ui: &mut egui::Ui) {
+        let Phase::Key {
+            found,
+            chosen,
+            pin,
+            error,
+        } = &mut self.phase
+        else {
+            return;
+        };
+        ui.add_space(30.0);
+        ui.label(theme::kicker("Assistenza remota IRSS", theme::ACCENT));
+        ui.label(bold(
+            if found.is_empty() {
+                "Inserisci la chiave IRSS di questa macchina."
+            } else {
+                "Scrivi il PIN della chiave."
+            },
+            40.0,
+        ));
+        ui.label(
+            RichText::new(
+                "Senza la chiave nessuno può collegarsi a questo PC. Togliendola, ogni collegamento si chiude.",
+            )
+            .color(theme::MUTED),
+        );
+        ui.add_space(8.0);
+        if let Some(e) = error {
+            ui.label(RichText::new(e.as_str()).color(theme::DANGER_TEXT));
+        }
+        if found.is_empty() {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(
+                    RichText::new("La chiave viene riconosciuta da sola appena la inserisci.")
+                        .color(theme::MUTED),
+                );
+            });
+            self.ctx.request_repaint_after(Duration::from_millis(500));
+            return;
+        }
+        if found.len() == 1 {
+            ui.label(
+                RichText::new(format!("Chiave trovata in {}", found[0].display()))
+                    .color(theme::MUTED),
+            );
+        } else {
+            egui::ComboBox::from_label("Chiave")
+                .selected_text(found[*chosen].display().to_string())
+                .show_ui(ui, |ui| {
+                    for (i, f) in found.iter().enumerate() {
+                        ui.selectable_value(chosen, i, f.display().to_string());
+                    }
+                });
+        }
+        ui.add_space(10.0);
+        let mut go = false;
+        ui.horizontal(|ui| {
+            let r = ui.add(
+                egui::TextEdit::singleline(pin)
+                    .password(true)
+                    .hint_text("PIN")
+                    .font(egui::FontId::new(22.0, egui::FontFamily::Monospace))
+                    .desired_width(220.0)
+                    .min_size(egui::vec2(0.0, 48.0)),
+            );
+            if !r.has_focus() && pin.is_empty() {
+                r.request_focus();
+            }
+            go = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            go |= ui
+                .add_enabled(
+                    !pin.is_empty(),
+                    theme::primary("SBLOCCA", 17.0).min_size(egui::vec2(160.0, 48.0)),
+                )
+                .clicked();
+        });
+        if !go || pin.is_empty() {
+            return;
+        }
+        let root = found[*chosen].clone();
+        let pin_text = std::mem::take(pin);
+        let Some(net) = &self.net else { return };
+        match rete::open_key(&root, &pin_text, net) {
+            Ok(id) => {
+                if id.key.is_simulated() {
+                    eprintln!("ATTENZIONE: chiave simulata, solo per sviluppo.");
+                }
+                self.identity = Some(Arc::new(id));
+                self.start_waiting(None);
+            }
+            Err(e) => *error = Some(format!("Accesso non riuscito: {e}.")),
+        }
+    }
+
+    fn draw_waiting(&mut self, ui: &mut egui::Ui) {
+        let machine = self
+            .identity
+            .as_ref()
+            .map(|i| (i.body.subject.clone(), i.body.organization.clone()))
+            .unwrap_or_default();
+        let Phase::Waiting(w) = &mut self.phase else {
+            return;
+        };
+        let left = w.code.as_ref().map_or(0, Code::remaining);
+        ui.add_space(8.0);
+        ui.columns(2, |cols| {
+            // Sinistra: il QR, grande, nero su bianco.
+            let ui = &mut cols[0];
+            ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
+                egui::Frame::new()
+                    .fill(egui::Color32::WHITE)
+                    .corner_radius(egui::CornerRadius::same(18))
+                    .inner_margin(egui::Margin::same(12))
+                    .show(ui, |ui| {
+                        let side = 340.0;
+                        match (&w.qr, &w.online) {
+                            // Codice appena usato dal tecnico: non serve più.
+                            (Some(_), _) if w.request.is_some() => {
+                                ui.allocate_ui(egui::vec2(side, side), |ui| {
+                                    ui.centered_and_justified(|ui| {
+                                        ui.label(
+                                            bold("Codice usato dal tecnico", 18.0)
+                                                .color(egui::Color32::DARK_GRAY),
+                                        );
+                                    });
+                                });
+                            }
+                            (Some(t), _) => {
+                                ui.add(egui::Image::new((t.id(), egui::vec2(side, side))));
+                            }
+                            (None, Some(Err(_))) => {
+                                ui.allocate_ui(egui::vec2(side, side), |ui| {
+                                    ui.centered_and_justified(|ui| {
+                                        ui.label(
+                                            RichText::new("Centralino non raggiungibile")
+                                                .color(theme::DANGER),
+                                        );
+                                    });
+                                });
+                            }
+                            (None, _) => {
+                                ui.allocate_ui(egui::vec2(side, side), |ui| {
+                                    ui.centered_and_justified(|ui| ui.spinner());
+                                });
+                            }
+                        }
+                    });
+                if w.code.is_some() && w.request.is_none() {
+                    ui.add_space(8.0);
+                    let frac = left as f32 / rete::CODE_LIFETIME as f32;
+                    ui.add(
+                        egui::ProgressBar::new(frac)
+                            .desired_width(364.0)
+                            .desired_height(6.0)
+                            .fill(if left > 60 { theme::OK } else { theme::ACCENT }),
+                    );
+                    ui.label(
+                        RichText::new(format!(
+                            "Valido ancora {}:{:02} · usabile una sola volta",
+                            left / 60,
+                            left % 60
+                        ))
+                        .color(theme::MUTED),
+                    );
+                }
+            });
+
+            // Destra: stato, istruzioni, codice in testo e azioni.
+            let ui = &mut cols[1];
+            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+            ui.horizontal(|ui| {
+                let (c, t) = match &w.online {
+                    None => (theme::ACCENT, "Mi collego al centralino...".to_string()),
+                    Some(Ok(())) => (
+                        theme::OK,
+                        "Collegato al centralino · in attesa del tecnico".to_string(),
+                    ),
+                    Some(Err(e)) => (
+                        theme::DANGER,
+                        format!("Centralino non raggiungibile, riprovo da solo ({e})"),
+                    ),
+                };
+                theme::dot(ui, c, 5.0);
+                ui.label(RichText::new(t).small().color(c));
+            });
+            ui.add_space(6.0);
+            ui.label(theme::kicker("Il tuo codice di assistenza", theme::ACCENT));
+            ui.label(bold("Dai questo codice al tecnico.", 34.0));
+            ui.label(
+                RichText::new(
+                    "Il tecnico inquadra il QR o incolla il testo nel suo programma. Poi qui ti chiediamo se accettare: senza il tuo «Accetta» nessuno entra.",
+                )
+                .color(theme::MUTED),
+            );
+            ui.add_space(8.0);
+            theme::card(theme::PANEL, theme::LINE).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Questa macchina").small().color(theme::MUTED));
+                    ui.label(bold(machine.0.clone(), 14.5));
+                    ui.label(RichText::new(format!("· {}", machine.1)).color(theme::MUTED));
+                });
+                ui.horizontal(|ui| {
+                    theme::dot(ui, theme::OK, 4.0);
+                    ui.label(
+                        RichText::new("certificato IRSS verificato su questo PC")
+                            .small()
+                            .color(theme::OK),
+                    );
+                });
+            });
+            ui.add_space(8.0);
+            if let Some(code) = &w.code {
+                egui::Frame::new()
+                    .fill(theme::BG_DEEP)
+                    .stroke(egui::Stroke::new(1.0, theme::LINE))
+                    .corner_radius(egui::CornerRadius::same(12))
+                    .inner_margin(egui::Margin::same(12))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        // A righe di lunghezza fissa (solo per leggerlo; «Copia» copia
+                        // il codice intero, e il tecnico toglie da solo gli a capo).
+                        ui.label(
+                            RichText::new(grouped(&code.text, 44))
+                                .font(egui::FontId::new(14.0, egui::FontFamily::Monospace)),
+                        );
+                    });
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    let copied = w.copied.is_some_and(|t| t.elapsed() < Duration::from_secs(3));
+                    if ui
+                        .add(
+                            theme::primary(if copied { "Copiato" } else { "Copia codice" }, 15.0)
+                                .min_size(egui::vec2(150.0, 40.0)),
+                        )
+                        .clicked()
+                    {
+                        ui.ctx().copy_text(code.text.clone());
+                        w.copied = Some(Instant::now());
+                    }
+                    if ui
+                        .add(egui::Button::new("Invia per e-mail").min_size(egui::vec2(150.0, 40.0)))
+                        .on_hover_text("Apre il programma di posta con il codice già scritto")
+                        .clicked()
+                        && let Err(e) = open_mail(&code.text, &machine.0)
+                    {
+                        w.notice = Some(format!("Programma di posta non aperto: {e}"));
+                    }
+                    if ui
+                        .add(egui::Button::new("Nuovo codice").min_size(egui::vec2(130.0, 40.0)))
+                        .on_hover_text("Il codice attuale smette di servire")
+                        .clicked()
+                    {
+                        w.new_code.store(true, Ordering::Relaxed);
+                    }
+                });
+            }
+            if let Some(n) = &w.notice {
+                ui.add_space(6.0);
+                ui.label(RichText::new(n).color(theme::ACCENT));
+            }
+            ui.add_space(10.0);
+            ui.label(
+                RichText::new("Togli la chiave IRSS per chiudere tutto all'istante.")
+                    .small()
+                    .color(theme::MUTED),
+            );
+            });
+        });
+        if w.request.is_some() {
+            Self::request_modal(&self.ctx, w, &machine.0);
+        }
+        self.ctx.request_repaint_after(Duration::from_millis(500));
+    }
+
+    /// La richiesta del tecnico, in primo piano: «Accetta» o «Rifiuta».
+    fn request_modal(ctx: &egui::Context, w: &mut Waiting, machine: &str) {
+        let Some(r) = &mut w.request else { return };
+        let left = r.view.answer_by.saturating_sub(server_now(r.offset));
+        let mut answer = None;
+        egui::Modal::new(egui::Id::unique("richiesta-tecnico"))
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::PANEL)
+                    .stroke(egui::Stroke::new(2.0, theme::ACCENT))
+                    .corner_radius(egui::CornerRadius::same(18))
+                    .inner_margin(egui::Margin::same(24)),
+            )
+            .show(ctx, |ui| {
+                ui.set_width(520.0);
+                ui.label(theme::kicker(
+                    "Richiesta di assistenza remota",
+                    theme::ACCENT,
+                ));
+                ui.label(bold(r.view.technician.clone(), 32.0));
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(&r.view.technician_org).color(theme::MUTED));
+                    theme::dot(ui, theme::OK, 4.0);
+                    ui.label(RichText::new("verificato dal certificato IRSS").color(theme::OK));
+                });
+                ui.label(format!("vuole collegarsi a questo PC ({machine})."));
+                ui.add_space(10.0);
+                let item = |ui: &mut egui::Ui, c: egui::Color32, t: &str, s: &str| {
+                    ui.horizontal(|ui| {
+                        theme::dot(ui, c, 5.0);
+                        ui.label(bold(t, 15.0));
+                        ui.label(RichText::new(s).small().color(theme::MUTED));
+                    });
+                };
+                item(ui, theme::OK, "Vedere lo schermo", "per tutta la sessione");
+                if r.view.requested.control {
+                    item(
+                        ui,
+                        theme::ACCENT,
+                        "Mouse e tastiera",
+                        "solo dopo il tuo secondo consenso, nella sessione",
+                    );
+                }
+                if r.view.requested.files {
+                    ui.horizontal(|ui| {
+                        theme::dot(ui, theme::INFO, 5.0);
+                        ui.checkbox(&mut r.files, bold("Permetti lo scambio di file", 15.0));
+                    });
+                }
+                ui.add_space(10.0);
+                if r.answered {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label("Apro il canale cifrato con il tecnico...");
+                    });
+                    return;
+                }
+                ui.label(
+                    RichText::new(format!(
+                        "Senza risposta la richiesta viene rifiutata tra {}:{:02}.",
+                        left / 60,
+                        left % 60
+                    ))
+                    .small()
+                    .color(theme::MUTED),
+                );
+                ui.add_space(6.0);
+                ui.columns(2, |c| {
+                    if c[0]
+                        .add(
+                            egui::Button::new((
+                                egui::Atom::grow(),
+                                bold("Rifiuta", 17.0).color(theme::DANGER_TEXT),
+                                egui::Atom::grow(),
+                            ))
+                            .min_size(egui::vec2(c[0].available_width(), 52.0)),
+                        )
+                        .clicked()
+                    {
+                        answer = Some(Answer::Reject);
+                    }
+                    if c[1]
+                        .add(
+                            theme::primary("ACCETTA", 18.0)
+                                .min_size(egui::vec2(c[1].available_width(), 52.0)),
+                        )
+                        .clicked()
+                    {
+                        answer = Some(Answer::Accept(Profile {
+                            view: true,
+                            control: r.view.requested.control,
+                            files: r.files,
+                        }));
+                    }
+                });
+            });
+        if let Some(a) = answer {
+            if w.answers.try_send(a).is_ok() {
+                r.answered = true;
+            }
+            if a == Answer::Reject {
+                w.request = None;
+            }
+        }
+    }
+}
+
+/// Testo a righe di `width` caratteri.
+fn grouped(text: &str, width: usize) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    chars
+        .chunks(width.max(1))
+        .map(|c| c.iter().collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Apre il programma di posta con il codice già scritto (indirizzo da
+/// completare a cura del cliente).
+fn open_mail(code: &str, machine: &str) -> Result<(), String> {
+    fn enc(s: &str) -> String {
+        s.bytes()
+            .map(|b| {
+                if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+                    (b as char).to_string()
+                } else {
+                    format!("%{b:02X}")
+                }
+            })
+            .collect()
+    }
+    let subject = format!("Codice di assistenza IRSS - {machine}");
+    let body = format!(
+        "Codice di assistenza IRSS per la macchina {machine} (valido 10 minuti, usabile una sola volta):\r\n\r\n{code}\r\n"
+    );
+    let url = format!("mailto:?subject={}&body={}", enc(&subject), enc(&body));
+    let mut cmd = if cfg!(windows) {
+        let mut c = std::process::Command::new("rundll32.exe");
+        c.arg("url.dll,FileProtocolHandler");
+        c
+    } else if cfg!(target_os = "macos") {
+        std::process::Command::new("open")
+    } else {
+        std::process::Command::new("xdg-open")
+    };
+    cmd.arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+impl eframe::App for ClientApp {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.poll();
+        self.scan_keys();
+        if self.ctx.input(|i| i.viewport().close_requested())
+            && let Phase::Waiting(w) = &self.phase
+        {
+            w.stop.store(true, Ordering::Relaxed);
+        }
+        if let Phase::Session(v) = &mut self.phase {
+            match v.draw(ui) {
+                Some(EndChoice::New) => {
+                    if self.identity.as_ref().is_some_and(|i| i.present()) {
+                        self.start_waiting(None);
+                    } else {
+                        self.identity = None;
+                        self.phase = key_phase(None);
+                    }
+                }
+                Some(EndChoice::Exit) => self.ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+                None => {}
+            }
+            return;
+        }
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::BG)
+                    .inner_margin(egui::Margin::same(28)),
+            )
+            .show(ui, |ui| match &self.phase {
+                Phase::Setup(e) => Self::draw_setup(ui, e),
+                Phase::Key { .. } => self.draw_key(ui),
+                Phase::Waiting(_) => self.draw_waiting(ui),
+                Phase::Session(_) => {}
+            });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::grouped;
+
+    #[test]
+    fn codice_a_righe_senza_perdere_caratteri() {
+        let code = "IRSS1-ABCDEFGHIJ";
+        let g = grouped(code, 6);
+        assert_eq!(g, "IRSS1-\nABCDEF\nGHIJ");
+        assert_eq!(g.replace('\n', ""), code);
+    }
+}

@@ -94,6 +94,14 @@ pub enum ChatWire {
         /// Numero del messaggio confermato.
         id: u32,
     },
+    /// Il cliente abilita o blocca mouse e tastiera del tecnico (solo dalla
+    /// macchina). Il filtro sulla macchina cambia prima dell'invio.
+    Control {
+        /// `true`: il tecnico può usare mouse e tastiera.
+        enabled: bool,
+    },
+    /// Il tecnico chiede al cliente di abilitare mouse e tastiera.
+    ControlRequest,
 }
 
 impl ChatWire {
@@ -148,6 +156,13 @@ pub enum ChatEvent {
         /// Numero.
         id: u32,
     },
+    /// Il cliente ha abilitato (`true`) o bloccato mouse e tastiera.
+    Control {
+        /// Stato deciso dal cliente.
+        enabled: bool,
+    },
+    /// Il tecnico chiede mouse e tastiera.
+    ControlRequest,
 }
 
 /// Stato della chat di un capo.
@@ -286,6 +301,26 @@ impl Chat {
         Ok(ChatWire::Confirm { id })
     }
 
+    /// Abilita o blocca mouse e tastiera del tecnico (solo cliente).
+    pub fn control(&self, enabled: bool) -> Result<ChatWire, ChatError> {
+        if self.side != Side::Machine {
+            return Err(ChatError::NotAllowed(
+                "solo il cliente decide su mouse e tastiera",
+            ));
+        }
+        Ok(ChatWire::Control { enabled })
+    }
+
+    /// Chiede al cliente mouse e tastiera (solo tecnico).
+    pub fn request_control(&self) -> Result<ChatWire, ChatError> {
+        if self.side != Side::Technician {
+            return Err(ChatError::NotAllowed(
+                "solo il tecnico chiede mouse e tastiera",
+            ));
+        }
+        Ok(ChatWire::ControlRequest)
+    }
+
     /// Elabora un messaggio ricevuto.
     pub fn receive(&mut self, wire: ChatWire) -> Result<ChatEvent, ChatError> {
         match wire {
@@ -350,6 +385,18 @@ impl Chat {
                 self.awaiting = None;
                 Ok(ChatEvent::Confirmed { id })
             }
+            ChatWire::Control { enabled } => {
+                if self.side != Side::Technician {
+                    return Err(ChatError::NotAllowed("mouse e tastiera decisi dal tecnico"));
+                }
+                Ok(ChatEvent::Control { enabled })
+            }
+            ChatWire::ControlRequest => {
+                if self.side != Side::Machine {
+                    return Err(ChatError::NotAllowed("richiesta di comando dal cliente"));
+                }
+                Ok(ChatEvent::ControlRequest)
+            }
         }
     }
 }
@@ -361,6 +408,25 @@ mod tests {
 
     fn roundtrip(w: ChatWire) -> ChatWire {
         ChatWire::from_bytes(&w.to_bytes()).unwrap()
+    }
+
+    #[test]
+    fn solo_il_cliente_decide_mouse_e_tastiera() {
+        let mut t = Chat::new(Side::Technician, "it");
+        let mut m = Chat::new(Side::Machine, "it");
+        // Il cliente abilita e blocca; il tecnico riceve lo stato.
+        for on in [true, false] {
+            let w = roundtrip(m.control(on).unwrap());
+            assert_eq!(t.receive(w).unwrap(), ChatEvent::Control { enabled: on });
+        }
+        // Il tecnico chiede; il cliente riceve la richiesta.
+        let w = roundtrip(t.request_control().unwrap());
+        assert_eq!(m.receive(w).unwrap(), ChatEvent::ControlRequest);
+        // Ruoli scambiati: sempre rifiutato.
+        assert!(t.control(true).is_err());
+        assert!(m.request_control().is_err());
+        assert!(m.receive(ChatWire::Control { enabled: true }).is_err());
+        assert!(t.receive(ChatWire::ControlRequest).is_err());
     }
 
     #[test]

@@ -96,24 +96,7 @@ impl TechIdentity {
 
 /// Cartelle in cui può trovarsi una chiavetta (unità rimovibili).
 pub fn candidate_roots() -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    if cfg!(windows) {
-        out.extend(('D'..='Z').map(|c| PathBuf::from(format!("{c}:\\"))));
-    } else {
-        let user = std::env::var("USER").unwrap_or_default();
-        for base in [
-            format!("/media/{user}"),
-            "/media".into(),
-            format!("/run/media/{user}"),
-            "/mnt".into(),
-            "/Volumes".into(),
-        ] {
-            if let Ok(rd) = std::fs::read_dir(&base) {
-                out.extend(rd.flatten().map(|e| e.path()));
-            }
-        }
-    }
-    out
+    irss_ui_common::removable_roots()
 }
 
 /// Chiavette che contengono una chiave di tecnico.
