@@ -9,7 +9,9 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 - **Fase 0, tappa 3 completata:** relay QUIC «cieco», TLS 1.3 da capo a capo, legame del canale alle chiavi (firma dell'exporter TLS), chat di prova, battito, «Termina», chiusura alla rimozione della chiave (~250 ms). Provato con tre processi separati.
 - **Fase 0, tappa 4 completata (passo 6):** centralino di rete `irss-server avvia` (centralino + relay sulla stessa porta QUIC), codici usati salvati su disco, registro eventi a catena di hash, relay solo per sessioni accettate. Cliente `attendi` e tecnico `assisti` lavorano in rete. Provato a tre processi, anche il riavvio del centralino (codice riusato → «QR già usato»).
 - **Fase 0, tappa 5 completata (passo 9, prima parte):** il cliente invia lo schermo (riquadri cambiati, LZ4), il tecnico lo vede in una finestra egui e usa mouse e tastiera; la macchina filtra ogni evento con il profilo accettato. Provato a tre processi con finestra vera su Linux (Xvfb) e schermo sintetico.
-- **Prossimo lavoro:** prova su un PC Windows vero (serve Dima), poi VP8 o passo 10 (file e chat).
+- **Passo 10 (file e chat) fatto in sviluppo:** file a blocchi con SHA-256, ripresa, nomi sicuri, registro dei file; chat con istruzioni critiche da confermare e testi di sicurezza pre-approvati in 5 lingue. Provato a tre processi su Linux.
+- **In attesa di Dima:** prova su Windows ([prova-windows.md](prova-windows.md)), pacchetto da GitHub Actions.
+- **Prossimo lavoro senza Dima:** passo 11 (traduzione locale) oppure passo 12 (registri, installazione).
 - **Serve da Dima:** secondo revisore, secondo custode della CA, dominio; YubiKey vere prima di chiudere il passo 6.
 
 ## Cosa è stato fatto e perché
@@ -34,6 +36,7 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 | 2026-12-21 | Codici usati su file con fsync, registro a catena di hash | Il riuso di un QR resta impossibile dopo un riavvio; ogni modifica al registro si scopre |
 | 2026-12-21 | Relay solo per sessioni accettate (entro 2 minuti, una volta per ruolo) | Il relay non è più utilizzabile da chi non ha passato centralino e «Accetta» |
 | 2026-12-21 | Schermo a riquadri LZ4, finestra egui, input filtrato sulla macchina | Primo controllo remoto funzionante senza codice C né `unsafe`; VP8 dopo |
+| 2026-12-21 | File con SHA-256 e ripresa; chat con istruzioni critiche e testi di sicurezza | Integrità dei file e sicurezza delle persone vicino alla macchina |
 
 ## Come provare il flusso (sviluppo)
 
@@ -61,7 +64,7 @@ $B/irss-ui-client qr --usb /percorso/chiavetta --pin 123456 --server 127.0.0.1:4
 $B/irss-ui-tech assisti --server 127.0.0.1:4433 --cert-server server.der --usb /percorso/chiavetta-tecnico --pin 222222 --radice ca/radice.anchor --revoche ca/revoche.crl --codice IRSS1-...
 # Il tecnico apre una finestra con lo schermo del cliente (--senza-finestra: solo terminale).
 # Fuori da Windows il cliente invia uno schermo sintetico e stampa gli eventi invece di eseguirli.
-# Il cliente risponde a/v/c/r. Togliere la chiavetta del cliente: la sessione si chiude su entrambi i lati.
+# Il cliente risponde a/v/c/r. Nella chat: /invia PERCORSO, /ok N (cliente), /critico, /sicurezza, /codici (tecnico). Togliere la chiavetta del cliente: la sessione si chiude su entrambi i lati.
 $B/irss-server verifica-registro --dati ./dati
 
 Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
@@ -70,7 +73,8 @@ Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 
 - Cattura e input reali scritti per Windows ma non ancora provati su un PC Windows vero (la CI li compila soltanto).
 - Schermo senza perdita (LZ4): consuma molta banda con video o animazioni; VP8 arriverà dopo. Solo lo schermo principale, puntatore non disegnato.
-- Sul PC del cliente l'indicatore «Sessione attiva» è nel terminale, non ancora una finestra.
+- Sul PC del cliente l'indicatore «Sessione attiva», la chat e le conferme sono nel terminale, non ancora una finestra.
+- Traduzioni dei testi di sicurezza: bozza da far approvare. Registro dei file solo sui due PC.
 
 - La chiave simulata è un file copiabile; il PIN non la cifra.
 - La CA di sviluppo ha la chiave in un file.
@@ -99,4 +103,6 @@ Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 | `input` | Eventi mouse/tastiera, filtro `InputGate`, invio su Windows |
 | `transport` | Relay QUIC + API, canale TLS 1.3 legato alle chiavi, sessione con battito e controllo della chiave |
 | `ui-tech` | Comando `assisti`, finestra egui (`viewer.rs`) |
-| Altri | Vuoti (`hwkey-tech`, `files`, `chat`, `translate`, `updater`) |
+| `files` | Trasferimento a blocchi, ripresa, nomi sicuri, registro, lavoratore per la sessione |
+| `chat` | Messaggi, istruzioni critiche, catalogo dei testi di sicurezza |
+| Altri | Vuoti (`hwkey-tech`, `translate`, `updater`) |

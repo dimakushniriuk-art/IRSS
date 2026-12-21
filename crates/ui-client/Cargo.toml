@@ -10,7 +10,9 @@ publish = false
 workspace = true
 
 [dependencies]
+irss-chat = { version = "0.0.0", path = "../chat" }
 irss-core-crypto = { version = "0.0.0", path = "../core-crypto" }
+irss-files = { version = "0.0.0", path = "../files" }
 irss-hwkey-client = { version = "0.0.0", path = "../hwkey-client" }
 irss-input = { version = "0.0.0", path = "../input" }
 irss-proto = { version = "0.0.0", path = "../proto" }

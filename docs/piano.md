@@ -111,9 +111,22 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [ ] Cattura più veloce (DXGI Desktop Duplication / Windows.Graphics.Capture), più schermi, puntatore
 - [ ] Indicatore grafico «Sessione attiva – Termina» anche sul PC del cliente (oggi nel terminale)
 
-### 10. File e chat `[ ]`
-- [ ] File a blocchi SHA-256, ripresa, registro
-- [ ] Chat cifrata, istruzioni critiche con conferma, testi pre-approvati
+### 10. File e chat `[~]`
+- [x] File a blocchi di 256 KiB, SHA-256 del file intero ricalcolato dal disco prima di renderlo visibile; contenuto alterato → scartato
+- [x] Ripresa: il parziale resta (`.irss-parziali`, nome = SHA-256) e lo stesso file riparte dal blocco a cui era arrivato
+- [x] Nomi resi sicuri (niente cartelle, caratteri vietati, nomi riservati di Windows), nessuna sovrascrittura («nome (1).ext»), avviso per i file eseguibili, massimo 4 GiB
+- [x] File in entrambe le direzioni solo se il cliente ha concesso «file»; controllo su entrambi i capi
+- [x] Registro dei file su entrambi i capi (`registro-file.log`: ora, direzione, nome, dimensione, SHA-256, esito)
+- [x] Chat cifrata nel canale, con lingua di chi scrive (per il passo 11)
+- [x] Istruzioni critiche (solo tecnico) con conferma del cliente (`/ok N`); nessuna nuova istruzione critica finché la precedente non è confermata
+- [x] Testi di sicurezza pre-approvati (6 testi in it/en/de/fr/es), mostrati nella lingua del cliente senza traduzione automatica, sempre da confermare
+- [x] Finestra del tecnico: chat, «Istruzione critica», menu dei testi di sicurezza, invio file; terminale: `/critico`, `/sicurezza`, `/codici`, `/invia`
+- [x] Prova a tre processi: chat, critica + conferma, sicurezza + conferma, file nei due sensi (900 KB, eseguibile con avviso), file rifiutati con «solo visualizzazione»
+- [ ] Traduzioni dei testi di sicurezza da far approvare (traduttore + responsabile sicurezza) ← bozza
+- [ ] Registro dei file anche nel registro del centralino (oggi solo sui due PC)
+- [ ] Scelta del file con finestra di dialogo e cartella di arrivo configurabile dalla finestra
+- [ ] Finestra grafica sul PC del cliente (chat, conferme, file in arrivo); oggi terminale
+- [ ] Prova su Windows vero
 
 ### 11. Traduzione `[ ]`
 - [ ] OPUS-MT int8 locale (it, en, de, fr, es)

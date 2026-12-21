@@ -1602,6 +1602,11 @@ dependencies = [
 [[package]]
 name = "irss-chat"
 version = "0.0.0"
+dependencies = [
+ "ciborium",
+ "serde",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "irss-core-crypto"
@@ -1617,6 +1622,14 @@ dependencies = [
 [[package]]
 name = "irss-files"
 version = "0.0.0"
+dependencies = [
+ "ciborium",
+ "serde",
+ "serde_bytes",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "irss-hwkey-client"
@@ -1706,7 +1719,9 @@ dependencies = [
 name = "irss-ui-client"
 version = "0.0.0"
 dependencies = [
+ "irss-chat",
  "irss-core-crypto",
+ "irss-files",
  "irss-hwkey-client",
  "irss-input",
  "irss-proto",
@@ -1720,7 +1735,9 @@ name = "irss-ui-tech"
 version = "0.0.0"
 dependencies = [
  "eframe",
+ "irss-chat",
  "irss-core-crypto",
+ "irss-files",
  "irss-hwkey-client",
  "irss-input",
  "irss-proto",

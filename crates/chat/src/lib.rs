@@ -1,2 +1,379 @@
-//! IRSS - modulo `chat`.
+//! IRSS - modulo `chat`: messaggi, istruzioni critiche con conferma e testi di
+//! sicurezza pre-approvati.
+//!
+//! - Ogni messaggio porta la lingua di chi scrive (per la traduzione, passo 11).
+//! - Solo il tecnico può inviare istruzioni critiche e testi di sicurezza; il
+//!   cliente deve confermare di averli capiti. Finché l'ultima istruzione critica
+//!   non è confermata, il tecnico non può inviarne un'altra.
+//! - I testi di sicurezza non si traducono in automatico: arrivano già scritti
+//!   nella lingua del cliente da un catalogo approvato ([`SAFETY_TEXTS`]).
 #![forbid(unsafe_code)]
+
+use serde::{Deserialize, Serialize};
+
+mod catalog;
+pub use catalog::{LANGUAGES, SAFETY_TEXTS, SafetyText, safety_text};
+
+/// Lunghezza massima di un messaggio (caratteri).
+pub const MAX_TEXT: usize = 2000;
+
+/// Errori della chat.
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum ChatError {
+    /// Testo vuoto o troppo lungo.
+    #[error("messaggio vuoto o troppo lungo (massimo 2000 caratteri)")]
+    BadText,
+    /// Azione non consentita a questo capo.
+    #[error("non consentito: {0}")]
+    NotAllowed(&'static str),
+    /// Si attende ancora la conferma della precedente istruzione critica.
+    #[error("attendere la conferma del cliente sull'istruzione critica precedente")]
+    PendingConfirmation,
+    /// Codice di un testo di sicurezza sconosciuto.
+    #[error("testo di sicurezza sconosciuto")]
+    UnknownSafety,
+    /// Conferma di un messaggio che non la richiede.
+    #[error("nessuna istruzione da confermare con questo numero")]
+    NothingToConfirm,
+    /// Messaggio non valido.
+    #[error("messaggio di chat non valido")]
+    Invalid,
+}
+
+/// Chi usa la chat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    /// Il tecnico.
+    Technician,
+    /// Il cliente, sulla macchina.
+    Machine,
+}
+
+/// Messaggi della chat sul canale.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ChatWire {
+    /// Messaggio libero.
+    Message {
+        /// Numero (di chi scrive).
+        id: u32,
+        /// Testo originale.
+        text: String,
+        /// Lingua di chi scrive (it, en, de, fr, es).
+        lang: String,
+        /// Istruzione critica da confermare.
+        critical: bool,
+    },
+    /// Testo di sicurezza pre-approvato (sempre da confermare).
+    Safety {
+        /// Numero.
+        id: u32,
+        /// Codice nel catalogo.
+        code: String,
+    },
+    /// Il cliente conferma di aver capito.
+    Confirm {
+        /// Numero del messaggio confermato.
+        id: u32,
+    },
+}
+
+impl ChatWire {
+    /// Codifica.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        let _ = ciborium::into_writer(self, &mut out);
+        out
+    }
+
+    /// Decodifica.
+    pub fn from_bytes(b: &[u8]) -> Result<Self, ChatError> {
+        if b.len() > MAX_TEXT * 4 + 256 {
+            return Err(ChatError::Invalid);
+        }
+        ciborium::from_reader(b).map_err(|_| ChatError::Invalid)
+    }
+}
+
+/// Cosa mostrare a chi riceve.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChatEvent {
+    /// Messaggio ricevuto.
+    Message {
+        /// Numero (da usare per confermare).
+        id: u32,
+        /// Testo originale.
+        text: String,
+        /// Lingua di chi ha scritto.
+        lang: String,
+        /// Da confermare.
+        critical: bool,
+    },
+    /// Testo di sicurezza, già nella lingua di chi legge.
+    Safety {
+        /// Numero (da usare per confermare).
+        id: u32,
+        /// Codice.
+        code: String,
+        /// Testo approvato nella lingua di chi legge.
+        text: String,
+    },
+    /// Il cliente ha confermato l'istruzione indicata.
+    Confirmed {
+        /// Numero.
+        id: u32,
+    },
+}
+
+/// Stato della chat di un capo.
+#[derive(Debug)]
+pub struct Chat {
+    side: Side,
+    lang: String,
+    next_id: u32,
+    awaiting: Option<u32>,
+    to_confirm: Vec<u32>,
+}
+
+fn clean(text: &str) -> Result<String, ChatError> {
+    let t: String = text
+        .trim()
+        .chars()
+        .filter(|c| *c == '\n' || !c.is_control())
+        .collect();
+    if t.is_empty() || t.chars().count() > MAX_TEXT {
+        return Err(ChatError::BadText);
+    }
+    Ok(t)
+}
+
+impl Chat {
+    /// Nuova chat. `lang` è la lingua di chi scrive da questo capo.
+    pub fn new(side: Side, lang: &str) -> Self {
+        Chat {
+            side,
+            lang: lang.into(),
+            next_id: 0,
+            awaiting: None,
+            to_confirm: Vec::new(),
+        }
+    }
+
+    /// Istruzione critica inviata e non ancora confermata (lato tecnico).
+    pub fn awaiting(&self) -> Option<u32> {
+        self.awaiting
+    }
+
+    /// Istruzioni ricevute ancora da confermare (lato cliente).
+    pub fn to_confirm(&self) -> &[u32] {
+        &self.to_confirm
+    }
+
+    fn id(&mut self) -> u32 {
+        self.next_id = self.next_id.wrapping_add(1);
+        self.next_id
+    }
+
+    /// Prepara un messaggio.
+    pub fn compose(&mut self, text: &str, critical: bool) -> Result<(u32, ChatWire), ChatError> {
+        let text = clean(text)?;
+        if critical {
+            if self.side != Side::Technician {
+                return Err(ChatError::NotAllowed(
+                    "solo il tecnico invia istruzioni critiche",
+                ));
+            }
+            if self.awaiting.is_some() {
+                return Err(ChatError::PendingConfirmation);
+            }
+        }
+        let id = self.id();
+        if critical {
+            self.awaiting = Some(id);
+        }
+        Ok((
+            id,
+            ChatWire::Message {
+                id,
+                text,
+                lang: self.lang.clone(),
+                critical,
+            },
+        ))
+    }
+
+    /// Prepara un testo di sicurezza dal catalogo (solo tecnico).
+    pub fn compose_safety(&mut self, code: &str) -> Result<(u32, ChatWire), ChatError> {
+        if self.side != Side::Technician {
+            return Err(ChatError::NotAllowed(
+                "solo il tecnico invia testi di sicurezza",
+            ));
+        }
+        if !SAFETY_TEXTS.iter().any(|s| s.code == code) {
+            return Err(ChatError::UnknownSafety);
+        }
+        if self.awaiting.is_some() {
+            return Err(ChatError::PendingConfirmation);
+        }
+        let id = self.id();
+        self.awaiting = Some(id);
+        Ok((
+            id,
+            ChatWire::Safety {
+                id,
+                code: code.into(),
+            },
+        ))
+    }
+
+    /// Conferma un'istruzione ricevuta (solo cliente).
+    pub fn confirm(&mut self, id: u32) -> Result<ChatWire, ChatError> {
+        let pos = self
+            .to_confirm
+            .iter()
+            .position(|x| *x == id)
+            .ok_or(ChatError::NothingToConfirm)?;
+        self.to_confirm.remove(pos);
+        Ok(ChatWire::Confirm { id })
+    }
+
+    /// Elabora un messaggio ricevuto.
+    pub fn receive(&mut self, wire: ChatWire) -> Result<ChatEvent, ChatError> {
+        match wire {
+            ChatWire::Message {
+                id,
+                text,
+                lang,
+                critical,
+            } => {
+                let text = clean(&text)?;
+                if lang.len() > 8 {
+                    return Err(ChatError::Invalid);
+                }
+                if critical {
+                    if self.side != Side::Machine {
+                        return Err(ChatError::NotAllowed("istruzione critica dal cliente"));
+                    }
+                    self.to_confirm.push(id);
+                }
+                Ok(ChatEvent::Message {
+                    id,
+                    text,
+                    lang,
+                    critical,
+                })
+            }
+            ChatWire::Safety { id, code } => {
+                if self.side != Side::Machine {
+                    return Err(ChatError::NotAllowed("testo di sicurezza dal cliente"));
+                }
+                let text = safety_text(&code, &self.lang).ok_or(ChatError::UnknownSafety)?;
+                self.to_confirm.push(id);
+                Ok(ChatEvent::Safety {
+                    id,
+                    code,
+                    text: text.into(),
+                })
+            }
+            ChatWire::Confirm { id } => {
+                if self.side != Side::Technician || self.awaiting != Some(id) {
+                    return Err(ChatError::NothingToConfirm);
+                }
+                self.awaiting = None;
+                Ok(ChatEvent::Confirmed { id })
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod tests {
+    use super::*;
+
+    fn roundtrip(w: ChatWire) -> ChatWire {
+        ChatWire::from_bytes(&w.to_bytes()).unwrap()
+    }
+
+    #[test]
+    fn istruzione_critica_va_confermata() {
+        let mut t = Chat::new(Side::Technician, "it");
+        let mut m = Chat::new(Side::Machine, "de");
+        let (id, w) = t.compose("Premere il pulsante verde", true).unwrap();
+        // Una seconda istruzione critica deve attendere la conferma.
+        assert_eq!(
+            t.compose("altro", true).unwrap_err(),
+            ChatError::PendingConfirmation
+        );
+        // I messaggi normali passano.
+        assert!(t.compose("intanto controllo i log", false).is_ok());
+        let ev = m.receive(roundtrip(w)).unwrap();
+        assert!(matches!(ev, ChatEvent::Message { critical: true, .. }));
+        assert_eq!(m.to_confirm(), &[id]);
+        let c = m.confirm(id).unwrap();
+        assert_eq!(
+            t.receive(roundtrip(c)).unwrap(),
+            ChatEvent::Confirmed { id }
+        );
+        assert_eq!(t.awaiting(), None);
+        assert!(t.compose("prossima istruzione", true).is_ok());
+    }
+
+    #[test]
+    fn testo_di_sicurezza_nella_lingua_del_cliente() {
+        let mut t = Chat::new(Side::Technician, "it");
+        let mut m = Chat::new(Side::Machine, "de");
+        let (id, w) = t.compose_safety("STOP").unwrap();
+        let ChatEvent::Safety { text, .. } = m.receive(roundtrip(w)).unwrap() else {
+            panic!()
+        };
+        assert_eq!(text, safety_text("STOP", "de").unwrap());
+        assert_eq!(m.to_confirm(), &[id]);
+        assert_eq!(
+            t.compose_safety("NON-ESISTE").unwrap_err(),
+            ChatError::UnknownSafety
+        );
+    }
+
+    #[test]
+    fn il_cliente_non_invia_istruzioni_critiche() {
+        let mut m = Chat::new(Side::Machine, "it");
+        let mut t = Chat::new(Side::Technician, "it");
+        assert!(m.compose("x", true).is_err());
+        assert!(m.compose_safety("STOP").is_err());
+        // Anche se un cliente modificato le inviasse, il tecnico le rifiuta.
+        let forged = ChatWire::Message {
+            id: 1,
+            text: "x".into(),
+            lang: "it".into(),
+            critical: true,
+        };
+        assert!(t.receive(forged).is_err());
+        // Conferme non richieste rifiutate.
+        assert!(t.receive(ChatWire::Confirm { id: 99 }).is_err());
+        assert!(m.confirm(5).is_err());
+    }
+
+    #[test]
+    fn testi_puliti_e_limitati() {
+        let mut t = Chat::new(Side::Technician, "it");
+        assert!(t.compose("   ", false).is_err());
+        assert!(t.compose(&"a".repeat(MAX_TEXT + 1), false).is_err());
+        let (_, ChatWire::Message { text, .. }) =
+            t.compose("ciao\u{1b}[31m\nriga 2", false).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(text, "ciao[31m\nriga 2");
+    }
+
+    #[test]
+    fn catalogo_completo_in_tutte_le_lingue() {
+        for s in SAFETY_TEXTS {
+            for l in LANGUAGES {
+                assert!(safety_text(s.code, l).is_some(), "{} {l}", s.code);
+            }
+        }
+        // Lingua sconosciuta: italiano.
+        assert_eq!(safety_text("STOP", "xx"), safety_text("STOP", "it"));
+    }
+}

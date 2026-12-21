@@ -1,6 +1,8 @@
 //! Finestra del tecnico: schermo del cliente, mouse e tastiera, chat e «Termina».
 
+use crate::tools::{Action, COMMANDS, Tools, command};
 use eframe::egui;
+use irss_chat::SAFETY_TEXTS;
 use irss_input::{Button, InputEvent, KeyCode, NamedKey};
 use irss_screen::Decoder;
 use irss_transport::Outgoing;
@@ -29,8 +31,8 @@ impl Shared {
     pub fn push_chat(&mut self, line: String) {
         self.chat.push(line);
         let n = self.chat.len();
-        if n > 6 {
-            self.chat.drain(..n - 6);
+        if n > 8 {
+            self.chat.drain(..n - 8);
         }
     }
 
@@ -80,6 +82,10 @@ pub struct Viewer {
     buttons_down: HashSet<Button>,
     last_move: Option<(u16, u16)>,
     ended: bool,
+    tools: Arc<Tools>,
+    critical: bool,
+    file_path: String,
+    safety: usize,
 }
 
 impl Viewer {
@@ -90,6 +96,7 @@ impl Viewer {
         title: String,
         permissions: String,
         control: bool,
+        tools: Arc<Tools>,
     ) -> Self {
         Viewer {
             shared,
@@ -106,6 +113,26 @@ impl Viewer {
             buttons_down: HashSet::new(),
             last_move: None,
             ended: false,
+            tools,
+            critical: false,
+            file_path: String::new(),
+            safety: 0,
+        }
+    }
+
+    fn run_command(&mut self, line: &str, critical: bool) {
+        let (echo, out) = match command(line, critical, &self.tools) {
+            Action::Send { echo, out } => (echo, Some(out)),
+            Action::Info(t) => (t, None),
+            Action::None => return,
+        };
+        if let Ok(mut s) = self.shared.lock() {
+            for l in echo.lines() {
+                s.push_chat(l.to_owned());
+            }
+        }
+        if let Some(o) = out {
+            let _ = self.out.try_send(o);
         }
     }
 
@@ -338,23 +365,60 @@ impl eframe::App for Viewer {
         });
 
         let mut chat_focus = false;
+        let open = closed.is_none();
         egui::Panel::bottom("chat").show(ui, |ui| {
             for line in &chat {
                 ui.label(line);
             }
             ui.horizontal(|ui| {
                 ui.label("Chat:");
-                let r = ui.text_edit_singleline(&mut self.chat_line);
+                let r = ui.add(
+                    egui::TextEdit::singleline(&mut self.chat_line)
+                        .desired_width(420.0)
+                        .hint_text("messaggio o /comando"),
+                );
                 chat_focus = r.has_focus();
-                if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                ui.checkbox(&mut self.critical, "Istruzione critica")
+                    .on_hover_text("Il cliente deve confermare di averla capita");
+                if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && open {
                     let t = std::mem::take(&mut self.chat_line);
-                    if !t.trim().is_empty() && closed.is_none() {
-                        if let Ok(mut s) = self.shared.lock() {
-                            s.push_chat(format!("[io] {t}"));
-                        }
-                        let _ = self.out.try_send(Outgoing::Text(t));
-                    }
+                    let critical = std::mem::take(&mut self.critical);
+                    self.run_command(&t, critical);
                 }
+            });
+            ui.horizontal(|ui| {
+                ui.label("Sicurezza:");
+                let current = SAFETY_TEXTS.get(self.safety).map_or("", |s| s.texts[0]);
+                egui::ComboBox::from_id_salt("sicurezza")
+                    .width(420.0)
+                    .selected_text(current)
+                    .show_ui(ui, |ui| {
+                        for (i, s) in SAFETY_TEXTS.iter().enumerate() {
+                            ui.selectable_value(&mut self.safety, i, s.texts[0]);
+                        }
+                    });
+                if ui.add_enabled(open, egui::Button::new("Invia")).clicked()
+                    && let Some(s) = SAFETY_TEXTS.get(self.safety)
+                {
+                    self.run_command(&format!("/sicurezza {}", s.code), false);
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.label("File:");
+                let r = ui.add(
+                    egui::TextEdit::singleline(&mut self.file_path)
+                        .desired_width(420.0)
+                        .hint_text("percorso del file da inviare"),
+                );
+                chat_focus |= r.has_focus();
+                if ui
+                    .add_enabled(open, egui::Button::new("Invia file"))
+                    .clicked()
+                {
+                    let p = std::mem::take(&mut self.file_path);
+                    self.run_command(&format!("/invia {p}"), false);
+                }
+                ui.label("?").on_hover_text(COMMANDS);
             });
         });
         if chat_focus {

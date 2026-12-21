@@ -133,12 +133,15 @@ async fn sessione_completa_attraverso_il_relay() {
     let mh = tokio::spawn(run_session(m, None, m_out_rx, m_ev_tx));
     let th = tokio::spawn(run_session(t, None, t_out_rx, t_ev_tx));
     t_out
-        .send(Outgoing::Text("Guten Tag".into()))
+        .send(Outgoing::Chat(b"Guten Tag".to_vec()))
         .await
         .unwrap();
-    assert_eq!(m_ev.recv().await.unwrap(), Event::Text("Guten Tag".into()));
-    m_out.send(Outgoing::Text("ciao".into())).await.unwrap();
-    assert_eq!(t_ev.recv().await.unwrap(), Event::Text("ciao".into()));
+    assert_eq!(
+        m_ev.recv().await.unwrap(),
+        Event::Chat(b"Guten Tag".to_vec())
+    );
+    m_out.send(Outgoing::File(b"ciao".to_vec())).await.unwrap();
+    assert_eq!(t_ev.recv().await.unwrap(), Event::File(b"ciao".to_vec()));
     t_out.send(Outgoing::End).await.unwrap();
     assert_eq!(th.await.unwrap(), CloseReason::LocalEnd);
     assert!(matches!(mh.await.unwrap(), CloseReason::PeerClosed(_)));
@@ -243,12 +246,12 @@ async fn il_relay_vede_solo_dati_cifrati() {
     tokio::spawn(run_session(m.unwrap(), None, m_out_rx, m_ev_tx));
     tokio::spawn(run_session(t.unwrap(), None, t_out_rx, t_ev_tx));
     t_out
-        .send(Outgoing::Text("PAROLA-SEGRETA-123".into()))
+        .send(Outgoing::Chat(b"PAROLA-SEGRETA-123".to_vec()))
         .await
         .unwrap();
     assert_eq!(
         m_ev.recv().await.unwrap(),
-        Event::Text("PAROLA-SEGRETA-123".into())
+        Event::Chat(b"PAROLA-SEGRETA-123".to_vec())
     );
     let seen = seen.lock().await;
     assert!(seen.len() > 100);

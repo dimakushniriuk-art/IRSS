@@ -176,7 +176,9 @@ where
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outgoing {
     /// Messaggio di chat.
-    Text(String),
+    Chat(Vec<u8>),
+    /// Messaggio di trasferimento file.
+    File(Vec<u8>),
     /// Aggiornamento dello schermo (consentito solo alla macchina).
     Screen(Vec<u8>),
     /// Evento di mouse o tastiera (consentito solo al tecnico).
@@ -216,7 +218,9 @@ impl std::fmt::Display for CloseReason {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
     /// Messaggio di chat ricevuto.
-    Text(String),
+    Chat(Vec<u8>),
+    /// Messaggio di trasferimento file ricevuto.
+    File(Vec<u8>),
     /// Aggiornamento dello schermo ricevuto (solo sul lato tecnico).
     Screen(Vec<u8>),
     /// Evento di mouse o tastiera ricevuto (solo sul lato macchina).
@@ -258,9 +262,13 @@ where
         tokio::select! {
             msg = in_rx.recv() => match msg {
                 Some(Ok(Wire::Heartbeat)) => last_rx = tokio::time::Instant::now(),
-                Some(Ok(Wire::Text(t))) => {
+                Some(Ok(Wire::Chat(b))) => {
                     last_rx = tokio::time::Instant::now();
-                    let _ = events.send(Event::Text(t)).await;
+                    let _ = events.send(Event::Chat(b)).await;
+                }
+                Some(Ok(Wire::File(b))) => {
+                    last_rx = tokio::time::Instant::now();
+                    let _ = events.send(Event::File(b)).await;
                 }
                 Some(Ok(Wire::Screen(b))) if !i_am_machine => {
                     last_rx = tokio::time::Instant::now();
@@ -280,8 +288,13 @@ where
                 None => break CloseReason::Error("canale chiuso".into()),
             },
             cmd = outgoing.recv() => match cmd {
-                Some(Outgoing::Text(t)) => {
-                    if let Err(e) = wire::write(&mut wr, &Wire::Text(t)).await {
+                Some(Outgoing::Chat(b)) => {
+                    if let Err(e) = wire::write(&mut wr, &Wire::Chat(b)).await {
+                        break CloseReason::Error(e.to_string());
+                    }
+                }
+                Some(Outgoing::File(b)) => {
+                    if let Err(e) = wire::write(&mut wr, &Wire::File(b)).await {
                         break CloseReason::Error(e.to_string());
                     }
                 }

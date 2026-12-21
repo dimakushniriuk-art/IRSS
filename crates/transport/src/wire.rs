@@ -18,7 +18,10 @@ pub(crate) enum Wire {
         sig: Vec<u8>,
     },
     Heartbeat,
-    Text(String),
+    /// Messaggio di chat (formato del modulo `chat`), in entrambe le direzioni.
+    Chat(#[serde(with = "serde_bytes")] Vec<u8>),
+    /// Messaggio di trasferimento file (formato del modulo `files`), in entrambe le direzioni.
+    File(#[serde(with = "serde_bytes")] Vec<u8>),
     /// Aggiornamento dello schermo (solo macchina → tecnico).
     Screen(#[serde(with = "serde_bytes")] Vec<u8>),
     /// Evento di mouse o tastiera (solo tecnico → macchina).

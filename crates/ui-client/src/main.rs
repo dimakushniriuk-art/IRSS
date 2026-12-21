@@ -15,11 +15,12 @@ const HELP: &str = "irss-ui-client: programma del cliente (fase 0)
 Comandi:
   qr --usb DIR --pin P [--server IP:PORTA --cert-server FILE]
       genera il codice di assistenza firmato dalla chiave (con --server usa l'ora del centralino)
-  attendi --server IP:PORTA --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE [--schermo-finto]
+  attendi --server IP:PORTA --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE [--schermo-finto] [--cartella-file DIR]
       resta in attesa di richieste, mostra la finestra «Accetta» e apre la sessione cifrata;
       invia lo schermo e riceve mouse e tastiera (solo se il cliente concede il controllo);
       togliere la chiave chiude tutto subito. --schermo-finto: immagine di prova e input
-      solo stampato (automatico fuori da Windows)";
+      solo stampato (automatico fuori da Windows). File ricevuti e registro dei file in
+      --cartella-file (predefinita: IRSS-ricevuti nella cartella dell'utente)";
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -231,7 +232,10 @@ async fn run(args: &[String]) -> Result<(), String> {
     if profile.control {
         println!(" Il tecnico può usare mouse e tastiera.");
     }
-    println!(" Scrivi un messaggio e premi Invio. /fine = Termina.");
+    if profile.files {
+        println!(" Il tecnico può inviare e ricevere file.");
+    }
+    println!("{}", session::COMMANDS);
     println!(" Togliendo la chiave la sessione si chiude subito.");
     println!("==============================================================");
     let mode = if cfg!(windows) && !args.iter().any(|a| a == "--schermo-finto") {
@@ -240,7 +244,15 @@ async fn run(args: &[String]) -> Result<(), String> {
         ScreenMode::Synthetic
     };
     let presence: Box<dyn FnMut() -> bool + Send> = Box::new(move || presence_check(&key).is_ok());
-    let reason = machine_session(channel, presence, &technician, profile, mode).await;
+    let files_dir = opt("--cartella-file")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            let home = std::env::var_os("USERPROFILE")
+                .or_else(|| std::env::var_os("HOME"))
+                .unwrap_or_else(|| ".".into());
+            std::path::PathBuf::from(home).join("IRSS-ricevuti")
+        });
+    let reason = machine_session(channel, presence, &technician, profile, mode, files_dir).await;
     println!("Sessione chiusa: {reason}");
     client.shutdown().await;
     Ok(())
