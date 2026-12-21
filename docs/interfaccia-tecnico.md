@@ -14,21 +14,27 @@ Il tecnico lavora spesso al telefono con un operatore in reparto, sotto pression
 
 Volutamente **non** c'è una rubrica di macchine da aprire con un clic (come in altri prodotti): ogni sessione parte dal codice firmato dal cliente, che deve essere presente con la sua chiave.
 
+## Stile
+
+Richiesta di Dima: prendere il meglio di TeamViewer e AnyDesk (una sola casella per collegarsi, barra mobile sopra lo schermo) ma con un'interfaccia più decisa, più semplice e con tutte le funzioni. Bozza visiva: [IRSS: interfaccia del tecnico, nuovo stile](https://claude.ai/artifact/V2aLudvcgRH2DogsLXgFXJ).
+
+- **Tema scuro grafite con un solo accento ambra** (`irss-ui-common::theme`): ambra = azione principale e «stai comandando»; verde = verificato/confermato; rosso = sicurezza e «Termina»; azzurro = file. Gli stessi colori significano la stessa cosa in tutte le schermate.
+- **Caratteri di sistema** (normale, grassetto, monospazio): Segoe UI / Consolas su Windows, DejaVu su Linux. Nessun carattere incluso nel programma (licenze OFL/UFL vietate).
+- **Pochi pulsanti, nessuna funzione nascosta:** tutto è raggiungibile da **Ctrl+K** (cerca e premi Invio), compresi tutti i testi di sicurezza.
+
 ## Schermate
 
 | Schermata | Cosa mostra | Come si esce |
 |---|---|---|
-| 1. Chiave | «Inserisci la tua chiave IRSS»: la chiave viene trovata da sola (unità D:…Z: su Windows, `/media`, `/run/media`, `/mnt`, `/Volumes` altrove). Campo PIN. | PIN giusto: certificato del tecnico verificato su questo PC (firma CA, scadenza, revoca, chiave corrispondente) → 2 |
-| 2. Nuova assistenza | Riquadro con nome, ruolo, clienti abilitati e giorni di validità del certificato (arancione sotto 14 giorni). Campo del codice: accetta il codice copiato da una e-mail anche spezzato su più righe o con i «>» delle risposte. Controllo immediato: «Codice per la macchina MAC-0001 · scade tra 9:58», codice incompleto o scaduto. Permessi da chiedere. | «Invia richiesta» → 3. Chiave tolta → 1 |
-| 3. Richiesta in corso | Quattro passi con lo stato: login, verifica del codice da parte del centralino, attesa di «Accetta» con il conto alla rovescia di 2 minuti, canale cifrato. «Annulla». | Accettata → 4. Rifiutata, scaduta, annullata, errore → 2 con il motivo; se il codice era già stato consumato il campo si svuota e si chiede un codice nuovo |
-| 4. Sessione | Barra: stato, **cliente · macchina verificati**, durata, permessi (verdi se concessi, barrati se no), banda ricevuta, «Dimensione reale / Adatta», «Chat», «Termina» rosso. Seconda riga: dove vanno mouse e tastiera. Schermo del cliente e chat libera (come prima). Se il cliente concede meno di quanto chiesto, la chat lo dice. | «Termina» o chiusura della finestra → conferma → 5 |
-| 5. Fine | Finestra sopra lo schermo: motivo, durata, esito del registro di sessione (salvato, consegnato). «Nuova assistenza», «Rileggi la chat», «Esci». | 2 (o 1 se la chiave è stata tolta) |
+| 1. Chiave | «Scrivi il PIN della chiave.»: la chiave viene trovata da sola (unità D:…Z: su Windows, `/media`, `/run/media`, `/mnt`, `/Volumes` altrove). Campo PIN grande e «SBLOCCA». | PIN giusto: certificato del tecnico verificato su questo PC (firma CA, scadenza, revoca, chiave corrispondente) → 2 |
+| 2. Nuova assistenza (schermata unica) | Al centro: grande campo del codice (bordo verde se leggibile, rosso se no, ambra se scaduto) con «Codice per la macchina MAC-0001 · scade tra 9:58»; tre riquadri con interruttori (Vedere sempre, Comandare, File); pulsante pieno **COLLEGATI** (anche con Invio). A sinistra: tecnico, giorni del certificato, centralino raggiungibile con il ritardo in ms, traduzione, clienti abilitati. A destra: **ultime sessioni** su questo PC (solo cronologia: per ricollegarsi serve sempre un codice nuovo). Le colonne laterali spariscono sotto i 1180 pixel. | COLLEGATI → 3. Chiave tolta → 1 |
+| 3. Collegamento in corso | Anello con il conto alla rovescia dei 2 minuti, tre nodi (Tu, Centralino, macchina) che diventano verdi uno dopo l'altro, «Annulla (Esc)». | Accettata → 4. Rifiutata, scaduta, annullata, errore → 2 con il motivo; se il codice era già stato consumato il campo si svuota |
+| 4. Sessione | Schermo del cliente quasi a tutta finestra, **cornice ambra** quando mouse e tastiera vanno alla macchina. **Barra mobile** in alto: cliente · macchina verificati, durata, permessi concessi, banda, 1:1/Adatta, Chat (con il numero di non letti), Sicurezza, Ctrl K, **Termina**. Sotto: dove vanno mouse e tastiera. **Chat** in una colonna fissa a destra: fumetti, istruzioni critiche e testi di sicurezza come schede rosse che diventano verdi alla conferma, file con anteprima. **Ctrl+K**: tutte le funzioni (testi di sicurezza, istruzione critica, invia file, chat, 1:1, riprendi mouse e tastiera, rilascia i tasti, Termina). | «Termina» o chiusura della finestra → conferma → 5 |
+| 5. Fine | Schermata intera: esito, durata, istruzioni critiche inviate e confermate, file ricevuti e inviati, esito del registro di sessione. **NUOVA ASSISTENZA**, «Rileggi la chat», «Esci». | 2 (o 1 se la chiave è stata tolta) |
 
-### Mouse e tastiera
+### Cronologia
 
-Il clic sullo schermo del cliente passa mouse e tastiera alla macchina; la barra lo scrive in arancione: «Mouse e tastiera comandano la macchina del cliente. Clic fuori dallo schermo per riprenderli.» Un clic fuori dall'immagine (barra, chat, bordo) li riprende e rilascia ogni tasto o pulsante tenuto premuto. Le finestre di conferma li riprendono sempre. In «Dimensione reale» la rotella scorre l'immagine solo quando mouse e tastiera sono del tecnico.
-
-Con il solo permesso di vedere, la barra scrive «Solo visualizzazione» e nessun evento parte (il filtro vero resta comunque sulla macchina).
+File `cronologia-sessioni.txt` nella cartella dei file ricevuti: una riga per sessione (data, cliente, macchina, durata, permessi, esito), separata da tabulazioni, solo su questo PC. Contiene anche le richieste fallite dopo l'invio del codice (rifiutate, scadute). Non contiene testo della chat né codici.
 
 ## Configurazione
 
@@ -50,6 +56,8 @@ Voci sconosciute, ripetute o vuote sono un errore con il numero di riga: un erro
 
 ## Prova
 
+**Nuovo stile (21/12):** provato di nuovo con finestre vere su Linux: PIN, codice con controllo immediato, permessi, attesa, sessione con chat a fumetti, istruzione critica confermata dal cliente, testo di sicurezza da Ctrl+K, conferma di Termina, riepilogo, cronologia aggiornata.
+
 Provato su Linux con finestre vere (Xvfb + xdotool), centralino e cliente veri: chiave trovata in `/mnt`, PIN sbagliato, codice da e-mail su due righe con «>», attesa, sessione con controllo, conferma di «Termina», riepilogo con registro salvato, «Nuova assistenza», rifiuto del cliente (campo svuotato), permessi ridotti a «solo visualizzazione» (nessun clic inviato), chiave tolta sulla schermata del codice. Il comando `assisti` funziona come prima. Su Windows: `prova-windows.ps1 -FinestraTecnico` (vedi [prova-windows.md](prova-windows.md)).
 
 ## Da fare
@@ -57,6 +65,6 @@ Provato su Linux con finestre vere (Xvfb + xdotool), centralino e cliente veri: 
 - Lettura del QR dalla fotocamera o da un'immagine (oggi solo codice testo o base45 incollato).
 - Chiave FIDO2 vera al posto della chiavetta simulata (PIN + tocco).
 - «Annulla» avvisato al centralino: oggi il cliente vede la richiesta finché non risponde o scade (2 minuti); se accetta, nessuno entra nella sessione e il relay la scarta dopo 2 minuti.
-- Ritardo di andata e ritorno nella barra (oggi solo la banda ricevuta: il tecnico invia pochi dati e non ha misure di ritardo affidabili).
+- Ritardo di andata e ritorno nella barra durante la sessione (oggi: banda ricevuta in sessione; ritardo verso il centralino solo nella schermata iniziale).
 - Scelta del file con la finestra di dialogo del sistema; più schermi; testi dell'interfaccia in altre lingue.
 - Prova su Windows vero e su schermi con scala diversa da 100%.

@@ -11,14 +11,19 @@ use std::sync::Arc;
 mod capture;
 mod link;
 mod record;
+pub mod theme;
 pub use capture::{MAX_FPS, send_screen};
 pub use link::{ChatLink, LinkConfig, Show, parse_console};
 pub use record::{Recorder, save_log};
 
-/// Carica un carattere di sistema (nessun carattere incluso nel programma:
-/// quelli di egui hanno licenze fuori dall'elenco consentito).
+/// Famiglia del carattere grassetto di sistema (titoli, pulsanti principali).
+pub const BOLD: &str = "grassetto";
+
+/// Carica i caratteri di sistema: normale, grassetto e a spaziatura fissa
+/// (nessun carattere incluso nel programma: quelli di egui hanno licenze fuori
+/// dall'elenco consentito). Se manca il grassetto o il fisso si usa il normale.
 pub fn system_fonts() -> Option<egui::FontDefinitions> {
-    const CANDIDATES: &[&str] = &[
+    const REGULAR: &[&str] = &[
         "C:\\Windows\\Fonts\\segoeui.ttf",
         "C:\\Windows\\Fonts\\arial.ttf",
         "/System/Library/Fonts/Supplemental/Arial.ttf",
@@ -27,15 +32,57 @@ pub fn system_fonts() -> Option<egui::FontDefinitions> {
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
         "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
     ];
-    let data = CANDIDATES.iter().find_map(|p| std::fs::read(p).ok())?;
+    const BOLD_FILES: &[&str] = &[
+        "C:\\Windows\\Fonts\\segoeuib.ttf",
+        "C:\\Windows\\Fonts\\arialbd.ttf",
+        "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+        "/Library/Fonts/Arial Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+    ];
+    const MONO: &[&str] = &[
+        "C:\\Windows\\Fonts\\consola.ttf",
+        "C:\\Windows\\Fonts\\cour.ttf",
+        "/System/Library/Fonts/Menlo.ttc",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf",
+    ];
+    let load = |list: &[&str]| list.iter().find_map(|p| std::fs::read(p).ok());
+    let regular = load(REGULAR)?;
     let mut fonts = egui::FontDefinitions::empty();
+    let mut add = |name: &str, data: Vec<u8>| {
+        fonts
+            .font_data
+            .insert(name.into(), Arc::new(egui::FontData::from_owned(data)));
+    };
+    add("sistema", regular);
+    let bold = load(BOLD_FILES)
+        .map(|d| add("sistema-grassetto", d))
+        .is_some();
+    let mono = load(MONO).map(|d| add("sistema-fisso", d)).is_some();
+    let pick = |yes: bool, name: &str| {
+        if yes {
+            vec![name.to_string(), "sistema".into()]
+        } else {
+            vec!["sistema".into()]
+        }
+    };
     fonts
-        .font_data
-        .insert("sistema".into(), Arc::new(egui::FontData::from_owned(data)));
-    for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
-        fonts.families.insert(family, vec!["sistema".into()]);
-    }
+        .families
+        .insert(egui::FontFamily::Proportional, vec!["sistema".into()]);
+    fonts
+        .families
+        .insert(egui::FontFamily::Monospace, pick(mono, "sistema-fisso"));
+    fonts.families.insert(
+        egui::FontFamily::Name(BOLD.into()),
+        pick(bold, "sistema-grassetto"),
+    );
     Some(fonts)
+}
+
+/// Testo in grassetto di sistema della dimensione indicata.
+pub fn bold(text: impl Into<String>, size: f32) -> RichText {
+    RichText::new(text).font(egui::FontId::new(size, egui::FontFamily::Name(BOLD.into())))
 }
 
 /// Chi usa la finestra.
@@ -246,6 +293,26 @@ impl ChatLog {
         self.entries.is_empty()
     }
 
+    /// Riepilogo per la fine della sessione: (istruzioni critiche e testi di
+    /// sicurezza inviati da me, di cui confermati, file ricevuti, file inviati).
+    pub fn summary(&self) -> (usize, usize, usize, usize) {
+        let mut out = (0, 0, 0, 0);
+        for e in &self.entries {
+            match e.line {
+                Line::Critical { mine: true, .. } => {
+                    out.0 += 1;
+                    if e.confirmed {
+                        out.1 += 1;
+                    }
+                }
+                Line::FileIn(_) => out.2 += 1,
+                Line::FileOut(_) => out.3 += 1,
+                _ => {}
+            }
+        }
+        out
+    }
+
     /// Istruzioni ricevute ancora da confermare.
     pub fn pending_confirmations(&self) -> Vec<u32> {
         self.entries
@@ -274,6 +341,7 @@ pub struct ChatWindow {
     file_path: String,
     seen: usize,
     zoom: Option<Zoom>,
+    focus_input: bool,
 }
 
 /// Immagine aperta a grandezza piena (clic sull'anteprima).
@@ -302,6 +370,7 @@ impl ChatWindow {
             file_path: String::new(),
             seen: 0,
             zoom: None,
+            focus_input: false,
         }
     }
 
@@ -328,21 +397,7 @@ impl ChatWindow {
         log: &mut ChatLog,
         enabled: bool,
     ) -> Vec<ChatAction> {
-        let mut actions = Vec::new();
-        // File trascinati sul programma (anche a chat chiusa).
-        let dropped: Vec<PathBuf> = ctx.input(|i| {
-            i.raw
-                .dropped_files
-                .iter()
-                .map(|f| f.path().to_path_buf())
-                .collect()
-        });
-        if enabled {
-            for p in dropped {
-                actions.push(ChatAction::File(p));
-            }
-        }
-        self.zoom_window(ctx);
+        let mut actions = self.common(ctx, enabled);
         if !self.open {
             return actions;
         }
@@ -356,6 +411,51 @@ impl ChatWindow {
             .default_pos(ctx.content_rect().right_top() + egui::vec2(-400.0, 40.0))
             .show(ctx, |ui| self.contents(ui, log, enabled, &mut actions));
         self.open = open;
+        actions
+    }
+
+    /// La chat dentro un pannello già pronto (per esempio un pannello laterale)
+    /// invece che in una finestra libera.
+    pub fn show_in(
+        &mut self,
+        ui: &mut egui::Ui,
+        log: &mut ChatLog,
+        enabled: bool,
+    ) -> Vec<ChatAction> {
+        let mut actions = self.common(ui.ctx(), enabled);
+        self.seen = log.unread;
+        self.contents(ui, log, enabled, &mut actions);
+        actions
+    }
+
+    /// Messaggi non letti (chat chiusa).
+    pub fn unread(&self, log: &ChatLog) -> usize {
+        log.unread.saturating_sub(self.seen)
+    }
+
+    /// Apre la chat pronta per un'istruzione critica.
+    pub fn start_critical(&mut self) {
+        self.open = true;
+        self.critical = true;
+        self.focus_input = true;
+    }
+
+    /// File trascinati sul programma (anche a chat chiusa) e immagine aperta.
+    fn common(&mut self, ctx: &egui::Context, enabled: bool) -> Vec<ChatAction> {
+        let mut actions = Vec::new();
+        let dropped: Vec<PathBuf> = ctx.input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .map(|f| f.path().to_path_buf())
+                .collect()
+        });
+        if enabled {
+            for p in dropped {
+                actions.push(ChatAction::File(p));
+            }
+        }
+        self.zoom_window(ctx);
         actions
     }
 
@@ -424,7 +524,7 @@ impl ChatWindow {
         actions: &mut Vec<ChatAction>,
     ) {
         let bottom_height = if self.role == Role::Technician {
-            96.0
+            136.0
         } else {
             70.0
         };
@@ -447,14 +547,65 @@ impl ChatWindow {
         }
         ui.separator();
         ui.add_enabled_ui(enabled, |ui| {
+            if self.role == Role::Technician {
+                ui.horizontal(|ui| {
+                    let crit = RichText::new("Critica").color(if self.critical {
+                        theme::DANGER_TEXT
+                    } else {
+                        theme::MUTED
+                    });
+                    ui.toggle_value(&mut self.critical, crit).on_hover_text(
+                        "Istruzione critica: il cliente deve confermare di averla capita",
+                    );
+                    // Da destra: prima il pulsante, poi la tendina nello spazio che
+                    // resta (il testo scelto si accorcia, la colonna non si allarga).
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .button(RichText::new("Invia sicurezza").color(theme::DANGER_TEXT))
+                            .clicked()
+                            && let Some(s) = SAFETY_TEXTS.get(self.safety)
+                        {
+                            actions.push(ChatAction::Safety(s.code.into()));
+                        }
+                        let current = SAFETY_TEXTS.get(self.safety).map_or("", |s| s.texts[0]);
+                        let width = ui.available_width();
+                        egui::ComboBox::from_id_salt("sicurezza")
+                            .selected_text(current)
+                            .truncate()
+                            .width(width)
+                            .show_ui(ui, |ui| {
+                                ui.set_max_width(width.max(240.0));
+                                for (i, s) in SAFETY_TEXTS.iter().enumerate() {
+                                    ui.selectable_value(&mut self.safety, i, s.texts[0]);
+                                }
+                            })
+                            .response
+                            .on_hover_text(
+                                "Testi di sicurezza approvati, nella lingua del cliente",
+                            );
+                    });
+                });
+            }
             ui.horizontal(|ui| {
+                let hint = if self.critical {
+                    "Istruzione critica da confermare"
+                } else {
+                    "Scrivi un messaggio"
+                };
                 let r = ui.add(
                     egui::TextEdit::singleline(&mut self.input)
-                        .desired_width(ui.available_width() - 70.0)
-                        .hint_text("Scrivi un messaggio"),
+                        .desired_width(ui.available_width() - 80.0)
+                        .min_size(egui::vec2(0.0, 34.0))
+                        .hint_text(hint),
                 );
+                if std::mem::take(&mut self.focus_input) {
+                    r.request_focus();
+                }
                 let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                if (ui.button("Invia").clicked() || enter) && !self.input.trim().is_empty() {
+                let send = ui
+                    .add(theme::primary("Invia", 13.0).min_size(egui::vec2(44.0, 34.0)))
+                    .clicked();
+                if (send || enter) && !self.input.trim().is_empty() {
                     actions.push(ChatAction::Text {
                         text: std::mem::take(&mut self.input),
                         critical: std::mem::take(&mut self.critical),
@@ -462,31 +613,10 @@ impl ChatWindow {
                     r.request_focus();
                 }
             });
-            if self.role == Role::Technician {
-                ui.horizontal(|ui| {
-                    ui.checkbox(&mut self.critical, "Istruzione critica")
-                        .on_hover_text("Il cliente deve confermare di averla capita");
-                    let current = SAFETY_TEXTS.get(self.safety).map_or("", |s| s.code);
-                    egui::ComboBox::from_id_salt("sicurezza")
-                        .selected_text(current)
-                        .show_ui(ui, |ui| {
-                            for (i, s) in SAFETY_TEXTS.iter().enumerate() {
-                                ui.selectable_value(&mut self.safety, i, s.texts[0]);
-                            }
-                        })
-                        .response
-                        .on_hover_text("Testi di sicurezza approvati");
-                    if ui.button("Invia testo di sicurezza").clicked()
-                        && let Some(s) = SAFETY_TEXTS.get(self.safety)
-                    {
-                        actions.push(ChatAction::Safety(s.code.into()));
-                    }
-                });
-            }
             ui.horizontal(|ui| {
                 ui.add(
                     egui::TextEdit::singleline(&mut self.file_path)
-                        .desired_width(ui.available_width() - 90.0)
+                        .desired_width(ui.available_width() - 100.0)
                         .hint_text("Percorso del file (o trascinalo qui)"),
                 );
                 if ui.button("Invia file").clicked() && !self.file_path.trim().is_empty() {
@@ -498,6 +628,26 @@ impl ChatWindow {
     }
 }
 
+/// Fumetto della chat, a destra (miei) o a sinistra (dell'altro capo).
+fn bubble(ui: &mut egui::Ui, mine: bool, add: impl FnOnce(&mut egui::Ui)) {
+    let layout = if mine {
+        egui::Layout::right_to_left(egui::Align::TOP)
+    } else {
+        egui::Layout::left_to_right(egui::Align::TOP)
+    };
+    ui.with_layout(layout, |ui| {
+        let max = (ui.available_width() * 0.85).max(120.0);
+        egui::Frame::new()
+            .fill(if mine { theme::MINE } else { theme::THEIRS })
+            .corner_radius(egui::CornerRadius::same(12))
+            .inner_margin(egui::Margin::symmetric(12, 8))
+            .show(ui, |ui| {
+                ui.set_max_width(max);
+                ui.with_layout(egui::Layout::top_down(egui::Align::LEFT), add);
+            });
+    });
+}
+
 fn entry_ui(
     ui: &mut egui::Ui,
     e: &mut Entry,
@@ -507,20 +657,22 @@ fn entry_ui(
     actions: &mut Vec<ChatAction>,
     zoom: &mut Option<PathBuf>,
 ) {
-    let red = Color32::from_rgb(220, 60, 60);
-    let green = Color32::from_rgb(60, 170, 90);
     match &e.line {
-        Line::Me(t) => {
-            ui.label(RichText::new(format!("Io: {t}")).color(Color32::from_rgb(120, 170, 255)));
-        }
-        Line::Peer(t) => {
-            ui.label(format!("{peer}: {t}"));
-        }
+        Line::Me(t) => bubble(ui, true, |ui| {
+            ui.label(t);
+        }),
+        Line::Peer(t) => bubble(ui, false, |ui| {
+            ui.label(RichText::new(peer).small().color(theme::MUTED));
+            ui.label(t);
+        }),
         Line::System(t) => {
-            ui.label(RichText::new(t).italics().weak());
+            ui.vertical_centered(|ui| {
+                ui.label(RichText::new(t).small().italics().color(theme::MUTED));
+            });
         }
         Line::Note(t) => {
-            ui.label(RichText::new(t).small().weak());
+            ui.add_space(-4.0);
+            ui.label(RichText::new(t).small().italics().color(theme::MUTED));
         }
         Line::Critical {
             id,
@@ -529,22 +681,41 @@ fn entry_ui(
             safety,
         } => {
             let kind = if *safety {
-                "SICUREZZA"
+                "Testo di sicurezza"
             } else {
-                "ISTRUZIONE CRITICA"
+                "Istruzione critica"
             };
-            egui::Frame::group(ui.style())
-                .stroke((1.5, if e.confirmed { green } else { red }))
+            let (fill, stroke) = if e.confirmed {
+                (theme::OK_SOFT, theme::OK)
+            } else {
+                (theme::DANGER_SOFT, theme::DANGER)
+            };
+            egui::Frame::new()
+                .fill(fill)
+                .stroke(egui::Stroke::new(2.0, stroke))
+                .corner_radius(egui::CornerRadius::same(12))
+                .inner_margin(egui::Margin::same(12))
                 .show(ui, |ui| {
-                    ui.label(RichText::new(format!("{kind} n.{id}")).strong().color(red));
-                    ui.label(RichText::new(text).strong());
+                    ui.set_width(ui.available_width());
+                    ui.label(theme::kicker(
+                        &format!("{kind} n. {id}"),
+                        theme::DANGER_TEXT,
+                    ));
+                    ui.label(bold(text.clone(), 14.5));
                     if e.confirmed {
-                        ui.label(RichText::new("Confermata").color(green));
+                        ui.label(RichText::new("Confermata").color(theme::OK));
                     } else if *mine {
-                        ui.label(RichText::new("In attesa di conferma del cliente").weak());
+                        ui.horizontal(|ui| {
+                            theme::dot(ui, theme::ACCENT, 4.0);
+                            ui.label(
+                                RichText::new("In attesa della conferma del cliente")
+                                    .small()
+                                    .color(theme::ACCENT),
+                            );
+                        });
                     } else if role == Role::Customer
                         && ui
-                            .add_enabled(enabled, egui::Button::new("Ho capito, confermo"))
+                            .add_enabled(enabled, theme::primary("Ho capito, confermo", 14.0))
                             .clicked()
                     {
                         actions.push(ChatAction::Confirm(*id));
@@ -552,25 +723,41 @@ fn entry_ui(
                 });
         }
         Line::Confirmed(id) => {
-            ui.label(RichText::new(format!("Istruzione n.{id} confermata")).color(green));
+            ui.label(RichText::new(format!("Istruzione n. {id} confermata")).color(theme::OK));
         }
         Line::FileIn(p) | Line::FileOut(p) => {
             let incoming = matches!(e.line, Line::FileIn(_));
-            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            let name = p
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("")
+                .to_string();
             let who = if incoming {
                 format!("{peer} ha inviato")
             } else {
                 "Hai inviato".into()
             };
-            ui.label(format!("{who}: {name}"));
-            if is_image(p) {
-                let ctx = ui.ctx().clone();
-                let tex = e.texture.get_or_insert_with(|| {
-                    load_image(p).map(|img| {
-                        ctx.load_texture(format!("chat-{}", p.display()), img, Default::default())
+            let image = is_image(p);
+            let ctx = ui.ctx().clone();
+            let tex = if image {
+                e.texture
+                    .get_or_insert_with(|| {
+                        load_image(p).map(|img| {
+                            ctx.load_texture(
+                                format!("chat-{}", p.display()),
+                                img,
+                                Default::default(),
+                            )
+                        })
                     })
-                });
-                if let Some(t) = tex {
+                    .clone()
+            } else {
+                None
+            };
+            bubble(ui, !incoming, |ui| {
+                ui.label(RichText::new(who).small().color(theme::MUTED));
+                ui.label(RichText::new(&name).color(theme::INFO));
+                if let Some(t) = &tex {
                     let r = ui
                         .add(
                             egui::Image::new((t.id(), t.resolution_vec2()))
@@ -582,13 +769,17 @@ fn entry_ui(
                         *zoom = Some(p.clone());
                     }
                 }
-            }
-            if incoming {
-                ui.label(RichText::new(p.display().to_string()).small().weak());
-            }
+                if incoming {
+                    ui.label(
+                        RichText::new(p.display().to_string())
+                            .small()
+                            .color(theme::MUTED),
+                    );
+                }
+            });
         }
     }
-    ui.add_space(4.0);
+    ui.add_space(6.0);
 }
 
 #[cfg(test)]

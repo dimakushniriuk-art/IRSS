@@ -168,6 +168,8 @@ pub struct Accepted {
     pub session_id: [u8; 16],
     /// Nome verificato del tecnico.
     pub me: String,
+    /// Lingua del cliente.
+    pub language: String,
 }
 
 /// Login, codice, attesa dell'«Accetta» e canale cifrato. `cancel` interrompe
@@ -200,7 +202,7 @@ pub async fn request(
         return Err("risposta inattesa del centralino".into());
     };
     step(Step::Sent(machine.clone()));
-    let (session_id, granted) = loop {
+    let (session_id, granted, language) = loop {
         for _ in 0..4 {
             tokio::time::sleep(Duration::from_millis(250)).await;
             if cancel.load(Ordering::Relaxed) {
@@ -212,8 +214,9 @@ pub async fn request(
             ApiResponse::State(ApiState::Accepted {
                 session_id,
                 profile,
+                language,
                 ..
-            }) => break (session_id, profile),
+            }) => break (session_id, profile, language),
             ApiResponse::State(ApiState::Rejected) => return Err("Il cliente ha rifiutato.".into()),
             ApiResponse::State(ApiState::TimedOut) => {
                 return Err("Nessuna risposta dal cliente: richiesta scaduta.".into());
@@ -243,7 +246,20 @@ pub async fn request(
         granted,
         session_id,
         me,
+        language,
     })
+}
+
+/// Ritardo di andata e ritorno verso il centralino (ms), misurato con una
+/// richiesta di sfida (nessun login).
+pub async fn ping(net: &Net) -> Result<u64, String> {
+    let client = RelayClient::new(net.server, &net.cert_server).map_err(|e| e.to_string())?;
+    let mut api = client.api().await.map_err(|e| e.to_string())?;
+    let t = std::time::Instant::now();
+    call(&mut api, &ApiRequest::Challenge).await?;
+    let ms = u64::try_from(t.elapsed().as_millis()).unwrap_or(u64::MAX);
+    client.shutdown().await;
+    Ok(ms)
 }
 
 /// Lingua del tecnico e traduttore (se la cartella dei modelli esiste).

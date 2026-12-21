@@ -13,6 +13,8 @@ mod app;
 mod codice;
 #[cfg_attr(not(feature = "sim-usb"), allow(dead_code))]
 mod config;
+#[cfg_attr(not(feature = "sim-usb"), allow(dead_code))]
+mod cronologia;
 #[cfg(feature = "sim-usb")]
 mod rete;
 #[cfg(feature = "sim-usb")]
@@ -116,6 +118,7 @@ fn assisti(args: &[String]) -> Result<(), String> {
         granted,
         session_id,
         me,
+        language,
     } = acc;
     let rec = irss_ui_common::Recorder::new(session_id, "tecnico", &me, &machine);
     rec.event(&format!(
@@ -145,6 +148,7 @@ fn assisti(args: &[String]) -> Result<(), String> {
             customer: channel.peer.organization.clone(),
             granted,
             requested,
+            language,
         };
         windowed(&rt, channel, info, link_cfg, &rec)?
     };

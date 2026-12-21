@@ -1,0 +1,141 @@
+//! Stile IRSS: fondo grafite, un solo colore d'accento (giallo segnaletica),
+//! verde per «tutto a posto», rosso solo per sicurezza e «Termina».
+
+use egui::{Color32, CornerRadius, Stroke, Visuals};
+
+/// Fondo della finestra.
+pub const BG: Color32 = Color32::from_rgb(0x0E, 0x10, 0x14);
+/// Fondo più scuro (campi di testo, cornice dello schermo remoto).
+pub const BG_DEEP: Color32 = Color32::from_rgb(0x0A, 0x0C, 0x0F);
+/// Pannelli e schede.
+pub const PANEL: Color32 = Color32::from_rgb(0x16, 0x1A, 0x20);
+/// Pannelli laterali.
+pub const SIDE: Color32 = Color32::from_rgb(0x12, 0x15, 0x1A);
+/// Linee e bordi.
+pub const LINE: Color32 = Color32::from_rgb(0x2A, 0x30, 0x39);
+/// Testo.
+pub const TEXT: Color32 = Color32::from_rgb(0xE8, 0xEA, 0xED);
+/// Testo secondario (contrasto ≥ 4,5:1 sul fondo).
+pub const MUTED: Color32 = Color32::from_rgb(0x9A, 0xA3, 0xAE);
+/// Accento: azione principale, «stai comandando».
+pub const ACCENT: Color32 = Color32::from_rgb(0xFF, 0xB2, 0x24);
+/// Testo sopra l'accento.
+pub const ON_ACCENT: Color32 = Color32::from_rgb(0x14, 0x11, 0x0A);
+/// Fondo tenue dell'accento.
+pub const ACCENT_SOFT: Color32 = Color32::from_rgb(0x2A, 0x22, 0x10);
+/// Tutto a posto.
+pub const OK: Color32 = Color32::from_rgb(0x3D, 0xD6, 0x8C);
+/// Fondo tenue del verde.
+pub const OK_SOFT: Color32 = Color32::from_rgb(0x12, 0x26, 0x1C);
+/// Sicurezza, errori, «Termina».
+pub const DANGER: Color32 = Color32::from_rgb(0xE5, 0x48, 0x4D);
+/// Testo rosso leggibile sul fondo scuro.
+pub const DANGER_TEXT: Color32 = Color32::from_rgb(0xFF, 0x8A, 0x80);
+/// Fondo tenue del rosso.
+pub const DANGER_SOFT: Color32 = Color32::from_rgb(0x2A, 0x14, 0x16);
+/// Informazione (file).
+pub const INFO: Color32 = Color32::from_rgb(0x5C, 0xC8, 0xFF);
+/// Fumetto dei miei messaggi.
+pub const MINE: Color32 = Color32::from_rgb(0x1C, 0x2A, 0x3A);
+/// Fumetto dei messaggi dell'altro capo.
+pub const THEIRS: Color32 = Color32::from_rgb(0x1E, 0x23, 0x2B);
+
+/// Applica lo stile IRSS.
+pub fn apply(ctx: &egui::Context) {
+    let mut v = Visuals::dark();
+    v.panel_fill = BG;
+    v.window_fill = PANEL;
+    v.extreme_bg_color = BG_DEEP;
+    v.faint_bg_color = PANEL;
+    v.window_stroke = Stroke::new(1.0, LINE);
+    v.window_corner_radius = CornerRadius::same(14);
+    v.menu_corner_radius = CornerRadius::same(10);
+    v.override_text_color = Some(TEXT);
+    v.hyperlink_color = ACCENT;
+    v.selection.bg_fill = Color32::from_rgb(0x5A, 0x44, 0x12);
+    v.selection.stroke = Stroke::new(1.0, ACCENT);
+    v.text_cursor.stroke = Stroke::new(2.0, ACCENT);
+    let r = CornerRadius::same(8);
+    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, LINE);
+    v.widgets.noninteractive.corner_radius = r;
+    v.widgets.inactive.bg_fill = PANEL;
+    v.widgets.inactive.weak_bg_fill = PANEL;
+    v.widgets.inactive.bg_stroke = Stroke::new(1.0, LINE);
+    v.widgets.inactive.corner_radius = r;
+    v.widgets.hovered.bg_fill = Color32::from_rgb(0x23, 0x28, 0x30);
+    v.widgets.hovered.weak_bg_fill = Color32::from_rgb(0x23, 0x28, 0x30);
+    v.widgets.hovered.bg_stroke = Stroke::new(1.0, Color32::from_rgb(0x4A, 0x52, 0x5D));
+    v.widgets.hovered.corner_radius = r;
+    v.widgets.active.bg_fill = Color32::from_rgb(0x2C, 0x32, 0x3B);
+    v.widgets.active.weak_bg_fill = Color32::from_rgb(0x2C, 0x32, 0x3B);
+    v.widgets.active.bg_stroke = Stroke::new(1.0, ACCENT);
+    v.widgets.active.corner_radius = r;
+    v.widgets.open.corner_radius = r;
+    ctx.set_visuals(v);
+    ctx.global_style_mut(|s| {
+        s.spacing.item_spacing = egui::vec2(8.0, 8.0);
+        s.spacing.button_padding = egui::vec2(12.0, 6.0);
+        s.spacing.interact_size.y = 30.0;
+        use egui::{FontFamily, FontId, TextStyle};
+        s.text_styles
+            .insert(TextStyle::Body, FontId::new(14.5, FontFamily::Proportional));
+        s.text_styles.insert(
+            TextStyle::Button,
+            FontId::new(14.5, FontFamily::Proportional),
+        );
+        s.text_styles.insert(
+            TextStyle::Small,
+            FontId::new(12.0, FontFamily::Proportional),
+        );
+        s.text_styles.insert(
+            TextStyle::Monospace,
+            FontId::new(14.0, FontFamily::Monospace),
+        );
+        s.text_styles.insert(
+            TextStyle::Heading,
+            FontId::new(22.0, FontFamily::Name(crate::BOLD.into())),
+        );
+    });
+}
+
+/// Pulsante pieno dell'accento (azione principale); testo sempre al centro,
+/// anche quando il pulsante è largo quanto la colonna.
+pub fn primary(text: &str, size: f32) -> egui::Button<'static> {
+    egui::Button::new((
+        egui::Atom::grow(),
+        crate::bold(text.to_string(), size).color(ON_ACCENT),
+        egui::Atom::grow(),
+    ))
+    .fill(ACCENT)
+    .stroke(Stroke::NONE)
+    .corner_radius(CornerRadius::same(12))
+}
+
+/// Pulsante rosso («Termina»).
+pub fn danger(text: &str) -> egui::Button<'static> {
+    egui::Button::new(crate::bold(text.to_string(), 14.0).color(Color32::WHITE))
+        .fill(DANGER)
+        .stroke(Stroke::NONE)
+        .corner_radius(CornerRadius::same(16))
+}
+
+/// Etichetta piccola in maiuscolo sopra una sezione.
+pub fn kicker(text: &str, color: Color32) -> egui::RichText {
+    crate::bold(text.to_uppercase(), 11.5).color(color)
+}
+
+/// Scheda con fondo e angoli arrotondati.
+pub fn card(fill: Color32, stroke: Color32) -> egui::Frame {
+    egui::Frame::new()
+        .fill(fill)
+        .stroke(Stroke::new(1.0, stroke))
+        .corner_radius(CornerRadius::same(12))
+        .inner_margin(egui::Margin::same(14))
+}
+
+/// Pallino colorato in linea con il testo.
+pub fn dot(ui: &mut egui::Ui, color: Color32, radius: f32) {
+    let (rect, _) =
+        ui.allocate_exact_size(egui::vec2(radius * 2.0, radius * 2.0), egui::Sense::hover());
+    ui.painter().circle_filled(rect.center(), radius, color);
+}
