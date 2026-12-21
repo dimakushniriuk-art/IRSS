@@ -2,11 +2,12 @@
 """IRSS - prepara i modelli di traduzione OPUS-MT per il PC del tecnico.
 
 Uso:
-    pip install torch transformers sentencepiece safetensors huggingface_hub
+    pip install numpy sentencepiece safetensors huggingface_hub
     python prepara-modelli-traduzione.py CARTELLA [it-en en-it ...]
 
 Per ogni coppia scarica Helsinki-NLP/opus-mt-<da>-<a> (revisione registrata),
-salva i pesi in float16 (safetensors), il vocabolario in vocab.irss.json, la
+usa SOLO pesi in formato safetensors (mai file pickle di PyTorch, che possono
+eseguire codice), li salva in float16, il vocabolario in vocab.irss.json, la
 configurazione ridotta, l'attribuzione e il manifesto SHA-256. IRSS rifiuta un
 modello se un file non corrisponde al manifesto.
 
@@ -38,16 +39,29 @@ def sha256(path):
     return h.hexdigest()
 
 
-def prepara(coppia, radice):
-    import sentencepiece as spm
-    import torch
-    from huggingface_hub import hf_hub_download, model_info
-    from safetensors.torch import save_file
-    from transformers import MarianMTModel
+def revisione_safetensors(api, nome):
+    """Revisione con model.safetensors: la principale o quella della richiesta
+    di conversione automatica (SFconvertbot) di Hugging Face."""
+    principale = api.model_info(nome).sha
+    if "model.safetensors" in api.list_repo_files(nome, revision=principale):
+        return principale, "principale"
+    refs = api.list_repo_refs(nome, include_pull_requests=True)
+    for pr in refs.pull_requests or []:
+        if "model.safetensors" in api.list_repo_files(nome, revision=pr.ref):
+            return pr.target_commit, f"conversione safetensors {pr.ref}"
+    sys.exit(f"{nome}: nessuna revisione con model.safetensors")
 
+
+def prepara(coppia, radice):
+    import numpy as np
+    import sentencepiece as spm
+    from huggingface_hub import HfApi, hf_hub_download
+    from safetensors.numpy import load_file, save_file
+
+    api = HfApi()
     nome = f"Helsinki-NLP/opus-mt-{coppia}"
-    info = model_info(nome)
-    rev = info.sha
+    info = api.model_info(nome)
+    rev, origine = revisione_safetensors(api, nome)
     licenza = getattr(info.card_data, "license", None) if info.card_data else None
     licenza = licenza or "CC-BY-4.0 (progetto OPUS-MT)"
     dest = os.path.join(radice, coppia)
@@ -67,10 +81,10 @@ def prepara(coppia, radice):
         json.dump(conf, f, indent=1)
 
     # Pesi in float16 (metà spazio); IRSS calcola in float32.
-    modello = MarianMTModel.from_pretrained(nome, revision=rev)
+    originali = load_file(hf_hub_download(nome, "model.safetensors", revision=rev))
     pesi = {
-        k: v.detach().to(torch.float16).contiguous().clone()
-        for k, v in modello.state_dict().items()
+        k: np.ascontiguousarray(v.astype(np.float16))
+        for k, v in originali.items()
         if not k.endswith("embed_positions.weight") and k != "lm_head.weight"
     }
     save_file(pesi, os.path.join(dest, "model.safetensors"))
@@ -90,7 +104,7 @@ def prepara(coppia, radice):
             f"Modello di traduzione {nome} (OPUS-MT, Helsinki-NLP, Università di Helsinki).\n"
             f"Autori: Jörg Tiedemann, Santhosh Thottingal e altri - progetto OPUS-MT.\n"
             f"Licenza: {licenza}.\n"
-            f"Fonte: https://huggingface.co/{nome} (revisione {rev}).\n"
+            f"Fonte: https://huggingface.co/{nome} (revisione {rev}, {origine}).\n"
             "Modifiche per IRSS: pesi convertiti in float16, vocabolario in JSON.\n"
         )
 

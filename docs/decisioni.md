@@ -94,3 +94,4 @@ Una chiavetta USB normale si copia: la chiave privata è un file. Serve solo a s
 | 2026-12-21 | Traduzione solo sul PC del tecnico; il cliente riceve originale + traduzione allegata | Il PC del cliente resta leggero (nessun modello); il cliente vede sempre anche l'originale |
 | 2026-12-21 | Ogni capo invia la propria lingua all'inizio (`Hello`); il cliente accetta una traduzione solo se è nella sua lingua e solo dal tecnico | Regole semplici e verificabili; un capo modificato non può far mostrare traduzioni nella lingua sbagliata |
 | 2026-12-21 | Se manca la coppia diretta si passa dall'inglese, segnalandolo | Meno modelli da installare (de↔fr ecc.); il passaggio è visibile a chi legge |
+| 2026-12-21 | Lo script dei modelli usa solo pesi `safetensors` (revisione principale o conversione automatica di Hugging Face), mai file pickle di PyTorch; niente PyTorch | Un file pickle può eseguire codice quando viene aperto; safetensors contiene solo numeri |

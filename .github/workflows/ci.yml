@@ -73,8 +73,7 @@ jobs:
           key: modelli-${{ hashFiles('scripts/prepara-modelli-traduzione.py') }}
       - name: Prepara i modelli it-en ed en-it
         run: |
-          pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
-          pip install --quiet transformers sentencepiece safetensors huggingface_hub
+          pip install --quiet numpy sentencepiece safetensors huggingface_hub
           python scripts/prepara-modelli-traduzione.py modelli-traduzione it-en en-it
       - name: Traduzione con i modelli veri
         env:
