@@ -13,16 +13,16 @@ workspace = true
 [dependencies]
 
 [dev-dependencies]
-irss-chat = { path = "../chat" }
-irss-core-crypto = { path = "../core-crypto" }
-irss-files = { path = "../files" }
-irss-input = { path = "../input" }
-irss-proto = { path = "../proto" }
-irss-screen = { path = "../screen" }
-irss-server = { path = "../server" }
-irss-translate = { path = "../translate" }
-irss-ui-common = { path = "../ui-common" }
-irss-updater = { path = "../updater" }
+irss-chat = { version = "0.0.0", path = "../chat" }
+irss-core-crypto = { version = "0.0.0", path = "../core-crypto" }
+irss-files = { version = "0.0.0", path = "../files" }
+irss-input = { version = "0.0.0", path = "../input" }
+irss-proto = { version = "0.0.0", path = "../proto" }
+irss-screen = { version = "0.0.0", path = "../screen" }
+irss-server = { version = "0.0.0", path = "../server" }
+irss-translate = { version = "0.0.0", path = "../translate" }
+irss-ui-common = { version = "0.0.0", path = "../ui-common" }
+irss-updater = { version = "0.0.0", path = "../updater" }
 proptest = "1.12.0"
 sha2 = "0.11.3"
 tempfile = "3.27.0"
