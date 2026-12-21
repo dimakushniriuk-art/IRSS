@@ -8,6 +8,7 @@ use irss_chat::SAFETY_TEXTS;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+pub mod art;
 mod capture;
 mod link;
 mod record;
@@ -736,10 +737,27 @@ fn bubble(ui: &mut egui::Ui, mine: bool, add: impl FnOnce(&mut egui::Ui)) {
         let max = (ui.available_width() * 0.85).max(120.0);
         egui::Frame::new()
             .fill(if mine { theme::MINE } else { theme::THEIRS })
-            .corner_radius(egui::CornerRadius::same(12))
-            .inner_margin(egui::Margin::symmetric(12, 8))
+            .corner_radius(if mine {
+                egui::CornerRadius {
+                    nw: 18,
+                    ne: 18,
+                    sw: 18,
+                    se: 4,
+                }
+            } else {
+                egui::CornerRadius {
+                    nw: 18,
+                    ne: 18,
+                    sw: 4,
+                    se: 18,
+                }
+            })
+            .inner_margin(egui::Margin::symmetric(14, 10))
             .show(ui, |ui| {
                 ui.set_max_width(max);
+                if mine {
+                    ui.visuals_mut().override_text_color = Some(egui::Color32::WHITE);
+                }
                 ui.with_layout(egui::Layout::top_down(egui::Align::LEFT), add);
             });
     });
@@ -790,14 +808,40 @@ fn entry_ui(
             egui::Frame::new()
                 .fill(fill)
                 .stroke(egui::Stroke::new(2.0, stroke))
-                .corner_radius(egui::CornerRadius::same(12))
-                .inner_margin(egui::Margin::same(12))
+                .corner_radius(egui::CornerRadius::same(18))
+                .inner_margin(egui::Margin::same(14))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(theme::kicker(
-                        &format!("{kind} n. {id}"),
-                        theme::DANGER_TEXT,
-                    ));
+                    ui.horizontal(|ui| {
+                        // Scudo pieno: verde con la spunta se confermata, rosso con «!».
+                        let (r, _) =
+                            ui.allocate_exact_size(egui::vec2(30.0, 30.0), egui::Sense::hover());
+                        let fill_c = if e.confirmed {
+                            theme::OK_BRIGHT
+                        } else {
+                            theme::DANGER
+                        };
+                        ui.painter()
+                            .rect_filled(r, egui::CornerRadius::same(10), fill_c);
+                        art::paint_icon(
+                            ui.painter(),
+                            r.shrink(7.0),
+                            if e.confirmed {
+                                art::Icon::Check
+                            } else {
+                                art::Icon::Alert
+                            },
+                            egui::Color32::WHITE,
+                        );
+                        ui.label(theme::kicker(
+                            &format!("{kind} n. {id}"),
+                            if e.confirmed {
+                                theme::OK
+                            } else {
+                                theme::DANGER_TEXT
+                            },
+                        ));
+                    });
                     ui.label(bold(text.clone(), 14.5));
                     if e.confirmed {
                         ui.label(RichText::new(tx.confermata).color(theme::OK));
