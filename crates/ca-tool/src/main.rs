@@ -1,6 +1,216 @@
-//! IRSS - programma `ca-tool`.
+//! IRSS - strumento della CA offline.
+//!
+//! In fase 0 esiste solo la CA di **sviluppo**, con chiave in un file. La CA di
+//! produzione userà una chiave hardware e una cerimonia a due persone.
 #![forbid(unsafe_code)]
 
-fn main() {
-    println!("irss-ca-tool: non ancora implementato");
+use irss_core_crypto::{Signer, SoftKey, hex};
+use irss_proto::{Env, RevocationList, TrustAnchor};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+const CA_KEY: &str = "ca-dev.key";
+const ANCHOR: &str = "radice.anchor";
+const REVOKED: &str = "revocati.txt";
+const CRL: &str = "revoche.crl";
+const CRL_DAYS: u64 = 7;
+const DAY: u64 = 86_400;
+
+const HELP: &str = "irss-ca-tool: CA IRSS di sviluppo
+
+Comandi:
+  init --ca DIR --dev                     crea la CA di sviluppo
+  prepara-chiavetta --usb DIR --seriale S --pin P
+                                          crea una chiave simulata sulla chiavetta (feature sim-usb)
+  emetti-macchina --ca DIR --usb DIR --pin P --macchina ID --cliente NOME [--giorni N]
+                                          firma il certificato della macchina e lo scrive sulla chiavetta
+  revoca --ca DIR [--seriale HEX]         aggiunge un seriale revocato (opzionale) e riemette l'elenco di revoca";
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match run(&args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("errore: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn opt(args: &[String], name: &str) -> Option<String> {
+    args.iter()
+        .position(|a| a == name)
+        .and_then(|i| args.get(i + 1))
+        .cloned()
+}
+
+fn req(args: &[String], name: &str) -> Result<String, String> {
+    opt(args, name).ok_or_else(|| format!("manca {name}\n\n{HELP}"))
+}
+
+fn now() -> Result<u64, String> {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .map_err(|e| e.to_string())
+}
+
+fn run(args: &[String]) -> Result<(), String> {
+    match args.first().map(String::as_str) {
+        Some("init") => init(args),
+        #[cfg(feature = "sim-usb")]
+        Some("prepara-chiavetta") => sim::provision(args),
+        #[cfg(feature = "sim-usb")]
+        Some("emetti-macchina") => sim::issue_machine(args),
+        #[cfg(not(feature = "sim-usb"))]
+        Some("prepara-chiavetta" | "emetti-macchina") => {
+            Err("questo comando richiede la feature di sviluppo sim-usb".into())
+        }
+        Some("revoca") => revoke(args),
+        _ => Err(HELP.into()),
+    }
+}
+
+fn init(args: &[String]) -> Result<(), String> {
+    let dir = PathBuf::from(req(args, "--ca")?);
+    if !args.iter().any(|a| a == "--dev") {
+        return Err(
+            "la CA di produzione richiede una chiave hardware e la cerimonia a due persone: \
+             non è ancora disponibile. Usa --dev per la CA di sviluppo."
+                .into(),
+        );
+    }
+    if dir.join(CA_KEY).exists() {
+        return Err(format!("{} contiene già una CA", dir.display()));
+    }
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let key = SoftKey::generate().map_err(|e| e.to_string())?;
+    std::fs::write(dir.join(CA_KEY), &*key.secret()).map_err(|e| e.to_string())?;
+    let anchor = TrustAnchor::new(Env::Dev, &key.public_key());
+    std::fs::write(
+        dir.join(ANCHOR),
+        anchor.to_bytes().map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    write_crl(&dir, &key)?;
+    println!(
+        "CA di sviluppo creata in {} (id {})",
+        dir.display(),
+        hex(&key.public_key().key_id())
+    );
+    println!(
+        "Radice da distribuire ai software: {}",
+        dir.join(ANCHOR).display()
+    );
+    Ok(())
+}
+
+fn load_ca(dir: &Path) -> Result<SoftKey, String> {
+    let secret = zeroize::Zeroizing::new(
+        std::fs::read(dir.join(CA_KEY)).map_err(|e| format!("CA non trovata: {e}"))?,
+    );
+    SoftKey::from_secret(&secret).map_err(|e| e.to_string())
+}
+
+fn read_revoked(dir: &Path) -> Result<Vec<[u8; 16]>, String> {
+    let text = std::fs::read_to_string(dir.join(REVOKED)).unwrap_or_default();
+    text.lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| parse_serial(l.trim()))
+        .collect()
+}
+
+fn parse_serial(s: &str) -> Result<[u8; 16], String> {
+    let bytes: Result<Vec<u8>, _> = (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(s.get(i..i + 2).unwrap_or("zz"), 16))
+        .collect();
+    bytes
+        .ok()
+        .and_then(|b| b.try_into().ok())
+        .ok_or_else(|| format!("seriale non valido: {s} (servono 32 cifre esadecimali)"))
+}
+
+fn write_crl(dir: &Path, ca: &SoftKey) -> Result<(), String> {
+    let now = now()?;
+    let crl = RevocationList::issue(Env::Dev, read_revoked(dir)?, now, now + CRL_DAYS * DAY, ca)
+        .map_err(|e| e.to_string())?;
+    std::fs::write(dir.join(CRL), crl.to_bytes().map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())
+}
+
+fn revoke(args: &[String]) -> Result<(), String> {
+    let dir = PathBuf::from(req(args, "--ca")?);
+    let ca = load_ca(&dir)?;
+    if let Some(s) = opt(args, "--seriale") {
+        parse_serial(&s)?;
+        let mut text = std::fs::read_to_string(dir.join(REVOKED)).unwrap_or_default();
+        text.push_str(&s);
+        text.push('\n');
+        std::fs::write(dir.join(REVOKED), text).map_err(|e| e.to_string())?;
+        println!("Seriale {s} revocato.");
+    }
+    write_crl(&dir, &ca)?;
+    println!(
+        "Elenco di revoca emesso, valido {CRL_DAYS} giorni: {}",
+        dir.join(CRL).display()
+    );
+    Ok(())
+}
+
+#[cfg(feature = "sim-usb")]
+mod sim {
+    use super::*;
+    use irss_hwkey_client::HwKey;
+    use irss_hwkey_client::sim::SimUsbKey;
+    use irss_proto::{CertBody, CertKind, Certificate, FORMAT_VERSION};
+
+    pub fn provision(args: &[String]) -> Result<(), String> {
+        let usb = PathBuf::from(req(args, "--usb")?);
+        let k = SimUsbKey::provision(&usb, &req(args, "--seriale")?, &req(args, "--pin")?)
+            .map_err(|e| e.to_string())?;
+        println!(
+            "Chiave SIMULATA creata su {} (seriale {}, id {}). Solo per sviluppo.",
+            usb.display(),
+            k.serial(),
+            hex(&k.public_key().key_id())
+        );
+        Ok(())
+    }
+
+    pub fn issue_machine(args: &[String]) -> Result<(), String> {
+        let dir = PathBuf::from(req(args, "--ca")?);
+        let ca = load_ca(&dir)?;
+        let usb = PathBuf::from(req(args, "--usb")?);
+        let key = SimUsbKey::open(&usb, &req(args, "--pin")?).map_err(|e| e.to_string())?;
+        let days: u64 = opt(args, "--giorni")
+            .map(|d| d.parse().map_err(|_| "--giorni non valido".to_string()))
+            .transpose()?
+            .unwrap_or(365);
+        let now = now()?;
+        let body = CertBody {
+            v: FORMAT_VERSION,
+            env: Env::Dev,
+            kind: CertKind::Machine,
+            serial: irss_core_crypto::random_nonce().map_err(|e| e.to_string())?,
+            subject: req(args, "--macchina")?,
+            organization: req(args, "--cliente")?,
+            customers: vec![],
+            key_serial: key.serial().to_owned(),
+            public_key: key.public_key().to_sec1(),
+            not_before: now - 60,
+            not_after: now + days * DAY,
+            issuer: [0; 8],
+        };
+        let serial = body.serial;
+        let cert = Certificate::issue(body, &ca).map_err(|e| e.to_string())?;
+        std::fs::write(key.cert_path(), cert.to_bytes().map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
+        println!(
+            "Certificato macchina scritto in {} (seriale {}, valido {days} giorni)",
+            key.cert_path().display(),
+            hex(&serial)
+        );
+        Ok(())
+    }
 }

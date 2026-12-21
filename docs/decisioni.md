@@ -33,3 +33,17 @@ Una chiavetta USB normale si copia: la chiave privata è un file. Serve solo a s
 - `sim-usb` è attivabile solo con una feature di compilazione di sviluppo; la CI verifica che i binari di rilascio non la contengano;
 - i certificati emessi per chiavi simulate sono firmati da una CA di sviluppo separata, che i software di produzione rifiutano;
 - presenza della chiave simulata = chiavetta montata e file presente; la firma della sfida ogni 500 ms si prova comunque.
+
+## Decisioni tecniche della fase 0
+
+| Data | Decisione | Perché |
+|---|---|---|
+| 2026-12-21 | Firme ECDSA P-256 su SHA-256 di `dominio || 0 || messaggio`, firmate come hash (prehash) | Compatibile con le YubiKey PIV, che firmano hash; il dominio impedisce di riusare una firma in un altro contesto |
+| 2026-12-21 | Si accettano solo firme low-S | Evita la malleabilità delle firme ECDSA |
+| 2026-12-21 | Formati CBOR `[corpo, firma]` con i byte esatti firmati | La verifica non dipende da una nuova serializzazione |
+| 2026-12-21 | Ambiente Dev/Prod scritto nei certificati e nella radice | Una CA di sviluppo non può autorizzare nulla in produzione |
+| 2026-12-21 | Elenco di revoca valido 7 giorni | Senza elenco fresco le sessioni non partono; 7 giorni per lo sviluppo, da accorciare in produzione |
+| 2026-12-21 | QR: validità massima 10 minuti, tolleranza orologio 2 minuti, numero casuale registrato solo se tutto il resto è valido | Un QR rifiutato non consuma il numero; orologi delle macchine spesso imprecisi |
+| 2026-12-21 | Codice testo `IRSS1-` in base32, QR in base45 | Il prefisso rende riconoscibile il codice; base45 è il modo più compatto per i QR |
+| 2026-12-21 | `compile_error!` se `sim-usb` è attiva in rilascio, più controllo in CI | Doppia barriera contro chiavi simulate nel prodotto |
+| 2026-12-21 | La CA di produzione non si può creare con `ca-tool` | Richiede hardware e cerimonia a due persone (passo 4) |

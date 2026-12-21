@@ -1,0 +1,199 @@
+//! Chiave simulata su chiavetta USB (solo sviluppo).
+//!
+//! Sulla chiavetta viene creata la cartella `IRSS-SIM/` con:
+//! - `key.cbor`: numero di serie, sale, hash del PIN e chiave privata;
+//! - `machine.cert`: certificato della macchina (scritto dal `ca-tool`).
+//!
+//! Il PIN qui è solo un controllo di flusso: non cifra la chiave, che resta copiabile.
+
+use crate::{HwKey, HwKeyError};
+use irss_core_crypto::{CryptoError, PublicKey, Signer, SoftKey};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use zeroize::Zeroizing;
+
+/// Cartella della simulazione sulla chiavetta.
+pub const SIM_DIR: &str = "IRSS-SIM";
+const KEY_FILE: &str = "key.cbor";
+/// Nome del file del certificato macchina sulla chiavetta.
+pub const CERT_FILE: &str = "machine.cert";
+
+#[derive(Serialize, Deserialize)]
+struct KeyFile {
+    marker: String,
+    serial: String,
+    #[serde(with = "serde_bytes")]
+    salt: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pin_hash: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    secret: Vec<u8>,
+}
+
+const MARKER: &str = "IRSS SIMULATED KEY - DEVELOPMENT ONLY";
+
+fn pin_hash(salt: &[u8], pin: &str) -> Vec<u8> {
+    // Hash semplice: basta per la simulazione, la YubiKey gestisce il PIN in hardware.
+    irss_core_crypto::prehash(
+        irss_core_crypto::Domain::PresenceChallenge,
+        &[salt, pin.as_bytes()].concat(),
+    )
+    .to_vec()
+}
+
+/// Chiave simulata aperta con il PIN.
+pub struct SimUsbKey {
+    root: PathBuf,
+    serial: String,
+    key: SoftKey,
+}
+
+impl SimUsbKey {
+    /// Cartella della simulazione dentro la chiavetta.
+    pub fn dir(usb_root: &Path) -> PathBuf {
+        usb_root.join(SIM_DIR)
+    }
+
+    /// Prepara una chiavetta: crea la chiave e la protegge con il PIN.
+    pub fn provision(usb_root: &Path, serial: &str, pin: &str) -> Result<Self, HwKeyError> {
+        if pin.chars().count() < 6 {
+            return Err(HwKeyError::Corrupt(
+                "il PIN deve avere almeno 6 cifre".into(),
+            ));
+        }
+        let dir = Self::dir(usb_root);
+        if dir.join(KEY_FILE).exists() {
+            return Err(HwKeyError::Corrupt(
+                "la chiavetta contiene già una chiave".into(),
+            ));
+        }
+        std::fs::create_dir_all(&dir)?;
+        let key = SoftKey::generate()?;
+        let salt = irss_core_crypto::random_nonce()?.to_vec();
+        let file = KeyFile {
+            marker: MARKER.into(),
+            serial: serial.into(),
+            pin_hash: pin_hash(&salt, pin),
+            salt,
+            secret: key.secret().to_vec(),
+        };
+        let mut bytes = Zeroizing::new(Vec::new());
+        ciborium::into_writer(&file, &mut *bytes)
+            .map_err(|e| HwKeyError::Corrupt(e.to_string()))?;
+        std::fs::write(dir.join(KEY_FILE), &*bytes)?;
+        Ok(SimUsbKey {
+            root: usb_root.to_path_buf(),
+            serial: serial.into(),
+            key,
+        })
+    }
+
+    /// Apre la chiave con il PIN.
+    pub fn open(usb_root: &Path, pin: &str) -> Result<Self, HwKeyError> {
+        let path = Self::dir(usb_root).join(KEY_FILE);
+        if !path.exists() {
+            return Err(HwKeyError::NotPresent);
+        }
+        let bytes = Zeroizing::new(std::fs::read(&path)?);
+        let file: KeyFile =
+            ciborium::from_reader(&bytes[..]).map_err(|e| HwKeyError::Corrupt(e.to_string()))?;
+        let secret = Zeroizing::new(file.secret);
+        if file.marker != MARKER {
+            return Err(HwKeyError::Corrupt("non è una chiave simulata IRSS".into()));
+        }
+        if pin_hash(&file.salt, pin) != file.pin_hash {
+            return Err(HwKeyError::WrongPin);
+        }
+        let key = SoftKey::from_secret(&secret)?;
+        Ok(SimUsbKey {
+            root: usb_root.to_path_buf(),
+            serial: file.serial,
+            key,
+        })
+    }
+
+    /// Percorso del certificato macchina sulla chiavetta.
+    pub fn cert_path(&self) -> PathBuf {
+        Self::dir(&self.root).join(CERT_FILE)
+    }
+}
+
+impl Signer for SimUsbKey {
+    fn public_key(&self) -> PublicKey {
+        self.key.public_key()
+    }
+
+    fn sign_prehash(&self, digest: &[u8; 32]) -> Result<Vec<u8>, CryptoError> {
+        if !self.is_present() {
+            return Err(CryptoError::Signing("chiave rimossa".into()));
+        }
+        self.key.sign_prehash(digest)
+    }
+}
+
+impl HwKey for SimUsbKey {
+    fn serial(&self) -> &str {
+        &self.serial
+    }
+
+    fn is_present(&self) -> bool {
+        Self::dir(&self.root).join(KEY_FILE).is_file()
+    }
+
+    fn is_simulated(&self) -> bool {
+        true
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::presence_check;
+
+    fn tmp(name: &str) -> PathBuf {
+        let p = std::env::temp_dir().join(format!(
+            "irss-test-{name}-{}",
+            irss_core_crypto::hex(&irss_core_crypto::random_nonce().unwrap())
+        ));
+        std::fs::create_dir_all(&p).unwrap();
+        p
+    }
+
+    #[test]
+    fn prepara_apri_e_firma() {
+        let usb = tmp("ok");
+        let k = SimUsbKey::provision(&usb, "SIM-1", "123456").unwrap();
+        let k2 = SimUsbKey::open(&usb, "123456").unwrap();
+        assert_eq!(k.public_key(), k2.public_key());
+        assert_eq!(k2.serial(), "SIM-1");
+        presence_check(&k2).unwrap();
+    }
+
+    #[test]
+    fn pin_errato() {
+        let usb = tmp("pin");
+        SimUsbKey::provision(&usb, "SIM-1", "123456").unwrap();
+        assert!(matches!(
+            SimUsbKey::open(&usb, "000000"),
+            Err(HwKeyError::WrongPin)
+        ));
+    }
+
+    #[test]
+    fn chiave_rimossa() {
+        let usb = tmp("rimossa");
+        let k = SimUsbKey::provision(&usb, "SIM-1", "123456").unwrap();
+        std::fs::remove_dir_all(&usb).unwrap();
+        assert!(!k.is_present());
+        assert!(matches!(presence_check(&k), Err(HwKeyError::NotPresent)));
+        assert!(k.sign(irss_core_crypto::Domain::QrToken, b"x").is_err());
+    }
+
+    #[test]
+    fn non_sovrascrive_chiave_esistente() {
+        let usb = tmp("doppia");
+        SimUsbKey::provision(&usb, "SIM-1", "123456").unwrap();
+        assert!(SimUsbKey::provision(&usb, "SIM-2", "123456").is_err());
+    }
+}

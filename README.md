@@ -6,6 +6,8 @@ Codice 100% proprietario in Rust, sviluppato per la certificazione IEC 62443-4-1
 
 ## Documenti
 
+- **[Stato del progetto: da qui si riparte](docs/stato.md)**
+- [Piano di lavoro](docs/piano.md)
 - [Specifica tecnica v1](docs/specifica-tecnica-v1.md)
 - [Fasi di sviluppo](docs/fasi-di-sviluppo.md)
 - [Passo 1: decisioni legali e organizzative](docs/passo-01-decisioni.md)

@@ -8,3 +8,16 @@ publish = false
 
 [lints]
 workspace = true
+
+[dependencies]
+ciborium = "0.2.2"
+irss-core-crypto = { version = "0.0.0", path = "../core-crypto" }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_bytes = "0.11.19"
+thiserror = "2.0.21"
+zeroize = "1.9.2"
+
+[features]
+# Simulazione della chiave hardware con una chiavetta USB normale.
+# Solo per sviluppo: la compilazione in modalità rilascio con questa feature fallisce.
+sim-usb = []

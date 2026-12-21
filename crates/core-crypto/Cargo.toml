@@ -8,3 +8,10 @@ publish = false
 
 [lints]
 workspace = true
+
+[dependencies]
+getrandom = "0.4.4"
+p256 = { version = "0.14.0", features = ["ecdsa", "std"] }
+sha2 = "0.11.3"
+thiserror = "2.0.21"
+zeroize = "1.9.2"

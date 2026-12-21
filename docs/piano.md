@@ -1,0 +1,126 @@
+# IRSS: piano di lavoro
+
+Lista unica dei lavori, da aggiornare a ogni passo chiuso. Le scelte e il loro perché sono in [decisioni.md](decisioni.md); lo stato attuale e da dove ripartire in [stato.md](stato.md). Versione grafica delle fasi: [fasi-di-sviluppo.md](fasi-di-sviluppo.md).
+
+Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per la sicurezza
+
+## A. Preparazione
+
+### 1. Decisioni e quadro legale `[~]`
+- [x] 20 domande del passo 1 con risposta (provvisorie dalla 5 alla 20) → [decisioni.md](decisioni.md)
+- [x] Titolare: Dima persona fisica; uso: prima propri clienti, poi vendita; CRA Classe I
+- [x] Rapporto con MEI: progetto personale, eventuale licenza d'uso, mai cessione
+- [ ] Rileggere il contratto di lavoro (clausole sulle invenzioni)
+- [ ] Secondo revisore umano del codice
+- [ ] Seconda persona custode della CA
+- [ ] Dominio per server e aggiornamenti
+- [ ] Programma QR in Python come riferimento (facoltativo)
+- [ ] Conferma legale della classe CRA prima della vendita
+
+### 2. Analisi dei rischi e requisiti **(c)** `[ ]`
+- [ ] Zone e condotti (IEC 62443-3-2), SL-T confermato (proposta: SL 3 accesso, SL 2 resto)
+- [ ] Modello delle minacce per cliente, tecnico, server, relay, CA
+- [ ] Requisiti IEC 62443-4-2 con ID tracciabili (`REQ-xxx`)
+- [ ] Requisiti di sicurezza macchina (Regolamento Macchine 2023/1230)
+
+## B. Fondamenta
+
+### 3. Processo di sviluppo sicuro e repository **(c)** `[~]`
+- [x] Repository privato, workspace Cargo, `forbid(unsafe_code)`, licenza proprietaria
+- [x] CI Linux + Windows: fmt, clippy, test, cargo-deny (licenze e vulnerabilità)
+- [x] Registro clean room → [clean-room.md](clean-room.md)
+- [x] CI verifica che la simulazione non entri nei rilasci
+- [ ] SBOM a ogni build (cargo-auditable / CycloneDX)
+- [ ] Build riproducibili
+- [ ] Firma dei binari (Authenticode) con chiave fuori dalla CI
+- [ ] Procedura scritta: revisione, difetti, vulnerabilità, segnalazioni CRA
+- [ ] Fuzzing in CI (cargo-fuzz)
+
+### 4. CA offline e nucleo crittografico **(c)** `[~]`
+- [x] `core-crypto`: ECDSA P-256 su SHA-256 con separazione dei domini, firme low-S, nonce 128 bit
+- [x] `proto`: certificati macchina/tecnico, elenco di revoca, ambiente Dev/Prod separato, CBOR
+- [x] `ca-tool` di sviluppo: init, emetti-macchina, revoca (produzione rifiutata finché manca l'hardware)
+- [x] Test: firma, alterazione, CA sbagliata, ambiente sbagliato, scadenza, revoca
+- [ ] `ca-tool`: emetti-tecnico (chiave FIDO2)
+- [ ] CA di produzione su YubiKey/HSM e procedura di cerimonia a due persone
+- [ ] Fuzzing dei parser CBOR e base45
+
+### 5. Chiave del cliente e QR **(c)** `[~]`
+- [x] Interfaccia `HwKey` + prova di presenza con sfida firmata
+- [x] Simulazione su chiavetta USB (`sim-usb`, solo sviluppo, PIN, rilevazione rimozione)
+- [x] Token QR firmato `[v, m, n, iat, exp]`, forma testo `IRSS1-…` (base32) e QR (base45)
+- [x] Verifica lato server: firma, certificato, revoca, macchina, durata ≤ 10 min, tolleranza orologio, anti-riuso
+- [x] `irss-ui-client qr` e `irss-server verifica-qr` da riga di comando
+- [ ] Immagine QR sullo schermo del cliente
+- [ ] Controllo di presenza continuo ogni 500 ms durante la sessione
+- [ ] Backend `piv` per YubiKey reale via PC/SC su Windows (serve hardware)
+- [ ] Ora del QR presa dal server invece che dall'orologio della macchina
+
+## C. Prodotto prima versione
+
+### 6. Server centralino **(c)** `[ ]`
+- [ ] Server axum/tokio con TLS, PostgreSQL
+- [ ] Registro macchine e tecnici, autorizzazioni tecnico → cliente
+- [ ] Registro anti-riuso persistente (oggi in memoria)
+- [ ] Verifica QR via API
+- [ ] Login FIDO2 dei tecnici (webauthn-rs), chiave di riserva
+- [ ] Registro sessioni a catena di hash, monitoraggio, backup
+
+### 7. Autorizzazione tecnico e conferma cliente **(c)** `[ ]`
+- [ ] `hwkey-tech` via webauthn.dll
+- [ ] App tecnico: incolla codice / leggi QR, stato richiesta
+- [ ] Finestra «Accetta / Rifiuta» con nome verificato, profilo, lingua, timeout 2 min
+- [ ] Profilo predefinito: solo visualizzazione
+
+### 8. Canale cifrato e relay **(c)** `[ ]`
+- [ ] Relay QUIC UDP/443, ripiego TLS TCP/443
+- [ ] TLS 1.3 da capo a capo, chiavi temporanee
+- [ ] Firma dell'exporter TLS con le chiavi hardware
+- [ ] Battito, revoca, durata massima, inattività, «Termina» → chiusura < 1 s
+- [ ] Prova: nessuna porta in ascolto
+
+### 9. Schermo e controllo `[ ]`
+- [ ] Cattura (Windows.Graphics.Capture / DXGI)
+- [ ] VP8 con libvpx, bitrate adattivo
+- [ ] Visualizzatore egui
+- [ ] Input SendInput filtrato dal profilo
+- [ ] Indicatore «Sessione attiva – Termina»
+
+### 10. File e chat `[ ]`
+- [ ] File a blocchi SHA-256, ripresa, registro
+- [ ] Chat cifrata, istruzioni critiche con conferma, testi pre-approvati
+
+### 11. Traduzione `[ ]`
+- [ ] OPUS-MT int8 locale (it, en, de, fr, es)
+- [ ] Termini protetti con segnaposto, glossario
+- [ ] Originale sempre visibile, attribuzione CC-BY
+
+### 12. Registri, installazione, aggiornamenti **(c)** `[ ]`
+- [ ] Registro di sessione cifrato caricato dagli endpoint
+- [ ] Installatore firmato, nessun servizio a riposo
+- [ ] Updater firmato, niente downgrade
+- [ ] Decisione servizio SYSTEM per UAC/login
+
+## D. Verifica
+
+### 13. Rinforzo e test interni **(c)** `[ ]`
+- [ ] Test per ogni `REQ-xxx`
+- [ ] Fuzzing prolungato, analisi statica
+- [ ] Prove d'attacco interne
+- [ ] Misure: latenza < 150 ms, client < 15 MB, RAM < 150 MB
+
+### 14. Penetration test e pilota **(c)** `[ ]`
+- [ ] Penetration test esterno e correzioni
+- [ ] Pilota con 1–2 clienti
+
+## E. Certificazione e vita del prodotto
+
+### 15. Certificazione **(c)** `[ ]`
+- [ ] Preventivi da due enti di certificazione (da chiedere presto)
+- [ ] Audit IEC 62443-4-1, valutazione 4-2, 2-4
+- [ ] Fascicolo CRA, manuale, dichiarazione UE
+
+### 16. Rilascio e manutenzione `[ ]`
+- [ ] Distribuzione e registrazione chiavi
+- [ ] Gestione vulnerabilità e segnalazioni CRA
+- [ ] Seconda versione: video, più monitor, audio, lingue, altri OS

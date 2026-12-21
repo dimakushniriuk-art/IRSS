@@ -8,3 +8,15 @@ publish = false
 
 [lints]
 workspace = true
+
+[dependencies]
+ciborium = "0.2.2"
+irss-core-crypto = { version = "0.0.0", path = "../core-crypto" }
+irss-hwkey-client = { version = "0.0.0", path = "../hwkey-client" }
+irss-proto = { version = "0.0.0", path = "../proto" }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_bytes = "0.11.19"
+zeroize = "1.9.2"
+
+[features]
+sim-usb = ["irss-hwkey-client/sim-usb"]

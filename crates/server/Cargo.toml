@@ -8,3 +8,6 @@ publish = false
 
 [lints]
 workspace = true
+
+[dependencies]
+irss-proto = { version = "0.0.0", path = "../proto" }
