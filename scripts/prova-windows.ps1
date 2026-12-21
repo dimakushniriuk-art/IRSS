@@ -1,0 +1,80 @@
+﻿# IRSS - prova di schermo e controllo su un solo PC Windows (solo sviluppo).
+#
+# Uso (nella cartella con gli .exe):
+#   powershell -ExecutionPolicy Bypass -File .\prova-windows.ps1
+#   powershell -ExecutionPolicy Bypass -File .\prova-windows.ps1 -ChiaveCliente E:\ -ChiaveTecnico F:\
+#
+# Senza parametri le due "chiavi" sono cartelle in %USERPROFILE%\IRSS-prova.
+# Con le chiavette USB, togliendo quella del cliente la sessione si chiude.
+param(
+    [string]$ChiaveCliente = "",
+    [string]$ChiaveTecnico = ""
+)
+$ErrorActionPreference = "Stop"
+$B = $PSScriptRoot
+$D = Join-Path $env:USERPROFILE "IRSS-prova"
+New-Item -ItemType Directory -Force $D | Out-Null
+Set-Location $D
+if (-not $ChiaveCliente) { $ChiaveCliente = Join-Path $D "chiave-cliente" }
+if (-not $ChiaveTecnico) { $ChiaveTecnico = Join-Path $D "chiave-tecnico" }
+$PinCliente = "123456"
+$PinTecnico = "222222"
+$Server = "127.0.0.1:4433"
+
+function Esegui([string]$exe, [string[]]$argomenti) {
+    # I messaggi su stderr dei programmi non sono errori.
+    $ErrorActionPreference = "Continue"
+    & (Join-Path $B $exe) @argomenti
+    if ($LASTEXITCODE -ne 0) { throw "$exe non riuscito (codice $LASTEXITCODE)" }
+}
+function Q([string]$s) { '"' + $s + '"' }
+
+Write-Host "== IRSS: preparazione della prova in $D"
+Get-Process irss-server, irss-ui-client, irss-ui-tech -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-Sleep -Milliseconds 500
+
+if (-not (Test-Path (Join-Path $D "ca\radice.anchor"))) {
+    Esegui "irss-ca-tool.exe" @("init", "--ca", "ca", "--dev")
+}
+# Elenco di revoca sempre fresco (vale 7 giorni).
+Esegui "irss-ca-tool.exe" @("revoca", "--ca", "ca")
+
+if (-not (Test-Path (Join-Path $ChiaveCliente "IRSS-SIM\machine.cert"))) {
+    Esegui "irss-ca-tool.exe" @("prepara-chiavetta", "--usb", $ChiaveCliente, "--seriale", "SIM-0001", "--pin", $PinCliente)
+    Esegui "irss-ca-tool.exe" @("emetti-macchina", "--ca", "ca", "--usb", $ChiaveCliente, "--pin", $PinCliente, "--macchina", "MAC-0001", "--cliente", "Cliente Prova")
+}
+if (-not (Test-Path (Join-Path $ChiaveTecnico "IRSS-SIM\technician.cert"))) {
+    Esegui "irss-ca-tool.exe" @("prepara-chiavetta", "--usb", $ChiaveTecnico, "--seriale", "SIM-T1", "--pin", $PinTecnico)
+    Esegui "irss-ca-tool.exe" @("emetti-tecnico", "--ca", "ca", "--usb", $ChiaveTecnico, "--pin", $PinTecnico, "--nome", "Mario Rossi", "--ruolo", "Tecnico IRSS", "--clienti", "Cliente Prova")
+}
+
+Write-Host "== Avvio del centralino (finestra 1)"
+Remove-Item -ErrorAction SilentlyContinue (Join-Path $D "server.der")
+Start-Process -FilePath (Join-Path $B "irss-server.exe") -WorkingDirectory $D -ArgumentList @(
+    "avvia", "--ascolta", $Server, "--cert-server", "server.der",
+    "--radice", (Q "ca\radice.anchor"), "--revoche", (Q "ca\revoche.crl"), "--dati", "dati")
+for ($i = 0; $i -lt 50 -and -not (Test-Path (Join-Path $D "server.der")); $i++) { Start-Sleep -Milliseconds 200 }
+if (-not (Test-Path (Join-Path $D "server.der"))) { throw "il centralino non è partito" }
+
+Write-Host "== Avvio del programma del cliente (finestra 2)"
+Start-Process -FilePath (Join-Path $B "irss-ui-client.exe") -WorkingDirectory $D -ArgumentList @(
+    "attendi", "--server", $Server, "--cert-server", "server.der",
+    "--usb", (Q $ChiaveCliente), "--pin", $PinCliente,
+    "--radice", (Q "ca\radice.anchor"), "--revoche", (Q "ca\revoche.crl"))
+Start-Sleep -Seconds 3
+
+$ErrorActionPreference = "Continue"
+$qr = & (Join-Path $B "irss-ui-client.exe") qr --usb $ChiaveCliente --pin $PinCliente --server $Server --cert-server server.der 2>&1 | Out-String
+$m = [regex]::Match($qr, "IRSS1-[A-Z0-9]+")
+$ErrorActionPreference = "Stop"
+if (-not $m.Success) { throw "codice di assistenza non generato:`n$qr" }
+Write-Host "== Codice di assistenza: $($m.Value.Substring(0, 20))..."
+
+Write-Host "== Avvio del programma del tecnico (finestra 3 e finestra con lo schermo)"
+Start-Process -FilePath (Join-Path $B "irss-ui-tech.exe") -WorkingDirectory $D -ArgumentList @(
+    "assisti", "--server", $Server, "--cert-server", "server.der",
+    "--usb", (Q $ChiaveTecnico), "--pin", $PinTecnico,
+    "--radice", (Q "ca\radice.anchor"), "--revoche", (Q "ca\revoche.crl"), "--codice", $m.Value)
+
+Write-Host ""
+Write-Host "Ora vai nella finestra del CLIENTE e rispondi: v (solo visualizzazione) oppure a (accetta tutto), poi Invio."

@@ -28,6 +28,31 @@ jobs:
           if cargo build --release --locked -p irss-hwkey-client --features sim-usb 2>/dev/null; then
             echo "ERRORE: sim-usb compila in modalità rilascio"; exit 1
           fi
+  pacchetto-prova-windows:
+    # Programmi di prova per Windows (simulazione delle chiavi, solo sviluppo).
+    needs: check
+    if: github.event_name == 'push'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --workspace --locked --profile prova --features ${{ env.DEV_FEATURES }}
+      - name: Controllo della sintassi dello script (PowerShell 5.1)
+        shell: powershell
+        run: |
+          $err = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\prova-windows.ps1", [ref]$null, [ref]$err) | Out-Null
+          if ($err) { $err | Out-String | Write-Host; exit 1 }
+      - name: Prepara il pacchetto
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory pacchetto | Out-Null
+          Copy-Item target\prova\irss-*.exe pacchetto\
+          Copy-Item scripts\prova-windows.ps1 pacchetto\
+      - uses: actions/upload-artifact@v4
+        with:
+          name: irss-prova-windows
+          path: pacchetto
+          retention-days: 14
   deny:
     runs-on: ubuntu-latest
     steps:
