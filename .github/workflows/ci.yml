@@ -68,6 +68,51 @@ jobs:
           name: irss-prova-windows
           path: pacchetto
           retention-days: 14
+  riproducibile:
+    # Due compilazioni in cartelle diverse devono dare programmi identici, byte per byte.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: a
+      - uses: actions/checkout@v4
+        with:
+          path: b
+      - name: Due compilazioni di rilascio
+        run: |
+          for d in a b; do
+            (cd "$d" && RUSTFLAGS="--remap-path-prefix=$PWD=/irss --remap-path-prefix=$HOME/.cargo=/cargo" \
+              cargo build --workspace --release --locked)
+          done
+      - name: Confronto delle impronte
+        run: |
+          cd a/target/release && sha256sum irss-* | grep -v '\.d$' | tee ../../../impronte.txt
+          cd ../../../b/target/release && sha256sum -c ../../../impronte.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: impronte-rilascio-linux
+          path: impronte.txt
+  sbom:
+    # Elenco dei componenti (CycloneDX) per ogni programma, conservato con la build.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo install cargo-cyclonedx --locked --version 0.5.10
+      - run: cargo cyclonedx --format json --target all
+      - name: Raccolta
+        run: |
+          mkdir sbom
+          for f in $(git ls-files -o --exclude-standard -- '*.cdx.json'); do
+            cp "$f" "sbom/$(basename "$(dirname "$f")").cdx.json"
+          done
+          ls sbom
+          test "$(ls sbom | wc -l)" -ge 10
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom-cyclonedx
+          path: sbom
   deny:
     runs-on: ubuntu-latest
     steps:

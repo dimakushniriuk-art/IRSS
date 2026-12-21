@@ -75,10 +75,97 @@ struct Waiting {
 
 type Pending = Arc<Mutex<HashMap<[u8; 16], Waiting>>>;
 
+/// Limiti del relay contro le raffiche di connessioni (minaccia D3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RelayLimits {
+    /// Connessioni aperte insieme dallo stesso indirizzo IP.
+    pub per_ip: usize,
+    /// Connessioni aperte in tutto.
+    pub total: usize,
+    /// Nuove connessioni dallo stesso IP in una finestra di 10 secondi.
+    pub new_per_ip_10s: usize,
+    /// Richieste API al secondo su una connessione.
+    pub api_per_sec: u32,
+}
+
+impl Default for RelayLimits {
+    fn default() -> Self {
+        RelayLimits {
+            per_ip: 32,
+            total: 10_000,
+            new_per_ip_10s: 60,
+            api_per_sec: 20,
+        }
+    }
+}
+
+#[derive(Default)]
+struct Counts {
+    open: HashMap<std::net::IpAddr, usize>,
+    recent: HashMap<std::net::IpAddr, std::collections::VecDeque<std::time::Instant>>,
+    total: usize,
+}
+
+/// Libera il posto della connessione quando finisce.
+struct Slot {
+    counts: Arc<std::sync::Mutex<Counts>>,
+    ip: std::net::IpAddr,
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        let mut c = self.counts.lock().unwrap_or_else(|e| e.into_inner());
+        c.total = c.total.saturating_sub(1);
+        if let Some(n) = c.open.get_mut(&self.ip) {
+            *n = n.saturating_sub(1);
+            if *n == 0 {
+                c.open.remove(&self.ip);
+            }
+        }
+    }
+}
+
+fn admit(
+    counts: &Arc<std::sync::Mutex<Counts>>,
+    ip: std::net::IpAddr,
+    limits: &RelayLimits,
+) -> Option<Slot> {
+    let now = std::time::Instant::now();
+    let mut c = counts.lock().unwrap_or_else(|e| e.into_inner());
+    if c.total >= limits.total || c.open.get(&ip).copied().unwrap_or(0) >= limits.per_ip {
+        return None;
+    }
+    let recent = c.recent.entry(ip).or_default();
+    while recent
+        .front()
+        .is_some_and(|t| now.duration_since(*t) > Duration::from_secs(10))
+    {
+        recent.pop_front();
+    }
+    if recent.len() >= limits.new_per_ip_10s {
+        return None;
+    }
+    recent.push_back(now);
+    // Pulizia: indirizzi senza connessioni recenti.
+    if c.recent.len() > 4 * limits.total {
+        c.recent.retain(|_, q| {
+            q.back()
+                .is_some_and(|t| now.duration_since(*t) <= Duration::from_secs(10))
+        });
+    }
+    c.total += 1;
+    *c.open.entry(ip).or_insert(0) += 1;
+    Some(Slot {
+        counts: counts.clone(),
+        ip,
+    })
+}
+
 /// Relay in ascolto.
 pub struct RelayServer {
     endpoint: Endpoint,
     cert: CertificateDer<'static>,
+    limits: RelayLimits,
 }
 
 impl RelayServer {
@@ -91,7 +178,17 @@ impl RelayServer {
         ));
         cfg.transport_config(transport_config()?);
         let endpoint = Endpoint::server(cfg, addr)?;
-        Ok(RelayServer { endpoint, cert })
+        Ok(RelayServer {
+            endpoint,
+            cert,
+            limits: RelayLimits::default(),
+        })
+    }
+
+    /// Cambia i limiti contro le raffiche di connessioni.
+    pub fn with_limits(mut self, limits: RelayLimits) -> Self {
+        self.limits = limits;
+        self
     }
 
     /// Indirizzo effettivo.
@@ -105,14 +202,32 @@ impl RelayServer {
     }
 
     /// Serve le connessioni finché il relay è attivo.
+    ///
+    /// Prima di tutto l'indirizzo viene verificato (QUIC «retry»: un indirizzo
+    /// falsificato non riceve risposta), poi si applicano i [`RelayLimits`].
     pub async fn serve(self, handler: Arc<dyn ServerHandler>) {
         let pending: Pending = Arc::new(Mutex::new(HashMap::new()));
+        let counts: Arc<std::sync::Mutex<Counts>> = Arc::default();
+        let limits = self.limits;
         while let Some(incoming) = self.endpoint.accept().await {
+            if !incoming.remote_address_validated() {
+                let _ = incoming.retry();
+                continue;
+            }
+            let Some(slot) = admit(&counts, incoming.remote_address().ip(), &limits) else {
+                incoming.refuse();
+                continue;
+            };
             let pending = pending.clone();
             let handler = handler.clone();
             tokio::spawn(async move {
+                let _slot = slot;
                 if let Ok(conn) = incoming.await {
-                    let _ = handle(conn, pending, handler).await;
+                    // Il posto resta occupato finché la connessione è aperta,
+                    // anche mentre aspetta l'altro capo.
+                    let watch = conn.clone();
+                    let _ = handle(conn, pending, handler, limits.api_per_sec).await;
+                    watch.closed().await;
                 }
             });
         }
@@ -124,8 +239,20 @@ async fn serve_api(
     mut send: SendStream,
     mut recv: RecvStream,
     handler: Arc<dyn ServerHandler>,
+    per_sec: u32,
 ) -> Result<(), TransportError> {
+    let mut window = std::time::Instant::now();
+    let mut in_window = 0u32;
     loop {
+        if window.elapsed() >= Duration::from_secs(1) {
+            window = std::time::Instant::now();
+            in_window = 0;
+        }
+        in_window += 1;
+        if in_window > per_sec {
+            conn.close(6u32.into(), b"troppe richieste");
+            break;
+        }
         let mut len = [0u8; 4];
         if recv.read_exact(&mut len).await.is_err() {
             break;
@@ -154,6 +281,7 @@ async fn handle(
     conn: Connection,
     pending: Pending,
     handler: Arc<dyn ServerHandler>,
+    api_per_sec: u32,
 ) -> Result<(), TransportError> {
     let (mut send, mut recv) = conn.accept_bi().await.map_err(quic_err)?;
     let mut head = [0u8; 6];
@@ -166,7 +294,7 @@ async fn handle(
         return Err(TransportError::Protocol("saluto non valido".into()));
     }
     if head[5] == KIND_API {
-        return serve_api(conn, send, recv, handler).await;
+        return serve_api(conn, send, recv, handler, api_per_sec).await;
     }
     if head[5] != KIND_JOIN {
         conn.close(1u32.into(), b"protocollo");

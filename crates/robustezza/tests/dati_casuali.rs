@@ -69,6 +69,15 @@ proptest! {
     }
 
     #[test]
+    fn schermo_dati_casuali(msgs in prop::collection::vec(bytes(), 1..4)) {
+        // Più messaggi di fila sullo stesso decodificatore: lo stato non deve rompersi.
+        let mut d = irss_screen::Decoder::new();
+        for m in &msgs {
+            let _ = d.apply(m);
+        }
+    }
+
+    #[test]
     fn aggiornamenti_e_cifratura(b in bytes()) {
         let k = irss_core_crypto::SoftKey::generate().unwrap();
         use irss_core_crypto::Signer;

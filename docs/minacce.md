@@ -35,7 +35,7 @@ Si aggiorna a ogni cambiamento di architettura.
 | I4 | Divulgazione | File scritto fuori dalla cartella (`..\`, `C:\`, `CON`) | Nomi ripuliti, mai sovrascrivere | `file_ostili_restano_nella_cartella`, `nomi_di_file_sicuri` | fatto |
 | D1 | Negazione del servizio | Raffica di richieste anonime al centralino | Massimo 10 000 sfide aperte, poi «occupato» | `raffica_di_sfide_anonime_limitata` | fatto |
 | D2 | Negazione del servizio | Dati malformati che bloccano un programma | Limiti di dimensione su ogni formato, nessun panico | 7 prove con dati casuali (20 000 casi ciascuna) | fatto |
-| D3 | Negazione del servizio | Raffica di connessioni QUIC | Limite di connessioni per indirizzo | — | **da fare** (passo 14) |
+| D3 | Negazione del servizio | Raffica di connessioni QUIC | Indirizzo verificato (QUIC retry), max 32 connessioni aperte e 60 nuove ogni 10 s per IP, 10 000 in tutto, 20 richieste API/s per connessione | `relay_limita_le_connessioni_per_indirizzo`, `relay_chiude_chi_manda_troppe_richieste` | fatto |
 | E1 | Elevazione | Il tecnico comanda con «solo visione» | Il PC del cliente rifiuta ogni comando | `solo_visione_nessun_comando` | fatto |
 | E2 | Elevazione | Raffica di comandi o tasti pericolosi (Win, F13+) | Massimo 400 eventi/s, tasti filtrati | `raffica_di_comandi_tagliata` | fatto |
 | E3 | Elevazione | Il centralino allarga i permessi | Il profilo concesso può solo ridursi, ed è firmato | test broker | fatto |
@@ -46,7 +46,6 @@ Si aggiorna a ogni cambiamento di architettura.
 - Chiavi di tecnico e macchina simulate da file: si chiudono con YubiKey e FIDO2 veri (passo 6).
 - Chiavi di CA, aggiornamenti e registri su file di sviluppo: vanno su hardware offline prima del pilota.
 - Programmi non firmati con Authenticode: scelta «Aspettare» di Dima (vedi decisioni).
-- Nessun limite di connessioni per indirizzo sul relay (D3).
 - Il decodificatore di immagini (`image`) è un punto delicato: formati limitati e dimensioni massime; da sottoporre a fuzzing prolungato.
 - Crittografia post-quantistica: da valutare.
 

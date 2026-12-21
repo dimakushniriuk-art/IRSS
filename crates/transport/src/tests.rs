@@ -371,3 +371,118 @@ async fn chiave_sbagliata_per_il_certificato() {
     let (m, _t) = both(&p, m_io, t_io).await;
     assert!(matches!(m, Err(TransportError::PeerRejected(_))));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn relay_limita_le_connessioni_per_indirizzo() {
+    let r = RelayServer::bind("127.0.0.1:0".parse().unwrap())
+        .unwrap()
+        .with_limits(crate::RelayLimits {
+            per_ip: 3,
+            total: 100,
+            new_per_ip_10s: 100,
+            api_per_sec: 20,
+        });
+    let addr = r.local_addr().unwrap();
+    let cert = r.certificate_der();
+    tokio::spawn(r.serve(Arc::new(OpenRelay)));
+    let c = RelayClient::new(addr, &cert).unwrap();
+    let mut aperte = Vec::new();
+    for _ in 0..3 {
+        aperte.push(c.api().await.expect("entro il limite"));
+    }
+    // La quarta dallo stesso indirizzo viene rifiutata.
+    let quarta = tokio::time::timeout(Duration::from_secs(5), c.api()).await;
+    assert!(matches!(quarta, Ok(Err(_)) | Err(_)), "quarta accettata");
+    // Chiusa una, il posto si libera.
+    drop(aperte.pop());
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let mut ok = false;
+    for _ in 0..10 {
+        if let Ok(Ok(a)) = tokio::time::timeout(Duration::from_secs(3), c.api()).await {
+            aperte.push(a);
+            ok = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+    assert!(ok, "il posto non si è liberato");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn relay_chiude_chi_manda_troppe_richieste() {
+    let r = RelayServer::bind("127.0.0.1:0".parse().unwrap())
+        .unwrap()
+        .with_limits(crate::RelayLimits {
+            api_per_sec: 5,
+            ..Default::default()
+        });
+    let addr = r.local_addr().unwrap();
+    let cert = r.certificate_der();
+    tokio::spawn(r.serve(Arc::new(OpenRelay)));
+    let c = RelayClient::new(addr, &cert).unwrap();
+    let mut a = c.api().await.unwrap();
+    let mut errori = 0;
+    for _ in 0..20 {
+        if a.call(b"x").await.is_err() {
+            errori += 1;
+            break;
+        }
+    }
+    assert_eq!(errori, 1, "raffica non fermata");
+}
+
+/// Generatore pseudo-casuale semplice e riproducibile (xorshift).
+struct Rng(u64);
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+}
+
+#[tokio::test]
+async fn messaggi_del_canale_casuali_mai_un_panico() {
+    let casi: u64 = std::env::var("PROPTEST_CASES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(2000);
+    let mut rng = Rng(0x1255_2026_1221);
+    let mut validi = 0;
+    for i in 0..casi {
+        let n = (rng.next() % 600) as usize;
+        let mut body: Vec<u8> = (0..n).map(|_| rng.next() as u8).collect();
+        // Ogni tanto parte da un messaggio vero e lo altera.
+        if i % 3 == 0 {
+            let msg = match i % 4 {
+                0 => crate::wire::Wire::Heartbeat,
+                1 => crate::wire::Wire::Ack(rng.next()),
+                2 => crate::wire::Wire::Bulk {
+                    kind: 1,
+                    last: true,
+                    data: vec![7; 40],
+                },
+                _ => crate::wire::Wire::Close("fine".into()),
+            };
+            body.clear();
+            ciborium::into_writer(&msg, &mut body).unwrap();
+            let pos = (rng.next() as usize) % body.len();
+            body[pos] ^= (rng.next() as u8) | 1;
+        }
+        // Lunghezza dichiarata a volte vera, a volte enorme o sbagliata.
+        let len = match i % 5 {
+            0 => u32::MAX,
+            1 => (body.len() as u32).wrapping_add(3),
+            _ => body.len() as u32,
+        };
+        let mut frame = len.to_be_bytes().to_vec();
+        frame.extend_from_slice(&body);
+        let mut r = &frame[..];
+        if crate::wire::read(&mut r).await.is_ok() {
+            validi += 1;
+        }
+    }
+    // Qualche messaggio alterato resta valido per caso: va bene, purché nessun panico.
+    assert!(validi < casi);
+}
