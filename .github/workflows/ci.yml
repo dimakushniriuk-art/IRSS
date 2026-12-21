@@ -40,14 +40,29 @@ jobs:
         shell: powershell
         run: |
           $err = $null
-          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\prova-windows.ps1", [ref]$null, [ref]$err) | Out-Null
-          if ($err) { $err | Out-String | Write-Host; exit 1 }
+          foreach ($f in "prova-windows.ps1", "programma-chiavetta.ps1") {
+            [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\$f", [ref]$null, [ref]$err) | Out-Null
+            if ($err) { $err | Out-String | Write-Host; exit 1 }
+          }
       - name: Prepara il pacchetto
         shell: pwsh
         run: |
           New-Item -ItemType Directory pacchetto | Out-Null
           Copy-Item target\prova\irss-*.exe pacchetto\
-          Copy-Item scripts\prova-windows.ps1 pacchetto\
+          Copy-Item scripts\prova-windows.ps1, scripts\programma-chiavetta.ps1, scripts\programma-chiavetta-*.bat pacchetto\
+      - name: Prova delle chiavette senza formattare (elenco e cartelle al posto delle chiavette)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\programma-chiavetta.ps1 -SoloElenco
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          foreach ($r in "cliente", "tecnico") {
+            powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\programma-chiavetta.ps1 -CartellaProva "$env:RUNNER_TEMP\chiave-$r" -Ruolo $r
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+          if (-not (Test-Path "$env:RUNNER_TEMP\chiave-cliente\IRSS-SIM\machine.cert")) { exit 1 }
+          if (-not (Test-Path "$env:RUNNER_TEMP\chiave-tecnico\IRSS-SIM\technician.cert")) { exit 1 }
+          Get-Content "$env:USERPROFILE\IRSS-prova\registro-chiavette.log"
       - uses: actions/upload-artifact@v4
         with:
           name: irss-prova-windows

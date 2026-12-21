@@ -17,3 +17,19 @@ Prova su un solo PC Windows 10/11, con chiavi simulate (solo sviluppo).
 7. Facoltativo, chat e file: premere «Chat» in alto in una delle due finestre. La chat si può spostare, allargare, ridurre e chiudere; con la chat chiusa il pulsante mostra «Chat (N nuovi)». Scrivere più messaggi, incollare un'immagine con Ctrl+V o trascinare un file nella finestra (arriva in `%USERPROFILE%\IRSS-ricevuti`). Nel tecnico spuntare «Istruzione critica» e inviare: nel cliente premere «Ho capito, confermo».
 
 Da riportare: versione di Windows, esito dei punti 4-6, fluidità (fluido / a scatti / lento), se il clic arriva nel punto giusto (con scala dello schermo diversa da 100%), eventuali errori e una foto della finestra del tecnico.
+
+## Programmare le due chiavette USB
+
+Nel pacchetto ci sono `programma-chiavetta-cliente.bat` e `programma-chiavetta-tecnico.bat` (stesso script `programma-chiavetta.ps1`, cambia solo la risposta proposta).
+
+1. Inserire la chiavetta e fare doppio clic sul `.bat` (Windows chiede i permessi di amministratore: servono per formattare).
+2. Lo script mostra **solo** le chiavette USB (mai i dischi interni né quello di Windows; salta quelle oltre 256 GB). Scegliere il numero.
+3. Per conferma riscrivere la lettera dell'unità: **tutti i dati della chiavetta vengono cancellati** (formattazione rapida exFAT).
+4. Rispondere `C` (cliente) o `T` (tecnico); Invio accetta la risposta proposta dal `.bat`.
+5. Lo script crea la chiave e il certificato con la CA di sviluppo in `%USERPROFILE%\IRSS-prova\ca` e controlla il risultato (per il cliente genera un codice di assistenza di prova). PIN: cliente `123456`, tecnico `222222`.
+6. Alla domanda «Programmare un'altra chiavetta?» si può continuare con la seconda (con nuova scelta e nuova conferma) oppure lanciare l'altro `.bat`.
+7. Poi la prova: `powershell -ExecutionPolicy Bypass -File .\prova-windows.ps1 -ChiaveCliente E:\ -ChiaveTecnico F:\` (con le proprie lettere).
+
+Registro di ogni operazione: `%USERPROFILE%\IRSS-prova\registro-chiavette.log` (senza chiavi né PIN).
+
+Limiti, perché è una simulazione: sulla chiavetta la chiave privata è un file copiabile (il PIN è solo un controllo); la chiave della CA di sviluppo è un file sul PC. Le YubiKey vere eliminano entrambi i limiti.
