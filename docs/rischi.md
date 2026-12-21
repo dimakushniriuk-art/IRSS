@@ -51,6 +51,7 @@ Le minacce di dettaglio sono in [minacce.md](minacce.md); qui si valutano gli sc
 | R10 | Registri falsificati dopo un incidente | 2 | 2 | 4 | Registri firmati, cifrati, a catena di hash (REQ-060…062) | 1×2 = 2 | |
 | R11 | CA rubata | 1 | 3 | 3 | Postazione offline, due custodi (REQ-070) | 1×3 = 3 | Secondo custode da nominare; oggi CA di sviluppo su file |
 | R12 | Libreria esterna vulnerabile | 2 | 3 | 6 | cargo-deny in CI, SBOM, solo Rust senza `unsafe` nostro (REQ-080…082) | 1×3 = 3 | |
+| R13 | Video del telefono deviato da un centralino compromesso (pagina web modificata) | 2 | 2 | 4 | Verifica reciproca con segreto e impronta nel frammento del QR; pagina statica con CSP e impronta dello script; video solo dentro una sessione aperta ([video-telefono.md](video-telefono.md)) | 1×2 = 2 | Una pagina servita dal server non si può rendere fidata del tutto: rischio accettato, il telefono non comanda la macchina |
 
 ## 5. Regolamento Macchine (UE) 2023/1230
 Si applica dal 20 gennaio 2027 alle macchine immesse sul mercato. IRSS non è una macchina, ma un

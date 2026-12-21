@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>IRSS</title>
+<style>
+:root {
+  --sfondo: #fbf7f4; --testo: #2b2520; --tenue: #7a6f66; --accento: #e8604c;
+  --accento-scuro: #c94a37; --verde: #2f9e6b; --bordo: #eadfd7; --carta: #ffffff;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--sfondo); color: var(--testo);
+  font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+body { display: flex; flex-direction: column; min-height: 100%;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+header { display: flex; align-items: center; gap: 10px; padding: 14px 18px; }
+.logo { width: 34px; height: 34px; border-radius: 10px; background: var(--accento); color: #fff;
+  display: grid; place-items: center; font-weight: 700; font-size: 13px; letter-spacing: .5px; }
+header b { font-size: 18px; }
+main { flex: 1; display: flex; flex-direction: column; padding: 0 18px 18px; gap: 14px; }
+.carta { background: var(--carta); border: 1px solid var(--bordo); border-radius: 18px; padding: 18px; }
+h1 { font-size: 22px; margin: 0 0 6px; }
+p { margin: 6px 0; }
+.tenue { color: var(--tenue); font-size: 15px; }
+button { font: inherit; border: 0; border-radius: 14px; padding: 15px 18px; cursor: pointer; }
+.grande { width: 100%; background: var(--accento); color: #fff; font-weight: 600; font-size: 18px; }
+.grande:active { background: var(--accento-scuro); }
+.grande:disabled { opacity: .5; }
+#video-box { position: relative; flex: 1; min-height: 240px; border-radius: 18px; overflow: hidden; background: #1f1b18; }
+video { width: 100%; height: 100%; object-fit: cover; display: block; position: absolute; inset: 0; }
+#stato { position: absolute; left: 12px; top: 12px; padding: 6px 12px; border-radius: 999px;
+  background: rgba(0,0,0,.55); color: #fff; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+#stato i { width: 9px; height: 9px; border-radius: 50%; background: #f2b84b; display: inline-block; }
+#stato.on i { background: #4cd38a; }
+#stato.err i { background: var(--accento); }
+.barra { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
+.barra button { background: var(--carta); border: 1px solid var(--bordo); color: var(--testo);
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; font-size: 13px; }
+.barra button svg { width: 26px; height: 26px; }
+.barra button.attivo { background: #fde9e5; border-color: var(--accento); color: var(--accento-scuro); }
+.barra .fine { background: var(--accento); border-color: var(--accento); color: #fff; }
+.nascosto { display: none !important; }
+#errore { color: var(--accento-scuro); font-weight: 600; }
+</style>
+</head>
+<body>
+<header><div class="logo">IRSS</div><b id="t-titolo">Assistenza video</b></header>
+<main>
+  <section id="inizio" class="carta">
+    <h1 id="t-benvenuto">Mostra la macchina al tecnico</h1>
+    <p id="t-spiega">Il tecnico vedrà la tua fotocamera e potrete parlare. Il video va solo al tecnico collegato e non viene registrato.</p>
+    <p class="tenue" id="t-privacy">Fai attenzione a non inquadrare persone o documenti riservati. Puoi chiudere quando vuoi.</p>
+    <p id="errore" class="nascosto"></p>
+    <button id="avvia" class="grande">Avvia fotocamera</button>
+  </section>
+  <section id="sessione" class="nascosto" style="display:flex;flex-direction:column;gap:14px;flex:1">
+    <div id="video-box">
+      <video id="anteprima" playsinline autoplay muted></video>
+      <div id="stato"><i></i><span id="stato-testo">…</span></div>
+    </div>
+    <div class="barra">
+      <button id="gira"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><path d="M9 13a3 3 0 0 1 5.2-2"/><path d="M15 13a3 3 0 0 1-5.2 2"/><path d="M14.5 9v2h-2"/><path d="M9.5 17v-2h2"/></svg><span id="t-gira">Gira</span></button>
+      <button id="luce"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h8l-1 6H9z"/><path d="M9 9v11h6V9"/><path d="M12 13v3"/></svg><span id="t-luce">Luce</span></button>
+      <button id="micro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg><span id="t-micro">Microfono</span></button>
+      <button id="chiudi" class="fine"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg><span id="t-chiudi">Chiudi</span></button>
+    </div>
+  </section>
+  <section id="fine" class="carta nascosto">
+    <h1 id="t-finito">Collegamento chiuso</h1>
+    <p class="tenue" id="t-finito2">Puoi chiudere questa pagina. Per ricollegarti scansiona di nuovo il codice sul PC della macchina.</p>
+  </section>
+  <audio id="voce" autoplay playsinline></audio>
+</main>
+<script>
+"use strict";
+(function () {
+  var TESTI = {
+    it: { titolo: "Assistenza video", benvenuto: "Mostra la macchina al tecnico",
+      spiega: "Il tecnico vedrà la tua fotocamera e potrete parlare. Il video va solo al tecnico collegato e non viene registrato.",
+      privacy: "Fai attenzione a non inquadrare persone o documenti riservati. Puoi chiudere quando vuoi.",
+      avvia: "Avvia fotocamera", gira: "Gira", luce: "Luce", micro: "Microfono", chiudi: "Chiudi",
+      finito: "Collegamento chiuso", finito2: "Puoi chiudere questa pagina. Per ricollegarti scansiona di nuovo il codice sul PC della macchina.",
+      collegamento: "Collegamento…", collegato: "Collegato al tecnico", perso: "Collegamento perso",
+      e_link: "Codice non valido. Scansiona di nuovo il QR sul PC della macchina.",
+      e_browser: "Questo browser non supporta le videochiamate. Prova con Safari, Chrome o Firefox aggiornati.",
+      e_camera: "Non è stato possibile usare fotocamera e microfono. Controlla i permessi del browser.",
+      e_server: "Il tecnico non risponde o il codice è scaduto. Scansiona di nuovo il QR.",
+      e_falso: "Risposta non valida: il collegamento è stato bloccato per sicurezza." },
+    en: { titolo: "Video support", benvenuto: "Show the machine to the technician",
+      spiega: "The technician will see your camera and you can talk. The video goes only to the connected technician and is not recorded.",
+      privacy: "Take care not to film people or confidential documents. You can close at any time.",
+      avvia: "Start camera", gira: "Flip", luce: "Light", micro: "Microphone", chiudi: "Close",
+      finito: "Connection closed", finito2: "You can close this page. To reconnect, scan the code on the machine PC again.",
+      collegamento: "Connecting…", collegato: "Connected to the technician", perso: "Connection lost",
+      e_link: "Invalid code. Scan the QR on the machine PC again.",
+      e_browser: "This browser does not support video calls. Try an up-to-date Safari, Chrome or Firefox.",
+      e_camera: "Camera and microphone could not be used. Check the browser permissions.",
+      e_server: "The technician does not answer or the code has expired. Scan the QR again.",
+      e_falso: "Invalid answer: the connection was blocked for safety." },
+    de: { titolo: "Video-Support", benvenuto: "Zeigen Sie dem Techniker die Maschine",
+      spiega: "Der Techniker sieht Ihre Kamera und Sie können sprechen. Das Video geht nur an den verbundenen Techniker und wird nicht aufgezeichnet.",
+      privacy: "Achten Sie darauf, keine Personen oder vertraulichen Dokumente zu filmen. Sie können jederzeit beenden.",
+      avvia: "Kamera starten", gira: "Wechseln", luce: "Licht", micro: "Mikrofon", chiudi: "Beenden",
+      finito: "Verbindung beendet", finito2: "Sie können diese Seite schließen. Zum erneuten Verbinden den Code am Maschinen-PC erneut scannen.",
+      collegamento: "Verbinden…", collegato: "Mit dem Techniker verbunden", perso: "Verbindung verloren",
+      e_link: "Ungültiger Code. Scannen Sie den QR-Code am Maschinen-PC erneut.",
+      e_browser: "Dieser Browser unterstützt keine Videoanrufe. Versuchen Sie ein aktuelles Safari, Chrome oder Firefox.",
+      e_camera: "Kamera und Mikrofon konnten nicht verwendet werden. Prüfen Sie die Browser-Berechtigungen.",
+      e_server: "Der Techniker antwortet nicht oder der Code ist abgelaufen. Scannen Sie den QR-Code erneut.",
+      e_falso: "Ungültige Antwort: Die Verbindung wurde aus Sicherheitsgründen blockiert." },
+    fr: { titolo: "Assistance vidéo", benvenuto: "Montrez la machine au technicien",
+      spiega: "Le technicien verra votre caméra et vous pourrez parler. La vidéo va seulement au technicien connecté et n'est pas enregistrée.",
+      privacy: "Veillez à ne pas filmer de personnes ni de documents confidentiels. Vous pouvez arrêter à tout moment.",
+      avvia: "Démarrer la caméra", gira: "Retourner", luce: "Lampe", micro: "Micro", chiudi: "Fermer",
+      finito: "Connexion fermée", finito2: "Vous pouvez fermer cette page. Pour vous reconnecter, scannez à nouveau le code sur le PC de la machine.",
+      collegamento: "Connexion…", collegato: "Connecté au technicien", perso: "Connexion perdue",
+      e_link: "Code non valide. Scannez à nouveau le QR sur le PC de la machine.",
+      e_browser: "Ce navigateur ne prend pas en charge les appels vidéo. Essayez Safari, Chrome ou Firefox à jour.",
+      e_camera: "Impossible d'utiliser la caméra et le micro. Vérifiez les autorisations du navigateur.",
+      e_server: "Le technicien ne répond pas ou le code a expiré. Scannez à nouveau le QR.",
+      e_falso: "Réponse non valide : la connexion a été bloquée par sécurité." },
+    es: { titolo: "Asistencia por vídeo", benvenuto: "Muestre la máquina al técnico",
+      spiega: "El técnico verá su cámara y podrán hablar. El vídeo va solo al técnico conectado y no se graba.",
+      privacy: "Tenga cuidado de no grabar personas ni documentos confidenciales. Puede cerrar cuando quiera.",
+      avvia: "Iniciar cámara", gira: "Girar", luce: "Luz", micro: "Micrófono", chiudi: "Cerrar",
+      finito: "Conexión cerrada", finito2: "Puede cerrar esta página. Para volver a conectarse, escanee de nuevo el código en el PC de la máquina.",
+      collegamento: "Conectando…", collegato: "Conectado con el técnico", perso: "Conexión perdida",
+      e_link: "Código no válido. Escanee de nuevo el QR en el PC de la máquina.",
+      e_browser: "Este navegador no admite videollamadas. Pruebe con Safari, Chrome o Firefox actualizados.",
+      e_camera: "No se pudo usar la cámara y el micrófono. Revise los permisos del navegador.",
+      e_server: "El técnico no responde o el código ha caducado. Escanee de nuevo el QR.",
+      e_falso: "Respuesta no válida: la conexión se ha bloqueado por seguridad." }
+  };
+  var lingua = ((navigator.language || "it").slice(0, 2)).toLowerCase();
+  var T = TESTI[lingua] || TESTI.it;
+  document.documentElement.lang = TESTI[lingua] ? lingua : "it";
+  function $(id) { return document.getElementById(id); }
+  ["titolo", "benvenuto", "spiega", "privacy", "gira", "luce", "micro", "chiudi", "finito", "finito2"].forEach(function (k) {
+    var e = $("t-" + k); if (e) e.textContent = T[k];
+  });
+  $("avvia").textContent = T.avvia;
+
+  var DOMINIO = new TextEncoder().encode("IRSS-telefono-offerta-1");
+
+  function errore(msg) {
+    $("inizio").classList.remove("nascosto");
+    $("sessione").classList.add("nascosto");
+    var e = $("errore"); e.textContent = msg; e.classList.remove("nascosto");
+    $("avvia").disabled = false;
+  }
+  function daB64(s) {
+    if (!/^[A-Za-z0-9_-]*$/.test(s)) throw new Error("b64");
+    s = s.replace(/-/g, "+").replace(/_/g, "/");
+    while (s.length % 4) s += "=";
+    var b = atob(s), out = new Uint8Array(b.length);
+    for (var i = 0; i < b.length; i++) out[i] = b.charCodeAt(i);
+    return out;
+  }
+  function aB64(u) {
+    var s = ""; for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]);
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  // Impronta sha-256 dell'SDP: tutte le righe uguali, altrimenti null.
+  function impronta(sdp) {
+    var trovata = null, righe = sdp.split(/\r?\n/);
+    for (var i = 0; i < righe.length; i++) {
+      var m = /^a=fingerprint:(\S+) ([0-9A-Fa-f:]+)\s*$/.exec(righe[i]);
+      if (!m) continue;
+      if (m[1].toLowerCase() !== "sha-256") return null;
+      var hex = m[2].split(":");
+      if (hex.length !== 32) return null;
+      var v = hex.map(function (h) { return h.toUpperCase(); }).join(":");
+      if (trovata !== null && trovata !== v) return null;
+      trovata = v;
+    }
+    return trovata;
+  }
+  function hexDa(u) {
+    return Array.prototype.map.call(u, function (b) { return ("0" + b.toString(16).toUpperCase()).slice(-2); }).join(":");
+  }
+  function byteDaHex(h) { return new Uint8Array(h.split(":").map(function (x) { return parseInt(x, 16); })); }
+
+  var invito = null;
+  try {
+    var parti = location.hash.replace(/^#/, "").split(".");
+    if (parti.length !== 4 || parti[0] !== "1") throw new Error("formato");
+    invito = { id: parti[1], idByte: daB64(parti[1]), segreto: daB64(parti[2]), impronta: daB64(parti[3]) };
+    if (invito.idByte.length !== 16 || invito.segreto.length !== 32 || invito.impronta.length !== 32) throw new Error("lunghezza");
+  } catch (e) { invito = null; }
+  // Il segreto non deve restare nella cronologia del browser.
+  try { history.replaceState(null, "", location.pathname); } catch (e) {}
+
+  if (!invito) { errore(T.e_link); $("avvia").disabled = true; }
+  else if (!window.RTCPeerConnection || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.crypto || !crypto.subtle) {
+    errore(T.e_browser); $("avvia").disabled = true;
+  }
+
+  var pc = null, flusso = null, videoSender = null, verso = "environment", luceAccesa = false, microSpento = false;
+
+  function stato(testo, classe) {
+    $("stato-testo").textContent = testo;
+    $("stato").className = classe || "";
+  }
+
+  function apriCamera(facing) {
+    return navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24, max: 30 } },
+      audio: false
+    });
+  }
+
+  async function avvia() {
+    $("avvia").disabled = true;
+    $("errore").classList.add("nascosto");
+    try {
+      var video = await apriCamera(verso);
+      var audio = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+      flusso = new MediaStream(video.getVideoTracks().concat(audio.getAudioTracks()));
+    } catch (e) { errore(T.e_camera); return; }
+    $("inizio").classList.add("nascosto");
+    $("sessione").classList.remove("nascosto");
+    $("anteprima").srcObject = flusso;
+    stato(T.collegamento);
+    aggiornaLuce();
+    try { await collega(); } catch (e) {
+      chiudiTutto();
+      errore(e && e.message === "falso" ? T.e_falso : T.e_server);
+    }
+  }
+
+  async function collega() {
+    pc = new RTCPeerConnection({ iceServers: [], bundlePolicy: "max-bundle", rtcpMuxPolicy: "require" });
+    var vt = flusso.getVideoTracks()[0], at = flusso.getAudioTracks()[0];
+    videoSender = pc.addTransceiver(vt, { direction: "sendonly", streams: [flusso] }).sender;
+    pc.addTransceiver(at, { direction: "sendrecv", streams: [flusso] });
+    pc.ontrack = function (ev) {
+      if (ev.track.kind === "audio") {
+        $("voce").srcObject = ev.streams && ev.streams[0] ? ev.streams[0] : new MediaStream([ev.track]);
+        var p = $("voce").play(); if (p && p.catch) p.catch(function () {});
+      }
+    };
+    pc.onconnectionstatechange = function () {
+      var s = pc ? pc.connectionState : "closed";
+      if (s === "connected") stato(T.collegato, "on");
+      else if (s === "failed" || s === "disconnected") stato(T.perso, "err");
+      if (s === "failed" || s === "closed") finito();
+    };
+    var offerta = await pc.createOffer();
+    await pc.setLocalDescription(offerta);
+    var sdp = pc.localDescription.sdp;
+    var mia = impronta(sdp);
+    if (!mia) throw new Error("impronta");
+    var chiave = await crypto.subtle.importKey("raw", invito.segreto, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    var msg = new Uint8Array(DOMINIO.length + 16 + 32);
+    msg.set(DOMINIO, 0); msg.set(invito.idByte, DOMINIO.length); msg.set(byteDaHex(mia), DOMINIO.length + 16);
+    var mac = new Uint8Array(await crypto.subtle.sign("HMAC", chiave, msg));
+    var r = await fetch("/api/telefono/offerta", {
+      method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
+      body: JSON.stringify({ id: invito.id, sdp: sdp, mac: aB64(mac) })
+    });
+    if (!r.ok) throw new Error("server");
+    var risposta = await r.json();
+    if (!risposta || typeof risposta.sdp !== "string") throw new Error("server");
+    // Il telefono accetta solo il certificato del tecnico scritto nel QR.
+    if (impronta(risposta.sdp) !== hexDa(invito.impronta)) throw new Error("falso");
+    await pc.setRemoteDescription({ type: "answer", sdp: risposta.sdp });
+    try {
+      var p = videoSender.getParameters();
+      if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+      p.encodings[0].maxBitrate = 1500000;
+      await videoSender.setParameters(p);
+    } catch (e) {}
+  }
+
+  async function gira() {
+    if (!flusso || !videoSender) return;
+    var nuovo = verso === "environment" ? "user" : "environment";
+    var vecchia = flusso.getVideoTracks()[0];
+    // iPhone non apre due fotocamere insieme: prima si chiude quella vecchia.
+    if (vecchia) { vecchia.stop(); flusso.removeTrack(vecchia); }
+    try {
+      var v = await apriCamera(nuovo);
+      var t = v.getVideoTracks()[0];
+      await videoSender.replaceTrack(t);
+      flusso.addTrack(t);
+      verso = nuovo;
+      $("anteprima").srcObject = flusso;
+      $("anteprima").style.transform = verso === "user" ? "scaleX(-1)" : "";
+      luceAccesa = false; aggiornaLuce();
+    } catch (e) { stato(T.e_camera, "err"); }
+  }
+
+  function aggiornaLuce() {
+    var t = flusso && flusso.getVideoTracks()[0];
+    var caps = t && t.getCapabilities ? t.getCapabilities() : {};
+    $("luce").classList.toggle("nascosto", !(caps && caps.torch));
+    $("luce").classList.toggle("attivo", luceAccesa);
+  }
+  async function luce() {
+    var t = flusso && flusso.getVideoTracks()[0];
+    if (!t) return;
+    try { await t.applyConstraints({ advanced: [{ torch: !luceAccesa }] }); luceAccesa = !luceAccesa; } catch (e) {}
+    aggiornaLuce();
+  }
+  function micro() {
+    microSpento = !microSpento;
+    flusso.getAudioTracks().forEach(function (t) { t.enabled = !microSpento; });
+    $("micro").classList.toggle("attivo", microSpento);
+  }
+  function chiudiTutto() {
+    if (pc) { try { pc.close(); } catch (e) {} pc = null; }
+    if (flusso) { flusso.getTracks().forEach(function (t) { t.stop(); }); flusso = null; }
+  }
+  function finito() {
+    chiudiTutto();
+    $("sessione").classList.add("nascosto");
+    $("fine").classList.remove("nascosto");
+  }
+
+  // Solo per le prove automatiche: statistiche WebRTC (nessun dato sensibile).
+  window.irssStatistiche = function () { return pc ? pc.getStats() : Promise.resolve(null); };
+
+  $("avvia").addEventListener("click", avvia);
+  $("gira").addEventListener("click", gira);
+  $("luce").addEventListener("click", luce);
+  $("micro").addEventListener("click", micro);
+  $("chiudi").addEventListener("click", finito);
+  window.addEventListener("pagehide", chiudiTutto);
+})();
+</script>
+</body>
+</html>

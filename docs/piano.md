@@ -125,6 +125,24 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [ ] Cattura più veloce (DXGI Desktop Duplication / Windows.Graphics.Capture), più schermi, puntatore
 - [x] Indicatore grafico «Sessione attiva – Termina» anche sul PC del cliente (finestra completa)
 
+#### 9.2 Video e audio dal cellulare del cliente `[~]` (richiesta di Dima, 22/12) → [video-telefono.md](video-telefono.md)
+- [x] Scelta della tecnica: pagina web WebRTC sul telefono, `str0m` sul tecnico, relay cieco sul centralino
+- [x] Librerie controllate: `str0m` 0.26 sì (MIT/Apache, senza `unsafe`); `opus-rs` rimandato (molto `unsafe`, giovane)
+- [x] Crittografia WebRTC solo Rust (DTLS `dimpl` + SRTP RustCrypto, certificato `rcgen`/`ring`), senza `aws-lc`
+- [x] Invito nel QR (id, segreto, impronta) con verifica reciproca telefono/tecnico: il centralino non può sostituirsi a nessuno dei due
+- [x] Collegamento lato tecnico (crate `phone`): video VP8 decodificato, audio G.711 nei due sensi, richiesta di immagine chiave, chiusura dopo 5 s di silenzio
+- [x] Pagina web del telefono in it/en/de/fr/es: avviso privacy, camera posteriore/anteriore, luce (dove c'è), microfono, chiudi; segreto tolto dalla cronologia
+- [x] Prova con Chromium vero e fotocamera finta (`prova-telefono` + `scripts/prova-telefono.mjs`): video decodificato dal tecnico, audio nei due sensi
+- [x] Prova automatica in Rust (telefono simulato con `str0m`): video, audio, firme sbagliate rifiutate, chiusura per silenzio
+- [ ] Centralino: pagina HTTPS (CSP stretta), offerta/risposta verso il tecnico via QUIC, relay media UDP cieco, invito monouso 5 min legato alla sessione
+- [ ] Programma del cliente: pulsante «Collega il cellulare» e QR; il tecnico può farlo comparire da remoto
+- [ ] Programma del tecnico: finestra video spostabile/ingrandibile, microfono e altoparlante (`cpal`), «Stacca cellulare»
+- [ ] Fine sessione, «Termina» o chiave tolta chiudono anche il telefono; eventi nel registro di sessione
+- [ ] Prova automatica con browser in CI (Chromium; Firefox e WebKit di Playwright se possibile)
+- [ ] Prova su telefoni veri: iPhone (Safari), Android (Chrome, Samsung Internet, Firefox)
+- [ ] Audio migliore con Opus dopo prove a dati casuali su `opus-rs`
+- [ ] Dominio e certificato HTTPS pubblico (serve da Dima)
+
 ### 10. File e chat `[~]`
 - [x] File a blocchi di 256 KiB, SHA-256 del file intero ricalcolato dal disco prima di renderlo visibile; contenuto alterato → scartato
 - [x] Ripresa: il parziale resta (`.irss-parziali`, nome = SHA-256) e lo stesso file riparte dal blocco a cui era arrivato
