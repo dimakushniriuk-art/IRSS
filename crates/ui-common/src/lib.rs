@@ -138,7 +138,14 @@ pub fn is_image(path: &Path) -> bool {
 const MAX_IMAGE_BYTES: u64 = 30 * 1024 * 1024;
 const MAX_IMAGE_SIDE: u32 = 10_000;
 
+/// Lato massimo dell'immagine aperta a grandezza piena (limite delle texture).
+const MAX_FULL_SIDE: u32 = 4096;
+
 fn load_image(path: &Path) -> Option<egui::ColorImage> {
+    load_image_max(path, 480, 360)
+}
+
+fn load_image_max(path: &Path, max_w: u32, max_h: u32) -> Option<egui::ColorImage> {
     if std::fs::metadata(path).ok()?.len() > MAX_IMAGE_BYTES {
         return None;
     }
@@ -156,8 +163,8 @@ fn load_image(path: &Path) -> Option<egui::ColorImage> {
         .ok()?
         .decode()
         .ok()?;
-    if img.width() > 480 || img.height() > 360 {
-        img = img.thumbnail(480, 360);
+    if img.width() > max_w || img.height() > max_h {
+        img = img.thumbnail(max_w, max_h);
     }
     let img = img.to_rgba8();
     Some(egui::ColorImage::from_rgba_unmultiplied(
@@ -259,6 +266,20 @@ pub struct ChatWindow {
     safety: usize,
     file_path: String,
     seen: usize,
+    zoom: Option<Zoom>,
+}
+
+/// Immagine aperta a grandezza piena (clic sull'anteprima).
+struct Zoom {
+    path: PathBuf,
+    texture: Option<egui::TextureHandle>,
+    real_size: bool,
+}
+
+impl std::fmt::Debug for Zoom {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Zoom").field("path", &self.path).finish()
+    }
 }
 
 impl ChatWindow {
@@ -273,6 +294,7 @@ impl ChatWindow {
             safety: 0,
             file_path: String::new(),
             seen: 0,
+            zoom: None,
         }
     }
 
@@ -313,6 +335,7 @@ impl ChatWindow {
                 actions.push(ChatAction::File(p));
             }
         }
+        self.zoom_window(ctx);
         if !self.open {
             return actions;
         }
@@ -329,6 +352,63 @@ impl ChatWindow {
         actions
     }
 
+    /// Finestra con l'immagine a grandezza piena: si sposta, si ridimensiona,
+    /// si chiude; «Dimensione reale» mostra i pixel 1:1 con lo scorrimento.
+    fn zoom_window(&mut self, ctx: &egui::Context) {
+        let Some(z) = &mut self.zoom else {
+            return;
+        };
+        if z.texture.is_none() {
+            z.texture = load_image_max(&z.path, MAX_FULL_SIDE, MAX_FULL_SIDE).map(|img| {
+                ctx.load_texture(
+                    format!("zoom-{}", z.path.display()),
+                    img,
+                    Default::default(),
+                )
+            });
+        }
+        let name = z
+            .path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("immagine")
+            .to_string();
+        let mut open = true;
+        egui::Window::new(format!("Immagine: {name}"))
+            .open(&mut open)
+            .collapsible(true)
+            .resizable(true)
+            .default_size([720.0, 540.0])
+            .show(ctx, |ui| {
+                let Some(t) = &z.texture else {
+                    ui.label("Impossibile aprire l'immagine.");
+                    return;
+                };
+                let [w, h] = t.resolution();
+                ui.horizontal(|ui| {
+                    ui.label(format!("{w} × {h} pixel"));
+                    ui.checkbox(&mut z.real_size, "Dimensione reale");
+                });
+                ui.label(RichText::new(z.path.display().to_string()).small().weak());
+                egui::ScrollArea::both()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        let size = t.resolution_vec2();
+                        let size = if z.real_size {
+                            size
+                        } else {
+                            let avail = ui.available_size();
+                            let k = (avail.x / size.x).min(avail.y / size.y).min(1.0);
+                            size * k.max(0.05)
+                        };
+                        ui.image((t.id(), size));
+                    });
+            });
+        if !open {
+            self.zoom = None;
+        }
+    }
+
     fn contents(
         &mut self,
         ui: &mut egui::Ui,
@@ -341,16 +421,23 @@ impl ChatWindow {
         } else {
             70.0
         };
-        let ctx = ui.ctx().clone();
+        let mut zoom = None;
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .stick_to_bottom(true)
             .max_height((ui.available_height() - bottom_height).max(60.0))
             .show(ui, |ui| {
                 for e in &mut log.entries {
-                    entry_ui(ui, &ctx, e, &self.peer, self.role, enabled, actions);
+                    entry_ui(ui, e, &self.peer, self.role, enabled, actions, &mut zoom);
                 }
             });
+        if let Some(path) = zoom {
+            self.zoom = Some(Zoom {
+                path,
+                texture: None,
+                real_size: false,
+            });
+        }
         ui.separator();
         ui.add_enabled_ui(enabled, |ui| {
             ui.horizontal(|ui| {
@@ -406,12 +493,12 @@ impl ChatWindow {
 
 fn entry_ui(
     ui: &mut egui::Ui,
-    ctx: &egui::Context,
     e: &mut Entry,
     peer: &str,
     role: Role,
     enabled: bool,
     actions: &mut Vec<ChatAction>,
+    zoom: &mut Option<PathBuf>,
 ) {
     let red = Color32::from_rgb(220, 60, 60);
     let green = Color32::from_rgb(60, 170, 90);
@@ -467,13 +554,23 @@ fn entry_ui(
             };
             ui.label(format!("{who}: {name}"));
             if is_image(p) {
+                let ctx = ui.ctx().clone();
                 let tex = e.texture.get_or_insert_with(|| {
                     load_image(p).map(|img| {
                         ctx.load_texture(format!("chat-{}", p.display()), img, Default::default())
                     })
                 });
                 if let Some(t) = tex {
-                    ui.image((t.id(), t.size_vec2_fit()));
+                    let r = ui
+                        .add(
+                            egui::Image::new((t.id(), t.resolution_vec2()))
+                                .sense(egui::Sense::click()),
+                        )
+                        .on_hover_cursor(egui::CursorIcon::ZoomIn)
+                        .on_hover_text("Clic per aprire a grandezza piena");
+                    if r.clicked() {
+                        *zoom = Some(p.clone());
+                    }
                 }
             }
             if incoming {
@@ -482,16 +579,6 @@ fn entry_ui(
         }
     }
     ui.add_space(4.0);
-}
-
-trait FitSize {
-    fn size_vec2_fit(&self) -> egui::Vec2;
-}
-
-impl FitSize for egui::TextureHandle {
-    fn size_vec2_fit(&self) -> egui::Vec2 {
-        self.resolution_vec2()
-    }
 }
 
 #[cfg(test)]
@@ -532,6 +619,8 @@ mod tests {
         let p = save_pasted_image(&img, &dir, 1).unwrap();
         assert!(is_image(&p));
         let back = load_image(&p).unwrap();
+        let full = load_image_max(&p, MAX_FULL_SIDE, MAX_FULL_SIDE).unwrap();
+        assert_eq!(full.resolution(), back.resolution());
         assert_eq!(back.resolution(), [40, 30]);
         let _ = std::fs::remove_dir_all(dir);
     }

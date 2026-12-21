@@ -85,3 +85,4 @@ Una chiavetta USB normale si copia: la chiave privata è un file. Serve solo a s
 | 2026-12-21 | La conferma del cliente resta obbligatoria solo per istruzioni critiche e testi di sicurezza | Requisito di sicurezza: la chat libera non deve indebolire la prova che il cliente ha capito un'istruzione pericolosa |
 | 2026-12-21 | Finestra grafica anche sul PC del cliente; il terminale resta con `--senza-finestra` | Il cliente vede sempre che la sessione è attiva, chi è collegato, i permessi, e può terminare con un clic |
 | 2026-12-21 | Ammessa la licenza BSL-1.0 (Boost) in `deny.toml` | Serve per `arboard` (appunti: Ctrl+C/Ctrl+V nella chat). È permissiva come MIT (approvata OSI, niente obblighi copyleft); restano vietate GPL/AGPL/LGPL/OFL |
+| 2026-12-21 | Immagine a grandezza piena in una finestra interna, ridotta a 4096 px di lato al massimo | Le texture grafiche hanno limiti di dimensione; 4096 basta per leggere schermate e foto di targhe e quadri |

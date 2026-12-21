@@ -132,7 +132,9 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [x] Una sola chat comune per tecnico e cliente (`ui-common`): finestra spostabile, ridimensionabile, riducibile, chiudibile e riapribile con il pulsante «Chat (N nuovi)»
 - [x] Messaggi liberi senza limite di numero, uno dopo l'altro; cronologia completa per tutta la sessione; testo fino a 10 000 caratteri per messaggio
 - [x] Immagini mostrate dentro la chat (PNG, JPEG, GIF, BMP; anteprima ridotta); Ctrl+V incolla un'immagine e la invia come file
+- [x] Clic sull'anteprima: immagine a grandezza piena in una finestra spostabile e ridimensionabile, adattata o «Dimensione reale» con scorrimento (max 4096 px di lato); provato con due finestre vere
 - [x] File trascinati nella finestra e inviati (sempre solo se il cliente ha concesso «file»)
+- [ ] **Trascinamento da verificare nella prova su Windows** (sotto Xvfb non si può simulare il trascinamento di un file dal desktop)
 - [x] Prova a due finestre: 40 messaggi di fila con chat chiusa → «Chat (40 nuovi)», tutti presenti alla riapertura
 - [ ] Prova su Windows vero
 
