@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IRSS: fasi di sviluppo</title>
+<meta name="claude:search" content="Schema verticale di tutte le fasi di sviluppo di IRSS (Industrial Remote Support System), un software di assistenza remota sicura, dalla prima decisione alla certificazione. Ogni fase ha numero, durata indicativa, lavoro da fare e criterio di completamento. Stile orario ferroviario svizzero: bianco, nero e rosso, leggibile su telefono. Roadmap, piano di progetto, timeline.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f1f1f1);--mut:light-dark(#5d5d5d,#a8a8a8);--line:light-dark(#d9d9d9,#2c2c2c);--red:#e4002b;--soft:light-dark(#f3f3f3,#191919)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.w{max-width:1000px;margin:0 auto;padding:0 18px}
+header{border-top:10px solid var(--ink);padding:28px 0 8px}
+h1{font-stretch:112%;font-weight:800;font-size:clamp(32px,7vw,52px);line-height:1.05;margin:0 0 12px}
+.lead{font-size:17px;max-width:62ch;margin:0 0 6px}
+.note{color:var(--mut);font-size:14px;margin:0 0 22px}
+.map{display:grid;gap:6px;margin:8px 0 26px}
+.mrow{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:10px;align-items:center;font-size:14px}
+.mrow b{font-stretch:112%}
+.track{display:flex;flex-wrap:wrap;gap:4px}
+.track a{flex:1 1 34px;min-height:44px;display:grid;place-items:center;text-decoration:none;color:var(--ink);background:var(--soft);font-weight:800;font-stretch:112%;font-size:17px;border-top:3px solid var(--ink)}
+.track a.r{border-top-color:var(--red)}
+.track a:focus-visible{outline:3px solid var(--red)}
+.leg{font-size:13px;color:var(--mut);margin:-14px 0 24px}
+.leg i{display:inline-block;width:14px;height:3px;background:var(--red);vertical-align:middle;margin-right:5px}
+.ph{border-top:4px solid var(--ink);padding:14px 0 4px;margin-top:30px}
+.ph h2{font-stretch:112%;font-weight:800;font-size:26px;line-height:1.1;margin:0}
+.ph p{margin:4px 0 0;color:var(--mut);font-size:15px}
+.st{display:grid;grid-template-columns:64px minmax(0,1fr);gap:14px;padding:20px 0;border-bottom:1px solid var(--line)}
+.n{font-stretch:112%;font-weight:800;font-size:44px;line-height:.9}
+.st.r .n{color:var(--red)}
+.st h3{font-size:20px;line-height:1.2;margin:0 0 4px;font-stretch:108%}
+.meta{font-size:13px;color:var(--mut);margin:0 0 8px}
+.meta span{color:var(--red);font-weight:700}
+.st ul{margin:0 0 8px;padding-left:18px}
+.st li{margin:3px 0}
+.done{background:var(--soft);padding:8px 12px;font-size:15px;border-left:3px solid var(--red)}
+.done b{font-weight:700}
+footer{margin:36px 0 40px;font-size:14px;color:var(--mut)}
+@media(min-width:700px){.st{grid-template-columns:110px minmax(0,1fr)}.n{font-size:60px}}
+</style>
+</head>
+<body>
+<div class="w">
+<header>
+<h1>IRSS: dalla prima decisione al prodotto certificato</h1>
+<p class="note">Industrial Remote Support System</p>
+<p class="lead">Il percorso ha 16 passi in 5 blocchi. Prima vengono le decisioni e la sicurezza del processo, poi i moduli in ordine di dipendenza, infine verifica e certificazione. Ogni passo dice cosa fare e quando si può considerare finito.</p>
+<p class="note">Durate indicative prese dal documento di progetto, non verificate. Tocca un numero per andare al passo.</p>
+</header>
+<div class="map" id="map"></div>
+<p class="leg"><i></i>passi critici per la sicurezza: non si salta nessun controllo</p>
+<main id="steps"></main>
+<footer>Riferimenti: documento documento di progetto iniziale e «IRSS: specifica tecnica v1». Aggiornato il 21 dicembre 2026.</footer>
+</div>
+<script>
+{
+const P=[
+{k:"A",t:"Preparazione",d:"1–2 mesi · nessun codice di produzione",s:[
+{t:"Decisioni e quadro legale",dur:"2–4 settimane",w:["Legale: il software resta interno o viene fornito ai clienti? Questo decide se e come si applica il CRA.","Classe CRA: default o Classe I (Reg. di esecuzione 2025/2392).","Procedura clean room scritta e approvata: chi studia RustDesk e altri progetti, chi scrive il codice, come si registra.","Valutazione privacy (GDPR) per registri, chat e futura registrazione video.","Scegliere il team (interno, esterno, misto), la sede del server (DMZ aziendale o VPS europeo) e chi fornisce le chiavi YubiKey."],ok:"Un verbale firmato con tutte le risposte alle domande aperte del documento."},
+{t:"Analisi dei rischi e requisiti di sicurezza",r:1,dur:"3–6 settimane",w:["Analisi dei rischi secondo IEC 62443-3-2: zone, condotti, livello di sicurezza obiettivo (SL-T).","Modello delle minacce completo (partendo dalla tabella del documento) per cliente, tecnico, server, relay, CA.","Elenco dei requisiti IEC 62443-4-2 applicabili a ciascun componente, ognuno con un ID tracciabile.","Requisiti di sicurezza della macchina: il controllo remoto non aggira le funzioni di sicurezza locali (Reg. Macchine 2023/1230)."],ok:"Documento di requisiti approvato: ogni requisito ha un ID che i test potranno citare."}
+]},
+{k:"B",t:"Fondamenta",d:"2–3 mesi, in parte in parallelo",s:[
+{t:"Processo di sviluppo sicuro e repository",r:1,dur:"3–4 settimane",w:["Procedure IEC 62443-4-1: revisione del codice a due persone, gestione dei difetti, gestione delle vulnerabilità e segnalazioni CRA.","Repository privato, workspace Cargo con i moduli della specifica, regola #![forbid(unsafe_code)].","Integrazione continua: compilazione, test, clippy, cargo-deny (licenze vietate GPL/AGPL), cargo-audit (vulnerabilità), SBOM a ogni build.","Build riproducibili e firma dei binari (Authenticode) con chiave fuori dalla CI.","Registro clean room attivo dal primo commit."],ok:"Una modifica di prova passa tutta la catena: revisione, controlli automatici, SBOM e binario firmato."},
+{t:"CA IRSS offline e nucleo crittografico",r:1,dur:"3–4 settimane",w:["ca-tool: programma offline per creare la radice IRSS (su YubiKey o HSM, cerimonia a due persone) e firmare i certificati.","Formato dei certificati di macchina (ID, seriale chiave, chiave pubblica P-256, cliente) e di tecnico (nome, ruolo, chiave FIDO2, clienti, scadenza).","Elenco di revoca firmato con scadenza breve.","core-crypto e proto: messaggi in CBOR, firme e verifiche P-256, test con vettori noti e fuzzing dei parser."],ok:"Si emette un certificato, lo si revoca, e la verifica lo rifiuta. Il fuzzing gira per ore senza errori."},
+{t:"Chiave del cliente e QR",r:1,dur:"3–4 settimane",w:["hwkey-client su Windows via PC/SC: lettura del seriale, PIN, firma ECDSA nella YubiKey PIV.","Registrazione della macchina: coppia di chiavi generata nella chiave, certificato emesso dalla CA.","Token del QR {v,m,n,iat,exp} firmato, codificato in QR (base45) e in testo equivalente.","Controllo di presenza: sfida firmata ogni 500 ms ed evento di rimozione PC/SC."],ok:"Il QR si genera solo con chiave e PIN giusti; togliendo la chiave il programma se ne accorge entro 1 secondo."}
+]},
+{k:"C",t:"Prodotto prima versione",d:"6–9 mesi",s:[
+{t:"Server centralino",r:1,dur:"6–8 settimane",w:["Server in Rust (axum, tokio, PostgreSQL) solo con TLS, in DMZ o VPS europeo.","Registro di macchine e tecnici, autorizzazioni tecnico → cliente, revoche.","Verifica del QR: firma, certificati, scadenza calcolata dal momento di ricezione, numero casuale mai usato.","Login dei tecnici con FIDO2 (webauthn-rs), seconda chiave di riserva.","Registro delle sessioni a catena di hash firmata, monitoraggio e backup."],ok:"Un QR valido crea una richiesta; un QR riusato, scaduto o di una chiave revocata viene rifiutato e registrato."},
+{t:"Autorizzazione del tecnico e conferma del cliente",r:1,dur:"4–6 settimane",w:["hwkey-tech: chiave FIDO2 tramite webauthn.dll di Windows (funziona senza diritti di amministratore).","App del tecnico: lettura del QR (incolla codice o immagine), invio, stato della richiesta.","Finestra «Accetta / Rifiuta» sul cliente: nome del tecnico verificato con la CA, azienda, profilo, lingua, rifiuto automatico dopo 2 minuti.","Il cliente può ridurre il profilo; il predefinito è solo visualizzazione."],ok:"Senza chiave del tecnico o senza «Accetta» la sessione non parte (test automatici e manuali)."},
+{t:"Canale cifrato e relay",r:1,dur:"6–8 settimane",w:["Relay QUIC in uscita su UDP/443, ripiego TLS su TCP/443; il relay unisce solo i due flussi.","TLS 1.3 da un capo all'altro con chiavi temporanee.","Legame alle chiavi hardware: il cliente firma l'exporter TLS con la PIV, il tecnico con un'asserzione FIDO2.","Battito continuo verso il server: revoca, durata massima, inattività e «Termina» chiudono la sessione entro 1 secondo.","Alla chiusura si cancellano le chiavi di sessione e si torna inerti."],ok:"La scansione delle porte non trova nulla in ascolto, né a riposo né in sessione; un relay manomesso non riesce a leggere o sostituirsi."},
+{t:"Schermo e controllo",dur:"6–8 settimane",w:["Cattura con Windows.Graphics.Capture o DXGI Desktop Duplication.","Compressione VP8 (libvpx) con bitrate adattivo; poi VP9.","Visualizzatore sul PC del tecnico (egui).","Mouse e tastiera con SendInput, filtrati dal profilo scelto dal cliente.","Indicatore sempre visibile «Sessione attiva con … – Termina»."],ok:"Latenza sotto 150 ms su relay europeo, 1080p a 15–30 fps, client sotto 15 MB e 150 MB di RAM (obiettivi da misurare)."},
+{t:"Trasferimento file e chat",dur:"3–4 settimane",w:["File a blocchi con hash SHA-256, ripresa dopo interruzione, solo se il profilo lo permette.","Registro di ogni file: nome, dimensione, hash, direzione.","Chat cifrata nel canale; istruzione critica che il cliente deve confermare di aver capito.","Testi di sicurezza pre-approvati inseribili dal tecnico."],ok:"Un file alterato viene rifiutato; un'istruzione critica non confermata blocca il passo successivo."},
+{t:"Traduzione automatica",dur:"4–6 settimane",w:["OPUS-MT in locale sul PC del tecnico (candle, modelli int8) per italiano, inglese, tedesco, francese, spagnolo.","Termini protetti: codici errore, ricambi, parametri sostituiti con segnaposto e rimessi identici.","Glossario IRSS dei termini tecnici per lingua.","Originale sempre visibile sotto la traduzione; attribuzione CC-BY dei modelli."],ok:"Su un set di frasi tecniche di prova nessun termine protetto viene alterato e la qualità è accettata da un madrelingua."},
+{t:"Registri, installazione e aggiornamenti",r:1,dur:"3–4 settimane",w:["Registro di sessione creato dagli endpoint (chat in due versioni, file, motivo di chiusura), cifrato e caricato sul server.","Installatore Windows firmato; nessun servizio attivo a riposo.","Updater: pacchetti firmati con chiave IRSS offline, verifica prima dell'installazione, niente ritorno a versioni vulnerabili.","Decisione su un servizio SYSTEM per UAC e schermata di login (oppure limite documentato)."],ok:"Un aggiornamento con firma sbagliata viene rifiutato; ogni sessione chiusa ha il suo registro completo."}
+]},
+{k:"D",t:"Verifica",d:"2–3 mesi",s:[
+{t:"Rinforzo e test interni",r:1,dur:"4–6 settimane",w:["Test di ogni requisito del passo 2, con l'ID del requisito nel test.","Fuzzing prolungato di QR, protocollo e file; analisi statica.","Prove d'attacco interne: QR rubato, relay ostile, chiave revocata a metà sessione, orologio sbagliato.","Misure di prestazioni e dimensioni rispetto agli obiettivi."],ok:"Tutti i requisiti hanno un test che passa; nessuna vulnerabilità alta aperta."},
+{t:"Penetration test indipendente e pilota",r:1,dur:"6–8 settimane",w:["Penetration test da una società esterna su cliente, tecnico, server e relay.","Correzione dei problemi e nuovo test di verifica.","Pilota con 1–2 clienti reali e tecnici formati, raccolta dei problemi d'uso."],ok:"Rapporto del penetration test chiuso senza problemi critici o alti aperti; feedback del pilota gestiti."}
+]},
+{k:"E",t:"Certificazione e vita del prodotto",d:"3–6 mesi, poi continuo",s:[
+{t:"Certificazione",r:1,dur:"3–6 mesi",w:["Audit del processo IEC 62443-4-1.","Valutazione IEC 62443-4-2 dei tre componenti.","Fascicolo tecnico CRA, manuale utente con istruzioni di sicurezza e periodo di supporto, dichiarazione di conformità UE.","IEC 62443-2-4 per l'azienda che fornisce il servizio di assistenza."],ok:"Certificati ottenuti e dichiarazione UE firmata."},
+{t:"Rilascio e manutenzione",r:1,dur:"continuo",w:["Distribuzione ai clienti con consegna e registrazione delle chiavi.","Gestione delle vulnerabilità e segnalazioni CRA entro i termini di legge.","SBOM e controlli delle dipendenze a ogni rilascio; revisione periodica del modello delle minacce."],ok:"Procedura di segnalazione provata con un'esercitazione."},
+{t:"Seconda versione",dur:"da pianificare",w:["Registrazione video delle sessioni (cifrata, con consenso), più monitor, audio.","Altre lingue di traduzione ed eventuale DeepL come riserva con consenso.","Altri sistemi operativi del cliente; app mobile del tecnico."],ok:"Nuova analisi dei rischi per ogni funzione aggiunta."}
+]}];
+let n=0;
+const esc=s=>s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let map="",body="";
+for(const p of P){
+ let tr="";
+ body+=`<section class="ph"><h2>${p.k}. ${esc(p.t)}</h2><p>${esc(p.d)}</p></section>`;
+ for(const s of p.s){
+  n++;
+  tr+=`<a href="#passo-${n}" class="${s.r?"r":""}" aria-label="Passo ${n}: ${esc(s.t)}">${n}</a>`;
+  body+=`<article class="st${s.r?" r":""}" id="passo-${n}"><div class="n">${n}</div><div><h3>${esc(s.t)}</h3><p class="meta">Durata indicativa: ${esc(s.dur)}${s.r?' · <span>critico per la sicurezza</span>':""}</p><ul>${s.w.map(x=>`<li>${esc(x)}</li>`).join("")}</ul><div class="done"><b>Finito quando:</b> ${esc(s.ok)}</div></div></article>`;
+ }
+ map+=`<div class="mrow"><b>${p.k}. ${esc(p.t)}</b><div class="track">${tr}</div></div>`;
+}
+document.getElementById("map").innerHTML=map;
+document.getElementById("steps").innerHTML=body;
+}
+</script>
+</body>
+</html>
