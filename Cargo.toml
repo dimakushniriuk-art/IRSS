@@ -18,6 +18,17 @@ expect_used = "deny"
 panic = "deny"
 dbg_macro = "deny"
 
+# Il video VP8 e la conversione dei colori sono troppo lenti senza ottimizzazione:
+# anche nelle build di sviluppo si ottimizzano questi tre pacchetti.
+[profile.dev.package.vp8-encoder]
+opt-level = 3
+
+[profile.dev.package.vp8-decoder]
+opt-level = 3
+
+[profile.dev.package.irss-screen]
+opt-level = 2
+
 [profile.release]
 lto = true
 codegen-units = 1

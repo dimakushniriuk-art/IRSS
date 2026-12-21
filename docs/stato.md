@@ -15,7 +15,8 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 - **Passo 12 in buona parte fatto:** registro di sessione firmato e cifrato su ciascun capo, consegnato al centralino che lo conserva senza leggerlo (`ca-tool leggi-registro` per aprirlo); aggiornamenti con manifesto firmato offline, niente downgrade, scadenza, file verificati (`irss-updater`). Mancano installatore firmato (scelta di Dima: «Aspettare», niente certificato per ora) e chiavi offline su hardware.
 - **In attesa di Dima:** prova su Windows ([prova-windows.md](prova-windows.md)), pacchetto da GitHub Actions.
 - **Passo 13 in buona parte fatto:** analisi delle minacce ([minacce.md](minacce.md)); crate `robustezza` con 7 prove a dati casuali su ogni formato e 10 prove di abuso (bit alterati nelle firme, centralino senza chiave, file ostili, raffiche di comandi, istruzioni critiche). Le prove hanno trovato un punto debole, corretto: sfide di login anonime senza limite (ora massimo 10 000). Mancano fuzzing prolungato con cargo-fuzz, limite di connessioni sul relay, misure di prestazione.
-- **Prossimo lavoro senza Dima:** VP8 per lo schermo, oppure limite di connessioni sul relay e misure (passo 13).
+- **Schermo video VP8 fatto in sviluppo:** VP8 in movimento (circa 4 volte meno banda), poi nitido al pixel appena lo schermo è fermo. `cargo run --release -p irss-screen --example misura-schermo` misura banda e tempi. Provato a tre processi (10 immagini al secondo). Da provare su Windows con lo schermo vero.
+- **Prossimo lavoro senza Dima:** limite di connessioni sul relay e misure di prestazione (passo 13), oppure banda adattiva del video.
 - **Serve da Dima:** secondo revisore, secondo custode della CA, dominio; YubiKey vere prima di chiudere il passo 6.
 
 ## Cosa è stato fatto e perché
@@ -76,7 +77,7 @@ Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 ## Limiti noti (accettati per la fase 0)
 
 - Cattura e input reali scritti per Windows ma non ancora provati su un PC Windows vero (la CI li compila soltanto).
-- Schermo senza perdita (LZ4): consuma molta banda con video o animazioni; VP8 arriverà dopo. Solo lo schermo principale, puntatore non disegnato.
+- Schermo: VP8 a banda fissa (2 Mbit/s) e 10 immagini al secondo; in movimento l'immagine è un po' morbida. Solo lo schermo principale, puntatore non disegnato.
 - Sul PC del cliente l'indicatore «Sessione attiva», la chat e le conferme sono nel terminale, non ancora una finestra.
 - Traduzioni dei testi di sicurezza: bozza da far approvare. Registro dei file solo sui due PC.
 
@@ -103,7 +104,7 @@ Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 | `ca-tool` | CA di sviluppo: macchine, tecnici, revoche |
 | `ui-client` | Comandi `qr` e `attendi`; finestra del cliente (`window.rs`), sessione (`session.rs`) |
 | `server` | `Broker` + registro a catena di hash + comandi `avvia`, `verifica-registro`, `verifica-qr`, `prova-sessione` |
-| `screen` | Cattura (Windows), sorgente sintetica, riquadri LZ4, decodifica controllata |
+| `screen` | Cattura (Windows), sorgente sintetica, riquadri LZ4, video VP8 con ritocco senza perdita (`video.rs`), decodifica controllata, esempio `misura-schermo` |
 | `input` | Eventi mouse/tastiera, filtro `InputGate`, invio su Windows |
 | `transport` | Relay QUIC + API, canale TLS 1.3 legato alle chiavi, sessione con battito e controllo della chiave |
 | `ui-tech` | Comando `assisti`, finestra egui (`viewer.rs`) |

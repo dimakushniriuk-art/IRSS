@@ -18,6 +18,10 @@ use tokio::sync::mpsc;
 /// Intervallo tra due catture (10 immagini al secondo al massimo).
 const FRAME_INTERVAL: Duration = Duration::from_millis(100);
 
+/// Schermo solo senza perdita (`--senza-perdita`): più banda, mai sfocato.
+/// Predefinito: video VP8 in movimento, nitido appena lo schermo è fermo.
+pub static LOSSLESS: AtomicBool = AtomicBool::new(false);
+
 /// Da dove prendere lo schermo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScreenMode {
@@ -162,7 +166,14 @@ where
                     return;
                 }
             };
-            let mut enc = Encoder::new();
+            let mut enc = if LOSSLESS.load(Ordering::Relaxed) {
+                Encoder::new()
+            } else {
+                Encoder::video(
+                    (1000 / FRAME_INTERVAL.as_millis().max(1)) as u32,
+                    irss_screen::video::DEFAULT_BITRATE,
+                )
+            };
             while !stop.load(Ordering::Relaxed) {
                 let t0 = Instant::now();
                 match source.capture().and_then(|f| enc.encode(f)) {

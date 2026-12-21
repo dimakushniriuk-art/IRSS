@@ -10,3 +10,4 @@ Chi scrive codice IRSS non legge codice con licenza copyleft (GPL, AGPL, LGPL). 
 | 2026-12-21 | Claude | Documentazione dei formati SentencePiece (modello unigram) e dei modelli OPUS-MT su Hugging Face | Apache-2.0 / CC-BY-4.0 | Formato del vocabolario e algoritmo di Viterbi scritti da zero |
 | 2026-12-21 | Claude | Documentazione delle API di `p256` (ECDH), `hkdf` 0.13, `aes-gcm` 0.11 (RustCrypto) | MIT / Apache-2.0 | Uso delle API come dipendenze; nessun codice copiato |
 | 2026-12-21 | Claude | Documentazione pubblica di `proptest` 1.x e del metodo STRIDE | MIT / Apache-2.0; metodo pubblico | Prove e analisi scritte da zero |
+| 2026-12-21 | Claude | Documentazione, README, PROVENANCE.md e NOTICE dei crate `vp8-encoder`/`vp8-decoder` 0.1.3; formule BT.601 per RGB↔YUV (pubbliche) | MIT/Apache-2.0 + BSD-3-Clause | Uso delle API come dipendenze; conversione colori scritta da zero |

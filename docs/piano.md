@@ -107,7 +107,8 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [x] Input via SendInput (`enigo`) filtrato sulla macchina: profilo (senza «controllo» nulla passa), elenco chiuso di tasti (niente tasto Windows), max 400 eventi/s, rilascio di tutti i tasti a fine sessione
 - [x] Prova a tre processi con finestra vera (Linux, Xvfb): schermo, clic, testo, Ctrl+C, chat, chiave tolta; «solo visualizzazione» non invia nulla
 - [ ] Prova su Windows 10/11 vero (cattura e input reali) ← da fare con Dima
-- [ ] VP8 con libvpx, bitrate adattivo (oggi LZ4 senza perdita: ottimo per testo e finestre, pesante per video)
+- [x] Video VP8 in Rust puro (`vp8-encoder`/`vp8-decoder`, niente libvpx in C): VP8 in movimento, ritocco senza perdita appena lo schermo è fermo (testi nitidi); `--senza-perdita` per i soli riquadri LZ4. Misura a 1920×1080 con una finestra trascinata: da 7,5 a 2,0 Mbit/s, codifica ~40 ms per immagine
+- [ ] Banda adattiva secondo la rete (oggi fissa a 2 Mbit/s) e più immagini al secondo (oggi 10)
 - [ ] Cattura più veloce (DXGI Desktop Duplication / Windows.Graphics.Capture), più schermi, puntatore
 - [ ] Indicatore grafico «Sessione attiva – Termina» anche sul PC del cliente (oggi nel terminale)
 

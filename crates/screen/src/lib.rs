@@ -1,13 +1,16 @@
 //! IRSS - modulo `screen`: cattura dello schermo e trasmissione delle parti cambiate.
 //!
-//! Fase 0: lo schermo è diviso in riquadri di 64×64 pixel; si inviano solo i
-//! riquadri cambiati, compressi con LZ4 (senza perdita). Il codec video VP8
-//! arriverà in una tappa successiva per ridurre la banda con contenuti in movimento.
+//! Due modi:
+//! - **senza perdita**: schermo diviso in riquadri di 64×64 pixel, si inviano
+//!   solo quelli cambiati, compressi con LZ4;
+//! - **video** (predefinito): VP8 durante il movimento, poi ritocco senza
+//!   perdita appena lo schermo è fermo (vedi [`video`]).
 #![forbid(unsafe_code)]
 
 use serde::{Deserialize, Serialize};
 
 mod source;
+pub mod video;
 #[cfg(windows)]
 pub use source::WindowsSource;
 pub use source::{FrameSource, SyntheticSource};
@@ -92,7 +95,7 @@ struct Tile {
     lz4: Vec<u8>,
 }
 
-/// Messaggio di aggiornamento dello schermo.
+/// Riquadri cambiati.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Update {
     width: u32,
@@ -100,17 +103,52 @@ struct Update {
     tiles: Vec<Tile>,
 }
 
-/// Lato macchina: trasforma ogni immagine catturata in messaggi con i soli
-/// riquadri cambiati rispetto all'ultima immagine inviata.
-#[derive(Debug, Default)]
+/// Messaggio di aggiornamento dello schermo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+enum Msg {
+    /// Riquadri senza perdita.
+    Tiles(Update),
+    /// Un'immagine VP8 grezza.
+    Video {
+        width: u32,
+        height: u32,
+        #[serde(with = "serde_bytes")]
+        data: Vec<u8>,
+    },
+}
+
+/// Lato macchina: trasforma ogni immagine catturata nei messaggi da inviare.
+#[derive(Default)]
 pub struct Encoder {
     prev: Option<Frame>,
+    video: Option<(u32, u32)>,
+    state: Option<video::VideoState>,
+    still: u32,
+    refined: bool,
+}
+
+impl std::fmt::Debug for Encoder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Encoder")
+            .field("video", &self.video)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Encoder {
-    /// Nuovo codificatore: la prima immagine viene inviata per intero.
+    /// Codificatore senza perdita: la prima immagine viene inviata per intero,
+    /// poi solo i riquadri cambiati.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Codificatore video VP8 con ritocco senza perdita da fermo.
+    /// `fps`: immagini al secondo previste; `bitrate`: bit al secondo.
+    pub fn video(fps: u32, bitrate: u32) -> Self {
+        Encoder {
+            video: Some((fps.max(1), bitrate)),
+            ..Self::default()
+        }
     }
 
     /// Restituisce i messaggi da inviare (vuoto se nulla è cambiato).
@@ -119,57 +157,110 @@ impl Encoder {
         if frame.rgba.len() != frame.width as usize * frame.height as usize * 4 {
             return Err(ScreenError::Invalid("dimensione dei dati"));
         }
-        let full = self
-            .prev
-            .as_ref()
-            .is_none_or(|p| p.width != frame.width || p.height != frame.height);
-        let cols = frame.width.div_ceil(TILE);
-        let rows = frame.height.div_ceil(TILE);
-        let mut messages = Vec::new();
-        let mut tiles = Vec::new();
-        let mut size = 0usize;
-        for ty in 0..rows {
-            for tx in 0..cols {
-                let (x, y, w, h) = frame.tile_rect(tx, ty);
-                let changed = match &self.prev {
-                    Some(p) if !full => frame.tile_differs(p, x, y, w, h),
-                    _ => true,
-                };
-                if !changed {
-                    continue;
-                }
-                let lz4 = lz4_flex::block::compress(&frame.tile_bytes(x, y, w, h));
-                size += lz4.len();
-                tiles.push(Tile { x, y, w, h, lz4 });
-                if size >= MAX_MESSAGE {
-                    messages.push(to_bytes(
-                        frame.width,
-                        frame.height,
-                        std::mem::take(&mut tiles),
-                    )?);
-                    size = 0;
-                }
+        let pixels = frame.width as u64 * frame.height as u64;
+        match self.video {
+            Some((fps, bitrate)) if pixels <= video::MAX_VIDEO_PIXELS => {
+                self.encode_video(frame, fps, bitrate)
+            }
+            _ => {
+                let msgs = tiles_between(self.prev.as_ref(), &frame)?;
+                self.prev = Some(frame);
+                Ok(msgs)
             }
         }
-        if !tiles.is_empty() {
-            messages.push(to_bytes(frame.width, frame.height, tiles)?);
+    }
+
+    fn encode_video(
+        &mut self,
+        frame: Frame,
+        fps: u32,
+        bitrate: u32,
+    ) -> Result<Vec<Vec<u8>>, ScreenError> {
+        let changed = self.prev.as_ref() != Some(&frame);
+        let st = match &mut self.state {
+            Some(s) if s.width == frame.width && s.height == frame.height => s,
+            slot => slot.insert(video::VideoState::new(
+                frame.width,
+                frame.height,
+                fps,
+                bitrate,
+            )?),
+        };
+        if changed {
+            self.still = 0;
+            self.refined = false;
+            let out = st.encode(&frame)?;
+            self.prev = Some(frame);
+            return match out {
+                Some(data) => Ok(vec![to_msg(&Msg::Video {
+                    width: st.width,
+                    height: st.height,
+                    data,
+                })?]),
+                None => Ok(Vec::new()),
+            };
         }
-        self.prev = Some(frame);
-        Ok(messages)
+        self.still = self.still.saturating_add(1);
+        if self.refined || self.still < video::REFINE_AFTER {
+            return Ok(Vec::new());
+        }
+        // Fermo: si manda senza perdita ciò che il tecnico vede diverso.
+        let msgs = tiles_between(Some(&st.seen), &frame)?;
+        st.seen = frame;
+        self.refined = true;
+        Ok(msgs)
     }
 }
 
+/// Messaggi con i riquadri di `frame` diversi da `prev` (tutti se manca o
+/// ha un'altra dimensione).
+fn tiles_between(prev: Option<&Frame>, frame: &Frame) -> Result<Vec<Vec<u8>>, ScreenError> {
+    let full = prev.is_none_or(|p| p.width != frame.width || p.height != frame.height);
+    let cols = frame.width.div_ceil(TILE);
+    let rows = frame.height.div_ceil(TILE);
+    let mut messages = Vec::new();
+    let mut tiles = Vec::new();
+    let mut size = 0usize;
+    for ty in 0..rows {
+        for tx in 0..cols {
+            let (x, y, w, h) = frame.tile_rect(tx, ty);
+            let changed = match prev {
+                Some(p) if !full => frame.tile_differs(p, x, y, w, h),
+                _ => true,
+            };
+            if !changed {
+                continue;
+            }
+            let lz4 = lz4_flex::block::compress(&frame.tile_bytes(x, y, w, h));
+            size += lz4.len();
+            tiles.push(Tile { x, y, w, h, lz4 });
+            if size >= MAX_MESSAGE {
+                messages.push(to_bytes(
+                    frame.width,
+                    frame.height,
+                    std::mem::take(&mut tiles),
+                )?);
+                size = 0;
+            }
+        }
+    }
+    if !tiles.is_empty() {
+        messages.push(to_bytes(frame.width, frame.height, tiles)?);
+    }
+    Ok(messages)
+}
+
 fn to_bytes(width: u32, height: u32, tiles: Vec<Tile>) -> Result<Vec<u8>, ScreenError> {
+    to_msg(&Msg::Tiles(Update {
+        width,
+        height,
+        tiles,
+    }))
+}
+
+fn to_msg(m: &Msg) -> Result<Vec<u8>, ScreenError> {
     let mut out = Vec::new();
-    ciborium::into_writer(
-        &Update {
-            width,
-            height,
-            tiles,
-        },
-        &mut out,
-    )
-    .map_err(|_| ScreenError::Invalid("codifica"))?;
+    ciborium::into_writer(m, &mut out).map_err(|_| ScreenError::Invalid("codifica"))?;
     Ok(out)
 }
 
@@ -187,6 +278,7 @@ fn check_size(width: u32, height: u32) -> Result<(), ScreenError> {
 #[derive(Debug, Default)]
 pub struct Decoder {
     frame: Option<Frame>,
+    video: video::VideoDecoder,
 }
 
 impl Decoder {
@@ -202,8 +294,20 @@ impl Decoder {
 
     /// Applica un messaggio. Restituisce `true` se l'immagine è cambiata.
     pub fn apply(&mut self, msg: &[u8]) -> Result<bool, ScreenError> {
-        let upd: Update =
-            ciborium::from_reader(msg).map_err(|_| ScreenError::Invalid("formato"))?;
+        if msg.len() > 4 * MAX_MESSAGE {
+            return Err(ScreenError::Invalid("messaggio troppo grande"));
+        }
+        let upd = match ciborium::from_reader(msg).map_err(|_| ScreenError::Invalid("formato"))? {
+            Msg::Tiles(u) => u,
+            Msg::Video {
+                width,
+                height,
+                data,
+            } => {
+                check_size(width, height)?;
+                return self.video.apply(width, height, &data, &mut self.frame);
+            }
+        };
         check_size(upd.width, upd.height)?;
         // Prima si decodifica e controlla tutto, poi si applica.
         let mut decoded = Vec::with_capacity(upd.tiles.len());
@@ -241,7 +345,7 @@ impl Decoder {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
 
@@ -272,7 +376,9 @@ mod tests {
         b.rgba[(70 * 200 + 150) * 4] ^= 0xff;
         let msgs = enc.encode(b.clone()).unwrap();
         assert_eq!(msgs.len(), 1);
-        let upd: Update = ciborium::from_reader(&msgs[0][..]).unwrap();
+        let Msg::Tiles(upd) = ciborium::from_reader(&msgs[0][..]).unwrap() else {
+            panic!("attesi riquadri");
+        };
         assert_eq!(upd.tiles.len(), 1);
         assert_eq!((upd.tiles[0].x, upd.tiles[0].y), (128, 64));
         for m in msgs {
@@ -321,11 +427,11 @@ mod tests {
         let bad = |tiles: Vec<Tile>, width, height| {
             let mut out = Vec::new();
             ciborium::into_writer(
-                &Update {
+                &Msg::Tiles(Update {
                     width,
                     height,
                     tiles,
-                },
+                }),
                 &mut out,
             )
             .unwrap();
@@ -359,5 +465,137 @@ mod tests {
         // Spazzatura.
         assert!(dec.apply(&[0xff, 0x00, 0x13]).is_err());
         assert!(dec.frame().is_none());
+    }
+
+    fn moving(w: u32, h: u32, t: u32) -> Frame {
+        // Testo finto (righe nette) e un riquadro che si sposta.
+        let mut f = Frame::black(w, h);
+        for y in 0..h {
+            for x in 0..w {
+                let i = ((y * w + x) * 4) as usize;
+                let text = y % 16 < 2 && (x / 3) % 4 != 0;
+                let boxy = x >= t * 8 % w && x < t * 8 % w + 60 && y > 40 && y < 120;
+                let v = if text {
+                    230
+                } else if boxy {
+                    120
+                } else {
+                    30
+                };
+                f.rgba[i] = v;
+                f.rgba[i + 1] = v / 2;
+                f.rgba[i + 2] = 255 - v;
+            }
+        }
+        f
+    }
+
+    #[test]
+    fn video_poi_nitido_da_fermo() {
+        let mut enc = Encoder::video(10, 1_000_000);
+        let mut dec = Decoder::new();
+        let mut last = Frame::black(1, 1);
+        let mut video = 0;
+        for t in 0..12 {
+            last = moving(320, 180, t);
+            for m in enc.encode(last.clone()).unwrap() {
+                if matches!(ciborium::from_reader(&m[..]).unwrap(), Msg::Video { .. }) {
+                    video += 1;
+                }
+                dec.apply(&m).unwrap();
+            }
+        }
+        assert!(video >= 6, "immagini video: {video}");
+        // In movimento l'immagine è simile ma non identica.
+        let f = dec.frame().unwrap();
+        let diff: u64 = f
+            .rgba
+            .iter()
+            .zip(&last.rgba)
+            .map(|(a, b)| a.abs_diff(*b) as u64)
+            .sum();
+        assert!(diff / (f.rgba.len() as u64) < 20, "troppo diversa: {diff}");
+        // Da fermo: dopo poche immagini, identica al pixel.
+        for _ in 0..video::REFINE_AFTER + 1 {
+            for m in enc.encode(last.clone()).unwrap() {
+                dec.apply(&m).unwrap();
+            }
+        }
+        assert_eq!(dec.frame().unwrap(), &last);
+        // E poi silenzio.
+        assert!(enc.encode(last.clone()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn video_cambio_di_risoluzione() {
+        let mut enc = Encoder::video(10, 1_000_000);
+        let mut dec = Decoder::new();
+        for f in [moving(160, 90, 0), moving(250, 141, 1), moving(160, 90, 2)] {
+            for _ in 0..video::REFINE_AFTER + 2 {
+                for m in enc.encode(f.clone()).unwrap() {
+                    dec.apply(&m).unwrap();
+                }
+            }
+            assert_eq!(dec.frame().unwrap(), &f);
+        }
+    }
+
+    #[test]
+    fn video_malformato_rifiutato() {
+        let mut dec = Decoder::new();
+        let m = |width, height, data: Vec<u8>| {
+            to_msg(&Msg::Video {
+                width,
+                height,
+                data,
+            })
+            .unwrap()
+        };
+        // Interframe senza immagine chiave.
+        assert!(dec.apply(&m(64, 64, vec![1, 0, 0, 0, 0])).is_err());
+        // Troppo grande.
+        assert!(dec.apply(&m(8000, 8000, vec![0; 20])).is_err());
+        // Spazzatura dopo un'intestazione di immagine chiave.
+        let mut junk = vec![0x50, 0x01, 0x00, 0x9d, 0x01, 0x2a, 64, 0, 64, 0];
+        junk.extend((0..200).map(|i| (i * 37) as u8));
+        assert!(dec.apply(&m(64, 64, junk)).is_err());
+        // Dimensioni annunciate diverse da quelle vere.
+        let mut enc = Encoder::video(10, 500_000);
+        let msgs = enc.encode(moving(96, 64, 0)).unwrap();
+        let Msg::Video { data, .. } = ciborium::from_reader(&msgs[0][..]).unwrap() else {
+            panic!("atteso video");
+        };
+        assert!(dec.apply(&m(128, 64, data)).is_err());
+        assert!(dec.frame().is_none());
+    }
+
+    #[test]
+    fn video_alterato_non_blocca_il_tecnico() {
+        // Ogni bit dei primi byte di un'immagine chiave vera, poi un'interframe:
+        // solo errori o immagini, mai un arresto; poi si riparte dalla chiave buona.
+        let mut enc = Encoder::video(10, 500_000);
+        let a = enc.encode(moving(96, 64, 0)).unwrap();
+        let b = enc.encode(moving(96, 64, 1)).unwrap();
+        let data = |m: &Vec<u8>| match ciborium::from_reader(&m[..]).unwrap() {
+            Msg::Video { data, .. } => data,
+            Msg::Tiles(_) => panic!("atteso video"),
+        };
+        let (key, inter) = (data(&a[0]), data(&b[0]));
+        let wrap = |d: Vec<u8>| {
+            to_msg(&Msg::Video {
+                width: 96,
+                height: 64,
+                data: d,
+            })
+            .unwrap()
+        };
+        for i in 0..key.len().min(300) * 8 {
+            let mut k = key.clone();
+            k[i / 8] ^= 1 << (i % 8);
+            let mut dec = Decoder::new();
+            let _ = dec.apply(&wrap(k));
+            let _ = dec.apply(&wrap(inter.clone()));
+            dec.apply(&wrap(key.clone())).unwrap();
+        }
     }
 }

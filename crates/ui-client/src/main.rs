@@ -17,11 +17,12 @@ const HELP: &str = "irss-ui-client: programma del cliente (fase 0)
 Comandi:
   qr --usb DIR --pin P [--server IP:PORTA --cert-server FILE]
       genera il codice di assistenza firmato dalla chiave (con --server usa l'ora del centralino)
-  attendi --server IP:PORTA --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE [--schermo-finto] [--cartella-file DIR] [--senza-finestra] [--lingua it|en|de|fr|es] [--chiave-registri FILE]
+  attendi --server IP:PORTA --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE [--schermo-finto] [--senza-perdita] [--cartella-file DIR] [--senza-finestra] [--lingua it|en|de|fr|es] [--chiave-registri FILE]
       resta in attesa di richieste, mostra la finestra «Accetta» e apre la sessione cifrata;
       invia lo schermo e riceve mouse e tastiera (solo se il cliente concede il controllo);
       togliere la chiave chiude tutto subito. --schermo-finto: immagine di prova e input
-      solo stampato (automatico fuori da Windows). File ricevuti e registro dei file in
+      solo stampato (automatico fuori da Windows). Schermo: video VP8 in movimento, nitido
+      appena è fermo; --senza-perdita: sempre nitido (più banda). File ricevuti e registro dei file in
       --cartella-file (predefinita: IRSS-ricevuti nella cartella dell'utente).
       Durante la sessione si apre una finestra con chat e «Termina»
       (--senza-finestra: tutto nel terminale). --lingua: lingua del cliente (predefinita it):
@@ -267,6 +268,9 @@ async fn run(args: &[String]) -> Result<(), String> {
     println!("{}", session::COMMANDS);
     println!(" Togliendo la chiave la sessione si chiude subito.");
     println!("==============================================================");
+    if args.iter().any(|a| a == "--senza-perdita") {
+        session::LOSSLESS.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
     let mode = if cfg!(windows) && !args.iter().any(|a| a == "--schermo-finto") {
         ScreenMode::Real
     } else {
