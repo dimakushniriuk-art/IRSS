@@ -140,10 +140,22 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 
 > **Requisito di sicurezza (non togliere):** la chat è libera, **tranne** le istruzioni marcate come critiche e i testi di sicurezza. Solo per questi il cliente deve confermare («Ho capito, confermo» o `/ok N`), e il tecnico non può inviarne un altro finché il precedente non è confermato. Serve a provare che il cliente ha capito un'istruzione che può mettere a rischio persone o impianti.
 
-### 11. Traduzione `[ ]`
-- [ ] OPUS-MT int8 locale (it, en, de, fr, es)
-- [ ] Termini protetti con segnaposto, glossario
-- [ ] Originale sempre visibile, attribuzione CC-BY
+### 11. Traduzione `[~]`
+- [x] Motore locale in Rust puro (`candle`, MIT/Apache-2.0) per i modelli OPUS-MT, solo sul PC del tecnico; nessuna rete durante l'uso
+- [x] Vocabolario SentencePiece proprio (Viterbi), pesi letti in memoria (niente `unsafe`), massimo 400 pezzi per frase
+- [x] Modelli in cartella con `MANIFEST.sha256`: ogni file ricontrollato prima del caricamento, modello alterato rifiutato
+- [x] `scripts/prepara-modelli-traduzione.py`: scarica la revisione registrata, pesi float16, vocabolario JSON, attribuzione, manifesto
+- [x] Coppie it↔en/de/fr/es; se manca la coppia diretta si passa dall'inglese
+- [x] Termini protetti con segnaposto (codici, numeri e unità, sigle, percorsi, indirizzi IP, e-mail, testo tra virgolette) e controllo che tornino tutti; se no, traduzione a pezzi segnata «incerta»
+- [x] Glossario (`glossario.txt` nella cartella dei modelli) con traduzioni fisse
+- [x] Chat: ogni capo comunica la sua lingua; il tecnico traduce i messaggi in arrivo e allega la traduzione a quelli in uscita; **originale sempre visibile** su entrambi i capi; testi di sicurezza mai tradotti in automatico (catalogo)
+- [x] Opzioni `--lingua` (tecnico e cliente) e `--modelli` (tecnico)
+- [~] Prova con i modelli veri: job CI `traduzione` (it-en, en-it); Hugging Face non è raggiungibile dall'ambiente di sviluppo
+- [ ] Modelli nel pacchetto del tecnico (installatore, passo 12) e manifesto firmato con la chiave IRSS
+- [ ] Quantizzazione int8 (oggi float16 su disco, float32 in calcolo): solo se servono meno memoria o più velocità
+- [ ] Testi dell'interfaccia del cliente nella sua lingua (oggi in italiano)
+- [ ] Glossario tecnico iniziale da far approvare a Dima
+- [ ] Attribuzione CC-BY visibile anche in «Informazioni» dell'installatore (oggi nella chat e in `ATTRIBUZIONE.txt`)
 
 ### 12. Registri, installazione, aggiornamenti **(c)** `[ ]`
 - [ ] Registro di sessione cifrato caricato dagli endpoint

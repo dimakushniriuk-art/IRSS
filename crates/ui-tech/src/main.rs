@@ -12,11 +12,14 @@ mod viewer;
 const HELP: &str = "irss-ui-tech: programma del tecnico (fase 0)
 
 Comandi:
-  assisti --server IP:PORTA --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE --codice CODICE [--profilo vista|controllo|completo] [--senza-finestra] [--cartella-file DIR]
+  assisti --server IP:PORTA --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE --codice CODICE [--profilo vista|controllo|completo] [--senza-finestra] [--cartella-file DIR] [--lingua it|en|de|fr|es] [--modelli DIR]
       login al centralino, presenta il codice del cliente, attende «Accetta», apre il canale
       cifrato e mostra lo schermo del cliente in una finestra (mouse e tastiera se concessi).
       --senza-finestra: solo chat e file nel terminale (prove). File ricevuti e registro dei
-      file in --cartella-file (predefinita: IRSS-ricevuti nella cartella dell'utente)";
+      file in --cartella-file (predefinita: IRSS-ricevuti nella cartella dell'utente).
+      --lingua: lingua del tecnico (predefinita it). --modelli: cartella dei modelli di
+      traduzione OPUS-MT (predefinita: modelli-traduzione accanto al programma); i messaggi
+      del cliente vengono tradotti su questo PC e il cliente riceve anche la traduzione";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -50,14 +53,61 @@ fn run(args: &[String]) -> Result<(), String> {
                 .unwrap_or_else(|| ".".into());
             std::path::PathBuf::from(home).join("IRSS-ricevuti")
         });
+    let link_cfg = link_config(args, &granted, files_dir)?;
     let reason = if args.iter().any(|a| a == "--senza-finestra") {
-        rt.block_on(headless(channel, &machine, granted, files_dir))
+        rt.block_on(headless(channel, &machine, link_cfg))
     } else {
-        windowed(&rt, channel, title, granted, files_dir)?
+        windowed(&rt, channel, title, granted, link_cfg)?
     };
     println!("Sessione chiusa: {reason}");
     rt.block_on(client.shutdown());
     Ok(())
+}
+
+/// Lingua del tecnico e traduttore (se la cartella dei modelli esiste).
+#[cfg(feature = "sim-usb")]
+fn link_config(
+    args: &[String],
+    granted: &irss_proto::Profile,
+    dest: std::path::PathBuf,
+) -> Result<irss_ui_common::LinkConfig, String> {
+    let opt = |k: &str| {
+        args.iter()
+            .position(|a| a == k)
+            .and_then(|i| args.get(i + 1))
+            .cloned()
+    };
+    let lang = opt("--lingua").unwrap_or_else(|| "it".into());
+    if !irss_translate::is_supported(&lang) {
+        return Err(format!(
+            "lingua non supportata: {lang} (it, en, de, fr, es)"
+        ));
+    }
+    let models = opt("--modelli").map(std::path::PathBuf::from).or_else(|| {
+        std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().map(|d| d.join("modelli-traduzione")))
+    });
+    let translator = models.filter(|d| d.is_dir()).map(|d| {
+        let glossary = std::fs::read_to_string(d.join("glossario.txt"))
+            .map(|t| irss_translate::Glossary::parse(&t))
+            .unwrap_or_default();
+        let store = irss_translate::ModelStore::open(&d);
+        println!(
+            "Traduzione: {} modelli in {} ({} voci nel glossario).",
+            store.models().len(),
+            d.display(),
+            glossary.len()
+        );
+        irss_translate::Translator::new(store, glossary)
+    });
+    Ok(irss_ui_common::LinkConfig {
+        side: irss_chat::Side::Technician,
+        lang,
+        files_allowed: granted.files,
+        dest,
+        translator,
+    })
 }
 
 #[cfg(feature = "sim-usb")]
@@ -68,10 +118,8 @@ type Channel = irss_transport::SecureChannel<irss_transport::RelayStream>;
 async fn headless(
     channel: Channel,
     machine: &str,
-    granted: irss_proto::Profile,
-    files_dir: std::path::PathBuf,
+    link_cfg: irss_ui_common::LinkConfig,
 ) -> irss_transport::CloseReason {
-    use irss_chat::Side;
     use irss_transport::console::console_lines;
     use irss_transport::{Event, Outgoing, run_session};
     use irss_ui_common::{ChatLink, parse_console};
@@ -84,10 +132,8 @@ async fn headless(
     let (ev_tx, mut ev_rx) = mpsc::channel(64);
     let peer = machine.to_owned();
     let link = ChatLink::start(
-        Side::Technician,
+        link_cfg,
         out_tx.clone(),
-        granted.files,
-        files_dir,
         Arc::new(move |l| println!("{}", l.console_text(&peer))),
     );
     let (line_tx, mut line_rx) = mpsc::channel::<String>(16);
@@ -159,9 +205,8 @@ fn windowed(
     channel: Channel,
     title: String,
     granted: irss_proto::Profile,
-    files_dir: std::path::PathBuf,
+    link_cfg: irss_ui_common::LinkConfig,
 ) -> Result<irss_transport::CloseReason, String> {
-    use irss_chat::Side;
     use irss_transport::{Event, Outgoing, run_session};
     use irss_ui_common::{ChatLink, system_fonts};
     use std::sync::{Arc, Mutex};
@@ -176,10 +221,8 @@ fn windowed(
     let link = {
         let sh = shared.clone();
         ChatLink::start(
-            Side::Technician,
+            link_cfg,
             out_tx.clone(),
-            granted.files,
-            files_dir,
             Arc::new(move |l| {
                 if let Ok(mut s) = sh.lock() {
                     s.log.push(l);

@@ -2295,7 +2295,10 @@ dependencies = [
  "image",
  "irss-chat",
  "irss-files",
+ "irss-translate",
  "irss-transport",
+ "sha2",
+ "tempfile",
  "tokio",
 ]
 
@@ -2310,6 +2313,7 @@ dependencies = [
  "irss-input",
  "irss-proto",
  "irss-screen",
+ "irss-translate",
  "irss-transport",
  "irss-ui-common",
  "tokio",

@@ -7,7 +7,7 @@ use irss_proto::Profile;
 use irss_screen::{Encoder, FrameSource, SyntheticSource};
 use irss_transport::console::console_lines;
 use irss_transport::{CloseReason, Event, Outgoing, SecureChannel, run_session};
-use irss_ui_common::{ChatAction, ChatLink, Show, parse_console};
+use irss_ui_common::{ChatAction, ChatLink, LinkConfig, Show, parse_console};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -108,6 +108,7 @@ pub async fn machine_session<S>(
     profile: Profile,
     mode: ScreenMode,
     files_dir: PathBuf,
+    lang: String,
     front: Front,
 ) -> CloseReason
 where
@@ -117,10 +118,14 @@ where
     let (ev_tx, mut ev_rx) = mpsc::channel(64);
     // File: consentiti solo se il cliente li ha concessi.
     let link = ChatLink::start(
-        Side::Machine,
+        LinkConfig {
+            side: Side::Machine,
+            lang,
+            files_allowed: profile.files,
+            dest: files_dir,
+            translator: None,
+        },
         out_tx.clone(),
-        profile.files,
-        files_dir,
         front.show,
     );
 

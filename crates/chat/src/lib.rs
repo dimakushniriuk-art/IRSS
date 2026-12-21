@@ -49,6 +49,17 @@ pub enum Side {
     Machine,
 }
 
+/// Traduzione automatica allegata a un messaggio (fatta sul PC del tecnico).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Translated {
+    /// Lingua della traduzione (quella di chi legge).
+    pub lang: String,
+    /// Testo tradotto.
+    pub text: String,
+    /// Traduzione incerta: leggere anche l'originale.
+    pub uncertain: bool,
+}
+
 /// Messaggi della chat sul canale.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ChatWire {
@@ -62,6 +73,14 @@ pub enum ChatWire {
         lang: String,
         /// Istruzione critica da confermare.
         critical: bool,
+        /// Traduzione nella lingua di chi legge (solo dal tecnico).
+        #[serde(default)]
+        translation: Option<Translated>,
+    },
+    /// Lingua di chi scrive da questo capo (all'inizio della chat).
+    Hello {
+        /// Codice della lingua (it, en, de, fr, es).
+        lang: String,
     },
     /// Testo di sicurezza pre-approvato (sempre da confermare).
     Safety {
@@ -107,6 +126,13 @@ pub enum ChatEvent {
         lang: String,
         /// Da confermare.
         critical: bool,
+        /// Traduzione nella lingua di chi legge, se c'è.
+        translation: Option<Translated>,
+    },
+    /// L'altro capo scrive in questa lingua.
+    Hello {
+        /// Codice della lingua.
+        lang: String,
     },
     /// Testo di sicurezza, già nella lingua di chi legge.
     Safety {
@@ -129,9 +155,14 @@ pub enum ChatEvent {
 pub struct Chat {
     side: Side,
     lang: String,
+    peer_lang: Option<String>,
     next_id: u32,
     awaiting: Option<u32>,
     to_confirm: Vec<u32>,
+}
+
+fn valid_lang(l: &str) -> bool {
+    (2..=8).contains(&l.len()) && l.bytes().all(|b| b.is_ascii_lowercase())
 }
 
 fn clean(text: &str) -> Result<String, ChatError> {
@@ -152,9 +183,27 @@ impl Chat {
         Chat {
             side,
             lang: lang.into(),
+            peer_lang: None,
             next_id: 0,
             awaiting: None,
             to_confirm: Vec::new(),
+        }
+    }
+
+    /// Lingua di questo capo.
+    pub fn lang(&self) -> &str {
+        &self.lang
+    }
+
+    /// Lingua dell'altro capo, quando l'ha comunicata.
+    pub fn peer_lang(&self) -> Option<&str> {
+        self.peer_lang.as_deref()
+    }
+
+    /// Messaggio iniziale con la lingua di questo capo.
+    pub fn hello(&self) -> ChatWire {
+        ChatWire::Hello {
+            lang: self.lang.clone(),
         }
     }
 
@@ -197,6 +246,7 @@ impl Chat {
                 text,
                 lang: self.lang.clone(),
                 critical,
+                translation: None,
             },
         ))
     }
@@ -244,11 +294,22 @@ impl Chat {
                 text,
                 lang,
                 critical,
+                translation,
             } => {
                 let text = clean(&text)?;
-                if lang.len() > 8 {
+                if !valid_lang(&lang) {
                     return Err(ChatError::Invalid);
                 }
+                // Solo il tecnico traduce, e solo nella lingua di chi legge.
+                let translation = match translation {
+                    Some(t) if self.side == Side::Machine && t.lang == self.lang => {
+                        Some(Translated {
+                            text: clean(&t.text)?,
+                            ..t
+                        })
+                    }
+                    _ => None,
+                };
                 if critical {
                     if self.side != Side::Machine {
                         return Err(ChatError::NotAllowed("istruzione critica dal cliente"));
@@ -260,7 +321,15 @@ impl Chat {
                     text,
                     lang,
                     critical,
+                    translation,
                 })
+            }
+            ChatWire::Hello { lang } => {
+                if !valid_lang(&lang) {
+                    return Err(ChatError::Invalid);
+                }
+                self.peer_lang = Some(lang.clone());
+                Ok(ChatEvent::Hello { lang })
             }
             ChatWire::Safety { id, code } => {
                 if self.side != Side::Machine {
@@ -346,11 +415,58 @@ mod tests {
             text: "x".into(),
             lang: "it".into(),
             critical: true,
+            translation: None,
         };
         assert!(t.receive(forged).is_err());
         // Conferme non richieste rifiutate.
         assert!(t.receive(ChatWire::Confirm { id: 99 }).is_err());
         assert!(m.confirm(5).is_err());
+    }
+
+    #[test]
+    fn lingua_e_traduzione_allegata() {
+        let mut t = Chat::new(Side::Technician, "it");
+        let mut m = Chat::new(Side::Machine, "de");
+        assert_eq!(
+            t.receive(roundtrip(m.hello())).unwrap(),
+            ChatEvent::Hello { lang: "de".into() }
+        );
+        assert_eq!(t.peer_lang(), Some("de"));
+        assert!(t.receive(ChatWire::Hello { lang: "<x>".into() }).is_err());
+        let (_, mut w) = t.compose("Premi S3", true).unwrap();
+        if let ChatWire::Message { translation, .. } = &mut w {
+            *translation = Some(Translated {
+                lang: "de".into(),
+                text: "Drücke S3".into(),
+                uncertain: false,
+            });
+        }
+        let ChatEvent::Message {
+            text, translation, ..
+        } = m.receive(roundtrip(w.clone())).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(text, "Premi S3");
+        assert_eq!(translation.unwrap().text, "Drücke S3");
+        // Una traduzione in un'altra lingua, o dal cliente, viene scartata.
+        let mut fr = Chat::new(Side::Machine, "fr");
+        let ChatEvent::Message { translation, .. } = fr.receive(w).unwrap() else {
+            panic!()
+        };
+        assert!(translation.is_none());
+        let (_, mut w) = m.compose("Hallo", false).unwrap();
+        if let ChatWire::Message { translation, .. } = &mut w {
+            *translation = Some(Translated {
+                lang: "it".into(),
+                text: "falso".into(),
+                uncertain: false,
+            });
+        }
+        let ChatEvent::Message { translation, .. } = t.receive(w).unwrap() else {
+            panic!()
+        };
+        assert!(translation.is_none());
     }
 
     #[test]

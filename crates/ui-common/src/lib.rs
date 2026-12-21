@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 mod link;
-pub use link::{ChatLink, Show, parse_console};
+pub use link::{ChatLink, LinkConfig, Show, parse_console};
 
 /// Carica un carattere di sistema (nessun carattere incluso nel programma:
 /// quelli di egui hanno licenze fuori dall'elenco consentito).
@@ -70,6 +70,8 @@ pub enum Line {
     Peer(String),
     /// Avviso del programma.
     System(String),
+    /// Nota sotto il messaggio precedente (originale, traduzione...).
+    Note(String),
     /// Istruzione critica o testo di sicurezza.
     Critical {
         /// Numero (per la conferma).
@@ -96,6 +98,7 @@ impl Line {
             Line::Me(t) => format!("[io] {t}"),
             Line::Peer(t) => format!("[{peer}] {t}"),
             Line::System(t) => t.clone(),
+            Line::Note(t) => format!("    ({t})"),
             Line::Critical {
                 id,
                 text,
@@ -219,7 +222,7 @@ impl ChatLog {
                 }
             }
         }
-        if !matches!(line, Line::Me(_) | Line::FileOut(_)) {
+        if !matches!(line, Line::Me(_) | Line::FileOut(_) | Line::Note(_)) {
             self.unread += 1;
         }
         self.entries.push(Entry {
@@ -511,6 +514,9 @@ fn entry_ui(
         }
         Line::System(t) => {
             ui.label(RichText::new(t).italics().weak());
+        }
+        Line::Note(t) => {
+            ui.label(RichText::new(t).small().weak());
         }
         Line::Critical {
             id,

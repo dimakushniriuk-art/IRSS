@@ -17,14 +17,15 @@ const HELP: &str = "irss-ui-client: programma del cliente (fase 0)
 Comandi:
   qr --usb DIR --pin P [--server IP:PORTA --cert-server FILE]
       genera il codice di assistenza firmato dalla chiave (con --server usa l'ora del centralino)
-  attendi --server IP:PORTA --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE [--schermo-finto] [--cartella-file DIR] [--senza-finestra]
+  attendi --server IP:PORTA --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE [--schermo-finto] [--cartella-file DIR] [--senza-finestra] [--lingua it|en|de|fr|es]
       resta in attesa di richieste, mostra la finestra «Accetta» e apre la sessione cifrata;
       invia lo schermo e riceve mouse e tastiera (solo se il cliente concede il controllo);
       togliere la chiave chiude tutto subito. --schermo-finto: immagine di prova e input
       solo stampato (automatico fuori da Windows). File ricevuti e registro dei file in
       --cartella-file (predefinita: IRSS-ricevuti nella cartella dell'utente).
       Durante la sessione si apre una finestra con chat e «Termina»
-      (--senza-finestra: tutto nel terminale)";
+      (--senza-finestra: tutto nel terminale). --lingua: lingua del cliente (predefinita it):
+      i testi di sicurezza arrivano in questa lingua e il tecnico traduce i suoi messaggi";
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -256,9 +257,15 @@ async fn run(args: &[String]) -> Result<(), String> {
                 .unwrap_or_else(|| ".".into());
             std::path::PathBuf::from(home).join("IRSS-ricevuti")
         });
+    let lang = opt("--lingua").unwrap_or_else(|| "it".into());
+    if !irss_chat::LANGUAGES.contains(&lang.as_str()) {
+        return Err(format!(
+            "lingua non supportata: {lang} (it, en, de, fr, es)"
+        ));
+    }
     let reason = if args.iter().any(|a| a == "--senza-finestra") {
         let front = session::console_front(&technician);
-        machine_session(channel, presence, profile, mode, files_dir, front).await
+        machine_session(channel, presence, profile, mode, files_dir, lang, front).await
     } else {
         session_window(
             channel,
@@ -267,6 +274,7 @@ async fn run(args: &[String]) -> Result<(), String> {
             profile,
             mode,
             files_dir,
+            lang,
         )
         .await?
     };
@@ -285,6 +293,7 @@ async fn session_window(
     profile: irss_proto::Profile,
     mode: session::ScreenMode,
     files_dir: std::path::PathBuf,
+    lang: String,
 ) -> Result<irss_transport::CloseReason, String> {
     use session::{Front, UserCmd, machine_session};
     use std::sync::{Arc, Mutex};
@@ -311,6 +320,7 @@ async fn session_window(
             profile,
             mode,
             files_dir,
+            lang,
             Front { cmds, show },
         )
         .await;

@@ -6,3 +6,5 @@ Chi scrive codice IRSS non legge codice con licenza copyleft (GPL, AGPL, LGPL). 
 |---|---|---|---|---|
 | 2026-12-21 | Claude | Documentazione e firme pubbliche delle API di `xcap` 0.10, `enigo` 0.6, `egui`/`eframe` 0.38, `lz4_flex` 0.14 | Apache-2.0 / MIT | Uso delle API come dipendenze; nessun codice copiato |
 | 2026-12-21 | Claude | Documentazione pubblica delle API di `image` 0.25 (decodifica, miniature) ed `egui::Window` | MIT / Apache-2.0 | Uso delle API come dipendenze; nessun codice copiato |
+| 2026-12-21 | Claude | API pubbliche di `candle-core`/`candle-nn`/`candle-transformers` 0.11 (modello Marian) e l'esempio `marian-mt` del repository candle | MIT / Apache-2.0 | Ciclo di decodifica «greedy» scritto da zero sulla base dell'esempio (licenza permissiva); nessun codice GPL letto |
+| 2026-12-21 | Claude | Documentazione dei formati SentencePiece (modello unigram) e dei modelli OPUS-MT su Hugging Face | Apache-2.0 / CC-BY-4.0 | Formato del vocabolario e algoritmo di Viterbi scritti da zero |
