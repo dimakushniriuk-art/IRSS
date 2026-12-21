@@ -16,11 +16,13 @@ Volutamente **non** c'è una rubrica di macchine da aprire con un clic (come in 
 
 ## Stile
 
-Richiesta di Dima: prendere il meglio di TeamViewer e AnyDesk (una sola casella per collegarsi, barra mobile sopra lo schermo) ma con un'interfaccia più decisa, più semplice e con tutte le funzioni. Bozza visiva: [IRSS: interfaccia del tecnico, nuovo stile](https://claude.ai/artifact/V2aLudvcgRH2DogsLXgFXJ).
+**Versione grafica (21/12, approvata da Dima: «Mi piace tutto»).** Richiesta: «più grafica e meno stile IT». Bozza: [IRSS: interfaccia del tecnico, versione grafica](https://claude.ai/artifact/CBF4QJFFLsMRh2aUQ1XxKs). Sostituisce lo stile scuro precedente ([bozza](https://claude.ai/artifact/V2aLudvcgRH2DogsLXgFXJ)).
 
-- **Tema scuro grafite con un solo accento ambra** (`irss-ui-common::theme`): ambra = azione principale e «stai comandando»; verde = verificato/confermato; rosso = sicurezza e «Termina»; azzurro = file. Gli stessi colori significano la stessa cosa in tutte le schermate.
-- **Caratteri di sistema** (normale, grassetto, monospazio): Segoe UI / Consolas su Windows, DejaVu su Linux. Nessun carattere incluso nel programma (licenze OFL/UFL vietate).
-- **Pochi pulsanti, nessuna funzione nascosta:** tutto è raggiungibile da **Ctrl+K** (cerca e premi Invio), compresi tutti i testi di sicurezza.
+- **Chiaro e caldo:** fondo grigio-azzurro chiaro, schede bianche con angoli molto arrotondati e ombra leggera, blu notte per testi e disegni, **un solo accento corallo** per l'azione principale. Verde = verificato/confermato, rosso = sicurezza e «Termina», blu = vedere, verde acqua = file. Lo stile è in `irss-ui-common::theme` ed è lo stesso anche per il programma del cliente.
+- **Disegni al posto delle parole** (`irss-ui-common::art`, tracciati con le primitive di egui: nessuna immagine né carattere di icone incluso, quindi nessuna licenza in più): tu, il centralino e la macchina del cliente collegati da una linea che diventa verde passo per passo; chiavetta con la chiave; anello dei giorni di certificato; tacche del segnale per il centralino; macchina sistemata a fine sessione.
+- **Icone**: permessi come grandi riquadri con icona (occhio, mouse, cartella), barra della sessione fatta di pulsanti a icona con spiegazione al passaggio del mouse.
+- **Caratteri di sistema** (Segoe UI su Windows, DejaVu su Linux): nessun carattere incluso (licenze OFL/UFL vietate).
+- **Pochi pulsanti, nessuna funzione nascosta:** tutto è raggiungibile da **Ctrl+K**.
 
 ## Schermate
 
@@ -56,7 +58,9 @@ Voci sconosciute, ripetute o vuote sono un errore con il numero di riga: un erro
 
 ## Prova
 
-**Nuovo stile (21/12):** provato di nuovo con finestre vere su Linux: PIN, codice con controllo immediato, permessi, attesa, sessione con chat a fumetti, istruzione critica confermata dal cliente, testo di sicurezza da Ctrl+K, conferma di Termina, riepilogo, cronologia aggiornata.
+**Versione grafica (21/12 sera):** provata con finestre vere su Linux: chiave, codice con scheda della macchina, permessi a icone, attesa con il disegno animato, sessione con barra a icone, chat, istruzione critica confermata, testo di sicurezza da Ctrl+K, conferma di «Termina», riepilogo, cronologia; finestra del cliente controllata con il nuovo tema.
+
+**Stile scuro (21/12):** provato di nuovo con finestre vere su Linux: PIN, codice con controllo immediato, permessi, attesa, sessione con chat a fumetti, istruzione critica confermata dal cliente, testo di sicurezza da Ctrl+K, conferma di Termina, riepilogo, cronologia aggiornata.
 
 Provato su Linux con finestre vere (Xvfb + xdotool), centralino e cliente veri: chiave trovata in `/mnt`, PIN sbagliato, codice da e-mail su due righe con «>», attesa, sessione con controllo, conferma di «Termina», riepilogo con registro salvato, «Nuova assistenza», rifiuto del cliente (campo svuotato), permessi ridotti a «solo visualizzazione» (nessun clic inviato), chiave tolta sulla schermata del codice. Il comando `assisti` funziona come prima. Su Windows: `prova-windows.ps1 -FinestraTecnico` (vedi [prova-windows.md](prova-windows.md)).
 
