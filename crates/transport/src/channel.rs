@@ -177,6 +177,10 @@ where
 pub enum Outgoing {
     /// Messaggio di chat.
     Text(String),
+    /// Aggiornamento dello schermo (consentito solo alla macchina).
+    Screen(Vec<u8>),
+    /// Evento di mouse o tastiera (consentito solo al tecnico).
+    Input(Vec<u8>),
     /// «Termina».
     End,
 }
@@ -213,6 +217,10 @@ impl std::fmt::Display for CloseReason {
 pub enum Event {
     /// Messaggio di chat ricevuto.
     Text(String),
+    /// Aggiornamento dello schermo ricevuto (solo sul lato tecnico).
+    Screen(Vec<u8>),
+    /// Evento di mouse o tastiera ricevuto (solo sul lato macchina).
+    Input(Vec<u8>),
 }
 
 /// Fa girare la sessione finché uno dei due capi chiude.
@@ -228,6 +236,9 @@ pub async fn run_session<S>(
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
+    // Direzioni consentite: lo schermo va solo dalla macchina al tecnico,
+    // mouse e tastiera solo dal tecnico alla macchina.
+    let i_am_machine = channel.peer.kind == CertKind::Technician;
     let (mut rd, mut wr) = tokio::io::split(channel.stream);
     let (in_tx, mut in_rx) = mpsc::channel::<Result<Wire, String>>(64);
     let reader = tokio::spawn(async move {
@@ -251,6 +262,18 @@ where
                     last_rx = tokio::time::Instant::now();
                     let _ = events.send(Event::Text(t)).await;
                 }
+                Some(Ok(Wire::Screen(b))) if !i_am_machine => {
+                    last_rx = tokio::time::Instant::now();
+                    let _ = events.send(Event::Screen(b)).await;
+                }
+                Some(Ok(Wire::Input(b))) if i_am_machine => {
+                    last_rx = tokio::time::Instant::now();
+                    let _ = events.send(Event::Input(b)).await;
+                }
+                Some(Ok(Wire::Screen(_) | Wire::Input(_))) => {
+                    let _ = wire::write(&mut wr, &Wire::Close("messaggio non consentito".into())).await;
+                    break CloseReason::Error("messaggio non consentito dall'altro capo".into());
+                }
                 Some(Ok(Wire::Close(r))) => break CloseReason::PeerClosed(r),
                 Some(Ok(Wire::Bind { .. })) => break CloseReason::Error("messaggio inatteso".into()),
                 Some(Err(e)) => break CloseReason::Error(e),
@@ -262,6 +285,17 @@ where
                         break CloseReason::Error(e.to_string());
                     }
                 }
+                Some(Outgoing::Screen(b)) if i_am_machine => {
+                    if let Err(e) = wire::write(&mut wr, &Wire::Screen(b)).await {
+                        break CloseReason::Error(e.to_string());
+                    }
+                }
+                Some(Outgoing::Input(b)) if !i_am_machine => {
+                    if let Err(e) = wire::write(&mut wr, &Wire::Input(b)).await {
+                        break CloseReason::Error(e.to_string());
+                    }
+                }
+                Some(Outgoing::Screen(_) | Outgoing::Input(_)) => {}
                 Some(Outgoing::End) | None => {
                     let _ = wire::write(&mut wr, &Wire::Close("terminata dall'utente".into())).await;
                     break CloseReason::LocalEnd;

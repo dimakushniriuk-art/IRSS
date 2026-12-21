@@ -4,3 +4,4 @@ Chi scrive codice IRSS non legge codice con licenza copyleft (GPL, AGPL, LGPL). 
 
 | Data | Persona | Fonte consultata | Licenza | Uso fatto |
 |---|---|---|---|---|
+| 2026-12-21 | Claude | Documentazione e firme pubbliche delle API di `xcap` 0.10, `enigo` 0.6, `egui`/`eframe` 0.38, `lz4_flex` 0.14 | Apache-2.0 / MIT | Uso delle API come dipendenze; nessun codice copiato |

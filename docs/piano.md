@@ -98,12 +98,18 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [ ] Scambio di chiavi post-quantistico (provider TLS diverso da `ring`, da valutare)
 - [ ] Prova con scansione delle porte sulla macchina (il client QUIC usa una porta UDP temporanea in uscita: da documentare)
 
-### 9. Schermo e controllo `[ ]`
-- [ ] Cattura (Windows.Graphics.Capture / DXGI)
-- [ ] VP8 con libvpx, bitrate adattivo
-- [ ] Visualizzatore egui
-- [ ] Input SendInput filtrato dal profilo
-- [ ] Indicatore «Sessione attiva – Termina»
+### 9. Schermo e controllo `[~]`
+- [x] Cattura dello schermo principale su Windows (`xcap`, GDI); sorgente sintetica per prove su altri sistemi (`--schermo-finto`)
+- [x] Trasmissione a riquadri 64×64: solo le parti cambiate, compresse LZ4 senza perdita, max ~10 immagini/s, freno naturale sull'invio
+- [x] Decodifica sul tecnico con controlli (riquadri fuori schermo, lunghezze, dimensioni massime) → aggiornamenti malformati rifiutati
+- [x] Direzioni imposte dal canale: schermo solo macchina → tecnico, mouse/tastiera solo tecnico → macchina
+- [x] Visualizzatore egui sul tecnico: schermo, barra «Sessione attiva – Termina», chat; caratteri di sistema (nessun font incluso)
+- [x] Input via SendInput (`enigo`) filtrato sulla macchina: profilo (senza «controllo» nulla passa), elenco chiuso di tasti (niente tasto Windows), max 400 eventi/s, rilascio di tutti i tasti a fine sessione
+- [x] Prova a tre processi con finestra vera (Linux, Xvfb): schermo, clic, testo, Ctrl+C, chat, chiave tolta; «solo visualizzazione» non invia nulla
+- [ ] Prova su Windows 10/11 vero (cattura e input reali) ← da fare con Dima
+- [ ] VP8 con libvpx, bitrate adattivo (oggi LZ4 senza perdita: ottimo per testo e finestre, pesante per video)
+- [ ] Cattura più veloce (DXGI Desktop Duplication / Windows.Graphics.Capture), più schermi, puntatore
+- [ ] Indicatore grafico «Sessione attiva – Termina» anche sul PC del cliente (oggi nel terminale)
 
 ### 10. File e chat `[ ]`
 - [ ] File a blocchi SHA-256, ripresa, registro

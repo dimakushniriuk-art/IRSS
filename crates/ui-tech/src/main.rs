@@ -5,17 +5,21 @@
 
 use std::process::ExitCode;
 
+#[cfg(feature = "sim-usb")]
+mod viewer;
+
 #[cfg_attr(not(feature = "sim-usb"), allow(dead_code))]
 const HELP: &str = "irss-ui-tech: programma del tecnico (fase 0)
 
 Comandi:
-  assisti --server IP:PORTA --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE --codice CODICE [--profilo vista|controllo|completo]
-      login al centralino, presenta il codice del cliente, attende «Accetta» e apre il canale cifrato";
+  assisti --server IP:PORTA --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE --codice CODICE [--profilo vista|controllo|completo] [--senza-finestra]
+      login al centralino, presenta il codice del cliente, attende «Accetta», apre il canale
+      cifrato e mostra lo schermo del cliente in una finestra (mouse e tastiera se concessi).
+      --senza-finestra: solo chat nel terminale (prove)";
 
-#[tokio::main]
-async fn main() -> ExitCode {
+fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match run(&args).await {
+    match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{e}");
@@ -25,18 +29,167 @@ async fn main() -> ExitCode {
 }
 
 #[cfg(not(feature = "sim-usb"))]
-async fn run(_args: &[String]) -> Result<(), String> {
+fn run(_args: &[String]) -> Result<(), String> {
     Err("Chiave FIDO2 del tecnico non ancora supportata; in sviluppo compila con --features sim-usb.".into())
 }
 
 #[cfg(feature = "sim-usb")]
-async fn run(args: &[String]) -> Result<(), String> {
+fn run(args: &[String]) -> Result<(), String> {
+    let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+    let (channel, client, machine, granted) = rt.block_on(connect(args))?;
+    let title = format!("{} ({})", channel.peer.subject, channel.peer.organization);
+    let reason = if args.iter().any(|a| a == "--senza-finestra") {
+        rt.block_on(headless(channel, &machine))
+    } else {
+        windowed(&rt, channel, title, granted)?
+    };
+    println!("Sessione chiusa: {reason}");
+    rt.block_on(client.shutdown());
+    Ok(())
+}
+
+#[cfg(feature = "sim-usb")]
+type Channel = irss_transport::SecureChannel<irss_transport::RelayStream>;
+
+/// Solo terminale: chat e conteggio degli aggiornamenti dello schermo.
+#[cfg(feature = "sim-usb")]
+async fn headless(channel: Channel, machine: &str) -> irss_transport::CloseReason {
+    use irss_transport::console::console_input;
+    use irss_transport::{Event, run_session};
+    use tokio::sync::mpsc;
+    println!("Scrivi un messaggio e premi Invio. /fine = Termina.");
+    let (out_tx, out_rx) = mpsc::channel(32);
+    let (ev_tx, mut ev_rx) = mpsc::channel(64);
+    console_input(out_tx);
+    let label = machine.to_owned();
+    let printer = tokio::spawn(async move {
+        let mut dec = irss_screen::Decoder::new();
+        let mut updates = 0u64;
+        while let Some(ev) = ev_rx.recv().await {
+            match ev {
+                Event::Text(t) => println!("[{label}] {t}"),
+                Event::Screen(b) => match dec.apply(&b) {
+                    Ok(_) => {
+                        updates += 1;
+                        if (updates == 1 || updates.is_multiple_of(50))
+                            && let Some(f) = dec.frame()
+                        {
+                            println!(
+                                "[schermo] {}x{}, aggiornamenti ricevuti: {updates}",
+                                f.width, f.height
+                            );
+                        }
+                    }
+                    Err(e) => println!("[schermo] {e}"),
+                },
+                Event::Input(_) => {}
+            }
+        }
+    });
+    let reason = run_session(channel, None, out_rx, ev_tx).await;
+    printer.abort();
+    reason
+}
+
+/// Finestra: la rete gira in un altro thread, la finestra nel thread principale
+/// (obbligatorio su macOS).
+#[cfg(feature = "sim-usb")]
+fn windowed(
+    rt: &tokio::runtime::Runtime,
+    channel: Channel,
+    title: String,
+    granted: irss_proto::Profile,
+) -> Result<irss_transport::CloseReason, String> {
+    use irss_transport::{Event, Outgoing, run_session};
+    use std::sync::{Arc, Mutex};
+    use tokio::sync::mpsc;
+    use viewer::{Shared, Viewer, system_fonts};
+
+    let fonts = system_fonts().ok_or("nessun carattere di sistema trovato per la finestra")?;
+    let shared = Arc::new(Mutex::new(Shared::default()));
+    let (out_tx, out_rx) = mpsc::channel(256);
+    let (ev_tx, mut ev_rx) = mpsc::channel(64);
+    let sh = shared.clone();
+    let label = channel.peer.subject.clone();
+    let session = rt.spawn(async move {
+        let events = tokio::spawn({
+            let sh = sh.clone();
+            async move {
+                while let Some(ev) = ev_rx.recv().await {
+                    let Ok(mut s) = sh.lock() else { break };
+                    match ev {
+                        Event::Screen(b) => match s.decoder.apply(&b) {
+                            Ok(true) => s.version += 1,
+                            Ok(false) => {}
+                            Err(e) => s.push_chat(format!("[schermo] {e}")),
+                        },
+                        Event::Text(t) => s.push_chat(format!("[{label}] {t}")),
+                        Event::Input(_) => {}
+                    }
+                    s.repaint();
+                }
+            }
+        });
+        let reason = run_session(channel, None, out_rx, ev_tx).await;
+        let _ = events.await;
+        if let Ok(mut s) = sh.lock() {
+            s.closed = Some(reason.to_string());
+            s.repaint();
+        }
+        reason
+    });
+
+    let options = eframe::NativeOptions {
+        viewport: eframe::egui::ViewportBuilder::default()
+            .with_title(format!("IRSS - {title}"))
+            .with_inner_size([1280.0, 800.0]),
+        ..Default::default()
+    };
+    let permissions = format!("Permessi: {}", granted.describe());
+    let out = out_tx.clone();
+    let sh = shared.clone();
+    let result = eframe::run_native(
+        "IRSS",
+        options,
+        Box::new(move |cc| {
+            cc.egui_ctx.set_fonts(fonts);
+            if let Ok(mut s) = sh.lock() {
+                s.ctx = Some(cc.egui_ctx.clone());
+            }
+            Ok(Box::new(Viewer::new(
+                sh,
+                out,
+                title,
+                permissions,
+                granted.control,
+            )))
+        }),
+    );
+    // Finestra chiusa: «Termina» (se la sessione è ancora aperta).
+    let _ = out_tx.try_send(Outgoing::End);
+    drop(out_tx);
+    let reason = rt.block_on(session).map_err(|e| format!("sessione: {e}"))?;
+    result.map_err(|e| format!("finestra: {e}"))?;
+    Ok(reason)
+}
+
+#[cfg(feature = "sim-usb")]
+async fn connect(
+    args: &[String],
+) -> Result<
+    (
+        Channel,
+        irss_transport::RelayClient,
+        String,
+        irss_proto::Profile,
+    ),
+    String,
+> {
     use irss_hwkey_client::sim::SimUsbKey;
     use irss_proto::{
         ApiRequest, ApiResponse, ApiState, Certificate, Profile, RevocationList, TrustAnchor,
     };
     use irss_transport::client_api::{call, login, server_now};
-    use irss_transport::console::console_session;
     use irss_transport::{PeerIdentity, RelayClient, Role, establish};
     use std::time::Duration;
 
@@ -134,9 +287,5 @@ async fn run(args: &[String]) -> Result<(), String> {
         "Canale cifrato verificato con la macchina {} ({}).",
         channel.peer.subject, channel.peer.organization
     );
-    println!("Scrivi un messaggio e premi Invio. /fine = Termina.");
-    let reason = console_session(channel, None, &machine).await;
-    println!("Sessione chiusa: {reason}");
-    client.shutdown().await;
-    Ok(())
+    Ok((channel, client, machine, granted))
 }

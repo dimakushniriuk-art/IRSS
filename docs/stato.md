@@ -8,7 +8,8 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 - **Fase 0, tappa 2 completata:** logica del centralino in memoria: login del tecnico con la sua chiave, richiesta di sessione con controllo «tecnico abilitato per questo cliente», risposta «Accetta / Rifiuta» firmata dalla chiave del cliente, profilo riducibile, rifiuto automatico dopo 2 minuti, registro eventi. Provabile con `irss-server prova-sessione`.
 - **Fase 0, tappa 3 completata:** relay QUIC «cieco», TLS 1.3 da capo a capo, legame del canale alle chiavi (firma dell'exporter TLS), chat di prova, battito, «Termina», chiusura alla rimozione della chiave (~250 ms). Provato con tre processi separati.
 - **Fase 0, tappa 4 completata (passo 6):** centralino di rete `irss-server avvia` (centralino + relay sulla stessa porta QUIC), codici usati salvati su disco, registro eventi a catena di hash, relay solo per sessioni accettate. Cliente `attendi` e tecnico `assisti` lavorano in rete. Provato a tre processi, anche il riavvio del centralino (codice riusato → «QR già usato»).
-- **Prossimo lavoro:** tappa 5 della fase 0: cattura dello schermo e input su Windows (passo 9).
+- **Fase 0, tappa 5 completata (passo 9, prima parte):** il cliente invia lo schermo (riquadri cambiati, LZ4), il tecnico lo vede in una finestra egui e usa mouse e tastiera; la macchina filtra ogni evento con il profilo accettato. Provato a tre processi con finestra vera su Linux (Xvfb) e schermo sintetico.
+- **Prossimo lavoro:** prova su un PC Windows vero (serve Dima), poi VP8 o passo 10 (file e chat).
 - **Serve da Dima:** secondo revisore, secondo custode della CA, dominio; YubiKey vere prima di chiudere il passo 6.
 
 ## Cosa è stato fatto e perché
@@ -32,6 +33,7 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 | 2026-12-21 | Centralino di rete: API e relay sulla stessa porta QUIC | Un solo protocollo e una sola porta da aprire e da certificare |
 | 2026-12-21 | Codici usati su file con fsync, registro a catena di hash | Il riuso di un QR resta impossibile dopo un riavvio; ogni modifica al registro si scopre |
 | 2026-12-21 | Relay solo per sessioni accettate (entro 2 minuti, una volta per ruolo) | Il relay non è più utilizzabile da chi non ha passato centralino e «Accetta» |
+| 2026-12-21 | Schermo a riquadri LZ4, finestra egui, input filtrato sulla macchina | Primo controllo remoto funzionante senza codice C né `unsafe`; VP8 dopo |
 
 ## Come provare il flusso (sviluppo)
 
@@ -57,12 +59,18 @@ $B/irss-server avvia --ascolta 127.0.0.1:4433 --cert-server server.der --radice 
 $B/irss-ui-client attendi --server 127.0.0.1:4433 --cert-server server.der --usb /percorso/chiavetta --pin 123456 --radice ca/radice.anchor --revoche ca/revoche.crl
 $B/irss-ui-client qr --usb /percorso/chiavetta --pin 123456 --server 127.0.0.1:4433 --cert-server server.der
 $B/irss-ui-tech assisti --server 127.0.0.1:4433 --cert-server server.der --usb /percorso/chiavetta-tecnico --pin 222222 --radice ca/radice.anchor --revoche ca/revoche.crl --codice IRSS1-...
+# Il tecnico apre una finestra con lo schermo del cliente (--senza-finestra: solo terminale).
+# Fuori da Windows il cliente invia uno schermo sintetico e stampa gli eventi invece di eseguirli.
 # Il cliente risponde a/v/c/r. Togliere la chiavetta del cliente: la sessione si chiude su entrambi i lati.
 $B/irss-server verifica-registro --dati ./dati
 
 Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 
 ## Limiti noti (accettati per la fase 0)
+
+- Cattura e input reali scritti per Windows ma non ancora provati su un PC Windows vero (la CI li compila soltanto).
+- Schermo senza perdita (LZ4): consuma molta banda con video o animazioni; VP8 arriverà dopo. Solo lo schermo principale, puntatore non disegnato.
+- Sul PC del cliente l'indicatore «Sessione attiva» è nel terminale, non ancora una finestra.
 
 - La chiave simulata è un file copiabile; il PIN non la cifra.
 - La CA di sviluppo ha la chiave in un file.
@@ -85,8 +93,10 @@ Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 | `proto` | Certificati, revoca, QR, anti-riuso persistente, base45, messaggi API |
 | `hwkey-client` | Interfaccia `HwKey`, simulazione USB; manca PIV |
 | `ca-tool` | CA di sviluppo: macchine, tecnici, revoche |
-| `ui-client` | Comandi `qr` e `attendi` |
+| `ui-client` | Comandi `qr` e `attendi` (schermo e input in `session.rs`) |
 | `server` | `Broker` + registro a catena di hash + comandi `avvia`, `verifica-registro`, `verifica-qr`, `prova-sessione` |
+| `screen` | Cattura (Windows), sorgente sintetica, riquadri LZ4, decodifica controllata |
+| `input` | Eventi mouse/tastiera, filtro `InputGate`, invio su Windows |
 | `transport` | Relay QUIC + API, canale TLS 1.3 legato alle chiavi, sessione con battito e controllo della chiave |
-| `ui-tech` | Comando `assisti` |
-| Altri | Vuoti |
+| `ui-tech` | Comando `assisti`, finestra egui (`viewer.rs`) |
+| Altri | Vuoti (`hwkey-tech`, `files`, `chat`, `translate`, `updater`) |

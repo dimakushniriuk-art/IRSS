@@ -15,6 +15,22 @@ where
 {
     let (out_tx, out_rx) = mpsc::channel(32);
     let (ev_tx, mut ev_rx) = mpsc::channel(32);
+    console_input(out_tx);
+    let label = peer_label.to_owned();
+    let printer = tokio::spawn(async move {
+        while let Some(ev) = ev_rx.recv().await {
+            if let Event::Text(t) = ev {
+                println!("[{label}] {t}");
+            }
+        }
+    });
+    let reason = run_session(channel, presence, out_rx, ev_tx).await;
+    printer.abort();
+    reason
+}
+
+/// Legge le righe del terminale: testo → chat, `/fine` o fine input → «Termina».
+pub fn console_input(out_tx: mpsc::Sender<Outgoing>) {
     std::thread::spawn(move || {
         let mut line = String::new();
         loop {
@@ -39,15 +55,6 @@ where
             }
         }
     });
-    let label = peer_label.to_owned();
-    let printer = tokio::spawn(async move {
-        while let Some(Event::Text(t)) = ev_rx.recv().await {
-            println!("[{label}] {t}");
-        }
-    });
-    let reason = run_session(channel, presence, out_rx, ev_tx).await;
-    printer.abort();
-    reason
 }
 
 /// Legge un ID di sessione di 32 cifre esadecimali.

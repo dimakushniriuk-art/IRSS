@@ -6,15 +6,20 @@
 
 use std::process::ExitCode;
 
+#[cfg(feature = "sim-usb")]
+mod session;
+
 #[cfg_attr(not(feature = "sim-usb"), allow(dead_code))]
 const HELP: &str = "irss-ui-client: programma del cliente (fase 0)
 
 Comandi:
   qr --usb DIR --pin P [--server IP:PORTA --cert-server FILE]
       genera il codice di assistenza firmato dalla chiave (con --server usa l'ora del centralino)
-  attendi --server IP:PORTA --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE
+  attendi --server IP:PORTA --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE [--schermo-finto]
       resta in attesa di richieste, mostra la finestra «Accetta» e apre la sessione cifrata;
-      togliere la chiave chiude tutto subito";
+      invia lo schermo e riceve mouse e tastiera (solo se il cliente concede il controllo);
+      togliere la chiave chiude tutto subito. --schermo-finto: immagine di prova e input
+      solo stampato (automatico fuori da Windows)";
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -59,8 +64,8 @@ async fn run(args: &[String]) -> Result<(), String> {
         RevocationList, SignedDecision, SignedQr, TrustAnchor,
     };
     use irss_transport::client_api::{call, login, server_now};
-    use irss_transport::console::console_session;
     use irss_transport::{PeerIdentity, RelayClient, Role, establish};
+    use session::{ScreenMode, machine_session};
     use std::time::Duration;
 
     let opt = |n: &str| {
@@ -222,11 +227,20 @@ async fn run(args: &[String]) -> Result<(), String> {
         channel.peer.subject, channel.peer.organization
     );
     println!(" Permessi: {}", profile.describe());
+    println!(" Il tecnico vede questo schermo.");
+    if profile.control {
+        println!(" Il tecnico può usare mouse e tastiera.");
+    }
     println!(" Scrivi un messaggio e premi Invio. /fine = Termina.");
     println!(" Togliendo la chiave la sessione si chiude subito.");
     println!("==============================================================");
+    let mode = if cfg!(windows) && !args.iter().any(|a| a == "--schermo-finto") {
+        ScreenMode::Real
+    } else {
+        ScreenMode::Synthetic
+    };
     let presence: Box<dyn FnMut() -> bool + Send> = Box::new(move || presence_check(&key).is_ok());
-    let reason = console_session(channel, Some(presence), &technician).await;
+    let reason = machine_session(channel, presence, &technician, profile, mode).await;
     println!("Sessione chiusa: {reason}");
     client.shutdown().await;
     Ok(())

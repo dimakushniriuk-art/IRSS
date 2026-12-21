@@ -19,6 +19,10 @@ pub(crate) enum Wire {
     },
     Heartbeat,
     Text(String),
+    /// Aggiornamento dello schermo (solo macchina → tecnico).
+    Screen(#[serde(with = "serde_bytes")] Vec<u8>),
+    /// Evento di mouse o tastiera (solo tecnico → macchina).
+    Input(#[serde(with = "serde_bytes")] Vec<u8>),
     Close(String),
 }
 

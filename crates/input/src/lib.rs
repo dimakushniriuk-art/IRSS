@@ -1,2 +1,359 @@
-//! IRSS - modulo `input`.
+//! IRSS - modulo `input`: mouse e tastiera del tecnico, filtrati sulla macchina.
+//!
+//! Il tecnico invia eventi; la macchina li fa passare da [`InputGate`], che
+//! applica il profilo accettato dal cliente (senza «controllo» nessun evento
+//! passa), accetta solo tasti di un elenco chiuso, limita la frequenza e
+//! rilascia tutti i tasti premuti a fine sessione.
 #![forbid(unsafe_code)]
+
+use irss_proto::session::Profile;
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use std::time::{Duration, Instant};
+
+/// Massimo di eventi al secondo accettati dal tecnico.
+pub const MAX_EVENTS_PER_SECOND: u32 = 400;
+/// Lunghezza massima di un testo digitato in un solo evento.
+pub const MAX_TEXT: usize = 64;
+
+/// Errori del modulo input.
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum InputError {
+    /// Evento rifiutato dal filtro.
+    #[error("evento rifiutato: {0}")]
+    Rejected(&'static str),
+    /// Messaggio non valido.
+    #[error("evento non valido")]
+    Invalid,
+    /// Il sistema non ha accettato l'evento.
+    #[error("invio dell'evento non riuscito: {0}")]
+    Inject(String),
+}
+
+/// Pulsante del mouse.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Button {
+    /// Sinistro.
+    Left,
+    /// Destro.
+    Right,
+    /// Centrale.
+    Middle,
+}
+
+/// Tasti speciali consentiti. Il tasto Windows non c'è di proposito.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[allow(missing_docs)]
+pub enum NamedKey {
+    Enter,
+    Tab,
+    Escape,
+    Space,
+    Backspace,
+    Delete,
+    Insert,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    Up,
+    Down,
+    Left,
+    Right,
+    /// Tasti funzione F1-F12.
+    F(u8),
+    Ctrl,
+    Shift,
+    Alt,
+}
+
+/// Un tasto: speciale o carattere.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum KeyCode {
+    /// Tasto speciale.
+    Named(NamedKey),
+    /// Carattere (per scorciatoie come Ctrl+C).
+    Char(char),
+}
+
+/// Evento di mouse o tastiera.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum InputEvent {
+    /// Posizione assoluta, 0..=65535 su tutta la larghezza e l'altezza dello schermo.
+    MouseMove {
+        /// Orizzontale.
+        x: u16,
+        /// Verticale.
+        y: u16,
+    },
+    /// Pulsante premuto o rilasciato.
+    Button {
+        /// Quale pulsante.
+        button: Button,
+        /// Premuto (`true`) o rilasciato.
+        down: bool,
+    },
+    /// Rotellina: scatti verso l'alto (negativi) o il basso (positivi).
+    Wheel {
+        /// Scatti.
+        dy: i8,
+    },
+    /// Tasto premuto o rilasciato.
+    Key {
+        /// Quale tasto.
+        key: KeyCode,
+        /// Premuto (`true`) o rilasciato.
+        down: bool,
+    },
+    /// Testo digitato.
+    Text(String),
+}
+
+impl InputEvent {
+    /// Codifica per il canale.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        // La scrittura in un Vec non può fallire per questi tipi.
+        let _ = ciborium::into_writer(self, &mut out);
+        out
+    }
+
+    /// Decodifica dal canale.
+    pub fn from_bytes(b: &[u8]) -> Result<Self, InputError> {
+        if b.len() > 1024 {
+            return Err(InputError::Invalid);
+        }
+        ciborium::from_reader(b).map_err(|_| InputError::Invalid)
+    }
+}
+
+/// Filtro sulla macchina: profilo, elenco dei tasti, frequenza, tasti premuti.
+#[derive(Debug)]
+pub struct InputGate {
+    profile: Profile,
+    keys_down: HashSet<KeyCode>,
+    buttons_down: HashSet<Button>,
+    window_start: Option<Instant>,
+    in_window: u32,
+}
+
+impl InputGate {
+    /// Nuovo filtro per il profilo accettato dal cliente.
+    pub fn new(profile: Profile) -> Self {
+        InputGate {
+            profile,
+            keys_down: HashSet::new(),
+            buttons_down: HashSet::new(),
+            window_start: None,
+            in_window: 0,
+        }
+    }
+
+    /// Controlla un evento. Se passa, lo restituisce pronto per l'invio al sistema.
+    pub fn check(&mut self, ev: InputEvent, now: Instant) -> Result<InputEvent, InputError> {
+        if !self.profile.control {
+            return Err(InputError::Rejected(
+                "il cliente ha concesso solo la visualizzazione",
+            ));
+        }
+        match self.window_start {
+            Some(s) if now.duration_since(s) < Duration::from_secs(1) => {
+                self.in_window += 1;
+                if self.in_window > MAX_EVENTS_PER_SECOND {
+                    return Err(InputError::Rejected("troppi eventi al secondo"));
+                }
+            }
+            _ => {
+                self.window_start = Some(now);
+                self.in_window = 1;
+            }
+        }
+        match &ev {
+            InputEvent::MouseMove { .. } => {}
+            InputEvent::Button { button, down } => {
+                if *down {
+                    self.buttons_down.insert(*button);
+                } else {
+                    self.buttons_down.remove(button);
+                }
+            }
+            InputEvent::Wheel { dy } => {
+                if !(-10..=10).contains(dy) {
+                    return Err(InputError::Rejected("rotellina"));
+                }
+            }
+            InputEvent::Key { key, down } => {
+                match key {
+                    KeyCode::Named(NamedKey::F(n)) if !(1..=12).contains(n) => {
+                        return Err(InputError::Rejected("tasto funzione"));
+                    }
+                    KeyCode::Char(c) if c.is_control() => {
+                        return Err(InputError::Rejected("carattere di controllo"));
+                    }
+                    _ => {}
+                }
+                if *down {
+                    self.keys_down.insert(*key);
+                } else {
+                    self.keys_down.remove(key);
+                }
+            }
+            InputEvent::Text(t) => {
+                if t.chars().count() > MAX_TEXT || t.chars().any(char::is_control) {
+                    return Err(InputError::Rejected("testo"));
+                }
+            }
+        }
+        Ok(ev)
+    }
+
+    /// Eventi per rilasciare tutto ciò che il tecnico ha lasciato premuto.
+    /// Da inviare al sistema quando la sessione si chiude.
+    pub fn release_all(&mut self) -> Vec<InputEvent> {
+        let mut out: Vec<InputEvent> = self
+            .keys_down
+            .drain()
+            .map(|key| InputEvent::Key { key, down: false })
+            .collect();
+        out.extend(self.buttons_down.drain().map(|button| InputEvent::Button {
+            button,
+            down: false,
+        }));
+        out
+    }
+}
+
+/// Invia gli eventi al sistema operativo.
+pub trait Injector {
+    /// Invia un evento già filtrato.
+    fn inject(&mut self, ev: &InputEvent) -> Result<(), InputError>;
+}
+
+/// Iniettore di prova: scrive gli eventi nel terminale invece di inviarli.
+#[derive(Debug, Default)]
+pub struct LogInjector;
+
+impl Injector for LogInjector {
+    fn inject(&mut self, ev: &InputEvent) -> Result<(), InputError> {
+        match ev {
+            InputEvent::MouseMove { .. } => {}
+            other => println!("[input simulato] {other:?}"),
+        }
+        Ok(())
+    }
+}
+
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub use windows::WindowsInjector;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    fn full() -> Profile {
+        Profile {
+            view: true,
+            control: true,
+            files: false,
+        }
+    }
+
+    #[test]
+    fn solo_visualizzazione_blocca_tutto() {
+        let mut g = InputGate::new(Profile::VIEW_ONLY);
+        let now = Instant::now();
+        for ev in [
+            InputEvent::MouseMove { x: 1, y: 1 },
+            InputEvent::Text("ciao".into()),
+            InputEvent::Key {
+                key: KeyCode::Named(NamedKey::Enter),
+                down: true,
+            },
+        ] {
+            assert!(g.check(ev, now).is_err());
+        }
+    }
+
+    #[test]
+    fn eventi_validi_passano_e_si_codificano() {
+        let mut g = InputGate::new(full());
+        let ev = InputEvent::Key {
+            key: KeyCode::Char('c'),
+            down: true,
+        };
+        let back = InputEvent::from_bytes(&ev.to_bytes()).unwrap();
+        assert_eq!(g.check(back, Instant::now()).unwrap(), ev);
+    }
+
+    #[test]
+    fn tasti_e_testi_non_consentiti() {
+        let mut g = InputGate::new(full());
+        let now = Instant::now();
+        let bad = [
+            InputEvent::Key {
+                key: KeyCode::Named(NamedKey::F(13)),
+                down: true,
+            },
+            InputEvent::Key {
+                key: KeyCode::Char('\u{1b}'),
+                down: true,
+            },
+            InputEvent::Text("a\nb".into()),
+            InputEvent::Text("x".repeat(MAX_TEXT + 1)),
+            InputEvent::Wheel { dy: 100 },
+        ];
+        for ev in bad {
+            assert!(g.check(ev, now).is_err());
+        }
+        assert!(InputEvent::from_bytes(&[0xff; 2000]).is_err());
+    }
+
+    #[test]
+    fn limite_di_frequenza() {
+        let mut g = InputGate::new(full());
+        let now = Instant::now();
+        let mv = InputEvent::MouseMove { x: 5, y: 5 };
+        for _ in 0..MAX_EVENTS_PER_SECOND {
+            g.check(mv.clone(), now).unwrap();
+        }
+        assert!(g.check(mv.clone(), now).is_err());
+        assert!(g.check(mv, now + Duration::from_secs(1)).is_ok());
+    }
+
+    #[test]
+    fn a_fine_sessione_si_rilascia_tutto() {
+        let mut g = InputGate::new(full());
+        let now = Instant::now();
+        let ctrl = KeyCode::Named(NamedKey::Ctrl);
+        g.check(
+            InputEvent::Key {
+                key: ctrl,
+                down: true,
+            },
+            now,
+        )
+        .unwrap();
+        g.check(
+            InputEvent::Button {
+                button: Button::Left,
+                down: true,
+            },
+            now,
+        )
+        .unwrap();
+        let rel = g.release_all();
+        assert_eq!(rel.len(), 2);
+        assert!(rel.contains(&InputEvent::Key {
+            key: ctrl,
+            down: false
+        }));
+        assert!(rel.contains(&InputEvent::Button {
+            button: Button::Left,
+            down: false
+        }));
+        assert!(g.release_all().is_empty());
+    }
+}

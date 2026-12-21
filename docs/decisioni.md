@@ -66,3 +66,10 @@ Una chiavetta USB normale si copia: la chiave privata è un file. Serve solo a s
 | 2026-12-21 | Anche la macchina fa login con sfida firmata e resta collegata in uscita | Il centralino sa che la chiave è presente; nessuna porta in ascolto sul PC del cliente |
 | 2026-12-21 | Ingresso nel relay solo con il login dei due capi, entro 2 minuti dall'«Accetta», una volta per ruolo | Una sessione accettata non può essere riaperta o usata da altri |
 | 2026-12-21 | Elenco di revoca ricaricato quando il file cambia | Una revoca vale senza riavviare il centralino |
+| 2026-12-21 | Schermo in fase 0: riquadri 64×64 cambiati, compressi LZ4 senza perdita (`lz4_flex`, Rust puro) invece di VP8 subito | libvpx è codice C da compilare su Windows: prima si ottiene il controllo remoto funzionante e verificabile, poi si aggiunge VP8 per la banda |
+| 2026-12-21 | Cattura con `xcap` (Apache-2.0) e input con `enigo` (MIT, usa SendInput) | API sicure: nessun `unsafe` nel codice IRSS; solo su Windows (dipendenze per `cfg(windows)`) |
+| 2026-12-21 | Il canale impone le direzioni: schermo solo dalla macchina, input solo dal tecnico; un messaggio nella direzione sbagliata chiude la sessione | Un tecnico non può inviare immagini false alla macchina né la macchina comandare il tecnico |
+| 2026-12-21 | Filtro dell'input sulla macchina (`InputGate`), non sul tecnico | Vale anche con un programma del tecnico modificato: senza «controllo» firmato dal cliente nessun evento passa |
+| 2026-12-21 | Elenco chiuso di tasti, niente tasto Windows, testo senza caratteri di controllo, max 400 eventi/s, rilascio di tutti i tasti a fine sessione | Riduce i danni di un tecnico malevolo o di un errore e impedisce tasti «bloccati» |
+| 2026-12-21 | Copia/Incolla dal tecnico inviati come tasti, mai il contenuto degli appunti | Gli appunti del tecnico non arrivano alla macchina: il trasferimento di dati passa solo dal profilo «file» (passo 10) |
+| 2026-12-21 | Finestra del tecnico con egui/eframe (glow), senza i caratteri inclusi: si usa un carattere di sistema | I caratteri inclusi in egui hanno licenze OFL/UFL, fuori dall'elenco permesso |

@@ -8,3 +8,12 @@ publish = false
 
 [lints]
 workspace = true
+
+[dependencies]
+ciborium = "0.2.2"
+irss-proto = { version = "0.0.0", path = "../proto" }
+serde = { version = "1.0.230", features = ["derive"] }
+thiserror = "2.0.21"
+
+[target.'cfg(windows)'.dependencies]
+enigo = "0.6.1"

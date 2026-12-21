@@ -145,6 +145,33 @@ async fn sessione_completa_attraverso_il_relay() {
 }
 
 #[tokio::test]
+async fn schermo_e_input_solo_nella_direzione_giusta() {
+    let p = pki();
+    let (addr, cert) = relay().await;
+    let mc = RelayClient::new(addr, &cert).unwrap();
+    let tc = RelayClient::new(addr, &cert).unwrap();
+    let (m_io, t_io) = tokio::join!(mc.open(SID, 1, [0; 16]), tc.open(SID, 2, [0; 16]));
+    let (m, t) = both(&p, m_io.unwrap(), t_io.unwrap()).await;
+    let (m_out, m_out_rx) = mpsc::channel(8);
+    let (m_ev_tx, mut m_ev) = mpsc::channel(8);
+    let (t_out, t_out_rx) = mpsc::channel(8);
+    let (t_ev_tx, mut t_ev) = mpsc::channel(8);
+    let mh = tokio::spawn(run_session(m.unwrap(), None, m_out_rx, m_ev_tx));
+    let th = tokio::spawn(run_session(t.unwrap(), None, t_out_rx, t_ev_tx));
+    // Direzione sbagliata: scartata dal mittente stesso, non arriva nulla.
+    m_out.send(Outgoing::Input(vec![9])).await.unwrap();
+    t_out.send(Outgoing::Screen(vec![9])).await.unwrap();
+    // Direzione giusta.
+    m_out.send(Outgoing::Screen(vec![1, 2, 3])).await.unwrap();
+    t_out.send(Outgoing::Input(vec![4])).await.unwrap();
+    assert_eq!(t_ev.recv().await.unwrap(), Event::Screen(vec![1, 2, 3]));
+    assert_eq!(m_ev.recv().await.unwrap(), Event::Input(vec![4]));
+    t_out.send(Outgoing::End).await.unwrap();
+    assert_eq!(th.await.unwrap(), CloseReason::LocalEnd);
+    assert!(matches!(mh.await.unwrap(), CloseReason::PeerClosed(_)));
+}
+
+#[tokio::test]
 async fn chiave_tolta_chiude_entro_un_secondo() {
     let p = pki();
     let (addr, cert) = relay().await;
