@@ -61,3 +61,59 @@ pub fn server_now(offset: i64) -> u64 {
         .unwrap_or(0);
     u64::try_from(i64::try_from(local).unwrap_or(0) + offset).unwrap_or(local)
 }
+
+/// Consegna al centralino i registri di sessione chiusi che aspettano in
+/// `dir` (`*.irsslog`). Quelli consegnati, o che il centralino ha già,
+/// passano in `dir/consegnati/`. Restituisce un messaggio per ciascuno.
+pub async fn send_pending_logs(
+    api: &mut ApiClient,
+    token: [u8; 16],
+    dir: &std::path::Path,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return out;
+    };
+    let mut files: Vec<_> = entries
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "irsslog"))
+        .collect();
+    files.sort();
+    for p in files {
+        let name = p
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let Ok(bytes) = std::fs::read(&p) else {
+            continue;
+        };
+        let done = match call(api, &ApiRequest::UploadLog { token, log: bytes }).await {
+            Ok(ApiResponse::LogStored(h)) => {
+                out.push(format!(
+                    "Registro di sessione consegnato al centralino: {name} (SHA-256 {})",
+                    irss_core_crypto::hex(&h)
+                ));
+                true
+            }
+            Ok(_) => {
+                out.push(format!("Registro {name}: risposta inattesa del centralino"));
+                false
+            }
+            Err(e) if e.contains("già consegnato") => true,
+            Err(e) => {
+                out.push(format!(
+                    "Registro {name} non consegnato ({e}): riprovo al prossimo avvio"
+                ));
+                false
+            }
+        };
+        if done {
+            let sent = dir.join("consegnati");
+            if std::fs::create_dir_all(&sent).is_ok() {
+                let _ = std::fs::rename(&p, sent.join(&name));
+            }
+        }
+    }
+    out
+}

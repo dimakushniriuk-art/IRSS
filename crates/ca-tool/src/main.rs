@@ -31,7 +31,11 @@ Comandi:
                                           la chiave pubblica va in aggiornamenti.pub
   firma-aggiornamento --dir DIR --cartella FILE_DIR --componente tecnico|cliente|centralino
                       --versione X.Y.Z [--giorni N] [--note TESTO] --uscita FILE
-                                          firma il manifesto dei file di FILE_DIR (canale dev)";
+                                          firma il manifesto dei file di FILE_DIR (canale dev)
+  chiave-registri --dir DIR --dev         crea la chiave (di sviluppo) che apre i registri di sessione;
+                                          la chiave pubblica (registri.pub) va ai programmi
+  leggi-registro --dir DIR --radice FILE --file REGISTRO.irsslog
+                                          apre un registro di sessione e ne verifica la firma";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -78,6 +82,8 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("revoca") => revoke(args),
         Some("chiave-aggiornamenti") => update_key(args),
         Some("firma-aggiornamento") => sign_update(args),
+        Some("chiave-registri") => audit_key(args),
+        Some("leggi-registro") => read_log(args),
         _ => Err(HELP.into()),
     }
 }
@@ -331,5 +337,64 @@ fn sign_update(args: &[String]) -> Result<(), String> {
         days,
         out
     );
+    Ok(())
+}
+
+const AUDIT_KEY: &str = "registri-dev.key";
+const AUDIT_PUB: &str = "registri.pub";
+
+/// Chiave dei registri: la pubblica cifra, la privata (offline) apre.
+fn audit_key(args: &[String]) -> Result<(), String> {
+    let dir = PathBuf::from(req(args, "--dir")?);
+    if !args.iter().any(|a| a == "--dev") {
+        return Err(
+            "la chiave di produzione dei registri richiede una chiave hardware offline: \
+             non è ancora disponibile. Usa --dev."
+                .into(),
+        );
+    }
+    if dir.join(AUDIT_KEY).exists() {
+        return Err(format!(
+            "{} contiene già una chiave dei registri",
+            dir.display()
+        ));
+    }
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let key = SoftKey::generate().map_err(|e| e.to_string())?;
+    std::fs::write(dir.join(AUDIT_KEY), &*key.secret()).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join(AUDIT_PUB), key.public_key().to_sec1()).map_err(|e| e.to_string())?;
+    println!(
+        "Chiave dei registri (sviluppo) creata in {}; pubblica da dare ai programmi: {}",
+        dir.display(),
+        dir.join(AUDIT_PUB).display()
+    );
+    Ok(())
+}
+
+fn read_log(args: &[String]) -> Result<(), String> {
+    let dir = PathBuf::from(req(args, "--dir")?);
+    let key = SoftKey::from_secret(&std::fs::read(dir.join(AUDIT_KEY)).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    let anchor =
+        TrustAnchor::from_bytes(&std::fs::read(req(args, "--radice")?).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
+    let sealed = irss_proto::SealedLog::from_bytes(
+        &std::fs::read(req(args, "--file")?).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    let (log, cert) = sealed.open(&key, &anchor).map_err(|e| e.to_string())?;
+    println!(
+        "Registro della sessione {} - firma valida di {} ({}, {})",
+        hex(&log.session),
+        cert.subject,
+        log.role,
+        cert.organization
+    );
+    println!("Con: {}", log.peer);
+    println!("Dalle {} alle {} (secondi Unix)", log.started, log.ended);
+    for e in &log.events {
+        println!("  {}  {}", e.at, e.text);
+    }
+    println!("Chiusura: {}", log.reason);
     Ok(())
 }

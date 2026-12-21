@@ -511,3 +511,64 @@ fn cert_fn2(m: &Mondo) -> Certificate {
         1,
     )
 }
+
+#[test]
+fn registro_di_sessione_conservato_solo_dai_due_capi() {
+    let mut m = mondo();
+    let (t, mt, id) = accettata(&mut m);
+    let audit = SoftKey::generate().unwrap();
+    let seal = |role: &str, subj: &str, key: &SoftKey, cert: &Certificate| {
+        let mut l = SessionLog::new(id, role, subj, "x", NOW + 3);
+        l.push(NOW + 4, "evento");
+        l.ended = NOW + 9;
+        SealedLog::seal(&l, key, cert, &audit.public_key())
+            .unwrap()
+            .to_bytes()
+            .unwrap()
+    };
+    let ct = m.cert_tecnico.clone();
+    let tech_log = seal("tecnico", "Mario Rossi", &m.tecnico, &ct);
+    // Il cliente non può consegnare il registro del tecnico.
+    assert_eq!(
+        m.broker.store_log(&mt, &tech_log, NOW + 10),
+        Err(BrokerError::WrongRole)
+    );
+    let h = m.broker.store_log(&t, &tech_log, NOW + 10).unwrap();
+    assert_eq!(h, irss_core_crypto::sha256(&tech_log));
+    assert_eq!(
+        m.broker.store_log(&t, &tech_log, NOW + 11),
+        Err(BrokerError::LogAlreadyStored)
+    );
+    // Un altro tecnico abilitato non può consegnarlo.
+    let altro = SoftKey::generate().unwrap();
+    let c = cert(
+        &m.ca,
+        CertKind::Technician,
+        &altro,
+        "Luca Bianchi",
+        "T",
+        &["Cliente Srl"],
+        9,
+    );
+    let t2 = login(&mut m.broker, &altro, &c).unwrap();
+    let mut m2 = seal("tecnico", "Luca Bianchi", &altro, &c);
+    assert_eq!(
+        m.broker.store_log(&t2, &m2, NOW + 12),
+        Err(BrokerError::NotAuthorized)
+    );
+    // Sessione sconosciuta.
+    let mut s = SealedLog::from_bytes(&m2).unwrap();
+    s.session = [1; 16];
+    m2 = s.to_bytes().unwrap();
+    assert_eq!(
+        m.broker.store_log(&t2, &m2, NOW + 12),
+        Err(BrokerError::UnknownRequest)
+    );
+    assert!(
+        m.broker
+            .log()
+            .iter()
+            .any(|e| e.what.contains("registro di sessione")
+                && e.what.contains("tecnico Mario Rossi"))
+    );
+}

@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 mod link;
+mod record;
 pub use link::{ChatLink, LinkConfig, Show, parse_console};
+pub use record::{Recorder, save_log};
 
 /// Carica un carattere di sistema (nessun carattere incluso nel programma:
 /// quelli di egui hanno licenze fuori dall'elenco consentito).

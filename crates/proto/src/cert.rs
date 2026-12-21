@@ -135,6 +135,20 @@ impl Certificate {
         Ok(body)
     }
 
+    /// Verifica solo la firma della CA e l'ambiente (non scadenza né revoca):
+    /// serve per controllare documenti firmati in passato, come i registri.
+    pub fn verify_issued(&self, anchor: &TrustAnchor) -> Result<CertBody, ProtoError> {
+        let ca = anchor.key()?;
+        let body: CertBody = self.0.open(Domain::Certificate, &ca)?;
+        if body.env != anchor.env {
+            return Err(ProtoError::WrongEnv {
+                found: body.env,
+                expected: anchor.env,
+            });
+        }
+        Ok(body)
+    }
+
     /// Chiave pubblica del titolare, da usare solo dopo [`Certificate::verify`].
     pub fn subject_key(body: &CertBody) -> Result<PublicKey, ProtoError> {
         Ok(PublicKey::from_sec1(&body.public_key)?)

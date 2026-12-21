@@ -17,7 +17,7 @@ const HELP: &str = "irss-ui-client: programma del cliente (fase 0)
 Comandi:
   qr --usb DIR --pin P [--server IP:PORTA --cert-server FILE]
       genera il codice di assistenza firmato dalla chiave (con --server usa l'ora del centralino)
-  attendi --server IP:PORTA --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE [--schermo-finto] [--cartella-file DIR] [--senza-finestra] [--lingua it|en|de|fr|es]
+  attendi --server IP:PORTA --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE [--schermo-finto] [--cartella-file DIR] [--senza-finestra] [--lingua it|en|de|fr|es] [--chiave-registri FILE]
       resta in attesa di richieste, mostra la finestra «Accetta» e apre la sessione cifrata;
       invia lo schermo e riceve mouse e tastiera (solo se il cliente concede il controllo);
       togliere la chiave chiude tutto subito. --schermo-finto: immagine di prova e input
@@ -25,7 +25,9 @@ Comandi:
       --cartella-file (predefinita: IRSS-ricevuti nella cartella dell'utente).
       Durante la sessione si apre una finestra con chat e «Termina»
       (--senza-finestra: tutto nel terminale). --lingua: lingua del cliente (predefinita it):
-      i testi di sicurezza arrivano in questa lingua e il tecnico traduce i suoi messaggi";
+      i testi di sicurezza arrivano in questa lingua e il tecnico traduce i suoi messaggi.
+      --chiave-registri: chiave pubblica dei registri; il registro della sessione viene
+      firmato, cifrato e consegnato al centralino (senza: copia leggibile solo su questo PC)";
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -134,6 +136,28 @@ async fn run(args: &[String]) -> Result<(), String> {
     let mut api = client.api().await.map_err(|e| e.to_string())?;
     let (token, _, offset) = login(&mut api, &cert, &key, server_now(0)).await?;
     println!("Macchina {machine} collegata al centralino (solo connessione in uscita).");
+    let files_dir = opt("--cartella-file")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            let home = std::env::var_os("USERPROFILE")
+                .or_else(|| std::env::var_os("HOME"))
+                .unwrap_or_else(|| ".".into());
+            std::path::PathBuf::from(home).join("IRSS-ricevuti")
+        });
+    let logs_dir = files_dir.join("registri-sessione");
+    let audit = match opt("--chiave-registri") {
+        Some(p) => Some(
+            std::fs::read(&p)
+                .map_err(|e| e.to_string())
+                .and_then(|b| irss_core_crypto::PublicKey::from_sec1(&b).map_err(|e| e.to_string()))
+                .map_err(|e| format!("--chiave-registri {p}: {e}"))?,
+        ),
+        None => None,
+    };
+    // Registri rimasti indietro dalle sessioni precedenti.
+    for m in irss_transport::client_api::send_pending_logs(&mut api, token, &logs_dir).await {
+        println!("{m}");
+    }
     println!("In attesa di richieste di assistenza. Togliere la chiave per uscire.");
 
     let view = loop {
@@ -248,15 +272,13 @@ async fn run(args: &[String]) -> Result<(), String> {
     } else {
         ScreenMode::Synthetic
     };
-    let presence: Box<dyn FnMut() -> bool + Send> = Box::new(move || presence_check(&key).is_ok());
-    let files_dir = opt("--cartella-file")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| {
-            let home = std::env::var_os("USERPROFILE")
-                .or_else(|| std::env::var_os("HOME"))
-                .unwrap_or_else(|| ".".into());
-            std::path::PathBuf::from(home).join("IRSS-ricevuti")
-        });
+    let key = std::sync::Arc::new(key);
+    let presence: Box<dyn FnMut() -> bool + Send> = {
+        let key = key.clone();
+        Box::new(move || presence_check(&*key).is_ok())
+    };
+    let rec = irss_ui_common::Recorder::new(session_id, "cliente", &machine, &technician);
+    rec.event(&format!("accettato {technician}: {}", profile.describe()));
     let lang = opt("--lingua").unwrap_or_else(|| "it".into());
     if !irss_chat::LANGUAGES.contains(&lang.as_str()) {
         return Err(format!(
@@ -264,21 +286,51 @@ async fn run(args: &[String]) -> Result<(), String> {
         ));
     }
     let reason = if args.iter().any(|a| a == "--senza-finestra") {
-        let front = session::console_front(&technician);
-        machine_session(channel, presence, profile, mode, files_dir, lang, front).await
+        let mut front = session::console_front(&technician);
+        front.show = rec.wrap(front.show);
+        machine_session(
+            channel,
+            presence,
+            profile,
+            mode,
+            files_dir.clone(),
+            lang,
+            front,
+        )
+        .await
     } else {
         session_window(
             channel,
             presence,
             technician.clone(),
             profile,
-            mode,
-            files_dir,
-            lang,
+            (mode, files_dir.clone(), lang),
+            rec.clone(),
         )
         .await?
     };
     println!("Sessione chiusa: {reason}");
+    if let Some(log) = rec.finish(&reason.to_string()) {
+        match irss_ui_common::save_log(&log, &*key, &cert, audit.as_ref(), &logs_dir) {
+            Ok((p, msg)) => println!("{msg} ({})", p.display()),
+            Err(e) => println!("Registro di sessione non salvato: {e}"),
+        }
+        if audit.is_some() {
+            // La sessione potrebbe aver chiuso il collegamento: nuovo login.
+            let sent = async {
+                let mut api = client.api().await.map_err(|e| e.to_string())?;
+                let (token, _, _) = login(&mut api, &cert, &*key, server_now(0)).await?;
+                Ok::<_, String>(
+                    irss_transport::client_api::send_pending_logs(&mut api, token, &logs_dir).await,
+                )
+            }
+            .await;
+            match sent {
+                Ok(msgs) => msgs.iter().for_each(|m| println!("{m}")),
+                Err(e) => println!("Registro non consegnato ora ({e}): riprovo al prossimo avvio."),
+            }
+        }
+    }
     client.shutdown().await;
     Ok(())
 }
@@ -291,9 +343,8 @@ async fn session_window(
     presence: Box<dyn FnMut() -> bool + Send>,
     technician: String,
     profile: irss_proto::Profile,
-    mode: session::ScreenMode,
-    files_dir: std::path::PathBuf,
-    lang: String,
+    (mode, files_dir, lang): (session::ScreenMode, std::path::PathBuf, String),
+    rec: irss_ui_common::Recorder,
 ) -> Result<irss_transport::CloseReason, String> {
     use session::{Front, UserCmd, machine_session};
     use std::sync::{Arc, Mutex};
@@ -305,12 +356,12 @@ async fn session_window(
     let (cmd_tx, cmds) = tokio::sync::mpsc::channel::<UserCmd>(64);
     let show = {
         let sh = shared.clone();
-        Arc::new(move |l| {
+        rec.wrap(Arc::new(move |l| {
             if let Ok(mut s) = sh.lock() {
                 s.log.push(l);
                 s.repaint();
             }
-        })
+        }))
     };
     let sh = shared.clone();
     let session = tokio::spawn(async move {

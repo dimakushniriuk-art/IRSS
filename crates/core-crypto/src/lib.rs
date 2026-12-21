@@ -6,6 +6,9 @@
 //! La firma usa l'hash già calcolato (prehash), come fanno le chiavi PIV.
 #![forbid(unsafe_code)]
 
+mod seal;
+pub use seal::{open_sealed, seal_to};
+
 use p256::ecdsa::signature::hazmat::{PrehashSigner, PrehashVerifier};
 use p256::ecdsa::{Signature as EcdsaSignature, SigningKey, VerifyingKey};
 use sha2::{Digest, Sha256};

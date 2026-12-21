@@ -43,6 +43,15 @@ pub enum ApiRequest {
         /// Token di login della macchina.
         token: [u8; 16],
     },
+    /// Un capo consegna il registro della sessione, firmato e cifrato per la
+    /// chiave dei registri (il centralino lo conserva senza poterlo leggere).
+    UploadLog {
+        /// Token di login.
+        token: [u8; 16],
+        /// Registro chiuso ([`crate::SealedLog`] in CBOR).
+        #[serde(with = "serde_bytes")]
+        log: Vec<u8>,
+    },
     /// La macchina risponde «Accetta» / «Rifiuta» (risposta firmata).
     Decide {
         /// Token di login della macchina.
@@ -120,6 +129,8 @@ pub enum ApiResponse {
     State(ApiState),
     /// Richiesta in attesa per la macchina, se c'è.
     Pending(Option<PendingView>),
+    /// Registro conservato; SHA-256 del registro cifrato.
+    LogStored([u8; 32]),
     /// Errore, con il motivo.
     Error(String),
 }

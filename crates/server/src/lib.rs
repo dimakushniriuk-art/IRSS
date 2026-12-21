@@ -9,7 +9,7 @@
 pub mod audit;
 
 use audit::AuditLog;
-use irss_core_crypto::{Domain, NONCE_LEN, random_nonce};
+use irss_core_crypto::{Domain, NONCE_LEN, hex, random_nonce};
 use irss_proto::{
     ApiRequest, ApiResponse, ApiState, CertBody, CertKind, Certificate, NonceStore, PendingView,
     Profile, ProtoError, QrPolicy, RevocationList, SignedDecision, SignedQr, TrustAnchor,
@@ -67,6 +67,12 @@ pub enum BrokerError {
     /// Ingresso nel relay non autorizzato.
     #[error("ingresso nella sessione non autorizzato")]
     JoinDenied,
+    /// Registro della sessione già consegnato da questo capo.
+    #[error("registro di questa sessione già consegnato")]
+    LogAlreadyStored,
+    /// Registro della sessione non salvabile.
+    #[error("registro di sessione non salvato: {0}")]
+    LogStorage(String),
     /// Il registro non si può scrivere: per sicurezza non si aprono sessioni.
     #[error("registro eventi non scrivibile: nessuna nuova sessione")]
     AuditUnavailable,
@@ -144,7 +150,21 @@ pub struct Broker {
     log: Vec<Event>,
     audit: AuditLog,
     audit_ok: bool,
+    accepted: HashMap<Id, AcceptedSession>,
+    logs_dir: Option<std::path::PathBuf>,
 }
+
+/// Sessione accettata: chi può consegnarne il registro (per 7 giorni).
+#[derive(Debug, Clone)]
+struct AcceptedSession {
+    machine: String,
+    technician: String,
+    at: u64,
+    stored: [bool; 2],
+}
+
+/// Per quanto tempo si accetta il registro di una sessione.
+const LOG_WINDOW: u64 = 7 * 86_400;
 
 impl Broker {
     /// Nuovo centralino con la radice di fiducia e l'elenco di revoca.
@@ -161,6 +181,8 @@ impl Broker {
             log: Vec::new(),
             audit: AuditLog::memory(),
             audit_ok: true,
+            accepted: HashMap::new(),
+            logs_dir: None,
         }
     }
 
@@ -178,6 +200,7 @@ impl Broker {
         b.nonces = NonceStore::persistent(&dir.join("codici-usati.txt"), now)
             .map_err(|e| format!("registro codici: {e}"))?;
         b.audit = AuditLog::open(&dir.join("registro.log"))?;
+        b.logs_dir = Some(dir.join("registri-sessione"));
         b.record(now, "centralino avviato");
         Ok(b)
     }
@@ -395,6 +418,73 @@ impl Broker {
             self.record(now, t);
         }
         self.requests.retain(|_, r| r.expires >= now);
+        self.accepted.retain(|_, a| a.at + LOG_WINDOW >= now);
+    }
+
+    /// Conserva il registro (cifrato) di una sessione consegnato da uno dei
+    /// due capi. Il centralino controlla solo chi lo consegna, non lo legge.
+    pub fn store_log(
+        &mut self,
+        token: &Id,
+        bytes: &[u8],
+        now: u64,
+    ) -> Result<[u8; 32], BrokerError> {
+        self.expire(now);
+        let r = self.store_log_inner(token, bytes, now);
+        match r {
+            Ok(h) => Ok(h),
+            Err(e) => self.fail(now, "registro di sessione", e),
+        }
+    }
+
+    fn store_log_inner(
+        &mut self,
+        token: &Id,
+        bytes: &[u8],
+        now: u64,
+    ) -> Result<[u8; 32], BrokerError> {
+        let me = self
+            .logins
+            .get(token)
+            .filter(|s| s.expires >= now)
+            .map(|s| s.cert.clone())
+            .ok_or(BrokerError::NotLoggedIn)?;
+        let sealed = irss_proto::SealedLog::from_bytes(bytes)?;
+        let acc = self
+            .accepted
+            .get(&sealed.session)
+            .ok_or(BrokerError::UnknownRequest)?;
+        let (slot, owner) = match (me.kind, sealed.role.as_str()) {
+            (CertKind::Technician, "tecnico") => (0, &acc.technician),
+            (CertKind::Machine, "cliente") => (1, &acc.machine),
+            _ => return Err(BrokerError::WrongRole),
+        };
+        if *owner != me.subject {
+            return Err(BrokerError::NotAuthorized);
+        }
+        if acc.stored[slot] {
+            return Err(BrokerError::LogAlreadyStored);
+        }
+        let hash = irss_core_crypto::sha256(bytes);
+        if let Some(dir) = &self.logs_dir {
+            std::fs::create_dir_all(dir).map_err(|e| BrokerError::LogStorage(e.to_string()))?;
+            let path = dir.join(format!("{}-{}.irsslog", hex(&sealed.session), sealed.role));
+            std::fs::write(&path, bytes).map_err(|e| BrokerError::LogStorage(e.to_string()))?;
+        }
+        if let Some(a) = self.accepted.get_mut(&sealed.session) {
+            a.stored[slot] = true;
+        }
+        self.record(
+            now,
+            format!(
+                "registro di sessione {} conservato ({} {}, SHA-256 {})",
+                hex(&sealed.session),
+                sealed.role,
+                me.subject,
+                hex(&hash)
+            ),
+        );
+        Ok(hash)
     }
 
     /// Richiesta in attesa per una macchina (la mostra la finestra «Accetta»).
@@ -460,6 +550,15 @@ impl Broker {
             if matches!(state, RequestState::Accepted { .. }) {
                 r.accepted_at = Some(now);
                 r.expires = r.expires.max(now + JOIN_WINDOW);
+                self.accepted.insert(
+                    body.request_id,
+                    AcceptedSession {
+                        machine: r.machine.clone(),
+                        technician: r.view.technician.clone(),
+                        at: now,
+                        stored: [false; 2],
+                    },
+                );
             }
         }
         Ok(state)
@@ -609,6 +708,10 @@ impl Broker {
                     requested: v.requested,
                     answer_by: v.answer_by,
                 })),
+                Err(e) => err(e),
+            },
+            ApiRequest::UploadLog { token, log } => match self.store_log(&token, &log, now) {
+                Ok(h) => ApiResponse::LogStored(h),
                 Err(e) => err(e),
             },
             ApiRequest::Decide { token, decision } => {

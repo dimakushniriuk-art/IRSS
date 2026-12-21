@@ -10,7 +10,9 @@ publish = false
 egui = { version = "0.38.1", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp"] }
 irss-chat = { version = "0.0.0", path = "../chat" }
+irss-core-crypto = { version = "0.0.0", path = "../core-crypto" }
 irss-files = { version = "0.0.0", path = "../files" }
+irss-proto = { version = "0.0.0", path = "../proto" }
 irss-translate = { version = "0.0.0", path = "../translate" }
 irss-transport = { version = "0.0.0", path = "../transport" }
 tokio = { version = "1.55.0", features = ["sync"] }

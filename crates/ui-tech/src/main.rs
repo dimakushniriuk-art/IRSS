@@ -12,14 +12,16 @@ mod viewer;
 const HELP: &str = "irss-ui-tech: programma del tecnico (fase 0)
 
 Comandi:
-  assisti --server IP:PORTA --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE --codice CODICE [--profilo vista|controllo|completo] [--senza-finestra] [--cartella-file DIR] [--lingua it|en|de|fr|es] [--modelli DIR]
+  assisti --server IP:PORTA --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE --codice CODICE [--profilo vista|controllo|completo] [--senza-finestra] [--cartella-file DIR] [--lingua it|en|de|fr|es] [--modelli DIR] [--chiave-registri FILE]
       login al centralino, presenta il codice del cliente, attende «Accetta», apre il canale
       cifrato e mostra lo schermo del cliente in una finestra (mouse e tastiera se concessi).
       --senza-finestra: solo chat e file nel terminale (prove). File ricevuti e registro dei
       file in --cartella-file (predefinita: IRSS-ricevuti nella cartella dell'utente).
       --lingua: lingua del tecnico (predefinita it). --modelli: cartella dei modelli di
       traduzione OPUS-MT (predefinita: modelli-traduzione accanto al programma); i messaggi
-      del cliente vengono tradotti su questo PC e il cliente riceve anche la traduzione";
+      del cliente vengono tradotti su questo PC e il cliente riceve anche la traduzione.
+      --chiave-registri: chiave pubblica dei registri; a fine sessione il registro viene
+      firmato, cifrato e consegnato al centralino (senza: copia leggibile solo su questo PC)";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -40,7 +42,12 @@ fn run(_args: &[String]) -> Result<(), String> {
 #[cfg(feature = "sim-usb")]
 fn run(args: &[String]) -> Result<(), String> {
     let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
-    let (channel, client, machine, granted) = rt.block_on(connect(args))?;
+    let (channel, client, machine, granted, ctx) = rt.block_on(connect(args))?;
+    let rec = irss_ui_common::Recorder::new(ctx.session_id, "tecnico", &ctx.me, &machine);
+    rec.event(&format!(
+        "sessione aperta con {machine}: {}",
+        granted.describe()
+    ));
     let title = format!("{} ({})", channel.peer.subject, channel.peer.organization);
     let files_dir = args
         .iter()
@@ -53,13 +60,21 @@ fn run(args: &[String]) -> Result<(), String> {
                 .unwrap_or_else(|| ".".into());
             std::path::PathBuf::from(home).join("IRSS-ricevuti")
         });
-    let link_cfg = link_config(args, &granted, files_dir)?;
+    let link_cfg = link_config(args, &granted, files_dir.clone())?;
     let reason = if args.iter().any(|a| a == "--senza-finestra") {
-        rt.block_on(headless(channel, &machine, link_cfg))
+        rt.block_on(headless(channel, &machine, link_cfg, &rec))
     } else {
-        windowed(&rt, channel, title, granted, link_cfg)?
+        windowed(&rt, channel, title, granted, link_cfg, &rec)?
     };
     println!("Sessione chiusa: {reason}");
+    rt.block_on(finish_log(
+        args,
+        &rec,
+        &ctx,
+        &client,
+        &files_dir,
+        &reason.to_string(),
+    ));
     rt.block_on(client.shutdown());
     Ok(())
 }
@@ -119,6 +134,7 @@ async fn headless(
     channel: Channel,
     machine: &str,
     link_cfg: irss_ui_common::LinkConfig,
+    rec: &irss_ui_common::Recorder,
 ) -> irss_transport::CloseReason {
     use irss_transport::console::console_lines;
     use irss_transport::{Event, Outgoing, run_session};
@@ -134,7 +150,7 @@ async fn headless(
     let link = ChatLink::start(
         link_cfg,
         out_tx.clone(),
-        Arc::new(move |l| println!("{}", l.console_text(&peer))),
+        rec.wrap(Arc::new(move |l| println!("{}", l.console_text(&peer)))),
     );
     let (line_tx, mut line_rx) = mpsc::channel::<String>(16);
     console_lines(line_tx);
@@ -206,6 +222,7 @@ fn windowed(
     title: String,
     granted: irss_proto::Profile,
     link_cfg: irss_ui_common::LinkConfig,
+    rec: &irss_ui_common::Recorder,
 ) -> Result<irss_transport::CloseReason, String> {
     use irss_transport::{Event, Outgoing, run_session};
     use irss_ui_common::{ChatLink, system_fonts};
@@ -223,12 +240,12 @@ fn windowed(
         ChatLink::start(
             link_cfg,
             out_tx.clone(),
-            Arc::new(move |l| {
+            rec.wrap(Arc::new(move |l| {
                 if let Ok(mut s) = sh.lock() {
                     s.log.push(l);
                     s.repaint();
                 }
-            }),
+            })),
         )
     };
     let sh = shared.clone();
@@ -311,6 +328,7 @@ async fn connect(
         irss_transport::RelayClient,
         String,
         irss_proto::Profile,
+        LogCtx,
     ),
     String,
 > {
@@ -416,5 +434,77 @@ async fn connect(
         "Canale cifrato verificato con la macchina {} ({}).",
         channel.peer.subject, channel.peer.organization
     );
-    Ok((channel, client, machine, granted))
+    Ok((
+        channel,
+        client,
+        machine,
+        granted,
+        LogCtx {
+            key,
+            cert,
+            session_id,
+            me,
+        },
+    ))
+}
+
+/// Cosa serve per firmare e consegnare il registro della sessione.
+#[cfg(feature = "sim-usb")]
+struct LogCtx {
+    key: irss_hwkey_client::sim::SimUsbKey,
+    cert: irss_proto::Certificate,
+    session_id: [u8; 16],
+    me: String,
+}
+
+/// Chiude il registro, lo salva e prova a consegnarlo (anche quelli rimasti
+/// indietro dalle sessioni precedenti).
+#[cfg(feature = "sim-usb")]
+async fn finish_log(
+    args: &[String],
+    rec: &irss_ui_common::Recorder,
+    ctx: &LogCtx,
+    client: &irss_transport::RelayClient,
+    files_dir: &std::path::Path,
+    reason: &str,
+) {
+    use irss_transport::client_api::{login, send_pending_logs, server_now};
+    let Some(log) = rec.finish(reason) else {
+        return;
+    };
+    let audit = match args
+        .iter()
+        .position(|a| a == "--chiave-registri")
+        .and_then(|i| args.get(i + 1))
+    {
+        Some(p) => match std::fs::read(p)
+            .map_err(|e| e.to_string())
+            .and_then(|b| irss_core_crypto::PublicKey::from_sec1(&b).map_err(|e| e.to_string()))
+        {
+            Ok(k) => Some(k),
+            Err(e) => {
+                println!("Chiave dei registri non valida ({p}: {e}).");
+                None
+            }
+        },
+        None => None,
+    };
+    let dir = files_dir.join("registri-sessione");
+    match irss_ui_common::save_log(&log, &ctx.key, &ctx.cert, audit.as_ref(), &dir) {
+        Ok((p, msg)) => println!("{msg} ({})", p.display()),
+        Err(e) => println!("Registro di sessione non salvato: {e}"),
+    }
+    if audit.is_none() {
+        return;
+    }
+    let sent = async {
+        let mut api = client.api().await.map_err(|e| e.to_string())?;
+        let (token, _, _) = login(&mut api, &ctx.cert, &ctx.key, server_now(0)).await?;
+        Ok::<_, String>(send_pending_logs(&mut api, token, &dir).await)
+    }
+    .await;
+    match sent {
+        Ok(msgs) => msgs.iter().for_each(|m| println!("{m}")),
+        Err(e) => println!("Registro non consegnato ora ({e}): riprovo alla prossima sessione."),
+    }
 }

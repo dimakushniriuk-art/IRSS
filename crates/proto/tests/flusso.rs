@@ -246,3 +246,38 @@ fn file_andata_e_ritorno() {
         m.anchor
     );
 }
+
+#[test]
+fn registro_di_sessione_firmato_e_cifrato() {
+    let m = mondo();
+    let audit = SoftKey::generate().unwrap();
+    let mut log = SessionLog::new([9; 16], "cliente", "MAC-0001", "Mario Rossi", NOW);
+    log.push(NOW + 1, "accettato: visualizzazione");
+    log.push(NOW + 5, "istruzione critica n.1 confermata");
+    log.ended = NOW + 60;
+    log.reason = "terminata dall'utente".into();
+    let sealed = SealedLog::seal(&log, &m.cliente, &m.cert, &audit.public_key()).unwrap();
+    let bytes = sealed.to_bytes().unwrap();
+    // Il centralino vede solo sessione e ruolo.
+    let s = SealedLog::from_bytes(&bytes).unwrap();
+    assert_eq!((s.session, s.role.as_str()), ([9; 16], "cliente"));
+    assert!(!bytes.windows(8).any(|w| w == b"MAC-0001"));
+    let (back, cert) = s.open(&audit, &m.anchor).unwrap();
+    assert_eq!(back, log);
+    assert_eq!(cert.subject, "MAC-0001");
+    // Chiave dei registri sbagliata, busta cambiata, registro alterato.
+    assert!(s.open(&SoftKey::generate().unwrap(), &m.anchor).is_err());
+    let mut other = s.clone();
+    other.session = [8; 16];
+    assert!(other.open(&audit, &m.anchor).is_err());
+    let mut other = s.clone();
+    other.role = "tecnico".into();
+    assert!(other.open(&audit, &m.anchor).is_err());
+    // Firmato da una chiave che non è quella del certificato.
+    let ladro = SoftKey::generate().unwrap();
+    let falso = SealedLog::seal(&log, &ladro, &m.cert, &audit.public_key()).unwrap();
+    assert!(falso.open(&audit, &m.anchor).is_err());
+    // Certificato di un'altra CA.
+    let altra = mondo();
+    assert!(s.open(&audit, &altra.anchor).is_err());
+}

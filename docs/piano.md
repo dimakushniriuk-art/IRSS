@@ -158,11 +158,20 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [ ] Glossario tecnico iniziale da far approvare a Dima
 - [ ] Attribuzione CC-BY visibile anche in «Informazioni» dell'installatore (oggi nella chat e in `ATTRIBUZIONE.txt`)
 
-### 12. Registri, installazione, aggiornamenti **(c)** `[ ]`
-- [ ] Registro di sessione cifrato caricato dagli endpoint
-- [ ] Installatore firmato, nessun servizio a riposo
-- [ ] Updater firmato, niente downgrade
-- [ ] Decisione servizio SYSTEM per UAC/login
+### 12. Registri, installazione, aggiornamenti **(c)** `[~]`
+- [x] Registro di sessione su ciascun capo: eventi (accettazione, permessi, istruzioni critiche e conferme, file, avvisi, chiusura) e numero di messaggi, **senza il testo della chat**
+- [x] Firmato dalla chiave di chi lo scrive e cifrato (ECDH P-256 + HKDF + AES-256-GCM) per la chiave dei registri; il centralino lo conserva senza poterlo leggere e ne scrive lo SHA-256 nel suo registro a catena
+- [x] Il centralino accetta il registro solo dal tecnico o dalla macchina di quella sessione, una volta per capo, entro 7 giorni
+- [x] Registri non consegnati restano in `registri-sessione/` e partono alla sessione successiva; senza chiave dei registri resta una copia leggibile solo sul PC
+- [x] `ca-tool chiave-registri` e `ca-tool leggi-registro` (apre e verifica firma e certificato); provato a tre processi
+- [x] Aggiornamenti: manifesto firmato con chiave offline separata dalla CA (componente, canale, versione, scadenza max 90 giorni, SHA-256 dei file)
+- [x] Niente downgrade né ripetizioni (versione più alta mai installata ricordata), manifesto scaduto rifiutato, file riverificati dopo la copia, versione attiva cambiata in modo atomico, versione precedente conservata
+- [x] `ca-tool chiave-aggiornamenti`, `ca-tool firma-aggiornamento`, `irss-updater installa|stato`
+- [ ] Scaricamento automatico degli aggiornamenti dal centralino (oggi: cartella locale)
+- [ ] Chiave dei registri e chiave degli aggiornamenti su hardware offline (oggi: file di sviluppo)
+- [ ] Installatore Windows (MSI) con firma Authenticode: **serve un certificato di firma del codice (decisione e costo di Dima)**
+- [x] Decisione provvisoria: nessun servizio a riposo; il programma del cliente gira solo quando l'operatore lo avvia (vedi decisioni)
+- [ ] Servizio SYSTEM per finestre UAC e schermata di accesso: rimandato alla V2, da rivalutare dopo il pilota
 
 ## D. Verifica
 
