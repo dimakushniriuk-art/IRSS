@@ -11,6 +11,7 @@ use irss_proto::{
 };
 use irss_transport::client_api::{call, login, send_pending_logs, server_now};
 use irss_transport::{ApiClient, PeerIdentity, RelayClient, Role, establish};
+use irss_ui_common::testi::{f1, testi};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -285,6 +286,7 @@ async fn serve(
     token: [u8; 16],
     offset: i64,
 ) -> Served {
+    let t = testi(lang);
     let mut code: Option<Code> = None;
     let mut polls = 0u32;
     loop {
@@ -335,9 +337,7 @@ async fn serve(
             }
         };
         let Some(answer) = answer else {
-            send(Update::Closed(
-                "Nessuna risposta entro 2 minuti: la richiesta è stata rifiutata.".into(),
-            ));
+            send(Update::Closed(t.nessuna_risposta.into()));
             continue;
         };
         let (accept, profile) = match answer {
@@ -384,20 +384,15 @@ async fn serve(
                 ..
             })) if accept => (session_id, technician),
             Ok(_) if !accept => {
-                send(Update::Closed(format!(
-                    "Hai rifiutato la richiesta di {}.",
-                    view.technician
-                )));
+                send(Update::Closed(f1(t.hai_rifiutato, &view.technician)));
                 continue;
             }
             Ok(_) => {
-                send(Update::Closed(
-                    "La richiesta non è più valida (scaduta o annullata).".into(),
-                ));
+                send(Update::Closed(t.non_valida.into()));
                 continue;
             }
             Err(e) => {
-                send(Update::Closed(format!("Risposta non inviata: {e}")));
+                send(Update::Closed(f1(t.risposta_non_inviata, e)));
                 continue;
             }
         };
@@ -420,9 +415,7 @@ async fn serve(
         .await;
         match opened {
             Ok(channel) => return Served::Session(Box::new(channel), profile, session_id),
-            Err(e) => send(Update::Closed(format!(
-                "Canale cifrato con il tecnico non aperto: {e}"
-            ))),
+            Err(e) => send(Update::Closed(f1(t.canale_ko, e))),
         }
     }
 }

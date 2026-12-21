@@ -13,6 +13,8 @@ use std::process::ExitCode;
 mod app;
 #[cfg(feature = "sim-usb")]
 mod config;
+#[cfg(all(test, feature = "sim-usb"))]
+mod prove;
 #[cfg(feature = "sim-usb")]
 mod qr;
 #[cfg(feature = "sim-usb")]
@@ -429,6 +431,8 @@ async fn session_window(
         }))
     };
     let sh = shared.clone();
+    let lang_ui = lang.clone();
+    let tl = irss_ui_common::testi::testi(&lang);
     let session = tokio::spawn(async move {
         let reason = machine_session(
             channel,
@@ -441,7 +445,7 @@ async fn session_window(
         )
         .await;
         if let Ok(mut s) = sh.lock() {
-            s.closed = Some(reason.to_string());
+            s.closed = Some(app::close_text(tl, &reason));
             s.repaint();
         }
         reason
@@ -471,7 +475,9 @@ async fn session_window(
                     s.ctx = Some(cc.egui_ctx.clone());
                 }
                 irss_ui_common::theme::apply(&cc.egui_ctx);
-                Ok(Box::new(SessionApp::new(SessionView::new(sh, tx, info))))
+                Ok(Box::new(SessionApp::new(SessionView::new(
+                    sh, tx, info, &lang_ui,
+                ))))
             }),
         )
     });

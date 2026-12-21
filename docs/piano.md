@@ -153,7 +153,7 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 
 > **Requisito di sicurezza (non togliere):** la chat è libera, **tranne** le istruzioni marcate come critiche e i testi di sicurezza. Solo per questi il cliente deve confermare («Ho capito, confermo» o `/ok N`), e il tecnico non può inviarne un altro finché il precedente non è confermato. Serve a provare che il cliente ha capito un'istruzione che può mettere a rischio persone o impianti.
 
-### 11. Traduzione `[~]` (funziona; restano pacchetto, int8, interfaccia cliente nella sua lingua)
+### 11. Traduzione `[~]` (funziona; restano pacchetto, int8, approvazione dei testi tradotti)
 - [x] Motore locale in Rust puro (`candle`, MIT/Apache-2.0) per i modelli OPUS-MT, solo sul PC del tecnico; nessuna rete durante l'uso
 - [x] Vocabolario SentencePiece proprio (Viterbi), pesi letti in memoria (niente `unsafe`), massimo 400 pezzi per frase
 - [x] Modelli in cartella con `MANIFEST.sha256`: ogni file ricontrollato prima del caricamento, modello alterato rifiutato
@@ -167,7 +167,7 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [ ] Prova delle altre coppie (de, fr, es) e misura della memoria sul PC del tecnico
 - [ ] Modelli nel pacchetto del tecnico (installatore, passo 12) e manifesto firmato con la chiave IRSS
 - [ ] Quantizzazione int8 (oggi float16 su disco, float32 in calcolo): solo se servono meno memoria o più velocità
-- [ ] Testi dell'interfaccia del cliente nella sua lingua (oggi in italiano)
+- [x] Testi dell'interfaccia del cliente nella sua lingua: finestra, richiesta, consenso, riepilogo, chat ed errori in it/en/de/fr/es da `lingua` della configurazione (`ui-common/src/testi.rs`, prova che ogni lingua ha tutti i testi). Traduzioni = **bozza da far approvare**
 - [ ] Glossario tecnico iniziale da far approvare a Dima
 - [ ] Attribuzione CC-BY visibile anche in «Informazioni» dell'installatore (oggi nella chat e in `ATTRIBUZIONE.txt`)
 
@@ -194,6 +194,7 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [x] Prove di abuso: ogni bit cambiato in certificato/manifesto/registro e ogni carattere del QR mai accettati; centralino con richieste casuali senza chiave: mai accesso; file ostili mai fuori cartella né con impronta falsa; raffica di comandi tagliata a 400/s; solo visione = nessun comando; istruzioni critiche una alla volta
 - [x] Difesa trovata con le prove: limite di 10 000 sfide di login aperte (prima crescevano senza limite)
 - [x] Vulnerabilità note nelle librerie: `cargo deny check` (RustSec) in CI
+- [x] Prove automatiche del programma del cliente contro un centralino vero nello stesso processo (`ui-client/src/prove.rs`, feature `sim-usb`): QR scaduto rifiutato, codice riusato rifiutato (testo e QR), rifiuto, chiave tolta in attesa (programma inerte) e in sessione (chiusura < 1 s), PIN sbagliato e certificato di un'altra CA, mouse e tastiera solo dopo il consenso
 - [~] Test per ogni `REQ-xxx`: 38 su 43 hanno una prova automatica (test o CI) ([requisiti.md](requisiti.md))
 - [ ] Fuzzing prolungato guidato dalla copertura (cargo-fuzz, su macchina dedicata) e analisi statica
 - [x] Limite di connessioni sul relay (minaccia D3): indirizzo verificato, 32 aperte e 60 nuove ogni 10 s per IP, 10 000 in tutto, 20 richieste API/s

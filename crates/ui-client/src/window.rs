@@ -6,6 +6,7 @@ use crate::session::{UserCmd, tech_input_recent};
 use eframe::egui;
 use egui::RichText;
 use irss_proto::Profile;
+use irss_ui_common::testi::{Testi, f1, f2, testi};
 use irss_ui_common::{ChatAction, ChatLog, ChatWindow, Role, bold, save_pasted_image, theme};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -75,6 +76,8 @@ pub struct SessionView {
     pub notes: Option<Vec<String>>,
     /// Offrire «Nuova assistenza» a fine sessione.
     pub offer_new: bool,
+    /// Testi nella lingua del cliente.
+    t: &'static Testi,
 }
 
 fn clock(d: Duration) -> String {
@@ -93,8 +96,9 @@ impl SessionView {
         shared: Arc<Mutex<ClientShared>>,
         cmds: mpsc::Sender<UserCmd>,
         info: SessionInfo,
+        lang: &str,
     ) -> Self {
-        let mut chat = ChatWindow::new(Role::Customer, &info.technician);
+        let mut chat = ChatWindow::new(Role::Customer, &info.technician).with_lang(lang);
         chat.open = false;
         SessionView {
             shared,
@@ -110,6 +114,7 @@ impl SessionView {
             ever_enabled: false,
             notes: None,
             offer_new: false,
+            t: testi(lang),
         }
     }
 
@@ -166,6 +171,7 @@ impl SessionView {
         // Un clic arrivato mentre il tecnico usa mouse e tastiera potrebbe
         // essere suo: niente conferme e niente consensi in quel momento.
         let locked = control_on && tech_input_recent();
+        let t = self.t;
         self.chat.lock_confirm = locked;
         let pending = shared.log.pending_confirmations().len();
         let unread = self.chat.unread(&shared.log);
@@ -179,25 +185,25 @@ impl SessionView {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     theme::dot(ui, theme::OK, 5.0);
-                    ui.label(bold("Sessione attiva", 15.0).color(theme::OK));
+                    ui.label(bold(t.sessione_attiva, 15.0).color(theme::OK));
                     ui.label(
                         RichText::new(clock(elapsed))
                             .monospace()
                             .color(theme::MUTED),
                     )
-                    .on_hover_text("Durata della sessione");
+                    .on_hover_text(t.durata_aiuto);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
-                            .add(theme::danger("Termina").min_size(egui::vec2(110.0, 34.0)))
-                            .on_hover_text("Chiude subito la sessione")
+                            .add(theme::danger(t.termina).min_size(egui::vec2(110.0, 34.0)))
+                            .on_hover_text(t.termina_aiuto)
                             .clicked()
                         {
                             self.end();
                         }
                         let chat = if unread > 0 && !self.chat.open {
-                            RichText::new(format!("Chat ({unread})")).color(theme::ACCENT)
+                            RichText::new(format!("{} ({unread})", t.chat)).color(theme::ACCENT)
                         } else {
-                            RichText::new("Chat")
+                            RichText::new(t.chat)
                         };
                         if ui.selectable_label(self.chat.open, chat).clicked() {
                             self.chat.open = !self.chat.open;
@@ -218,14 +224,14 @@ impl SessionView {
                 )
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(bold("Chat", 16.0));
+                        ui.label(bold(t.chat, 16.0));
                         ui.label(
-                            RichText::new(format!("con {}", self.info.technician))
+                            RichText::new(f1(t.con, &self.info.technician))
                                 .small()
                                 .color(theme::MUTED),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.small_button("Chiudi").clicked() {
+                            if ui.small_button(t.chiudi).clicked() {
                                 self.chat.open = false;
                             }
                         });
@@ -236,42 +242,44 @@ impl SessionView {
         }
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(theme::BG).inner_margin(egui::Margin::same(24)))
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::BG)
+                    .inner_margin(egui::Margin::same(24)),
+            )
             .show(ui, |ui| {
-            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                self.who(ui);
-                ui.add_space(12.0);
-                self.control_card(ui, control_on, locked);
-                ui.add_space(12.0);
-                self.permissions(ui, control_on);
-                if pending > 0 {
-                    ui.add_space(12.0);
-                    theme::card(theme::DANGER_SOFT, theme::DANGER).show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.label(bold(
-                            if pending == 1 {
-                                "Hai 1 istruzione da confermare nella chat.".to_string()
-                            } else {
-                                format!("Hai {pending} istruzioni da confermare nella chat.")
-                            },
-                            15.0,
-                        )
-                        .color(theme::DANGER_TEXT));
-                        if !self.chat.open && ui.button("Apri la chat").clicked() {
-                            self.chat.open = true;
+                egui::ScrollArea::vertical()
+                    .auto_shrink(false)
+                    .show(ui, |ui| {
+                        self.who(ui);
+                        ui.add_space(12.0);
+                        self.control_card(ui, control_on, locked);
+                        ui.add_space(12.0);
+                        self.permissions(ui, control_on);
+                        if pending > 0 {
+                            ui.add_space(12.0);
+                            theme::card(theme::DANGER_SOFT, theme::DANGER).show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.label(
+                                    bold(
+                                        if pending == 1 {
+                                            t.istr_una.to_string()
+                                        } else {
+                                            f1(t.istr_n, pending)
+                                        },
+                                        15.0,
+                                    )
+                                    .color(theme::DANGER_TEXT),
+                                );
+                                if !self.chat.open && ui.button(t.apri_chat).clicked() {
+                                    self.chat.open = true;
+                                }
+                            });
                         }
+                        ui.add_space(14.0);
+                        ui.label(RichText::new(t.piede_sessione).small().color(theme::MUTED));
                     });
-                }
-                ui.add_space(14.0);
-                ui.label(
-                    RichText::new(
-                        "Togliendo la chiave IRSS la sessione si chiude all'istante. Tutto ciò che accade è nel registro della sessione.",
-                    )
-                    .small()
-                    .color(theme::MUTED),
-                );
             });
-        });
         drop(shared);
 
         if self.prompt && active {
@@ -299,39 +307,28 @@ impl SessionView {
 
     /// Chi è collegato, verificato dal certificato IRSS.
     fn who(&self, ui: &mut egui::Ui) {
-        ui.label(theme::kicker("Assistenza remota IRSS", theme::ACCENT));
+        let t = self.t;
+        ui.label(theme::kicker(t.assistenza_remota, theme::ACCENT));
         ui.label(bold(self.info.technician.clone(), 30.0));
         ui.horizontal(|ui| {
             ui.label(RichText::new(&self.info.technician_org).color(theme::MUTED));
             theme::dot(ui, theme::OK, 4.0);
-            ui.label(RichText::new("identità verificata dal certificato IRSS").color(theme::OK))
-                .on_hover_text(
-                    "Nome e ruolo vengono dal certificato del tecnico, firmato dall'autorità IRSS e controllato da questo PC.",
-                );
+            ui.label(RichText::new(t.identita).color(theme::OK))
+                .on_hover_text(t.identita_aiuto);
         });
-        ui.label(
-            RichText::new(format!(
-                "sta assistendo questo PC ({}) e vede il tuo schermo.",
-                self.info.machine
-            ))
-            .color(theme::TEXT),
-        );
+        ui.label(RichText::new(f1(t.sta_assistendo, &self.info.machine)).color(theme::TEXT));
     }
 
     /// Scheda grande: mouse e tastiera del tecnico, con il solo pulsante che
     /// li abilita o li blocca.
     fn control_card(&mut self, ui: &mut egui::Ui, on: bool, locked: bool) {
+        let t = self.t;
         if !self.info.profile.control {
             theme::card(theme::PANEL, theme::LINE).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(theme::kicker("Mouse e tastiera", theme::MUTED));
-                ui.label(bold("Solo visualizzazione", 22.0));
-                ui.label(
-                    RichText::new(
-                        "Il tecnico vede il tuo schermo ma non può usare mouse e tastiera di questo PC.",
-                    )
-                    .color(theme::MUTED),
-                );
+                ui.label(theme::kicker(t.mouse_tastiera, theme::MUTED));
+                ui.label(bold(t.solo_vista, 22.0));
+                ui.label(RichText::new(t.solo_vista_spiega).color(theme::MUTED));
             });
             return;
         }
@@ -347,48 +344,36 @@ impl SessionView {
             .inner_margin(egui::Margin::same(18))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(theme::kicker("Mouse e tastiera del tecnico", title));
+                ui.label(theme::kicker(t.mouse_tastiera_tecnico, title));
                 if on {
-                    ui.label(bold("ABILITATI", 30.0).color(theme::ACCENT));
-                    ui.label(format!(
-                        "{} può muovere il mouse, cliccare e scrivere su questo PC.",
-                        self.info.technician
-                    ));
+                    ui.label(bold(t.abilitati, 30.0).color(theme::ACCENT));
+                    ui.label(f1(t.puo_muovere, &self.info.technician));
                     ui.add_space(8.0);
                     let r = ui
                         .add(
                             egui::Button::new((
                                 egui::Atom::grow(),
-                                bold("BLOCCA MOUSE E TASTIERA", 18.0).color(egui::Color32::WHITE),
+                                bold(t.blocca, 18.0).color(egui::Color32::WHITE),
                                 egui::Atom::grow(),
                             ))
                             .fill(theme::DANGER)
                             .corner_radius(egui::CornerRadius::same(12))
                             .min_size(egui::vec2(ui.available_width(), 54.0)),
                         )
-                        .on_hover_text("Da questo momento nessun movimento del tecnico arriva al PC");
+                        .on_hover_text(t.blocca_aiuto);
                     if r.clicked() {
                         self.set_control(false);
                     }
                     if locked {
-                        ui.label(
-                            RichText::new("Il tecnico sta usando mouse e tastiera adesso.")
-                                .small()
-                                .color(theme::ACCENT),
-                        );
+                        ui.label(RichText::new(t.sta_usando).small().color(theme::ACCENT));
                     }
                 } else {
-                    ui.label(bold("BLOCCATI", 30.0));
-                    ui.label(
-                        RichText::new(
-                            "Il tecnico vede lo schermo ma non può muovere il mouse né scrivere. Abilitali solo quando serve: potrai bloccarli in ogni momento.",
-                        )
-                        .color(theme::MUTED),
-                    );
+                    ui.label(bold(t.bloccati, 30.0));
+                    ui.label(RichText::new(t.bloccati_spiega).color(theme::MUTED));
                     ui.add_space(8.0);
                     if ui
                         .add(
-                            theme::primary("ABILITA MOUSE E TASTIERA", 18.0)
+                            theme::primary(t.abilita, 18.0)
                                 .min_size(egui::vec2(ui.available_width(), 54.0)),
                         )
                         .clicked()
@@ -401,26 +386,27 @@ impl SessionView {
 
     fn permissions(&self, ui: &mut egui::Ui, control_on: bool) {
         let p = self.info.profile;
-        ui.label(theme::kicker("Permessi di questa sessione", theme::MUTED));
+        let t = self.t;
+        ui.label(theme::kicker(t.permessi, theme::MUTED));
         ui.columns(3, |cols| {
-            tile(&mut cols[0], "Vedere", "lo schermo", true, theme::OK);
+            tile(&mut cols[0], t.vedere, t.lo_schermo, true, theme::OK);
             tile(
                 &mut cols[1],
-                "Comandare",
+                t.comandare,
                 if !p.control {
-                    "non concesso"
+                    t.non_concesso
                 } else if control_on {
-                    "abilitato ora"
+                    t.abilitato_ora
                 } else {
-                    "bloccato"
+                    t.bloccato
                 },
                 p.control && control_on,
                 theme::ACCENT,
             );
             tile(
                 &mut cols[2],
-                "File",
-                if p.files { "concessi" } else { "non concessi" },
+                t.file,
+                if p.files { t.concessi } else { t.non_concessi },
                 p.files,
                 theme::INFO,
             );
@@ -430,6 +416,7 @@ impl SessionView {
     /// Richiesta in primo piano: il tecnico chiede mouse e tastiera.
     fn consent_modal(&mut self, ctx: &egui::Context, locked: bool) {
         let mut choice = None;
+        let t = self.t;
         egui::Modal::new(egui::Id::unique("consenso-comando"))
             .frame(
                 egui::Frame::new()
@@ -440,26 +427,16 @@ impl SessionView {
             )
             .show(ctx, |ui| {
                 ui.set_width(480.0);
-                ui.label(theme::kicker("Richiesta del tecnico", theme::ACCENT));
-                ui.label(bold(
-                    format!("{} chiede di usare mouse e tastiera di questo PC.", self.info.technician),
-                    22.0,
-                ));
+                ui.label(theme::kicker(t.richiesta_tecnico, theme::ACCENT));
+                ui.label(bold(f1(t.chiede_mouse, &self.info.technician), 22.0));
                 ui.add_space(6.0);
-                ui.label(
-                    "Potrà muovere il mouse, cliccare e scrivere come se fosse seduto al tuo posto.",
-                );
-                ui.label(
-                    RichText::new(
-                        "Puoi bloccarlo in qualunque momento con «Blocca mouse e tastiera», con «Termina» o togliendo la chiave IRSS.",
-                    )
-                    .color(theme::MUTED),
-                );
+                ui.label(t.potra);
+                ui.label(RichText::new(t.puoi_bloccarlo).color(theme::MUTED));
                 ui.add_space(14.0);
                 if ui
                     .add_enabled(
                         !locked,
-                        theme::primary("ABILITA MOUSE E TASTIERA", 18.0)
+                        theme::primary(t.abilita, 18.0)
                             .min_size(egui::vec2(ui.available_width(), 54.0)),
                     )
                     .clicked()
@@ -469,7 +446,7 @@ impl SessionView {
                 ui.add_space(4.0);
                 if ui
                     .add(
-                        egui::Button::new((egui::Atom::grow(), "Non ora", egui::Atom::grow()))
+                        egui::Button::new((egui::Atom::grow(), t.non_ora, egui::Atom::grow()))
                             .min_size(egui::vec2(ui.available_width(), 40.0)),
                     )
                     .clicked()
@@ -494,6 +471,7 @@ impl SessionView {
         control_used: bool,
     ) -> Option<EndChoice> {
         let mut choice = None;
+        let t = self.t;
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
@@ -502,8 +480,8 @@ impl SessionView {
             )
             .show(ui, |ui| {
                 ui.add_space(12.0);
-                ui.label(theme::kicker("Sessione terminata", theme::MUTED));
-                ui.label(bold("L'assistenza è finita.", 32.0));
+                ui.label(theme::kicker(t.sessione_terminata, theme::MUTED));
+                ui.label(bold(t.finita, 32.0));
                 ui.label(RichText::new(reason).color(theme::MUTED));
                 ui.add_space(10.0);
                 theme::card(theme::PANEL, theme::LINE).show(ui, |ui| {
@@ -516,37 +494,30 @@ impl SessionView {
                     };
                     row(
                         ui,
-                        "Tecnico",
+                        t.tecnico,
                         format!("{} ({})", self.info.technician, self.info.technician_org),
                     );
-                    row(ui, "Durata", clock(elapsed));
+                    row(ui, t.durata, clock(elapsed));
                     row(
                         ui,
-                        "Mouse e tastiera",
+                        t.mouse_tastiera,
                         if !self.info.profile.control {
-                            "non concessi".into()
+                            t.non_concessi.into()
                         } else if control_used {
-                            "abilitati da te durante la sessione".into()
+                            t.abilitati_da_te.into()
                         } else {
-                            "mai abilitati".into()
+                            t.mai_abilitati.into()
                         },
                     );
-                    row(ui, "Istruzioni confermate", confirmed.to_string());
-                    row(
-                        ui,
-                        "File",
-                        format!("{files_in} ricevuti, {files_out} inviati"),
-                    );
+                    row(ui, t.istruzioni_confermate, confirmed.to_string());
+                    row(ui, t.file, f2(t.file_conti, files_in, files_out));
                 });
                 ui.add_space(8.0);
                 match &self.notes {
                     None => {
                         ui.horizontal(|ui| {
                             ui.spinner();
-                            ui.label(
-                                RichText::new("Salvo il registro della sessione...")
-                                    .color(theme::MUTED),
-                            );
+                            ui.label(RichText::new(t.salvo_registro).color(theme::MUTED));
                         });
                     }
                     Some(n) => {
@@ -561,7 +532,7 @@ impl SessionView {
                         && ui
                             .add_enabled(
                                 self.notes.is_some(),
-                                theme::primary("NUOVA ASSISTENZA", 17.0)
+                                theme::primary(t.nuova_assistenza, 17.0)
                                     .min_size(egui::vec2(220.0, 48.0)),
                             )
                             .clicked()
@@ -571,7 +542,7 @@ impl SessionView {
                     if ui
                         .add_enabled(
                             self.notes.is_some(),
-                            egui::Button::new("Chiudi IRSS").min_size(egui::vec2(160.0, 48.0)),
+                            egui::Button::new(t.chiudi_irss).min_size(egui::vec2(160.0, 48.0)),
                         )
                         .clicked()
                     {
@@ -616,9 +587,7 @@ impl SessionApp {
 impl eframe::App for SessionApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         if self.view.notes.is_none() && self.view.closed_after.is_some() {
-            self.view.notes = Some(vec![
-                "Il registro di sessione viene salvato alla chiusura della finestra.".into(),
-            ]);
+            self.view.notes = Some(vec![self.view.t.registro_alla_chiusura.into()]);
         }
         if self.view.draw(ui).is_some() {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
