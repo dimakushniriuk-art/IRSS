@@ -11,6 +11,7 @@ use std::sync::Arc;
 mod capture;
 mod link;
 mod record;
+pub mod testi;
 pub mod theme;
 pub use capture::{MAX_FPS, send_screen};
 pub use link::{ChatLink, LinkConfig, Show, parse_console};
@@ -411,6 +412,8 @@ pub struct ChatWindow {
     /// Conferme delle istruzioni critiche sospese (lato cliente: il tecnico
     /// sta usando mouse e tastiera e non deve poter confermare al suo posto).
     pub lock_confirm: bool,
+    /// Testi nella lingua di chi usa la finestra.
+    tx: &'static testi::Testi,
 }
 
 /// Immagine aperta a grandezza piena (clic sull'anteprima).
@@ -441,18 +444,25 @@ impl ChatWindow {
             zoom: None,
             focus_input: false,
             lock_confirm: false,
+            tx: &testi::IT,
         }
+    }
+
+    /// Testi della finestra nella lingua indicata (it, en, de, fr, es).
+    pub fn with_lang(mut self, lang: &str) -> Self {
+        self.tx = testi::testi(lang);
+        self
     }
 
     /// Pulsante per aprire/chiudere la chat, con i messaggi non letti.
     pub fn toggle_button(&mut self, ui: &mut egui::Ui, log: &ChatLog) {
         let unread = log.unread.saturating_sub(self.seen);
         let label = if unread > 0 && !self.open {
-            RichText::new(format!("Chat ({unread} nuovi)"))
+            RichText::new(testi::f1(self.tx.chat_nuovi, unread))
                 .strong()
                 .color(Color32::from_rgb(230, 140, 0))
         } else {
-            RichText::new("Chat")
+            RichText::new(self.tx.chat)
         };
         if ui.button(label).clicked() {
             self.open = !self.open;
@@ -473,13 +483,17 @@ impl ChatWindow {
         }
         self.seen = log.unread;
         let mut open = self.open;
-        egui::Window::new(format!("Chat con {}", self.peer))
-            .open(&mut open)
-            .collapsible(true)
-            .resizable(true)
-            .default_size([380.0, 420.0])
-            .default_pos(ctx.content_rect().right_top() + egui::vec2(-400.0, 40.0))
-            .show(ctx, |ui| self.contents(ui, log, enabled, &mut actions));
+        egui::Window::new(format!(
+            "{} {}",
+            self.tx.chat,
+            testi::f1(self.tx.con, &self.peer)
+        ))
+        .open(&mut open)
+        .collapsible(true)
+        .resizable(true)
+        .default_size([380.0, 420.0])
+        .default_pos(ctx.content_rect().right_top() + egui::vec2(-400.0, 40.0))
+        .show(ctx, |ui| self.contents(ui, log, enabled, &mut actions));
         self.open = open;
         actions
     }
@@ -532,6 +546,7 @@ impl ChatWindow {
     /// Finestra con l'immagine a grandezza piena: si sposta, si ridimensiona,
     /// si chiude; «Dimensione reale» mostra i pixel 1:1 con lo scorrimento.
     fn zoom_window(&mut self, ctx: &egui::Context) {
+        let tx = self.tx;
         let Some(z) = &mut self.zoom else {
             return;
         };
@@ -558,13 +573,13 @@ impl ChatWindow {
             .default_size([720.0, 540.0])
             .show(ctx, |ui| {
                 let Some(t) = &z.texture else {
-                    ui.label("Impossibile aprire l'immagine.");
+                    ui.label(tx.immagine_ko);
                     return;
                 };
                 let [w, h] = t.resolution();
                 ui.horizontal(|ui| {
                     ui.label(format!("{w} × {h} pixel"));
-                    ui.checkbox(&mut z.real_size, "Dimensione reale");
+                    ui.checkbox(&mut z.real_size, tx.dimensione_reale);
                 });
                 ui.label(RichText::new(z.path.display().to_string()).small().weak());
                 egui::ScrollArea::both()
@@ -609,7 +624,7 @@ impl ChatWindow {
                         ui,
                         e,
                         &self.peer,
-                        self.role,
+                        (self.role, self.tx),
                         enabled && !self.lock_confirm,
                         actions,
                         &mut zoom,
@@ -664,15 +679,21 @@ impl ChatWindow {
                     });
                 });
             }
-            ui.horizontal(|ui| {
+            // Pulsante a destra per primo: il campo prende lo spazio che resta,
+            // qualunque sia la lunghezza del testo del pulsante nella lingua.
+            let rtl = egui::Layout::right_to_left(egui::Align::Center);
+            ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 36.0), rtl, |ui| {
                 let hint = if self.critical {
                     "Istruzione critica da confermare"
                 } else {
-                    "Scrivi un messaggio"
+                    self.tx.scrivi_messaggio
                 };
+                let send = ui
+                    .add(theme::primary(self.tx.invia, 13.0).min_size(egui::vec2(44.0, 34.0)))
+                    .clicked();
                 let r = ui.add(
                     egui::TextEdit::singleline(&mut self.input)
-                        .desired_width(ui.available_width() - 80.0)
+                        .desired_width(ui.available_width())
                         .min_size(egui::vec2(0.0, 34.0))
                         .hint_text(hint),
                 );
@@ -680,9 +701,6 @@ impl ChatWindow {
                     r.request_focus();
                 }
                 let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                let send = ui
-                    .add(theme::primary("Invia", 13.0).min_size(egui::vec2(44.0, 34.0)))
-                    .clicked();
                 if (send || enter) && !self.input.trim().is_empty() {
                     actions.push(ChatAction::Text {
                         text: std::mem::take(&mut self.input),
@@ -691,13 +709,14 @@ impl ChatWindow {
                     r.request_focus();
                 }
             });
-            ui.horizontal(|ui| {
+            ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 36.0), rtl, |ui| {
+                let send = ui.button(self.tx.invia_file).clicked();
                 ui.add(
                     egui::TextEdit::singleline(&mut self.file_path)
-                        .desired_width(ui.available_width() - 100.0)
-                        .hint_text("Percorso del file (o trascinalo qui)"),
+                        .desired_width(ui.available_width())
+                        .hint_text(self.tx.percorso_file),
                 );
-                if ui.button("Invia file").clicked() && !self.file_path.trim().is_empty() {
+                if send && !self.file_path.trim().is_empty() {
                     let p = std::mem::take(&mut self.file_path);
                     actions.push(ChatAction::File(PathBuf::from(p.trim().trim_matches('"'))));
                 }
@@ -730,7 +749,7 @@ fn entry_ui(
     ui: &mut egui::Ui,
     e: &mut Entry,
     peer: &str,
-    role: Role,
+    (role, tx): (Role, &testi::Testi),
     can_confirm: bool,
     actions: &mut Vec<ChatAction>,
     zoom: &mut Option<PathBuf>,
@@ -759,9 +778,9 @@ fn entry_ui(
             safety,
         } => {
             let kind = if *safety {
-                "Testo di sicurezza"
+                tx.testo_sicurezza
             } else {
-                "Istruzione critica"
+                tx.istruzione_critica
             };
             let (fill, stroke) = if e.confirmed {
                 (theme::OK_SOFT, theme::OK)
@@ -781,7 +800,7 @@ fn entry_ui(
                     ));
                     ui.label(bold(text.clone(), 14.5));
                     if e.confirmed {
-                        ui.label(RichText::new("Confermata").color(theme::OK));
+                        ui.label(RichText::new(tx.confermata).color(theme::OK));
                     } else if *mine {
                         ui.horizontal(|ui| {
                             theme::dot(ui, theme::ACCENT, 4.0);
@@ -793,10 +812,8 @@ fn entry_ui(
                         });
                     } else if role == Role::Customer
                         && ui
-                            .add_enabled(can_confirm, theme::primary("Ho capito, confermo", 14.0))
-                            .on_disabled_hover_text(
-                                "Il tecnico sta usando mouse e tastiera: conferma tu, con il tuo mouse, appena si ferma",
-                            )
+                            .add_enabled(can_confirm, theme::primary(tx.ho_capito, 14.0))
+                            .on_disabled_hover_text(tx.conferma_sospesa)
                             .clicked()
                     {
                         actions.push(ChatAction::Confirm(*id));
@@ -804,19 +821,20 @@ fn entry_ui(
                 });
         }
         Line::Confirmed(id) => {
-            ui.label(RichText::new(format!("Istruzione n. {id} confermata")).color(theme::OK));
+            ui.label(RichText::new(testi::f1(tx.istruzione_confermata, id)).color(theme::OK));
         }
         Line::Control(on) => {
-            let (t, c) = if *on {
-                (
+            let (t, c) = match (role, *on) {
+                (Role::Customer, true) => (tx.ctl_on, theme::ACCENT),
+                (Role::Customer, false) => (tx.ctl_off, theme::MUTED),
+                (Role::Technician, true) => (
                     "Mouse e tastiera del tecnico abilitati dal cliente",
                     theme::ACCENT,
-                )
-            } else {
-                (
+                ),
+                (Role::Technician, false) => (
                     "Mouse e tastiera del tecnico bloccati dal cliente",
                     theme::MUTED,
-                )
+                ),
             };
             ui.vertical_centered(|ui| {
                 ui.label(RichText::new(t).small().strong().color(c));
@@ -824,7 +842,7 @@ fn entry_ui(
         }
         Line::ControlRequest => {
             let t = match role {
-                Role::Customer => format!("{peer} chiede di usare mouse e tastiera"),
+                Role::Customer => testi::f1(tx.ctl_chiede, peer),
                 Role::Technician => "Hai chiesto mouse e tastiera al cliente".into(),
             };
             ui.vertical_centered(|ui| {
@@ -839,9 +857,9 @@ fn entry_ui(
                 .unwrap_or("")
                 .to_string();
             let who = if incoming {
-                format!("{peer} ha inviato")
+                testi::f1(tx.ha_inviato, peer)
             } else {
-                "Hai inviato".into()
+                tx.hai_inviato.to_string()
             };
             let image = is_image(p);
             let ctx = ui.ctx().clone();

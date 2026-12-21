@@ -12,6 +12,7 @@ use egui::RichText;
 use irss_hwkey_client::HwKey;
 use irss_proto::{PendingView, Profile};
 use irss_transport::client_api::server_now;
+use irss_ui_common::testi::{Testi, f1, testi};
 use irss_ui_common::{Recorder, bold, theme};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -77,6 +78,8 @@ pub struct ClientApp {
     ctx: egui::Context,
     identity: Option<Arc<MachineIdentity>>,
     last_scan: Instant,
+    /// Testi nella lingua del cliente (italiano finché manca la configurazione).
+    t: &'static Testi,
 }
 
 fn key_phase(error: Option<String>) -> Phase {
@@ -101,7 +104,9 @@ impl ClientApp {
             Ok((c, n)) => (Some(c), Some(n), key_phase(None)),
             Err(e) => (None, None, Phase::Setup(e)),
         };
+        let t = testi(cfg.as_ref().map_or("it", |c| c.lingua.as_str()));
         let mut app = ClientApp {
+            t,
             rt,
             cfg,
             net,
@@ -187,9 +192,7 @@ impl ClientApp {
                 Msg::Update(Update::Session(s)) => self.start_session(*s),
                 Msg::Update(Update::KeyRemoved) => {
                     self.identity = None;
-                    self.phase = key_phase(Some(
-                        "Chiave IRSS tolta: nessuno può collegarsi a questo PC.".into(),
-                    ));
+                    self.phase = key_phase(Some(self.t.chiave_tolta.into()));
                 }
                 Msg::Update(u) => {
                     let Phase::Waiting(w) = &mut self.phase else {
@@ -290,6 +293,7 @@ impl ClientApp {
         let logs_dir = files_dir.join("registri-sessione");
         let audit = cfg.chiave_registri.clone();
         let lang = cfg.lingua.clone();
+        let t = self.t;
         let (id, tx, sh, ctx) = (
             id.clone(),
             self.tx.clone(),
@@ -314,7 +318,7 @@ impl ClientApp {
             )
             .await;
             if let Ok(mut s) = sh.lock() {
-                s.closed = Some(reason.to_string());
+                s.closed = Some(close_text(t, &reason));
                 s.repaint();
             }
             let notes = rete::finish_log(
@@ -329,7 +333,12 @@ impl ClientApp {
             let _ = tx.send(Msg::Notes(notes));
             ctx.request_repaint();
         });
-        let mut view = SessionView::new(shared, cmd_tx, info);
+        let mut view = SessionView::new(
+            shared,
+            cmd_tx,
+            info,
+            &self.cfg.as_ref().map_or("it".into(), |c| c.lingua.clone()),
+        );
         view.offer_new = true;
         self.phase = Phase::Session(Box::new(view));
     }
@@ -350,6 +359,7 @@ impl ClientApp {
     }
 
     fn draw_key(&mut self, ui: &mut egui::Ui) {
+        let t = self.t;
         let Phase::Key {
             found,
             chosen,
@@ -360,21 +370,16 @@ impl ClientApp {
             return;
         };
         ui.add_space(30.0);
-        ui.label(theme::kicker("Assistenza remota IRSS", theme::ACCENT));
+        ui.label(theme::kicker(t.assistenza_remota, theme::ACCENT));
         ui.label(bold(
             if found.is_empty() {
-                "Inserisci la chiave IRSS di questa macchina."
+                t.inserisci_chiave
             } else {
-                "Scrivi il PIN della chiave."
+                t.scrivi_pin
             },
             40.0,
         ));
-        ui.label(
-            RichText::new(
-                "Senza la chiave nessuno può collegarsi a questo PC. Togliendola, ogni collegamento si chiude.",
-            )
-            .color(theme::MUTED),
-        );
+        ui.label(RichText::new(t.senza_chiave).color(theme::MUTED));
         ui.add_space(8.0);
         if let Some(e) = error {
             ui.label(RichText::new(e.as_str()).color(theme::DANGER_TEXT));
@@ -382,21 +387,15 @@ impl ClientApp {
         if found.is_empty() {
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label(
-                    RichText::new("La chiave viene riconosciuta da sola appena la inserisci.")
-                        .color(theme::MUTED),
-                );
+                ui.label(RichText::new(t.chiave_da_sola).color(theme::MUTED));
             });
             self.ctx.request_repaint_after(Duration::from_millis(500));
             return;
         }
         if found.len() == 1 {
-            ui.label(
-                RichText::new(format!("Chiave trovata in {}", found[0].display()))
-                    .color(theme::MUTED),
-            );
+            ui.label(RichText::new(f1(t.chiave_trovata, found[0].display())).color(theme::MUTED));
         } else {
-            egui::ComboBox::from_label("Chiave")
+            egui::ComboBox::from_label(t.chiave)
                 .selected_text(found[*chosen].display().to_string())
                 .show_ui(ui, |ui| {
                     for (i, f) in found.iter().enumerate() {
@@ -422,7 +421,7 @@ impl ClientApp {
             go |= ui
                 .add_enabled(
                     !pin.is_empty(),
-                    theme::primary("SBLOCCA", 17.0).min_size(egui::vec2(160.0, 48.0)),
+                    theme::primary(t.sblocca, 17.0).min_size(egui::vec2(160.0, 48.0)),
                 )
                 .clicked();
         });
@@ -440,11 +439,12 @@ impl ClientApp {
                 self.identity = Some(Arc::new(id));
                 self.start_waiting(None);
             }
-            Err(e) => *error = Some(format!("Accesso non riuscito: {e}.")),
+            Err(e) => *error = Some(f1(t.accesso_fallito, e)),
         }
     }
 
     fn draw_waiting(&mut self, ui: &mut egui::Ui) {
+        let t = self.t;
         let machine = self
             .identity
             .as_ref()
@@ -471,7 +471,7 @@ impl ClientApp {
                                 ui.allocate_ui(egui::vec2(side, side), |ui| {
                                     ui.centered_and_justified(|ui| {
                                         ui.label(
-                                            bold("Codice usato dal tecnico", 18.0)
+                                            bold(t.codice_usato, 18.0)
                                                 .color(egui::Color32::DARK_GRAY),
                                         );
                                     });
@@ -484,8 +484,7 @@ impl ClientApp {
                                 ui.allocate_ui(egui::vec2(side, side), |ui| {
                                     ui.centered_and_justified(|ui| {
                                         ui.label(
-                                            RichText::new("Centralino non raggiungibile")
-                                                .color(theme::DANGER),
+                                            RichText::new(t.centralino_ko).color(theme::DANGER),
                                         );
                                     });
                                 });
@@ -507,10 +506,9 @@ impl ClientApp {
                             .fill(if left > 60 { theme::OK } else { theme::ACCENT }),
                     );
                     ui.label(
-                        RichText::new(format!(
-                            "Valido ancora {}:{:02} · usabile una sola volta",
-                            left / 60,
-                            left % 60
+                        RichText::new(f1(
+                            t.valido_ancora,
+                            format!("{}:{:02}", left / 60, left % 60),
                         ))
                         .color(theme::MUTED),
                     );
@@ -520,113 +518,101 @@ impl ClientApp {
             // Destra: stato, istruzioni, codice in testo e azioni.
             let ui = &mut cols[1];
             ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-            ui.horizontal(|ui| {
-                let (c, t) = match &w.online {
-                    None => (theme::ACCENT, "Mi collego al centralino...".to_string()),
-                    Some(Ok(())) => (
-                        theme::OK,
-                        "Collegato al centralino · in attesa del tecnico".to_string(),
-                    ),
-                    Some(Err(e)) => (
-                        theme::DANGER,
-                        format!("Centralino non raggiungibile, riprovo da solo ({e})"),
-                    ),
-                };
-                theme::dot(ui, c, 5.0);
-                ui.label(RichText::new(t).small().color(c));
-            });
-            ui.add_space(6.0);
-            ui.label(theme::kicker("Il tuo codice di assistenza", theme::ACCENT));
-            ui.label(bold("Dai questo codice al tecnico.", 34.0));
-            ui.label(
-                RichText::new(
-                    "Il tecnico inquadra il QR o incolla il testo nel suo programma. Poi qui ti chiediamo se accettare: senza il tuo «Accetta» nessuno entra.",
-                )
-                .color(theme::MUTED),
-            );
-            ui.add_space(8.0);
-            theme::card(theme::PANEL, theme::LINE).show(ui, |ui| {
-                ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Questa macchina").small().color(theme::MUTED));
-                    ui.label(bold(machine.0.clone(), 14.5));
-                    ui.label(RichText::new(format!("· {}", machine.1)).color(theme::MUTED));
+                    let (c, s) = match &w.online {
+                        None => (theme::ACCENT, t.mi_collego.to_string()),
+                        Some(Ok(())) => (theme::OK, t.collegato.to_string()),
+                        Some(Err(e)) => (theme::DANGER, f1(t.riprovo, e)),
+                    };
+                    theme::dot(ui, c, 5.0);
+                    ui.label(RichText::new(s).small().color(c));
                 });
-                ui.horizontal(|ui| {
-                    theme::dot(ui, theme::OK, 4.0);
-                    ui.label(
-                        RichText::new("certificato IRSS verificato su questo PC")
-                            .small()
-                            .color(theme::OK),
-                    );
-                });
-            });
-            ui.add_space(8.0);
-            if let Some(code) = &w.code {
-                egui::Frame::new()
-                    .fill(theme::BG_DEEP)
-                    .stroke(egui::Stroke::new(1.0, theme::LINE))
-                    .corner_radius(egui::CornerRadius::same(12))
-                    .inner_margin(egui::Margin::same(12))
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        // A righe di lunghezza fissa (solo per leggerlo; «Copia» copia
-                        // il codice intero, e il tecnico toglie da solo gli a capo).
-                        ui.label(
-                            RichText::new(grouped(&code.text, 44))
-                                .font(egui::FontId::new(14.0, egui::FontFamily::Monospace)),
-                        );
+                ui.add_space(6.0);
+                ui.label(theme::kicker(t.tuo_codice, theme::ACCENT));
+                ui.label(bold(t.dai_codice, 34.0));
+                ui.label(RichText::new(t.spiega_codice).color(theme::MUTED));
+                ui.add_space(8.0);
+                theme::card(theme::PANEL, theme::LINE).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(t.questa_macchina).small().color(theme::MUTED));
+                        ui.label(bold(machine.0.clone(), 14.5));
+                        ui.label(RichText::new(format!("· {}", machine.1)).color(theme::MUTED));
                     });
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    let copied = w.copied.is_some_and(|t| t.elapsed() < Duration::from_secs(3));
-                    if ui
-                        .add(
-                            theme::primary(if copied { "Copiato" } else { "Copia codice" }, 15.0)
-                                .min_size(egui::vec2(150.0, 40.0)),
-                        )
-                        .clicked()
-                    {
-                        ui.ctx().copy_text(code.text.clone());
-                        w.copied = Some(Instant::now());
-                    }
-                    if ui
-                        .add(egui::Button::new("Invia per e-mail").min_size(egui::vec2(150.0, 40.0)))
-                        .on_hover_text("Apre il programma di posta con il codice già scritto")
-                        .clicked()
-                        && let Err(e) = open_mail(&code.text, &machine.0)
-                    {
-                        w.notice = Some(format!("Programma di posta non aperto: {e}"));
-                    }
-                    if ui
-                        .add(egui::Button::new("Nuovo codice").min_size(egui::vec2(130.0, 40.0)))
-                        .on_hover_text("Il codice attuale smette di servire")
-                        .clicked()
-                    {
-                        w.new_code.store(true, Ordering::Relaxed);
-                    }
+                    ui.horizontal(|ui| {
+                        theme::dot(ui, theme::OK, 4.0);
+                        ui.label(RichText::new(t.cert_verificato).small().color(theme::OK));
+                    });
                 });
-            }
-            if let Some(n) = &w.notice {
-                ui.add_space(6.0);
-                ui.label(RichText::new(n).color(theme::ACCENT));
-            }
-            ui.add_space(10.0);
-            ui.label(
-                RichText::new("Togli la chiave IRSS per chiudere tutto all'istante.")
-                    .small()
-                    .color(theme::MUTED),
-            );
+                ui.add_space(8.0);
+                if let Some(code) = &w.code {
+                    egui::Frame::new()
+                        .fill(theme::BG_DEEP)
+                        .stroke(egui::Stroke::new(1.0, theme::LINE))
+                        .corner_radius(egui::CornerRadius::same(12))
+                        .inner_margin(egui::Margin::same(12))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            // A righe di lunghezza fissa (solo per leggerlo; «Copia» copia
+                            // il codice intero, e il tecnico toglie da solo gli a capo).
+                            ui.label(
+                                RichText::new(grouped(&code.text, 44))
+                                    .font(egui::FontId::new(14.0, egui::FontFamily::Monospace)),
+                            );
+                        });
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        let copied = w
+                            .copied
+                            .is_some_and(|c| c.elapsed() < Duration::from_secs(3));
+                        if ui
+                            .add(
+                                theme::primary(
+                                    if copied { t.copiato } else { t.copia_codice },
+                                    15.0,
+                                )
+                                .min_size(egui::vec2(150.0, 40.0)),
+                            )
+                            .clicked()
+                        {
+                            ui.ctx().copy_text(code.text.clone());
+                            w.copied = Some(Instant::now());
+                        }
+                        if ui
+                            .add(egui::Button::new(t.invia_email).min_size(egui::vec2(150.0, 40.0)))
+                            .on_hover_text(t.invia_email_aiuto)
+                            .clicked()
+                            && let Err(e) = open_mail(t, &code.text, &machine.0)
+                        {
+                            w.notice = Some(f1(t.posta_ko, e));
+                        }
+                        if ui
+                            .add(
+                                egui::Button::new(t.nuovo_codice).min_size(egui::vec2(130.0, 40.0)),
+                            )
+                            .on_hover_text(t.nuovo_codice_aiuto)
+                            .clicked()
+                        {
+                            w.new_code.store(true, Ordering::Relaxed);
+                        }
+                    });
+                }
+                if let Some(n) = &w.notice {
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(n).color(theme::ACCENT));
+                }
+                ui.add_space(10.0);
+                ui.label(RichText::new(t.togli_chiave).small().color(theme::MUTED));
             });
         });
         if w.request.is_some() {
-            Self::request_modal(&self.ctx, w, &machine.0);
+            Self::request_modal(t, &self.ctx, w, &machine.0);
         }
         self.ctx.request_repaint_after(Duration::from_millis(500));
     }
 
     /// La richiesta del tecnico, in primo piano: «Accetta» o «Rifiuta».
-    fn request_modal(ctx: &egui::Context, w: &mut Waiting, machine: &str) {
+    fn request_modal(t: &Testi, ctx: &egui::Context, w: &mut Waiting, machine: &str) {
         let Some(r) = &mut w.request else { return };
         let left = r.view.answer_by.saturating_sub(server_now(r.offset));
         let mut answer = None;
@@ -640,53 +626,44 @@ impl ClientApp {
             )
             .show(ctx, |ui| {
                 ui.set_width(520.0);
-                ui.label(theme::kicker(
-                    "Richiesta di assistenza remota",
-                    theme::ACCENT,
-                ));
+                ui.label(theme::kicker(t.richiesta, theme::ACCENT));
                 ui.label(bold(r.view.technician.clone(), 32.0));
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(&r.view.technician_org).color(theme::MUTED));
                     theme::dot(ui, theme::OK, 4.0);
-                    ui.label(RichText::new("verificato dal certificato IRSS").color(theme::OK));
+                    ui.label(RichText::new(t.verificato).color(theme::OK));
                 });
-                ui.label(format!("vuole collegarsi a questo PC ({machine})."));
+                ui.label(f1(t.vuole_collegarsi, machine));
                 ui.add_space(10.0);
-                let item = |ui: &mut egui::Ui, c: egui::Color32, t: &str, s: &str| {
+                let item = |ui: &mut egui::Ui, c: egui::Color32, k: &str, s: &str| {
                     ui.horizontal(|ui| {
                         theme::dot(ui, c, 5.0);
-                        ui.label(bold(t, 15.0));
+                        ui.label(bold(k, 15.0));
                         ui.label(RichText::new(s).small().color(theme::MUTED));
                     });
                 };
-                item(ui, theme::OK, "Vedere lo schermo", "per tutta la sessione");
+                item(ui, theme::OK, t.vedere_schermo, t.per_tutta);
                 if r.view.requested.control {
-                    item(
-                        ui,
-                        theme::ACCENT,
-                        "Mouse e tastiera",
-                        "solo dopo il tuo secondo consenso, nella sessione",
-                    );
+                    item(ui, theme::ACCENT, t.mouse_tastiera, t.dopo_consenso);
                 }
                 if r.view.requested.files {
                     ui.horizontal(|ui| {
                         theme::dot(ui, theme::INFO, 5.0);
-                        ui.checkbox(&mut r.files, bold("Permetti lo scambio di file", 15.0));
+                        ui.checkbox(&mut r.files, bold(t.permetti_file, 15.0));
                     });
                 }
                 ui.add_space(10.0);
                 if r.answered {
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.label("Apro il canale cifrato con il tecnico...");
+                        ui.label(t.apro_canale);
                     });
                     return;
                 }
                 ui.label(
-                    RichText::new(format!(
-                        "Senza risposta la richiesta viene rifiutata tra {}:{:02}.",
-                        left / 60,
-                        left % 60
+                    RichText::new(f1(
+                        t.rifiutata_tra,
+                        format!("{}:{:02}", left / 60, left % 60),
                     ))
                     .small()
                     .color(theme::MUTED),
@@ -697,7 +674,7 @@ impl ClientApp {
                         .add(
                             egui::Button::new((
                                 egui::Atom::grow(),
-                                bold("Rifiuta", 17.0).color(theme::DANGER_TEXT),
+                                bold(t.rifiuta, 17.0).color(theme::DANGER_TEXT),
                                 egui::Atom::grow(),
                             ))
                             .min_size(egui::vec2(c[0].available_width(), 52.0)),
@@ -708,7 +685,7 @@ impl ClientApp {
                     }
                     if c[1]
                         .add(
-                            theme::primary("ACCETTA", 18.0)
+                            theme::primary(t.accetta, 18.0)
                                 .min_size(egui::vec2(c[1].available_width(), 52.0)),
                         )
                         .clicked()
@@ -732,6 +709,18 @@ impl ClientApp {
     }
 }
 
+/// Perché la sessione è finita, nella lingua del cliente.
+pub(crate) fn close_text(t: &Testi, reason: &irss_transport::CloseReason) -> String {
+    use irss_transport::CloseReason as R;
+    match reason {
+        R::LocalEnd => t.fine_locale.into(),
+        R::PeerClosed(_) => t.fine_tecnico.into(),
+        R::KeyRemoved => t.fine_chiave.into(),
+        R::Timeout => t.fine_silenzio.into(),
+        R::Error(e) => f1(t.fine_errore, e),
+    }
+}
+
 /// Testo a righe di `width` caratteri.
 fn grouped(text: &str, width: usize) -> String {
     let chars: Vec<char> = text.chars().collect();
@@ -744,7 +733,7 @@ fn grouped(text: &str, width: usize) -> String {
 
 /// Apre il programma di posta con il codice già scritto (indirizzo da
 /// completare a cura del cliente).
-fn open_mail(code: &str, machine: &str) -> Result<(), String> {
+fn open_mail(t: &Testi, code: &str, machine: &str) -> Result<(), String> {
     fn enc(s: &str) -> String {
         s.bytes()
             .map(|b| {
@@ -756,10 +745,8 @@ fn open_mail(code: &str, machine: &str) -> Result<(), String> {
             })
             .collect()
     }
-    let subject = format!("Codice di assistenza IRSS - {machine}");
-    let body = format!(
-        "Codice di assistenza IRSS per la macchina {machine} (valido 10 minuti, usabile una sola volta):\r\n\r\n{code}\r\n"
-    );
+    let subject = f1(t.email_oggetto, machine);
+    let body = format!("{}\r\n\r\n{code}\r\n", f1(t.email_testo, machine));
     let url = format!("mailto:?subject={}&body={}", enc(&subject), enc(&body));
     let mut cmd = if cfg!(windows) {
         let mut c = std::process::Command::new("rundll32.exe");

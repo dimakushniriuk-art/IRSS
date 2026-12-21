@@ -2441,6 +2441,7 @@ dependencies = [
  "irss-input",
  "irss-proto",
  "irss-screen",
+ "irss-server",
  "irss-transport",
  "irss-ui-common",
  "qrcodegen",
