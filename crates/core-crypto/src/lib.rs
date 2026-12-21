@@ -55,6 +55,10 @@ pub enum Domain {
     SessionDecision,
     /// Legame tra il canale cifrato (exporter TLS) e la chiave hardware.
     ChannelBinding,
+    /// Manifesto di un aggiornamento (chiave offline degli aggiornamenti).
+    UpdateManifest,
+    /// Chiusura di un registro di sessione (chiave di chi l'ha scritto).
+    SessionLog,
 }
 
 impl Domain {
@@ -67,6 +71,8 @@ impl Domain {
             Domain::TechLogin => b"IRSS/v1/tech-login",
             Domain::SessionDecision => b"IRSS/v1/session-decision",
             Domain::ChannelBinding => b"IRSS/v1/channel-binding",
+            Domain::UpdateManifest => b"IRSS/v1/update-manifest",
+            Domain::SessionLog => b"IRSS/v1/session-log",
         }
     }
 }

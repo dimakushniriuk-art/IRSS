@@ -2137,6 +2137,7 @@ dependencies = [
  "irss-core-crypto",
  "irss-hwkey-client",
  "irss-proto",
+ "irss-updater",
  "serde",
  "serde_bytes",
  "zeroize",
@@ -2322,6 +2323,14 @@ dependencies = [
 [[package]]
 name = "irss-updater"
 version = "0.0.0"
+dependencies = [
+ "ciborium",
+ "irss-core-crypto",
+ "serde",
+ "serde_bytes",
+ "tempfile",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "itertools"

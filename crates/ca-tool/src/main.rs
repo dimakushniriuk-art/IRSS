@@ -26,7 +26,12 @@ Comandi:
                                           firma il certificato della macchina e lo scrive sulla chiavetta
   emetti-tecnico --ca DIR --usb DIR --pin P --nome NOME --ruolo RUOLO --clienti \"A,B\" [--giorni N]
                                           firma il certificato del tecnico (chiave simulata al posto di FIDO2)
-  revoca --ca DIR [--seriale HEX]         aggiunge un seriale revocato (opzionale) e riemette l'elenco di revoca";
+  revoca --ca DIR [--seriale HEX]         aggiunge un seriale revocato (opzionale) e riemette l'elenco di revoca
+  chiave-aggiornamenti --dir DIR --dev    crea la chiave (di sviluppo) che firma gli aggiornamenti;
+                                          la chiave pubblica va in aggiornamenti.pub
+  firma-aggiornamento --dir DIR --cartella FILE_DIR --componente tecnico|cliente|centralino
+                      --versione X.Y.Z [--giorni N] [--note TESTO] --uscita FILE
+                                          firma il manifesto dei file di FILE_DIR (canale dev)";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -71,6 +76,8 @@ fn run(args: &[String]) -> Result<(), String> {
             Err("questo comando richiede la feature di sviluppo sim-usb".into())
         }
         Some("revoca") => revoke(args),
+        Some("chiave-aggiornamenti") => update_key(args),
+        Some("firma-aggiornamento") => sign_update(args),
         _ => Err(HELP.into()),
     }
 }
@@ -258,4 +265,71 @@ mod sim {
         );
         Ok(())
     }
+}
+
+const UPDATE_KEY: &str = "aggiornamenti-dev.key";
+const UPDATE_PUB: &str = "aggiornamenti.pub";
+
+/// Chiave degli aggiornamenti: separata dalla CA, così un furto dell'una non
+/// permette di usare l'altra.
+fn update_key(args: &[String]) -> Result<(), String> {
+    let dir = PathBuf::from(req(args, "--dir")?);
+    if !args.iter().any(|a| a == "--dev") {
+        return Err(
+            "la chiave di produzione degli aggiornamenti richiede una chiave hardware offline: \
+             non è ancora disponibile. Usa --dev."
+                .into(),
+        );
+    }
+    if dir.join(UPDATE_KEY).exists() {
+        return Err(format!("{} contiene già una chiave", dir.display()));
+    }
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let key = SoftKey::generate().map_err(|e| e.to_string())?;
+    std::fs::write(dir.join(UPDATE_KEY), &*key.secret()).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join(UPDATE_PUB), key.public_key().to_sec1()).map_err(|e| e.to_string())?;
+    println!(
+        "Chiave degli aggiornamenti (sviluppo) creata in {} (id {}); pubblica: {}",
+        dir.display(),
+        hex(&key.public_key().key_id()),
+        dir.join(UPDATE_PUB).display()
+    );
+    Ok(())
+}
+
+fn sign_update(args: &[String]) -> Result<(), String> {
+    let dir = PathBuf::from(req(args, "--dir")?);
+    let secret = std::fs::read(dir.join(UPDATE_KEY)).map_err(|e| e.to_string())?;
+    let key = SoftKey::from_secret(&secret).map_err(|e| e.to_string())?;
+    let version = req(args, "--versione")?
+        .parse()
+        .map_err(|e: irss_updater::UpdateError| e.to_string())?;
+    let days = opt(args, "--giorni")
+        .map(|d| {
+            d.parse::<u64>()
+                .map_err(|_| "--giorni non valido".to_string())
+        })
+        .transpose()?
+        .unwrap_or(30);
+    let m = irss_updater::Manifest::for_dir(
+        Path::new(&req(args, "--cartella")?),
+        &req(args, "--componente")?,
+        "dev",
+        version,
+        now()?,
+        days,
+        &opt(args, "--note").unwrap_or_default(),
+    )
+    .map_err(|e| e.to_string())?;
+    let out = req(args, "--uscita")?;
+    std::fs::write(&out, m.sign(&key).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    println!(
+        "Manifesto {} {} firmato: {} file, valido {} giorni -> {}",
+        m.component,
+        m.version,
+        m.files.len(),
+        days,
+        out
+    );
+    Ok(())
 }
