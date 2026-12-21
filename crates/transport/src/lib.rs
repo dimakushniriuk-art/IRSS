@@ -23,7 +23,9 @@ pub use channel::{
     CloseReason, Event, Outgoing, PeerIdentity, Role, SecureChannel, establish, run_session,
 };
 pub use flow::{Flow, FlowStats};
-pub use relay::{ApiClient, OpenRelay, RelayClient, RelayServer, RelayStream, ServerHandler};
+pub use relay::{
+    ApiClient, OpenRelay, RelayClient, RelayLimits, RelayServer, RelayStream, ServerHandler,
+};
 
 /// Errori del trasporto.
 #[derive(Debug, thiserror::Error)]

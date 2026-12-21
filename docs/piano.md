@@ -17,11 +17,12 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [ ] Programma QR in Python come riferimento (facoltativo)
 - [ ] Conferma legale della classe CRA prima della vendita
 
-### 2. Analisi dei rischi e requisiti **(c)** `[ ]`
-- [ ] Zone e condotti (IEC 62443-3-2), SL-T confermato (proposta: SL 3 accesso, SL 2 resto)
-- [ ] Modello delle minacce per cliente, tecnico, server, relay, CA
-- [ ] Requisiti IEC 62443-4-2 con ID tracciabili (`REQ-xxx`)
-- [ ] Requisiti di sicurezza macchina (Regolamento Macchine 2023/1230)
+### 2. Analisi dei rischi e requisiti **(c)** `[~]`
+- [~] Zone e condotti (IEC 62443-3-2) e 12 scenari di rischio → [rischi.md](rischi.md); SL-T proposto (SL 3 accesso, SL 2 resto) **da confermare con una persona competente**
+- [x] Modello delle minacce per cliente, tecnico, server, relay, CA → [minacce.md](minacce.md)
+- [x] Requisiti con ID tracciabili e prova collegata (43 `REQ-xxx`) → [requisiti.md](requisiti.md)
+- [~] Requisiti di sicurezza macchina (Regolamento 2023/1230): scelte di progetto scritte in rischi.md §5
+- [ ] Verificare i numeri di norma (IEC 62443-3-2/4-2, 2023/1230) sul testo ufficiale
 
 ## B. Fondamenta
 
@@ -30,11 +31,12 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [x] CI Linux + Windows: fmt, clippy, test, cargo-deny (licenze e vulnerabilità)
 - [x] Registro clean room → [clean-room.md](clean-room.md)
 - [x] CI verifica che la simulazione non entri nei rilasci
-- [ ] SBOM a ogni build (cargo-auditable / CycloneDX)
-- [ ] Build riproducibili
+- [x] SBOM a ogni build (CycloneDX, job CI `sbom`, un file per programma)
+- [x] Build riproducibili su Linux (job CI `riproducibile`: due cartelle diverse, stesse impronte SHA-256)
+- [ ] Build riproducibili anche su Windows
 - [ ] Firma dei binari (Authenticode) con chiave fuori dalla CI
 - [ ] Procedura scritta: revisione, difetti, vulnerabilità, segnalazioni CRA
-- [ ] Fuzzing in CI (cargo-fuzz)
+- [~] Prove con dati casuali in CI su tutti i formati, canale e schermo compresi (cargo-fuzz prolungato: passo 13)
 
 ### 4. CA offline e nucleo crittografico **(c)** `[~]`
 - [x] `core-crypto`: ECDSA P-256 su SHA-256 con separazione dei domini, firme low-S, nonce 128 bit
@@ -43,7 +45,7 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [x] Test: firma, alterazione, CA sbagliata, ambiente sbagliato, scadenza, revoca
 - [x] `ca-tool emetti-tecnico` (in fase 0 con chiave simulata; clienti abilitati nel certificato, validità 90 giorni)
 - [ ] CA di produzione su YubiKey/HSM e procedura di cerimonia a due persone
-- [ ] Fuzzing dei parser CBOR e base45
+- [x] Prove con dati casuali sui lettori CBOR, base45 e QR (`dati_casuali.rs`)
 
 ### 5. Chiave del cliente e QR **(c)** `[~]`
 - [x] Interfaccia `HwKey` + prova di presenza con sfida firmata
@@ -193,9 +195,9 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [x] Difesa trovata con le prove: limite di 10 000 sfide di login aperte (prima crescevano senza limite)
 - [x] Vulnerabilità note nelle librerie: `cargo deny check` (RustSec) in CI
 - [x] Prove automatiche del programma del cliente contro un centralino vero nello stesso processo (`ui-client/src/prove.rs`, feature `sim-usb`): QR scaduto rifiutato, codice riusato rifiutato (testo e QR), rifiuto, chiave tolta in attesa (programma inerte) e in sessione (chiusura < 1 s), PIN sbagliato e certificato di un'altra CA, mouse e tastiera solo dopo il consenso
-- [ ] Test per ogni `REQ-xxx`
+- [~] Test per ogni `REQ-xxx`: 38 su 43 hanno una prova automatica (test o CI) ([requisiti.md](requisiti.md))
 - [ ] Fuzzing prolungato guidato dalla copertura (cargo-fuzz, su macchina dedicata) e analisi statica
-- [ ] Limite di connessioni per indirizzo sul relay (minaccia D3)
+- [x] Limite di connessioni sul relay (minaccia D3): indirizzo verificato, 32 aperte e 60 nuove ogni 10 s per IP, 10 000 in tutto, 20 richieste API/s
 - [~] Misure: mouse→schermo su rete buona 103 ms (obiettivo < 150 ms raggiunto); scarsa 611 ms (andata e ritorno 300 ms); pessima 1,6 s (andata e ritorno 600 ms). Mancano client < 15 MB e RAM < 150 MB
 
 ### 14. Penetration test e pilota **(c)** `[ ]`
