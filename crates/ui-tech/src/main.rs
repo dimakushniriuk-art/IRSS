@@ -122,6 +122,7 @@ fn link_config(
         files_allowed: granted.files,
         dest,
         translator,
+        flow: Some(irss_transport::Flow::new()),
     })
 }
 
@@ -147,6 +148,7 @@ async fn headless(
     let (out_tx, out_rx) = mpsc::channel(32);
     let (ev_tx, mut ev_rx) = mpsc::channel(64);
     let peer = machine.to_owned();
+    let flow = link_cfg.flow.clone().unwrap_or_default();
     let link = ChatLink::start(
         link_cfg,
         out_tx.clone(),
@@ -206,7 +208,7 @@ async fn headless(
             }
         })
     };
-    let reason = run_session(channel, None, out_rx, ev_tx).await;
+    let reason = run_session(channel, None, out_rx, ev_tx, flow).await;
     commands.abort();
     let _ = printer.await;
     let _ = tokio::task::spawn_blocking(move || link.finish()).await;
@@ -235,6 +237,7 @@ fn windowed(
     let (out_tx, out_rx) = mpsc::channel(256);
     let (ev_tx, mut ev_rx) = mpsc::channel(64);
     let peer = channel.peer.subject.clone();
+    let flow = link_cfg.flow.clone().unwrap_or_default();
     let link = {
         let sh = shared.clone();
         ChatLink::start(
@@ -273,7 +276,7 @@ fn windowed(
                 }
             }
         });
-        let reason = run_session(channel, None, out_rx, ev_tx).await;
+        let reason = run_session(channel, None, out_rx, ev_tx, flow).await;
         let _ = events.await;
         if let Ok(mut s) = sh.lock() {
             s.closed = Some(reason.to_string());

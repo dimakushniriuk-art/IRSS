@@ -124,7 +124,10 @@ pub struct Encoder {
     video: Option<(u32, u32)>,
     state: Option<video::VideoState>,
     still: u32,
-    refined: bool,
+    /// Copia esatta di ciò che vede il tecnico (stessi messaggi applicati).
+    mirror: Decoder,
+    /// Da quando la banda chiede un'altra risoluzione.
+    rescale_since: Option<(u32, std::time::Instant)>,
 }
 
 impl std::fmt::Debug for Encoder {
@@ -148,6 +151,18 @@ impl Encoder {
         Encoder {
             video: Some((fps.max(1), bitrate)),
             ..Self::default()
+        }
+    }
+
+    /// Banda del video in bit al secondo (dal controllo del flusso).
+    pub fn set_bitrate(&mut self, bitrate: u32) {
+        if let Some((fps, b)) = &mut self.video {
+            *b = bitrate;
+            let fps = *fps;
+            if let Some(s) = &mut self.state {
+                s.fps = fps;
+                s.set_bitrate(bitrate);
+            }
         }
     }
 
@@ -177,39 +192,108 @@ impl Encoder {
         bitrate: u32,
     ) -> Result<Vec<Vec<u8>>, ScreenError> {
         let changed = self.prev.as_ref() != Some(&frame);
+        let mut want = video::scale_for(bitrate, frame.width, frame.height);
+        // Verso una risoluzione più alta solo con banda in abbondanza (+50%):
+        // ogni cambio costa un'immagine chiave.
+        if let Some(s) = &self.state
+            && want < s.scale
+        {
+            want = video::scale_for(bitrate / 3 * 2, frame.width, frame.height).min(s.scale);
+        }
+        // Si cambia risoluzione solo se la banda lo chiede con costanza:
+        // in fretta verso il basso (2 s), con calma verso l'alto (4 s).
+        let rescale = match &self.state {
+            Some(s) if s.scale != want => {
+                let since = match self.rescale_since {
+                    Some((w, t)) if w == want => t,
+                    _ => {
+                        let t = std::time::Instant::now();
+                        self.rescale_since = Some((want, t));
+                        t
+                    }
+                };
+                let need = if want > s.scale { 2 } else { 4 };
+                since.elapsed() >= std::time::Duration::from_secs(need)
+            }
+            _ => {
+                self.rescale_since = None;
+                false
+            }
+        };
         let st = match &mut self.state {
-            Some(s) if s.width == frame.width && s.height == frame.height => s,
-            slot => slot.insert(video::VideoState::new(
-                frame.width,
-                frame.height,
-                fps,
-                bitrate,
-            )?),
+            Some(s) if s.width == frame.width && s.height == frame.height && !rescale => s,
+            slot => {
+                // Partenza prudente: mai la piena risoluzione alla prima immagine
+                // (arriva subito; il ritocco la rende nitida appena è ferma).
+                let scale = if slot.is_none() { want.max(2) } else { want };
+                self.rescale_since = None;
+                slot.insert(video::VideoState::new(
+                    frame.width,
+                    frame.height,
+                    scale,
+                    fps,
+                    bitrate,
+                )?)
+            }
         };
         if changed {
             self.still = 0;
-            self.refined = false;
             let out = st.encode(&frame)?;
             self.prev = Some(frame);
-            return match out {
-                Some(data) => Ok(vec![to_msg(&Msg::Video {
-                    width: st.width,
-                    height: st.height,
-                    data,
-                })?]),
-                None => Ok(Vec::new()),
+            let Some(data) = out else {
+                return Ok(Vec::new());
             };
+            let msg = to_msg(&Msg::Video {
+                width: st.width,
+                height: st.height,
+                data,
+            })?;
+            self.mirror.apply(&msg)?;
+            return Ok(vec![msg]);
         }
         self.still = self.still.saturating_add(1);
-        if self.refined || self.still < video::REFINE_AFTER {
+        if self.still < video::REFINE_AFTER || self.mirror.frame() == Some(&frame) {
             return Ok(Vec::new());
         }
-        // Fermo: si manda senza perdita ciò che il tecnico vede diverso.
-        let msgs = tiles_between(Some(&st.seen), &frame)?;
-        st.seen = frame;
-        self.refined = true;
-        Ok(msgs)
+        // Fermo: un passo di ritocco senza perdita dove il tecnico vede diverso.
+        let Some(msg) = tiles_limited(self.mirror.frame(), &frame, video::REFINE_BUDGET)? else {
+            return Ok(Vec::new());
+        };
+        self.mirror.apply(&msg)?;
+        Ok(vec![msg])
     }
+}
+
+/// Un messaggio con i primi riquadri diversi, fino a circa `budget` byte compressi.
+fn tiles_limited(
+    prev: Option<&Frame>,
+    frame: &Frame,
+    budget: usize,
+) -> Result<Option<Vec<u8>>, ScreenError> {
+    let full = prev.is_none_or(|p| p.width != frame.width || p.height != frame.height);
+    let mut tiles = Vec::new();
+    let mut size = 0;
+    'scan: for ty in 0..frame.height.div_ceil(TILE) {
+        for tx in 0..frame.width.div_ceil(TILE) {
+            let (x, y, w, h) = frame.tile_rect(tx, ty);
+            let changed = match prev {
+                Some(p) if !full => frame.tile_differs(p, x, y, w, h),
+                _ => true,
+            };
+            if changed {
+                let lz4 = lz4_flex::block::compress(&frame.tile_bytes(x, y, w, h));
+                size += lz4.len();
+                tiles.push(Tile { x, y, w, h, lz4 });
+                if size >= budget {
+                    break 'scan;
+                }
+            }
+        }
+    }
+    if tiles.is_empty() {
+        return Ok(None);
+    }
+    to_bytes(frame.width, frame.height, tiles).map(Some)
 }
 
 /// Messaggi con i riquadri di `frame` diversi da `prev` (tutti se manca o

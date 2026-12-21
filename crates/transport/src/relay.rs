@@ -59,6 +59,10 @@ fn transport_config() -> Result<Arc<quinn::TransportConfig>, TransportError> {
     let mut t = quinn::TransportConfig::default();
     t.keep_alive_interval(Some(Duration::from_secs(1)));
     t.max_idle_timeout(Some(Duration::from_secs(5).try_into().map_err(quic_err)?));
+    // BBR invece di Cubic: Cubic legge ogni pacchetto perso come congestione e
+    // su una rete con perdite casuali (4G, radio) crolla a una frazione della
+    // banda; BBR misura banda e ritardo e resta veloce (misura in rete-scarsa).
+    t.congestion_controller_factory(Arc::new(quinn::congestion::BbrConfig::default()));
     Ok(Arc::new(t))
 }
 

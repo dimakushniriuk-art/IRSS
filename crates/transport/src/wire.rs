@@ -20,10 +20,16 @@ pub(crate) enum Wire {
     Heartbeat,
     /// Messaggio di chat (formato del modulo `chat`), in entrambe le direzioni.
     Chat(#[serde(with = "serde_bytes")] Vec<u8>),
-    /// Messaggio di trasferimento file (formato del modulo `files`), in entrambe le direzioni.
-    File(#[serde(with = "serde_bytes")] Vec<u8>),
-    /// Aggiornamento dello schermo (solo macchina → tecnico).
-    Screen(#[serde(with = "serde_bytes")] Vec<u8>),
+    /// Pezzo di un messaggio grande: `kind` 1 = schermo (solo macchina →
+    /// tecnico), 2 = file (entrambe le direzioni); `last` chiude il messaggio.
+    Bulk {
+        kind: u8,
+        last: bool,
+        #[serde(with = "serde_bytes")]
+        data: Vec<u8>,
+    },
+    /// Conferma: numero totale di pezzi ricevuti finora.
+    Ack(u64),
     /// Evento di mouse o tastiera (solo tecnico → macchina).
     Input(#[serde(with = "serde_bytes")] Vec<u8>),
     Close(String),

@@ -28,6 +28,8 @@ pub struct LinkConfig {
     pub dest: PathBuf,
     /// Traduttore (solo sul PC del tecnico).
     pub translator: Option<Translator>,
+    /// Flusso della sessione: i file aspettano che la rete abbia spazio.
+    pub flow: Option<irss_transport::Flow>,
 }
 
 enum Job {
@@ -69,7 +71,13 @@ impl ChatLink {
                     dest: cfg.dest,
                     allowed: cfg.files_allowed,
                 },
-                Box::new(move |b| out.blocking_send(Outgoing::File(b)).is_ok()),
+                {
+                    let flow = cfg.flow.clone();
+                    Box::new(move |b| {
+                        flow.as_ref().is_none_or(|f| f.wait_file_room())
+                            && out.blocking_send(Outgoing::File(b)).is_ok()
+                    })
+                },
                 Box::new(move |n| {
                     if let Some(l) = notice_line(n, &sent_paths) {
                         show(l);
@@ -610,6 +618,7 @@ mod tests {
                 files_allowed: false,
                 dest: dirs.path().join("t"),
                 translator: Some(tr),
+                flow: None,
             },
             tout,
             tshow,
@@ -621,6 +630,7 @@ mod tests {
                 files_allowed: false,
                 dest: dirs.path().join("m"),
                 translator: None,
+                flow: None,
             },
             mout,
             mshow,
@@ -678,6 +688,7 @@ mod tests {
                 files_allowed: false,
                 dest: dirs.path().join("t"),
                 translator: None,
+                flow: None,
             },
             tout,
             tshow,

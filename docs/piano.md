@@ -108,7 +108,11 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [x] Prova a tre processi con finestra vera (Linux, Xvfb): schermo, clic, testo, Ctrl+C, chat, chiave tolta; «solo visualizzazione» non invia nulla
 - [ ] Prova su Windows 10/11 vero (cattura e input reali) ← da fare con Dima
 - [x] Video VP8 in Rust puro (`vp8-encoder`/`vp8-decoder`, niente libvpx in C): VP8 in movimento, ritocco senza perdita appena lo schermo è fermo (testi nitidi); `--senza-perdita` per i soli riquadri LZ4. Misura a 1920×1080 con una finestra trascinata: da 7,5 a 2,0 Mbit/s, codifica ~40 ms per immagine
-- [ ] Banda adattiva secondo la rete (oggi fissa a 2 Mbit/s) e più immagini al secondo (oggi 10)
+- [x] **Rete scarsa (requisito di Dima: più veloce e reattivo di ogni altro sistema, anche con Internet scarso).** Controllo del flusso con conferme (schermo e file a pezzi da 16 KiB, solo quando la rete ha spazio; mouse, tastiera, chat e battito sempre subito), banda e risoluzione del video adattive, QUIC con BBR, prima immagine a bassa banda, fino a 15 immagini al secondo
+- [x] Simulatore di rete (banda, ritardo, coda, perdite) e misura `examples/rete-scarsa.rs` (1920×1080, finestra trascinata, mouse→schermo); prova automatica in CI su rete scarsa
+- [ ] Confronto con TeamViewer/AnyDesk sullo stesso PC e con la stessa rete limitata (procedura da preparare per Dima)
+- [ ] Ritocco senza perdita più compatto (deflate invece di LZ4) per le reti lentissime
+- [ ] Schermo su canale non ordinato (datagrammi QUIC) per evitare l'attesa dopo un pacchetto perso
 - [ ] Cattura più veloce (DXGI Desktop Duplication / Windows.Graphics.Capture), più schermi, puntatore
 - [ ] Indicatore grafico «Sessione attiva – Termina» anche sul PC del cliente (oggi nel terminale)
 
@@ -185,7 +189,7 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [ ] Test per ogni `REQ-xxx`
 - [ ] Fuzzing prolungato guidato dalla copertura (cargo-fuzz, su macchina dedicata) e analisi statica
 - [ ] Limite di connessioni per indirizzo sul relay (minaccia D3)
-- [ ] Misure: latenza < 150 ms, client < 15 MB, RAM < 150 MB
+- [~] Misure: mouse→schermo su rete buona 103 ms (obiettivo < 150 ms raggiunto); scarsa 611 ms (andata e ritorno 300 ms); pessima 1,6 s (andata e ritorno 600 ms). Mancano client < 15 MB e RAM < 150 MB
 
 ### 14. Penetration test e pilota **(c)** `[ ]`
 - [ ] Penetration test esterno e correzioni

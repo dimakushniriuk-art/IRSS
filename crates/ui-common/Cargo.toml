@@ -13,6 +13,7 @@ irss-chat = { version = "0.0.0", path = "../chat" }
 irss-core-crypto = { version = "0.0.0", path = "../core-crypto" }
 irss-files = { version = "0.0.0", path = "../files" }
 irss-proto = { version = "0.0.0", path = "../proto" }
+irss-screen = { version = "0.0.0", path = "../screen" }
 irss-translate = { version = "0.0.0", path = "../translate" }
 irss-transport = { version = "0.0.0", path = "../transport" }
 tokio = { version = "1.55.0", features = ["sync"] }

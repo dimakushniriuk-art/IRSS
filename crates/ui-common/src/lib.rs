@@ -8,8 +8,10 @@ use irss_chat::SAFETY_TEXTS;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+mod capture;
 mod link;
 mod record;
+pub use capture::{MAX_FPS, send_screen};
 pub use link::{ChatLink, LinkConfig, Show, parse_console};
 pub use record::{Recorder, save_log};
 

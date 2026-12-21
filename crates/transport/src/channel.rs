@@ -227,15 +227,75 @@ pub enum Event {
     Input(Vec<u8>),
 }
 
+/// Messaggio di schermo massimo ricomposto (byte).
+const MAX_SCREEN_MESSAGE: usize = 4 << 20;
+/// Messaggio di file massimo ricomposto (byte).
+const MAX_FILE_MESSAGE: usize = 2 << 20;
+const KIND_SCREEN: u8 = 1;
+const KIND_FILE: u8 = 2;
+
+/// Pezzi in attesa di partire, per tipo.
+#[derive(Default)]
+struct BulkQueue {
+    q: std::collections::VecDeque<(bool, Vec<u8>)>,
+    bytes: usize,
+}
+
+impl BulkQueue {
+    fn push(&mut self, msg: Vec<u8>) {
+        let n = msg.len().div_ceil(crate::flow::FRAGMENT).max(1);
+        for (i, part) in msg.chunks(crate::flow::FRAGMENT).enumerate() {
+            self.bytes += part.len();
+            self.q.push_back((i + 1 == n, part.to_vec()));
+        }
+        if msg.is_empty() {
+            self.q.push_back((true, Vec::new()));
+        }
+    }
+    fn pop(&mut self) -> Option<(bool, Vec<u8>)> {
+        let p = self.q.pop_front()?;
+        self.bytes -= p.1.len();
+        Some(p)
+    }
+}
+
+/// Ricompone i pezzi in arrivo.
+struct Reassembly {
+    buf: Vec<u8>,
+    max: usize,
+}
+
+impl Reassembly {
+    fn new(max: usize) -> Self {
+        Reassembly {
+            buf: Vec::new(),
+            max,
+        }
+    }
+    fn add(&mut self, data: &[u8], last: bool) -> Result<Option<Vec<u8>>, String> {
+        if self.buf.len() + data.len() > self.max {
+            return Err("messaggio ricomposto troppo grande".into());
+        }
+        self.buf.extend_from_slice(data);
+        Ok(last.then(|| std::mem::take(&mut self.buf)))
+    }
+}
+
 /// Fa girare la sessione finché uno dei due capi chiude.
 ///
 /// `presence` (solo lato macchina) viene chiamato ogni 500 ms: se risponde
 /// `false` la sessione si chiude subito e l'altro capo viene avvisato.
+///
+/// Mouse, tastiera, chat e battito partono subito. Schermo e file viaggiano a
+/// pezzi da 16 KiB confermati dall'altro capo, solo quando la rete ha spazio
+/// (vedi [`crate::flow`]): così non si accumula ritardo e i comandi del tecnico
+/// non restano dietro a un'immagine o a un file.
 pub async fn run_session<S>(
     channel: SecureChannel<S>,
     mut presence: Option<Box<dyn FnMut() -> bool + Send>>,
     mut outgoing: mpsc::Receiver<Outgoing>,
     events: mpsc::Sender<Event>,
+    flow: crate::Flow,
 ) -> CloseReason
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
@@ -256,60 +316,93 @@ where
     });
     let mut heartbeat = tokio::time::interval(HEARTBEAT);
     let mut check = tokio::time::interval(PRESENCE_INTERVAL);
+    // Dopo una conferma si riprova a inviare; il timer copre i casi limite.
+    let mut pump_tick = tokio::time::interval(Duration::from_millis(20));
     let mut last_rx = tokio::time::Instant::now();
+    let mut screen_q = BulkQueue::default();
+    let mut file_q = BulkQueue::default();
+    let mut screen_in = Reassembly::new(MAX_SCREEN_MESSAGE);
+    let mut file_in = Reassembly::new(MAX_FILE_MESSAGE);
+    let mut received: u64 = 0;
+    let mut outgoing_open = true;
 
     let reason = loop {
         tokio::select! {
-            msg = in_rx.recv() => match msg {
-                Some(Ok(Wire::Heartbeat)) => last_rx = tokio::time::Instant::now(),
-                Some(Ok(Wire::Chat(b))) => {
-                    last_rx = tokio::time::Instant::now();
-                    let _ = events.send(Event::Chat(b)).await;
+            msg = in_rx.recv() => {
+                last_rx = tokio::time::Instant::now();
+                match msg {
+                    Some(Ok(Wire::Heartbeat)) => {}
+                    Some(Ok(Wire::Ack(n))) => flow.on_ack(n),
+                    Some(Ok(Wire::Chat(b))) => {
+                        let _ = events.send(Event::Chat(b)).await;
+                    }
+                    Some(Ok(Wire::Bulk { kind, last, data })) => {
+                        let (re, screen) = match kind {
+                            KIND_SCREEN if !i_am_machine => (&mut screen_in, true),
+                            KIND_FILE => (&mut file_in, false),
+                            _ => {
+                                let _ = wire::write(&mut wr, &Wire::Close("messaggio non consentito".into())).await;
+                                break CloseReason::Error("messaggio non consentito dall'altro capo".into());
+                            }
+                        };
+                        let done = match re.add(&data, last) {
+                            Ok(d) => d,
+                            Err(e) => {
+                                let _ = wire::write(&mut wr, &Wire::Close(e.clone())).await;
+                                break CloseReason::Error(e);
+                            }
+                        };
+                        received += 1;
+                        if let Err(e) = wire::write(&mut wr, &Wire::Ack(received)).await {
+                            break CloseReason::Error(e.to_string());
+                        }
+                        if let Some(m) = done {
+                            let ev = if screen { Event::Screen(m) } else { Event::File(m) };
+                            let _ = events.send(ev).await;
+                        }
+                    }
+                    Some(Ok(Wire::Input(b))) if i_am_machine => {
+                        let _ = events.send(Event::Input(b)).await;
+                    }
+                    Some(Ok(Wire::Input(_))) => {
+                        let _ = wire::write(&mut wr, &Wire::Close("messaggio non consentito".into())).await;
+                        break CloseReason::Error("messaggio non consentito dall'altro capo".into());
+                    }
+                    Some(Ok(Wire::Close(r))) => break CloseReason::PeerClosed(r),
+                    Some(Ok(Wire::Bind { .. })) => break CloseReason::Error("messaggio inatteso".into()),
+                    Some(Err(e)) => break CloseReason::Error(e),
+                    None => break CloseReason::Error("canale chiuso".into()),
                 }
-                Some(Ok(Wire::File(b))) => {
-                    last_rx = tokio::time::Instant::now();
-                    let _ = events.send(Event::File(b)).await;
-                }
-                Some(Ok(Wire::Screen(b))) if !i_am_machine => {
-                    last_rx = tokio::time::Instant::now();
-                    let _ = events.send(Event::Screen(b)).await;
-                }
-                Some(Ok(Wire::Input(b))) if i_am_machine => {
-                    last_rx = tokio::time::Instant::now();
-                    let _ = events.send(Event::Input(b)).await;
-                }
-                Some(Ok(Wire::Screen(_) | Wire::Input(_))) => {
-                    let _ = wire::write(&mut wr, &Wire::Close("messaggio non consentito".into())).await;
-                    break CloseReason::Error("messaggio non consentito dall'altro capo".into());
-                }
-                Some(Ok(Wire::Close(r))) => break CloseReason::PeerClosed(r),
-                Some(Ok(Wire::Bind { .. })) => break CloseReason::Error("messaggio inatteso".into()),
-                Some(Err(e)) => break CloseReason::Error(e),
-                None => break CloseReason::Error("canale chiuso".into()),
             },
-            cmd = outgoing.recv() => match cmd {
+            cmd = outgoing.recv(), if outgoing_open => match cmd {
                 Some(Outgoing::Chat(b)) => {
                     if let Err(e) = wire::write(&mut wr, &Wire::Chat(b)).await {
                         break CloseReason::Error(e.to_string());
                     }
                 }
-                Some(Outgoing::File(b)) => {
-                    if let Err(e) = wire::write(&mut wr, &Wire::File(b)).await {
-                        break CloseReason::Error(e.to_string());
-                    }
-                }
-                Some(Outgoing::Screen(b)) if i_am_machine => {
-                    if let Err(e) = wire::write(&mut wr, &Wire::Screen(b)).await {
-                        break CloseReason::Error(e.to_string());
-                    }
-                }
+                Some(Outgoing::File(b)) => file_q.push(b),
+                Some(Outgoing::Screen(b)) if i_am_machine => screen_q.push(b),
                 Some(Outgoing::Input(b)) if !i_am_machine => {
                     if let Err(e) = wire::write(&mut wr, &Wire::Input(b)).await {
                         break CloseReason::Error(e.to_string());
                     }
                 }
                 Some(Outgoing::Screen(_) | Outgoing::Input(_)) => {}
-                Some(Outgoing::End) | None => {
+                Some(Outgoing::End) => {
+                    let _ = wire::write(&mut wr, &Wire::Close("terminata dall'utente".into())).await;
+                    break CloseReason::LocalEnd;
+                }
+                None => {
+                    // Chi invia ha finito: si chiude dopo aver svuotato le code.
+                    outgoing_open = false;
+                    if screen_q.q.is_empty() && file_q.q.is_empty() {
+                        let _ = wire::write(&mut wr, &Wire::Close("terminata dall'utente".into())).await;
+                        break CloseReason::LocalEnd;
+                    }
+                }
+            },
+            _ = pump_tick.tick() => {
+                if !outgoing_open && screen_q.q.is_empty() && file_q.q.is_empty() {
                     let _ = wire::write(&mut wr, &Wire::Close("terminata dall'utente".into())).await;
                     break CloseReason::LocalEnd;
                 }
@@ -331,7 +424,34 @@ where
                 }
             },
         }
+        // Invio dei pezzi finché la rete ha spazio: prima lo schermo, poi i file.
+        let mut failed = None;
+        while flow.can_send() {
+            let (kind, part) = if let Some(p) = screen_q.pop() {
+                (KIND_SCREEN, p)
+            } else if let Some(p) = file_q.pop() {
+                (KIND_FILE, p)
+            } else {
+                break;
+            };
+            let n = part.1.len() + 16;
+            let msg = Wire::Bulk {
+                kind,
+                last: part.0,
+                data: part.1,
+            };
+            if let Err(e) = wire::write(&mut wr, &msg).await {
+                failed = Some(e.to_string());
+                break;
+            }
+            flow.on_send(n);
+        }
+        flow.set_queued(screen_q.bytes, file_q.bytes);
+        if let Some(e) = failed {
+            break CloseReason::Error(e);
+        }
     };
+    flow.close();
     use tokio::io::AsyncWriteExt;
     let _ = wr.shutdown().await;
     reader.abort();

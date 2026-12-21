@@ -2360,11 +2360,13 @@ dependencies = [
  "irss-screen",
  "irss-server",
  "irss-translate",
+ "irss-transport",
  "irss-ui-common",
  "irss-updater",
  "proptest",
  "sha2",
  "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -2453,6 +2455,7 @@ dependencies = [
  "irss-core-crypto",
  "irss-files",
  "irss-proto",
+ "irss-screen",
  "irss-translate",
  "irss-transport",
  "sha2",

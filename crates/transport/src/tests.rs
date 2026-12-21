@@ -130,8 +130,8 @@ async fn sessione_completa_attraverso_il_relay() {
     let (m_ev_tx, mut m_ev) = mpsc::channel(8);
     let (t_out, t_out_rx) = mpsc::channel(8);
     let (t_ev_tx, mut t_ev) = mpsc::channel(8);
-    let mh = tokio::spawn(run_session(m, None, m_out_rx, m_ev_tx));
-    let th = tokio::spawn(run_session(t, None, t_out_rx, t_ev_tx));
+    let mh = tokio::spawn(run_session(m, None, m_out_rx, m_ev_tx, Flow::new()));
+    let th = tokio::spawn(run_session(t, None, t_out_rx, t_ev_tx, Flow::new()));
     t_out
         .send(Outgoing::Chat(b"Guten Tag".to_vec()))
         .await
@@ -159,8 +159,20 @@ async fn schermo_e_input_solo_nella_direzione_giusta() {
     let (m_ev_tx, mut m_ev) = mpsc::channel(8);
     let (t_out, t_out_rx) = mpsc::channel(8);
     let (t_ev_tx, mut t_ev) = mpsc::channel(8);
-    let mh = tokio::spawn(run_session(m.unwrap(), None, m_out_rx, m_ev_tx));
-    let th = tokio::spawn(run_session(t.unwrap(), None, t_out_rx, t_ev_tx));
+    let mh = tokio::spawn(run_session(
+        m.unwrap(),
+        None,
+        m_out_rx,
+        m_ev_tx,
+        Flow::new(),
+    ));
+    let th = tokio::spawn(run_session(
+        t.unwrap(),
+        None,
+        t_out_rx,
+        t_ev_tx,
+        Flow::new(),
+    ));
     // Direzione sbagliata: scartata dal mittente stesso, non arriva nulla.
     m_out.send(Outgoing::Input(vec![9])).await.unwrap();
     t_out.send(Outgoing::Screen(vec![9])).await.unwrap();
@@ -193,8 +205,15 @@ async fn chiave_tolta_chiude_entro_un_secondo() {
         Some(Box::new(move || flag.load(Ordering::SeqCst))),
         m_out_rx,
         m_ev_tx,
+        Flow::new(),
     ));
-    let th = tokio::spawn(run_session(t.unwrap(), None, t_out_rx, t_ev_tx));
+    let th = tokio::spawn(run_session(
+        t.unwrap(),
+        None,
+        t_out_rx,
+        t_ev_tx,
+        Flow::new(),
+    ));
     // A metà tra due controlli: il caso medio, non quello fortunato.
     tokio::time::sleep(Duration::from_millis(1750)).await;
     let start = Instant::now();
@@ -243,8 +262,20 @@ async fn il_relay_vede_solo_dati_cifrati() {
     let (m_ev_tx, mut m_ev) = mpsc::channel(8);
     let (t_out, t_out_rx) = mpsc::channel(8);
     let (t_ev_tx, _t_ev) = mpsc::channel(8);
-    tokio::spawn(run_session(m.unwrap(), None, m_out_rx, m_ev_tx));
-    tokio::spawn(run_session(t.unwrap(), None, t_out_rx, t_ev_tx));
+    tokio::spawn(run_session(
+        m.unwrap(),
+        None,
+        m_out_rx,
+        m_ev_tx,
+        Flow::new(),
+    ));
+    tokio::spawn(run_session(
+        t.unwrap(),
+        None,
+        t_out_rx,
+        t_ev_tx,
+        Flow::new(),
+    ));
     t_out
         .send(Outgoing::Chat(b"PAROLA-SEGRETA-123".to_vec()))
         .await
