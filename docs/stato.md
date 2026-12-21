@@ -19,6 +19,7 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 - **Schermo video VP8 fatto in sviluppo:** VP8 in movimento (circa 4 volte meno banda), poi nitido al pixel appena lo schermo è fermo. `cargo run --release -p irss-screen --example misura-schermo` misura banda e tempi. Provato a tre processi (10 immagini al secondo). Da provare su Windows con lo schermo vero.
 - **Rete scarsa fatta in sviluppo (requisito di Dima):** prima di oggi, con 1 Mbit/s, 150 ms e 1% di perdite la sessione cadeva senza mostrare nulla. Ora: controllo del flusso con conferme, priorità a mouse/tastiera/chat, banda e risoluzione del video adattive, QUIC con BBR. Misure (1920×1080, finestra trascinata, `cargo run --release -p irss-robustezza --example rete-scarsa`): rete buona prima immagine 0,1 s e mouse→schermo 103 ms; scarsa 1,2 s e 611 ms; pessima (256 kbit/s, 300 ms, 3%) 4,1 s e 1,6 s, senza cadute. Prova automatica `tests/rete_scarsa.rs` in CI.
 - **Ritocco nitido più leggero:** deflate con filtro invece di LZ4 per il ritocco (3-5 volte meno byte su schermate vere). Stima: una schermata 1400×900 a 256 kbit/s torna nitida in circa 2-3 s invece di circa 13 s (calcolo dai byte, non misurato da capo a capo).
+- **Interfaccia del tecnico fatta in sviluppo ([interfaccia-tecnico.md](interfaccia-tecnico.md)):** `irss-ui-tech` senza argomenti apre la finestra completa: chiave trovata da sola e PIN, codice incollato (anche da e-mail), permessi, attesa di «Accetta» passo per passo, sessione con cliente e macchina verificati sempre in vista, «Termina» con conferma, riepilogo e «Nuova assistenza». Impostazioni in `irss-tecnico.cfg`. Provato con finestre vere su Linux; su Windows con `prova-windows.ps1 -FinestraTecnico`.
 - **Prossimo lavoro senza Dima:** procedura di confronto con TeamViewer/AnyDesk sulla stessa rete limitata; limite di connessioni sul relay.
 - **Serve da Dima:** secondo revisore, secondo custode della CA, dominio; YubiKey vere prima di chiudere il passo 6.
 
@@ -75,6 +76,10 @@ $B/irss-ui-tech assisti --server 127.0.0.1:4433 --cert-server server.der --usb /
 # Il cliente risponde a/v/c/r. Nella chat: /invia PERCORSO, /ok N (cliente), /critico, /sicurezza, /codici (tecnico). Togliere la chiavetta del cliente: la sessione si chiude su entrambi i lati.
 $B/irss-server verifica-registro --dati ./dati
 
+# Finestra completa del tecnico (al posto di «assisti»): file irss-tecnico.cfg con
+# server, cert-server, radice, revoche (ed eventualmente chiave = /percorso/chiavetta-tecnico)
+$B/irss-ui-tech finestra --config irss-tecnico.cfg
+
 Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 
 ## Limiti noti (accettati per la fase 0)
@@ -110,7 +115,7 @@ Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 | `screen` | Cattura (Windows), sorgente sintetica, riquadri LZ4, video VP8 con ritocco senza perdita (`video.rs`), decodifica controllata, esempio `misura-schermo` |
 | `input` | Eventi mouse/tastiera, filtro `InputGate`, invio su Windows |
 | `transport` | Relay QUIC + API, canale TLS 1.3 legato alle chiavi, sessione con battito e controllo della chiave |
-| `ui-tech` | Comando `assisti`, finestra egui (`viewer.rs`) |
+| `ui-tech` | Finestra completa (`app.rs`), configurazione (`config.rs`), controllo del codice (`codice.rs`), chiave/richiesta/sessione (`rete.rs`), vista della sessione (`viewer.rs`); comando `assisti` per le prove |
 | `files` | Trasferimento a blocchi, ripresa, nomi sicuri, registro, lavoratore per la sessione |
 | `chat` | Messaggi, istruzioni critiche, catalogo dei testi di sicurezza |
 | `ui-common` | Chat comune (finestra, cronologia, immagini), collegamento chat/file alla sessione, caratteri di sistema |

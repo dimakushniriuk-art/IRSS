@@ -3,12 +3,17 @@
 # Uso (nella cartella con gli .exe):
 #   powershell -ExecutionPolicy Bypass -File .\prova-windows.ps1
 #   powershell -ExecutionPolicy Bypass -File .\prova-windows.ps1 -ChiaveCliente E:\ -ChiaveTecnico F:\
+#   powershell -ExecutionPolicy Bypass -File .\prova-windows.ps1 -FinestraTecnico
+#
+# -FinestraTecnico: apre la finestra completa del tecnico (chiave e PIN, codice
+# incollato con Ctrl+V, permessi, attesa) invece del comando «assisti».
 #
 # Senza parametri le due "chiavi" sono cartelle in %USERPROFILE%\IRSS-prova.
 # Con le chiavette USB, togliendo quella del cliente la sessione si chiude.
 param(
     [string]$ChiaveCliente = "",
-    [string]$ChiaveTecnico = ""
+    [string]$ChiaveTecnico = "",
+    [switch]$FinestraTecnico
 )
 $ErrorActionPreference = "Stop"
 $B = $PSScriptRoot
@@ -69,6 +74,26 @@ $m = [regex]::Match($qr, "IRSS1-[A-Z0-9]+")
 $ErrorActionPreference = "Stop"
 if (-not $m.Success) { throw "codice di assistenza non generato:`n$qr" }
 Write-Host "== Codice di assistenza: $($m.Value.Substring(0, 20))..."
+
+if ($FinestraTecnico) {
+    $cfg = Join-Path $D "irss-tecnico.cfg"
+    @(
+        "# Scritto da prova-windows.ps1",
+        "server = $Server",
+        "cert-server = server.der",
+        "radice = ca\radice.anchor",
+        "revoche = ca\revoche.crl",
+        "chiave = $ChiaveTecnico"
+    ) | Set-Content -Encoding UTF8 $cfg
+    Set-Clipboard -Value $m.Value
+    Write-Host "== Avvio della finestra del tecnico (il codice è negli appunti: Ctrl+V)"
+    Start-Process -FilePath (Join-Path $B "irss-ui-tech.exe") -WorkingDirectory $D -ArgumentList @(
+        "finestra", "--config", (Q $cfg))
+    Write-Host ""
+    Write-Host "Nella finestra del tecnico: PIN $PinTecnico, Invio, Ctrl+V nel campo del codice, «Invia richiesta»."
+    Write-Host "Poi nella finestra del CLIENTE rispondi: v (solo visualizzazione) oppure a (accetta tutto), poi Invio."
+    exit 0
+}
 
 Write-Host "== Avvio del programma del tecnico (finestra 3 e finestra con lo schermo)"
 Start-Process -FilePath (Join-Path $B "irss-ui-tech.exe") -WorkingDirectory $D -ArgumentList @(

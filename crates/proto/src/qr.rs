@@ -124,6 +124,13 @@ impl SignedQr {
         Ok(p.1)
     }
 
+    /// Contenuto del QR **non verificato** (macchina, scadenza): serve solo
+    /// all'interfaccia del tecnico per un primo controllo prima dell'invio.
+    /// La verifica vera la fa il centralino.
+    pub fn payload_unverified(&self) -> Result<QrPayload, ProtoError> {
+        self.0.peek()
+    }
+
     /// Verifica completa lato server. Il numero casuale viene registrato solo
     /// se tutti gli altri controlli sono passati.
     pub fn verify(

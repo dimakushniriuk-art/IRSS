@@ -1,10 +1,20 @@
 //! IRSS - programma sul PC del tecnico.
 //!
-//! Fase 0: riga di comando, chiave del tecnico simulata al posto di FIDO2.
+//! Senza argomenti apre la finestra completa (chiave e PIN, codice del cliente,
+//! attesa dell'«Accetta», sessione). `assisti` resta per le prove da terminale.
+//! Fase 0: chiave del tecnico simulata al posto di FIDO2.
 #![forbid(unsafe_code)]
 
 use std::process::ExitCode;
 
+#[cfg(feature = "sim-usb")]
+mod app;
+#[cfg_attr(not(feature = "sim-usb"), allow(dead_code))]
+mod codice;
+#[cfg_attr(not(feature = "sim-usb"), allow(dead_code))]
+mod config;
+#[cfg(feature = "sim-usb")]
+mod rete;
 #[cfg(feature = "sim-usb")]
 mod viewer;
 
@@ -12,14 +22,16 @@ mod viewer;
 const HELP: &str = "irss-ui-tech: programma del tecnico (fase 0)
 
 Comandi:
+  (nessuno) | finestra [--config FILE]
+      finestra completa: inserisci la chiave e il PIN, incolla il codice del cliente,
+      scegli i permessi, attendi «Accetta» e lavora sullo schermo del cliente.
+      Impostazioni in irss-tecnico.cfg accanto al programma (vedi docs/interfaccia-tecnico.md).
   assisti --server IP:PORTA --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE --codice CODICE [--profilo vista|controllo|completo] [--senza-finestra] [--cartella-file DIR] [--lingua it|en|de|fr|es] [--modelli DIR] [--chiave-registri FILE]
-      login al centralino, presenta il codice del cliente, attende «Accetta», apre il canale
-      cifrato e mostra lo schermo del cliente in una finestra (mouse e tastiera se concessi).
-      --senza-finestra: solo chat e file nel terminale (prove). File ricevuti e registro dei
+      come la finestra, ma tutto da riga di comando (prove automatiche).
+      --senza-finestra: solo chat e file nel terminale. File ricevuti e registro dei
       file in --cartella-file (predefinita: IRSS-ricevuti nella cartella dell'utente).
       --lingua: lingua del tecnico (predefinita it). --modelli: cartella dei modelli di
-      traduzione OPUS-MT (predefinita: modelli-traduzione accanto al programma); i messaggi
-      del cliente vengono tradotti su questo PC e il cliente riceve anche la traduzione.
+      traduzione OPUS-MT (predefinita: modelli-traduzione accanto al programma).
       --chiave-registri: chiave pubblica dei registri; a fine sessione il registro viene
       firmato, cifrato e consegnato al centralino (senza: copia leggibile solo su questo PC)";
 
@@ -41,98 +53,121 @@ fn run(_args: &[String]) -> Result<(), String> {
 
 #[cfg(feature = "sim-usb")]
 fn run(args: &[String]) -> Result<(), String> {
-    let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
-    let (channel, client, machine, granted, ctx) = rt.block_on(connect(args))?;
-    let rec = irss_ui_common::Recorder::new(ctx.session_id, "tecnico", &ctx.me, &machine);
-    rec.event(&format!(
-        "sessione aperta con {machine}: {}",
-        granted.describe()
-    ));
-    let title = format!("{} ({})", channel.peer.subject, channel.peer.organization);
-    let files_dir = args
-        .iter()
-        .position(|a| a == "--cartella-file")
-        .and_then(|i| args.get(i + 1))
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| {
-            let home = std::env::var_os("USERPROFILE")
-                .or_else(|| std::env::var_os("HOME"))
-                .unwrap_or_else(|| ".".into());
-            std::path::PathBuf::from(home).join("IRSS-ricevuti")
-        });
-    let link_cfg = link_config(args, &granted, files_dir.clone())?;
-    let reason = if args.iter().any(|a| a == "--senza-finestra") {
-        rt.block_on(headless(channel, &machine, link_cfg, &rec))
-    } else {
-        windowed(&rt, channel, title, granted, link_cfg, &rec)?
-    };
-    println!("Sessione chiusa: {reason}");
-    rt.block_on(finish_log(
-        args,
-        &rec,
-        &ctx,
-        &client,
-        &files_dir,
-        &reason.to_string(),
-    ));
-    rt.block_on(client.shutdown());
-    Ok(())
+    match args.first().map(String::as_str) {
+        None | Some("finestra") => gui(args),
+        Some("assisti") => assisti(args),
+        _ => Err(HELP.into()),
+    }
 }
 
-/// Lingua del tecnico e traduttore (se la cartella dei modelli esiste).
+/// Finestra completa.
 #[cfg(feature = "sim-usb")]
-fn link_config(
-    args: &[String],
-    granted: &irss_proto::Profile,
-    dest: std::path::PathBuf,
-) -> Result<irss_ui_common::LinkConfig, String> {
+fn gui(args: &[String]) -> Result<(), String> {
+    let path = args
+        .iter()
+        .position(|a| a == "--config")
+        .and_then(|i| args.get(i + 1))
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(config::Config::default_path);
+    let cfg = config::Config::load(&path);
+    let fonts = irss_ui_common::system_fonts()
+        .ok_or("nessun carattere di sistema trovato per la finestra")?;
+    let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+    let handle = rt.handle().clone();
+    let options = eframe::NativeOptions {
+        viewport: eframe::egui::ViewportBuilder::default()
+            .with_title("IRSS - Tecnico")
+            .with_inner_size([1280.0, 800.0])
+            .with_min_inner_size([640.0, 480.0]),
+        ..Default::default()
+    };
+    let result = eframe::run_native(
+        "IRSS",
+        options,
+        Box::new(move |cc| {
+            cc.egui_ctx.set_fonts(fonts);
+            Ok(Box::new(app::TechApp::new(
+                handle,
+                cfg,
+                cc.egui_ctx.clone(),
+            )))
+        }),
+    );
+    // Lascia finire il salvataggio del registro, se ancora in corso.
+    rt.shutdown_timeout(std::time::Duration::from_secs(10));
+    result.map_err(|e| format!("finestra: {e}"))
+}
+
+/// Tutto da riga di comando.
+#[cfg(feature = "sim-usb")]
+fn assisti(args: &[String]) -> Result<(), String> {
     let opt = |k: &str| {
         args.iter()
             .position(|a| a == k)
             .and_then(|i| args.get(i + 1))
             .cloned()
     };
+    let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+    let (acc, requested, id) = rt.block_on(connect(args))?;
+    let rete::Accepted {
+        channel,
+        client,
+        machine,
+        granted,
+        session_id,
+        me,
+    } = acc;
+    let rec = irss_ui_common::Recorder::new(session_id, "tecnico", &me, &machine);
+    rec.event(&format!(
+        "sessione aperta con {machine}: {}",
+        granted.describe()
+    ));
+    let files_dir = opt("--cartella-file")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(config::default_files_dir);
     let lang = opt("--lingua").unwrap_or_else(|| "it".into());
     if !irss_translate::is_supported(&lang) {
         return Err(format!(
             "lingua non supportata: {lang} (it, en, de, fr, es)"
         ));
     }
-    let models = opt("--modelli").map(std::path::PathBuf::from).or_else(|| {
-        std::env::current_exe()
-            .ok()
-            .and_then(|e| e.parent().map(|d| d.join("modelli-traduzione")))
-    });
-    let translator = models.filter(|d| d.is_dir()).map(|d| {
-        let glossary = std::fs::read_to_string(d.join("glossario.txt"))
-            .map(|t| irss_translate::Glossary::parse(&t))
-            .unwrap_or_default();
-        let store = irss_translate::ModelStore::open(&d);
-        println!(
-            "Traduzione: {} modelli in {} ({} voci nel glossario).",
-            store.models().len(),
-            d.display(),
-            glossary.len()
-        );
-        irss_translate::Translator::new(store, glossary)
-    });
-    Ok(irss_ui_common::LinkConfig {
-        side: irss_chat::Side::Technician,
-        lang,
-        files_allowed: granted.files,
-        dest,
-        translator,
-        flow: Some(irss_transport::Flow::new()),
-    })
+    let link_cfg = rete::link_config(
+        &lang,
+        opt("--modelli").map(std::path::PathBuf::from),
+        &granted,
+        files_dir.clone(),
+    );
+    let reason = if args.iter().any(|a| a == "--senza-finestra") {
+        rt.block_on(headless(channel, &machine, link_cfg, &rec))
+    } else {
+        let info = viewer::SessionInfo {
+            machine: channel.peer.subject.clone(),
+            customer: channel.peer.organization.clone(),
+            granted,
+            requested,
+        };
+        windowed(&rt, channel, info, link_cfg, &rec)?
+    };
+    println!("Sessione chiusa: {reason}");
+    let audit = opt("--chiave-registri").map(std::path::PathBuf::from);
+    for m in rt.block_on(rete::finish_log(
+        audit.as_deref(),
+        &rec,
+        &id,
+        &client,
+        &files_dir,
+        &reason.to_string(),
+    )) {
+        println!("{m}");
+    }
+    rt.block_on(client.shutdown());
+    Ok(())
 }
-
-#[cfg(feature = "sim-usb")]
-type Channel = irss_transport::SecureChannel<irss_transport::RelayStream>;
 
 /// Solo terminale: chat, file e conteggio degli aggiornamenti dello schermo.
 #[cfg(feature = "sim-usb")]
 async fn headless(
-    channel: Channel,
+    channel: rete::Channel,
     machine: &str,
     link_cfg: irss_ui_common::LinkConfig,
     rec: &irss_ui_common::Recorder,
@@ -215,133 +250,74 @@ async fn headless(
     reason
 }
 
-/// Finestra: la rete gira in un altro thread, la finestra nel thread principale
-/// (obbligatorio su macOS).
+/// Finestra della sola sessione (comando `assisti`): la rete gira nel runtime,
+/// la finestra nel thread principale (obbligatorio su macOS).
 #[cfg(feature = "sim-usb")]
 fn windowed(
     rt: &tokio::runtime::Runtime,
-    channel: Channel,
-    title: String,
-    granted: irss_proto::Profile,
+    channel: rete::Channel,
+    info: viewer::SessionInfo,
     link_cfg: irss_ui_common::LinkConfig,
     rec: &irss_ui_common::Recorder,
 ) -> Result<irss_transport::CloseReason, String> {
-    use irss_transport::{Event, Outgoing, run_session};
-    use irss_ui_common::{ChatLink, system_fonts};
+    use irss_transport::Outgoing;
+    use irss_ui_common::system_fonts;
     use std::sync::{Arc, Mutex};
-    use tokio::sync::mpsc;
-    use viewer::{Shared, Viewer};
+    use viewer::{EndChoice, Shared, Viewer};
+
+    /// La sola vista della sessione come programma.
+    struct Solo(Viewer);
+    impl eframe::App for Solo {
+        fn ui(&mut self, ui: &mut eframe::egui::Ui, _frame: &mut eframe::Frame) {
+            if self.0.draw(ui) == Some(EndChoice::Exit) {
+                ui.ctx()
+                    .send_viewport_cmd(eframe::egui::ViewportCommand::Close);
+            }
+        }
+    }
 
     let fonts = system_fonts().ok_or("nessun carattere di sistema trovato per la finestra")?;
     let shared = Arc::new(Mutex::new(Shared::default()));
-    let (out_tx, out_rx) = mpsc::channel(256);
-    let (ev_tx, mut ev_rx) = mpsc::channel(64);
-    let peer = channel.peer.subject.clone();
-    let flow = link_cfg.flow.clone().unwrap_or_default();
-    let link = {
-        let sh = shared.clone();
-        ChatLink::start(
-            link_cfg,
-            out_tx.clone(),
-            rec.wrap(Arc::new(move |l| {
-                if let Ok(mut s) = sh.lock() {
-                    s.log.push(l);
-                    s.repaint();
-                }
-            })),
-        )
-    };
-    let sh = shared.clone();
-    let lk = link.clone();
-    let session = rt.spawn(async move {
-        let events = tokio::spawn({
-            let sh = sh.clone();
-            let lk = lk.clone();
-            async move {
-                while let Some(ev) = ev_rx.recv().await {
-                    match ev {
-                        Event::Chat(b) => lk.chat_in(&b),
-                        Event::File(b) => lk.file_in(b),
-                        Event::Screen(b) => {
-                            let Ok(mut s) = sh.lock() else { break };
-                            match s.decoder.apply(&b) {
-                                Ok(true) => s.version += 1,
-                                Ok(false) => {}
-                                Err(e) => s.push_chat(format!("Schermo: {e}")),
-                            }
-                            s.repaint();
-                        }
-                        Event::Input(_) => {}
-                    }
-                }
-            }
-        });
-        let reason = run_session(channel, None, out_rx, ev_tx, flow).await;
-        let _ = events.await;
-        if let Ok(mut s) = sh.lock() {
-            s.closed = Some(reason.to_string());
-            s.repaint();
-        }
-        let _ = tokio::task::spawn_blocking(move || lk.finish()).await;
-        reason
-    });
-
+    let running = rete::start_session(rt.handle(), channel, link_cfg, rec, shared.clone());
+    let out_tx = running.out.clone();
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_title(format!("IRSS - {title}"))
+            .with_title(format!("IRSS - {} · {}", info.customer, info.machine))
             .with_inner_size([1280.0, 800.0]),
         ..Default::default()
     };
-    let permissions = format!("Permessi: {}", granted.describe());
-    let out = out_tx.clone();
-    let sh = shared.clone();
     let result = eframe::run_native(
         "IRSS",
         options,
         Box::new(move |cc| {
             cc.egui_ctx.set_fonts(fonts);
-            if let Ok(mut s) = sh.lock() {
+            if let Ok(mut s) = shared.lock() {
                 s.ctx = Some(cc.egui_ctx.clone());
             }
-            Ok(Box::new(Viewer::new(
-                sh,
-                out,
-                title,
-                permissions,
-                granted.control,
-                link,
-                &peer,
-            )))
+            let mut v = Viewer::new(running.shared, running.out, info, running.link);
+            v.notes = Some(vec![
+                "Il registro di sessione viene salvato alla chiusura della finestra.".into(),
+            ]);
+            Ok(Box::new(Solo(v)))
         }),
     );
     // Finestra chiusa: «Termina» (se la sessione è ancora aperta).
     let _ = out_tx.try_send(Outgoing::End);
     drop(out_tx);
-    let reason = rt.block_on(session).map_err(|e| format!("sessione: {e}"))?;
+    let reason = rt
+        .block_on(running.task)
+        .map_err(|e| format!("sessione: {e}"))?;
     result.map_err(|e| format!("finestra: {e}"))?;
     Ok(reason)
 }
 
+/// Login, codice, attesa dell'«Accetta» e canale, con i parametri da riga di comando.
 #[cfg(feature = "sim-usb")]
 async fn connect(
     args: &[String],
-) -> Result<
-    (
-        Channel,
-        irss_transport::RelayClient,
-        String,
-        irss_proto::Profile,
-        LogCtx,
-    ),
-    String,
-> {
-    use irss_hwkey_client::sim::SimUsbKey;
-    use irss_proto::{
-        ApiRequest, ApiResponse, ApiState, Certificate, Profile, RevocationList, TrustAnchor,
-    };
-    use irss_transport::client_api::{call, login, server_now};
-    use irss_transport::{PeerIdentity, RelayClient, Role, establish};
-    use std::time::Duration;
+) -> Result<(rete::Accepted, irss_proto::Profile, rete::TechIdentity), String> {
+    use irss_proto::Profile;
+    use std::path::PathBuf;
 
     let opt = |n: &str| {
         args.iter()
@@ -350,13 +326,6 @@ async fn connect(
             .cloned()
     };
     let req = |n: &str| opt(n).ok_or_else(|| format!("manca {n}\n\n{HELP}"));
-    let read = |n: &str| -> Result<Vec<u8>, String> {
-        let p = req(n)?;
-        std::fs::read(&p).map_err(|e| format!("{p}: {e}"))
-    };
-    if args.first().map(String::as_str) != Some("assisti") {
-        return Err(HELP.into());
-    }
     let profile = match opt("--profilo").as_deref() {
         None | Some("completo") => Profile::FULL,
         Some("controllo") => Profile {
@@ -367,147 +336,28 @@ async fn connect(
         Some("vista") => Profile::VIEW_ONLY,
         Some(p) => return Err(format!("profilo sconosciuto: {p}")),
     };
-    let key = SimUsbKey::open(&std::path::PathBuf::from(req("--usb")?), &req("--pin")?)
-        .map_err(|e| e.to_string())?;
-    let cert = Certificate::from_bytes(
-        &std::fs::read(key.tech_cert_path())
-            .map_err(|_| "manca il certificato del tecnico sulla chiave")?,
-    )
-    .map_err(|e| e.to_string())?;
-    let anchor = TrustAnchor::from_bytes(&read("--radice")?).map_err(|e| e.to_string())?;
-    let crl = RevocationList::from_bytes(&read("--revoche")?).map_err(|e| e.to_string())?;
-    let server: std::net::SocketAddr = req("--server")?
-        .parse()
-        .map_err(|_| "--server: indirizzo non valido")?;
-    let client = RelayClient::new(server, &read("--cert-server")?).map_err(|e| e.to_string())?;
+    let net = rete::Net::load(
+        &req("--server")?,
+        &PathBuf::from(req("--cert-server")?),
+        &PathBuf::from(req("--radice")?),
+        &PathBuf::from(req("--revoche")?),
+    )?;
+    let id = rete::open_key(&PathBuf::from(req("--usb")?), &req("--pin")?, &net)?;
     eprintln!("ATTENZIONE: chiave del tecnico simulata, solo per sviluppo.");
-
-    let mut api = client.api().await.map_err(|e| e.to_string())?;
-    let (token, me, offset) = login(&mut api, &cert, &key, server_now(0)).await?;
-    println!("Login riuscito come {me}.");
-    let ApiResponse::RequestCreated { id, machine } = call(
-        &mut api,
-        &ApiRequest::RequestSession {
-            token,
-            code: req("--codice")?,
-            profile,
-        },
-    )
-    .await?
-    else {
-        return Err("risposta inattesa del centralino".into());
+    let code = codice::normalize(&req("--codice")?);
+    let step = |s: rete::Step| match s {
+        rete::Step::LoggedIn(me) => println!("Login riuscito come {me}."),
+        rete::Step::Sent(m) => println!(
+            "Richiesta inviata alla macchina {m} ({}). In attesa dell'«Accetta» del cliente...",
+            profile.describe()
+        ),
+        rete::Step::Accepted(p) => println!("Il cliente ha accettato: {}.", p.describe()),
     };
-    println!(
-        "Richiesta inviata alla macchina {machine} ({}). In attesa dell'«Accetta» del cliente...",
-        profile.describe()
-    );
-    let (session_id, granted) = loop {
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        match call(&mut api, &ApiRequest::RequestState { token, id }).await? {
-            ApiResponse::State(ApiState::Pending) => continue,
-            ApiResponse::State(ApiState::Accepted {
-                session_id,
-                profile,
-                ..
-            }) => break (session_id, profile),
-            ApiResponse::State(ApiState::Rejected) => return Err("Il cliente ha rifiutato.".into()),
-            ApiResponse::State(ApiState::TimedOut) => {
-                return Err("Nessuna risposta dal cliente: richiesta scaduta.".into());
-            }
-            _ => return Err("risposta inattesa del centralino".into()),
-        }
-    };
-    println!("Il cliente ha accettato: {}.", granted.describe());
-
-    let io = client
-        .open(session_id, Role::Technician.code(), token)
-        .await
-        .map_err(|e| e.to_string())?;
-    let me_id = PeerIdentity {
-        anchor: &anchor,
-        crl: &crl,
-        my_cert: &cert,
-        signer: &key,
-        expect_subject: &machine,
-    };
-    let channel = establish(io, Role::Technician, session_id, &me_id, server_now(offset))
-        .await
-        .map_err(|e| e.to_string())?;
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let acc = rete::request(&net, &id, &code, profile, &cancel, &step).await?;
     println!(
         "Canale cifrato verificato con la macchina {} ({}).",
-        channel.peer.subject, channel.peer.organization
+        acc.channel.peer.subject, acc.channel.peer.organization
     );
-    Ok((
-        channel,
-        client,
-        machine,
-        granted,
-        LogCtx {
-            key,
-            cert,
-            session_id,
-            me,
-        },
-    ))
-}
-
-/// Cosa serve per firmare e consegnare il registro della sessione.
-#[cfg(feature = "sim-usb")]
-struct LogCtx {
-    key: irss_hwkey_client::sim::SimUsbKey,
-    cert: irss_proto::Certificate,
-    session_id: [u8; 16],
-    me: String,
-}
-
-/// Chiude il registro, lo salva e prova a consegnarlo (anche quelli rimasti
-/// indietro dalle sessioni precedenti).
-#[cfg(feature = "sim-usb")]
-async fn finish_log(
-    args: &[String],
-    rec: &irss_ui_common::Recorder,
-    ctx: &LogCtx,
-    client: &irss_transport::RelayClient,
-    files_dir: &std::path::Path,
-    reason: &str,
-) {
-    use irss_transport::client_api::{login, send_pending_logs, server_now};
-    let Some(log) = rec.finish(reason) else {
-        return;
-    };
-    let audit = match args
-        .iter()
-        .position(|a| a == "--chiave-registri")
-        .and_then(|i| args.get(i + 1))
-    {
-        Some(p) => match std::fs::read(p)
-            .map_err(|e| e.to_string())
-            .and_then(|b| irss_core_crypto::PublicKey::from_sec1(&b).map_err(|e| e.to_string()))
-        {
-            Ok(k) => Some(k),
-            Err(e) => {
-                println!("Chiave dei registri non valida ({p}: {e}).");
-                None
-            }
-        },
-        None => None,
-    };
-    let dir = files_dir.join("registri-sessione");
-    match irss_ui_common::save_log(&log, &ctx.key, &ctx.cert, audit.as_ref(), &dir) {
-        Ok((p, msg)) => println!("{msg} ({})", p.display()),
-        Err(e) => println!("Registro di sessione non salvato: {e}"),
-    }
-    if audit.is_none() {
-        return;
-    }
-    let sent = async {
-        let mut api = client.api().await.map_err(|e| e.to_string())?;
-        let (token, _, _) = login(&mut api, &ctx.cert, &ctx.key, server_now(0)).await?;
-        Ok::<_, String>(send_pending_logs(&mut api, token, &dir).await)
-    }
-    .await;
-    match sent {
-        Ok(msgs) => msgs.iter().for_each(|m| println!("{m}")),
-        Err(e) => println!("Registro non consegnato ora ({e}): riprovo alla prossima sessione."),
-    }
+    Ok((acc, profile, id))
 }

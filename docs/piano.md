@@ -81,7 +81,10 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [x] Prova a riga di comando: `irss-server prova-sessione` (finestra testuale)
 - [ ] `hwkey-tech` via webauthn.dll (chiave FIDO2 vera)
 - [ ] Finestra grafica «Accetta» (egui) con nome verificato, profilo, lingua
-- [ ] App tecnico: incolla codice / leggi QR, stato richiesta
+- [x] App tecnico, finestra completa ([interfaccia-tecnico.md](interfaccia-tecnico.md)): chiave trovata da sola + PIN, certificato del tecnico verificato sul PC, codice incollato (anche da e-mail su più righe) con primo controllo di macchina e scadenza, permessi da chiedere (predefinito: vedere + controllo, file solo se spuntati), stato della richiesta in 4 passi con conto alla rovescia, «Annulla», configurazione `irss-tecnico.cfg`
+- [x] Sessione del tecnico: cliente e macchina verificati sempre visibili, durata, permessi concessi, banda, dove vanno mouse e tastiera, «Termina» e chiusura con conferma, riepilogo con esito del registro, «Nuova assistenza»
+- [ ] Lettura del QR dalla fotocamera o da un'immagine
+- [ ] «Annulla» comunicato al centralino (oggi la richiesta resta visibile al cliente fino a risposta o scadenza)
 - [ ] Profilo predefinito «solo visualizzazione» nella finestra grafica
 
 ### 8. Canale cifrato e relay **(c)** `[~]`
