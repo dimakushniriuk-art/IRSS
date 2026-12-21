@@ -11,8 +11,12 @@ const HELP: &str = "irss-server: centralino (fase 0)
 Comandi:
   verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
       verifica un codice di assistenza (testo IRSS1-... o base45)
-  relay --ascolta IP:PORTA --cert-relay FILE
-      avvia il relay QUIC; scrive il certificato da dare a cliente e tecnico
+  avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR
+      avvia centralino + relay (QUIC). Scrive il certificato da dare a cliente e tecnico.
+      In DIR: codici-usati.txt e registro.log (a catena di hash). L'elenco di revoca
+      viene ricaricato quando il file cambia.
+  verifica-registro --dati DIR
+      controlla che il registro eventi non sia stato alterato
   prova-sessione --ca DIR --usb-cliente DIR --pin-cliente P --usb-tecnico DIR --pin-tecnico P [--profilo vista|controllo|completo]
       simula in un solo processo login del tecnico, richiesta e finestra «Accetta» (feature sim-usb)";
 
@@ -44,7 +48,8 @@ fn now() -> Result<u64, String> {
 fn run(args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
         Some("verifica-qr") => verify_qr(args),
-        Some("relay") => relay(args),
+        Some("avvia") => start(args),
+        Some("verifica-registro") => verify_log(args),
         #[cfg(feature = "sim-usb")]
         Some("prova-sessione") => demo::run(args),
         #[cfg(not(feature = "sim-usb"))]
@@ -55,24 +60,91 @@ fn run(args: &[String]) -> Result<(), String> {
     }
 }
 
-fn relay(args: &[String]) -> Result<(), String> {
-    let addr: std::net::SocketAddr = opt(args, "--ascolta")
-        .ok_or_else(|| format!("manca --ascolta\n\n{HELP}"))?
+struct Central {
+    broker: std::sync::Mutex<irss_server::Broker>,
+    crl_path: std::path::PathBuf,
+    crl_mtime: std::sync::Mutex<Option<std::time::SystemTime>>,
+}
+
+impl Central {
+    fn broker(&self) -> std::sync::MutexGuard<'_, irss_server::Broker> {
+        let mut b = self.broker.lock().unwrap_or_else(|p| p.into_inner());
+        // Ricarica l'elenco di revoca se il file è cambiato: una revoca vale subito.
+        let mtime = std::fs::metadata(&self.crl_path)
+            .and_then(|m| m.modified())
+            .ok();
+        let mut last = self.crl_mtime.lock().unwrap_or_else(|p| p.into_inner());
+        if mtime != *last
+            && let Ok(bytes) = std::fs::read(&self.crl_path)
+            && let Ok(crl) = RevocationList::from_bytes(&bytes)
+        {
+            b.update_revocations(crl);
+            *last = mtime;
+        }
+        b
+    }
+}
+
+impl irss_transport::ServerHandler for Central {
+    fn authorize_join(&self, session: [u8; 16], role: u8, token: [u8; 16]) -> Result<(), String> {
+        let now = now()?;
+        self.broker()
+            .authorize_join(&session, role, &token, now)
+            .map_err(|e| e.to_string())
+    }
+
+    fn api(&self, request: &[u8]) -> Vec<u8> {
+        let resp = match (irss_proto::ApiRequest::from_bytes(request), now()) {
+            (Ok(req), Ok(now)) => self.broker().handle_api(req, now),
+            (Err(e), _) => irss_proto::ApiResponse::Error(e.to_string()),
+            (_, Err(e)) => irss_proto::ApiResponse::Error(e),
+        };
+        resp.to_bytes().unwrap_or_default()
+    }
+}
+
+fn start(args: &[String]) -> Result<(), String> {
+    let need = |n: &str| opt(args, n).ok_or_else(|| format!("manca {n}\n\n{HELP}"));
+    let addr: std::net::SocketAddr = need("--ascolta")?
         .parse()
         .map_err(|_| "--ascolta: indirizzo non valido")?;
-    let out = opt(args, "--cert-relay").ok_or_else(|| format!("manca --cert-relay\n\n{HELP}"))?;
+    let out = need("--cert-server")?;
+    let anchor =
+        TrustAnchor::from_bytes(&std::fs::read(need("--radice")?).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
+    let crl_path = std::path::PathBuf::from(need("--revoche")?);
+    let crl = RevocationList::from_bytes(&std::fs::read(&crl_path).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    let dati = std::path::PathBuf::from(need("--dati")?);
+    let broker = irss_server::Broker::with_storage(anchor, crl, &dati, now()?)?;
+    println!("Codici già usati ricordati: {}", broker.used_codes());
+    let crl_mtime = std::fs::metadata(&crl_path).and_then(|m| m.modified()).ok();
+    let central = std::sync::Arc::new(Central {
+        broker: std::sync::Mutex::new(broker),
+        crl_path,
+        crl_mtime: std::sync::Mutex::new(crl_mtime),
+    });
     let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     rt.block_on(async {
         let server = irss_transport::RelayServer::bind(addr).map_err(|e| e.to_string())?;
         std::fs::write(&out, server.certificate_der()).map_err(|e| format!("{out}: {e}"))?;
         println!(
-            "Relay in ascolto su {} (UDP). Certificato da distribuire: {out}",
+            "Centralino e relay in ascolto su {} (UDP). Certificato da distribuire: {out}",
             server.local_addr().map_err(|e| e.to_string())?
         );
-        println!("Il relay unisce i due capi e copia dati cifrati: non può leggerli.");
-        server.serve().await;
+        println!("Dati: {}", dati.display());
+        server.serve(central).await;
         Ok::<(), String>(())
     })
+}
+
+fn verify_log(args: &[String]) -> Result<(), String> {
+    let dati = std::path::PathBuf::from(
+        opt(args, "--dati").ok_or_else(|| format!("manca --dati\n\n{HELP}"))?,
+    );
+    let (n, _) = irss_server::audit::verify(&dati.join("registro.log"))?;
+    println!("Registro integro: {n} eventi, catena di hash valida.");
+    Ok(())
 }
 
 fn verify_qr(args: &[String]) -> Result<(), String> {

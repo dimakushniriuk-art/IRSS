@@ -99,6 +99,11 @@ impl SignedDecision {
         Ok(b)
     }
 
+    /// Richiesta dichiarata, non verificata.
+    pub fn request_id_hint(&self) -> Result<[u8; 16], ProtoError> {
+        Ok(self.0.peek::<DecisionBody>()?.request_id)
+    }
+
     /// Macchina dichiarata, non verificata (per cercare il certificato).
     pub fn machine_hint(&self) -> Result<String, ProtoError> {
         Ok(self.0.peek::<DecisionBody>()?.machine)

@@ -17,7 +17,35 @@ use tokio::sync::Mutex;
 
 const ALPN: &[u8] = b"irss-relay/1";
 const MAGIC: &[u8; 4] = b"IRSS";
-const HELLO_LEN: usize = 4 + 1 + 16 + 1;
+const KIND_JOIN: u8 = b'J';
+const KIND_API: u8 = b'A';
+const JOIN_LEN: usize = 16 + 1 + 16;
+const JOIN_OK: u8 = 0;
+const JOIN_DENIED: u8 = 1;
+const MAX_API_MSG: usize = 64 * 1024;
+
+/// Ciò che il server fa oltre a copiare byte: autorizzare l'ingresso nelle
+/// sessioni e rispondere alle richieste API. Lo implementa il centralino.
+pub trait ServerHandler: Send + Sync + 'static {
+    /// Autorizza un capo a entrare nella sessione `session_id` con il ruolo
+    /// indicato (1 macchina, 2 tecnico), presentando il token di login.
+    fn authorize_join(&self, session_id: [u8; 16], role: u8, token: [u8; 16])
+    -> Result<(), String>;
+    /// Risponde a una richiesta API (CBOR in, CBOR out).
+    fn api(&self, request: &[u8]) -> Vec<u8>;
+}
+
+/// Gestore che accetta qualunque sessione e non ha API: solo per prove.
+pub struct OpenRelay;
+
+impl ServerHandler for OpenRelay {
+    fn authorize_join(&self, _: [u8; 16], _: u8, _: [u8; 16]) -> Result<(), String> {
+        Ok(())
+    }
+    fn api(&self, _: &[u8]) -> Vec<u8> {
+        Vec::new()
+    }
+}
 /// Nome nel certificato del relay.
 pub const RELAY_NAME: &str = "irss-relay";
 /// Tempo massimo di attesa dell'altro capo.
@@ -73,33 +101,98 @@ impl RelayServer {
     }
 
     /// Serve le connessioni finché il relay è attivo.
-    pub async fn serve(self) {
+    pub async fn serve(self, handler: Arc<dyn ServerHandler>) {
         let pending: Pending = Arc::new(Mutex::new(HashMap::new()));
         while let Some(incoming) = self.endpoint.accept().await {
             let pending = pending.clone();
+            let handler = handler.clone();
             tokio::spawn(async move {
                 if let Ok(conn) = incoming.await {
-                    let _ = handle(conn, pending).await;
+                    let _ = handle(conn, pending, handler).await;
                 }
             });
         }
     }
 }
 
-async fn handle(conn: Connection, pending: Pending) -> Result<(), TransportError> {
-    let (send, mut recv) = conn.accept_bi().await.map_err(quic_err)?;
-    let mut hello = [0u8; HELLO_LEN];
-    tokio::time::timeout(Duration::from_secs(10), recv.read_exact(&mut hello))
+async fn serve_api(
+    conn: Connection,
+    mut send: SendStream,
+    mut recv: RecvStream,
+    handler: Arc<dyn ServerHandler>,
+) -> Result<(), TransportError> {
+    loop {
+        let mut len = [0u8; 4];
+        if recv.read_exact(&mut len).await.is_err() {
+            break;
+        }
+        let len = u32::from_be_bytes(len) as usize;
+        if len > MAX_API_MSG {
+            conn.close(5u32.into(), b"messaggio troppo grande");
+            break;
+        }
+        let mut req = vec![0u8; len];
+        recv.read_exact(&mut req).await.map_err(quic_err)?;
+        let h = handler.clone();
+        let resp = tokio::task::spawn_blocking(move || h.api(&req))
+            .await
+            .map_err(quic_err)?;
+        let rlen = u32::try_from(resp.len()).map_err(quic_err)?;
+        send.write_all(&rlen.to_be_bytes())
+            .await
+            .map_err(quic_err)?;
+        send.write_all(&resp).await.map_err(quic_err)?;
+    }
+    Ok(())
+}
+
+async fn handle(
+    conn: Connection,
+    pending: Pending,
+    handler: Arc<dyn ServerHandler>,
+) -> Result<(), TransportError> {
+    let (mut send, mut recv) = conn.accept_bi().await.map_err(quic_err)?;
+    let mut head = [0u8; 6];
+    tokio::time::timeout(Duration::from_secs(10), recv.read_exact(&mut head))
         .await
         .map_err(|_| TransportError::Protocol("saluto mancante".into()))?
         .map_err(quic_err)?;
-    if &hello[..4] != MAGIC || hello[4] != 1 {
+    if &head[..4] != MAGIC || head[4] != 1 {
         conn.close(1u32.into(), b"protocollo");
         return Err(TransportError::Protocol("saluto non valido".into()));
     }
+    if head[5] == KIND_API {
+        return serve_api(conn, send, recv, handler).await;
+    }
+    if head[5] != KIND_JOIN {
+        conn.close(1u32.into(), b"protocollo");
+        return Err(TransportError::Protocol(
+            "tipo di flusso sconosciuto".into(),
+        ));
+    }
+    let mut join = [0u8; JOIN_LEN];
+    tokio::time::timeout(Duration::from_secs(10), recv.read_exact(&mut join))
+        .await
+        .map_err(|_| TransportError::Protocol("saluto mancante".into()))?
+        .map_err(quic_err)?;
     let mut id = [0u8; 16];
-    id.copy_from_slice(&hello[5..21]);
-    let role = hello[21];
+    id.copy_from_slice(&join[..16]);
+    let role = join[16];
+    let mut token = [0u8; 16];
+    token.copy_from_slice(&join[17..33]);
+    let h = handler.clone();
+    let auth = tokio::task::spawn_blocking(move || h.authorize_join(id, role, token))
+        .await
+        .map_err(quic_err)?;
+    if let Err(reason) = auth {
+        let _ = send.write_all(&[JOIN_DENIED]).await;
+        let _ = send.write_all(reason.as_bytes()).await;
+        let _ = send.shutdown().await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        conn.close(4u32.into(), b"non autorizzato");
+        return Err(TransportError::PeerRejected(reason));
+    }
+    send.write_all(&[JOIN_OK]).await.map_err(quic_err)?;
 
     let mut map = pending.lock().await;
     match map.remove(&id) {
@@ -200,12 +293,10 @@ impl RelayClient {
         Ok(RelayClient { endpoint, relay })
     }
 
-    /// Apre il flusso verso il relay per una sessione. `role`: 1 macchina, 2 tecnico.
-    pub async fn open(
+    async fn connect(
         &self,
-        session_id: [u8; 16],
-        role: u8,
-    ) -> Result<RelayStream, TransportError> {
+        kind: u8,
+    ) -> Result<(Connection, SendStream, RecvStream), TransportError> {
         let conn = self
             .endpoint
             .connect(self.relay, RELAY_NAME)
@@ -213,17 +304,84 @@ impl RelayClient {
             .await
             .map_err(quic_err)?;
         let (mut send, recv) = conn.open_bi().await.map_err(quic_err)?;
-        let mut hello = Vec::with_capacity(HELLO_LEN);
-        hello.extend_from_slice(MAGIC);
-        hello.push(1);
-        hello.extend_from_slice(&session_id);
-        hello.push(role);
-        send.write_all(&hello).await.map_err(quic_err)?;
+        let mut head = Vec::with_capacity(6);
+        head.extend_from_slice(MAGIC);
+        head.push(1);
+        head.push(kind);
+        send.write_all(&head).await.map_err(quic_err)?;
+        Ok((conn, send, recv))
+    }
+
+    /// Entra nella sessione autorizzata. `role`: 1 macchina, 2 tecnico.
+    pub async fn open(
+        &self,
+        session_id: [u8; 16],
+        role: u8,
+        token: [u8; 16],
+    ) -> Result<RelayStream, TransportError> {
+        let (conn, mut send, mut recv) = self.connect(KIND_JOIN).await?;
+        let mut join = Vec::with_capacity(JOIN_LEN);
+        join.extend_from_slice(&session_id);
+        join.push(role);
+        join.extend_from_slice(&token);
+        send.write_all(&join).await.map_err(quic_err)?;
+        let mut status = [0u8; 1];
+        recv.read_exact(&mut status).await.map_err(quic_err)?;
+        if status[0] != JOIN_OK {
+            let reason = recv.read_to_end(1024).await.unwrap_or_default();
+            return Err(TransportError::PeerRejected(format!(
+                "il centralino non autorizza l'ingresso: {}",
+                String::from_utf8_lossy(&reason)
+            )));
+        }
         Ok(RelayStream {
             io: tokio::io::join(recv, send),
             _conn: conn,
             _endpoint: self.endpoint.clone(),
         })
+    }
+
+    /// Apre un canale per le richieste al centralino.
+    pub async fn api(&self) -> Result<ApiClient, TransportError> {
+        let (conn, send, recv) = self.connect(KIND_API).await?;
+        Ok(ApiClient {
+            send,
+            recv,
+            _conn: conn,
+        })
+    }
+
+    /// Attende che le connessioni si chiudano in modo ordinato (massimo 2 s).
+    pub async fn shutdown(&self) {
+        let _ = tokio::time::timeout(Duration::from_secs(2), self.endpoint.wait_idle()).await;
+    }
+}
+
+/// Canale per le richieste al centralino.
+pub struct ApiClient {
+    send: SendStream,
+    recv: RecvStream,
+    _conn: Connection,
+}
+
+impl ApiClient {
+    /// Invia una richiesta (CBOR) e attende la risposta.
+    pub async fn call(&mut self, request: &[u8]) -> Result<Vec<u8>, TransportError> {
+        let len = u32::try_from(request.len()).map_err(quic_err)?;
+        self.send
+            .write_all(&len.to_be_bytes())
+            .await
+            .map_err(quic_err)?;
+        self.send.write_all(request).await.map_err(quic_err)?;
+        let mut rlen = [0u8; 4];
+        self.recv.read_exact(&mut rlen).await.map_err(quic_err)?;
+        let rlen = u32::from_be_bytes(rlen) as usize;
+        if rlen > MAX_API_MSG {
+            return Err(TransportError::Protocol("risposta troppo grande".into()));
+        }
+        let mut resp = vec![0u8; rlen];
+        self.recv.read_exact(&mut resp).await.map_err(quic_err)?;
+        Ok(resp)
     }
 }
 

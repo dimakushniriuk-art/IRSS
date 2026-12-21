@@ -158,8 +158,10 @@ impl SignedQr {
             .as_slice()
             .try_into()
             .map_err(|_| ProtoError::Decode("numero casuale di lunghezza errata".into()))?;
-        if !nonces.insert(nonce, exp.saturating_add(policy.clock_skew), now) {
-            return Err(ProtoError::Replay);
+        match nonces.insert(nonce, exp.saturating_add(policy.clock_skew), now) {
+            Ok(true) => {}
+            Ok(false) => return Err(ProtoError::Replay),
+            Err(e) => return Err(ProtoError::Storage(e.to_string())),
         }
         Ok(VerifiedQr { payload, machine })
     }

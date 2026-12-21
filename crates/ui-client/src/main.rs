@@ -1,7 +1,7 @@
 //! IRSS - programma sulla macchina del cliente.
 //!
 //! Fase 0: solo riga di comando. Senza chiave il programma non fa nulla e non
-//! apre nessuna porta: si collega solo in uscita al relay.
+//! apre nessuna porta: si collega solo in uscita al centralino.
 #![forbid(unsafe_code)]
 
 use std::process::ExitCode;
@@ -10,10 +10,11 @@ use std::process::ExitCode;
 const HELP: &str = "irss-ui-client: programma del cliente (fase 0)
 
 Comandi:
-  qr --usb DIR --pin P
-      genera il codice di assistenza (QR) firmato dalla chiave
-  sessione --relay IP:PORTA --cert-relay FILE --usb DIR --pin P --radice FILE --revoche FILE --sessione ID --tecnico NOME
-      apre la sessione cifrata con il tecnico accettato; togliere la chiave la chiude subito";
+  qr --usb DIR --pin P [--server IP:PORTA --cert-server FILE]
+      genera il codice di assistenza firmato dalla chiave (con --server usa l'ora del centralino)
+  attendi --server IP:PORTA --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE
+      resta in attesa di richieste, mostra la finestra «Accetta» e apre la sessione cifrata;
+      togliere la chiave chiude tutto subito";
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -37,12 +38,30 @@ async fn run(_args: &[String]) -> Result<(), String> {
 }
 
 #[cfg(feature = "sim-usb")]
+fn ask(prompt: &str, timeout: std::time::Duration) -> Option<String> {
+    println!("{prompt}");
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut line = String::new();
+        if std::io::stdin().read_line(&mut line).is_ok() {
+            let _ = tx.send(line.trim().to_lowercase());
+        }
+    });
+    rx.recv_timeout(timeout).ok()
+}
+
+#[cfg(feature = "sim-usb")]
 async fn run(args: &[String]) -> Result<(), String> {
     use irss_hwkey_client::sim::SimUsbKey;
     use irss_hwkey_client::{HwKey, presence_check};
-    use irss_proto::{Certificate, RevocationList, SignedQr, TrustAnchor};
-    use irss_transport::console::{console_session, parse_session_id};
+    use irss_proto::{
+        ApiRequest, ApiResponse, ApiState, Certificate, DecisionBody, FORMAT_VERSION, Profile,
+        RevocationList, SignedDecision, SignedQr, TrustAnchor,
+    };
+    use irss_transport::client_api::{call, login, server_now};
+    use irss_transport::console::console_session;
     use irss_transport::{PeerIdentity, RelayClient, Role, establish};
+    use std::time::Duration;
 
     let opt = |n: &str| {
         args.iter()
@@ -55,14 +74,8 @@ async fn run(args: &[String]) -> Result<(), String> {
         let p = req(n)?;
         std::fs::read(&p).map_err(|e| format!("{p}: {e}"))
     };
-    let now = || -> Result<u64, String> {
-        Ok(std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_err(|e| e.to_string())?
-            .as_secs())
-    };
     let cmd = args.first().map(String::as_str);
-    if !matches!(cmd, Some("qr" | "sessione")) {
+    if !matches!(cmd, Some("qr" | "attendi")) {
         return Err(HELP.into());
     }
     let usb = std::path::PathBuf::from(req("--usb")?);
@@ -75,10 +88,28 @@ async fn run(args: &[String]) -> Result<(), String> {
     if key.is_simulated() {
         eprintln!("ATTENZIONE: chiave simulata, solo per sviluppo.");
     }
+    let connect = || -> Result<RelayClient, String> {
+        let server: std::net::SocketAddr = req("--server")?
+            .parse()
+            .map_err(|_| "--server: indirizzo non valido")?;
+        RelayClient::new(server, &read("--cert-server")?).map_err(|e| e.to_string())
+    };
 
     if cmd == Some("qr") {
-        let qr = SignedQr::create(&machine, now()?, 600, &key).map_err(|e| e.to_string())?;
-        println!("Macchina: {machine}");
+        let (now, from) = if opt("--server").is_some() {
+            let client = connect()?;
+            let mut api = client.api().await.map_err(|e| e.to_string())?;
+            let ApiResponse::Challenge { server_time, .. } =
+                call(&mut api, &ApiRequest::Challenge).await?
+            else {
+                return Err("risposta inattesa del centralino".into());
+            };
+            (server_time, "ora del centralino")
+        } else {
+            (server_now(0), "ora di questo PC")
+        };
+        let qr = SignedQr::create(&machine, now, 600, &key).map_err(|e| e.to_string())?;
+        println!("Macchina: {machine} ({from})");
         println!("Codice di assistenza (valido 10 minuti, usabile una sola volta):");
         println!("{}", qr.to_text().map_err(|e| e.to_string())?);
         println!("Contenuto del QR (base45):");
@@ -88,16 +119,91 @@ async fn run(args: &[String]) -> Result<(), String> {
 
     let anchor = TrustAnchor::from_bytes(&read("--radice")?).map_err(|e| e.to_string())?;
     let crl = RevocationList::from_bytes(&read("--revoche")?).map_err(|e| e.to_string())?;
-    let sid =
-        parse_session_id(&req("--sessione")?).ok_or("--sessione: servono 32 cifre esadecimali")?;
-    let tech = req("--tecnico")?;
-    let relay: std::net::SocketAddr = req("--relay")?
-        .parse()
-        .map_err(|_| "--relay: indirizzo non valido")?;
-    let client = RelayClient::new(relay, &read("--cert-relay")?).map_err(|e| e.to_string())?;
-    println!("Collegamento in uscita al relay {relay}...");
+    let client = connect()?;
+    let mut api = client.api().await.map_err(|e| e.to_string())?;
+    let (token, _, offset) = login(&mut api, &cert, &key, server_now(0)).await?;
+    println!("Macchina {machine} collegata al centralino (solo connessione in uscita).");
+    println!("In attesa di richieste di assistenza. Togliere la chiave per uscire.");
+
+    let view = loop {
+        if presence_check(&key).is_err() {
+            return Err("Chiave rimossa: il programma torna inerte.".into());
+        }
+        match call(&mut api, &ApiRequest::Pending { token }).await? {
+            ApiResponse::Pending(Some(v)) => break v,
+            ApiResponse::Pending(None) => tokio::time::sleep(Duration::from_secs(1)).await,
+            _ => return Err("risposta inattesa del centralino".into()),
+        }
+    };
+
+    println!();
+    println!("+--------------------------------------------------------------+");
+    println!("|  RICHIESTA DI ASSISTENZA REMOTA");
+    println!(
+        "|  Tecnico:  {}  (verificato dal certificato IRSS)",
+        view.technician
+    );
+    println!("|  Ruolo:    {}", view.technician_org);
+    println!("|  Chiede:   {}", view.requested.describe());
+    println!("|  Senza risposta entro 2 minuti la richiesta viene rifiutata.");
+    println!("+--------------------------------------------------------------+");
+    let mut choices = String::from("[a] Accetta   [v] Accetta solo visualizzazione   ");
+    if view.requested.control && view.requested.files {
+        choices.push_str("[c] Accetta senza file   ");
+    }
+    choices.push_str("[r] Rifiuta");
+    let left = view.answer_by.saturating_sub(server_now(offset));
+    let answer = tokio::task::spawn_blocking(move || ask(&choices, Duration::from_secs(left)))
+        .await
+        .map_err(|e| e.to_string())?;
+    let (accept, profile) = match answer.as_deref() {
+        Some("a") => (true, view.requested),
+        Some("v") => (true, Profile::VIEW_ONLY),
+        Some("c") if view.requested.control => (
+            true,
+            Profile {
+                view: true,
+                control: true,
+                files: false,
+            },
+        ),
+        None => return Err("Nessuna risposta: richiesta rifiutata.".into()),
+        _ => (false, Profile::VIEW_ONLY),
+    };
+    presence_check(&key).map_err(|e| e.to_string())?;
+    let decision = SignedDecision::sign(
+        &DecisionBody {
+            v: FORMAT_VERSION,
+            request_id: view.id,
+            machine: machine.clone(),
+            accept,
+            profile,
+            language: "it".into(),
+            at: server_now(offset),
+        },
+        &key,
+    )
+    .map_err(|e| e.to_string())?;
+    let state = call(
+        &mut api,
+        &ApiRequest::Decide {
+            token,
+            decision: decision.to_bytes().map_err(|e| e.to_string())?,
+        },
+    )
+    .await?;
+    let ApiResponse::State(ApiState::Accepted {
+        session_id,
+        technician,
+        ..
+    }) = state
+    else {
+        println!("Richiesta rifiutata.");
+        return Ok(());
+    };
+
     let io = client
-        .open(sid, Role::Machine.code())
+        .open(session_id, Role::Machine.code(), token)
         .await
         .map_err(|e| e.to_string())?;
     let me = PeerIdentity {
@@ -105,9 +211,9 @@ async fn run(args: &[String]) -> Result<(), String> {
         crl: &crl,
         my_cert: &cert,
         signer: &key,
-        expect_subject: &tech,
+        expect_subject: &technician,
     };
-    let channel = establish(io, Role::Machine, sid, &me, now()?)
+    let channel = establish(io, Role::Machine, session_id, &me, server_now(offset))
         .await
         .map_err(|e| e.to_string())?;
     println!("==============================================================");
@@ -115,12 +221,13 @@ async fn run(args: &[String]) -> Result<(), String> {
         " Sessione attiva con {} ({})",
         channel.peer.subject, channel.peer.organization
     );
+    println!(" Permessi: {}", profile.describe());
     println!(" Scrivi un messaggio e premi Invio. /fine = Termina.");
     println!(" Togliendo la chiave la sessione si chiude subito.");
     println!("==============================================================");
     let presence: Box<dyn FnMut() -> bool + Send> = Box::new(move || presence_check(&key).is_ok());
-    let reason = console_session(channel, Some(presence), &tech).await;
+    let reason = console_session(channel, Some(presence), &technician).await;
     println!("Sessione chiusa: {reason}");
-    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    client.shutdown().await;
     Ok(())
 }

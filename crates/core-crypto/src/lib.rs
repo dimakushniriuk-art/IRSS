@@ -187,6 +187,11 @@ pub fn random_nonce() -> Result<[u8; NONCE_LEN], CryptoError> {
     Ok(n)
 }
 
+/// SHA-256 semplice (per registri a catena e impronte).
+pub fn sha256(data: &[u8]) -> [u8; 32] {
+    Sha256::digest(data).into()
+}
+
 /// Esadecimale minuscolo, per messaggi e nomi di file.
 pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()

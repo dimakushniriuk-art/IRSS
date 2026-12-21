@@ -255,7 +255,7 @@ fn sfida_di_login_scaduta() {
 }
 
 #[test]
-fn certificato_macchina_non_vale_per_login() {
+fn una_macchina_non_puo_chiedere_sessioni() {
     let mut m = mondo();
     let finto = cert(
         &m.ca,
@@ -266,10 +266,12 @@ fn certificato_macchina_non_vale_per_login() {
         &["Cliente Srl"],
         3,
     );
-    assert!(matches!(
-        login(&mut m.broker, &m.tecnico, &finto),
-        Err(BrokerError::Proto(ProtoError::WrongKind))
-    ));
+    let t = login(&mut m.broker, &m.tecnico, &finto).unwrap();
+    let q = qr(&m);
+    assert_eq!(
+        m.broker.request_session(&t, &q, Profile::FULL, NOW),
+        Err(BrokerError::WrongRole)
+    );
 }
 
 #[test]
@@ -346,4 +348,166 @@ fn i_rifiuti_finiscono_nel_registro() {
     let q = qr(&m);
     let _ = m.broker.request_session(&[9; 16], &q, Profile::FULL, NOW);
     assert!(m.broker.log().iter().any(|e| e.what.starts_with("RIFIUTO")));
+}
+
+fn login_macchina(m: &mut Mondo) -> Id {
+    let c = cert(
+        &m.ca,
+        CertKind::Machine,
+        &m.cliente,
+        "MAC-0001",
+        "Cliente Srl",
+        &[],
+        1,
+    );
+    login(&mut m.broker, &m.cliente, &c).unwrap()
+}
+
+fn accettata(m: &mut Mondo) -> (Id, Id, Id) {
+    let cert = m.cert_tecnico.clone();
+    let t = login(&mut m.broker, &m.tecnico, &cert).unwrap();
+    let mt = login_macchina(m);
+    let id = m
+        .broker
+        .request_session(&t, &qr(m), Profile::FULL, NOW)
+        .unwrap();
+    let v = m.broker.pending_for_login(&mt, NOW + 1).unwrap().unwrap();
+    assert_eq!(v.id, id);
+    let d = risposta(id, true, Profile::VIEW_ONLY, &m.cliente);
+    m.broker.decide_with_login(&mt, &d, NOW + 2).unwrap();
+    (t, mt, id)
+}
+
+#[test]
+fn ingresso_nel_relay_solo_per_i_due_autorizzati() {
+    let mut m = mondo();
+    let (t, mt, id) = accettata(&mut m);
+    // Ruoli scambiati: rifiutati.
+    assert_eq!(
+        m.broker.authorize_join(&id, 1, &t, NOW + 3),
+        Err(BrokerError::WrongRole)
+    );
+    assert_eq!(
+        m.broker.authorize_join(&id, 2, &mt, NOW + 3),
+        Err(BrokerError::WrongRole)
+    );
+    // Un altro tecnico valido: rifiutato.
+    let altro = SoftKey::generate().unwrap();
+    let c = cert(
+        &m.ca,
+        CertKind::Technician,
+        &altro,
+        "Luca Bianchi",
+        "T",
+        &["Cliente Srl"],
+        9,
+    );
+    let t2 = login(&mut m.broker, &altro, &c).unwrap();
+    assert_eq!(
+        m.broker.authorize_join(&id, 2, &t2, NOW + 3),
+        Err(BrokerError::JoinDenied)
+    );
+    // I due giusti entrano, una volta sola.
+    m.broker.authorize_join(&id, 2, &t, NOW + 3).unwrap();
+    m.broker.authorize_join(&id, 1, &mt, NOW + 3).unwrap();
+    assert_eq!(
+        m.broker.authorize_join(&id, 2, &t, NOW + 4),
+        Err(BrokerError::JoinDenied)
+    );
+}
+
+#[test]
+fn ingresso_fuori_tempo_o_senza_accetta() {
+    let mut m = mondo();
+    let (t, _mt, id) = accettata(&mut m);
+    assert_eq!(
+        m.broker
+            .authorize_join(&id, 2, &t, NOW + 2 + JOIN_WINDOW + 1),
+        Err(BrokerError::JoinDenied)
+    );
+    let mut m = mondo();
+    let cert = m.cert_tecnico.clone();
+    let t = login(&mut m.broker, &m.tecnico, &cert).unwrap();
+    let id = m
+        .broker
+        .request_session(&t, &qr(&m), Profile::FULL, NOW)
+        .unwrap();
+    assert_eq!(
+        m.broker.authorize_join(&id, 2, &t, NOW + 1),
+        Err(BrokerError::JoinDenied)
+    );
+}
+
+#[test]
+fn risposta_di_un_altra_macchina_rifiutata() {
+    let mut m = mondo();
+    let cert = m.cert_tecnico.clone();
+    let t = login(&mut m.broker, &m.tecnico, &cert).unwrap();
+    let id = m
+        .broker
+        .request_session(&t, &qr(&m), Profile::FULL, NOW)
+        .unwrap();
+    let altra = SoftKey::generate().unwrap();
+    let c = cert_fn(&m.ca, &altra);
+    let mt2 = login(&mut m.broker, &altra, &c).unwrap();
+    let d = risposta(id, true, Profile::VIEW_ONLY, &m.cliente);
+    assert_eq!(
+        m.broker.decide_with_login(&mt2, &d, NOW + 1),
+        Err(BrokerError::DecisionMismatch)
+    );
+}
+
+fn cert_fn(ca: &SoftKey, key: &SoftKey) -> Certificate {
+    cert(
+        ca,
+        CertKind::Machine,
+        key,
+        "MAC-0002",
+        "Cliente Srl",
+        &[],
+        8,
+    )
+}
+
+#[test]
+fn codici_usati_ricordati_dopo_il_riavvio() {
+    let dir = std::env::temp_dir().join(format!(
+        "irss-broker-{}",
+        irss_core_crypto::hex(&irss_core_crypto::random_nonce().unwrap())
+    ));
+    let m = mondo();
+    let anchor = TrustAnchor::new(Env::Dev, &m.ca.public_key());
+    let crl = RevocationList::issue(Env::Dev, vec![], NOW - 60, NOW + 7 * DAY, &m.ca).unwrap();
+    let q = qr(&m);
+    let cert = m.cert_tecnico.clone();
+    {
+        let mut b = Broker::with_storage(anchor.clone(), crl.clone(), &dir, NOW).unwrap();
+        let t = login(&mut b, &m.tecnico, &cert).unwrap();
+        let mc = cert_fn2(&m);
+        login(&mut b, &m.cliente, &mc).unwrap();
+        b.request_session(&t, &q, Profile::FULL, NOW).unwrap();
+    }
+    let mut b = Broker::with_storage(anchor, crl, &dir, NOW + 5).unwrap();
+    assert_eq!(b.used_codes(), 1);
+    let t = login(&mut b, &m.tecnico, &cert).unwrap();
+    let mc = cert_fn2(&m);
+    login(&mut b, &m.cliente, &mc).unwrap();
+    assert_eq!(
+        b.request_session(&t, &q, Profile::FULL, NOW + 6),
+        Err(BrokerError::Proto(ProtoError::Replay))
+    );
+    let (n, _) = irss_server::audit::verify(&dir.join("registro.log")).unwrap();
+    assert!(n >= 6, "eventi registrati: {n}");
+}
+
+fn cert_fn2(m: &Mondo) -> Certificate {
+    cert(
+        &m.ca,
+        CertKind::Machine,
+        &m.cliente,
+        "MAC-0001",
+        "Cliente Srl",
+        &[],
+        1,
+    )
 }

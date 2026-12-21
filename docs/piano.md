@@ -58,15 +58,21 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 
 ## C. Prodotto prima versione
 
-### 6. Server centralino **(c)** `[~]`
+### 6. Server centralino **(c)** `[~]` (fase 0 fatta; restano FIDO2, monitoraggio, backup)
 - [x] Logica del centralino (`irss_server::Broker`), in memoria: registrazione macchine, login tecnico, richieste, risposte, registro eventi con i motivi di rifiuto
 - [x] Autorizzazione tecnico → cliente dal certificato del tecnico; revoca ricontrollata a ogni azione
 - [x] Login del tecnico con sfida monouso (60 s) firmata dalla sua chiave (fase 0: chiave simulata)
-- [ ] Server di rete axum/tokio con TLS, PostgreSQL
-- [ ] **Registro anti-riuso persistente** (oggi in memoria: `verifica-qr` e `prova-sessione` dimenticano i codici usati a ogni avvio) ← limite noto da chiudere qui
-- [ ] Verifica QR via API
+- [x] Centralino di rete `irss-server avvia`: API sullo stesso collegamento QUIC del relay (un solo protocollo, una sola porta), TLS 1.3 con certificato fissato
+- [x] **Registro anti-riuso persistente** (`codici-usati.txt`, scritto su disco con fsync prima di accettare; scaduti eliminati all'avvio; errore di scrittura → codice rifiutato). Provato: dopo il riavvio lo stesso codice è rifiutato
+- [x] Verifica QR via API (richiesta di sessione del tecnico)
+- [x] Login della macchina con sfida firmata dalla sua chiave; la macchina resta collegata in uscita e riceve le richieste
+- [x] Ora del centralino per il QR (`qr --server`): niente dipendenza dall'orologio del PC del cliente
+- [x] Registro eventi a catena di hash (`registro.log`); `irss-server verifica-registro`; il server non parte se il registro è alterato; nessuna nuova sessione se il registro non si può scrivere
+- [x] Elenco di revoca ricaricato quando il file cambia, senza riavvio
+- [ ] Archivio dati su file in fase 0; PostgreSQL solo se servirà (più macchine, più centralini)
 - [ ] Login FIDO2 vero dei tecnici (webauthn-rs), chiave di riserva
-- [ ] Registro sessioni a catena di hash, monitoraggio, backup
+- [ ] Monitoraggio, backup, firma periodica del registro con chiave separata
+- [ ] Certificato del centralino stabile (oggi cambia a ogni avvio e va ricopiato)
 
 ### 7. Autorizzazione tecnico e conferma cliente **(c)** `[~]`
 - [x] Richiesta di sessione: tecnico autenticato + QR valido + tecnico abilitato per quel cliente
@@ -85,8 +91,8 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [x] Test: relay passivo non vede testo né certificati; relay intermediario scoperto da entrambi i capi; tecnico diverso o revocato rifiutato
 - [x] Battito ogni 1 s, chiusura dopo 3 s di silenzio, «Termina» (`/fine`)
 - [x] Chiave tolta → sessione chiusa e tecnico avvisato (misurato ~250 ms nel caso medio, massimo ~500 ms + rete)
-- [x] Prova a tre processi: `irss-server relay`, `irss-ui-client sessione`, `irss-ui-tech sessione`
-- [ ] Il relay accetta solo ID di sessione autorizzati dal centralino (oggi accetta qualunque ID; l'identità è comunque verificata da capo a capo)
+- [x] Prova a tre processi: `irss-server avvia`, `irss-ui-client attendi`, `irss-ui-tech assisti`
+- [x] Il relay accetta solo sessioni accettate dal centralino: ID + login dei due capi, entro 2 minuti dall'«Accetta», una sola volta per ruolo
 - [ ] Revoca, durata massima e inattività comunicate dal centralino durante la sessione
 - [ ] Ripiego TLS su TCP/443 per le reti che bloccano UDP
 - [ ] Scambio di chiavi post-quantistico (provider TLS diverso da `ring`, da valutare)

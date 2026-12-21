@@ -9,8 +9,8 @@ use std::process::ExitCode;
 const HELP: &str = "irss-ui-tech: programma del tecnico (fase 0)
 
 Comandi:
-  sessione --relay IP:PORTA --cert-relay FILE --usb DIR --pin P --radice FILE --revoche FILE --sessione ID --macchina ID
-      apre la sessione cifrata con la macchina che ha accettato";
+  assisti --server IP:PORTA --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE --codice CODICE [--profilo vista|controllo|completo]
+      login al centralino, presenta il codice del cliente, attende «Accetta» e apre il canale cifrato";
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -32,9 +32,13 @@ async fn run(_args: &[String]) -> Result<(), String> {
 #[cfg(feature = "sim-usb")]
 async fn run(args: &[String]) -> Result<(), String> {
     use irss_hwkey_client::sim::SimUsbKey;
-    use irss_proto::{Certificate, RevocationList, TrustAnchor};
-    use irss_transport::console::{console_session, parse_session_id};
+    use irss_proto::{
+        ApiRequest, ApiResponse, ApiState, Certificate, Profile, RevocationList, TrustAnchor,
+    };
+    use irss_transport::client_api::{call, login, server_now};
+    use irss_transport::console::console_session;
     use irss_transport::{PeerIdentity, RelayClient, Role, establish};
+    use std::time::Duration;
 
     let opt = |n: &str| {
         args.iter()
@@ -47,9 +51,19 @@ async fn run(args: &[String]) -> Result<(), String> {
         let p = req(n)?;
         std::fs::read(&p).map_err(|e| format!("{p}: {e}"))
     };
-    if args.first().map(String::as_str) != Some("sessione") {
+    if args.first().map(String::as_str) != Some("assisti") {
         return Err(HELP.into());
     }
+    let profile = match opt("--profilo").as_deref() {
+        None | Some("completo") => Profile::FULL,
+        Some("controllo") => Profile {
+            view: true,
+            control: true,
+            files: false,
+        },
+        Some("vista") => Profile::VIEW_ONLY,
+        Some(p) => return Err(format!("profilo sconosciuto: {p}")),
+    };
     let key = SimUsbKey::open(&std::path::PathBuf::from(req("--usb")?), &req("--pin")?)
         .map_err(|e| e.to_string())?;
     let cert = Certificate::from_bytes(
@@ -59,31 +73,61 @@ async fn run(args: &[String]) -> Result<(), String> {
     .map_err(|e| e.to_string())?;
     let anchor = TrustAnchor::from_bytes(&read("--radice")?).map_err(|e| e.to_string())?;
     let crl = RevocationList::from_bytes(&read("--revoche")?).map_err(|e| e.to_string())?;
-    let sid =
-        parse_session_id(&req("--sessione")?).ok_or("--sessione: servono 32 cifre esadecimali")?;
-    let machine = req("--macchina")?;
-    let relay: std::net::SocketAddr = req("--relay")?
+    let server: std::net::SocketAddr = req("--server")?
         .parse()
-        .map_err(|_| "--relay: indirizzo non valido")?;
-    let client = RelayClient::new(relay, &read("--cert-relay")?).map_err(|e| e.to_string())?;
+        .map_err(|_| "--server: indirizzo non valido")?;
+    let client = RelayClient::new(server, &read("--cert-server")?).map_err(|e| e.to_string())?;
     eprintln!("ATTENZIONE: chiave del tecnico simulata, solo per sviluppo.");
-    println!("Collegamento al relay {relay}...");
+
+    let mut api = client.api().await.map_err(|e| e.to_string())?;
+    let (token, me, offset) = login(&mut api, &cert, &key, server_now(0)).await?;
+    println!("Login riuscito come {me}.");
+    let ApiResponse::RequestCreated { id, machine } = call(
+        &mut api,
+        &ApiRequest::RequestSession {
+            token,
+            code: req("--codice")?,
+            profile,
+        },
+    )
+    .await?
+    else {
+        return Err("risposta inattesa del centralino".into());
+    };
+    println!(
+        "Richiesta inviata alla macchina {machine} ({}). In attesa dell'«Accetta» del cliente...",
+        profile.describe()
+    );
+    let (session_id, granted) = loop {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        match call(&mut api, &ApiRequest::RequestState { token, id }).await? {
+            ApiResponse::State(ApiState::Pending) => continue,
+            ApiResponse::State(ApiState::Accepted {
+                session_id,
+                profile,
+                ..
+            }) => break (session_id, profile),
+            ApiResponse::State(ApiState::Rejected) => return Err("Il cliente ha rifiutato.".into()),
+            ApiResponse::State(ApiState::TimedOut) => {
+                return Err("Nessuna risposta dal cliente: richiesta scaduta.".into());
+            }
+            _ => return Err("risposta inattesa del centralino".into()),
+        }
+    };
+    println!("Il cliente ha accettato: {}.", granted.describe());
+
     let io = client
-        .open(sid, Role::Technician.code())
+        .open(session_id, Role::Technician.code(), token)
         .await
         .map_err(|e| e.to_string())?;
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_err(|e| e.to_string())?
-        .as_secs();
-    let me = PeerIdentity {
+    let me_id = PeerIdentity {
         anchor: &anchor,
         crl: &crl,
         my_cert: &cert,
         signer: &key,
         expect_subject: &machine,
     };
-    let channel = establish(io, Role::Technician, sid, &me, now)
+    let channel = establish(io, Role::Technician, session_id, &me_id, server_now(offset))
         .await
         .map_err(|e| e.to_string())?;
     println!(
@@ -93,6 +137,6 @@ async fn run(args: &[String]) -> Result<(), String> {
     println!("Scrivi un messaggio e premi Invio. /fine = Termina.");
     let reason = console_session(channel, None, &machine).await;
     println!("Sessione chiusa: {reason}");
-    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    client.shutdown().await;
     Ok(())
 }

@@ -7,8 +7,8 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 - **Fase 0, tappa 1 completata:** CA di sviluppo, firme, certificati, elenco di revoca e codice di assistenza (QR) firmato da una chiavetta USB simulata.
 - **Fase 0, tappa 2 completata:** logica del centralino in memoria: login del tecnico con la sua chiave, richiesta di sessione con controllo «tecnico abilitato per questo cliente», risposta «Accetta / Rifiuta» firmata dalla chiave del cliente, profilo riducibile, rifiuto automatico dopo 2 minuti, registro eventi. Provabile con `irss-server prova-sessione`.
 - **Fase 0, tappa 3 completata:** relay QUIC «cieco», TLS 1.3 da capo a capo, legame del canale alle chiavi (firma dell'exporter TLS), chat di prova, battito, «Termina», chiusura alla rimozione della chiave (~250 ms). Provato con tre processi separati.
-- **Prossimo lavoro:** tappa 4 della fase 0: cattura dello schermo e input su Windows (passo 9). Prima conviene collegare il relay al centralino (solo sessioni autorizzate) e chiudere il passo 6 (server di rete, registro anti-riuso persistente).
-- **Limite noto da chiudere al passo 6:** il registro dei codici già usati è in memoria e si azzera a ogni avvio.
+- **Fase 0, tappa 4 completata (passo 6):** centralino di rete `irss-server avvia` (centralino + relay sulla stessa porta QUIC), codici usati salvati su disco, registro eventi a catena di hash, relay solo per sessioni accettate. Cliente `attendi` e tecnico `assisti` lavorano in rete. Provato a tre processi, anche il riavvio del centralino (codice riusato → «QR già usato»).
+- **Prossimo lavoro:** tappa 5 della fase 0: cattura dello schermo e input su Windows (passo 9).
 - **Serve da Dima:** secondo revisore, secondo custode della CA, dominio; YubiKey vere prima di chiudere il passo 6.
 
 ## Cosa è stato fatto e perché
@@ -29,6 +29,9 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 | 2026-12-21 | Finestra «Accetta» testuale | Prova del flusso senza grafica; la finestra egui viene al passo 7 |
 | 2026-12-21 | Relay QUIC «cieco» + TLS 1.3 interno + firma hardware dell'exporter | Il relay non può leggere né mettersi in mezzo: verificato con test di relay passivo e relay intermediario |
 | 2026-12-21 | Chiave controllata ogni 500 ms durante la sessione | Obiettivo del progetto: chiusura entro 1 secondo dalla rimozione |
+| 2026-12-21 | Centralino di rete: API e relay sulla stessa porta QUIC | Un solo protocollo e una sola porta da aprire e da certificare |
+| 2026-12-21 | Codici usati su file con fsync, registro a catena di hash | Il riuso di un QR resta impossibile dopo un riavvio; ogni modifica al registro si scopre |
+| 2026-12-21 | Relay solo per sessioni accettate (entro 2 minuti, una volta per ruolo) | Il relay non è più utilizzabile da chi non ha passato centralino e «Accetta» |
 
 ## Come provare il flusso (sviluppo)
 
@@ -49,11 +52,13 @@ $B/irss-ca-tool emetti-tecnico --ca ./ca --usb /percorso/chiavetta-tecnico --pin
 $B/irss-server prova-sessione --ca ./ca --usb-cliente /percorso/chiavetta --pin-cliente 123456 --usb-tecnico /percorso/chiavetta-tecnico --pin-tecnico 222222
 ```
 
-# Tappa 3: canale cifrato (tre finestre del terminale; ID sessione stampato da prova-sessione)
-$B/irss-server relay --ascolta 127.0.0.1:4433 --cert-relay relay.der
-$B/irss-ui-client sessione --relay 127.0.0.1:4433 --cert-relay relay.der --radice ca/radice.anchor --revoche ca/revoche.crl --sessione <ID> --usb /percorso/chiavetta --pin 123456 --tecnico "Mario Rossi"
-$B/irss-ui-tech sessione --relay 127.0.0.1:4433 --cert-relay relay.der --radice ca/radice.anchor --revoche ca/revoche.crl --sessione <ID> --usb /percorso/chiavetta-tecnico --pin 222222 --macchina MAC-0001
-# Togliere la chiavetta del cliente: la sessione si chiude su entrambi i lati.
+# Tappe 3-4: centralino di rete, «Accetta» e canale cifrato (tre finestre del terminale)
+$B/irss-server avvia --ascolta 127.0.0.1:4433 --cert-server server.der --radice ca/radice.anchor --revoche ca/revoche.crl --dati ./dati
+$B/irss-ui-client attendi --server 127.0.0.1:4433 --cert-server server.der --usb /percorso/chiavetta --pin 123456 --radice ca/radice.anchor --revoche ca/revoche.crl
+$B/irss-ui-client qr --usb /percorso/chiavetta --pin 123456 --server 127.0.0.1:4433 --cert-server server.der
+$B/irss-ui-tech assisti --server 127.0.0.1:4433 --cert-server server.der --usb /percorso/chiavetta-tecnico --pin 222222 --radice ca/radice.anchor --revoche ca/revoche.crl --codice IRSS1-...
+# Il cliente risponde a/v/c/r. Togliere la chiavetta del cliente: la sessione si chiude su entrambi i lati.
+$B/irss-server verifica-registro --dati ./dati
 
 Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 
@@ -61,26 +66,27 @@ Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 
 - La chiave simulata è un file copiabile; il PIN non la cifra.
 - La CA di sviluppo ha la chiave in un file.
-- Il registro anti-riuso è in memoria: `verifica-qr` e `prova-sessione` accettano di nuovo lo stesso codice a ogni avvio. Diventerà persistente nel server (passo 6).
+- `verifica-qr` e `prova-sessione` (comandi di prova) usano ancora l'anti-riuso in memoria; il centralino `avvia` lo salva su disco.
 - Il login del tecnico usa una chiave simulata al posto di FIDO2.
-- Centralino senza rete: `prova-sessione` simula tecnico, centralino e cliente in un solo processo.
+- Dati del centralino su file (nessun database); un solo centralino.
+- Il registro a catena di hash scopre le modifiche ma non la cancellazione della coda: serve una firma periodica con chiave separata (passo 12).
 - La finestra «Accetta» è testuale.
-- Il relay accetta qualunque ID di sessione: l'identità dei due capi è comunque verificata da capo a capo, ma il relay andrà collegato al centralino.
+- Revoca e durata massima non vengono ancora comunicate dal centralino durante una sessione già aperta.
 - Il cliente usa una porta UDP temporanea in uscita per QUIC (non accetta connessioni nuove). Il ripiego su TCP/443 non è ancora fatto.
 - TLS usa il provider `ring`, senza scambio di chiavi post-quantistico.
-- Il certificato del relay cambia a ogni avvio e va ricopiato a cliente e tecnico.
-- L'ora del QR viene dall'orologio della macchina, con tolleranza di 2 minuti.
+- Il certificato del centralino cambia a ogni avvio e va ricopiato a cliente e tecnico.
+- Senza `--server`, l'ora del QR viene dall'orologio della macchina (tolleranza 2 minuti).
 
 ## Mappa del codice
 
 | Crate | Stato |
 |---|---|
 | `core-crypto` | Fatto per la tappa 1 |
-| `proto` | Certificati, revoca, QR, anti-riuso in memoria, base45 |
+| `proto` | Certificati, revoca, QR, anti-riuso persistente, base45, messaggi API |
 | `hwkey-client` | Interfaccia `HwKey`, simulazione USB; manca PIV |
 | `ca-tool` | CA di sviluppo: macchine, tecnici, revoche |
-| `ui-client` | Comandi `qr` e `sessione` |
-| `server` | Libreria `Broker` (login, richieste, risposte, registro) + comandi `verifica-qr`, `prova-sessione`, `relay` |
-| `transport` | Relay QUIC, canale TLS 1.3 legato alle chiavi, sessione con battito e controllo della chiave |
-| `ui-tech` | Comando `sessione` |
+| `ui-client` | Comandi `qr` e `attendi` |
+| `server` | `Broker` + registro a catena di hash + comandi `avvia`, `verifica-registro`, `verifica-qr`, `prova-sessione` |
+| `transport` | Relay QUIC + API, canale TLS 1.3 legato alle chiavi, sessione con battito e controllo della chiave |
+| `ui-tech` | Comando `assisti` |
 | Altri | Vuoti |

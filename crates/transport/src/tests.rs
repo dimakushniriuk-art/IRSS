@@ -110,7 +110,7 @@ async fn relay() -> (std::net::SocketAddr, Vec<u8>) {
     let r = RelayServer::bind("127.0.0.1:0".parse().unwrap()).unwrap();
     let addr = r.local_addr().unwrap();
     let cert = r.certificate_der();
-    tokio::spawn(r.serve());
+    tokio::spawn(r.serve(Arc::new(OpenRelay)));
     (addr, cert)
 }
 
@@ -120,7 +120,7 @@ async fn sessione_completa_attraverso_il_relay() {
     let (addr, cert) = relay().await;
     let mc = RelayClient::new(addr, &cert).unwrap();
     let tc = RelayClient::new(addr, &cert).unwrap();
-    let (m_io, t_io) = tokio::join!(mc.open(SID, 1), tc.open(SID, 2));
+    let (m_io, t_io) = tokio::join!(mc.open(SID, 1, [0; 16]), tc.open(SID, 2, [0; 16]));
     let (m, t) = both(&p, m_io.unwrap(), t_io.unwrap()).await;
     let (m, t) = (m.unwrap(), t.unwrap());
     assert_eq!(m.peer.subject, "Mario Rossi");
@@ -150,7 +150,7 @@ async fn chiave_tolta_chiude_entro_un_secondo() {
     let (addr, cert) = relay().await;
     let mc = RelayClient::new(addr, &cert).unwrap();
     let tc = RelayClient::new(addr, &cert).unwrap();
-    let (m_io, t_io) = tokio::join!(mc.open(SID, 1), tc.open(SID, 2));
+    let (m_io, t_io) = tokio::join!(mc.open(SID, 1, [0; 16]), tc.open(SID, 2, [0; 16]));
     let (m, t) = both(&p, m_io.unwrap(), t_io.unwrap()).await;
     let present = Arc::new(AtomicBool::new(true));
     let flag = present.clone();

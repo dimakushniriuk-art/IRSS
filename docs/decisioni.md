@@ -60,3 +60,9 @@ Una chiavetta USB normale si copia: la chiave privata è un file. Serve solo a s
 | 2026-12-21 | Battito 1 s, chiusura dopo 3 s di silenzio, controllo chiave ogni 500 ms | Rilevare in fretta guasti e rimozione della chiave (obiettivo < 1 s) |
 | 2026-12-21 | Provider TLS `ring` invece di `aws-lc-rs` | Licenze Apache-2.0/ISC e compilazione Windows senza strumenti esterni. Limite: niente scambio di chiavi post-quantistico; da rivalutare prima di chiudere il passo 8 |
 | 2026-12-21 | Il relay chiude in modo ordinato e aspetta 200 ms prima di chiudere le connessioni | Senza, l'ultimo messaggio («chiave rimossa») poteva andare perso |
+| 2026-12-21 | API del centralino sullo stesso collegamento QUIC del relay (prefisso `IRSS` + versione + tipo) invece di un server HTTP separato | Un solo protocollo, una sola porta, meno codice e meno superficie d'attacco |
+| 2026-12-21 | Fase 0 senza database: codici usati in un file scritto con fsync prima di accettare | Leggero e sufficiente per un centralino; un errore di scrittura rifiuta il codice invece di rischiare un riuso |
+| 2026-12-21 | Registro eventi a catena di hash; il centralino non parte se è alterato e non apre sessioni se non può scriverlo | Ogni sessione deve lasciare traccia verificabile (IEC 62443, CRA) |
+| 2026-12-21 | Anche la macchina fa login con sfida firmata e resta collegata in uscita | Il centralino sa che la chiave è presente; nessuna porta in ascolto sul PC del cliente |
+| 2026-12-21 | Ingresso nel relay solo con il login dei due capi, entro 2 minuti dall'«Accetta», una volta per ruolo | Una sessione accettata non può essere riaperta o usata da altri |
+| 2026-12-21 | Elenco di revoca ricaricato quando il file cambia | Una revoca vale senza riavviare il centralino |

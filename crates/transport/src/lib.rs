@@ -12,6 +12,7 @@
 #![forbid(unsafe_code)]
 
 pub mod channel;
+pub mod client_api;
 pub mod console;
 pub mod relay;
 mod tls;
@@ -20,7 +21,7 @@ mod wire;
 pub use channel::{
     CloseReason, Event, Outgoing, PeerIdentity, Role, SecureChannel, establish, run_session,
 };
-pub use relay::{RelayClient, RelayServer, RelayStream};
+pub use relay::{ApiClient, OpenRelay, RelayClient, RelayServer, RelayStream, ServerHandler};
 
 /// Errori del trasporto.
 #[derive(Debug, thiserror::Error)]

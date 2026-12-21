@@ -5,6 +5,7 @@
 //! dipende mai da una nuova serializzazione.
 #![forbid(unsafe_code)]
 
+pub mod api;
 pub mod base45;
 pub mod cert;
 pub mod nonce;
@@ -13,6 +14,7 @@ pub mod session;
 
 mod signed;
 
+pub use api::{ApiRequest, ApiResponse, ApiState, PendingView};
 pub use cert::{CertBody, CertKind, Certificate, Env, RevocationList, TrustAnchor};
 pub use nonce::NonceStore;
 pub use qr::{QrPayload, QrPolicy, SignedQr, VerifiedQr};
@@ -71,4 +73,7 @@ pub enum ProtoError {
     /// QR già usato.
     #[error("QR già usato")]
     Replay,
+    /// Impossibile salvare il registro: per sicurezza si rifiuta.
+    #[error("registro non scrivibile: {0}")]
+    Storage(String),
 }

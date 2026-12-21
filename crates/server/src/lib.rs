@@ -3,15 +3,19 @@
 //! Il centralino mette in contatto tecnico e macchina, ma **non può aprire
 //! sessioni da solo**: servono il certificato del tecnico emesso dalla CA, il QR
 //! firmato dalla chiave del cliente e la risposta «Accetta» firmata dalla stessa
-//! chiave. Fase 0: stato in memoria, nessuna rete.
+//! chiave. Il relay fa entrare in una sessione solo i due capi autorizzati qui.
 #![forbid(unsafe_code)]
 
+pub mod audit;
+
+use audit::AuditLog;
 use irss_core_crypto::{Domain, NONCE_LEN, random_nonce};
 use irss_proto::{
-    CertBody, CertKind, Certificate, NonceStore, Profile, ProtoError, QrPolicy, RevocationList,
-    SignedDecision, SignedQr, TrustAnchor,
+    ApiRequest, ApiResponse, ApiState, CertBody, CertKind, Certificate, NonceStore, PendingView,
+    Profile, ProtoError, QrPolicy, RevocationList, SignedDecision, SignedQr, TrustAnchor,
 };
 use std::collections::HashMap;
+use std::path::Path;
 
 /// Validità di una sfida di login (secondi).
 pub const LOGIN_CHALLENGE_TTL: u64 = 60;
@@ -21,6 +25,8 @@ pub const TECH_SESSION_TTL: u64 = 8 * 3600;
 pub const REQUEST_TTL: u64 = 5 * 60;
 /// Tempo concesso al cliente per rispondere, dopo il quale si rifiuta (secondi).
 pub const DECISION_TIMEOUT: u64 = 2 * 60;
+/// Tempo per entrare nel relay dopo l'«Accetta» (secondi).
+pub const JOIN_WINDOW: u64 = 2 * 60;
 
 /// Identificativo casuale.
 pub type Id = [u8; NONCE_LEN];
@@ -55,11 +61,20 @@ pub enum BrokerError {
     /// Risposta firmata da un'altra macchina.
     #[error("risposta non corrispondente alla richiesta")]
     DecisionMismatch,
+    /// Login di tipo sbagliato per questa azione.
+    #[error("azione non permessa a questo tipo di utente")]
+    WrongRole,
+    /// Ingresso nel relay non autorizzato.
+    #[error("ingresso nella sessione non autorizzato")]
+    JoinDenied,
+    /// Il registro non si può scrivere: per sicurezza non si aprono sessioni.
+    #[error("registro eventi non scrivibile: nessuna nuova sessione")]
+    AuditUnavailable,
 }
 
-/// Login del tecnico riuscito.
+/// Login riuscito (tecnico o macchina).
 #[derive(Debug, Clone)]
-struct TechSession {
+struct LoginSession {
     cert: CertBody,
     expires: u64,
 }
@@ -103,6 +118,8 @@ struct Request {
     machine: String,
     state: RequestState,
     expires: u64,
+    accepted_at: Option<u64>,
+    joined: [bool; 2],
 }
 
 /// Evento del registro.
@@ -122,9 +139,11 @@ pub struct Broker {
     nonces: NonceStore,
     machines: HashMap<String, Certificate>,
     challenges: HashMap<Id, u64>,
-    techs: HashMap<Id, TechSession>,
+    logins: HashMap<Id, LoginSession>,
     requests: HashMap<Id, Request>,
     log: Vec<Event>,
+    audit: AuditLog,
+    audit_ok: bool,
 }
 
 impl Broker {
@@ -137,10 +156,30 @@ impl Broker {
             nonces: NonceStore::new(),
             machines: HashMap::new(),
             challenges: HashMap::new(),
-            techs: HashMap::new(),
+            logins: HashMap::new(),
             requests: HashMap::new(),
             log: Vec::new(),
+            audit: AuditLog::memory(),
+            audit_ok: true,
         }
+    }
+
+    /// Centralino con dati su disco: registro dei codici usati (`codici-usati.txt`)
+    /// e registro eventi a catena (`registro.log`). Se il registro è stato
+    /// alterato il centralino non parte.
+    pub fn with_storage(
+        anchor: TrustAnchor,
+        crl: RevocationList,
+        dir: &Path,
+        now: u64,
+    ) -> Result<Self, String> {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let mut b = Broker::new(anchor, crl);
+        b.nonces = NonceStore::persistent(&dir.join("codici-usati.txt"), now)
+            .map_err(|e| format!("registro codici: {e}"))?;
+        b.audit = AuditLog::open(&dir.join("registro.log"))?;
+        b.record(now, "centralino avviato");
+        Ok(b)
     }
 
     /// Registro degli eventi.
@@ -149,10 +188,12 @@ impl Broker {
     }
 
     fn record(&mut self, at: u64, what: impl Into<String>) {
-        self.log.push(Event {
-            at,
-            what: what.into(),
-        });
+        let what = what.into();
+        if self.audit.append(at, &what).is_err() {
+            // Senza registro non si aprono nuove sessioni (vedi `request_session`).
+            self.audit_ok = false;
+        }
+        self.log.push(Event { at, what });
     }
 
     fn fail<T>(&mut self, at: u64, ctx: &str, e: BrokerError) -> Result<T, BrokerError> {
@@ -185,7 +226,9 @@ impl Broker {
         Ok(c)
     }
 
-    /// Login del tecnico: firma della sfida con la sua chiave (in produzione FIDO2).
+    /// Login del tecnico (in produzione FIDO2) o della macchina (chiave PIV):
+    /// firma della sfida con la propria chiave. Una macchina che fa login viene
+    /// anche registrata.
     pub fn login(
         &mut self,
         cert: &Certificate,
@@ -195,21 +238,32 @@ impl Broker {
     ) -> Result<Id, BrokerError> {
         match self.challenges.remove(&challenge) {
             Some(exp) if exp >= now => {}
-            _ => return self.fail(now, "login tecnico", BrokerError::BadChallenge),
+            _ => return self.fail(now, "login", BrokerError::BadChallenge),
         }
-        let body = match cert.verify(&self.anchor, CertKind::Technician, &self.crl, now) {
+        let kind = match cert.peek() {
+            Ok(b) => b.kind,
+            Err(e) => return self.fail(now, "login", e.into()),
+        };
+        let body = match cert.verify(&self.anchor, kind, &self.crl, now) {
             Ok(b) => b,
-            Err(e) => return self.fail(now, "login tecnico", e.into()),
+            Err(e) => return self.fail(now, "login", e.into()),
         };
         let key = Certificate::subject_key(&body)?;
         if let Err(e) = key.verify(Domain::TechLogin, &challenge, signature) {
             return self.fail(now, &format!("login di {}", body.subject), e.into());
         }
         let token = random_nonce()?;
-        self.record(now, format!("login tecnico: {}", body.subject));
-        self.techs.insert(
+        let who = match kind {
+            CertKind::Technician => "tecnico",
+            CertKind::Machine => {
+                self.machines.insert(body.subject.clone(), cert.clone());
+                "macchina"
+            }
+        };
+        self.record(now, format!("login {who}: {}", body.subject));
+        self.logins.insert(
             token,
-            TechSession {
+            LoginSession {
                 cert: body,
                 expires: now + TECH_SESSION_TTL,
             },
@@ -217,14 +271,21 @@ impl Broker {
         Ok(token)
     }
 
-    fn tech(&self, token: &Id, now: u64) -> Result<CertBody, BrokerError> {
+    fn who(&self, token: &Id, kind: CertKind, now: u64) -> Result<CertBody, BrokerError> {
         let s = self
-            .techs
+            .logins
             .get(token)
             .filter(|s| s.expires >= now)
             .ok_or(BrokerError::NotLoggedIn)?;
-        // Il certificato viene ricontrollato a ogni azione: una revoca vale subito.
+        if s.cert.kind != kind {
+            return Err(BrokerError::WrongRole);
+        }
         Ok(s.cert.clone())
+    }
+
+    fn tech(&self, token: &Id, now: u64) -> Result<CertBody, BrokerError> {
+        // Il certificato viene ricontrollato a ogni azione: una revoca vale subito.
+        self.who(token, CertKind::Technician, now)
     }
 
     /// Il tecnico chiede una sessione presentando il codice ricevuto dal cliente.
@@ -239,8 +300,11 @@ impl Broker {
             Ok(t) => t,
             Err(e) => return self.fail(now, "richiesta di sessione", e),
         };
-        if let Err(e) = self.recheck_tech(&tech, now) {
+        if let Err(e) = self.recheck(&tech, now) {
             return self.fail(now, &format!("richiesta di {}", tech.subject), e);
+        }
+        if !self.audit_ok {
+            return self.fail(now, "richiesta di sessione", BrokerError::AuditUnavailable);
         }
         let hint = qr.machine_hint()?;
         let Some(machine_cert) = self.machines.get(&hint).cloned() else {
@@ -289,6 +353,8 @@ impl Broker {
                 machine: verified.machine.subject.clone(),
                 state: RequestState::Pending,
                 expires: now + REQUEST_TTL,
+                accepted_at: None,
+                joined: [false, false],
             },
         );
         self.record(
@@ -303,7 +369,7 @@ impl Broker {
         Ok(id)
     }
 
-    fn recheck_tech(&self, tech: &CertBody, now: u64) -> Result<(), BrokerError> {
+    fn recheck(&self, tech: &CertBody, now: u64) -> Result<(), BrokerError> {
         let crl = self.crl.verify(&self.anchor, now)?;
         if crl.revoked.contains(&tech.serial) {
             return Err(ProtoError::Revoked.into());
@@ -391,8 +457,194 @@ impl Broker {
         self.record(now, what);
         if let Some(r) = self.requests.get_mut(&body.request_id) {
             r.state = state.clone();
+            if matches!(state, RequestState::Accepted { .. }) {
+                r.accepted_at = Some(now);
+                r.expires = r.expires.max(now + JOIN_WINDOW);
+            }
         }
         Ok(state)
+    }
+
+    /// Richiesta in attesa per la macchina che ha fatto login.
+    pub fn pending_for_login(
+        &mut self,
+        token: &Id,
+        now: u64,
+    ) -> Result<Option<RequestView>, BrokerError> {
+        let m = self.who(token, CertKind::Machine, now)?;
+        self.recheck(&m, now)?;
+        Ok(self.pending_for(&m.subject, now))
+    }
+
+    /// Risposta del cliente arrivata con il login della macchina.
+    pub fn decide_with_login(
+        &mut self,
+        token: &Id,
+        decision: &SignedDecision,
+        now: u64,
+    ) -> Result<RequestState, BrokerError> {
+        let m = self.who(token, CertKind::Machine, now)?;
+        if decision.machine_hint()? != m.subject {
+            return self.fail(now, "risposta del cliente", BrokerError::DecisionMismatch);
+        }
+        self.decide(decision, now)
+    }
+
+    /// Il relay chiede se un capo può entrare nella sessione. Ogni ruolo entra
+    /// una sola volta, entro 2 minuti dall'«Accetta», con il login giusto.
+    pub fn authorize_join(
+        &mut self,
+        session: &Id,
+        role: u8,
+        token: &Id,
+        now: u64,
+    ) -> Result<(), BrokerError> {
+        let res = self.check_join(session, role, token, now);
+        let who = self
+            .logins
+            .get(token)
+            .map(|s| s.cert.subject.clone())
+            .unwrap_or_else(|| "sconosciuto".into());
+        match &res {
+            Ok(()) => self.record(now, format!("ingresso nel relay: {who} (ruolo {role})")),
+            Err(e) => self.record(now, format!("RIFIUTO ingresso nel relay di {who}: {e}")),
+        }
+        res
+    }
+
+    fn check_join(
+        &mut self,
+        session: &Id,
+        role: u8,
+        token: &Id,
+        now: u64,
+    ) -> Result<(), BrokerError> {
+        let kind = match role {
+            1 => CertKind::Machine,
+            2 => CertKind::Technician,
+            _ => return Err(BrokerError::JoinDenied),
+        };
+        let who = self.who(token, kind, now)?;
+        self.recheck(&who, now)?;
+        let r = self
+            .requests
+            .get_mut(session)
+            .ok_or(BrokerError::JoinDenied)?;
+        let ok_state = matches!(r.state, RequestState::Accepted { .. });
+        let in_time = r.accepted_at.is_some_and(|t| now <= t + JOIN_WINDOW);
+        let right_person = match kind {
+            CertKind::Machine => r.machine == who.subject,
+            CertKind::Technician => r.view.technician == who.subject,
+        };
+        let slot = usize::from(role - 1);
+        if !ok_state || !in_time || !right_person || r.joined[slot] {
+            return Err(BrokerError::JoinDenied);
+        }
+        r.joined[slot] = true;
+        Ok(())
+    }
+
+    /// Risponde a una richiesta arrivata dalla rete.
+    pub fn handle_api(&mut self, req: ApiRequest, now: u64) -> ApiResponse {
+        let err = |e: BrokerError| ApiResponse::Error(e.to_string());
+        match req {
+            ApiRequest::Challenge => match self.login_challenge(now) {
+                Ok(c) => ApiResponse::Challenge {
+                    challenge: c,
+                    server_time: now,
+                },
+                Err(e) => err(e),
+            },
+            ApiRequest::Login {
+                cert,
+                challenge,
+                sig,
+            } => {
+                let cert = match Certificate::from_bytes(&cert) {
+                    Ok(c) => c,
+                    Err(e) => return err(e.into()),
+                };
+                match self.login(&cert, challenge, &sig, now) {
+                    Ok(token) => {
+                        let subject = self
+                            .logins
+                            .get(&token)
+                            .map(|s| s.cert.subject.clone())
+                            .unwrap_or_default();
+                        ApiResponse::LoggedIn { token, subject }
+                    }
+                    Err(e) => err(e),
+                }
+            }
+            ApiRequest::RequestSession {
+                token,
+                code,
+                profile,
+            } => {
+                let qr = match SignedQr::parse(&code) {
+                    Ok(q) => q,
+                    Err(e) => return err(e.into()),
+                };
+                match self.request_session(&token, &qr, profile, now) {
+                    Ok(id) => ApiResponse::RequestCreated {
+                        id,
+                        machine: self
+                            .requests
+                            .get(&id)
+                            .map(|r| r.machine.clone())
+                            .unwrap_or_default(),
+                    },
+                    Err(e) => err(e),
+                }
+            }
+            ApiRequest::RequestState { token, id } => match self.request_state(&token, &id, now) {
+                Ok(state) => ApiResponse::State(self.api_state(&id, state)),
+                Err(e) => err(e),
+            },
+            ApiRequest::Pending { token } => match self.pending_for_login(&token, now) {
+                Ok(v) => ApiResponse::Pending(v.map(|v| PendingView {
+                    id: v.id,
+                    technician: v.technician,
+                    technician_org: v.technician_org,
+                    requested: v.requested,
+                    answer_by: v.answer_by,
+                })),
+                Err(e) => err(e),
+            },
+            ApiRequest::Decide { token, decision } => {
+                let d = match SignedDecision::from_bytes(&decision) {
+                    Ok(d) => d,
+                    Err(e) => return err(e.into()),
+                };
+                match self.decide_with_login(&token, &d, now) {
+                    Ok(state) => ApiResponse::State(self.api_state(&d_id(&d), state)),
+                    Err(e) => err(e),
+                }
+            }
+        }
+    }
+
+    fn api_state(&self, id: &Id, state: RequestState) -> ApiState {
+        match state {
+            RequestState::Pending => ApiState::Pending,
+            RequestState::Rejected => ApiState::Rejected,
+            RequestState::TimedOut => ApiState::TimedOut,
+            RequestState::Accepted { profile, language } => {
+                let r = self.requests.get(id);
+                ApiState::Accepted {
+                    profile,
+                    language,
+                    session_id: *id,
+                    machine: r.map(|r| r.machine.clone()).unwrap_or_default(),
+                    technician: r.map(|r| r.view.technician.clone()).unwrap_or_default(),
+                }
+            }
+        }
+    }
+
+    /// Numero di codici già usati ricordati.
+    pub fn used_codes(&self) -> usize {
+        self.nonces.len()
     }
 
     /// Stato di una richiesta, per il tecnico che l'ha fatta.
@@ -410,4 +662,8 @@ impl Broker {
         }
         Ok(r.state.clone())
     }
+}
+
+fn d_id(d: &SignedDecision) -> Id {
+    d.request_id_hint().unwrap_or([0; 16])
 }
