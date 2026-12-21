@@ -78,12 +78,19 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [ ] App tecnico: incolla codice / leggi QR, stato richiesta
 - [ ] Profilo predefinito «solo visualizzazione» nella finestra grafica
 
-### 8. Canale cifrato e relay **(c)** `[ ]`
-- [ ] Relay QUIC UDP/443, ripiego TLS TCP/443
-- [ ] TLS 1.3 da capo a capo, chiavi temporanee
-- [ ] Firma dell'exporter TLS con le chiavi hardware
-- [ ] Battito, revoca, durata massima, inattività, «Termina» → chiusura < 1 s
-- [ ] Prova: nessuna porta in ascolto
+### 8. Canale cifrato e relay **(c)** `[~]`
+- [x] Relay QUIC «cieco» (`irss-server relay`): unisce i due capi per ID di sessione, certificato del relay fissato nei client
+- [x] TLS 1.3 da capo a capo dentro il relay, chiavi temporanee per ogni sessione
+- [x] Legame alle chiavi hardware: firma dell'exporter TLS + ID sessione + ruolo, verificata con il certificato CA e con il nome accettato
+- [x] Test: relay passivo non vede testo né certificati; relay intermediario scoperto da entrambi i capi; tecnico diverso o revocato rifiutato
+- [x] Battito ogni 1 s, chiusura dopo 3 s di silenzio, «Termina» (`/fine`)
+- [x] Chiave tolta → sessione chiusa e tecnico avvisato (misurato ~250 ms nel caso medio, massimo ~500 ms + rete)
+- [x] Prova a tre processi: `irss-server relay`, `irss-ui-client sessione`, `irss-ui-tech sessione`
+- [ ] Il relay accetta solo ID di sessione autorizzati dal centralino (oggi accetta qualunque ID; l'identità è comunque verificata da capo a capo)
+- [ ] Revoca, durata massima e inattività comunicate dal centralino durante la sessione
+- [ ] Ripiego TLS su TCP/443 per le reti che bloccano UDP
+- [ ] Scambio di chiavi post-quantistico (provider TLS diverso da `ring`, da valutare)
+- [ ] Prova con scansione delle porte sulla macchina (il client QUIC usa una porta UDP temporanea in uscita: da documentare)
 
 ### 9. Schermo e controllo `[ ]`
 - [ ] Cattura (Windows.Graphics.Capture / DXGI)

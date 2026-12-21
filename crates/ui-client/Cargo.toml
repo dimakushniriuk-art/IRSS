@@ -13,6 +13,8 @@ workspace = true
 irss-core-crypto = { version = "0.0.0", path = "../core-crypto" }
 irss-hwkey-client = { version = "0.0.0", path = "../hwkey-client" }
 irss-proto = { version = "0.0.0", path = "../proto" }
+irss-transport = { version = "0.0.0", path = "../transport" }
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "io-util", "io-std", "sync", "time"] }
 
 [features]
 sim-usb = ["irss-hwkey-client/sim-usb"]

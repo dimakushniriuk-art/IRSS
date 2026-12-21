@@ -1,0 +1,52 @@
+//! Messaggi dentro il canale cifrato: lunghezza (u32) + CBOR.
+
+use crate::TransportError;
+use serde::{Deserialize, Serialize};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+
+/// Dimensione massima di un messaggio.
+pub const MAX_FRAME: usize = 1 << 20;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum Wire {
+    /// Prova di identità legata al canale.
+    Bind {
+        role: u8,
+        #[serde(with = "serde_bytes")]
+        cert: Vec<u8>,
+        #[serde(with = "serde_bytes")]
+        sig: Vec<u8>,
+    },
+    Heartbeat,
+    Text(String),
+    Close(String),
+}
+
+pub(crate) async fn write<W: AsyncWrite + Unpin>(
+    w: &mut W,
+    msg: &Wire,
+) -> Result<(), TransportError> {
+    let mut body = Vec::new();
+    ciborium::into_writer(msg, &mut body).map_err(|e| TransportError::Protocol(e.to_string()))?;
+    if body.len() > MAX_FRAME {
+        return Err(TransportError::Protocol("messaggio troppo grande".into()));
+    }
+    let len =
+        u32::try_from(body.len()).map_err(|_| TransportError::Protocol("lunghezza".into()))?;
+    w.write_all(&len.to_be_bytes()).await?;
+    w.write_all(&body).await?;
+    w.flush().await?;
+    Ok(())
+}
+
+pub(crate) async fn read<R: AsyncRead + Unpin>(r: &mut R) -> Result<Wire, TransportError> {
+    let mut len = [0u8; 4];
+    r.read_exact(&mut len).await?;
+    let len = u32::from_be_bytes(len) as usize;
+    if len > MAX_FRAME {
+        return Err(TransportError::Protocol("messaggio troppo grande".into()));
+    }
+    let mut body = vec![0u8; len];
+    r.read_exact(&mut body).await?;
+    ciborium::from_reader(&body[..]).map_err(|e| TransportError::Protocol(e.to_string()))
+}

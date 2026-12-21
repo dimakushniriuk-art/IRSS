@@ -11,6 +11,8 @@ const HELP: &str = "irss-server: centralino (fase 0)
 Comandi:
   verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
       verifica un codice di assistenza (testo IRSS1-... o base45)
+  relay --ascolta IP:PORTA --cert-relay FILE
+      avvia il relay QUIC; scrive il certificato da dare a cliente e tecnico
   prova-sessione --ca DIR --usb-cliente DIR --pin-cliente P --usb-tecnico DIR --pin-tecnico P [--profilo vista|controllo|completo]
       simula in un solo processo login del tecnico, richiesta e finestra «Accetta» (feature sim-usb)";
 
@@ -42,6 +44,7 @@ fn now() -> Result<u64, String> {
 fn run(args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
         Some("verifica-qr") => verify_qr(args),
+        Some("relay") => relay(args),
         #[cfg(feature = "sim-usb")]
         Some("prova-sessione") => demo::run(args),
         #[cfg(not(feature = "sim-usb"))]
@@ -50,6 +53,26 @@ fn run(args: &[String]) -> Result<(), String> {
         }
         _ => Err(HELP.into()),
     }
+}
+
+fn relay(args: &[String]) -> Result<(), String> {
+    let addr: std::net::SocketAddr = opt(args, "--ascolta")
+        .ok_or_else(|| format!("manca --ascolta\n\n{HELP}"))?
+        .parse()
+        .map_err(|_| "--ascolta: indirizzo non valido")?;
+    let out = opt(args, "--cert-relay").ok_or_else(|| format!("manca --cert-relay\n\n{HELP}"))?;
+    let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+    rt.block_on(async {
+        let server = irss_transport::RelayServer::bind(addr).map_err(|e| e.to_string())?;
+        std::fs::write(&out, server.certificate_der()).map_err(|e| format!("{out}: {e}"))?;
+        println!(
+            "Relay in ascolto su {} (UDP). Certificato da distribuire: {out}",
+            server.local_addr().map_err(|e| e.to_string())?
+        );
+        println!("Il relay unisce i due capi e copia dati cifrati: non può leggerli.");
+        server.serve().await;
+        Ok::<(), String>(())
+    })
 }
 
 fn verify_qr(args: &[String]) -> Result<(), String> {
@@ -250,7 +273,10 @@ mod demo {
         match state {
             RequestState::Accepted { profile, .. } => {
                 println!("== Tecnico: sessione AUTORIZZATA ({})", profile.describe());
-                println!("   (il canale cifrato arriva al passo 8 del piano)");
+                println!(
+                    "   ID sessione per il canale cifrato: {}",
+                    irss_core_crypto::hex(&id)
+                );
             }
             RequestState::Rejected => println!("== Tecnico: il cliente ha RIFIUTATO"),
             RequestState::TimedOut => println!("== Tecnico: nessuna risposta, richiesta SCADUTA"),

@@ -1,2 +1,49 @@
-//! IRSS - modulo `transport`.
+//! IRSS - trasporto: relay QUIC «cieco» e canale cifrato da capo a capo.
+//!
+//! Strati, dall'esterno verso l'interno:
+//! 1. **QUIC verso il relay** (solo connessioni in uscita). Il relay unisce i
+//!    due capi con lo stesso ID di sessione e copia i byte senza capirli.
+//! 2. **TLS 1.3 da capo a capo** dentro il flusso del relay, con chiavi
+//!    temporanee: il relay vede solo dati cifrati.
+//! 3. **Legame alle chiavi hardware**: ciascun capo firma l'exporter TLS con la
+//!    propria chiave e l'altro la verifica con il certificato della CA. Un relay
+//!    che si mettesse in mezzo avrebbe due sessioni TLS diverse, quindi due
+//!    exporter diversi, e le firme non tornerebbero.
 #![forbid(unsafe_code)]
+
+pub mod channel;
+pub mod console;
+pub mod relay;
+mod tls;
+mod wire;
+
+pub use channel::{
+    CloseReason, Event, Outgoing, PeerIdentity, Role, SecureChannel, establish, run_session,
+};
+pub use relay::{RelayClient, RelayServer, RelayStream};
+
+/// Errori del trasporto.
+#[derive(Debug, thiserror::Error)]
+pub enum TransportError {
+    /// Errore di rete o di I/O.
+    #[error("rete: {0}")]
+    Io(#[from] std::io::Error),
+    /// Errore TLS.
+    #[error("TLS: {0}")]
+    Tls(String),
+    /// Errore QUIC.
+    #[error("QUIC: {0}")]
+    Quic(String),
+    /// Messaggio non valido.
+    #[error("messaggio non valido: {0}")]
+    Protocol(String),
+    /// Verifica dell'altro capo fallita: la sessione non parte.
+    #[error("identità dell'altro capo non valida: {0}")]
+    PeerRejected(String),
+    /// Errore crittografico.
+    #[error(transparent)]
+    Crypto(#[from] irss_core_crypto::CryptoError),
+}
+
+#[cfg(test)]
+mod tests;

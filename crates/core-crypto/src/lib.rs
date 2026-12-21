@@ -53,6 +53,8 @@ pub enum Domain {
     TechLogin,
     /// Risposta del cliente («Accetta» o «Rifiuta») a una richiesta di sessione.
     SessionDecision,
+    /// Legame tra il canale cifrato (exporter TLS) e la chiave hardware.
+    ChannelBinding,
 }
 
 impl Domain {
@@ -64,6 +66,7 @@ impl Domain {
             Domain::PresenceChallenge => b"IRSS/v1/presence-challenge",
             Domain::TechLogin => b"IRSS/v1/tech-login",
             Domain::SessionDecision => b"IRSS/v1/session-decision",
+            Domain::ChannelBinding => b"IRSS/v1/channel-binding",
         }
     }
 }

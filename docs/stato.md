@@ -6,7 +6,8 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 
 - **Fase 0, tappa 1 completata:** CA di sviluppo, firme, certificati, elenco di revoca e codice di assistenza (QR) firmato da una chiavetta USB simulata.
 - **Fase 0, tappa 2 completata:** logica del centralino in memoria: login del tecnico con la sua chiave, richiesta di sessione con controllo «tecnico abilitato per questo cliente», risposta «Accetta / Rifiuta» firmata dalla chiave del cliente, profilo riducibile, rifiuto automatico dopo 2 minuti, registro eventi. Provabile con `irss-server prova-sessione`.
-- **Prossimo lavoro:** tappa 3 della fase 0: relay QUIC con canale cifrato legato alle chiavi e chiusura alla rimozione della chiave (passo 8). In parallelo: SBOM e fuzzing (passo 3).
+- **Fase 0, tappa 3 completata:** relay QUIC «cieco», TLS 1.3 da capo a capo, legame del canale alle chiavi (firma dell'exporter TLS), chat di prova, battito, «Termina», chiusura alla rimozione della chiave (~250 ms). Provato con tre processi separati.
+- **Prossimo lavoro:** tappa 4 della fase 0: cattura dello schermo e input su Windows (passo 9). Prima conviene collegare il relay al centralino (solo sessioni autorizzate) e chiudere il passo 6 (server di rete, registro anti-riuso persistente).
 - **Limite noto da chiudere al passo 6:** il registro dei codici già usati è in memoria e si azzera a ogni avvio.
 - **Serve da Dima:** secondo revisore, secondo custode della CA, dominio; YubiKey vere prima di chiudere il passo 6.
 
@@ -26,11 +27,13 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 | 2026-12-21 | Centralino `Broker`: login tecnico, richiesta, risposta firmata | Il centralino non può aprire sessioni da solo: servono certificato del tecnico, QR e «Accetta» firmati |
 | 2026-12-21 | Tecnico con chiave simulata al posto di FIDO2 | FIDO2 su Windows richiede webauthn.dll e hardware; il flusso si sviluppa ora, la chiave vera si collega dopo |
 | 2026-12-21 | Finestra «Accetta» testuale | Prova del flusso senza grafica; la finestra egui viene al passo 7 |
+| 2026-12-21 | Relay QUIC «cieco» + TLS 1.3 interno + firma hardware dell'exporter | Il relay non può leggere né mettersi in mezzo: verificato con test di relay passivo e relay intermediario |
+| 2026-12-21 | Chiave controllata ogni 500 ms durante la sessione | Obiettivo del progetto: chiusura entro 1 secondo dalla rimozione |
 
 ## Come provare il flusso (sviluppo)
 
 ```
-F=irss-ca-tool/sim-usb,irss-ui-client/sim-usb,irss-server/sim-usb
+F=irss-ca-tool/sim-usb,irss-ui-client/sim-usb,irss-server/sim-usb,irss-ui-tech/sim-usb
 cargo build --workspace --features $F
 B=target/debug
 $B/irss-ca-tool init --ca ./ca --dev
@@ -46,6 +49,12 @@ $B/irss-ca-tool emetti-tecnico --ca ./ca --usb /percorso/chiavetta-tecnico --pin
 $B/irss-server prova-sessione --ca ./ca --usb-cliente /percorso/chiavetta --pin-cliente 123456 --usb-tecnico /percorso/chiavetta-tecnico --pin-tecnico 222222
 ```
 
+# Tappa 3: canale cifrato (tre finestre del terminale; ID sessione stampato da prova-sessione)
+$B/irss-server relay --ascolta 127.0.0.1:4433 --cert-relay relay.der
+$B/irss-ui-client sessione --relay 127.0.0.1:4433 --cert-relay relay.der --radice ca/radice.anchor --revoche ca/revoche.crl --sessione <ID> --usb /percorso/chiavetta --pin 123456 --tecnico "Mario Rossi"
+$B/irss-ui-tech sessione --relay 127.0.0.1:4433 --cert-relay relay.der --radice ca/radice.anchor --revoche ca/revoche.crl --sessione <ID> --usb /percorso/chiavetta-tecnico --pin 222222 --macchina MAC-0001
+# Togliere la chiavetta del cliente: la sessione si chiude su entrambi i lati.
+
 Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 
 ## Limiti noti (accettati per la fase 0)
@@ -56,6 +65,10 @@ Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 - Il login del tecnico usa una chiave simulata al posto di FIDO2.
 - Centralino senza rete: `prova-sessione` simula tecnico, centralino e cliente in un solo processo.
 - La finestra «Accetta» è testuale.
+- Il relay accetta qualunque ID di sessione: l'identità dei due capi è comunque verificata da capo a capo, ma il relay andrà collegato al centralino.
+- Il cliente usa una porta UDP temporanea in uscita per QUIC (non accetta connessioni nuove). Il ripiego su TCP/443 non è ancora fatto.
+- TLS usa il provider `ring`, senza scambio di chiavi post-quantistico.
+- Il certificato del relay cambia a ogni avvio e va ricopiato a cliente e tecnico.
 - L'ora del QR viene dall'orologio della macchina, con tolleranza di 2 minuti.
 
 ## Mappa del codice
@@ -66,6 +79,8 @@ Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 | `proto` | Certificati, revoca, QR, anti-riuso in memoria, base45 |
 | `hwkey-client` | Interfaccia `HwKey`, simulazione USB; manca PIV |
 | `ca-tool` | CA di sviluppo: macchine, tecnici, revoche |
-| `ui-client` | Comando `qr` |
-| `server` | Libreria `Broker` (login, richieste, risposte, registro) + comandi `verifica-qr` e `prova-sessione` |
+| `ui-client` | Comandi `qr` e `sessione` |
+| `server` | Libreria `Broker` (login, richieste, risposte, registro) + comandi `verifica-qr`, `prova-sessione`, `relay` |
+| `transport` | Relay QUIC, canale TLS 1.3 legato alle chiavi, sessione con battito e controllo della chiave |
+| `ui-tech` | Comando `sessione` |
 | Altri | Vuoti |

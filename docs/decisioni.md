@@ -53,3 +53,10 @@ Una chiavetta USB normale si copia: la chiave privata è un file. Serve solo a s
 | 2026-12-21 | «Accetta» firmata dalla chiave del cliente; profilo concesso ⊆ profilo richiesto | Il centralino non può inventare un consenso né allargare i permessi |
 | 2026-12-21 | Richiesta valida 5 minuti sul server, risposta entro 2 minuti | Dal documento di progetto |
 | 2026-12-21 | Certificato tecnico valido 90 giorni per default, macchina 365 | Tecnici ruotano più spesso; valori da rivedere nell'analisi dei rischi |
+| 2026-12-21 | Relay QUIC con ALPN `irss-relay/1` e certificato del relay fissato nei client | Nessuna dipendenza da CA pubbliche; il client parla solo con il relay atteso |
+| 2026-12-21 | TLS 1.3 interno con certificati temporanei; identità provata dalla firma hardware sull'exporter TLS (etichetta `EXPORTER-IRSS-channel-binding`, contesto = ID sessione) | Le chiavi hardware sanno solo firmare: il legame all'exporter rende inutile un intermediario, perché avrebbe due exporter diversi |
+| 2026-12-21 | La firma di legame include il ruolo; si rifiuta un altro capo con lo stesso ruolo | Impedisce di rimandare indietro la firma dell'altro (riflessione) |
+| 2026-12-21 | Il capo atteso è fissato dalla richiesta accettata (nome tecnico / ID macchina) | Un altro tecnico valido non può prendere il posto di quello accettato |
+| 2026-12-21 | Battito 1 s, chiusura dopo 3 s di silenzio, controllo chiave ogni 500 ms | Rilevare in fretta guasti e rimozione della chiave (obiettivo < 1 s) |
+| 2026-12-21 | Provider TLS `ring` invece di `aws-lc-rs` | Licenze Apache-2.0/ISC e compilazione Windows senza strumenti esterni. Limite: niente scambio di chiavi post-quantistico; da rivalutare prima di chiudere il passo 8 |
+| 2026-12-21 | Il relay chiude in modo ordinato e aspetta 200 ms prima di chiudere le connessioni | Senza, l'ultimo messaggio («chiave rimossa») poteva andare perso |
