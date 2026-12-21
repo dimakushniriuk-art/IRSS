@@ -1,0 +1,497 @@
+//! Chiave della macchina, codice di assistenza, attesa del tecnico e risposta
+//! «Accetta / Rifiuta», per la finestra completa del cliente.
+//!
+//! Tutto parte dalla macchina e va verso il centralino: nessuna porta aperta.
+
+use irss_hwkey_client::HwKey;
+use irss_hwkey_client::sim::{CERT_FILE, SIM_DIR, SimUsbKey};
+use irss_proto::{
+    ApiRequest, ApiResponse, ApiState, CertBody, CertKind, Certificate, DecisionBody,
+    FORMAT_VERSION, PendingView, Profile, RevocationList, SignedDecision, SignedQr, TrustAnchor,
+};
+use irss_transport::client_api::{call, login, send_pending_logs, server_now};
+use irss_transport::{ApiClient, PeerIdentity, RelayClient, Role, establish};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+use tokio::sync::mpsc;
+
+/// Validità del codice di assistenza (secondi).
+pub const CODE_LIFETIME: u64 = 600;
+/// Canale cifrato con il tecnico.
+pub type Channel = irss_transport::SecureChannel<irss_transport::RelayStream>;
+
+/// Centralino e fiducia.
+#[derive(Debug, Clone)]
+pub struct Net {
+    /// Centralino.
+    pub server: std::net::SocketAddr,
+    /// Certificato del centralino.
+    pub cert_server: Vec<u8>,
+    /// Radice di fiducia.
+    pub anchor: TrustAnchor,
+    /// Elenco di revoca.
+    pub crl: RevocationList,
+}
+
+impl Net {
+    /// Dalla configurazione.
+    pub fn from_config(c: &crate::config::Config) -> Result<Self, String> {
+        let read = |p: &Path| std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()));
+        Ok(Net {
+            server: c
+                .server
+                .parse()
+                .map_err(|_| format!("indirizzo del centralino non valido: {}", c.server))?,
+            cert_server: read(&c.cert_server)?,
+            anchor: TrustAnchor::from_bytes(&read(&c.radice)?).map_err(|e| e.to_string())?,
+            crl: RevocationList::from_bytes(&read(&c.revoche)?).map_err(|e| e.to_string())?,
+        })
+    }
+}
+
+/// Chiave della macchina aperta con il PIN e certificato verificato.
+pub struct MachineIdentity {
+    /// Chiave.
+    pub key: SimUsbKey,
+    /// Certificato della macchina.
+    pub cert: Certificate,
+    /// Contenuto verificato (macchina, cliente).
+    pub body: CertBody,
+}
+
+impl MachineIdentity {
+    /// Vero se la chiave è ancora inserita.
+    pub fn present(&self) -> bool {
+        self.key.is_present()
+    }
+}
+
+/// Chiavette che contengono la chiave di una macchina.
+pub fn find_machine_keys(roots: &[PathBuf]) -> Vec<PathBuf> {
+    roots
+        .iter()
+        .filter(|r| r.join(SIM_DIR).join(CERT_FILE).is_file())
+        .cloned()
+        .collect()
+}
+
+/// Apre la chiave con il PIN e verifica il certificato della macchina
+/// (scadenza, revoca, chiave corrispondente) prima di contattare il centralino.
+pub fn open_key(root: &Path, pin: &str, net: &Net) -> Result<MachineIdentity, String> {
+    let key = SimUsbKey::open(root, pin).map_err(|e| e.to_string())?;
+    irss_hwkey_client::presence_check(&key).map_err(|e| e.to_string())?;
+    let cert = Certificate::from_bytes(
+        &std::fs::read(key.cert_path())
+            .map_err(|_| "sulla chiave manca il certificato della macchina")?,
+    )
+    .map_err(|e| e.to_string())?;
+    let body = cert
+        .verify(&net.anchor, CertKind::Machine, &net.crl, server_now(0))
+        .map_err(|e| format!("il certificato della macchina non è valido: {e}"))?;
+    if body.public_key != irss_core_crypto::Signer::public_key(&key).to_sec1() {
+        return Err("il certificato sulla chiave non corrisponde alla chiave".into());
+    }
+    Ok(MachineIdentity { key, cert, body })
+}
+
+/// Codice di assistenza pronto da mostrare.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Code {
+    /// Forma testo (`IRSS1-…`), da dettare o inviare per e-mail.
+    pub text: String,
+    /// Contenuto del QR (base45).
+    pub qr: String,
+    /// Scadenza (secondi Unix, ora del centralino).
+    pub expires_at: u64,
+    /// Differenza tra l'ora del centralino e quella di questo PC.
+    pub offset: i64,
+}
+
+impl Code {
+    /// Secondi alla scadenza.
+    pub fn remaining(&self) -> u64 {
+        self.expires_at.saturating_sub(server_now(self.offset))
+    }
+}
+
+/// Sessione accettata e canale cifrato verificato.
+pub struct Started {
+    /// Canale.
+    pub channel: Channel,
+    /// Collegamento al centralino (serve ancora per il registro).
+    pub client: RelayClient,
+    /// Nome verificato del tecnico.
+    pub technician: String,
+    /// Ruolo o azienda del tecnico.
+    pub technician_org: String,
+    /// Profilo concesso.
+    pub profile: Profile,
+    /// ID della sessione.
+    pub session_id: [u8; 16],
+}
+
+/// Novità per la finestra.
+pub enum Update {
+    /// Collegato al centralino.
+    Online,
+    /// Centralino non raggiungibile: si riprova da soli.
+    Offline(String),
+    /// Nuovo codice di assistenza.
+    Code(Code),
+    /// Un tecnico chiede di collegarsi: serve la risposta del cliente.
+    Request(PendingView, i64),
+    /// La richiesta si è chiusa senza sessione (rifiuto, tempo scaduto...).
+    Closed(String),
+    /// Sessione aperta.
+    Session(Box<Started>),
+    /// Chiave tolta: il programma torna inerte.
+    KeyRemoved,
+}
+
+/// Risposta del cliente alla richiesta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Answer {
+    /// Accetta con questo profilo (mai più di quanto chiesto).
+    Accept(Profile),
+    /// Rifiuta.
+    Reject,
+}
+
+/// Comandi della finestra all'attesa.
+pub struct Control {
+    /// Risposte alle richieste.
+    pub answers: mpsc::Receiver<Answer>,
+    /// Chiede un codice nuovo.
+    pub new_code: Arc<AtomicBool>,
+    /// Ferma tutto (finestra chiusa).
+    pub stop: Arc<AtomicBool>,
+}
+
+/// Attende un quarto di secondo; `false` se bisogna fermarsi.
+async fn tick(id: &MachineIdentity, ctl: &Control, send: &(dyn Fn(Update) + Sync)) -> bool {
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    if ctl.stop.load(Ordering::Relaxed) {
+        return false;
+    }
+    if !id.present() {
+        send(Update::KeyRemoved);
+        return false;
+    }
+    true
+}
+
+async fn new_code(id: &MachineIdentity, offset: i64) -> Result<Code, String> {
+    let now = server_now(offset);
+    let qr = SignedQr::create(&id.body.subject, now, CODE_LIFETIME, &id.key)
+        .map_err(|e| e.to_string())?;
+    Ok(Code {
+        text: qr.to_text().map_err(|e| e.to_string())?,
+        qr: qr.to_qr_string().map_err(|e| e.to_string())?,
+        expires_at: now + CODE_LIFETIME,
+        offset,
+    })
+}
+
+/// Collegamento al centralino, codice di assistenza e attesa del tecnico,
+/// finché si apre una sessione, si toglie la chiave o la finestra si chiude.
+/// Se il centralino cade si riprova da soli ogni pochi secondi.
+pub async fn wait_for_technician(
+    net: Net,
+    id: Arc<MachineIdentity>,
+    lang: String,
+    logs_dir: PathBuf,
+    mut ctl: Control,
+    send: Box<dyn Fn(Update) + Send + Sync>,
+) {
+    let send = &*send;
+    loop {
+        let client = match RelayClient::new(net.server, &net.cert_server) {
+            Ok(c) => c,
+            Err(e) => {
+                send(Update::Offline(e.to_string()));
+                return;
+            }
+        };
+        let r = async {
+            let mut api = client
+                .api()
+                .await
+                .map_err(|e| format!("centralino non raggiungibile ({e})"))?;
+            let (token, _, offset) = login(&mut api, &id.cert, &id.key, server_now(0)).await?;
+            Ok::<_, String>((api, token, offset))
+        }
+        .await;
+        let (mut api, token, offset) = match r {
+            Ok(x) => x,
+            Err(e) => {
+                send(Update::Offline(e));
+                client.shutdown().await;
+                for _ in 0..12 {
+                    if !tick(&id, &ctl, send).await {
+                        return;
+                    }
+                }
+                continue;
+            }
+        };
+        send(Update::Online);
+        // Registri rimasti indietro dalle sessioni precedenti.
+        let _ = send_pending_logs(&mut api, token, &logs_dir).await;
+        match serve(
+            &net, &id, &lang, &mut ctl, send, &client, &mut api, token, offset,
+        )
+        .await
+        {
+            Served::Session(channel, profile, session_id) => {
+                send(Update::Session(Box::new(Started {
+                    technician: channel.peer.subject.clone(),
+                    technician_org: channel.peer.organization.clone(),
+                    channel: *channel,
+                    client,
+                    profile,
+                    session_id,
+                })));
+                return;
+            }
+            Served::Stop => {
+                client.shutdown().await;
+                return;
+            }
+            Served::Lost(e) => {
+                send(Update::Offline(e));
+                client.shutdown().await;
+            }
+        }
+    }
+}
+
+enum Served {
+    Session(Box<Channel>, Profile, [u8; 16]),
+    Stop,
+    Lost(String),
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn serve(
+    net: &Net,
+    id: &MachineIdentity,
+    lang: &str,
+    ctl: &mut Control,
+    send: &(dyn Fn(Update) + Sync),
+    client: &RelayClient,
+    api: &mut ApiClient,
+    token: [u8; 16],
+    offset: i64,
+) -> Served {
+    let mut code: Option<Code> = None;
+    let mut polls = 0u32;
+    loop {
+        // Codice nuovo: all'inizio, su richiesta, a pochi secondi dalla scadenza.
+        if code.as_ref().is_none_or(|c| c.remaining() < 5)
+            || ctl.new_code.swap(false, Ordering::Relaxed)
+        {
+            match new_code(id, offset).await {
+                Ok(c) => {
+                    send(Update::Code(c.clone()));
+                    code = Some(c);
+                }
+                Err(e) => return Served::Lost(format!("codice non creato: {e}")),
+            }
+        }
+        if !tick(id, ctl, send).await {
+            return Served::Stop;
+        }
+        polls += 1;
+        if !polls.is_multiple_of(4) {
+            continue;
+        }
+        let view = match call(api, &ApiRequest::Pending { token }).await {
+            Ok(ApiResponse::Pending(Some(v))) => v,
+            Ok(ApiResponse::Pending(None)) => continue,
+            Ok(_) => return Served::Lost("risposta inattesa del centralino".into()),
+            Err(e) => return Served::Lost(e),
+        };
+        // Il codice mostrato è stato usato dal tecnico: dopo la risposta ne serve uno nuovo.
+        code = None;
+        while ctl.answers.try_recv().is_ok() {}
+        send(Update::Request(view.clone(), offset));
+        let answer = loop {
+            if server_now(offset) > view.answer_by {
+                break None;
+            }
+            tokio::select! {
+                a = ctl.answers.recv() => break a,
+                () = tokio::time::sleep(Duration::from_millis(250)) => {
+                    if ctl.stop.load(Ordering::Relaxed) {
+                        return Served::Stop;
+                    }
+                    if !id.present() {
+                        send(Update::KeyRemoved);
+                        return Served::Stop;
+                    }
+                }
+            }
+        };
+        let Some(answer) = answer else {
+            send(Update::Closed(
+                "Nessuna risposta entro 2 minuti: la richiesta è stata rifiutata.".into(),
+            ));
+            continue;
+        };
+        let (accept, profile) = match answer {
+            // Mai più di quanto chiesto dal tecnico (il centralino lo controlla di nuovo).
+            Answer::Accept(p) => (
+                true,
+                Profile {
+                    view: true,
+                    control: p.control && view.requested.control,
+                    files: p.files && view.requested.files,
+                },
+            ),
+            Answer::Reject => (false, Profile::VIEW_ONLY),
+        };
+        let decided = async {
+            irss_hwkey_client::presence_check(&id.key).map_err(|e| e.to_string())?;
+            let decision = SignedDecision::sign(
+                &DecisionBody {
+                    v: FORMAT_VERSION,
+                    request_id: view.id,
+                    machine: id.body.subject.clone(),
+                    accept,
+                    profile,
+                    language: lang.to_string(),
+                    at: server_now(offset),
+                },
+                &id.key,
+            )
+            .map_err(|e| e.to_string())?;
+            call(
+                api,
+                &ApiRequest::Decide {
+                    token,
+                    decision: decision.to_bytes().map_err(|e| e.to_string())?,
+                },
+            )
+            .await
+        }
+        .await;
+        let (session_id, technician) = match decided {
+            Ok(ApiResponse::State(ApiState::Accepted {
+                session_id,
+                technician,
+                ..
+            })) if accept => (session_id, technician),
+            Ok(_) if !accept => {
+                send(Update::Closed(format!(
+                    "Hai rifiutato la richiesta di {}.",
+                    view.technician
+                )));
+                continue;
+            }
+            Ok(_) => {
+                send(Update::Closed(
+                    "La richiesta non è più valida (scaduta o annullata).".into(),
+                ));
+                continue;
+            }
+            Err(e) => {
+                send(Update::Closed(format!("Risposta non inviata: {e}")));
+                continue;
+            }
+        };
+        let opened = async {
+            let io = client
+                .open(session_id, Role::Machine.code(), token)
+                .await
+                .map_err(|e| e.to_string())?;
+            let me = PeerIdentity {
+                anchor: &net.anchor,
+                crl: &net.crl,
+                my_cert: &id.cert,
+                signer: &id.key,
+                expect_subject: &technician,
+            };
+            establish(io, Role::Machine, session_id, &me, server_now(offset))
+                .await
+                .map_err(|e| e.to_string())
+        }
+        .await;
+        match opened {
+            Ok(channel) => return Served::Session(Box::new(channel), profile, session_id),
+            Err(e) => send(Update::Closed(format!(
+                "Canale cifrato con il tecnico non aperto: {e}"
+            ))),
+        }
+    }
+}
+
+/// Chiude il registro della sessione, lo salva (firmato e, con la chiave dei
+/// registri, cifrato) e prova a consegnarlo al centralino. Restituisce i
+/// messaggi da mostrare.
+pub async fn finish_log(
+    log: Option<irss_proto::SessionLog>,
+    id: &MachineIdentity,
+    audit_key: Option<&Path>,
+    client: &RelayClient,
+    logs_dir: &Path,
+) -> Vec<String> {
+    let mut msgs = Vec::new();
+    let Some(log) = log else {
+        return msgs;
+    };
+    let audit = match audit_key {
+        Some(p) => match std::fs::read(p)
+            .map_err(|e| e.to_string())
+            .and_then(|b| irss_core_crypto::PublicKey::from_sec1(&b).map_err(|e| e.to_string()))
+        {
+            Ok(k) => Some(k),
+            Err(e) => {
+                msgs.push(format!(
+                    "Chiave dei registri non valida ({}: {e}).",
+                    p.display()
+                ));
+                None
+            }
+        },
+        None => None,
+    };
+    match irss_ui_common::save_log(&log, &id.key, &id.cert, audit.as_ref(), logs_dir) {
+        Ok((p, msg)) => msgs.push(format!("{msg} ({})", p.display())),
+        Err(e) => msgs.push(format!("Registro di sessione non salvato: {e}")),
+    }
+    if audit.is_none() {
+        return msgs;
+    }
+    let sent = async {
+        let mut api = client.api().await.map_err(|e| e.to_string())?;
+        let (token, _, _) = login(&mut api, &id.cert, &id.key, server_now(0)).await?;
+        Ok::<_, String>(send_pending_logs(&mut api, token, logs_dir).await)
+    }
+    .await;
+    match sent {
+        Ok(m) => msgs.extend(m),
+        Err(e) => msgs.push(format!(
+            "Registro non consegnato ora ({e}): riprovo alla prossima sessione."
+        )),
+    }
+    msgs
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chiavetta_della_macchina_trovata_solo_con_il_certificato() {
+        let a = tempfile::tempdir().unwrap();
+        let b = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(a.path().join(SIM_DIR)).unwrap();
+        std::fs::write(a.path().join(SIM_DIR).join(CERT_FILE), b"x").unwrap();
+        std::fs::create_dir_all(b.path().join(SIM_DIR)).unwrap();
+        let roots = vec![a.path().into(), b.path().into(), "/non/esiste".into()];
+        assert_eq!(find_machine_keys(&roots), vec![a.path().to_path_buf()]);
+    }
+}

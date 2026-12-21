@@ -18,3 +18,9 @@ Language Technology dell'Università di Helsinki (Helsinki-NLP):
 
 I modelli non fanno parte del codice di IRSS e non sono coperti dalla licenza
 proprietaria di IRSS.
+
+## Generatore di QR
+
+Il programma del cliente disegna il codice QR con la libreria **qrcodegen**
+(Project Nayuki, licenza MIT, https://www.nayuki.io/page/qr-code-generator-library),
+usata come dipendenza senza modifiche.

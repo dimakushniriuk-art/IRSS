@@ -109,6 +109,8 @@ pub struct Viewer {
     confirm_end: bool,
     show_summary: bool,
     palette: Option<Palette>,
+    /// Il cliente ha abilitato mouse e tastiera.
+    control_on: bool,
     /// Messaggi da mostrare a fine sessione (registro salvato, consegnato…);
     /// `None` finché il salvataggio è in corso.
     pub notes: Option<Vec<String>>,
@@ -155,6 +157,7 @@ impl Viewer {
             confirm_end: false,
             show_summary: true,
             palette: None,
+            control_on: false,
             notes: None,
             offer_new: false,
         }
@@ -394,6 +397,7 @@ enum Command {
     Scale,
     TakeBack,
     ReleaseKeys,
+    AskControl,
     End,
 }
 
@@ -448,6 +452,13 @@ fn items(real_size: bool, chat_open: bool) -> Vec<Item> {
         "",
         "",
         Command::Chat,
+    ));
+    v.push(it(
+        "Macchina",
+        "Chiedi mouse e tastiera al cliente",
+        "il cliente li abilita o li blocca con un clic",
+        "",
+        Command::AskControl,
     ));
     v.push(it(
         "Macchina",
@@ -506,6 +517,15 @@ impl Viewer {
         self.mods = (false, false, false);
     }
 
+    /// Chiede al cliente di abilitare mouse e tastiera.
+    fn ask_control(&mut self) {
+        if self.info.granted.control
+            && let Some(o) = self.link.apply(ChatAction::RequestControl)
+        {
+            let _ = self.out.try_send(o);
+        }
+    }
+
     fn take_back(&mut self) {
         if self.remote_focus {
             self.release_all();
@@ -528,6 +548,7 @@ impl Viewer {
             Command::Scale => self.real_size = !self.real_size,
             Command::TakeBack => self.take_back(),
             Command::ReleaseKeys => self.release_all(),
+            Command::AskControl => self.ask_control(),
             Command::End => self.confirm_end = true,
         }
     }
@@ -574,6 +595,13 @@ impl Viewer {
         }
         let elapsed = self.closed_after.unwrap_or_else(|| self.started.elapsed());
         let g = self.info.granted;
+        // Mouse e tastiera passano solo se il cliente li ha abilitati
+        // (la macchina scarta comunque ogni evento finché non lo fa).
+        let ctl = g.control && shared.log.control_enabled();
+        if self.control_on && !ctl {
+            self.take_back();
+        }
+        self.control_on = ctl;
 
         if let Some(reason) = &closed
             && self.show_summary
@@ -701,7 +729,7 @@ impl Viewer {
                     egui::Stroke::new(w, c),
                     egui::StrokeKind::Inside,
                 );
-                if (resp.clicked() || resp.drag_started()) && g.control && active {
+                if (resp.clicked() || resp.drag_started()) && ctl && active {
                     self.remote_focus = true;
                     ui.memory_mut(|m| m.stop_text_input());
                 }
@@ -720,6 +748,12 @@ impl Viewer {
                 "Solo visualizzazione: il cliente non ha concesso mouse e tastiera".into(),
                 theme::PANEL,
                 theme::MUTED,
+            ),
+            None if !ctl => (
+                "Mouse e tastiera bloccati: il cliente deve abilitarli · «Chiedi comando» nella barra"
+                    .into(),
+                theme::ACCENT_SOFT,
+                theme::ACCENT,
             ),
             None if self.remote_focus => (
                 "Stai comandando la macchina · clic fuori dallo schermo per riprendere mouse e tastiera"
@@ -772,7 +806,7 @@ impl Viewer {
         }
         let modal_open = self.confirm_end || self.palette.is_some();
         if let Some((_, rect, visible, layer, true)) = central
-            && g.control
+            && ctl
             && active
             && !modal_open
         {
@@ -867,7 +901,7 @@ impl Viewer {
                             .on_hover_text("Durata della sessione");
                             ui.separator();
                             perm(ui, "Vista", g.view, theme::OK);
-                            perm(ui, "Comando", g.control, theme::ACCENT);
+                            perm(ui, "Comando", self.control_on, theme::ACCENT);
                             perm(ui, "File", g.files, theme::INFO);
                             if active {
                                 ui.separator();
@@ -892,6 +926,13 @@ impl Viewer {
                             };
                             if ui.selectable_label(self.chat.open, chat).clicked() {
                                 self.chat.open = !self.chat.open;
+                            }
+                            if active && g.control && !self.control_on && ui
+                                .button(egui::RichText::new("Chiedi comando").color(theme::ACCENT))
+                                .on_hover_text("Chiede al cliente di abilitare mouse e tastiera")
+                                .clicked()
+                            {
+                                self.ask_control();
                             }
                             if active {
                                 if ui

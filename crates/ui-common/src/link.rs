@@ -172,6 +172,8 @@ impl ChatLink {
                 )
             }),
             ChatAction::Confirm(id) => chat.confirm(id).map(|w| (Line::Confirmed(id), w)),
+            ChatAction::Control(on) => chat.control(on).map(|w| (Line::Control(on), w)),
+            ChatAction::RequestControl => chat.request_control().map(|w| (Line::ControlRequest, w)),
         };
         drop(chat);
         match r {
@@ -294,6 +296,8 @@ fn event_lines(ev: ChatEvent, local: Option<Received>) -> Vec<Line> {
             safety: true,
         }],
         ChatEvent::Confirmed { id } => vec![Line::Confirmed(id)],
+        ChatEvent::Control { enabled } => vec![Line::Control(enabled)],
+        ChatEvent::ControlRequest => vec![Line::ControlRequest],
         ChatEvent::Hello { .. } => vec![],
     }
 }
@@ -504,6 +508,16 @@ pub fn parse_console(line: &str) -> Result<Option<ChatAction>, String> {
     if let Some(c) = line.strip_prefix("/sicurezza ") {
         return Ok(Some(ChatAction::Safety(c.trim().to_ascii_uppercase())));
     }
+    if let Some(a) = line.strip_prefix("/comando") {
+        return match a.trim() {
+            "si" | "sì" => Ok(Some(ChatAction::Control(true))),
+            "no" => Ok(Some(ChatAction::Control(false))),
+            "" => Ok(Some(ChatAction::RequestControl)),
+            _ => {
+                Err("uso: /comando si | /comando no (cliente) · /comando (tecnico: chiede)".into())
+            }
+        };
+    }
     if line == "/codici" {
         return Err(irss_chat::SAFETY_TEXTS
             .iter()
@@ -512,7 +526,7 @@ pub fn parse_console(line: &str) -> Result<Option<ChatAction>, String> {
             .join("\n"));
     }
     if line.starts_with('/') {
-        return Err("Comandi: testo = chat · /ok N · /critico TESTO · /sicurezza CODICE · /codici · /invia PERCORSO · /fine".into());
+        return Err("Comandi: testo = chat · /ok N · /critico TESTO · /sicurezza CODICE · /codici · /comando [si|no] · /invia PERCORSO · /fine".into());
     }
     Ok(Some(ChatAction::Text {
         text: line.into(),

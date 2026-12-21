@@ -1,20 +1,35 @@
 //! IRSS - programma sulla macchina del cliente.
 //!
-//! Fase 0: solo riga di comando. Senza chiave il programma non fa nulla e non
-//! apre nessuna porta: si collega solo in uscita al centralino.
+//! Senza argomenti apre la finestra completa: chiave IRSS e PIN, codice di
+//! assistenza con immagine QR, «Accetta / Rifiuta» della richiesta del
+//! tecnico, sessione con mouse e tastiera del tecnico abilitati solo dal
+//! cliente. Senza chiave il programma non fa nulla e non apre nessuna porta:
+//! si collega solo in uscita al centralino.
 #![forbid(unsafe_code)]
 
 use std::process::ExitCode;
 
+#[cfg(feature = "sim-usb")]
+mod app;
+#[cfg(feature = "sim-usb")]
+mod config;
+#[cfg(feature = "sim-usb")]
+mod qr;
+#[cfg(feature = "sim-usb")]
+mod rete;
 #[cfg(feature = "sim-usb")]
 mod session;
 #[cfg(feature = "sim-usb")]
 mod window;
 
 #[cfg_attr(not(feature = "sim-usb"), allow(dead_code))]
-const HELP: &str = "irss-ui-client: programma del cliente (fase 0)
+const HELP: &str = "irss-ui-client: programma del cliente
 
 Comandi:
+  (nessuno) | finestra [--config FILE]
+      finestra completa: inserisci la chiave e il PIN, dai al tecnico il codice (QR o testo),
+      accetta o rifiuta la sua richiesta, abilita mouse e tastiera solo quando serve.
+      Impostazioni nel file irss-cliente.cfg accanto al programma (o --config FILE).
   qr --usb DIR --pin P [--server IP:PORTA --cert-server FILE]
       genera il codice di assistenza firmato dalla chiave (con --server usa l'ora del centralino)
   attendi --server IP:PORTA --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE [--schermo-finto] [--senza-perdita] [--cartella-file DIR] [--senza-finestra] [--lingua it|en|de|fr|es] [--chiave-registri FILE]
@@ -30,16 +45,60 @@ Comandi:
       --chiave-registri: chiave pubblica dei registri; il registro della sessione viene
       firmato, cifrato e consegnato al centralino (senza: copia leggibile solo su questo PC)";
 
-#[tokio::main]
-async fn main() -> ExitCode {
+fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match run(&args).await {
+    let r = match args.first().map(String::as_str) {
+        #[cfg(feature = "sim-usb")]
+        None | Some("finestra" | "--config") => gui(&args),
+        _ => tokio::runtime::Runtime::new()
+            .map_err(|e| e.to_string())
+            .and_then(|rt| rt.block_on(run(&args))),
+    };
+    match r {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{e}");
             ExitCode::FAILURE
         }
     }
+}
+
+/// Finestra completa: chiave e PIN, codice QR, «Accetta», sessione.
+#[cfg(feature = "sim-usb")]
+fn gui(args: &[String]) -> Result<(), String> {
+    let path = args
+        .iter()
+        .position(|a| a == "--config")
+        .and_then(|i| args.get(i + 1))
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(config::Config::default_path);
+    let cfg = config::Config::load(&path);
+    let fonts = irss_ui_common::system_fonts()
+        .ok_or("nessun carattere di sistema trovato per la finestra")?;
+    let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+    let handle = rt.handle().clone();
+    let options = eframe::NativeOptions {
+        viewport: eframe::egui::ViewportBuilder::default()
+            .with_title("IRSS - Assistenza remota")
+            .with_inner_size([1000.0, 720.0])
+            .with_min_inner_size([720.0, 560.0]),
+        ..Default::default()
+    };
+    let result = eframe::run_native(
+        "IRSS-cliente",
+        options,
+        Box::new(move |cc| {
+            cc.egui_ctx.set_fonts(fonts);
+            Ok(Box::new(app::ClientApp::new(
+                handle,
+                cfg,
+                cc.egui_ctx.clone(),
+            )))
+        }),
+    );
+    // Lascia finire il salvataggio del registro, se ancora in corso.
+    rt.shutdown_timeout(std::time::Duration::from_secs(10));
+    result.map_err(|e| format!("finestra: {e}"))
 }
 
 #[cfg(not(feature = "sim-usb"))]
@@ -131,6 +190,12 @@ async fn run(args: &[String]) -> Result<(), String> {
         return Ok(());
     }
 
+    let lang = opt("--lingua").unwrap_or_else(|| "it".into());
+    if !irss_chat::LANGUAGES.contains(&lang.as_str()) {
+        return Err(format!(
+            "lingua non supportata: {lang} (it, en, de, fr, es)"
+        ));
+    }
     let anchor = TrustAnchor::from_bytes(&read("--radice")?).map_err(|e| e.to_string())?;
     let crl = RevocationList::from_bytes(&read("--revoche")?).map_err(|e| e.to_string())?;
     let client = connect()?;
@@ -214,7 +279,7 @@ async fn run(args: &[String]) -> Result<(), String> {
             machine: machine.clone(),
             accept,
             profile,
-            language: "it".into(),
+            language: lang.clone(),
             at: server_now(offset),
         },
         &key,
@@ -260,7 +325,8 @@ async fn run(args: &[String]) -> Result<(), String> {
     println!(" Permessi: {}", profile.describe());
     println!(" Il tecnico vede questo schermo.");
     if profile.control {
-        println!(" Il tecnico può usare mouse e tastiera.");
+        println!(" Mouse e tastiera del tecnico: BLOCCATI finché non li abiliti");
+        println!(" (pulsante nella finestra, oppure /comando si; /comando no per bloccarli).");
     }
     if profile.files {
         println!(" Il tecnico può inviare e ricevere file.");
@@ -283,12 +349,6 @@ async fn run(args: &[String]) -> Result<(), String> {
     };
     let rec = irss_ui_common::Recorder::new(session_id, "cliente", &machine, &technician);
     rec.event(&format!("accettato {technician}: {}", profile.describe()));
-    let lang = opt("--lingua").unwrap_or_else(|| "it".into());
-    if !irss_chat::LANGUAGES.contains(&lang.as_str()) {
-        return Err(format!(
-            "lingua non supportata: {lang} (it, en, de, fr, es)"
-        ));
-    }
     let reason = if args.iter().any(|a| a == "--senza-finestra") {
         let mut front = session::console_front(&technician);
         front.show = rec.wrap(front.show);
@@ -303,10 +363,11 @@ async fn run(args: &[String]) -> Result<(), String> {
         )
         .await
     } else {
+        let org = channel.peer.organization.clone();
         session_window(
             channel,
             presence,
-            technician.clone(),
+            (technician.clone(), org, machine.clone()),
             profile,
             (mode, files_dir.clone(), lang),
             rec.clone(),
@@ -345,14 +406,14 @@ async fn run(args: &[String]) -> Result<(), String> {
 async fn session_window(
     channel: irss_transport::SecureChannel<irss_transport::RelayStream>,
     presence: Box<dyn FnMut() -> bool + Send>,
-    technician: String,
+    (technician, technician_org, machine): (String, String, String),
     profile: irss_proto::Profile,
     (mode, files_dir, lang): (session::ScreenMode, std::path::PathBuf, String),
     rec: irss_ui_common::Recorder,
 ) -> Result<irss_transport::CloseReason, String> {
     use session::{Front, UserCmd, machine_session};
     use std::sync::{Arc, Mutex};
-    use window::{ClientApp, ClientShared};
+    use window::{ClientShared, SessionApp, SessionView};
 
     let fonts = irss_ui_common::system_fonts()
         .ok_or("nessun carattere di sistema trovato per la finestra")?;
@@ -386,17 +447,16 @@ async fn session_window(
         reason
     });
 
-    let mut permissions = vec!["vede il tuo schermo"];
-    if profile.control {
-        permissions.push("può usare mouse e tastiera");
-    }
-    if profile.files {
-        permissions.push("può inviarti e ricevere file");
-    }
+    let info = window::SessionInfo {
+        technician,
+        technician_org,
+        machine,
+        profile,
+    };
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title("IRSS - Sessione di assistenza")
-            .with_inner_size([820.0, 560.0]),
+            .with_inner_size([1000.0, 720.0]),
         ..Default::default()
     };
     let sh = shared.clone();
@@ -410,7 +470,8 @@ async fn session_window(
                 if let Ok(mut s) = sh.lock() {
                     s.ctx = Some(cc.egui_ctx.clone());
                 }
-                Ok(Box::new(ClientApp::new(sh, tx, technician, permissions)))
+                irss_ui_common::theme::apply(&cc.egui_ctx);
+                Ok(Box::new(SessionApp::new(SessionView::new(sh, tx, info))))
             }),
         )
     });
