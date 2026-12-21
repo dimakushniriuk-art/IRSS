@@ -91,8 +91,51 @@ struct Tile {
     y: u32,
     w: u32,
     h: u32,
+    /// Compressione: 0 LZ4, 1 deflate, 2 deflate dopo il filtro «differenza
+    /// col pixel a sinistra».
+    #[serde(default)]
+    z: u8,
     #[serde(with = "serde_bytes")]
     lz4: Vec<u8>,
+}
+
+const Z_LZ4: u8 = 0;
+const Z_DEFLATE: u8 = 1;
+const Z_DEFLATE_SUB: u8 = 2;
+
+/// Filtro sulle righe: ogni byte diventa la differenza col pixel a sinistra.
+fn sub_filter(px: &[u8], w: u32) -> Vec<u8> {
+    let mut out = px.to_vec();
+    for row in out.chunks_exact_mut(w as usize * 4) {
+        for i in (4..row.len()).rev() {
+            row[i] = row[i].wrapping_sub(row[i - 4]);
+        }
+    }
+    out
+}
+
+fn sub_unfilter(px: &mut [u8], w: u32) {
+    for row in px.chunks_exact_mut(w as usize * 4) {
+        for i in 4..row.len() {
+            row[i] = row[i].wrapping_add(row[i - 4]);
+        }
+    }
+}
+
+/// Comprime un riquadro: LZ4 (veloce) oppure il più piccolo tra deflate
+/// semplice e deflate con filtro (3-5 volte meno byte sulle schermate, per
+/// il ritocco su rete lenta).
+fn compress_tile(px: &[u8], w: u32, small: bool) -> (u8, Vec<u8>) {
+    if !small {
+        return (Z_LZ4, lz4_flex::block::compress(px));
+    }
+    let plain = miniz_oxide::deflate::compress_to_vec(px, 6);
+    let filtered = miniz_oxide::deflate::compress_to_vec(&sub_filter(px, w), 6);
+    if filtered.len() < plain.len() {
+        (Z_DEFLATE_SUB, filtered)
+    } else {
+        (Z_DEFLATE, plain)
+    }
 }
 
 /// Riquadri cambiati.
@@ -281,9 +324,9 @@ fn tiles_limited(
                 _ => true,
             };
             if changed {
-                let lz4 = lz4_flex::block::compress(&frame.tile_bytes(x, y, w, h));
+                let (z, lz4) = compress_tile(&frame.tile_bytes(x, y, w, h), w, true);
                 size += lz4.len();
-                tiles.push(Tile { x, y, w, h, lz4 });
+                tiles.push(Tile { x, y, w, h, z, lz4 });
                 if size >= budget {
                     break 'scan;
                 }
@@ -315,9 +358,9 @@ fn tiles_between(prev: Option<&Frame>, frame: &Frame) -> Result<Vec<Vec<u8>>, Sc
             if !changed {
                 continue;
             }
-            let lz4 = lz4_flex::block::compress(&frame.tile_bytes(x, y, w, h));
+            let (z, lz4) = compress_tile(&frame.tile_bytes(x, y, w, h), w, false);
             size += lz4.len();
-            tiles.push(Tile { x, y, w, h, lz4 });
+            tiles.push(Tile { x, y, w, h, z, lz4 });
             if size >= MAX_MESSAGE {
                 messages.push(to_bytes(
                     frame.width,
@@ -404,12 +447,31 @@ impl Decoder {
             {
                 return Err(ScreenError::Invalid("riquadro fuori dallo schermo"));
             }
-            let mut px = vec![0u8; t.w as usize * t.h as usize * 4];
-            let n = lz4_flex::block::decompress_into(&t.lz4, &mut px)
-                .map_err(|_| ScreenError::Invalid("compressione"))?;
-            if n != px.len() {
-                return Err(ScreenError::Invalid("lunghezza del riquadro"));
-            }
+            let len = t.w as usize * t.h as usize * 4;
+            let px = match t.z {
+                Z_LZ4 => {
+                    let mut px = vec![0u8; len];
+                    let n = lz4_flex::block::decompress_into(&t.lz4, &mut px)
+                        .map_err(|_| ScreenError::Invalid("compressione"))?;
+                    if n != len {
+                        return Err(ScreenError::Invalid("lunghezza del riquadro"));
+                    }
+                    px
+                }
+                Z_DEFLATE | Z_DEFLATE_SUB => {
+                    // Mai più byte di quelli del riquadro (difesa dalle «bombe»).
+                    let mut px = miniz_oxide::inflate::decompress_to_vec_with_limit(&t.lz4, len)
+                        .map_err(|_| ScreenError::Invalid("compressione"))?;
+                    if px.len() != len {
+                        return Err(ScreenError::Invalid("lunghezza del riquadro"));
+                    }
+                    if t.z == Z_DEFLATE_SUB {
+                        sub_unfilter(&mut px, t.w);
+                    }
+                    px
+                }
+                _ => return Err(ScreenError::Invalid("compressione sconosciuta")),
+            };
             decoded.push(px);
         }
         let frame = match &mut self.frame {
@@ -527,6 +589,7 @@ mod tests {
             y,
             w,
             h,
+            z: Z_LZ4,
             lz4: lz4.clone(),
         };
         // Fuori dallo schermo.
@@ -681,5 +744,49 @@ mod tests {
             let _ = dec.apply(&wrap(inter.clone()));
             dec.apply(&wrap(key.clone())).unwrap();
         }
+    }
+
+    #[test]
+    fn ritocco_compresso_esatto_e_bomba_rifiutata() {
+        // Filtro e ritorno: identico al pixel, anche con riquadri stretti.
+        let px: Vec<u8> = (0..37u32 * 5 * 4).map(|i| (i * 31 % 251) as u8).collect();
+        let mut f = sub_filter(&px, 37);
+        sub_unfilter(&mut f, 37);
+        assert_eq!(f, px);
+        for small in [false, true] {
+            let (z, data) = compress_tile(&px, 37, small);
+            let msg = to_msg(&Msg::Tiles(Update {
+                width: 37,
+                height: 5,
+                tiles: vec![Tile {
+                    x: 0,
+                    y: 0,
+                    w: 37,
+                    h: 5,
+                    z,
+                    lz4: data,
+                }],
+            }))
+            .unwrap();
+            let mut dec = Decoder::new();
+            dec.apply(&msg).unwrap();
+            assert_eq!(dec.frame().unwrap().rgba, px);
+        }
+        // Deflate che si gonfia oltre il riquadro: rifiutato.
+        let bomb = miniz_oxide::deflate::compress_to_vec(&vec![0u8; 1 << 20], 9);
+        let msg = to_msg(&Msg::Tiles(Update {
+            width: 64,
+            height: 64,
+            tiles: vec![Tile {
+                x: 0,
+                y: 0,
+                w: 64,
+                h: 64,
+                z: Z_DEFLATE,
+                lz4: bomb,
+            }],
+        }))
+        .unwrap();
+        assert!(Decoder::new().apply(&msg).is_err());
     }
 }

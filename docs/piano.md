@@ -111,7 +111,7 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [x] **Rete scarsa (requisito di Dima: più veloce e reattivo di ogni altro sistema, anche con Internet scarso).** Controllo del flusso con conferme (schermo e file a pezzi da 16 KiB, solo quando la rete ha spazio; mouse, tastiera, chat e battito sempre subito), banda e risoluzione del video adattive, QUIC con BBR, prima immagine a bassa banda, fino a 15 immagini al secondo
 - [x] Simulatore di rete (banda, ritardo, coda, perdite) e misura `examples/rete-scarsa.rs` (1920×1080, finestra trascinata, mouse→schermo); prova automatica in CI su rete scarsa
 - [ ] Confronto con TeamViewer/AnyDesk sullo stesso PC e con la stessa rete limitata (procedura da preparare per Dima)
-- [ ] Ritocco senza perdita più compatto (deflate invece di LZ4) per le reti lentissime
+- [x] Ritocco senza perdita più compatto: deflate con filtro sulle righe (3-5 volte meno byte di LZ4 su schermate vere: 74 kB invece di 406 kB per 1400×900), decompressione limitata alla dimensione del riquadro
 - [ ] Schermo su canale non ordinato (datagrammi QUIC) per evitare l'attesa dopo un pacchetto perso
 - [ ] Cattura più veloce (DXGI Desktop Duplication / Windows.Graphics.Capture), più schermi, puntatore
 - [ ] Indicatore grafico «Sessione attiva – Termina» anche sul PC del cliente (oggi nel terminale)

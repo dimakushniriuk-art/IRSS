@@ -2375,6 +2375,7 @@ version = "0.0.0"
 dependencies = [
  "ciborium",
  "lz4_flex",
+ "miniz_oxide 0.8.9",
  "serde",
  "serde_bytes",
  "thiserror 2.0.21",
