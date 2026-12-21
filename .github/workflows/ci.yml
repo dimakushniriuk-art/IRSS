@@ -58,3 +58,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: EmbarkStudios/cargo-deny-action@v2
+  traduzione:
+    # Prova della traduzione con i modelli OPUS-MT veri (scaricati da Hugging Face).
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: modelli-traduzione
+          key: modelli-${{ hashFiles('scripts/prepara-modelli-traduzione.py') }}
+      - name: Prepara i modelli it-en ed en-it
+        run: |
+          pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet transformers sentencepiece safetensors huggingface_hub
+          python scripts/prepara-modelli-traduzione.py modelli-traduzione it-en en-it
+      - name: Traduzione con i modelli veri
+        env:
+          IRSS_MODELLI: ${{ github.workspace }}/modelli-traduzione
+        run: cargo test --release --locked -p irss-translate -- --ignored --nocapture

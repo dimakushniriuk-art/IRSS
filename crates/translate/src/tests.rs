@@ -1,0 +1,341 @@
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use super::*;
+use std::path::Path;
+
+/// Motore finto: traduce parola per parola da un dizionario; le parole
+/// sconosciute restano uguali. `drop` fa perdere un segnaposto.
+struct Fake {
+    words: Vec<(&'static str, &'static str)>,
+    drop: bool,
+}
+
+impl Engine for Fake {
+    fn translate(&mut self, s: &str) -> Result<String, TranslateError> {
+        let mut out: Vec<String> = s
+            .split(' ')
+            .map(|w| {
+                self.words
+                    .iter()
+                    .find(|(a, _)| *a == w)
+                    .map_or(w.to_owned(), |(_, b)| (*b).to_owned())
+            })
+            .collect();
+        if self.drop {
+            out.retain(|w| !w.starts_with("ZQ"));
+        }
+        Ok(out.join(" "))
+    }
+}
+
+fn write_model(root: &Path, pair: &str, tamper: bool) {
+    let dir = root.join(pair);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut manifest = String::new();
+    for f in crate::store::REQUIRED {
+        std::fs::write(dir.join(f), format!("contenuto di {f}")).unwrap();
+        use sha2::Digest;
+        let h: String = sha2::Sha256::digest(format!("contenuto di {f}").as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        manifest.push_str(&format!("{h}  {f}\n"));
+    }
+    std::fs::write(dir.join("MANIFEST.sha256"), manifest).unwrap();
+    if tamper {
+        std::fs::write(dir.join("model.safetensors"), "alterato").unwrap();
+    }
+}
+
+fn fake_translator(root: &Path, drop: bool) -> Translator {
+    Translator::with_loader(
+        ModelStore::open(root),
+        Glossary::parse("quadro elettrico | en=electrical cabinet | de=Schaltschrank\nProfinet"),
+        Box::new(move |dir| {
+            let name = dir.file_name().unwrap().to_str().unwrap().to_owned();
+            let words = match name.as_str() {
+                "it-en" => vec![
+                    ("Premi", "Press"),
+                    ("il", "the"),
+                    ("pulsante", "button"),
+                    ("sul", "on"),
+                    ("e", "and"),
+                    ("aspetta", "wait"),
+                    ("Ciao", "Hello"),
+                ],
+                "en-de" => vec![
+                    ("Press", "Drücke"),
+                    ("the", "den"),
+                    ("button", "Knopf"),
+                    ("Hello", "Hallo"),
+                ],
+                _ => vec![],
+            };
+            Ok(Box::new(Fake { words, drop }) as Box<dyn Engine>)
+        }),
+    )
+}
+
+#[test]
+fn frasi_divise_e_spazi_tenuti() {
+    let p = split_sentences("Ciao. Premi S3!\nPoi 3. passo ok");
+    let text: Vec<&str> = p.iter().filter(|x| x.1).map(|x| x.0.as_str()).collect();
+    assert_eq!(text, ["Ciao.", "Premi S3!", "Poi 3. passo ok"]);
+    let all: String = p.iter().map(|x| x.0.as_str()).collect();
+    assert_eq!(all, "Ciao. Premi S3!\nPoi 3. passo ok");
+}
+
+#[test]
+fn termini_protetti() {
+    let g = Glossary::parse("quadro elettrico | en=electrical cabinet\nProfinet");
+    let p = protect(
+        "Premi S3 sul Quadro Elettrico Q12, imposta 24 V e 3,5 bar, poi apri C:\\IRSS\\log.txt su 192.168.1.10:502 via Profinet e il PLC «Avvio».",
+        &g,
+        "en",
+    );
+    let terms: Vec<String> = p
+        .segments()
+        .iter()
+        .filter_map(|s| match s {
+            protect::Segment::Term(t) => Some(t.clone()),
+            protect::Segment::Text(_) => None,
+        })
+        .collect();
+    assert_eq!(
+        terms,
+        [
+            "S3",
+            "electrical cabinet",
+            "Q12",
+            "24 V",
+            "3,5 bar",
+            "C:\\IRSS\\log.txt",
+            "192.168.1.10:502",
+            "Profinet",
+            "PLC",
+            "«Avvio»"
+        ]
+    );
+    assert!(p.masked.starts_with("Premi ZQ0 sul ZQ1 ZQ2,"));
+    // Ogni segnaposto deve tornare una volta.
+    let ok = p.masked.replace("Premi", "Press");
+    assert!(
+        p.restore_checked(&ok)
+            .unwrap()
+            .contains("Press S3 sul electrical cabinet Q12")
+    );
+    assert!(p.restore_checked(&ok.replace("ZQ3", "")).is_none());
+    assert!(p.restore_checked(&format!("{ok} ZQ3")).is_none());
+    assert!(p.restore_checked(&format!("{ok} ZQ99")).is_none());
+}
+
+#[test]
+fn apostrofi_e_parole_normali_non_protetti() {
+    let p = protect(
+        "Controlla l'interruttore e riavvia",
+        &Glossary::default(),
+        "en",
+    );
+    assert_eq!(p.masked, "Controlla l'interruttore e riavvia");
+}
+
+#[test]
+fn traduzione_diretta_con_termini() {
+    let d = tempfile::tempdir().unwrap();
+    write_model(d.path(), "it-en", false);
+    let mut t = fake_translator(d.path(), false);
+    let r = t
+        .translate(
+            "Premi il pulsante S3 sul quadro elettrico. Ciao",
+            "it",
+            "en",
+        )
+        .unwrap();
+    assert_eq!(r.text, "Press the button S3 on electrical cabinet. Hello");
+    assert_eq!(r.quality, Quality::Ok);
+    assert!(!r.pivot);
+}
+
+#[test]
+fn passando_dall_inglese() {
+    let d = tempfile::tempdir().unwrap();
+    write_model(d.path(), "it-en", false);
+    write_model(d.path(), "en-de", false);
+    let mut t = fake_translator(d.path(), false);
+    let r = t.translate("Premi il pulsante S3", "it", "de").unwrap();
+    assert_eq!(r.text, "Drücke den Knopf S3");
+    assert!(r.pivot);
+    assert!(t.translate("Ciao", "de", "it").is_err());
+}
+
+#[test]
+fn termine_perso_ripiego_a_pezzi() {
+    let d = tempfile::tempdir().unwrap();
+    write_model(d.path(), "it-en", false);
+    let mut t = fake_translator(d.path(), true);
+    let r = t
+        .translate("Premi il pulsante S3 e aspetta", "it", "en")
+        .unwrap();
+    assert_eq!(r.text, "Press the button S3 and wait");
+    assert_eq!(r.quality, Quality::Uncertain);
+}
+
+#[test]
+fn stessa_lingua_e_solo_termini() {
+    let d = tempfile::tempdir().unwrap();
+    write_model(d.path(), "it-en", false);
+    let mut t = fake_translator(d.path(), false);
+    assert_eq!(
+        t.translate("ciao", "it", "it").unwrap().quality,
+        Quality::Same
+    );
+    assert_eq!(
+        t.translate("S3 = 24 V", "it", "en").unwrap().text,
+        "S3 = 24 V"
+    );
+}
+
+#[test]
+fn modello_mancante_o_alterato() {
+    let d = tempfile::tempdir().unwrap();
+    write_model(d.path(), "it-en", true);
+    let mut t = fake_translator(d.path(), false);
+    assert!(matches!(
+        t.translate("Ciao", "it", "en"),
+        Err(TranslateError::BadModel(..))
+    ));
+    assert!(matches!(
+        t.translate("Ciao", "it", "fr"),
+        Err(TranslateError::Missing(..))
+    ));
+}
+
+#[test]
+fn glossario() {
+    let g = Glossary::parse("# commento\nquadro elettrico | en=electrical cabinet | xx=no\n\nPLC");
+    assert_eq!(g.len(), 2);
+    assert_eq!(
+        g.find("il Quadro Elettrico nuovo", "en"),
+        Some((3, 19, "electrical cabinet".into()))
+    );
+    assert_eq!(g.find("quadro elettricoX", "en"), None);
+    assert_eq!(
+        g.find("electrical cabinet", "it"),
+        Some((0, 18, "quadro elettrico".into()))
+    );
+}
+
+fn tiny_vocab() -> Vocab {
+    let json = r#"{"source": [["<unk>",0],["</s>",0],["<pad>",0],["▁ciao",-1.0],["▁c",-3.0],["iao",-3.0],["▁",-2.0],["m",-4.0],["ondo",-4.0],["▁mondo",-1.5]],
+        "vocab": {"<unk>":1,"</s>":0,"<pad>":9,"▁ciao":2,"▁c":3,"iao":4,"▁":5,"m":6,"ondo":7,"▁mondo":8}}"#;
+    Vocab::from_json(json.as_bytes()).unwrap()
+}
+
+#[test]
+fn vocabolario_viterbi() {
+    let v = tiny_vocab();
+    assert_eq!(v.pieces_of("ciao  mondo"), ["▁ciao", "▁mondo"]);
+    assert_eq!(v.encode("ciao mondo"), [2, 8]);
+    // «x» non è nel vocabolario: diventa <unk>.
+    assert_eq!(v.encode("ciao x"), [2, 5, 1]);
+    assert_eq!(v.decode(&[2, 8, 0, 9]), "ciao mondo");
+}
+
+/// Modello Marian minuscolo con pesi casuali: prova caricamento, nomi dei
+/// pesi e ciclo di decodifica (l'uscita non ha senso).
+#[test]
+fn marian_minuscolo_end_to_end() {
+    use candle_core::{DType, Device};
+    use candle_nn::{VarBuilder, VarMap};
+    use candle_transformers::models::marian::{Config, MTModel};
+    let cfg: Config = serde_json::from_str(
+        r#"{"vocab_size":10,"decoder_vocab_size":10,"max_position_embeddings":64,
+        "encoder_layers":1,"encoder_ffn_dim":16,"encoder_attention_heads":2,
+        "decoder_layers":1,"decoder_ffn_dim":16,"decoder_attention_heads":2,
+        "use_cache":true,"is_encoder_decoder":true,"activation_function":"swish",
+        "d_model":8,"decoder_start_token_id":9,"scale_embedding":true,"pad_token_id":9,
+        "eos_token_id":0,"forced_eos_token_id":0,"share_encoder_decoder_embeddings":true}"#,
+    )
+    .unwrap();
+    let vm = VarMap::new();
+    let vb = VarBuilder::from_varmap(&vm, DType::F32, &Device::Cpu);
+    MTModel::new(&cfg, vb).unwrap();
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("model.safetensors");
+    vm.save(&path).unwrap();
+    let mut e = MarianEngine::from_parts(cfg, tiny_vocab(), std::fs::read(&path).unwrap()).unwrap();
+    let a = e.translate("ciao mondo").unwrap();
+    let b = e.translate("ciao mondo").unwrap();
+    assert_eq!(a, b, "stessa frase, stessa uscita");
+    assert!(e.translate("").unwrap().is_empty());
+    let long = "ciao ".repeat(marian::MAX_INPUT + 1);
+    assert!(matches!(e.translate(&long), Err(TranslateError::TooLong)));
+}
+
+/// Prova con i modelli veri (CI): `IRSS_MODELLI=cartella cargo test -- --ignored`.
+#[test]
+#[ignore = "richiede i modelli OPUS-MT (scripts/prepara-modelli-traduzione.py)"]
+fn modelli_veri() {
+    let root = std::env::var("IRSS_MODELLI").unwrap();
+    let store = ModelStore::open(Path::new(&root));
+    assert!(store.has("it", "en"), "manca it-en");
+    let mut t = Translator::new(
+        store,
+        Glossary::parse("quadro elettrico | en=electrical cabinet"),
+    );
+    let casi = [
+        (
+            "it",
+            "en",
+            "Premi il pulsante S3 sul quadro elettrico e aspetta 10 secondi.",
+        ),
+        (
+            "it",
+            "en",
+            "Controlla che la pressione sia 6 bar. Poi riavvia il PLC.",
+        ),
+        (
+            "it",
+            "en",
+            "Ciao, mi vedi? Apri il file C:\\IRSS\\log.txt per favore.",
+        ),
+        (
+            "en",
+            "it",
+            "Please press the green button and wait for the motor M2 to stop.",
+        ),
+        ("en", "it", "The machine shows alarm E-4021 on the HMI."),
+    ];
+    for (from, to, text) in casi {
+        if !t.store().has(from, to) {
+            continue;
+        }
+        let start = std::time::Instant::now();
+        let r = t.translate(text, from, to).unwrap();
+        println!(
+            "[{from}→{to} {:?} {} ms] {text}\n    => {}",
+            r.quality,
+            start.elapsed().as_millis(),
+            r.text
+        );
+        assert!(!r.text.is_empty());
+        assert_ne!(r.text, text);
+        for term in [
+            "S3",
+            "10",
+            "6 bar",
+            "PLC",
+            "C:\\IRSS\\log.txt",
+            "M2",
+            "E-4021",
+            "HMI",
+        ] {
+            if text.contains(term) {
+                assert!(r.text.contains(term), "{term} perso in: {}", r.text);
+            }
+        }
+        if text.contains("quadro elettrico") {
+            assert!(r.text.contains("electrical cabinet"));
+        }
+    }
+}
