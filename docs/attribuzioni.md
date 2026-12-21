@@ -24,3 +24,10 @@ proprietaria di IRSS.
 Il programma del cliente disegna il codice QR con la libreria **qrcodegen**
 (Project Nayuki, licenza MIT, https://www.nayuki.io/page/qr-code-generator-library),
 usata come dipendenza senza modifiche.
+
+## Crittografia WebRTC
+
+`crates/phone/src/cripto.rs` è adattato da **str0m-rust-crypto** 0.7.0
+(https://github.com/algesten/str0m, licenza MIT OR Apache-2.0, Copyright gli
+autori di str0m). Modifiche: certificato creato con `rcgen` + `ring` invece di
+`aws-lc`, niente `expect`/`assert`, errori al posto dei panic.

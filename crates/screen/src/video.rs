@@ -124,7 +124,7 @@ pub(crate) fn rgba_to_i420(f: &Frame) -> Vec<u8> {
 }
 
 /// I420 decodificato → RGBA.
-pub(crate) fn picture_to_rgba(p: &Picture<'_>, out: &mut Frame) {
+pub fn picture_to_rgba(p: &Picture<'_>, out: &mut Frame) {
     let (w, h) = (p.width as usize, p.height as usize);
     if out.width != p.width || out.height != p.height {
         *out = Frame::black(p.width, p.height);
