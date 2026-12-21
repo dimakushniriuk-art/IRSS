@@ -104,7 +104,7 @@ jobs:
       - name: Raccolta
         run: |
           mkdir sbom
-          for f in $(git ls-files -o --exclude-standard -- '*.cdx.json'); do
+          for f in $(find crates -name '*.cdx.json'); do
             cp "$f" "sbom/$(basename "$(dirname "$f")").cdx.json"
           done
           ls sbom
