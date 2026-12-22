@@ -66,6 +66,10 @@ Uso nella sessione:
 
 Senza `--web-cert` la pagina va in HTTP solo su un indirizzo locale (prove). Prova completa senza telefono: `scripts/prova-telefono.sh` (centralino vero, tecnico in rete, Chromium con fotocamera finta).
 
+## Prova con un telefono vero senza dominio
+
+`prova-windows.ps1 -Telefono` (vedi [prova-windows.md](prova-windows.md), punto 10). La pagina passa da un tunnel HTTPS temporaneo di Cloudflare (`cloudflared`, indirizzo `*.trycloudflare.com`, senza account), e video e audio vanno dal telefono al PC in rete locale (UDP 3478). Il tunnel vede solo la pagina e l'offerta SDP. Il segreto dell'invito sta nel frammento `#`, che il browser non invia, e i media sono cifrati da capo a capo, quindi il tunnel non può fingersi il tecnico. Solo per prova: con il dominio vero il tunnel non serve.
+
 ## Cosa serve
 
 - **Dominio con certificato HTTPS pubblico** (per esempio Let's Encrypt): i browser aprono fotocamera e microfono solo da pagine HTTPS. È il punto «Dominio» ancora aperto.
