@@ -52,6 +52,12 @@ function Esegui([string]$exe, [string[]]$argomenti) {
     if ($LASTEXITCODE -ne 0) { throw "$exe non riuscito (codice $LASTEXITCODE)" }
 }
 function Q([string]$s) { '"' + $s + '"' }
+function Scrivi-Cfg([string]$percorso, [string[]]$righe) {
+    # UTF-8 senza BOM: Windows PowerShell 5.1 con Set-Content -Encoding UTF8
+    # mette il BOM e il tecnico rifiutava la prima riga di commento.
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllLines($percorso, $righe, $utf8)
+}
 
 Write-Host "== IRSS: preparazione della prova in $D"
 Get-Process irss-server, irss-ui-client, irss-ui-tech -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -127,22 +133,22 @@ for ($i = 0; $i -lt 50 -and -not (Test-Path (Join-Path $D "server.der")); $i++) 
 if (-not (Test-Path (Join-Path $D "server.der"))) { throw "il centralino non è partito" }
 
 if ($FinestraCliente) {
-    @(
+    Scrivi-Cfg (Join-Path $D "irss-cliente.cfg") @(
         "# Scritto da prova-windows.ps1",
         "server = $Server",
         "cert-server = server.der",
         "radice = ca\radice.anchor",
         "revoche = ca\revoche.crl",
         "chiave = $ChiaveCliente"
-    ) | Set-Content -Encoding UTF8 (Join-Path $D "irss-cliente.cfg")
-    @(
+    )
+    Scrivi-Cfg (Join-Path $D "irss-tecnico.cfg") (@(
         "# Scritto da prova-windows.ps1",
         "server = $Server",
         "cert-server = server.der",
         "radice = ca\radice.anchor",
         "revoche = ca\revoche.crl",
         "chiave = $ChiaveTecnico"
-    ) + $RigaModelli | Set-Content -Encoding UTF8 (Join-Path $D "irss-tecnico.cfg")
+    ) + $RigaModelli)
     Write-Host "== Avvio della finestra del cliente e della finestra del tecnico"
     Start-Process -FilePath (Join-Path $B "irss-ui-client.exe") -WorkingDirectory $D -ArgumentList @(
         "finestra", "--config", (Q (Join-Path $D "irss-cliente.cfg")))
@@ -179,14 +185,14 @@ Write-Host "== Codice di assistenza: $($m.Value.Substring(0, 20))..."
 
 if ($FinestraTecnico) {
     $cfg = Join-Path $D "irss-tecnico.cfg"
-    @(
+    Scrivi-Cfg $cfg (@(
         "# Scritto da prova-windows.ps1",
         "server = $Server",
         "cert-server = server.der",
         "radice = ca\radice.anchor",
         "revoche = ca\revoche.crl",
         "chiave = $ChiaveTecnico"
-    ) + $RigaModelli | Set-Content -Encoding UTF8 $cfg
+    ) + $RigaModelli)
     Set-Clipboard -Value $m.Value
     Write-Host "== Avvio della finestra del tecnico (il codice è negli appunti: Ctrl+V)"
     Start-Process -FilePath (Join-Path $B "irss-ui-tech.exe") -WorkingDirectory $D -ArgumentList @(

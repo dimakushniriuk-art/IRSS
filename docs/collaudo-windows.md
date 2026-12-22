@@ -3,7 +3,7 @@
 Procedura passo per passo, da eseguire in ordine, con le caselle da spuntare. Ogni prova ha un codice (es. **P7.4**): nel resoconto basta scrivere il codice e l'esito.
 
 - Segni da usare: `[x]` riuscito, `[!]` non riuscito (scrivere cosa si vede), `[-]` saltato.
-- Tutto è **solo sviluppo**: chiavi simulate (una cartella o una chiavetta USB comune al posto della YubiKey), CA di sviluppo, centralino sullo stesso PC (`127.0.0.1`). Niente di questo va usato con clienti veri.
+- Tutto è **solo sviluppo**: chiavi simulate (una cartella o una chiavetta USB comune al posto della YubiKey), CA di sviluppo. Le prove P5-P8 usano il centralino sullo stesso PC (`127.0.0.1`); la prova P9 usa due PC sulla stessa Wi-Fi. Niente di questo va usato con clienti veri.
 - I programmi sono in **inglese** (scelta di Dima): qui sotto i pulsanti sono scritti come appaiono sullo schermo.
 - Dettagli in più: [prova-windows.md](prova-windows.md), [interfaccia-tecnico.md](interfaccia-tecnico.md), [interfaccia-cliente.md](interfaccia-cliente.md), [video-telefono.md](video-telefono.md).
 
@@ -32,7 +32,7 @@ Il pacchetto `irss-prova-windows` viene creato da GitHub Actions a ogni modifica
 2. ☐ Cliccare sull'esecuzione più recente con il **segno verde** (in corso = cerchio giallo: aspettare o prendere la precedente verde).
 3. ☐ In fondo alla pagina, sezione **Artifacts**, cliccare **irss-prova-windows**: si scarica `irss-prova-windows.zip`.
 4. ☐ In Esplora file: tasto destro sullo zip → **Estrai tutto…** → per esempio `Desktop\irss-prova` → Estrai.
-5. ☐ Nella cartella estratta devono esserci: `irss-server.exe`, `irss-ui-client.exe`, `irss-ui-tech.exe`, `irss-ca-tool.exe`, `prova-windows.ps1`, `programma-chiavetta.ps1`, `prepara-modelli-traduzione.py`, i file `.bat` numerati da 1 a 9 e questo documento (`LEGGIMI-collaudo.md`).
+5. ☐ Nella cartella estratta devono esserci: `irss-server.exe`, `irss-ui-client.exe`, `irss-ui-tech.exe`, `irss-ca-tool.exe`, `prova-windows.ps1`, `programma-chiavetta.ps1`, `due-pc.ps1`, `prepara-modelli-traduzione.py`, i file `.bat` numerati da 1 a 9, i `.bat` della prova su due PC (`PREPARA-DUE-PC.bat`, `AVVIA-SERVER.bat`, …) e questi documenti (`LEGGIMI-collaudo.md`, `LEGGIMI-due-pc.md`).
 
 Annotare: data e numero dell'esecuzione scaricata (si legge in cima alla pagina, es. «ci #123») → ______________
 
@@ -61,6 +61,12 @@ Tutti si avviano con **doppio clic** nella cartella estratta. Ognuno richiama gl
 | `7-prova-completa.bat` | Finestre complete di cliente e tecnico: QR, Accetta, consenso, chat, file, rapporto PDF. | P7 |
 | `8-prova-cellulare.bat` | Come P7 più video e audio dal cellulare (tunnel `cloudflared`). | P8 |
 | `9-chiudi-tutto.bat` | Chiude centralino, cliente, tecnico e `cloudflared`. | Fra una prova e l'altra e alla fine |
+| `PREPARA-DUE-PC.bat` | Copia i programmi sulle due chiavette già programmate (non le formatta). | Prima della prova su due PC |
+| `AVVIA-SERVER.bat` | Avvia il centralino in rete sul PC del tecnico e aggiorna le chiavette inserite. | Prova su due PC |
+| `AGGIORNA-CHIAVI.bat` | Ricopia indirizzo e certificato sulle chiavette. | Se una chiavetta non era inserita |
+| `AVVIA-CLIENTE.bat` | Sulla chiavetta del cliente: apre la finestra del cliente. | PC del cliente |
+| `AVVIA-TECNICO.bat` | Sulla chiavetta del tecnico: apre la finestra del tecnico. | PC del tecnico |
+| `CHIUDI-DUE-PC.bat` | Chiude centralino, cliente e tecnico della prova su due PC. | Fine prova su due PC |
 
 Gli script da 5 a 8 chiedono all'inizio la **lettera della chiavetta del cliente e del tecnico**: con **Invio** senza scrivere nulla si usano le chiavi simulate in cartelle (`%USERPROFILE%\IRSS-prova\chiave-cliente` e `chiave-tecnico`). Ogni script lancia comunque prima la chiusura dei programmi IRSS ancora aperti.
 
@@ -175,6 +181,20 @@ Il PC e il telefono devono essere sulla **stessa rete Wi-Fi**. Con il telefono i
 - [ ] **P8.12** Ripetere con altri telefoni o browser: iPhone + Safari ☐, Android + Chrome ☐, Samsung Internet ☐, Firefox ☐.
 - [ ] **P8.13** `9-chiudi-tutto.bat`.
 
+## P9. Due PC, stessa rete Wi-Fi
+
+Procedura completa: [due-pc.md](due-pc.md) (nel pacchetto: `LEGGIMI-due-pc.md`). Serve un secondo PC Windows sulla stessa rete. Il centralino gira sul PC del tecnico.
+
+- [ ] **P9.1** Due PC sullo stesso Wi-Fi, profilo **Privato**. Chiavette già programmate.
+- [ ] **P9.2** PC del tecnico, due chiavette inserite: `PREPARA-DUE-PC.bat`. Atteso: cartelle `IRSS-CLIENTE` e `IRSS-TECNICO` sulle chiavette.
+- [ ] **P9.3** `AVVIA-SERVER.bat`, accettare l'amministratore. Atteso: indirizzo di questo PC e porta 4433; chiavette aggiornate.
+- [ ] **P9.4** Chiavetta cliente nel PC cliente: `IRSS-CLIENTE\AVVIA-CLIENTE.bat`. Atteso: finestra «IRSS - Remote support». PIN `123456`, QR visibile.
+- [ ] **P9.5** PC tecnico, chiavetta tecnico: `IRSS-TECNICO\AVVIA-TECNICO.bat`. PIN `222222`, codice, **Connect to the machine**. Cliente: **ACCEPT**.
+- [ ] **P9.6** Atteso: il tecnico vede lo schermo **vero** del PC cliente (non l'effetto specchio). Chat nei due sensi.
+- [ ] **P9.7** Cliente: **ENABLE MOUSE AND KEYBOARD**. Il tecnico muove il mouse sul PC cliente.
+- [ ] **P9.8** Togliere la chiavetta del cliente. Atteso: sessione chiusa entro un secondo su entrambi i PC.
+- [ ] **P9.9** `CHIUDI-DUE-PC.bat` sul PC del tecnico. Riavviare `AVVIA-SERVER.bat`: le chiavette già aggiornate devono collegarsi ancora (certificato stabile).
+
 ---
 
 ## Resoconto da mandare
@@ -192,6 +212,7 @@ Per ogni prova: il codice (es. P7.11) e `[x]`, `[!]` o `[-]`; per ogni `[!]` cos
 | Cosa | Dove |
 |---|---|
 | CA di sviluppo, chiavi simulate, configurazioni, dati del centralino | `%USERPROFILE%\IRSS-prova` |
+| Centralino della prova su due PC (certificato, chiave, dati) | `%USERPROFILE%\IRSS-due-pc` |
 | File ricevuti, registri di sessione, cronologia del tecnico | `%USERPROFILE%\IRSS-ricevuti` |
 | Rapporti PDF | `Documenti\Assistenza` (tecnico: sottocartella per cliente) |
 | Registro delle chiavette | `%USERPROFILE%\IRSS-prova\registro-chiavette.log` |
@@ -201,6 +222,5 @@ Per ricominciare da zero: `9-chiudi-tutto.bat` e cancellare la cartella `%USERPR
 ## Cosa questa versione non può ancora provare
 
 - YubiKey e chiave FIDO2 vere (si usano chiavette o cartelle simulate).
-- Cliente e tecnico su due PC diversi: gli script avviano tutto su un solo PC con il centralino su `127.0.0.1`; non esiste ancora uno script per un centralino raggiungibile da un altro PC.
-- Cellulare fuori dal Wi-Fi (4G/5G): serve il centralino su un server o un dominio con HTTPS.
+- Cellulare fuori dal Wi-Fi e centralino su Internet: la prova su due PC (P9) usa il Wi-Fi di casa e il centralino sul PC del tecnico.
 - Installatore firmato: i programmi non sono firmati, quindi SmartScreen avvisa.

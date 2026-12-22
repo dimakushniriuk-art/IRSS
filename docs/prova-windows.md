@@ -49,3 +49,7 @@ Nel pacchetto ci sono `programma-chiavetta-cliente.bat` e `programma-chiavetta-t
 Registro di ogni operazione: `%USERPROFILE%\IRSS-prova\registro-chiavette.log` (senza chiavi né PIN).
 
 Limiti, perché è una simulazione: sulla chiavetta la chiave privata è un file copiabile (il PIN è solo un controllo); la chiave della CA di sviluppo è un file sul PC. Le YubiKey vere eliminano entrambi i limiti.
+
+## Due PC, stessa rete Wi-Fi
+
+Dopo aver programmato le chiavette: `PREPARA-DUE-PC.bat`, poi `AVVIA-SERVER.bat` sul PC del tecnico. Sulla chiavetta del cliente `IRSS-CLIENTE\AVVIA-CLIENTE.bat`; su quella del tecnico `IRSS-TECNICO\AVVIA-TECNICO.bat`. Procedura: [due-pc.md](due-pc.md).

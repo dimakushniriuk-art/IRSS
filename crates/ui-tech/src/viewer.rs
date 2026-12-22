@@ -1583,8 +1583,10 @@ impl Viewer {
                                 });
                             });
                         ui.add_space(12.0);
-                        self.report_card(ui);
-                        ui.add_space(16.0);
+                        if self.link.has_report() {
+                            self.report_card(ui);
+                            ui.add_space(16.0);
+                        }
                         let ready = self.notes.is_some();
                         ui.horizontal(|ui| {
                             if self.offer_new {

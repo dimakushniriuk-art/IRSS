@@ -10,8 +10,9 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 
 ### Serve Dima
 - [ ] **Rapporto PDF**: provarlo su Windows e dire se il modulo in «Termina» va bene così (passo 10.2)
-- [ ] **Prova su Windows 10/11** con il pacchetto di GitHub seguendo [collaudo-windows.md](collaudo-windows.md) (script `.bat` numerati 1-9): schermo, mouse e tastiera, file, chat, trascinamento, finestre grafiche di tecnico e cliente (passi 9, 10, 10.1)
-- [ ] **Programmare le due chiavette USB** con i file .bat e provarle (passo 5)
+- [~] **Prova su Windows 10/11** con il pacchetto di GitHub seguendo [collaudo-windows.md](collaudo-windows.md) (script `.bat` numerati 1-9): schermo, mouse e tastiera, file, chat, trascinamento, finestre grafiche di tecnico e cliente (passi 9, 10, 10.1). Avviata il 22/12: prova base ok; BOM del tecnico e rapporto della prova base corretti, serve il pacchetto nuovo
+- [~] **Programmare le due chiavette USB** con i file .bat e provarle (passo 5): sul PC di Dima cliente `F:`, tecnico `E:`; manca il resoconto completo P2-P3
+- [ ] **Prova su due PC** stessa Wi-Fi: `PREPARA-DUE-PC.bat`, `AVVIA-SERVER.bat` sul PC del tecnico, chiavette con `AVVIA-CLIENTE.bat` / `AVVIA-TECNICO.bat` ([due-pc.md](due-pc.md))
 - [ ] **Confronto con TeamViewer/AnyDesk** sullo stesso PC e la stessa rete limitata (passo 9; la procedura la prepara Claude)
 - [ ] **Dominio con certificato HTTPS** per centralino, aggiornamenti e pagina del telefono (passi 1, 9.2)
 - [ ] **Chiavi hardware vere**: 2-3 YubiKey (cliente PIV, tecnico FIDO2, CA) prima di chiudere i passi 5-7
@@ -21,6 +22,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 
 ### Può farlo Claude senza Dima
 - [x] Procedura di collaudo su Windows e cellulare con caselle e script `.bat` numerati ([collaudo-windows.md](collaudo-windows.md))
+- [x] Pacchetto di prova su due PC: chiavette con avvio automatico e centralino sul PC del tecnico ([due-pc.md](due-pc.md))
 - [ ] Procedura scritta per il confronto con TeamViewer/AnyDesk (passo 9)
 - [ ] Video dal telefono: Opus (passo 9.2)
 - [ ] Centralino: certificato stabile, revoca e durata comunicate durante la sessione, firma periodica del registro, «Annulla» del tecnico (passi 6-8)
@@ -111,7 +113,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [ ] Archivio dati su file in fase 0; PostgreSQL solo se servirà (più macchine, più centralini)
 - [ ] Login FIDO2 vero dei tecnici (webauthn-rs), chiave di riserva
 - [ ] Monitoraggio, backup, firma periodica del registro con chiave separata
-- [ ] Certificato del centralino stabile (oggi cambia a ogni avvio e va ricopiato)
+- [~] Certificato del centralino stabile: `avvia --chiave-server` riusa certificato e chiave (prova su due PC); senza l'opzione cambia ancora a ogni avvio
 
 ### 7. Autorizzazione tecnico e conferma cliente **(c)** `[~]`
 - [x] Richiesta di sessione: tecnico autenticato + QR valido + tecnico abilitato per quel cliente

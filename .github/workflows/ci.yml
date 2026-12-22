@@ -34,7 +34,7 @@ jobs:
   pacchetto-prova-windows:
     # Programmi di prova per Windows (simulazione delle chiavi, solo sviluppo).
     needs: check
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -43,7 +43,7 @@ jobs:
         shell: powershell
         run: |
           $err = $null
-          foreach ($f in "prova-windows.ps1", "programma-chiavetta.ps1") {
+          foreach ($f in "prova-windows.ps1", "programma-chiavetta.ps1", "due-pc.ps1") {
             [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\$f", [ref]$null, [ref]$err) | Out-Null
             if ($err) { $err | Out-String | Write-Host; exit 1 }
           }
@@ -52,8 +52,9 @@ jobs:
         run: |
           New-Item -ItemType Directory pacchetto | Out-Null
           Copy-Item target\prova\irss-*.exe pacchetto\
-          Copy-Item scripts\prova-windows.ps1, scripts\programma-chiavetta.ps1, scripts\*.bat, scripts\prepara-modelli-traduzione.py pacchetto\
+          Copy-Item scripts\prova-windows.ps1, scripts\programma-chiavetta.ps1, scripts\due-pc.ps1, scripts\*.bat, scripts\prepara-modelli-traduzione.py pacchetto\
           Copy-Item docs\collaudo-windows.md pacchetto\LEGGIMI-collaudo.md
+          Copy-Item docs\due-pc.md pacchetto\LEGGIMI-due-pc.md
       - name: Prova delle chiavette senza formattare (elenco e cartelle al posto delle chiavette)
         shell: powershell
         run: |
@@ -67,6 +68,31 @@ jobs:
           if (-not (Test-Path "$env:RUNNER_TEMP\chiave-cliente\IRSS-SIM\machine.cert")) { exit 1 }
           if (-not (Test-Path "$env:RUNNER_TEMP\chiave-tecnico\IRSS-SIM\technician.cert")) { exit 1 }
           Get-Content "$env:USERPROFILE\IRSS-prova\registro-chiavette.log"
+      - name: Prova due PC su cartelle (prepara, centralino, aggiorna, chiudi)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $cli = "$env:RUNNER_TEMP\chiave-cliente"
+          $tec = "$env:RUNNER_TEMP\chiave-tecnico"
+          powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\due-pc.ps1 -Azione prepara -CartellaCliente $cli -CartellaTecnico $tec
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (-not (Test-Path "$cli\IRSS-CLIENTE\irss-ui-client.exe")) { exit 1 }
+          if (-not (Test-Path "$tec\IRSS-TECNICO\irss-ui-tech.exe")) { exit 1 }
+          if (-not (Test-Path "$cli\IRSS-CLIENTE\AVVIA-CLIENTE.bat")) { exit 1 }
+          powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\due-pc.ps1 -Azione server -SenzaFirewall -SenzaElevazione -CartellaCliente $cli -CartellaTecnico $tec
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (-not (Test-Path "$env:USERPROFILE\IRSS-due-pc\server.der")) { exit 1 }
+          if (-not (Test-Path "$env:USERPROFILE\IRSS-due-pc\server.key")) { exit 1 }
+          if (-not (Test-Path "$cli\IRSS-CLIENTE\server.txt")) { exit 1 }
+          if (-not (Test-Path "$tec\IRSS-TECNICO\server.der")) { exit 1 }
+          if (Test-Path "$cli\IRSS-CLIENTE\server.key") { throw "la chiave del centralino non deve finire sulla chiavetta del cliente" }
+          $cert1 = [IO.File]::ReadAllBytes("$env:USERPROFILE\IRSS-due-pc\server.der")
+          powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\due-pc.ps1 -Azione chiudi
+          powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\due-pc.ps1 -Azione server -SenzaFirewall -SenzaElevazione -CartellaCliente $cli -CartellaTecnico $tec
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $cert2 = [IO.File]::ReadAllBytes("$env:USERPROFILE\IRSS-due-pc\server.der")
+          if ([Convert]::ToBase64String($cert1) -ne [Convert]::ToBase64String($cert2)) { throw "il certificato del centralino e' cambiato al riavvio" }
+          powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\due-pc.ps1 -Azione chiudi
       - uses: actions/upload-artifact@v4
         with:
           name: irss-prova-windows
@@ -83,6 +109,7 @@ jobs:
           $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory prova-bat | Out-Null
           Copy-Item scripts\*.bat, scripts\*.ps1 prova-bat\
+          Copy-Item docs\due-pc.md prova-bat\LEGGIMI-due-pc.md
           foreach ($f in "irss-server", "irss-ui-client", "irss-ui-tech", "irss-ca-tool") { Set-Content "prova-bat\$f.exe" "" }
           Set-Content invio.txt "" -Encoding ascii
           Set-Content risposte.txt "Q", "", "" -Encoding ascii
@@ -95,6 +122,12 @@ jobs:
           $out = cmd /c "prova-bat\9-chiudi-tutto.bat < invio.txt" | Out-String
           Write-Host $out
           if ($out -notmatch "Programmi IRSS chiusi") { throw "9-chiudi-tutto.bat non riuscito" }
+          $out = cmd /c "prova-bat\CHIUDI-DUE-PC.bat < invio.txt" | Out-String
+          Write-Host $out
+          if ($out -notmatch "Programmi IRSS chiusi") { throw "CHIUDI-DUE-PC.bat non riuscito" }
+          $out = cmd /c "prova-bat\AVVIA-CLIENTE.bat < invio.txt" | Out-String
+          Write-Host $out
+          if ($out -notmatch "AVVIA-CLIENTE.bat va lanciato dalla chiavetta") { throw "AVVIA-CLIENTE.bat non controlla la chiavetta" }
   riproducibile:
     # Due compilazioni in cartelle diverse devono dare programmi identici, byte per byte.
     if: github.event_name == 'push'

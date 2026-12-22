@@ -180,7 +180,25 @@ pub struct RelayServer {
 impl RelayServer {
     /// Avvia il relay con un certificato temporaneo.
     pub fn bind(addr: SocketAddr) -> Result<Self, TransportError> {
-        let (cert, key) = ephemeral_cert(RELAY_NAME)?;
+        Self::bind_with_identity(addr, None)
+    }
+
+    /// Avvia il relay. Con `saved` riusa certificato e chiave PKCS#8 già salvati;
+    /// senza, ne crea di temporanei. Serve alle prove su due PC: il certificato
+    /// fissato nei client resta lo stesso dopo un riavvio.
+    pub fn bind_with_identity(
+        addr: SocketAddr,
+        saved: Option<(Vec<u8>, Vec<u8>)>,
+    ) -> Result<Self, TransportError> {
+        let (cert, key) = match saved {
+            Some((cert, key)) => (
+                CertificateDer::from(cert),
+                rustls::pki_types::PrivateKeyDer::Pkcs8(
+                    rustls::pki_types::PrivatePkcs8KeyDer::from(key),
+                ),
+            ),
+            None => ephemeral_cert(RELAY_NAME)?,
+        };
         let tls = server_config(cert.clone(), key, ALPN)?;
         let mut cfg = quinn::ServerConfig::with_crypto(Arc::new(
             QuicServerConfig::try_from(tls).map_err(quic_err)?,
@@ -193,6 +211,12 @@ impl RelayServer {
             limits: RelayLimits::default(),
             phone: None,
         })
+    }
+
+    /// Crea certificato e chiave del relay, da salvare e riusare.
+    pub fn new_identity() -> Result<(Vec<u8>, Vec<u8>), TransportError> {
+        let (cert, key) = ephemeral_cert(RELAY_NAME)?;
+        Ok((cert.to_vec(), key.secret_der().to_vec()))
     }
 
     /// Abilita il collegamento del cellulare del cliente.

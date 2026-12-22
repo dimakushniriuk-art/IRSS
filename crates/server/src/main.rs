@@ -11,8 +11,9 @@ const HELP: &str = "irss-server: centralino (fase 0)
 Comandi:
   verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
       verifica un codice di assistenza (testo IRSS1-... o base45)
-  avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR
+  avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR [--chiave-server FILE]
       avvia centralino + relay (QUIC). Scrive il certificato da dare a cliente e tecnico.
+      Con --chiave-server riusa certificato e chiave se i file ci sono già, altrimenti li crea.
       In DIR: codici-usati.txt e registro.log (a catena di hash). L'elenco di revoca
       viene ricaricato quando il file cambia.
       Cellulare del cliente (facoltativo):
@@ -138,8 +139,26 @@ fn start(args: &[String]) -> Result<(), String> {
     });
     let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     rt.block_on(async {
-        let server = irss_transport::RelayServer::bind(addr).map_err(|e| e.to_string())?;
+        let saved = match opt(args, "--chiave-server") {
+            Some(key_path)
+                if std::path::Path::new(&out).is_file()
+                    && std::path::Path::new(&key_path).is_file() =>
+            {
+                let cert = std::fs::read(&out).map_err(|e| format!("{out}: {e}"))?;
+                let key = std::fs::read(&key_path).map_err(|e| format!("{key_path}: {e}"))?;
+                Some((cert, key))
+            }
+            Some(_) => {
+                Some(irss_transport::RelayServer::new_identity().map_err(|e| e.to_string())?)
+            }
+            None => None,
+        };
+        let server = irss_transport::RelayServer::bind_with_identity(addr, saved.clone())
+            .map_err(|e| e.to_string())?;
         std::fs::write(&out, server.certificate_der()).map_err(|e| format!("{out}: {e}"))?;
+        if let (Some(key_path), Some((_, key))) = (opt(args, "--chiave-server"), saved) {
+            std::fs::write(&key_path, key).map_err(|e| format!("{key_path}: {e}"))?;
+        }
         println!(
             "Centralino e relay in ascolto su {} (UDP). Certificato da distribuire: {out}",
             server.local_addr().map_err(|e| e.to_string())?

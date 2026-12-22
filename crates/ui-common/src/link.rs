@@ -304,6 +304,11 @@ impl ChatLink {
             .and_then(|e| e.first_peer.clone())
     }
 
+    /// Vero se questa sessione prevede il rapporto PDF.
+    pub fn has_report(&self) -> bool {
+        self.report.is_some()
+    }
+
     /// Dati del rapporto con i testi indicati e le immagini della chat.
     fn report_data(
         &self,
