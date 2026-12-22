@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 pub mod audit;
+pub mod store;
 pub mod web;
 
 use audit::AuditLog;
@@ -88,6 +89,12 @@ pub enum BrokerError {
     /// Il registro non si può scrivere: per sicurezza non si aprono sessioni.
     #[error("registro eventi non scrivibile: nessuna nuova sessione")]
     AuditUnavailable,
+    /// Macchina o tecnico bloccato dall'amministratore.
+    #[error("soggetto bloccato")]
+    Blocked,
+    /// Archivio del centralino non scrivibile.
+    #[error("archivio non scrivibile: nessuna nuova sessione")]
+    StoreUnavailable,
 }
 
 /// Login riuscito (tecnico o macchina).
@@ -133,25 +140,25 @@ pub struct RequestView {
 }
 
 #[derive(Debug, Clone)]
-struct Request {
-    view: RequestView,
-    machine: String,
-    state: RequestState,
-    expires: u64,
-    accepted_at: Option<u64>,
-    joined: [bool; 2],
+pub(crate) struct Request {
+    pub(crate) view: RequestView,
+    pub(crate) machine: String,
+    pub(crate) state: RequestState,
+    pub(crate) expires: u64,
+    pub(crate) accepted_at: Option<u64>,
+    pub(crate) joined: [bool; 2],
     /// Sessione chiusa da un capo: niente riconnessione.
-    closed: bool,
+    pub(crate) closed: bool,
     /// Seriale del certificato della macchina.
-    machine_serial: [u8; 16],
+    pub(crate) machine_serial: [u8; 16],
     /// Scadenza del certificato della macchina.
-    machine_until: u64,
+    pub(crate) machine_until: u64,
     /// Seriale del certificato del tecnico.
-    tech_serial: [u8; 16],
+    pub(crate) tech_serial: [u8; 16],
     /// Scadenza del certificato del tecnico.
-    tech_until: u64,
+    pub(crate) tech_until: u64,
     /// Ultimo battito di un capo (secondi Unix).
-    last_pulse: Option<u64>,
+    pub(crate) last_pulse: Option<u64>,
 }
 
 /// Evento del registro.
@@ -166,29 +173,36 @@ pub struct Event {
 /// Centralino.
 pub struct Broker {
     anchor: TrustAnchor,
-    crl: RevocationList,
+    pub(crate) crl: RevocationList,
     policy: QrPolicy,
-    nonces: NonceStore,
-    machines: HashMap<String, Certificate>,
+    pub(crate) nonces: NonceStore,
+    pub(crate) machines: HashMap<String, Certificate>,
     challenges: HashMap<Id, u64>,
     logins: HashMap<Id, LoginSession>,
-    requests: HashMap<Id, Request>,
+    pub(crate) requests: HashMap<Id, Request>,
     log: Vec<Event>,
     audit: AuditLog,
     audit_ok: bool,
-    accepted: HashMap<Id, AcceptedSession>,
+    pub(crate) accepted: HashMap<Id, AcceptedSession>,
     logs_dir: Option<std::path::PathBuf>,
     /// Registri in arrivo a pezzi, per login: (dimensione totale, byte ricevuti).
     log_parts: HashMap<Id, (u64, Vec<u8>)>,
+    /// Archivio SQLite, se il centralino ha una cartella dati.
+    store: Option<store::Store>,
+    /// Soggetti bloccati (macchina o tecnico).
+    pub(crate) blocks: HashMap<String, String>,
+    /// Ultimi certificati dei tecnici visti al login.
+    pub(crate) technicians: HashMap<String, Certificate>,
+    store_ok: bool,
 }
 
 /// Sessione accettata: chi può consegnarne il registro (per 7 giorni).
 #[derive(Debug, Clone)]
-struct AcceptedSession {
-    machine: String,
-    technician: String,
-    at: u64,
-    stored: [bool; 2],
+pub(crate) struct AcceptedSession {
+    pub(crate) machine: String,
+    pub(crate) technician: String,
+    pub(crate) at: u64,
+    pub(crate) stored: [bool; 2],
 }
 
 /// Per quanto tempo si accetta il registro di una sessione.
@@ -212,12 +226,16 @@ impl Broker {
             audit_ok: true,
             accepted: HashMap::new(),
             logs_dir: None,
+            store: None,
+            blocks: HashMap::new(),
+            technicians: HashMap::new(),
+            store_ok: true,
         }
     }
 
-    /// Centralino con dati su disco: registro dei codici usati (`codici-usati.txt`)
-    /// e registro eventi a catena (`registro.log`). Se il registro è stato
-    /// alterato il centralino non parte.
+    /// Centralino con archivio SQLite in `DIR` (`centralino.sqlite`). Migra i
+    /// file della fase 0 se ci sono. Il registro eventi a catena resta in
+    /// `registro.log`. Se il registro è alterato il centralino non parte.
     pub fn with_storage(
         anchor: TrustAnchor,
         crl: RevocationList,
@@ -225,13 +243,76 @@ impl Broker {
         now: u64,
     ) -> Result<Self, String> {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        let mut b = Broker::new(anchor, crl);
-        b.nonces = NonceStore::persistent(&dir.join("codici-usati.txt"), now)
-            .map_err(|e| format!("registro codici: {e}"))?;
+        store::restore_if_missing(dir)?;
+        let mut store = store::Store::open(&dir.join("centralino.sqlite"))?;
+        store.migrate_legacy(dir, now)?;
+        let mut b = Broker::new(anchor, crl.clone());
         b.audit = AuditLog::open(&dir.join("registro.log"))?;
         b.logs_dir = Some(dir.join("registri-sessione"));
+        store.load_into(&mut b, now)?;
+        b.store = Some(store);
+        b.update_revocations(crl);
+        b.persist()?;
+        b.backup(now)?;
         b.record(now, "centralino avviato");
+        b.persist()?;
         Ok(b)
+    }
+
+    fn persist(&mut self) -> Result<(), String> {
+        let Some(mut store) = self.store.take() else {
+            return Ok(());
+        };
+        let result = store.save(self);
+        self.store = Some(store);
+        if let Err(e) = result {
+            self.store_ok = false;
+            return Err(e);
+        }
+        self.store_ok = true;
+        Ok(())
+    }
+
+    fn persist_or_flag(&mut self) {
+        if self.persist().is_err() {
+            self.store_ok = false;
+        }
+    }
+
+    fn remember_log(&mut self, session: &Id, role: &str, hash: &[u8; 32], path: &Path, now: u64) {
+        let Some(mut store) = self.store.take() else {
+            return;
+        };
+        if store.remember_log(session, role, hash, path, now).is_err() {
+            self.store_ok = false;
+        }
+        self.store = Some(store);
+    }
+
+    /// Copia di sicurezza dell'archivio (tiene le ultime 14).
+    pub fn backup(&mut self, now: u64) -> Result<std::path::PathBuf, String> {
+        let Some(store) = self.store.as_ref() else {
+            return Err("archivio assente".into());
+        };
+        store.backup(now)
+    }
+
+    /// Blocca una macchina o un tecnico: niente login né nuove sessioni.
+    pub fn block(&mut self, subject: &str, reason: &str, now: u64) -> Result<(), String> {
+        self.blocks.insert(subject.to_owned(), reason.to_owned());
+        self.record(now, format!("blocco: {subject} ({reason})"));
+        self.persist()
+    }
+
+    /// Toglie un blocco.
+    pub fn unblock(&mut self, subject: &str, now: u64) -> Result<(), String> {
+        self.blocks.remove(subject);
+        self.record(now, format!("sblocco: {subject}"));
+        self.persist()
+    }
+
+    fn blocked(&self, subject: &str) -> bool {
+        self.blocks.contains_key(subject)
     }
 
     /// Registro degli eventi.
@@ -256,6 +337,7 @@ impl Broker {
     /// Sostituisce l'elenco di revoca (vale subito per i nuovi controlli).
     pub fn update_revocations(&mut self, crl: RevocationList) {
         self.crl = crl;
+        self.persist_or_flag();
     }
 
     /// Registra una macchina dopo averne verificato il certificato.
@@ -264,6 +346,7 @@ impl Broker {
             Ok(body) => {
                 self.record(now, format!("macchina registrata: {}", body.subject));
                 self.machines.insert(body.subject.clone(), cert);
+                self.persist_or_flag();
                 Ok(body.subject)
             }
             Err(e) => self.fail(now, "registrazione macchina", e.into()),
@@ -307,15 +390,26 @@ impl Broker {
         if let Err(e) = key.verify(Domain::TechLogin, &challenge, signature) {
             return self.fail(now, &format!("login di {}", body.subject), e.into());
         }
+        if self.blocked(&body.subject) {
+            return self.fail(
+                now,
+                &format!("login di {}", body.subject),
+                BrokerError::Blocked,
+            );
+        }
         let token = random_nonce()?;
         let who = match kind {
-            CertKind::Technician => "tecnico",
+            CertKind::Technician => {
+                self.technicians.insert(body.subject.clone(), cert.clone());
+                "tecnico"
+            }
             CertKind::Machine => {
                 self.machines.insert(body.subject.clone(), cert.clone());
                 "macchina"
             }
         };
         self.record(now, format!("login {who}: {}", body.subject));
+        self.persist_or_flag();
         self.logins.insert(
             token,
             LoginSession {
@@ -361,6 +455,16 @@ impl Broker {
         if !self.audit_ok {
             return self.fail(now, "richiesta di sessione", BrokerError::AuditUnavailable);
         }
+        if !self.store_ok {
+            return self.fail(now, "richiesta di sessione", BrokerError::StoreUnavailable);
+        }
+        if self.blocked(&tech.subject) {
+            return self.fail(
+                now,
+                &format!("richiesta di {}", tech.subject),
+                BrokerError::Blocked,
+            );
+        }
         let hint = qr.machine_hint()?;
         let Some(machine_cert) = self.machines.get(&hint).cloned() else {
             return self.fail(
@@ -369,6 +473,13 @@ impl Broker {
                 BrokerError::UnknownMachine,
             );
         };
+        if self.blocked(&hint) {
+            return self.fail(
+                now,
+                &format!("richiesta di {}", tech.subject),
+                BrokerError::Blocked,
+            );
+        }
         let verified = match qr.verify(
             &machine_cert,
             &self.anchor,
@@ -382,6 +493,10 @@ impl Broker {
                 return self.fail(now, &format!("QR presentato da {}", tech.subject), e.into());
             }
         };
+        // Il codice è già consumato: va su disco prima di accettare la richiesta.
+        if self.persist().is_err() {
+            return self.fail(now, "richiesta di sessione", BrokerError::StoreUnavailable);
+        }
         if !tech
             .customers
             .iter()
@@ -427,6 +542,7 @@ impl Broker {
                 requested.describe()
             ),
         );
+        self.persist_or_flag();
         Ok(id)
     }
 
@@ -460,6 +576,7 @@ impl Broker {
         let logins = &self.logins;
         self.log_parts
             .retain(|k, _| logins.get(k).is_some_and(|s| s.expires >= now));
+        self.persist_or_flag();
     }
 
     /// Conserva il registro (cifrato) di una sessione consegnato da uno dei
@@ -555,13 +672,18 @@ impl Broker {
             return Err(BrokerError::LogAlreadyStored);
         }
         let hash = irss_core_crypto::sha256(bytes);
+        let mut log_path = None;
         if let Some(dir) = &self.logs_dir {
             std::fs::create_dir_all(dir).map_err(|e| BrokerError::LogStorage(e.to_string()))?;
             let path = dir.join(format!("{}-{}.irsslog", hex(&sealed.session), sealed.role));
             std::fs::write(&path, bytes).map_err(|e| BrokerError::LogStorage(e.to_string()))?;
+            log_path = Some(path);
         }
         if let Some(a) = self.accepted.get_mut(&sealed.session) {
             a.stored[slot] = true;
+        }
+        if let Some(path) = log_path {
+            self.remember_log(&sealed.session, &sealed.role, &hash, &path, now);
         }
         self.record(
             now,
@@ -573,6 +695,7 @@ impl Broker {
                 hex(&hash)
             ),
         );
+        self.persist_or_flag();
         Ok(hash)
     }
 
@@ -650,6 +773,7 @@ impl Broker {
                 );
             }
         }
+        self.persist_or_flag();
         Ok(state)
     }
 
@@ -714,28 +838,31 @@ impl Broker {
         };
         let who = self.who(token, kind, now)?;
         self.recheck(&who, now)?;
-        let r = self
-            .requests
-            .get_mut(session)
-            .ok_or(BrokerError::JoinDenied)?;
-        let ok_state = matches!(r.state, RequestState::Accepted { .. });
-        let first = r.accepted_at.is_some_and(|t| now <= t + JOIN_WINDOW);
-        let live = r
-            .accepted_at
-            .is_some_and(|t| now <= t + SESSION_LIVE && !r.closed);
-        let right_person = match kind {
-            CertKind::Machine => r.machine == who.subject,
-            CertKind::Technician => r.view.technician == who.subject,
-        };
-        let slot = usize::from(role - 1);
-        // Prima ingresso: una sola volta, entro 2 minuti. Poi, sulla stessa
-        // sessione già accettata, lo stesso capo può rientrare se la rete cade.
-        let reopen = r.joined[slot] && live;
-        if !ok_state || !right_person || r.closed || !(first || reopen) {
-            return Err(BrokerError::JoinDenied);
+        {
+            let r = self
+                .requests
+                .get_mut(session)
+                .ok_or(BrokerError::JoinDenied)?;
+            let ok_state = matches!(r.state, RequestState::Accepted { .. });
+            let first = r.accepted_at.is_some_and(|t| now <= t + JOIN_WINDOW);
+            let live = r
+                .accepted_at
+                .is_some_and(|t| now <= t + SESSION_LIVE && !r.closed);
+            let right_person = match kind {
+                CertKind::Machine => r.machine == who.subject,
+                CertKind::Technician => r.view.technician == who.subject,
+            };
+            let slot = usize::from(role - 1);
+            // Prima ingresso: una sola volta, entro 2 minuti. Poi, sulla stessa
+            // sessione già accettata, lo stesso capo può rientrare se la rete cade.
+            let reopen = r.joined[slot] && live;
+            if !ok_state || !right_person || r.closed || !(first || reopen) {
+                return Err(BrokerError::JoinDenied);
+            }
+            r.joined[slot] = true;
+            r.last_pulse = Some(now);
         }
-        r.joined[slot] = true;
-        r.last_pulse = Some(now);
+        self.persist_or_flag();
         Ok(())
     }
 
@@ -756,47 +883,51 @@ impl Broker {
             .ok_or(BrokerError::NotLoggedIn)?;
         self.recheck(&who, now)?;
         let revoked_serials = self.crl.verify(&self.anchor, now)?.revoked;
-        let Some(r) = self.requests.get_mut(session) else {
-            return Err(BrokerError::UnknownRequest);
-        };
-        let right = r.machine == who.subject || r.view.technician == who.subject;
-        if !right || !matches!(r.state, RequestState::Accepted { .. }) {
-            return Err(BrokerError::JoinDenied);
-        }
-        if r.closed {
-            return Ok((false, "sessione chiusa".into()));
-        }
-        let revoked =
-            revoked_serials.contains(&r.machine_serial) || revoked_serials.contains(&r.tech_serial);
-        let expired = now > r.machine_until || now > r.tech_until;
-        let too_long = r.accepted_at.is_some_and(|t| now > t + SESSION_LIVE);
-        let idle_from = r.last_pulse.or(r.accepted_at).unwrap_or(now);
-        let idle = now > idle_from + SESSION_IDLE;
-        let close = if revoked || expired || too_long || idle {
-            r.closed = true;
-            Some(
-                if revoked {
-                    "certificato revocato"
-                } else if expired {
-                    "certificato scaduto"
-                } else if too_long {
-                    "durata massima della sessione"
-                } else {
-                    "sessione inattiva"
-                }
-                .to_string(),
-            )
-        } else {
-            r.last_pulse = Some(now);
-            None
+        let close = {
+            let Some(r) = self.requests.get_mut(session) else {
+                return Err(BrokerError::UnknownRequest);
+            };
+            let right = r.machine == who.subject || r.view.technician == who.subject;
+            if !right || !matches!(r.state, RequestState::Accepted { .. }) {
+                return Err(BrokerError::JoinDenied);
+            }
+            if r.closed {
+                return Ok((false, "sessione chiusa".into()));
+            }
+            let revoked = revoked_serials.contains(&r.machine_serial)
+                || revoked_serials.contains(&r.tech_serial);
+            let expired = now > r.machine_until || now > r.tech_until;
+            let too_long = r.accepted_at.is_some_and(|t| now > t + SESSION_LIVE);
+            let idle_from = r.last_pulse.or(r.accepted_at).unwrap_or(now);
+            let idle = now > idle_from + SESSION_IDLE;
+            if revoked || expired || too_long || idle {
+                r.closed = true;
+                Some(
+                    if revoked {
+                        "certificato revocato"
+                    } else if expired {
+                        "certificato scaduto"
+                    } else if too_long {
+                        "durata massima della sessione"
+                    } else {
+                        "sessione inattiva"
+                    }
+                    .to_string(),
+                )
+            } else {
+                r.last_pulse = Some(now);
+                None
+            }
         };
         if let Some(why) = close {
             self.record(
                 now,
                 format!("sessione {} chiusa dal centralino: {why}", hex(session)),
             );
+            self.persist_or_flag();
             return Ok((false, why));
         }
+        self.persist_or_flag();
         Ok((true, String::new()))
     }
 
@@ -805,15 +936,18 @@ impl Broker {
         let tech = self.tech(token, now)?;
         self.recheck(&tech, now)?;
         self.expire(now);
-        let Some(r) = self.requests.get_mut(id) else {
-            return self.fail(now, "annulla richiesta", BrokerError::UnknownRequest);
-        };
-        if r.view.technician != tech.subject || r.state != RequestState::Pending {
-            return self.fail(now, "annulla richiesta", BrokerError::UnknownRequest);
+        {
+            let Some(r) = self.requests.get_mut(id) else {
+                return self.fail(now, "annulla richiesta", BrokerError::UnknownRequest);
+            };
+            if r.view.technician != tech.subject || r.state != RequestState::Pending {
+                return self.fail(now, "annulla richiesta", BrokerError::UnknownRequest);
+            }
+            r.state = RequestState::Cancelled;
         }
-        r.state = RequestState::Cancelled;
         let who = tech.subject.clone();
         self.record(now, format!("{who} ha ANNULLATO la richiesta"));
+        self.persist_or_flag();
         Ok(())
     }
 
@@ -821,18 +955,21 @@ impl Broker {
     pub fn close_session(&mut self, token: &Id, session: &Id, now: u64) -> Result<(), BrokerError> {
         let who = self.who_any(token, now)?;
         self.recheck(&who, now)?;
-        let Some(r) = self.requests.get_mut(session) else {
-            return Err(BrokerError::UnknownRequest);
-        };
-        let right = r.machine == who.subject || r.view.technician == who.subject;
-        if !right || !matches!(r.state, RequestState::Accepted { .. }) {
-            return Err(BrokerError::JoinDenied);
+        {
+            let Some(r) = self.requests.get_mut(session) else {
+                return Err(BrokerError::UnknownRequest);
+            };
+            let right = r.machine == who.subject || r.view.technician == who.subject;
+            if !right || !matches!(r.state, RequestState::Accepted { .. }) {
+                return Err(BrokerError::JoinDenied);
+            }
+            r.closed = true;
         }
-        r.closed = true;
         self.record(
             now,
             format!("sessione {} chiusa da {}", hex(session), who.subject),
         );
+        self.persist_or_flag();
         Ok(())
     }
 
@@ -1015,6 +1152,16 @@ impl Broker {
     /// Numero di codici già usati ricordati.
     pub fn used_codes(&self) -> usize {
         self.nonces.len()
+    }
+
+    /// Vero se il soggetto è bloccato.
+    pub fn is_blocked(&self, subject: &str) -> bool {
+        self.blocked(subject)
+    }
+
+    /// Ripristina l'archivio da una copia. Il centralino deve essere spento.
+    pub fn restore_storage(dir: &Path, from: Option<&Path>) -> Result<std::path::PathBuf, String> {
+        store::restore_from(dir, from)
     }
 
     /// Stato di una richiesta, per il tecnico che l'ha fatta.

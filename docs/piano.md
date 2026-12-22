@@ -104,15 +104,16 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Autorizzazione tecnico → cliente dal certificato del tecnico; revoca ricontrollata a ogni azione
 - [x] Login del tecnico con sfida monouso (60 s) firmata dalla sua chiave (fase 0: chiave simulata)
 - [x] Centralino di rete `irss-server avvia`: API sullo stesso collegamento QUIC del relay (un solo protocollo, una sola porta), TLS 1.3 con certificato fissato
-- [x] **Registro anti-riuso persistente** (`codici-usati.txt`, scritto su disco con fsync prima di accettare; scaduti eliminati all'avvio; errore di scrittura → codice rifiutato). Provato: dopo il riavvio lo stesso codice è rifiutato
+- [x] **Registro anti-riuso persistente** (in `centralino.sqlite`, scritto prima di accettare; i file `codici-usati.txt` della fase 0 si migrano al primo avvio; errore di scrittura → codice rifiutato). Provato: dopo il riavvio lo stesso codice è rifiutato
 - [x] Verifica QR via API (richiesta di sessione del tecnico)
 - [x] Login della macchina con sfida firmata dalla sua chiave; la macchina resta collegata in uscita e riceve le richieste
 - [x] Ora del centralino per il QR (`qr --server`): niente dipendenza dall'orologio del PC del cliente
 - [x] Registro eventi a catena di hash (`registro.log`); `irss-server verifica-registro`; il server non parte se il registro è alterato; nessuna nuova sessione se il registro non si può scrivere
 - [x] Elenco di revoca ricaricato quando il file cambia, senza riavvio
-- [ ] Archivio dati su file in fase 0; PostgreSQL solo se servirà (più macchine, più centralini)
+- [x] Archivio SQLite sul centralino (`centralino.sqlite`): macchine, tecnici, certificati, revoche, richieste, sessioni, blocchi, registri, codici usati. PostgreSQL solo se SQLite non basta
 - [ ] Login FIDO2 vero dei tecnici (webauthn-rs), chiave di riserva
-- [ ] Monitoraggio, backup, firma periodica del registro con chiave separata
+- [x] Backup automatico dell'archivio (all'avvio e ogni ora, ultime 14 copie) e ripristino (`irss-server ripristina`)
+- [ ] Monitoraggio e firma periodica del registro con chiave separata
 - [x] Certificato del centralino stabile (certificato e chiave restano ai riavvii; `--nome` per il dominio)
 
 ### 7. Autorizzazione tecnico e conferma cliente **(c)** `[~]`

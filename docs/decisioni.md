@@ -212,3 +212,9 @@ Una chiavetta USB normale si copia: la chiave privata è un file. Serve solo a s
 | 2026-12-22 | Stessa porta in UDP (QUIC) e TCP (TLS). Il client prova QUIC per 2 s, poi TCP. Con `proxy` usa solo TCP e HTTP CONNECT | Molte reti industriali lasciano passare solo TCP/443 o un proxy in uscita |
 | 2026-12-22 | Sul ripiego TCP lo schermo passa sul flusso ordinato (niente datagrammi). Il cellulare resta su QUIC | I datagrammi esistono solo in QUIC; il telefono ha già bisogno di UDP per il media |
 | 2026-12-22 | Il cliente, se il centralino non risponde, riprova con attesa 1-2-4-8 s e lo mostra in finestra | La riconnessione deve essere visibile e non martellare il centralino |
+| 2026-12-22 | Archivio del centralino in SQLite (`rusqlite` 0.44 con SQLite incluso). PostgreSQL solo se SQLite non basta | Un solo file, niente servizio da installare; le licenze restano permissive |
+| 2026-12-22 | Login e sfide restano in memoria; macchine, tecnici, certificati, revoche, richieste, sessioni, blocchi, registri e codici usati stanno nell'archivio | Dopo un riavvio tecnico e macchina rifanno il login; il resto non si perde |
+| 2026-12-22 | I registri di sessione cifrati restano file; nell'archivio c'è solo l'indice (sessione, ruolo, SHA-256, percorso) | Il centralino non deve poterli leggere; i file grandi non vanno nel database |
+| 2026-12-22 | Il registro eventi a catena resta `registro.log`; la firma periodica è il blocco 6 | La catena già scopre le modifiche; SQLite non la sostituisce |
+| 2026-12-22 | Backup con `VACUUM INTO` all'avvio e ogni ora, ultime 14 copie; se manca l'archivio si ripristina l'ultima copia | Un disco pieno o un file cancellato non deve far perdere macchine e codici usati |
+| 2026-12-22 | Blocco di macchina o tecnico da riga di comando (`blocca` / `sblocca`) fino alla console del blocco 5 | Lo schema chiede i blocchi; la console arriva dopo |
