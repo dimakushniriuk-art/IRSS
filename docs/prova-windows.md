@@ -20,7 +20,17 @@ Prova su un solo PC Windows 10/11, con chiavi simulate (solo sviluppo).
 
 9. Facoltativo, **finestra completa del cliente**: rilanciare lo script con `-FinestraCliente`. Si aprono «IRSS - Assistenza remota» (cliente) e «IRSS - Tecnico». Nel cliente: PIN `123456` e Invio → compaiono il **QR** e il codice; premere «Copia codice». Nel tecnico: PIN `222222`, Ctrl+V nel campo del codice, «COLLEGATI». Nel cliente compare la richiesta con il nome del tecnico: «ACCETTA», poi la domanda «chiede di usare mouse e tastiera»: «ABILITA» o «Non ora». Provare anche «Invia per e-mail» (si apre il programma di posta) e, se c'è un telefono a portata, inquadrare il QR. Descrizione: [interfaccia-cliente.md](interfaccia-cliente.md).
 
-Da riportare: versione di Windows, esito dei punti 4-6, fluidità (fluido / a scatti / lento), se il clic arriva nel punto giusto (con scala dello schermo diversa da 100%), eventuali errori e una foto della finestra del tecnico.
+10. **Video dal cellulare vero, senza dominio**: rilanciare lo script con `-Telefono` (anche insieme a `-ChiaveCliente`/`-ChiaveTecnico`).
+    - Serve: il PC e il telefono sulla **stessa rete Wi-Fi** (non quella «ospiti», che spesso isola i dispositivi) e, se possibile, una cuffia con microfono sul PC.
+    - Lo script scarica `cloudflared` dal GitHub ufficiale di Cloudflare (una volta sola, in `%USERPROFILE%\IRSS-prova`) e apre un **tunnel HTTPS temporaneo**: la pagina del telefono ha un indirizzo `https://….trycloudflare.com` con certificato valido, quindi il telefono apre fotocamera e microfono senza avvisi. L'indirizzo cambia a ogni avvio.
+    - Video e audio **non** passano dal tunnel: vanno dal telefono al PC sulla rete Wi-Fi (porta UDP 3478), cifrati da capo a capo. Se Windows chiede il permesso per `irss-server`, spuntare **«Reti private»** e consentire.
+    - Si aprono cliente e tecnico come al punto 9 (PIN, codice, «ACCETTA»). Poi nel cliente «**Collega il cellulare**» (oppure nel tecnico il pulsante con il telefono nella barra): compare il QR.
+    - Sul telefono: inquadrare il QR con la fotocamera, aprire il link, scegliere la lingua se serve, «Avvia fotocamera», consentire fotocamera e microfono.
+    - Atteso: nel tecnico si apre «Cellulare del cliente» con il video; si parla nei due sensi; «Gira» cambia fotocamera; «Stacca» (cliente o tecnico) e «Chiudi» (telefono) chiude tutto; chiudere la sessione chiude anche il telefono.
+    - Da provare: iPhone con Safari; Android con Chrome, e se possibile Samsung Internet e Firefox.
+    - Limite: con il telefono in **4G/5G** (fuori dal Wi-Fi) il video non arriva, perché il PC non è raggiungibile da Internet. Si potrà provare con il centralino su un server o con il dominio.
+
+Da riportare: versione di Windows, esito dei punti 4-6, fluidità (fluido / a scatti / lento), se il clic arriva nel punto giusto (con scala dello schermo diversa da 100%), eventuali errori e una foto della finestra del tecnico. Per il cellulare: modello e browser del telefono, se il video si vede (fluido o a scatti), se la voce passa nei due sensi, ritardo stimato, ed eventuali messaggi della pagina del telefono.
 
 ## Programmare le due chiavette USB
 

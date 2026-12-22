@@ -183,7 +183,8 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Corretto: il tunnel del centralino perdeva l'allineamento con traffico nei due sensi (lettura in un compito a parte; prova con 3000 pacchetti per senso)
 - [x] Prova automatica con browser in CI (job `telefono`): Chromium, Firefox e WebKit (motore di Safari), attraverso il centralino vero
 - [ ] Audio del tecnico provato con microfono e cuffia veri (nel contenitore di prova non ci sono schede audio)
-- [ ] Prova su telefoni veri: iPhone (Safari), Android (Chrome, Samsung Internet, Firefox)
+- [x] Prova con telefoni veri preparata senza dominio: `prova-windows.ps1 -Telefono` (tunnel HTTPS temporaneo per la pagina, media in Wi-Fi)
+- [ ] Prova su telefoni veri: iPhone (Safari), Android (Chrome, Samsung Internet, Firefox) ← tocca a Dima
 - [ ] Audio migliore con Opus dopo prove a dati casuali su `opus-rs`
 - [ ] Dominio e certificato HTTPS pubblico (serve da Dima)
 

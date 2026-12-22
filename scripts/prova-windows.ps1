@@ -5,11 +5,18 @@
 #   powershell -ExecutionPolicy Bypass -File .\prova-windows.ps1 -ChiaveCliente E:\ -ChiaveTecnico F:\
 #   powershell -ExecutionPolicy Bypass -File .\prova-windows.ps1 -FinestraTecnico
 #   powershell -ExecutionPolicy Bypass -File .\prova-windows.ps1 -FinestraCliente
+#   powershell -ExecutionPolicy Bypass -File .\prova-windows.ps1 -Telefono
 #
 # -FinestraTecnico: apre la finestra completa del tecnico (chiave e PIN, codice
 # incollato con Ctrl+V, permessi, attesa) invece del comando «assisti».
 # -FinestraCliente: apre le finestre complete di cliente e tecnico: il cliente
 # mostra il codice QR, «Copia codice», «Accetta» e il consenso a mouse e tastiera.
+#
+# -Telefono: come -FinestraCliente, più il video dal cellulare vero senza
+# dominio: la pagina del telefono passa da un tunnel HTTPS temporaneo di
+# Cloudflare (cloudflared, indirizzo *.trycloudflare.com con certificato
+# valido); video e audio vanno diretti dal telefono a questo PC sulla rete
+# Wi-Fi (porta UDP 3478). Il telefono deve essere sulla stessa rete Wi-Fi.
 #
 # Senza parametri le due "chiavi" sono cartelle in %USERPROFILE%\IRSS-prova.
 # Con le chiavette USB, togliendo quella del cliente la sessione si chiude.
@@ -17,8 +24,11 @@ param(
     [string]$ChiaveCliente = "",
     [string]$ChiaveTecnico = "",
     [switch]$FinestraTecnico,
-    [switch]$FinestraCliente
+    [switch]$FinestraCliente,
+    [switch]$Telefono,
+    [int]$PortaMedia = 3478
 )
+if ($Telefono) { $FinestraCliente = $true }
 $ErrorActionPreference = "Stop"
 $B = $PSScriptRoot
 $D = Join-Path $env:USERPROFILE "IRSS-prova"
@@ -57,11 +67,57 @@ if (-not (Test-Path (Join-Path $ChiaveTecnico "IRSS-SIM\technician.cert"))) {
     Esegui "irss-ca-tool.exe" @("emetti-tecnico", "--ca", "ca", "--usb", $ChiaveTecnico, "--pin", $PinTecnico, "--nome", "Mario Rossi", "--ruolo", "Tecnico IRSS", "--clienti", "Cliente Prova")
 }
 
+$ExtraServer = @()
+if ($Telefono) {
+    Get-Process cloudflared -ErrorAction SilentlyContinue | Stop-Process -Force
+    # Indirizzo di questo PC sulla rete Wi-Fi/LAN (quella con l'uscita verso Internet).
+    $rotta = Get-NetRoute -DestinationPrefix "0.0.0.0/0" -ErrorAction SilentlyContinue |
+        Sort-Object RouteMetric | Select-Object -First 1
+    if (-not $rotta) { throw "nessuna rete: collega il PC al Wi-Fi" }
+    $IpLan = (Get-NetIPAddress -AddressFamily IPv4 -InterfaceIndex $rotta.InterfaceIndex |
+        Where-Object { $_.IPAddress -notlike "169.254.*" } | Select-Object -First 1).IPAddress
+    if (-not $IpLan) { throw "indirizzo del PC sulla rete non trovato" }
+    Write-Host "== Indirizzo di questo PC in rete: $IpLan (porta UDP $PortaMedia per video e audio)"
+
+    # cloudflared: nel pacchetto, nel PATH oppure scaricato dal sito ufficiale (GitHub di Cloudflare).
+    $Cf = Join-Path $B "cloudflared.exe"
+    if (-not (Test-Path $Cf)) {
+        $nelPath = Get-Command cloudflared -ErrorAction SilentlyContinue
+        if ($nelPath) { $Cf = $nelPath.Source }
+    }
+    if (-not (Test-Path $Cf)) {
+        $Cf = Join-Path $D "cloudflared.exe"
+        if (-not (Test-Path $Cf)) {
+            Write-Host "== Scarico cloudflared (Cloudflare, GitHub ufficiale)"
+            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+            Invoke-WebRequest -UseBasicParsing -OutFile $Cf `
+                "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe"
+        }
+    }
+    $CfLog = Join-Path $D "cloudflared.log"
+    Remove-Item -ErrorAction SilentlyContinue $CfLog
+    Write-Host "== Avvio del tunnel HTTPS temporaneo (finestra cloudflared)"
+    Start-Process -FilePath $Cf -WorkingDirectory $D -WindowStyle Minimized -ArgumentList @(
+        "tunnel", "--no-autoupdate", "--logfile", (Q $CfLog), "--url", "http://127.0.0.1:8443")
+    $Pagina = $null
+    for ($i = 0; $i -lt 60 -and -not $Pagina; $i++) {
+        Start-Sleep -Milliseconds 500
+        if (Test-Path $CfLog) {
+            $t = [regex]::Match((Get-Content -Raw $CfLog), "https://[a-z0-9-]+\.trycloudflare\.com")
+            if ($t.Success) { $Pagina = $t.Value }
+        }
+    }
+    if (-not $Pagina) { throw "tunnel HTTPS non partito: vedi $CfLog" }
+    Write-Host "== Pagina del telefono: $Pagina/t"
+    $ExtraServer = @("--web", "127.0.0.1:8443", "--web-indirizzo", $Pagina,
+        "--media", "0.0.0.0:$PortaMedia", "--media-pubblico", "${IpLan}:$PortaMedia")
+}
+
 Write-Host "== Avvio del centralino (finestra 1)"
 Remove-Item -ErrorAction SilentlyContinue (Join-Path $D "server.der")
-Start-Process -FilePath (Join-Path $B "irss-server.exe") -WorkingDirectory $D -ArgumentList @(
+Start-Process -FilePath (Join-Path $B "irss-server.exe") -WorkingDirectory $D -ArgumentList (@(
     "avvia", "--ascolta", $Server, "--cert-server", "server.der",
-    "--radice", (Q "ca\radice.anchor"), "--revoche", (Q "ca\revoche.crl"), "--dati", "dati")
+    "--radice", (Q "ca\radice.anchor"), "--revoche", (Q "ca\revoche.crl"), "--dati", "dati") + $ExtraServer)
 for ($i = 0; $i -lt 50 -and -not (Test-Path (Join-Path $D "server.der")); $i++) { Start-Sleep -Milliseconds 200 }
 if (-not (Test-Path (Join-Path $D "server.der"))) { throw "il centralino non è partito" }
 
@@ -91,6 +147,14 @@ if ($FinestraCliente) {
     Write-Host "Cliente: PIN $PinCliente e Invio, poi «Copia codice»."
     Write-Host "Tecnico: PIN $PinTecnico e Invio, Ctrl+V nel campo del codice, «COLLEGATI»."
     Write-Host "Cliente: «ACCETTA», poi «ABILITA MOUSE E TASTIERA» quando vuoi (e «BLOCCA» per toglierli)."
+    if ($Telefono) {
+        Write-Host ""
+        Write-Host "CELLULARE (stessa rete Wi-Fi del PC):"
+        Write-Host " - Se Windows chiede il permesso per irss-server: spunta «Reti private» e consenti."
+        Write-Host " - Cliente: «Collega il cellulare» (oppure il tecnico: pulsante col telefono nella barra)."
+        Write-Host " - Inquadra il QR con la fotocamera del telefono, apri il link, «Avvia fotocamera», consenti fotocamera e microfono."
+        Write-Host " - Il video compare nella finestra «Cellulare del cliente» del tecnico. Meglio con la cuffia sul PC."
+    }
     exit 0
 }
 
