@@ -172,8 +172,8 @@ mod tests {
         let b = Path::new(".");
         let err = |t: &str| Config::parse(t, b).unwrap_err();
         assert!(err("server = x\n").contains("cert-server"));
-        assert!(err(&format!("{BASE}porta = 1\n")).contains("sconosciuta"));
-        assert!(err(&format!("{BASE}server = y\n")).contains("ripetuta"));
+        assert!(err(&format!("{BASE}porta = 1\n")).contains("unknown key"));
+        assert!(err(&format!("{BASE}server = y\n")).contains("repeated"));
         assert!(err(&format!("{BASE}lingua = ja\n")).contains("unsupported"));
         assert!(err(&format!("{BASE}schermo-finto = forse\n")).contains("si or no"));
         assert!(err("server\n").contains("line 1"));

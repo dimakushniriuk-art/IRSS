@@ -578,7 +578,7 @@ async fn pin_sbagliato_e_certificato_di_altra_ca_rifiutati() {
     let e = rete::open_key(&m.chiave_cliente, PIN_CLIENTE, &altra)
         .err()
         .unwrap();
-    assert!(e.contains("non è valido"), "{e}");
+    assert!(e.contains("is not valid"), "{e}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

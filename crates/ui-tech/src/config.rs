@@ -168,18 +168,18 @@ mod tests {
         assert!(
             Config::parse(&format!("{BASE}porta = 1\n"), b)
                 .unwrap_err()
-                .contains("sconosciuta")
+                .contains("unknown key")
         );
         assert!(
             Config::parse(&format!("{BASE}server = y\n"), b)
                 .unwrap_err()
-                .contains("ripetuta")
+                .contains("repeated")
         );
         assert!(
             Config::parse(&format!("{BASE}lingua = ja\n"), b)
                 .unwrap_err()
-                .contains("non supportata")
+                .contains("unsupported")
         );
-        assert!(Config::parse("server\n", b).unwrap_err().contains("riga 1"));
+        assert!(Config::parse("server\n", b).unwrap_err().contains("line 1"));
     }
 }
