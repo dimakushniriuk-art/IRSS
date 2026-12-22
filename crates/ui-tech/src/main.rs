@@ -145,12 +145,34 @@ fn assisti(args: &[String]) -> Result<(), String> {
             irss_translate::LANGS.join(", ")
         ));
     }
-    let link_cfg = rete::link_config(
+    let mut link_cfg = rete::link_config(
         &lang,
         opt("--modelli").map(std::path::PathBuf::from),
         &granted,
         files_dir.clone(),
     );
+    // Anche la prova `assisti` deve poter salvare il rapporto: senza questo
+    // il riepilogo mostrava il modulo e poi «no report expected».
+    let started = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    link_cfg.report = Some(irss_ui_common::report::ReportContext {
+        dir: irss_ui_common::report::documents_folder().join(irss_ui_common::report::safe_name(
+            &channel.peer.organization,
+        )),
+        lang: "it".into(),
+        customer: channel.peer.organization.clone(),
+        machine: channel.peer.subject.clone(),
+        technician: me.clone(),
+        perms: irss_ui_common::report::perms_text(
+            "it",
+            granted.view,
+            granted.control,
+            granted.files,
+        ),
+        started,
+    });
     let reason = if args.iter().any(|a| a == "--senza-finestra") {
         rt.block_on(headless(channel, &machine, link_cfg, &rec))
     } else {
@@ -199,7 +221,7 @@ async fn headless(
     use std::sync::Arc;
     use tokio::sync::mpsc;
     println!(
-        "Commands: text = chat · /critico TEXT · /sicurezza CODE · /codici · /lingua CODE · /invia PATH · /fine"
+        "Commands: text = chat · /critico TEXT · /sicurezza CODE · /codici · /comando · /file · /lingua CODE · /invia PATH · /fine"
     );
     let (out_tx, out_rx) = mpsc::channel(32);
     let (ev_tx, mut ev_rx) = mpsc::channel(64);

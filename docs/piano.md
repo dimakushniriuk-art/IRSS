@@ -10,8 +10,9 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 
 ### Serve Dima
 - [ ] **Rapporto PDF**: provarlo su Windows e dire se il modulo in «Termina» va bene così (passo 10.2)
-- [ ] **Prova su Windows 10/11** con il pacchetto di GitHub seguendo [collaudo-windows.md](collaudo-windows.md) (script `.bat` numerati 1-9): schermo, mouse e tastiera, file, chat, trascinamento, finestre grafiche di tecnico e cliente (passi 9, 10, 10.1)
-- [ ] **Programmare le due chiavette USB** con i file .bat e provarle (passo 5)
+- [~] **Prova su Windows 10/11** con il pacchetto di GitHub seguendo [collaudo-windows.md](collaudo-windows.md) (script `.bat` numerati 1-9): schermo, mouse e tastiera, file, chat, trascinamento, finestre grafiche di tecnico e cliente (passi 9, 10, 10.1). Avviata il 22/12: prova base ok; BOM del tecnico e rapporto della prova base corretti, serve il pacchetto nuovo
+- [~] **Programmare le due chiavette USB** con i file .bat e provarle (passo 5): sul PC di Dima cliente `F:`, tecnico `E:`; manca il resoconto completo P2-P3
+- [~] **Prova su due PC** stessa Wi-Fi: `PREPARA-DUE-PC.bat`, `AVVIA-SERVER.bat` sul PC del tecnico, chiavette con `AVVIA-CLIENTE.bat` / `AVVIA-TECNICO.bat` ([due-pc.md](due-pc.md)). Sessione aperta il 22/12; QR del cellulare assente perché il centralino partiva senza telefono, corretto nello script. Poi: video brutto e in ritardo, corretto (piena risoluzione su rete locale, pieno schermo con F11); file non abilitabili, corretto (consenso anche in sessione); da riprovare
 - [ ] **Confronto con TeamViewer/AnyDesk** sullo stesso PC e la stessa rete limitata (passo 9; la procedura la prepara Claude)
 - [ ] **Dominio con certificato HTTPS** per centralino, aggiornamenti e pagina del telefono (passi 1, 9.2)
 - [ ] **Chiavi hardware vere**: 2-3 YubiKey (cliente PIV, tecnico FIDO2, CA) prima di chiudere i passi 5-7
@@ -21,6 +22,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 
 ### Può farlo Claude senza Dima
 - [x] Procedura di collaudo su Windows e cellulare con caselle e script `.bat` numerati ([collaudo-windows.md](collaudo-windows.md))
+- [x] Pacchetto di prova su due PC: chiavette con avvio automatico e centralino sul PC del tecnico ([due-pc.md](due-pc.md))
 - [ ] Procedura scritta per il confronto con TeamViewer/AnyDesk (passo 9)
 - [ ] Video dal telefono: Opus (passo 9.2)
 - [ ] Centralino: certificato stabile, revoca e durata comunicate durante la sessione, firma periodica del registro, «Annulla» del tecnico (passi 6-8)
@@ -111,7 +113,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [ ] Archivio dati su file in fase 0; PostgreSQL solo se servirà (più macchine, più centralini)
 - [ ] Login FIDO2 vero dei tecnici (webauthn-rs), chiave di riserva
 - [ ] Monitoraggio, backup, firma periodica del registro con chiave separata
-- [ ] Certificato del centralino stabile (oggi cambia a ogni avvio e va ricopiato)
+- [~] Certificato del centralino stabile: `avvia --chiave-server` riusa certificato e chiave (prova su due PC); senza l'opzione cambia ancora a ogni avvio
 
 ### 7. Autorizzazione tecnico e conferma cliente **(c)** `[~]`
 - [x] Richiesta di sessione: tecnico autenticato + QR valido + tecnico abilitato per quel cliente
@@ -154,7 +156,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Prova a tre processi con finestra vera (Linux, Xvfb): schermo, clic, testo, Ctrl+C, chat, chiave tolta; «solo visualizzazione» non invia nulla
 - [ ] Prova su Windows 10/11 vero (cattura e input reali) ← da fare con Dima
 - [x] Video VP8 in Rust puro (`vp8-encoder`/`vp8-decoder`, niente libvpx in C): VP8 in movimento, ritocco senza perdita appena lo schermo è fermo (testi nitidi); `--senza-perdita` per i soli riquadri LZ4. Misura a 1920×1080 con una finestra trascinata: da 7,5 a 2,0 Mbit/s, codifica ~40 ms per immagine
-- [x] **Rete scarsa (requisito di Dima: più veloce e reattivo di ogni altro sistema, anche con Internet scarso).** Controllo del flusso con conferme (schermo e file a pezzi da 16 KiB, solo quando la rete ha spazio; mouse, tastiera, chat e battito sempre subito), banda e risoluzione del video adattive, QUIC con BBR, prima immagine a bassa banda, fino a 15 immagini al secondo
+- [x] **Rete scarsa (requisito di Dima: più veloce e reattivo di ogni altro sistema, anche con Internet scarso).** Controllo del flusso con conferme (schermo e file a pezzi da 16 KiB, solo quando la rete ha spazio; mouse, tastiera, chat e battito sempre subito), banda e risoluzione del video adattive, QUIC con BBR, prima immagine a bassa banda, fino a 30 immagini al secondo su rete locale (15 restano il passo precedente; la riduzione di risoluzione resta sulle reti lente)
 - [x] Simulatore di rete (banda, ritardo, coda, perdite) e misura `examples/rete-scarsa.rs` (1920×1080, finestra trascinata, mouse→schermo); prova automatica in CI su rete scarsa
 - [ ] Confronto con TeamViewer/AnyDesk sullo stesso PC e con la stessa rete limitata (procedura da preparare per Dima)
 - [x] Ritocco senza perdita più compatto: deflate con filtro sulle righe (3-5 volte meno byte di LZ4 su schermate vere: 74 kB invece di 406 kB per 1400×900), decompressione limitata alla dimensione del riquadro
@@ -195,6 +197,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Nomi resi sicuri (niente cartelle, caratteri vietati, nomi riservati di Windows), nessuna sovrascrittura («nome (1).ext»), avviso per i file eseguibili
 - [x] **File veloci di ogni dimensione (22/12, richiesta di Dima):** si parte subito senza leggere prima tutto il file (chiave di ripresa da nome, dimensione, data, primo e ultimo blocco), SHA-256 calcolato mentre i dati passano su entrambi i capi, blocchi da 1 MiB, compressione LZ4 di ogni blocco solo se risparmia almeno il 10% (mai per zip, video, foto), limite da 4 GiB a 16 TiB, coda dei file da 4 MiB. Misura `cargo run --release -p irss-robustezza --example misura-file [MB] [casuale]`: file misto 100 MB a 100 Mbit/s da 9,1 s a 4,8 s, su 4G da 28,9 s a 15,2 s; file non comprimibile invariato (88 Mbit/s su 100). Nella chat sotto ogni file: dimensione, tempo, MB/s e SHA-256
 - [x] File in entrambe le direzioni solo se il cliente ha concesso «file»; controllo su entrambi i capi
+- [x] File concedibili o bloccabili anche a sessione aperta: il tecnico chiede, il cliente consente (22/12, collaudo)
 - [x] Registro dei file su entrambi i capi (`registro-file.log`: ora, direzione, nome, dimensione, SHA-256, esito)
 - [x] Chat cifrata nel canale, con lingua di chi scrive (per il passo 11)
 - [x] Istruzioni critiche (solo tecnico) con conferma del cliente (`/ok N`); nessuna nuova istruzione critica finché la precedente non è confermata

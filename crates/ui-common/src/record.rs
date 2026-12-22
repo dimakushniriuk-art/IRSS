@@ -141,6 +141,9 @@ impl Recorder {
                 s.push(t, "technician's mouse and keyboard blocked by the customer")
             }
             Line::ControlRequest => s.push(t, "the technician asks for mouse and keyboard"),
+            Line::Files(true) => s.push(t, "file exchange allowed by the customer"),
+            Line::Files(false) => s.push(t, "file exchange blocked by the customer"),
+            Line::FilesRequest => s.push(t, "the technician asks for file exchange"),
             // L'indirizzo del cellulare contiene il segreto: si registra solo il fatto.
             Line::Phone(p) => s.push(
                 t,

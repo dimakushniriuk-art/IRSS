@@ -110,6 +110,12 @@ pub struct Viewer {
     started: Instant,
     closed_after: Option<Duration>,
     real_size: bool,
+    /// Lo schermo del cliente occupa tutto il monitor.
+    fullscreen: bool,
+    /// Chat aperta prima del pieno schermo, da ripristinare all'uscita.
+    chat_before_fullscreen: bool,
+    /// Richiesta di entrare o uscire dal pieno schermo (Ctrl+K).
+    want_fullscreen: Option<bool>,
     confirm_end: bool,
     show_summary: bool,
     palette: Option<Palette>,
@@ -138,6 +144,7 @@ impl Viewer {
     ) -> Self {
         let chat = ChatWindow::new(Role::Technician, &info.machine).with_lang(&link.lang());
         if let Ok(mut s) = shared.lock() {
+            s.log.set_files_enabled(info.granted.files);
             let (r, g) = (info.requested, info.granted);
             if (r.control && !g.control) || (r.files && !g.files) {
                 s.push_chat(format!(
@@ -164,6 +171,9 @@ impl Viewer {
             started: Instant::now(),
             closed_after: None,
             real_size: false,
+            fullscreen: false,
+            chat_before_fullscreen: true,
+            want_fullscreen: None,
             confirm_end: false,
             show_summary: true,
             palette: None,
@@ -432,9 +442,11 @@ enum Command {
     File,
     Chat,
     Scale,
+    Fullscreen,
     TakeBack,
     ReleaseKeys,
     AskControl,
+    AskFiles,
     Phone,
     End,
 }
@@ -503,6 +515,13 @@ fn items(real_size: bool, chat_open: bool) -> Vec<Item> {
     ));
     v.push(it(
         "Machine",
+        "Ask the customer to allow files",
+        "the customer allows or blocks file exchange with one click",
+        "",
+        Command::AskFiles,
+    ));
+    v.push(it(
+        "Machine",
         "Take back mouse and keyboard",
         "stop controlling the machine",
         "",
@@ -525,6 +544,13 @@ fn items(real_size: bool, chat_open: bool) -> Vec<Item> {
         "",
         "",
         Command::Scale,
+    ));
+    v.push(it(
+        "View",
+        "Full screen",
+        "fills the monitor; F11 or Esc to leave",
+        "F11",
+        Command::Fullscreen,
     ));
     v.push(it(
         "Session",
@@ -567,11 +593,35 @@ impl Viewer {
         }
     }
 
+    /// Asks the customer to allow file exchange.
+    fn ask_files(&mut self) {
+        if let Some(o) = self.link.apply(ChatAction::RequestFiles) {
+            let _ = self.out.try_send(o);
+        }
+        self.chat.open = true;
+    }
+
     fn take_back(&mut self) {
         if self.remote_focus {
             self.release_all();
             self.remote_focus = false;
         }
+    }
+
+    /// Mette lo schermo del cliente a pieno monitor, o torna alla finestra.
+    fn set_fullscreen(&mut self, ctx: &egui::Context, on: bool) {
+        if self.fullscreen == on {
+            return;
+        }
+        self.fullscreen = on;
+        if on {
+            self.chat_before_fullscreen = self.chat.open;
+            self.chat.open = false;
+            self.real_size = false;
+        } else {
+            self.chat.open = self.chat_before_fullscreen;
+        }
+        ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(on));
     }
 
     fn run(&mut self, c: Command) {
@@ -584,12 +634,23 @@ impl Viewer {
             }
             Command::Critical => self.chat.start_critical(),
             Command::File | Command::Chat if !self.chat.open => self.chat.open = true,
-            Command::File => {}
+            Command::File => {
+                let files_on = self
+                    .shared
+                    .lock()
+                    .map(|s| s.log.files_enabled())
+                    .unwrap_or(false);
+                if !files_on {
+                    self.ask_files();
+                }
+            }
             Command::Chat => self.chat.open = false,
             Command::Scale => self.real_size = !self.real_size,
+            Command::Fullscreen => self.want_fullscreen = Some(!self.fullscreen),
             Command::TakeBack => self.take_back(),
             Command::ReleaseKeys => self.release_all(),
             Command::AskControl => self.ask_control(),
+            Command::AskFiles => self.ask_files(),
             Command::Phone => self.phone_button(),
             Command::End => self.confirm_end = true,
         }
@@ -602,6 +663,9 @@ impl Viewer {
         let Ok(mut shared) = shared_arc.lock() else {
             return None;
         };
+        if let Some(on) = self.want_fullscreen.take() {
+            self.set_fullscreen(&ctx, on);
+        }
         if shared.version != self.seen {
             self.seen = shared.version;
             if let Some(f) = shared.decoder.frame() {
@@ -609,11 +673,16 @@ impl Viewer {
                     [f.width as usize, f.height as usize],
                     &f.rgba,
                 );
+                // 1:1: pixel netti. Adattato: riduzione morbida.
+                let opt = if self.real_size {
+                    egui::TextureOptions::NEAREST
+                } else {
+                    egui::TextureOptions::LINEAR
+                };
                 match &mut self.tex {
-                    Some(t) => t.set(img, egui::TextureOptions::LINEAR),
+                    Some(t) => t.set(img, opt),
                     None => {
-                        self.tex =
-                            Some(ctx.load_texture("schermo", img, egui::TextureOptions::LINEAR));
+                        self.tex = Some(ctx.load_texture("schermo", img, opt));
                     }
                 }
             }
@@ -635,11 +704,25 @@ impl Viewer {
             self.take_back();
             self.palette = Some(Palette::default());
         }
+        // F11 resta al tecnico: non arriva alla macchina.
+        if active && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F11)) {
+            self.set_fullscreen(&ctx, !self.fullscreen);
+        }
+        if self.fullscreen
+            && !self.remote_focus
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            self.set_fullscreen(&ctx, false);
+        }
+        if !active && self.fullscreen {
+            self.set_fullscreen(&ctx, false);
+        }
         let elapsed = self.closed_after.unwrap_or_else(|| self.started.elapsed());
         let g = self.info.granted;
         // Mouse e tastiera passano solo se il cliente li ha abilitati
         // (la macchina scarta comunque ogni evento finché non lo fa).
         let ctl = g.control && shared.log.control_enabled();
+        let files_on = shared.log.files_enabled();
         if active {
             let a = self.phone.poll(&ctx, &shared.log);
             self.phone_out.extend(a);
@@ -663,7 +746,7 @@ impl Viewer {
         // (spazio diviso a mano: niente pannelli che si allargano da soli).
         let mut actions = Vec::new();
         let mut central = None;
-        let chat_open = self.chat.open;
+        let chat_open = self.chat.open && !self.fullscreen;
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(theme::BG_DEEP))
             .show(ui, |ui| {
@@ -741,10 +824,14 @@ impl Viewer {
                         },
                     );
                 }
-                let screen_rect = egui::Rect::from_min_max(
-                    egui::pos2(full.left() + 14.0, full.top() + 70.0),
-                    egui::pos2(full.right() - chat_w - 14.0, full.bottom() - 14.0),
-                );
+                let screen_rect = if self.fullscreen {
+                    full
+                } else {
+                    egui::Rect::from_min_max(
+                        egui::pos2(full.left() + 14.0, full.top() + 70.0),
+                        egui::pos2(full.right() - chat_w - 14.0, full.bottom() - 14.0),
+                    )
+                };
                 let mut ui = ui.new_child(
                     egui::UiBuilder::new()
                         .max_rect(screen_rect)
@@ -785,7 +872,7 @@ impl Viewer {
                         .inner
                 } else {
                     let avail = ui.available_size();
-                    let scale = (avail.x / img.x).min(avail.y / img.y).min(1.0);
+                    let scale = (avail.x / img.x).min(avail.y / img.y);
                     ui.vertical_centered(|ui| {
                         ui.add(egui::Image::new((tex.id(), img * scale)).sense(sense))
                     })
@@ -878,7 +965,8 @@ impl Viewer {
                 if let egui::Event::PasteImage(img) = ev {
                     self.pasted += 1;
                     let dir = std::env::temp_dir().join("irss-incollate");
-                    if let Some(p) = save_pasted_image(img, &dir, self.pasted)
+                    if files_on
+                        && let Some(p) = save_pasted_image(img, &dir, self.pasted)
                         && let Some(o) = self.link.apply(ChatAction::File(p))
                     {
                         let _ = self.out.try_send(o);
@@ -1009,10 +1097,22 @@ impl Viewer {
         unread: usize,
     ) {
         let g = self.info.granted;
+        let files_on = self
+            .shared
+            .lock()
+            .map(|s| s.log.files_enabled())
+            .unwrap_or(false);
         egui::Area::new(egui::Id::unique("barra-sessione"))
             .order(egui::Order::Foreground)
             .pivot(egui::Align2::CENTER_TOP)
-            .fixed_pos(egui::pos2(panel.center().x, panel.top() - 58.0))
+            .fixed_pos(egui::pos2(
+                panel.center().x,
+                if self.fullscreen {
+                    panel.top() + 8.0
+                } else {
+                    panel.top() - 58.0
+                },
+            ))
             .show(ctx, |ui| {
                 egui::Frame::new()
                     .fill(theme::PANEL)
@@ -1098,11 +1198,15 @@ impl Viewer {
                             perm_icon(
                                 ui,
                                 Icon::Folder,
-                                g.files,
+                                files_on,
                                 false,
                                 theme::FILES,
                                 theme::OK_SOFT,
-                                if g.files { "Files: granted" } else { "Files: not granted" },
+                                if files_on {
+                                    "Files: allowed by the customer"
+                                } else {
+                                    "Files: not allowed"
+                                },
                             );
                             ui.separator();
                             if self.tex.is_some()
@@ -1116,6 +1220,22 @@ impl Viewer {
                                 .clicked()
                             {
                                 self.real_size = !self.real_size;
+                            }
+                            if self.tex.is_some()
+                                && art::icon_button(
+                                    ui,
+                                    Icon::Fullscreen,
+                                    if self.fullscreen { theme::NAVY } else { theme::BG_DEEP },
+                                    if self.fullscreen { egui::Color32::WHITE } else { theme::TEXT },
+                                    if self.fullscreen {
+                                        "Leave full screen (F11)"
+                                    } else {
+                                        "Full screen (F11)"
+                                    },
+                                )
+                                .clicked()
+                            {
+                                self.set_fullscreen(ctx, !self.fullscreen);
                             }
                             let chat = art::icon_button(
                                 ui,
@@ -1156,7 +1276,7 @@ impl Viewer {
                                 }
                             }
                             if active {
-                                if g.files
+                                if files_on
                                     && art::icon_button(ui, Icon::Upload, theme::BG_DEEP, theme::TEXT, "Send a file")
                                         .clicked()
                                 {
@@ -1166,6 +1286,22 @@ impl Viewer {
                                         query: "file".into(),
                                         selected: 0,
                                     });
+                                }
+                                if !files_on {
+                                    let b = egui::Button::new(
+                                        irss_ui_common::bold("Ask for files", 14.0).color(theme::FILES),
+                                    )
+                                    .fill(theme::OK_SOFT)
+                                    .stroke(egui::Stroke::NONE)
+                                    .corner_radius(egui::CornerRadius::same(13))
+                                    .min_size(egui::vec2(0.0, 40.0));
+                                    if ui
+                                        .add(b)
+                                        .on_hover_text("Asks the customer to allow file exchange")
+                                        .clicked()
+                                    {
+                                        self.ask_files();
+                                    }
                                 }
                                 if g.control && !self.control_on {
                                     let b = egui::Button::new(
@@ -1583,8 +1719,10 @@ impl Viewer {
                                 });
                             });
                         ui.add_space(12.0);
-                        self.report_card(ui);
-                        ui.add_space(16.0);
+                        if self.link.has_report() {
+                            self.report_card(ui);
+                            ui.add_space(16.0);
+                        }
                         let ready = self.notes.is_some();
                         ui.horizontal(|ui| {
                             if self.offer_new {
@@ -1641,5 +1779,7 @@ mod tests {
             assert!(all.iter().any(|i| i.command == Command::Safety(s.code)));
         }
         assert!(all.iter().any(|i| i.command == Command::End));
+        assert!(all.iter().any(|i| i.command == Command::Fullscreen));
+        assert!(all.iter().any(|i| i.command == Command::AskFiles));
     }
 }

@@ -63,6 +63,7 @@ pub enum Notice {
 enum Cmd {
     Incoming(Vec<u8>),
     Send(PathBuf),
+    Allow(bool),
     Stop,
 }
 
@@ -93,6 +94,11 @@ impl FileWorker {
     /// Mette in coda un file da inviare.
     pub fn send_file(&self, path: PathBuf) {
         let _ = self.tx.send(Cmd::Send(path));
+    }
+
+    /// Il cliente ha consentito o bloccato i file in questa sessione.
+    pub fn set_allowed(&self, allowed: bool) {
+        let _ = self.tx.send(Cmd::Allow(allowed));
     }
 
     /// Ferma il lavoratore (a fine sessione). I trasferimenti in corso restano
@@ -428,6 +434,7 @@ fn run(
                 s.queue.push_back(p);
                 s.start_next();
             }
+            Some(Cmd::Allow(on)) => s.cfg.allowed = on,
             None => {}
         }
         s.pump();

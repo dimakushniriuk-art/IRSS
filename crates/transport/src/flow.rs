@@ -30,7 +30,11 @@ const FILE_QUEUE: usize = 4 * 1024 * 1024;
 const MIN_RTT_WINDOW: Duration = Duration::from_secs(10);
 /// Banda del video: limiti.
 const MIN_BITRATE: u32 = 100_000;
-const MAX_BITRATE: u32 = 8_000_000;
+const MAX_BITRATE: u32 = 20_000_000;
+/// Sotto questo ritardo la rete è locale: il video può partire già nitido.
+const LAN_RTT: Duration = Duration::from_millis(40);
+/// Banda minima del video su rete locale (bit/s).
+const LAN_BITRATE: u32 = 8_000_000;
 
 /// Stato visibile del flusso.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -257,7 +261,13 @@ fn bitrate(s: &State) -> u32 {
     } else {
         capacity
     };
-    ((b * 0.75) as u32).clamp(MIN_BITRATE, MAX_BITRATE)
+    let mut out = ((b * 0.75) as u32).clamp(MIN_BITRATE, MAX_BITRATE);
+    // Rete locale (stesso Wi-Fi): non restare a risoluzione ridotta.
+    // Il controllo del flusso continua a non mettere in coda le immagini.
+    if base <= LAN_RTT {
+        out = out.max(LAN_BITRATE);
+    }
+    out
 }
 
 #[cfg(test)]
@@ -305,5 +315,19 @@ mod tests {
         assert!(!f.screen_ready());
         f.close();
         assert!(!f.wait_file_room());
+    }
+
+    #[test]
+    fn rete_locale_alza_la_banda_del_video() {
+        let f = Flow::new();
+        assert_eq!(f.bitrate(), START_BITRATE);
+        f.on_send(FRAGMENT);
+        std::thread::sleep(Duration::from_millis(2));
+        f.on_ack(1);
+        assert!(
+            f.bitrate() >= LAN_BITRATE,
+            "banda locale troppo bassa: {}",
+            f.bitrate()
+        );
     }
 }

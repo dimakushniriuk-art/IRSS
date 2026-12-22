@@ -176,6 +176,13 @@ pub enum ChatWire {
     },
     /// Il cliente stacca il cellulare (solo macchina).
     PhoneStop,
+    /// Il tecnico chiede al cliente di consentire i file.
+    FilesRequest,
+    /// Il cliente consente (`true`) o blocca i file (solo dalla macchina).
+    Files {
+        /// Stato deciso dal cliente.
+        enabled: bool,
+    },
 }
 
 /// Lunghezza massima dell'indirizzo per il cellulare.
@@ -284,6 +291,13 @@ pub enum ChatEvent {
     },
     /// Il cliente stacca il cellulare.
     PhoneStop,
+    /// Il tecnico chiede i file.
+    FilesRequest,
+    /// Il cliente ha consentito (`true`) o bloccato i file.
+    Files {
+        /// Stato deciso dal cliente.
+        enabled: bool,
+    },
 }
 
 /// Stato della chat di un capo.
@@ -442,6 +456,22 @@ impl Chat {
         Ok(ChatWire::Control { enabled })
     }
 
+    /// Consente o blocca i file (solo cliente).
+    pub fn files(&self, enabled: bool) -> Result<ChatWire, ChatError> {
+        if self.side != Side::Machine {
+            return Err(ChatError::NotAllowed("solo il cliente decide sui file"));
+        }
+        Ok(ChatWire::Files { enabled })
+    }
+
+    /// Chiede al cliente di consentire i file (solo tecnico).
+    pub fn request_files(&self) -> Result<ChatWire, ChatError> {
+        if self.side != Side::Technician {
+            return Err(ChatError::NotAllowed("solo il tecnico chiede i file"));
+        }
+        Ok(ChatWire::FilesRequest)
+    }
+
     /// Chiede al cliente mouse e tastiera (solo tecnico).
     pub fn request_control(&self) -> Result<ChatWire, ChatError> {
         if self.side != Side::Technician {
@@ -581,6 +611,18 @@ impl Chat {
                 }
                 Ok(ChatEvent::ControlRequest)
             }
+            ChatWire::Files { enabled } => {
+                if self.side != Side::Technician {
+                    return Err(ChatError::NotAllowed("file decisi dal tecnico"));
+                }
+                Ok(ChatEvent::Files { enabled })
+            }
+            ChatWire::FilesRequest => {
+                if self.side != Side::Machine {
+                    return Err(ChatError::NotAllowed("richiesta di file dal cliente"));
+                }
+                Ok(ChatEvent::FilesRequest)
+            }
             ChatWire::Report {
                 text,
                 lang,
@@ -705,6 +747,22 @@ mod tests {
         assert!(m.request_control().is_err());
         assert!(m.receive(ChatWire::Control { enabled: true }).is_err());
         assert!(t.receive(ChatWire::ControlRequest).is_err());
+    }
+
+    #[test]
+    fn solo_il_cliente_decide_i_file() {
+        let mut t = Chat::new(Side::Technician, "en");
+        let mut m = Chat::new(Side::Machine, "en");
+        for on in [true, false] {
+            let w = roundtrip(m.files(on).unwrap());
+            assert_eq!(t.receive(w).unwrap(), ChatEvent::Files { enabled: on });
+        }
+        let w = roundtrip(t.request_files().unwrap());
+        assert_eq!(m.receive(w).unwrap(), ChatEvent::FilesRequest);
+        assert!(t.files(true).is_err());
+        assert!(m.request_files().is_err());
+        assert!(m.receive(ChatWire::Files { enabled: true }).is_err());
+        assert!(t.receive(ChatWire::FilesRequest).is_err());
     }
 
     #[test]

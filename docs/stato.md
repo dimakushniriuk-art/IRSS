@@ -5,6 +5,10 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 ## Dove siamo (22 dicembre 2026)
 
 - **Lavoro da due strumenti (22/12):** Dima può lavorare da Claude Code e da Cursor. La memoria condivisa è solo il repository GitHub, ramo `main`. Istruzioni identiche in `CLAUDE.md` e `AGENTS.md`; procedura in [lavoro-condiviso.md](lavoro-condiviso.md). Le chat dei due strumenti non si vedono: ogni avanzamento va scritto qui e pushato.
+- **Collaudo Windows (22/12, PC di Dima):** chiavette programmate, cliente `F:`, tecnico `E:`. La prova base ha aperto sessione, schermo, chat e mouse. Due difetti trovati e corretti: `irss-tecnico.cfg` scritto da Windows PowerShell con BOM faceva fallire la finestra del tecnico (`line 1: missing «=»`); nella prova base il riepilogo mostrava il rapporto PDF e poi «no report expected». Serve il pacchetto `irss-prova-windows` della pull request ancora aperta: il merge lo fa Dima, e il lavoro resta aperto finché non dice quale PR ha mergiato. Effetto specchio su un solo PC: normale. Traduzione non attiva se mancano i modelli di P4.
+- **Schermo del tecnico (22/12, collaudo di Dima):** il video era brutto e in ritardo. Su rete locale (ritardo sotto 40 ms) il video parte a piena risoluzione e fino a 30 immagini al secondo; la finestra adatta lo schermo e **F11** (o il pulsante) lo mette a pieno monitor. Su rete lenta resta la riduzione di prima. Da riprovare sul pacchetto della pull request.
+- **File in sessione (22/12, collaudo di Dima):** non si riuscivano ad abilitare né dal tecnico né dal cliente. I file restano spenti all'Accetta (casella non spuntata). In sessione il tecnico preme **Ask for files** e il cliente **ALLOW FILES** (o `/file si`); il cliente può bloccarli di nuovo. Da riprovare sul pacchetto della pull request.
+- **Prova su due PC (22/12):** Dima ha 2 PC e 2 chiavette. Pacchetto automatico: `PREPARA-DUE-PC.bat` copia i programmi sulle chiavette già programmate; `AVVIA-SERVER.bat` sul PC del tecnico avvia il centralino in rete (`0.0.0.0:4433`) con certificato stabile (`--chiave-server`) e il cellulare (tunnel HTTPS + media UDP 3478); sulla chiavetta cliente `IRSS-CLIENTE\AVVIA-CLIENTE.bat`, su quella tecnico `IRSS-TECNICO\AVVIA-TECNICO.bat`. Guida: [due-pc.md](due-pc.md). Prima prova di Dima: sessione aperta; il QR del cellulare non compariva perché il centralino partiva senza `--web`/`--media` («cellulare non attivo su questo centralino»).
 - **Fase 0, tappa 1 completata:** CA di sviluppo, firme, certificati, elenco di revoca e codice di assistenza (QR) firmato da una chiavetta USB simulata.
 - **Fase 0, tappa 2 completata:** logica del centralino in memoria: login del tecnico con la sua chiave, richiesta di sessione con controllo «tecnico abilitato per questo cliente», risposta «Accetta / Rifiuta» firmata dalla chiave del cliente, profilo riducibile, rifiuto automatico dopo 2 minuti, registro eventi. Provabile con `irss-server prova-sessione`.
 - **Fase 0, tappa 3 completata:** relay QUIC «cieco», TLS 1.3 da capo a capo, legame del canale alle chiavi (firma dell'exporter TLS), chat di prova, battito, «Termina», chiusura alla rimozione della chiave (~250 ms). Provato con tre processi separati.
@@ -30,7 +34,7 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 - **File veloci e cronologia della sessione (22/12, richiesta di Dima):** file nei due sensi più veloci e di ogni dimensione (fino a 16 TiB): partenza immediata senza rileggere il file, SHA-256 calcolato durante il passaggio, blocchi da 1 MiB, LZ4 solo quando conviene. Misura con `cargo run --release -p irss-robustezza --example misura-file [MB] [casuale]` (relay, canale cifrato e controllo del flusso veri): file misto 100 MB a 100 Mbit/s 4,8 s (prima 9,1 s), su 4G 20 Mbit/s 15,2 s (prima 28,9 s), sullo stesso PC 230-380 MB/s; file non comprimibile alla velocità della rete (88 Mbit/s su 100). Il registro di sessione ora contiene **il testo di ogni messaggio** (scelta di Dima), i file con dimensione, durata e SHA-256 e un riepilogo con la durata; i registri grandi arrivano al centralino a pezzi da 48 KiB (prima oltre 64 KiB non arrivavano). Manca: informativa privacy, invio di cartelle e scelta con finestra di dialogo, prova su Windows.
 - **Programmi solo in inglese (22/12, decisione di Dima):** finestre del tecnico e del cliente, chat comune, registro di sessione, motivi di chiusura e permessi in inglese; la lingua scelta vale solo per i messaggi della chat. Testi di sicurezza scelti dal tecnico mostrati in inglese. Provato con le prove automatiche e a vista (schermate iniziali del tecnico).
 - **Tutto ciò che resta da fare** è nel riepilogo in cima a [piano.md](piano.md), diviso in: serve Dima, può farlo Claude, serve qualcuno di esterno.
-- **Prossimo lavoro senza Dima:** procedura di confronto con TeamViewer/AnyDesk sulla stessa rete limitata; procedura scritta per difetti e vulnerabilità (CRA); build riproducibili su Windows.
+- **Prossimo lavoro senza Dima:** procedura di confronto con TeamViewer/AnyDesk sulla stessa rete limitata; procedura scritta per difetti e vulnerabilità (CRA); build riproducibili su Windows. Prima però Dima deve scaricare il pacchetto nuovo dalla pull request (BOM, rapporto P5, prova su due PC, QR del cellulare, video, file in sessione) e dire quale PR ha mergiato.
 - **Serve da Dima:** secondo revisore, secondo custode della CA, dominio; YubiKey vere prima di chiudere il passo 6.
 
 ## Cosa è stato fatto e perché
@@ -38,6 +42,10 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 | Data | Fatto | Perché |
 |---|---|---|
 | 2026-12-22 | Lavoro condiviso Claude Code / Cursor: `AGENTS.md`, `CLAUDE.md` allineati, [lavoro-condiviso.md](lavoro-condiviso.md) | I due strumenti non condividono le chat; senza documenti nel repository il lavoro si perde o diverge |
+| 2026-12-22 | Collaudo Windows: BOM nel file del tecnico e rapporto PDF della prova base | Il primo collaudo vero ha trovato due difetti che su Linux non si vedevano |
+| 2026-12-22 | Prova su due PC: chiavette con avvio automatico e centralino sul PC del tecnico | Richiesta di Dima: inserire la chiavetta nel PC cliente, stesso Wi-Fi, e partire da lì |
+| 2026-12-22 | Schermo: piena risoluzione e 30 immagini/s su rete locale; pieno monitor con F11 | Nel collaudo il video era brutto e in ritardo; Dima deve vedere lo schermo del cliente nitido e a tutto monitor |
+| 2026-12-22 | File: consenso del cliente anche durante la sessione, come per mouse e tastiera | Nel collaudo i file restavano spenti dopo l'Accetta e non c'era un modo per concederli |
 | 2026-12-21 | Specifica tecnica v1 e schema dei 16 passi | Fissare le scelte prima del codice |
 | 2026-12-21 | Nome IRSS, proprietà di Dima | Decisione di Dima |
 | 2026-12-21 | Repository, workspace Cargo, CI Linux+Windows, cargo-deny | Processo sicuro fin dal primo commit (IEC 62443-4-1) |
@@ -114,7 +122,7 @@ Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 - Revoca e durata massima non vengono ancora comunicate dal centralino durante una sessione già aperta.
 - Il cliente usa una porta UDP temporanea in uscita per QUIC (non accetta connessioni nuove). Il ripiego su TCP/443 non è ancora fatto.
 - TLS usa il provider `ring`, senza scambio di chiavi post-quantistico.
-- Il certificato del centralino cambia a ogni avvio e va ricopiato a cliente e tecnico.
+- Il certificato del centralino cambia a ogni avvio, salvo `--chiave-server` (usato dalla prova su due PC). Senza quella opzione va ricopiato a cliente e tecnico.
 - Senza `--server`, l'ora del QR viene dall'orologio della macchina (tolleranza 2 minuti).
 
 ## Mappa del codice

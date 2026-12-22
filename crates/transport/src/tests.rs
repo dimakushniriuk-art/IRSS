@@ -115,6 +115,15 @@ async fn relay() -> (std::net::SocketAddr, Vec<u8>) {
 }
 
 #[tokio::test]
+async fn certificato_del_relay_riusato() {
+    let id = RelayServer::new_identity().unwrap();
+    let a =
+        RelayServer::bind_with_identity("127.0.0.1:0".parse().unwrap(), Some(id.clone())).unwrap();
+    let b = RelayServer::bind_with_identity("127.0.0.1:0".parse().unwrap(), Some(id)).unwrap();
+    assert_eq!(a.certificate_der(), b.certificate_der());
+}
+
+#[tokio::test]
 async fn sessione_completa_attraverso_il_relay() {
     let p = pki();
     let (addr, cert) = relay().await;

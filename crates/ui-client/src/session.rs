@@ -78,8 +78,8 @@ fn open_injector(mode: ScreenMode) -> Result<Box<dyn Injector>, String> {
 
 /// Testo di aiuto dei comandi nel terminale del cliente.
 pub const COMMANDS: &str = " Comandi: testo + Invio = chat · /ok N = confermo l'istruzione N · \
-/comando si|no = abilito o blocco mouse e tastiera del tecnico · /invia PERCORSO = invia un file · \
-/fine = Termina";
+/comando si|no = abilito o blocco mouse e tastiera del tecnico · /file si|no = consento o blocco i file · \
+/invia PERCORSO = invia un file · /fine = Termina";
 
 /// Richieste dell'utente (dalla finestra o dal terminale).
 #[derive(Debug)]

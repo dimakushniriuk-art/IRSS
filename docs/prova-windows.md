@@ -4,7 +4,7 @@ Prova su un solo PC Windows 10/11, con chiavi simulate (solo sviluppo).
 
 **Procedura completa con caselle da spuntare e script `.bat` numerati: [collaudo-windows.md](collaudo-windows.md).** Qui sotto i dettagli degli script PowerShell.
 
-1. Scaricare il pacchetto `irss-prova-windows` dall'ultima esecuzione verde di GitHub Actions (sezione «Artifacts») ed estrarlo, per esempio in `Desktop\irss-prova`.
+1. Scaricare il pacchetto `irss-prova-windows` dall'esecuzione verde della pull request da provare (sezione «Artifacts»; dopo il merge va bene anche `main`) ed estrarlo, per esempio in `Desktop\irss-prova`.
 2. Aprire PowerShell in quella cartella ed eseguire:
    `powershell -ExecutionPolicy Bypass -File .\prova-windows.ps1`
    Con due chiavette USB: aggiungere `-ChiaveCliente E:\ -ChiaveTecnico F:\` (lettere delle chiavette).
@@ -49,3 +49,7 @@ Nel pacchetto ci sono `programma-chiavetta-cliente.bat` e `programma-chiavetta-t
 Registro di ogni operazione: `%USERPROFILE%\IRSS-prova\registro-chiavette.log` (senza chiavi né PIN).
 
 Limiti, perché è una simulazione: sulla chiavetta la chiave privata è un file copiabile (il PIN è solo un controllo); la chiave della CA di sviluppo è un file sul PC. Le YubiKey vere eliminano entrambi i limiti.
+
+## Due PC, stessa rete Wi-Fi
+
+Dopo aver programmato le chiavette: `PREPARA-DUE-PC.bat`, poi `AVVIA-SERVER.bat` sul PC del tecnico. Sulla chiavetta del cliente `IRSS-CLIENTE\AVVIA-CLIENTE.bat`; su quella del tecnico `IRSS-TECNICO\AVVIA-TECNICO.bat`. Procedura: [due-pc.md](due-pc.md).

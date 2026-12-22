@@ -72,6 +72,9 @@ pub struct SessionView {
     /// Richiesta di mouse e tastiera da mostrare in primo piano.
     prompt: bool,
     asks_seen: u32,
+    /// Richiesta di file da mostrare in primo piano.
+    files_prompt: bool,
+    files_asks_seen: u32,
     /// Il cliente ha abilitato mouse e tastiera almeno una volta.
     ever_enabled: bool,
     /// Messaggi di fine sessione (registro); `None` mentre si salva.
@@ -112,6 +115,9 @@ impl SessionView {
     ) -> Self {
         let mut chat = ChatWindow::new(Role::Customer, &info.technician).with_lang(lang);
         chat.open = false;
+        if let Ok(mut s) = shared.lock() {
+            s.log.set_files_enabled(info.profile.files);
+        }
         SessionView {
             shared,
             cmds,
@@ -123,6 +129,8 @@ impl SessionView {
             ended: false,
             pasted: 0,
             asks_seen: 0,
+            files_prompt: false,
+            files_asks_seen: 0,
             ever_enabled: false,
             notes: None,
             offer_new: false,
@@ -141,6 +149,11 @@ impl SessionView {
     fn set_control(&mut self, on: bool) {
         let _ = self.cmds.try_send(UserCmd::Chat(ChatAction::Control(on)));
         self.prompt = false;
+    }
+
+    fn set_files(&mut self, on: bool) {
+        let _ = self.cmds.try_send(UserCmd::Chat(ChatAction::Files(on)));
+        self.files_prompt = false;
     }
 
     /// Disegna la vista. A sessione chiusa restituisce la scelta del cliente.
@@ -169,12 +182,24 @@ impl SessionView {
             return self.summary(ui, reason, elapsed, summary, used);
         }
         let control_on = shared.log.control_enabled();
+        let files_on = shared.log.files_enabled();
         self.ever_enabled |= control_on;
         let asks = shared.log.control_requests();
         if asks > self.asks_seen {
             self.asks_seen = asks;
             if !control_on && self.info.profile.control {
                 self.prompt = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
+                    egui::UserAttentionType::Critical,
+                ));
+            }
+        }
+        let files_asks = shared.log.files_requests();
+        if files_asks > self.files_asks_seen {
+            self.files_asks_seen = files_asks;
+            if !files_on {
+                self.files_prompt = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
                 ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
                     egui::UserAttentionType::Critical,
@@ -270,7 +295,9 @@ impl SessionView {
                         ui.add_space(12.0);
                         self.control_card(ui, control_on, locked);
                         ui.add_space(12.0);
-                        self.permissions(ui, control_on);
+                        self.files_card(ui, files_on, locked);
+                        ui.add_space(12.0);
+                        self.permissions(ui, control_on, files_on);
                         ui.add_space(12.0);
                         phone_ui = self.phone_card(ui, &phone, locked);
                         if pending > 0 {
@@ -308,13 +335,16 @@ impl SessionView {
         if self.prompt && active {
             self.consent_modal(&ctx, locked);
         }
+        if self.files_prompt && active {
+            self.files_modal(&ctx, locked);
+        }
 
         if ctx.egui_wants_keyboard_input() {
             for ev in ctx.input(|i| i.events.clone()) {
                 if let egui::Event::PasteImage(img) = ev {
                     self.pasted += 1;
                     let dir = std::env::temp_dir().join("irss-incollate");
-                    if let Some(p) = save_pasted_image(&img, &dir, self.pasted) {
+                    if files_on && let Some(p) = save_pasted_image(&img, &dir, self.pasted) {
                         actions.push(ChatAction::File(p));
                     }
                 }
@@ -407,6 +437,61 @@ impl SessionView {
             });
     }
 
+    /// Scheda dei file: il cliente li consente o li blocca in ogni momento.
+    fn files_card(&mut self, ui: &mut egui::Ui, on: bool, locked: bool) {
+        let (fill, stroke, title) = if on {
+            (theme::OK_SOFT, theme::FILES, theme::FILES)
+        } else {
+            (theme::PANEL, theme::LINE, theme::MUTED)
+        };
+        egui::Frame::new()
+            .fill(fill)
+            .stroke(egui::Stroke::new(if on { 2.0 } else { 1.0 }, stroke))
+            .corner_radius(egui::CornerRadius::same(16))
+            .inner_margin(egui::Margin::same(18))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(theme::kicker("FILE EXCHANGE", title));
+                if on {
+                    ui.label(bold("ALLOWED", 30.0).color(theme::FILES));
+                    ui.label("You and the technician can send and receive files.");
+                    ui.add_space(8.0);
+                    if ui
+                        .add_enabled(
+                            !locked,
+                            egui::Button::new((
+                                egui::Atom::grow(),
+                                bold("BLOCK FILES", 18.0).color(egui::Color32::WHITE),
+                                egui::Atom::grow(),
+                            ))
+                            .fill(theme::DANGER)
+                            .corner_radius(egui::CornerRadius::same(12))
+                            .min_size(egui::vec2(ui.available_width(), 54.0)),
+                        )
+                        .clicked()
+                    {
+                        self.set_files(false);
+                    }
+                } else {
+                    ui.label(bold("BLOCKED", 30.0));
+                    ui.label(
+                        RichText::new("Files stay off until you allow them.").color(theme::MUTED),
+                    );
+                    ui.add_space(8.0);
+                    if ui
+                        .add_enabled(
+                            !locked,
+                            theme::primary("ALLOW FILES", 18.0)
+                                .min_size(egui::vec2(ui.available_width(), 54.0)),
+                        )
+                        .clicked()
+                    {
+                        self.set_files(true);
+                    }
+                }
+            });
+    }
+
     /// Scheda del cellulare: chiedere il codice, mostrarlo come QR, staccare.
     fn phone_card(&mut self, ui: &mut egui::Ui, st: &PhoneStatus, locked: bool) -> Option<PhoneUi> {
         let t = self.t;
@@ -481,7 +566,7 @@ impl SessionView {
         out
     }
 
-    fn permissions(&self, ui: &mut egui::Ui, control_on: bool) {
+    fn permissions(&self, ui: &mut egui::Ui, control_on: bool, files_on: bool) {
         let p = self.info.profile;
         let t = self.t;
         ui.label(theme::kicker(t.permessi, theme::MUTED));
@@ -503,8 +588,8 @@ impl SessionView {
             tile(
                 &mut cols[2],
                 t.file,
-                if p.files { t.concessi } else { t.non_concessi },
-                p.files,
+                if files_on { t.concessi } else { t.non_concessi },
+                files_on,
                 theme::INFO,
             );
         });
@@ -554,6 +639,58 @@ impl SessionView {
         match choice {
             Some(true) => self.set_control(true),
             Some(false) => self.prompt = false,
+            None => {}
+        }
+    }
+
+    /// Richiesta in primo piano: il tecnico chiede i file.
+    fn files_modal(&mut self, ctx: &egui::Context, locked: bool) {
+        let mut choice = None;
+        egui::Modal::new(egui::Id::unique("consenso-file"))
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::PANEL)
+                    .stroke(egui::Stroke::new(2.0, theme::FILES))
+                    .corner_radius(egui::CornerRadius::same(18))
+                    .inner_margin(egui::Margin::same(24)),
+            )
+            .show(ctx, |ui| {
+                ui.set_width(480.0);
+                ui.label(theme::kicker("TECHNICIAN REQUEST", theme::FILES));
+                ui.label(bold(
+                    format!("{} asks to exchange files.", self.info.technician),
+                    22.0,
+                ));
+                ui.add_space(6.0);
+                ui.label("Files can enter or leave this PC. Allow them only if you need to.");
+                ui.label(
+                    RichText::new("You can block files again at any time.").color(theme::MUTED),
+                );
+                ui.add_space(14.0);
+                if ui
+                    .add_enabled(
+                        !locked,
+                        theme::primary("ALLOW FILES", 18.0)
+                            .min_size(egui::vec2(ui.available_width(), 54.0)),
+                    )
+                    .clicked()
+                {
+                    choice = Some(true);
+                }
+                ui.add_space(4.0);
+                if ui
+                    .add(
+                        egui::Button::new((egui::Atom::grow(), "Not now", egui::Atom::grow()))
+                            .min_size(egui::vec2(ui.available_width(), 40.0)),
+                    )
+                    .clicked()
+                {
+                    choice = Some(false);
+                }
+            });
+        match choice {
+            Some(true) => self.set_files(true),
+            Some(false) => self.files_prompt = false,
             None => {}
         }
     }

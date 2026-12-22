@@ -383,3 +383,25 @@ fn senza_permesso_file_rifiutati() {
     ));
     assert!(!b_dir.path().join("x.bin").exists());
 }
+
+#[test]
+fn permesso_file_acceso_durante_la_sessione() {
+    let a_dir = tempfile::tempdir().unwrap();
+    let b_dir = tempfile::tempdir().unwrap();
+    let src = tempfile::tempdir().unwrap();
+    let p = write(src.path(), "dopo.txt", 12);
+    let (a, b, an, bn) = pair(false, false, a_dir.path(), b_dir.path());
+    a.send_file(p.clone());
+    assert!(matches!(
+        wait_for(&an, |n| matches!(n, Notice::Failed { .. })),
+        Notice::Failed { .. }
+    ));
+    a.set_allowed(true);
+    b.set_allowed(true);
+    a.send_file(p.clone());
+    let Notice::Received { path, .. } = wait_for(&bn, |n| matches!(n, Notice::Received { .. }))
+    else {
+        panic!()
+    };
+    assert_eq!(std::fs::read(&path).unwrap(), std::fs::read(&p).unwrap());
+}

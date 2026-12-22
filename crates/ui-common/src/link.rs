@@ -222,6 +222,14 @@ impl ChatLink {
             ChatAction::Confirm(id) => chat.confirm(id).map(|w| (Line::Confirmed(id), w)),
             ChatAction::Control(on) => chat.control(on).map(|w| (Line::Control(on), w)),
             ChatAction::RequestControl => chat.request_control().map(|w| (Line::ControlRequest, w)),
+            ChatAction::Files(on) => {
+                let r = chat.files(on).map(|w| (Line::Files(on), w));
+                if r.is_ok() {
+                    self.files.set_allowed(on);
+                }
+                r
+            }
+            ChatAction::RequestFiles => chat.request_files().map(|w| (Line::FilesRequest, w)),
             ChatAction::PhoneAsk => chat.phone_ask().map(|w| (Line::Phone(PhoneLine::Ask), w)),
             ChatAction::PhoneInvite(url) => chat
                 .phone_invite(&url)
@@ -286,6 +294,9 @@ impl ChatLink {
                 let _ = self.job(Job::Hello);
             }
             Ok(ev) => {
+                if let ChatEvent::Files { enabled } = &ev {
+                    self.files.set_allowed(*enabled);
+                }
                 if let Some(Job::In(ev)) = self.job(Job::In(ev)) {
                     for l in event_lines(ev, None, self.texts()) {
                         (self.show)(l);
@@ -302,6 +313,11 @@ impl ChatLink {
             .lock()
             .ok()
             .and_then(|e| e.first_peer.clone())
+    }
+
+    /// Vero se questa sessione prevede il rapporto PDF.
+    pub fn has_report(&self) -> bool {
+        self.report.is_some()
     }
 
     /// Dati del rapporto con i testi indicati e le immagini della chat.
@@ -490,6 +506,8 @@ fn event_lines(ev: ChatEvent, local: Option<Received>, tx: &Testi) -> Vec<Line> 
         ChatEvent::Confirmed { id } => vec![Line::Confirmed(id)],
         ChatEvent::Control { enabled } => vec![Line::Control(enabled)],
         ChatEvent::ControlRequest => vec![Line::ControlRequest],
+        ChatEvent::Files { enabled } => vec![Line::Files(enabled)],
+        ChatEvent::FilesRequest => vec![Line::FilesRequest],
         ChatEvent::PhoneAsk => vec![Line::Phone(PhoneLine::Ask)],
         ChatEvent::PhoneInvite { url } => vec![Line::Phone(PhoneLine::Invite(url))],
         ChatEvent::PhoneState { connected } => vec![Line::Phone(PhoneLine::State(connected))],
@@ -778,6 +796,14 @@ pub fn parse_console(line: &str) -> Result<Option<ChatAction>, String> {
             ),
         };
     }
+    if let Some(a) = line.strip_prefix("/file") {
+        return match a.trim() {
+            "si" | "sì" => Ok(Some(ChatAction::Files(true))),
+            "no" => Ok(Some(ChatAction::Files(false))),
+            "" => Ok(Some(ChatAction::RequestFiles)),
+            _ => Err("usage: /file si | /file no (customer) · /file (technician: asks)".into()),
+        };
+    }
     if let Some(l) = line.strip_prefix("/lingua") {
         let l = l.trim().to_ascii_lowercase();
         return if crate::LANG_CHOICES.iter().any(|(c, _)| *c == l) {
@@ -797,7 +823,7 @@ pub fn parse_console(line: &str) -> Result<Option<ChatAction>, String> {
             .join("\n"));
     }
     if line.starts_with('/') {
-        return Err("Commands: text = chat · /ok N · /critico TEXT · /sicurezza CODE · /codici · /comando [si|no] · /lingua CODE · /invia PATH · /fine".into());
+        return Err("Commands: text = chat · /ok N · /critico TEXT · /sicurezza CODE · /codici · /comando [si|no] · /file [si|no] · /lingua CODE · /invia PATH · /fine".into());
     }
     Ok(Some(ChatAction::Text {
         text: line.into(),
