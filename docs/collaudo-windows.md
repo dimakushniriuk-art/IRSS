@@ -14,7 +14,7 @@ Procedura passo per passo, da eseguire in ordine, con le caselle da spuntare. Og
 | | Cosa | Obbligatorio |
 |---|---|---|
 | ☐ | PC con Windows 10 o 11, utente con diritti di amministratore | sì |
-| ☐ | Account GitHub con accesso al repository privato `dimakushniriuk-art/irss` (per scaricare il pacchetto) | sì |
+| ☐ | Account GitHub con accesso al repository `dimakushniriuk-art/IRSS` (per scaricare il pacchetto) | sì |
 | ☐ | Connessione a Internet (solo per scaricare il pacchetto, `cloudflared` e i modelli di traduzione) | sì |
 | ☐ | Cellulare (iPhone o Android) sulla **stessa rete Wi-Fi** del PC, non la rete «ospiti» | per P8 |
 | ☐ | Cuffia con microfono collegata al PC | consigliata per P8 |
@@ -25,11 +25,11 @@ Procedura passo per passo, da eseguire in ordine, con le caselle da spuntare. Og
 
 ## 1. Scaricare il pacchetto
 
-Il pacchetto `irss-prova-windows` viene creato da GitHub Actions a ogni modifica di `main` e resta scaricabile **14 giorni**.
+Il pacchetto `irss-prova-windows` viene creato da GitHub Actions sulle pull request e su `main`, e resta scaricabile **14 giorni**. Finché la correzione non è su `main`, scaricare il pacchetto dall'esecuzione della pull request, non da una vecchia esecuzione di `main`.
 
-1. ☐ Aprire (da collegati a GitHub) l'elenco delle esecuzioni della CI su `main`:
-   https://github.com/dimakushniriuk-art/irss/actions/workflows/ci.yml?query=branch%3Amain
-2. ☐ Cliccare sull'esecuzione più recente con il **segno verde** (in corso = cerchio giallo: aspettare o prendere la precedente verde).
+1. ☐ Aprire (da collegati a GitHub) l'elenco delle esecuzioni della CI:
+   https://github.com/dimakushniriuk-art/IRSS/actions/workflows/ci.yml
+2. ☐ Cliccare sull'esecuzione più recente con il **segno verde** della pull request da provare (in corso = cerchio giallo: aspettare). Dopo il merge si può usare l'esecuzione di `main`.
 3. ☐ In fondo alla pagina, sezione **Artifacts**, cliccare **irss-prova-windows**: si scarica `irss-prova-windows.zip`.
 4. ☐ In Esplora file: tasto destro sullo zip → **Estrai tutto…** → per esempio `Desktop\irss-prova` → Estrai.
 5. ☐ Nella cartella estratta devono esserci: `irss-server.exe`, `irss-ui-client.exe`, `irss-ui-tech.exe`, `irss-ca-tool.exe`, `prova-windows.ps1`, `programma-chiavetta.ps1`, `due-pc.ps1`, `prepara-modelli-traduzione.py`, i file `.bat` numerati da 1 a 9, i `.bat` della prova su due PC (`PREPARA-DUE-PC.bat`, `AVVIA-SERVER.bat`, …) e questi documenti (`LEGGIMI-collaudo.md`, `LEGGIMI-due-pc.md`).
@@ -187,7 +187,7 @@ Procedura completa: [due-pc.md](due-pc.md) (nel pacchetto: `LEGGIMI-due-pc.md`).
 
 - [ ] **P9.1** Due PC sullo stesso Wi-Fi, profilo **Privato**. Chiavette già programmate.
 - [ ] **P9.2** PC del tecnico, due chiavette inserite: `PREPARA-DUE-PC.bat`. Atteso: cartelle `IRSS-CLIENTE` e `IRSS-TECNICO` sulle chiavette.
-- [ ] **P9.3** `AVVIA-SERVER.bat`, accettare l'amministratore. Atteso: indirizzo di questo PC e porta 4433; chiavette aggiornate.
+- [ ] **P9.3** `AVVIA-SERVER.bat`, accettare l'amministratore. Atteso: indirizzo di questo PC e porta 4433; riga «Pagina del telefono: https://….trycloudflare.com/t»; chiavette aggiornate.
 - [ ] **P9.4** Chiavetta cliente nel PC cliente: `IRSS-CLIENTE\AVVIA-CLIENTE.bat`. Atteso: finestra «IRSS - Remote support». PIN `123456`, QR visibile.
 - [ ] **P9.5** PC tecnico, chiavetta tecnico: `IRSS-TECNICO\AVVIA-TECNICO.bat`. PIN `222222`, codice, **Connect to the machine**. Cliente: **ACCEPT**.
 - [ ] **P9.6** Atteso: il tecnico vede lo schermo **vero** del PC cliente (non l'effetto specchio). Chat nei due sensi.

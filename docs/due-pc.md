@@ -10,7 +10,7 @@ Tutto è **solo sviluppo**: chiavi simulate, CA di sviluppo, centralino in casa.
 
 - PC del tecnico (Windows 10/11) e PC del cliente, **stessa rete Wi-Fi** (non la rete ospiti).
 - Chiavetta cliente e chiavetta tecnico già programmate (`2-chiavetta-cliente.bat`, `3-chiavetta-tecnico.bat`).
-- Pacchetto `irss-prova-windows` nuovo, estratto sul PC del tecnico.
+- Pacchetto `irss-prova-windows` nuovo, scaricato dall'esecuzione verde della pull request (non da una vecchia esecuzione di `main`) ed estratto sul PC del tecnico.
 - Profilo di rete **Privato** su entrambi i PC.
 
 ## Una volta sola: preparare le chiavette
