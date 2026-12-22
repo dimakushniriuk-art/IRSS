@@ -102,6 +102,13 @@ impl Recorder {
                     crate::PhoneLine::Stop => "il cliente ha staccato il cellulare",
                 },
             ),
+            Line::Lang { mine: true, code } => s.log.push(
+                t,
+                &format!("lingua della chat scelta su questo capo: {code}"),
+            ),
+            Line::Lang { mine: false, code } => {
+                s.log.push(t, &format!("l'altro capo scrive in: {code}"))
+            }
             Line::System(x) if !x.ends_with('%') => s.log.push(t, x),
             Line::System(_) | Line::Note(_) => {}
         }

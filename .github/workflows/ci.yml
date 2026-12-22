@@ -146,10 +146,12 @@ jobs:
         with:
           path: modelli-traduzione
           key: modelli-${{ hashFiles('scripts/prepara-modelli-traduzione.py') }}
-      - name: Prepara i modelli it-en ed en-it
+      - name: Controlla i modelli di tutte le lingue della chat
         run: |
           pip install --quiet numpy sentencepiece safetensors huggingface_hub
-          python scripts/prepara-modelli-traduzione.py modelli-traduzione it-en en-it
+          python scripts/prepara-modelli-traduzione.py --controlla
+      - name: Prepara alcuni modelli (anche con simbolo di lingua e tc-big)
+        run: python scripts/prepara-modelli-traduzione.py modelli-traduzione it-en en-it en-pl pl-en en-zh en-pt
       - name: Traduzione con i modelli veri
         env:
           IRSS_MODELLI: ${{ github.workspace }}/modelli-traduzione

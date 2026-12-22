@@ -2,8 +2,9 @@
 //! azioni dell'utente in messaggi per il canale e i messaggi ricevuti in righe
 //! da mostrare.
 
+use crate::testi::{self, Testi, f1};
 use crate::{ChatAction, Line, PhoneLine};
-use irss_chat::{Chat, ChatEvent, ChatWire, Side, Translated, safety_text};
+use irss_chat::{Chat, ChatEvent, ChatWire, Side, Translated, has_safety_texts, safety_text};
 use irss_files::{FileWorker, Notice, WorkerConfig};
 use irss_translate::{Quality, Translation, Translator, lang_name};
 use irss_transport::Outgoing;
@@ -20,7 +21,7 @@ pub type Show = Arc<dyn Fn(Line) + Send + Sync>;
 pub struct LinkConfig {
     /// Capo (tecnico o cliente).
     pub side: Side,
-    /// Lingua di chi usa questo capo (it, en, de, fr, es).
+    /// Lingua di chi usa questo capo (una di `irss_chat::CHAT_LANGUAGES`).
     pub lang: String,
     /// File concessi dal cliente.
     pub files_allowed: bool,
@@ -33,13 +34,17 @@ pub struct LinkConfig {
 }
 
 enum Job {
-    Hello(String),
+    /// Il cliente ha comunicato la sua lingua.
+    Hello,
+    /// Il tecnico ha cambiato la propria lingua.
+    MyLang,
     Out(ChatWire),
     In(ChatEvent),
 }
 
 /// Chat e file della sessione.
 pub struct ChatLink {
+    side: Side,
     chat: Arc<Mutex<Chat>>,
     files: FileWorker,
     sent_paths: Arc<Mutex<HashMap<String, PathBuf>>>,
@@ -108,6 +113,7 @@ impl ChatLink {
             (None, None)
         };
         Arc::new(ChatLink {
+            side: cfg.side,
             chat,
             files,
             sent_paths,
@@ -157,10 +163,16 @@ impl ChatLink {
                 (line, w)
             }),
             ChatAction::Safety(code) => chat.compose_safety(&code).map(|(id, w)| {
-                let text = safety_text(&code, &lang)
-                    .or_else(|| safety_text(&code, "it"))
-                    .unwrap_or_default()
-                    .to_owned();
+                if let Some(p) = chat.peer_lang()
+                    && !has_safety_texts(p)
+                {
+                    (self.show)(Line::System(format!(
+                        "Il cliente scrive in {}: per questa lingua non c'è un testo di \
+                         sicurezza approvato, lo riceve in inglese (mai tradotto in automatico).",
+                        lang_name(p)
+                    )));
+                }
+                let text = safety_text(&code, &lang).unwrap_or_default().to_owned();
                 (
                     Line::Critical {
                         id,
@@ -182,15 +194,31 @@ impl ChatLink {
                 .phone_state(on)
                 .map(|w| (Line::Phone(PhoneLine::State(on)), w)),
             ChatAction::PhoneStop => chat.phone_stop().map(|w| (Line::Phone(PhoneLine::Stop), w)),
+            ChatAction::Lang(code) => chat.set_lang(&code).map(|w| {
+                (
+                    Line::Lang {
+                        mine: true,
+                        code: code.clone(),
+                    },
+                    w,
+                )
+            }),
         };
         drop(chat);
         match r {
             Ok((line, w)) => {
+                let new_lang = matches!(line, Line::Lang { .. });
                 (self.show)(line);
-                match self.job(Job::Out(w)) {
+                // In coda dopo i messaggi già scritti: si traducono ancora
+                // dalla lingua in cui sono stati scritti.
+                let out = match self.job(Job::Out(w)) {
                     Some(Job::Out(w)) => Some(Outgoing::Chat(w.to_bytes())),
                     _ => None,
+                };
+                if new_lang {
+                    let _ = self.job(Job::MyLang);
                 }
+                out
             }
             Err(e) => {
                 (self.show)(Line::System(e.to_string()));
@@ -209,17 +237,39 @@ impl ChatLink {
         });
         match r {
             Ok(ChatEvent::Hello { lang }) => {
-                // Solo il tecnico lo segnala (e decide se tradurre).
-                let _ = self.job(Job::Hello(lang));
+                (self.show)(Line::Lang {
+                    mine: false,
+                    code: lang,
+                });
+                // Il tecnico dice se la traduzione è attiva per la coppia.
+                let _ = self.job(Job::Hello);
             }
             Ok(ev) => {
                 if let Some(Job::In(ev)) = self.job(Job::In(ev)) {
-                    for l in event_lines(ev, None) {
+                    for l in event_lines(ev, None, self.texts()) {
                         (self.show)(l);
                     }
                 }
             }
             Err(e) => (self.show)(Line::System(format!("Messaggio ignorato: {e}"))),
+        }
+    }
+
+    /// Lingua attuale di questo capo.
+    pub fn lang(&self) -> String {
+        self.chat
+            .lock()
+            .map_or_else(|_| "it".into(), |c| c.lang().to_owned())
+    }
+
+    /// Testi delle note per chi legge (il cliente nella sua lingua attuale).
+    fn texts(&self) -> &'static Testi {
+        match self.side {
+            Side::Machine => self
+                .chat
+                .lock()
+                .map_or(&testi::IT, |c| testi::testi(c.lang())),
+            Side::Technician => &testi::IT,
         }
     }
 
@@ -253,7 +303,7 @@ enum Received {
 
 /// Righe da mostrare per un evento. `local` è la traduzione fatta su questo
 /// PC (lato tecnico); altrimenti si usa quella allegata dal tecnico.
-fn event_lines(ev: ChatEvent, local: Option<Received>) -> Vec<Line> {
+fn event_lines(ev: ChatEvent, local: Option<Received>, tx: &Testi) -> Vec<Line> {
     match ev {
         ChatEvent::Message {
             id,
@@ -264,7 +314,7 @@ fn event_lines(ev: ChatEvent, local: Option<Received>) -> Vec<Line> {
         } => {
             let (shown, note) = match (local, translation) {
                 (Some(Received::Translated(t)), _) => {
-                    let mut n = format!("tradotto {}", from_lang(&lang));
+                    let mut n = format!("tradotto, originale in {}", lang_name(&lang));
                     if t.pivot {
                         n.push_str(" passando dall'inglese");
                     }
@@ -275,11 +325,12 @@ fn event_lines(ev: ChatEvent, local: Option<Received>) -> Vec<Line> {
                 }
                 (Some(Received::Failed(e)), _) => (text, Some(e)),
                 (None, Some(t)) => {
-                    let mut n = format!("Traduzione automatica {}", from_lang(&lang));
-                    if t.uncertain {
-                        n.push_str(", incerta: chiedi conferma al tecnico");
-                    }
-                    (t.text, Some(format!("{n}. Originale: {text}")))
+                    let n = if t.uncertain {
+                        tx.trad_incerta
+                    } else {
+                        tx.trad_auto
+                    };
+                    (t.text, Some(f1(n, &text)))
                 }
                 (None, None) => (text, None),
             };
@@ -314,15 +365,6 @@ fn event_lines(ev: ChatEvent, local: Option<Received>) -> Vec<Line> {
     }
 }
 
-/// «dall'italiano», «dal tedesco»...
-fn from_lang(code: &str) -> String {
-    match code {
-        "it" | "en" => format!("dall'{}", lang_name(code)),
-        "es" => format!("dallo {}", lang_name(code)),
-        _ => format!("dal {}", lang_name(code)),
-    }
-}
-
 /// Thread della traduzione (PC del tecnico): traduce i messaggi in uscita
 /// nella lingua del cliente e quelli in arrivo nella lingua del tecnico,
 /// sempre nell'ordine in cui arrivano.
@@ -344,7 +386,7 @@ impl TrWorker {
     fn run(mut self, rx: std::sync::mpsc::Receiver<Job>) {
         while let Ok(job) = rx.recv() {
             match job {
-                Job::Hello(peer) => self.hello(&peer),
+                Job::Hello | Job::MyLang => self.status(matches!(job, Job::MyLang)),
                 Job::Out(w) => {
                     let w = self.outgoing(w);
                     if self
@@ -357,7 +399,7 @@ impl TrWorker {
                 }
                 Job::In(ev) => {
                     let local = self.incoming(&ev);
-                    for l in event_lines(ev, local) {
+                    for l in event_lines(ev, local, &testi::IT) {
                         (self.show)(l);
                     }
                 }
@@ -365,14 +407,28 @@ impl TrWorker {
         }
     }
 
-    fn hello(&self, peer: &str) {
-        let (me, _) = self.langs();
+    /// Dice al tecnico se la traduzione è attiva, quando una delle due
+    /// lingue cambia (`mine`: l'ha cambiata il tecnico).
+    fn status(&self, mine: bool) {
+        let (me, peer) = self.langs();
+        let Some(peer) = peer else {
+            return;
+        };
+        let name = lang_name(&peer);
         if peer == me {
+            if mine {
+                (self.show)(Line::System(format!(
+                    "Scrivi nella stessa lingua del cliente ({name}): nessuna traduzione."
+                )));
+            } else {
+                (self.show)(Line::System(format!(
+                    "Il cliente scrive in {name}, come te: nessuna traduzione."
+                )));
+            }
             return;
         }
-        let name = lang_name(peer);
         let msg = match &self.tr {
-            Some(t) if t.route(&me, peer).is_some() && t.route(peer, &me).is_some() => format!(
+            Some(t) if t.route(&me, &peer).is_some() && t.route(&peer, &me).is_some() => format!(
                 "Il cliente scrive in {name}: traduzione automatica attiva su questo PC \
                  (modelli OPUS-MT di Helsinki-NLP, licenza in ATTRIBUZIONE.txt). Il cliente vede \
                  sempre anche il tuo testo originale."
@@ -389,18 +445,26 @@ impl TrWorker {
     }
 
     fn outgoing(&mut self, mut w: ChatWire) -> ChatWire {
-        let (me, peer) = self.langs();
-        let Some(peer) = peer.filter(|p| *p != me) else {
+        let (_, peer) = self.langs();
+        let Some(peer) = peer else {
             return w;
         };
         let Some(tr) = self.tr.as_mut() else {
             return w;
         };
         if let ChatWire::Message {
-            text, translation, ..
+            text,
+            translation,
+            lang,
+            ..
         } = &mut w
         {
-            match tr.translate(text, &me, &peer) {
+            // Dalla lingua in cui è stato scritto (il tecnico può averla
+            // cambiata subito dopo).
+            if *lang == peer {
+                return w;
+            }
+            match tr.translate(text, lang, &peer) {
                 Ok(t) => {
                     let mut n = format!("inviato anche in {}", lang_name(&peer));
                     if t.quality == Quality::Uncertain {
@@ -530,6 +594,17 @@ pub fn parse_console(line: &str) -> Result<Option<ChatAction>, String> {
             }
         };
     }
+    if let Some(l) = line.strip_prefix("/lingua") {
+        let l = l.trim().to_ascii_lowercase();
+        return if crate::LANG_CHOICES.iter().any(|(c, _)| *c == l) {
+            Ok(Some(ChatAction::Lang(l)))
+        } else {
+            Err(format!(
+                "uso: /lingua {}",
+                irss_chat::CHAT_LANGUAGES.join("|")
+            ))
+        };
+    }
     if line == "/codici" {
         return Err(irss_chat::SAFETY_TEXTS
             .iter()
@@ -538,7 +613,7 @@ pub fn parse_console(line: &str) -> Result<Option<ChatAction>, String> {
             .join("\n"));
     }
     if line.starts_with('/') {
-        return Err("Comandi: testo = chat · /ok N · /critico TESTO · /sicurezza CODICE · /codici · /comando [si|no] · /invia PERCORSO · /fine".into());
+        return Err("Comandi: testo = chat · /ok N · /critico TESTO · /sicurezza CODICE · /codici · /comando [si|no] · /lingua CODICE · /invia PERCORSO · /fine".into());
     }
     Ok(Some(ChatAction::Text {
         text: line.into(),
@@ -590,7 +665,15 @@ mod tests {
     fn collect() -> (Show, Arc<Mutex<Vec<Line>>>) {
         let v: Arc<Mutex<Vec<Line>>> = Arc::default();
         let v2 = v.clone();
-        (Arc::new(move |l| v2.lock().unwrap().push(l)), v)
+        // Le righe della lingua sono provate a parte.
+        (
+            Arc::new(move |l| {
+                if !matches!(l, Line::Lang { .. }) {
+                    v2.lock().unwrap().push(l)
+                }
+            }),
+            v,
+        )
     }
 
     fn chat_bytes(rx: &mut mpsc::Receiver<Outgoing>) -> Vec<u8> {
@@ -613,6 +696,150 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         v.lock().unwrap().clone()
+    }
+
+    #[test]
+    fn lingua_cambiata_a_sessione_aperta() {
+        let models = tempfile::tempdir().unwrap();
+        for p in ["it-de", "de-it", "it-fr", "fr-it"] {
+            fake_model(models.path(), p);
+        }
+        let tr = irss_translate::Translator::with_loader(
+            ModelStore::open(models.path()),
+            Glossary::default(),
+            Box::new(|dir| {
+                let words: &'static [(&str, &str)] = if dir.ends_with("it-fr") {
+                    &[("Premi il pulsante", "Appuie sur le bouton")]
+                } else if dir.ends_with("it-de") {
+                    &[("Premi il pulsante", "Drücke den Knopf")]
+                } else {
+                    &[]
+                };
+                Ok(Box::new(Fake(words)) as Box<dyn Engine>)
+            }),
+        );
+        let dirs = tempfile::tempdir().unwrap();
+        let tlines: Arc<Mutex<Vec<Line>>> = Arc::default();
+        let mlines: Arc<Mutex<Vec<Line>>> = Arc::default();
+        let (t2, m2) = (tlines.clone(), mlines.clone());
+        let (tout, mut trx) = mpsc::channel(16);
+        let (mout, mut mrx) = mpsc::channel(16);
+        let tech = ChatLink::start(
+            LinkConfig {
+                side: Side::Technician,
+                lang: "it".into(),
+                files_allowed: false,
+                dest: dirs.path().join("t"),
+                translator: Some(tr),
+                flow: None,
+            },
+            tout,
+            Arc::new(move |l| t2.lock().unwrap().push(l)),
+        );
+        let mach = ChatLink::start(
+            LinkConfig {
+                side: Side::Machine,
+                lang: "de".into(),
+                files_allowed: false,
+                dest: dirs.path().join("m"),
+                translator: None,
+                flow: None,
+            },
+            mout,
+            Arc::new(move |l| m2.lock().unwrap().push(l)),
+        );
+        mach.chat_in(&chat_bytes(&mut trx));
+        tech.chat_in(&chat_bytes(&mut mrx));
+        wait_for(&tlines, 2);
+
+        // Il cliente passa al francese: il tecnico lo vede e traduce in francese.
+        let Some(Outgoing::Chat(b)) = mach.apply(ChatAction::Lang("fr".into())) else {
+            panic!()
+        };
+        assert_eq!(mach.lang(), "fr");
+        tech.chat_in(&b);
+        let t = wait_for(&tlines, 4);
+        assert!(matches!(&t[2], Line::Lang { mine: false, code } if code == "fr"));
+        assert!(matches!(&t[3], Line::System(x) if x.contains("francese") && x.contains("attiva")));
+        assert!(
+            tech.apply(ChatAction::Text {
+                text: "Premi il pulsante S3".into(),
+                critical: true,
+            })
+            .is_none()
+        );
+        mach.chat_in(&chat_bytes(&mut trx));
+        let m = wait_for(&mlines, 4);
+        assert!(
+            matches!(&m[2], Line::Critical { text, .. } if text == "Appuie sur le bouton S3"),
+            "{m:?}"
+        );
+        assert!(
+            matches!(&m[3], Line::Note(n) if n == "Traduction automatique. Original : Premi il pulsante S3")
+        );
+
+        // Il tecnico passa al francese: nessuna traduzione, il cliente lo sa.
+        assert!(tech.apply(ChatAction::Lang("fr".into())).is_none());
+        mach.chat_in(&chat_bytes(&mut trx));
+        let t = wait_for(&tlines, 8);
+        assert!(
+            t.iter()
+                .any(|l| matches!(l, Line::Lang { mine: true, code } if code == "fr"))
+        );
+        assert!(
+            t.iter()
+                .any(|l| matches!(l, Line::System(x) if x.contains("nessuna traduzione")))
+        );
+        assert!(
+            tech.apply(ChatAction::Text {
+                text: "Bonjour".into(),
+                critical: false,
+            })
+            .is_none()
+        );
+        mach.chat_in(&chat_bytes(&mut trx));
+        let m = wait_for(&mlines, 6);
+        assert!(matches!(&m[4], Line::Lang { mine: false, code } if code == "fr"));
+        assert!(matches!(&m[5], Line::Peer(x) if x == "Bonjour"));
+        assert_eq!(m.len(), 6, "nessuna nota di traduzione: {m:?}");
+
+        // Il cliente passa al polacco: niente testi di sicurezza approvati in
+        // polacco, li riceve in inglese e il tecnico è avvisato.
+        let Some(Outgoing::Chat(b)) = mach.apply(ChatAction::Lang("pl".into())) else {
+            panic!()
+        };
+        tech.chat_in(&b);
+        wait_for(&tlines, t.len() + 2);
+        let Some(Outgoing::Chat(b)) = mach.apply(ChatAction::Confirm(1)) else {
+            panic!()
+        };
+        tech.chat_in(&b);
+        wait_for(&tlines, t.len() + 3);
+        let n = tlines.lock().unwrap().len();
+        assert!(tech.apply(ChatAction::Safety("STOP".into())).is_none());
+        mach.chat_in(&chat_bytes(&mut trx));
+        let t = wait_for(&tlines, n + 2);
+        assert!(
+            t.iter().any(
+                |l| matches!(l, Line::System(x) if x.contains("polacco") && x.contains("inglese"))
+            ),
+            "{t:?}"
+        );
+        let m = mlines.lock().unwrap().clone();
+        assert!(m.iter().any(|l| matches!(l,
+            Line::Critical { text, safety: true, .. }
+                if Some(text.as_str()) == safety_text("STOP", "en"))));
+
+        // Lingua non supportata: rifiutata, resta la precedente.
+        assert!(mach.apply(ChatAction::Lang("xx".into())).is_none());
+        assert_eq!(mach.lang(), "pl");
+        assert_eq!(
+            parse_console("/lingua DE").unwrap(),
+            Some(ChatAction::Lang("de".into()))
+        );
+        assert!(parse_console("/lingua ja").is_err());
+        tech.finish();
+        mach.finish();
     }
 
     #[test]
@@ -680,7 +907,10 @@ mod tests {
         assert!(
             matches!(&m[0], Line::Critical { text, mine: false, .. } if text == "Drücke den Knopf S3")
         );
-        assert!(matches!(&m[1], Line::Note(n) if n.contains("Originale: Premi il pulsante S3")));
+        // Nota nella lingua del cliente.
+        assert!(
+            matches!(&m[1], Line::Note(n) if n == "Automatische Übersetzung. Original: Premi il pulsante S3")
+        );
         let t = wait_for(&tlines, 3);
         assert!(matches!(&t[2], Line::Note(n) if n.contains("Drücke den Knopf S3")));
 
@@ -696,7 +926,7 @@ mod tests {
         let t = wait_for(&tlines, 5);
         assert!(matches!(&t[3], Line::Peer(x) if x == "Fatto"));
         assert!(
-            matches!(&t[4], Line::Note(n) if n.contains("dal tedesco") && n.contains("Fertig"))
+            matches!(&t[4], Line::Note(n) if n.contains("originale in tedesco") && n.contains("Fertig"))
         );
         tech.finish();
         mach.finish();

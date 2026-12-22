@@ -12,7 +12,9 @@
 use serde::{Deserialize, Serialize};
 
 mod catalog;
-pub use catalog::{LANGUAGES, SAFETY_TEXTS, SafetyText, safety_text};
+pub use catalog::{
+    CHAT_LANGUAGES, LANGUAGES, SAFETY_TEXTS, SafetyText, has_safety_texts, safety_text,
+};
 
 /// Lunghezza massima di un messaggio (caratteri).
 pub const MAX_TEXT: usize = 10_000;
@@ -69,7 +71,7 @@ pub enum ChatWire {
         id: u32,
         /// Testo originale.
         text: String,
-        /// Lingua di chi scrive (it, en, de, fr, es).
+        /// Lingua di chi scrive (una di `CHAT_LANGUAGES`).
         lang: String,
         /// Istruzione critica da confermare.
         critical: bool,
@@ -79,7 +81,7 @@ pub enum ChatWire {
     },
     /// Lingua di chi scrive da questo capo (all'inizio della chat).
     Hello {
-        /// Codice della lingua (it, en, de, fr, es).
+        /// Codice della lingua (una di `CHAT_LANGUAGES`).
         lang: String,
     },
     /// Testo di sicurezza pre-approvato (sempre da confermare).
@@ -265,6 +267,16 @@ impl Chat {
     /// Lingua dell'altro capo, quando l'ha comunicata.
     pub fn peer_lang(&self) -> Option<&str> {
         self.peer_lang.as_deref()
+    }
+
+    /// Cambia la lingua di questo capo (anche a sessione aperta) e
+    /// restituisce il messaggio che la comunica all'altro capo.
+    pub fn set_lang(&mut self, lang: &str) -> Result<ChatWire, ChatError> {
+        if !CHAT_LANGUAGES.contains(&lang) {
+            return Err(ChatError::Invalid);
+        }
+        self.lang = lang.into();
+        Ok(self.hello())
     }
 
     /// Messaggio iniziale con la lingua di questo capo.
@@ -702,6 +714,57 @@ mod tests {
     }
 
     #[test]
+    fn cambio_lingua_a_sessione_aperta() {
+        let mut t = Chat::new(Side::Technician, "it");
+        let mut m = Chat::new(Side::Machine, "de");
+        t.receive(roundtrip(m.hello())).unwrap();
+        // Il cliente passa al francese: il tecnico lo sa subito.
+        let w = m.set_lang("fr").unwrap();
+        assert_eq!(m.lang(), "fr");
+        assert_eq!(
+            t.receive(roundtrip(w)).unwrap(),
+            ChatEvent::Hello { lang: "fr".into() }
+        );
+        assert_eq!(t.peer_lang(), Some("fr"));
+        // I testi di sicurezza seguono la nuova lingua del cliente.
+        let (id, w) = t.compose_safety("STOP").unwrap();
+        let ChatEvent::Safety { text, .. } = m.receive(roundtrip(w)).unwrap() else {
+            panic!()
+        };
+        assert_eq!(text, safety_text("STOP", "fr").unwrap());
+        t.receive(roundtrip(m.confirm(id).unwrap())).unwrap();
+        // Una traduzione ancora nella lingua di prima viene scartata.
+        let (_, mut w) = t.compose("Premi S3", false).unwrap();
+        if let ChatWire::Message { translation, .. } = &mut w {
+            *translation = Some(Translated {
+                lang: "de".into(),
+                text: "Drücke S3".into(),
+                uncertain: false,
+            });
+        }
+        let ChatEvent::Message { translation, .. } = m.receive(w).unwrap() else {
+            panic!()
+        };
+        assert!(translation.is_none());
+        // Lingua senza testi approvati: testi di sicurezza in inglese.
+        m.set_lang("pl").unwrap();
+        let (_, w) = t.compose_safety("STOP").unwrap();
+        let ChatEvent::Safety { text, .. } = m.receive(roundtrip(w)).unwrap() else {
+            panic!()
+        };
+        assert_eq!(text, safety_text("STOP", "en").unwrap());
+        m.set_lang("fr").unwrap();
+        // Solo lingue della chat; la lingua resta quella di prima.
+        assert!(m.set_lang("xx").is_err());
+        assert!(t.set_lang("ja").is_err());
+        assert_eq!(m.lang(), "fr");
+        // Anche il tecnico può cambiare la propria.
+        let w = t.set_lang("en").unwrap();
+        m.receive(roundtrip(w)).unwrap();
+        assert_eq!(m.peer_lang(), Some("en"));
+    }
+
+    #[test]
     fn testi_puliti_e_limitati() {
         let mut t = Chat::new(Side::Technician, "it");
         assert!(t.compose("   ", false).is_err());
@@ -722,6 +785,6 @@ mod tests {
             }
         }
         // Lingua sconosciuta: italiano.
-        assert_eq!(safety_text("STOP", "xx"), safety_text("STOP", "it"));
+        assert_eq!(safety_text("STOP", "xx"), safety_text("STOP", "en"));
     }
 }
