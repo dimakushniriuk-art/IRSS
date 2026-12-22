@@ -2,7 +2,7 @@
 //! azioni dell'utente in messaggi per il canale e i messaggi ricevuti in righe
 //! da mostrare.
 
-use crate::{ChatAction, Line};
+use crate::{ChatAction, Line, PhoneLine};
 use irss_chat::{Chat, ChatEvent, ChatWire, Side, Translated, safety_text};
 use irss_files::{FileWorker, Notice, WorkerConfig};
 use irss_translate::{Quality, Translation, Translator, lang_name};
@@ -174,6 +174,14 @@ impl ChatLink {
             ChatAction::Confirm(id) => chat.confirm(id).map(|w| (Line::Confirmed(id), w)),
             ChatAction::Control(on) => chat.control(on).map(|w| (Line::Control(on), w)),
             ChatAction::RequestControl => chat.request_control().map(|w| (Line::ControlRequest, w)),
+            ChatAction::PhoneAsk => chat.phone_ask().map(|w| (Line::Phone(PhoneLine::Ask), w)),
+            ChatAction::PhoneInvite(url) => chat
+                .phone_invite(&url)
+                .map(|w| (Line::Phone(PhoneLine::Invite(url)), w)),
+            ChatAction::PhoneState(on) => chat
+                .phone_state(on)
+                .map(|w| (Line::Phone(PhoneLine::State(on)), w)),
+            ChatAction::PhoneStop => chat.phone_stop().map(|w| (Line::Phone(PhoneLine::Stop), w)),
         };
         drop(chat);
         match r {
@@ -298,6 +306,10 @@ fn event_lines(ev: ChatEvent, local: Option<Received>) -> Vec<Line> {
         ChatEvent::Confirmed { id } => vec![Line::Confirmed(id)],
         ChatEvent::Control { enabled } => vec![Line::Control(enabled)],
         ChatEvent::ControlRequest => vec![Line::ControlRequest],
+        ChatEvent::PhoneAsk => vec![Line::Phone(PhoneLine::Ask)],
+        ChatEvent::PhoneInvite { url } => vec![Line::Phone(PhoneLine::Invite(url))],
+        ChatEvent::PhoneState { connected } => vec![Line::Phone(PhoneLine::State(connected))],
+        ChatEvent::PhoneStop => vec![Line::Phone(PhoneLine::Stop)],
         ChatEvent::Hello { .. } => vec![],
     }
 }

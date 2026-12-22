@@ -102,6 +102,44 @@ pub enum ChatWire {
     },
     /// Il tecnico chiede al cliente di abilitare mouse e tastiera.
     ControlRequest,
+    /// Il cliente chiede un codice per collegare il cellulare (solo macchina).
+    PhoneAsk,
+    /// Indirizzo da mostrare come QR al cliente (solo tecnico).
+    PhoneInvite {
+        /// `https://<centralino>/t#1.…`
+        url: String,
+    },
+    /// Il cellulare si è collegato (`true`) o staccato (solo tecnico).
+    PhoneState {
+        /// Collegato.
+        connected: bool,
+    },
+    /// Il cliente stacca il cellulare (solo macchina).
+    PhoneStop,
+}
+
+/// Lunghezza massima dell'indirizzo per il cellulare.
+pub const MAX_PHONE_URL: usize = 400;
+
+/// Indirizzo accettabile per il QR del cellulare: HTTPS (o HTTP solo verso
+/// questo PC, per le prove), pagina `/t`, invito nel frammento, nessuno spazio.
+pub fn valid_phone_url(url: &str) -> bool {
+    let rest = if let Some(r) = url.strip_prefix("https://") {
+        r
+    } else if let Some(r) = url.strip_prefix("http://") {
+        let host = r.split(['/', ':']).next().unwrap_or("");
+        if !(host == "127.0.0.1" || host == "localhost" || r.starts_with("[::1]")) {
+            return false;
+        }
+        r
+    } else {
+        return false;
+    };
+    url.len() <= MAX_PHONE_URL
+        && url.bytes().all(|b| b.is_ascii_graphic())
+        && rest.split_once("/t#1.").is_some_and(|(host, frag)| {
+            !host.is_empty() && !host.contains(['/', '@', '?', '#']) && !frag.is_empty()
+        })
 }
 
 impl ChatWire {
@@ -163,6 +201,20 @@ pub enum ChatEvent {
     },
     /// Il tecnico chiede mouse e tastiera.
     ControlRequest,
+    /// Il cliente chiede di collegare il cellulare.
+    PhoneAsk,
+    /// Indirizzo (già controllato) da mostrare come QR.
+    PhoneInvite {
+        /// Indirizzo.
+        url: String,
+    },
+    /// Cellulare collegato o staccato.
+    PhoneState {
+        /// Collegato.
+        connected: bool,
+    },
+    /// Il cliente stacca il cellulare.
+    PhoneStop,
 }
 
 /// Stato della chat di un capo.
@@ -321,6 +373,47 @@ impl Chat {
         Ok(ChatWire::ControlRequest)
     }
 
+    /// Chiede un codice per il cellulare (solo cliente).
+    pub fn phone_ask(&self) -> Result<ChatWire, ChatError> {
+        self.only(
+            Side::Machine,
+            "solo il cliente chiede il codice del cellulare",
+        )?;
+        Ok(ChatWire::PhoneAsk)
+    }
+
+    /// Manda l'indirizzo per il QR del cellulare (solo tecnico).
+    pub fn phone_invite(&self, url: &str) -> Result<ChatWire, ChatError> {
+        self.only(
+            Side::Technician,
+            "solo il tecnico crea il codice del cellulare",
+        )?;
+        if !valid_phone_url(url) {
+            return Err(ChatError::Invalid);
+        }
+        Ok(ChatWire::PhoneInvite { url: url.into() })
+    }
+
+    /// Avvisa che il cellulare si è collegato o staccato (solo tecnico).
+    pub fn phone_state(&self, connected: bool) -> Result<ChatWire, ChatError> {
+        self.only(Side::Technician, "solo il tecnico vede il cellulare")?;
+        Ok(ChatWire::PhoneState { connected })
+    }
+
+    /// Stacca il cellulare (solo cliente).
+    pub fn phone_stop(&self) -> Result<ChatWire, ChatError> {
+        self.only(Side::Machine, "solo il cliente stacca il cellulare da qui")?;
+        Ok(ChatWire::PhoneStop)
+    }
+
+    fn only(&self, side: Side, msg: &'static str) -> Result<(), ChatError> {
+        if self.side == side {
+            Ok(())
+        } else {
+            Err(ChatError::NotAllowed(msg))
+        }
+    }
+
     /// Elabora un messaggio ricevuto.
     pub fn receive(&mut self, wire: ChatWire) -> Result<ChatEvent, ChatError> {
         match wire {
@@ -397,6 +490,25 @@ impl Chat {
                 }
                 Ok(ChatEvent::ControlRequest)
             }
+            ChatWire::PhoneAsk => {
+                self.only(Side::Technician, "richiesta del cellulare dal tecnico")?;
+                Ok(ChatEvent::PhoneAsk)
+            }
+            ChatWire::PhoneStop => {
+                self.only(Side::Technician, "cellulare staccato dal tecnico")?;
+                Ok(ChatEvent::PhoneStop)
+            }
+            ChatWire::PhoneInvite { url } => {
+                self.only(Side::Machine, "codice del cellulare dal cliente")?;
+                if !valid_phone_url(&url) {
+                    return Err(ChatError::Invalid);
+                }
+                Ok(ChatEvent::PhoneInvite { url })
+            }
+            ChatWire::PhoneState { connected } => {
+                self.only(Side::Machine, "stato del cellulare dal cliente")?;
+                Ok(ChatEvent::PhoneState { connected })
+            }
         }
     }
 }
@@ -405,6 +517,60 @@ impl Chat {
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cellulare_solo_nei_sensi_previsti() {
+        let mut m = Chat::new(Side::Machine, "it");
+        let mut t = Chat::new(Side::Technician, "it");
+        let url = "https://irss.example.com/t#1.abc.def.ghi";
+        assert_eq!(
+            t.receive(m.phone_ask().unwrap()).unwrap(),
+            ChatEvent::PhoneAsk
+        );
+        assert_eq!(
+            m.receive(t.phone_invite(url).unwrap()).unwrap(),
+            ChatEvent::PhoneInvite { url: url.into() }
+        );
+        assert_eq!(
+            m.receive(t.phone_state(true).unwrap()).unwrap(),
+            ChatEvent::PhoneState { connected: true }
+        );
+        assert_eq!(
+            t.receive(m.phone_stop().unwrap()).unwrap(),
+            ChatEvent::PhoneStop
+        );
+        // Sensi sbagliati.
+        assert!(m.phone_invite(url).is_err() && t.phone_ask().is_err());
+        assert!(
+            t.receive(ChatWire::PhoneInvite { url: url.into() })
+                .is_err()
+        );
+        assert!(m.receive(ChatWire::PhoneAsk).is_err());
+        assert!(m.receive(ChatWire::PhoneStop).is_err());
+        assert!(t.receive(ChatWire::PhoneState { connected: true }).is_err());
+        // Indirizzi non ammessi, anche se arrivano dal tecnico.
+        for bad in [
+            "http://irss.example.com/t#1.a",
+            "https://irss.example.com/altro#1.a",
+            "https://user@irss.example.com/t#1.a",
+            "https://irss.example.com/t#1.a b",
+            "javascript:alert(1)//t#1.a",
+            "https:///t#1.a",
+            "https://irss.example.com/t#1.",
+        ] {
+            assert!(!valid_phone_url(bad), "{bad}");
+            assert!(
+                m.receive(ChatWire::PhoneInvite { url: bad.into() })
+                    .is_err()
+            );
+        }
+        assert!(valid_phone_url("http://127.0.0.1:8080/t#1.a.b.c"));
+        assert!(valid_phone_url("https://irss.example.com:8443/t#1.a.b.c"));
+        assert!(!valid_phone_url(&format!(
+            "https://x/t#1.{}",
+            "a".repeat(400)
+        )));
+    }
 
     fn roundtrip(w: ChatWire) -> ChatWire {
         ChatWire::from_bytes(&w.to_bytes()).unwrap()
