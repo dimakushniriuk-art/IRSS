@@ -25,6 +25,11 @@ param(
     [switch]$SenzaElevazione
 )
 $ErrorActionPreference = "Stop"
+# I .bat leggono lo stdout: un throw da solo finisce sullo stderr e in CI non si vede.
+trap {
+    Write-Host $_
+    exit 1
+}
 $B = $PSScriptRoot
 $Prova = Join-Path $env:USERPROFILE "IRSS-prova"
 $DuePc = Join-Path $env:USERPROFILE "IRSS-due-pc"
@@ -297,7 +302,7 @@ switch ($Azione) {
         $radice = Split-Path $cartella -Parent
         if (-not $radice.EndsWith("\")) { $radice = $radice + "\" }
         if (-not (Test-Path (Join-Path $radice "IRSS-SIM\machine.cert"))) {
-            throw "AVVIA-CLIENTE.bat va lanciato dalla chiavetta del cliente, cartella IRSS-CLIENTE. Prima: PREPARA-DUE-PC.bat sul PC del tecnico."
+            throw "AVVIA-CLIENTE.bat va lanciato dalla chiavetta del cliente, cartella IRSS-CLIENTE. Prima PREPARA-DUE-PC.bat sul PC del tecnico."
         }
         $exe = Join-Path $cartella "irss-ui-client.exe"
         if (-not (Test-Path $exe)) { throw "manca irss-ui-client.exe sulla chiavetta. Rilancia PREPARA-DUE-PC.bat." }
@@ -314,7 +319,7 @@ switch ($Azione) {
         $radice = Split-Path $cartella -Parent
         if (-not $radice.EndsWith("\")) { $radice = $radice + "\" }
         if (-not (Test-Path (Join-Path $radice "IRSS-SIM\technician.cert"))) {
-            throw "AVVIA-TECNICO.bat va lanciato dalla chiavetta del tecnico, cartella IRSS-TECNICO. Prima: PREPARA-DUE-PC.bat sul PC del tecnico."
+            throw "AVVIA-TECNICO.bat va lanciato dalla chiavetta del tecnico, cartella IRSS-TECNICO. Prima PREPARA-DUE-PC.bat sul PC del tecnico."
         }
         $exe = Join-Path $cartella "irss-ui-tech.exe"
         if (-not (Test-Path $exe)) { throw "manca irss-ui-tech.exe sulla chiavetta. Rilancia PREPARA-DUE-PC.bat." }

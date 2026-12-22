@@ -125,9 +125,9 @@ jobs:
           $out = cmd /c "prova-bat\CHIUDI-DUE-PC.bat < invio.txt" | Out-String
           Write-Host $out
           if ($out -notmatch "Programmi IRSS chiusi") { throw "CHIUDI-DUE-PC.bat non riuscito" }
-          $out = cmd /c "prova-bat\AVVIA-CLIENTE.bat < invio.txt" | Out-String
+          $out = cmd /c "prova-bat\AVVIA-CLIENTE.bat < invio.txt 2>&1" | Out-String
           Write-Host $out
-          if ($out -notmatch "AVVIA-CLIENTE.bat va lanciato dalla chiavetta") { throw "AVVIA-CLIENTE.bat non controlla la chiavetta" }
+          if ($out -notmatch "va lanciato dalla chiavetta del cliente") { throw "AVVIA-CLIENTE.bat non controlla la chiavetta" }
   riproducibile:
     # Due compilazioni in cartelle diverse devono dare programmi identici, byte per byte.
     if: github.event_name == 'push'
