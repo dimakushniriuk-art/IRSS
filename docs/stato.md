@@ -45,8 +45,9 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 - **Tutto ciò che resta da fare** è nel riepilogo in cima a [piano.md](piano.md) e in [blocchi.md](blocchi.md).
 - **CI di `main` dopo la PR #27 (22/12 sera):** i job `check` Linux/Windows sono verdi. Rossi: `misure` (`irss-server --help` stampava l’aiuto e usciva con 1), `traduzione` (fr-en e nl-en senza `model.shared.weight`), `riproducibile-windows` (impronte diverse). I rami precedenti di correzione e di documentazione non avevano pull request. Questo ramo unisce le due correzioni: `--help` esce con 0; lo script dei modelli copia `model.shared.weight` e rifà un modello in cache incompleto; Windows usa `/Brepro`; il job Windows gira anche sulla PR; c’è la documentazione per funzione e lo sblocco della finestra di sessione.
 - **Prove locali di questo ramo (22/12 notte):** `irss-server --help` esce con 0; i 28 modelli della CI hanno `model.shared.weight`; `modelli_veri` passa, comprese le 15 lingue; `documentazione.py --controlla --base origin/main` è allineato. `/Brepro` si vede solo sulla CI GitHub della PR.
-- **Prossimo lavoro senza Dima:** merge di questa PR dopo che Dima la indica. Fuori dai blocchi restano collaudo Windows, chiavette vere, dominio, telefoni veri.
-- **Serve da Dima:** secondo revisore, secondo custode della CA, dominio; YubiKey vere prima di chiudere il passo 6; merge di questa PR; prove insieme sul PC, sulle chiavette e sui telefoni.
+- **Ramo pronto, PR non aperta (22/12 notte):** `cursor/fix-ci-documentazione-714b` è su GitHub. L’apertura della pull request è stata rifiutata: l’account GitHub collegato a Cursor non è collaboratore (`must be a collaborator`). Senza PR la CI di questo ramo non parte.
+- **Prossimo lavoro senza Dima:** aprire e poi mergiare la PR di questo ramo, dopo che Dima la indica. Fuori dai blocchi restano collaudo Windows, chiavette vere, dominio, telefoni veri.
+- **Serve da Dima:** aprire la PR da `cursor/fix-ci-documentazione-714b` verso `main` (oppure dare a Cursor i permessi di collaboratore); secondo revisore, secondo custode della CA, dominio; YubiKey vere prima di chiudere il passo 6; merge della PR quando la CI è verde; prove insieme sul PC, sulle chiavette e sui telefoni.
 
 ## Cosa è stato fatto e perché
 
