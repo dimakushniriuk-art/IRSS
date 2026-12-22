@@ -2,8 +2,9 @@
 
 Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a ogni sessione di lavoro.
 
-## Dove siamo (21 dicembre 2026)
+## Dove siamo (22 dicembre 2026)
 
+- **Lavoro da due strumenti (22/12):** Dima può lavorare da Claude Code e da Cursor. La memoria condivisa è solo il repository GitHub, ramo `main`. Istruzioni identiche in `CLAUDE.md` e `AGENTS.md`; procedura in [lavoro-condiviso.md](lavoro-condiviso.md). Le chat dei due strumenti non si vedono: ogni avanzamento va scritto qui e pushato.
 - **Fase 0, tappa 1 completata:** CA di sviluppo, firme, certificati, elenco di revoca e codice di assistenza (QR) firmato da una chiavetta USB simulata.
 - **Fase 0, tappa 2 completata:** logica del centralino in memoria: login del tecnico con la sua chiave, richiesta di sessione con controllo «tecnico abilitato per questo cliente», risposta «Accetta / Rifiuta» firmata dalla chiave del cliente, profilo riducibile, rifiuto automatico dopo 2 minuti, registro eventi. Provabile con `irss-server prova-sessione`.
 - **Fase 0, tappa 3 completata:** relay QUIC «cieco», TLS 1.3 da capo a capo, legame del canale alle chiavi (firma dell'exporter TLS), chat di prova, battito, «Termina», chiusura alla rimozione della chiave (~250 ms). Provato con tre processi separati.
@@ -36,6 +37,7 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 
 | Data | Fatto | Perché |
 |---|---|---|
+| 2026-12-22 | Lavoro condiviso Claude Code / Cursor: `AGENTS.md`, `CLAUDE.md` allineati, [lavoro-condiviso.md](lavoro-condiviso.md) | I due strumenti non condividono le chat; senza documenti nel repository il lavoro si perde o diverge |
 | 2026-12-21 | Specifica tecnica v1 e schema dei 16 passi | Fissare le scelte prima del codice |
 | 2026-12-21 | Nome IRSS, proprietà di Dima | Decisione di Dima |
 | 2026-12-21 | Repository, workspace Cargo, CI Linux+Windows, cargo-deny | Processo sicuro fin dal primo commit (IEC 62443-4-1) |
