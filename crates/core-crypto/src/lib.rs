@@ -25,19 +25,19 @@ pub const NONCE_LEN: usize = 16;
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum CryptoError {
     /// Chiave pubblica non valida.
-    #[error("chiave pubblica non valida")]
+    #[error("invalid public key")]
     InvalidPublicKey,
     /// Chiave privata non valida.
-    #[error("chiave privata non valida")]
+    #[error("invalid private key")]
     InvalidSecretKey,
     /// Firma malformata o non corrispondente.
-    #[error("firma non valida")]
+    #[error("invalid signature")]
     InvalidSignature,
     /// Il generatore casuale del sistema non risponde.
-    #[error("generatore casuale non disponibile")]
+    #[error("system random generator unavailable")]
     Random,
     /// La chiave non ha potuto firmare (rimossa, bloccata, PIN errato...).
-    #[error("firma non riuscita: {0}")]
+    #[error("signing failed: {0}")]
     Signing(String),
 }
 

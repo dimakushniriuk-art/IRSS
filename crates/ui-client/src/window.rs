@@ -28,6 +28,16 @@ pub struct ClientShared {
     pub ctx: Option<egui::Context>,
     /// Stato dei file della sessione.
     pub files: Arc<Mutex<irss_ui_common::FilesUi>>,
+    /// Partecipanti della sessione condivisa.
+    pub party: Option<irss_proto::PartyView>,
+    /// Richiesta di un collega in attesa di «Accetta».
+    pub pending: Option<irss_proto::PendingView>,
+    /// Risposta all'invito: `Some(true)` Accetta, `Some(false)` Rifiuta.
+    pub invite_answer: Option<bool>,
+    /// Azione dell'operatore sulla barra partecipanti.
+    pub party_click: Option<irss_ui_common::party::PartyClick>,
+    /// Canali dei tecnici invitati.
+    pub hub: Option<crate::session::GuestHub>,
 }
 
 impl ClientShared {
@@ -212,6 +222,27 @@ impl SessionView {
                             .color(theme::MUTED),
                     )
                     .on_hover_text(t.durata_aiuto);
+                    let command = shared
+                        .party
+                        .as_ref()
+                        .and_then(|p| p.commander.clone())
+                        .unwrap_or_else(|| self.info.technician.clone());
+                    ui.label(
+                        RichText::new(format!("Command: {command}"))
+                            .small()
+                            .color(theme::ACCENT),
+                    );
+                    ui.label(
+                        RichText::new(if control_on { "Mouse on" } else { "View only" })
+                            .small()
+                            .color(theme::MUTED),
+                    );
+                    if self.info.profile.files {
+                        ui.label(RichText::new("Files").small().color(theme::FILES));
+                    }
+                    if phone.connected {
+                        ui.label(RichText::new("Phone").small().color(theme::OK));
+                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
                             .add(theme::danger(t.termina).min_size(egui::vec2(110.0, 34.0)))
@@ -231,6 +262,39 @@ impl SessionView {
                     });
                 });
             });
+
+        if let Ok(shared) = self.shared.lock() {
+            if let Some(party) = shared.party.clone() {
+                egui::Panel::top("partecipanti-cliente").show(ui, |ui| {
+                    if let Some(click) =
+                        irss_ui_common::party::bar(ui, &party, true, &self.info.machine)
+                        && let Ok(mut s) = self.shared.lock()
+                    {
+                        s.party_click = Some(click);
+                    }
+                });
+            }
+            if let Some(pending) = shared.pending.clone() {
+                egui::Panel::top("invito-cliente").show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(format!(
+                            "{} asks to join. New technicians start view only.",
+                            pending.technician
+                        ));
+                        if ui.button("Accept").clicked()
+                            && let Ok(mut s) = self.shared.lock()
+                        {
+                            s.invite_answer = Some(true);
+                        }
+                        if ui.button("Reject").clicked()
+                            && let Ok(mut s) = self.shared.lock()
+                        {
+                            s.invite_answer = Some(false);
+                        }
+                    });
+                });
+            }
+        }
 
         let mut actions = Vec::new();
         if self.chat.open {

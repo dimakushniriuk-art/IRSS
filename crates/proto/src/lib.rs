@@ -9,6 +9,7 @@ pub mod api;
 pub mod base45;
 pub mod cert;
 pub mod nonce;
+pub mod party;
 pub mod qr;
 pub mod session;
 pub mod session_log;
@@ -18,6 +19,9 @@ mod signed;
 pub use api::{ApiRequest, ApiResponse, ApiState, PendingView};
 pub use cert::{CertBody, CertKind, Certificate, Env, RevocationList, TrustAnchor};
 pub use nonce::NonceStore;
+pub use party::{
+    INVITE_PREFIX, MAX_TECHS, Participant, PartyOp, PartyView, invite_from_text, invite_to_text,
+};
 pub use qr::{QrPayload, QrPolicy, SignedQr, VerifiedQr};
 pub use session::{DecisionBody, Profile, SignedDecision};
 pub use session_log::{LogEvent, SealedLog, SessionLog};
@@ -29,22 +33,22 @@ pub const FORMAT_VERSION: u8 = 1;
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum ProtoError {
     /// Dati CBOR non leggibili.
-    #[error("dati non validi: {0}")]
+    #[error("invalid data: {0}")]
     Decode(String),
     /// Errore di serializzazione.
-    #[error("serializzazione non riuscita: {0}")]
+    #[error("serialization failed: {0}")]
     Encode(String),
     /// Versione del formato non supportata.
-    #[error("versione {0} non supportata")]
+    #[error("unsupported version {0}")]
     Version(u8),
     /// Errore crittografico.
     #[error(transparent)]
     Crypto(#[from] irss_core_crypto::CryptoError),
     /// Certificato emesso da un'altra CA.
-    #[error("certificato non emesso da questa CA")]
+    #[error("certificate not issued by this CA")]
     WrongIssuer,
     /// Ambiente (sviluppo/produzione) diverso da quello atteso.
-    #[error("ambiente sbagliato: certificato di {found:?}, atteso {expected:?}")]
+    #[error("wrong environment: certificate is {found:?}, expected {expected:?}")]
     WrongEnv {
         /// Ambiente del certificato.
         found: cert::Env,
@@ -52,30 +56,30 @@ pub enum ProtoError {
         expected: cert::Env,
     },
     /// Tipo di certificato non adatto all'uso.
-    #[error("tipo di certificato sbagliato")]
+    #[error("wrong certificate type")]
     WrongKind,
     /// Certificato non ancora valido o scaduto.
-    #[error("certificato fuori dal periodo di validità")]
+    #[error("certificate outside its validity period")]
     CertExpired,
     /// Certificato revocato.
-    #[error("certificato revocato")]
+    #[error("certificate revoked")]
     Revoked,
     /// Elenco di revoca troppo vecchio.
-    #[error("elenco di revoca scaduto: serve un elenco aggiornato")]
+    #[error("revocation list expired: an updated list is required")]
     StaleRevocationList,
     /// Il QR appartiene a un'altra macchina.
-    #[error("il QR non corrisponde alla macchina del certificato")]
+    #[error("QR does not match the machine certificate")]
     MachineMismatch,
     /// QR scaduto o con orari impossibili.
-    #[error("QR scaduto o non ancora valido")]
+    #[error("QR expired or not yet valid")]
     QrExpired,
     /// QR con validità più lunga del consentito.
-    #[error("validità del QR troppo lunga")]
+    #[error("QR lifetime too long")]
     QrLifetime,
     /// QR già usato.
-    #[error("QR già usato")]
+    #[error("QR already used")]
     Replay,
     /// Impossibile salvare il registro: per sicurezza si rifiuta.
-    #[error("registro non scrivibile: {0}")]
+    #[error("log not writable: {0}")]
     Storage(String),
 }

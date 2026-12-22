@@ -38,7 +38,7 @@ pub use tls::RelayIdentity;
 #[derive(Debug, thiserror::Error)]
 pub enum TransportError {
     /// Errore di rete o di I/O.
-    #[error("rete: {0}")]
+    #[error("network: {0}")]
     Io(#[from] std::io::Error),
     /// Errore TLS.
     #[error("TLS: {0}")]
@@ -47,10 +47,10 @@ pub enum TransportError {
     #[error("QUIC: {0}")]
     Quic(String),
     /// Messaggio non valido.
-    #[error("messaggio non valido: {0}")]
+    #[error("invalid message: {0}")]
     Protocol(String),
     /// Verifica dell'altro capo fallita: la sessione non parte.
-    #[error("identità dell'altro capo non valida: {0}")]
+    #[error("peer identity not valid: {0}")]
     PeerRejected(String),
     /// Errore crittografico.
     #[error(transparent)]

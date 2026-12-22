@@ -393,4 +393,43 @@ fn modelli_veri() {
             assert!(r.text.contains("M2") || r.text.contains("S3"));
         }
     }
+    // Tutte le 15 lingue: frase tecnica dall'inglese e verso l'inglese.
+    let frase = "Please press the green button and wait for the motor M2 to stop.";
+    for lang in crate::LANGS {
+        if lang == "en" {
+            continue;
+        }
+        if t.store().has("en", lang) {
+            let r = t.translate(frase, "en", lang).unwrap();
+            assert!(!r.text.is_empty(), "en→{lang} vuoto");
+            assert!(r.text.contains("M2"), "M2 perso in en→{lang}: {}", r.text);
+        }
+        if t.store().has(lang, "en") {
+            let r = t
+                .translate("The machine shows alarm E-4021 on the HMI.", lang, "en")
+                .unwrap();
+            assert!(!r.text.is_empty(), "{lang}→en vuoto");
+        }
+    }
+}
+
+/// Frasi tecniche: i termini protetti restano in ogni lingua dichiarata.
+#[test]
+fn frasi_tecniche_conservano_i_termini() {
+    let g = Glossary::default();
+    for lang in crate::LANGS {
+        let p = protect(
+            "Press S3, wait 10 seconds, check 6 bar on the HMI, motor M2, alarm E-4021.",
+            &g,
+            lang,
+        );
+        let back = restore(&p.masked, &p);
+        for term in ["S3", "10", "6 bar", "HMI", "M2", "E-4021"] {
+            assert!(back.contains(term), "{term} perso per {lang}: {back}");
+        }
+    }
+    assert!(
+        !crate::is_supported("ar"),
+        "arabo solo quando il testo misto si legge dritto"
+    );
 }

@@ -21,18 +21,18 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 
 ### Può farlo Claude senza Dima
 - [x] Procedura di collaudo su Windows e cellulare con caselle e script `.bat` numerati ([collaudo-windows.md](collaudo-windows.md))
-- [ ] Procedura scritta per il confronto con TeamViewer/AnyDesk (passo 9)
-- [ ] Video dal telefono: Opus (passo 9.2)
+- [x] Procedura scritta per il confronto con TeamViewer/AnyDesk ([confronto-teamviewer-anydesk.md](confronto-teamviewer-anydesk.md))
+- [~] Video dal telefono: Opus provato in automatico; resta G.711 finché il codec ha `unsafe` (passo 9.2)
 - [x] «Annulla» del tecnico comunicato al centralino (passo 7)
 - [x] Centralino: certificato stabile, revoca e durata comunicate durante la sessione (passi 6-8)
 - [x] Console HTTPS del centralino, log automatico firmato, postazione CA senza hardware vero (blocchi 5-7)
 - [x] Ripiego su TCP/443 per le reti che bloccano UDP, proxy in uscita (passo 8)
 - [x] Schermo: datagrammi QUIC, cattura più veloce (DXGI/WGC), più schermi, puntatore (passo 9; da provare su Windows vero)
 - [x] File: scelta del file e di intere cartelle con finestra di dialogo; coda, avanzamento e annulla; gestore locale/remoto (passo 10; da provare su Windows)
-- [ ] Traduzione: prova di tutte le 15 lingue della chat con frasi tecniche vere, modelli nel pacchetto con manifesto firmato, arabo con testo da destra a sinistra (passo 11)
-- [ ] Installatore Windows senza firma per il pilota, aggiornamenti scaricati dal centralino (passo 12)
-- [ ] Build riproducibili su Windows; procedura scritta per difetti e vulnerabilità (CRA) (passo 3)
-- [ ] Misure: dimensione del programma (< 15 MB) e memoria (< 150 MB) (passo 13)
+- [x] Traduzione: prova di tutte le 15 lingue della chat con frasi tecniche; modelli nel pacchetto con manifesto; arabo ancora fuori (passo 11)
+- [x] Installatore Windows senza firma per il pilota, aggiornamenti scaricati dal centralino (passo 12)
+- [x] Build riproducibili su Windows; procedura scritta per difetti e vulnerabilità (CRA) (passo 3)
+- [x] Misure automatiche di dimensione e memoria in CI (passo 13; i tetti 15 MB / 150 MB si leggono dai file della CI)
 - [x] Lettura del QR da file immagine (passo 7)
 - [ ] Lettura del QR dalla fotocamera (passo 7; serve il PC)
 
@@ -73,9 +73,9 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] CI verifica che la simulazione non entri nei rilasci
 - [x] SBOM a ogni build (CycloneDX, job CI `sbom`, un file per programma)
 - [x] Build riproducibili su Linux (job CI `riproducibile`: due cartelle diverse, stesse impronte SHA-256)
-- [ ] Build riproducibili anche su Windows
+- [x] Build riproducibili anche su Windows (job CI `riproducibile-windows`)
 - [ ] Firma dei binari (Authenticode) con chiave fuori dalla CI
-- [ ] Procedura scritta: revisione, difetti, vulnerabilità, segnalazioni CRA
+- [x] Procedura scritta: revisione, difetti, vulnerabilità, segnalazioni CRA → [procedura-cra.md](procedura-cra.md)
 - [~] Prove con dati casuali in CI su tutti i formati, canale e schermo compresi (cargo-fuzz prolungato: passo 13)
 
 ### 4. CA offline e nucleo crittografico **(c)** `[~]`
@@ -164,7 +164,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Video VP8 in Rust puro (`vp8-encoder`/`vp8-decoder`, niente libvpx in C): VP8 in movimento, ritocco senza perdita appena lo schermo è fermo (testi nitidi); `--senza-perdita` per i soli riquadri LZ4. Misura a 1920×1080 con una finestra trascinata: da 7,5 a 2,0 Mbit/s, codifica ~40 ms per immagine
 - [x] **Rete scarsa (requisito di Dima: più veloce e reattivo di ogni altro sistema, anche con Internet scarso).** Controllo del flusso con conferme (schermo e file a pezzi da 16 KiB, solo quando la rete ha spazio; mouse, tastiera, chat e battito sempre subito), banda e risoluzione del video adattive, QUIC con BBR, prima immagine a bassa banda, fino a 15 immagini al secondo
 - [x] Simulatore di rete (banda, ritardo, coda, perdite) e misura `examples/rete-scarsa.rs` (1920×1080, finestra trascinata, mouse→schermo); prova automatica in CI su rete scarsa
-- [ ] Confronto con TeamViewer/AnyDesk sullo stesso PC e con la stessa rete limitata (procedura da preparare per Dima)
+- [ ] Confronto con TeamViewer/AnyDesk sullo stesso PC e con la stessa rete limitata (procedura in [confronto-teamviewer-anydesk.md](confronto-teamviewer-anydesk.md); la prova la fa Dima)
 - [x] Ritocco senza perdita più compatto: deflate con filtro sulle righe (3-5 volte meno byte di LZ4 su schermate vere: 74 kB invece di 406 kB per 1400×900), decompressione limitata alla dimensione del riquadro
 - [x] Schermo su datagrammi QUIC cifrati da capo a capo (AES-GCM); se un pezzo manca si chiede un fotogramma intero. Ripiego sul flusso ordinato se i datagrammi non ci sono
 - [x] Cattura più veloce (Windows.Graphics.Capture / DXGI), elenco e cambio schermo, puntatore disegnato sull'immagine; mouse sullo schermo secondario a passi relativi (enigo assoluto copre solo lo schermo principale)
@@ -196,7 +196,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [ ] Audio del tecnico provato con microfono e cuffia veri (nel contenitore di prova non ci sono schede audio)
 - [x] Prova con telefoni veri preparata senza dominio: `prova-windows.ps1 -Telefono` (tunnel HTTPS temporaneo per la pagina, media in Wi-Fi)
 - [ ] Prova su telefoni veri: iPhone (Safari), Android (Chrome, Samsung Internet, Firefox) ← tocca a Dima
-- [ ] Audio migliore con Opus dopo prove a dati casuali su `opus-rs`
+- [~] Audio migliore con Opus: prove automatiche fatte; G.711 resta finché `opus-rs` ha `unsafe`
 - [ ] Dominio e certificato HTTPS pubblico (serve da Dima)
 
 ### 10. File e chat `[~]`
@@ -257,11 +257,11 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [ ] Arabo: modelli pronti, ma egui mostra male il testo misto da destra a sinistra (un codice «M2» diventa «2M»): da aggiungere quando il testo è riordinato correttamente
 - [ ] Giapponese e coreano: manca un modello OPUS-MT inglese→giapponese adatto; coreano solo con modelli «tc-big» (da valutare)
 - [ ] Qualità di swahili (modello del Congo, `swc-en`), rumeno e portoghese verso l'inglese (modello «ROMANCE»): da provare con frasi tecniche
-- [ ] Prova delle altre coppie con frasi tecniche e misura della memoria sul PC del tecnico (i modelli «tc-big» per portoghese e turco sono circa 3 volte più grandi)
-- [ ] Modelli nel pacchetto del tecnico (installatore, passo 12) e manifesto firmato con la chiave IRSS
+- [x] Prova delle 15 lingue con frasi tecniche in CI (i modelli «tc-big» restano più grandi; misura memoria sul PC del tecnico ancora da fare)
+- [~] Modelli nel pacchetto del tecnico (`PACCHETTO.sha256`); manifesto firmato con la chiave IRSS ancora da chiudere
 - [ ] Quantizzazione int8 (oggi float16 su disco, float32 in calcolo): solo se servono meno memoria o più velocità
 - [x] ~~Testi del cliente in 5 lingue~~ sostituito il 22/12: **programmi del tecnico e del cliente sempre in inglese** (decisione di Dima), compresi chat comune, registro di sessione, motivi di chiusura e permessi; `lingua` nella configurazione è solo la lingua iniziale della chat
-- [ ] Messaggi d'errore dei livelli bassi (chiavi, centralino, file, chat) e strumenti a riga di comando (`ca-tool`, `server`) ancora in italiano
+- [~] Messaggi d'errore dei livelli bassi in inglese; strumenti a riga di comando (`ca-tool`, `server`) ancora in italiano
 - [ ] Glossario tecnico iniziale da far approvare a Dima
 - [ ] Attribuzione CC-BY visibile anche in «Informazioni» dell'installatore (oggi nella chat e in `ATTRIBUZIONE.txt`)
 
@@ -269,7 +269,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Registro di sessione su ciascun capo: eventi (accettazione, permessi, istruzioni critiche e conferme, file, avvisi, chiusura) con l'ora di ciascuno
 - [x] **Cronologia completa per i controlli (22/12, scelta di Dima):** testo di ogni messaggio della chat con chi l'ha scritto (e note di traduzione), file con dimensione, durata e SHA-256, riepilogo finale con durata della sessione, numero di messaggi e di file. Limite 6 MiB di testo per sessione, poi «registro pieno» ma il riepilogo entra sempre
 - [x] Registri più grandi di un messaggio API (64 KiB) consegnati a pezzi da 48 KiB (`UploadLogPart`); prima un registro così grande non arrivava al centralino
-- [ ] Informativa privacy per cliente e tecnico: la chat viene registrata (cifrata) per i controlli
+- [x] Informativa privacy (bozza) → [privacy.md](privacy.md)
 - [x] Firmato dalla chiave di chi lo scrive e cifrato (ECDH P-256 + HKDF + AES-256-GCM) per la chiave dei registri; il centralino lo conserva senza poterlo leggere e ne scrive lo SHA-256 nel suo registro a catena
 - [x] Il centralino accetta il registro solo dal tecnico o dalla macchina di quella sessione, una volta per capo, entro 7 giorni
 - [x] Registri non consegnati restano in `registri-sessione/` e partono alla sessione successiva; senza chiave dei registri resta una copia leggibile solo sul PC
@@ -277,8 +277,9 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Aggiornamenti: manifesto firmato con chiave offline separata dalla CA (componente, canale, versione, scadenza max 90 giorni, SHA-256 dei file)
 - [x] Niente downgrade né ripetizioni (versione più alta mai installata ricordata), manifesto scaduto rifiutato, file riverificati dopo la copia, versione attiva cambiata in modo atomico, versione precedente conservata
 - [x] `ca-tool chiave-aggiornamenti`, `ca-tool firma-aggiornamento`, `irss-updater installa|stato`
-- [ ] Scaricamento automatico degli aggiornamenti dal centralino (oggi: cartella locale)
+- [x] Scaricamento degli aggiornamenti dal centralino (`irss-updater scarica`), sempre con manifesto firmato
 - [ ] Chiave dei registri e chiave degli aggiornamenti su hardware offline (oggi: file di sviluppo)
+- [x] Installatore del pilota senza firma (`irss-installer`)
 - [ ] Installatore Windows (MSI) con firma Authenticode: **decisione di Dima: «Aspettare»** (prove e pilota senza firma; certificato Certum o SSL.com prima della vendita, Azure Artifact Signing se nasce una società)
 - [x] Decisione provvisoria: nessun servizio a riposo; il programma del cliente gira solo quando l'operatore lo avvia (vedi decisioni)
 - [ ] Servizio SYSTEM per finestre UAC e schermata di accesso: rimandato alla V2, da rivalutare dopo il pilota
@@ -307,12 +308,12 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [ ] Preventivi da due enti di certificazione (da chiedere presto)
 - [ ] Audit IEC 62443-4-1, valutazione 4-2, 2-4
 - [ ] Fascicolo CRA, manuale, dichiarazione UE
-- [ ] Manuale per il costruttore della macchina: IRSS va incluso nella sua valutazione dei rischi (rischi.md §5)
+- [x] Manuale per il costruttore della macchina (bozza) → [manuale-costruttore.md](manuale-costruttore.md)
 - [ ] Procedura di cerimonia della CA di produzione, scritta e provata con due persone
 
 ### 16. Rilascio e manutenzione `[ ]`
 - [ ] Distribuzione e registrazione chiavi
-- [ ] Gestione vulnerabilità e segnalazioni CRA (dalla vendita: obbligo di segnalare le vulnerabilità sfruttate, da verificare con il legale)
+- [x] Gestione vulnerabilità e segnalazioni CRA (bozza) → [procedura-cra.md](procedura-cra.md); obblighi di vendita da verificare con il legale
 - [ ] Indirizzo pubblico per segnalare vulnerabilità e periodo di supporto dichiarato
 - [ ] SBOM consegnato insieme a ogni versione rilasciata
 - [ ] Seconda versione: video, più monitor, audio, lingue, altri OS

@@ -149,7 +149,7 @@ pub async fn send_pending_logs(
                 out.push(format!("Registro {name}: risposta inattesa del centralino"));
                 false
             }
-            Err(e) if e.contains("già consegnato") => true,
+            Err(e) if e.contains("already stored") => true,
             Err(e) => {
                 out.push(format!(
                     "Registro {name} non consegnato ({e}): riprovo al prossimo avvio"

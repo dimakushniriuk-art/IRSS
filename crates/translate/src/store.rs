@@ -90,6 +90,35 @@ impl ModelStore {
     }
 }
 
+/// Verifica il manifesto del pacchetto (`PACCHETTO.sha256`): ogni riga è
+/// `impronta  cartella/MANIFEST.sha256`. Poi verifica ogni modello elencato.
+pub fn verify_package(root: &Path) -> Result<(), TranslateError> {
+    let path = root.join("PACCHETTO.sha256");
+    if !path.is_file() {
+        return Ok(());
+    }
+    let name = path.display().to_string();
+    let bad = |m: String| TranslateError::BadModel(name.clone(), m);
+    let text = std::fs::read_to_string(&path).map_err(|e| bad(e.to_string()))?;
+    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+        let (hash, file) = line
+            .split_once("  ")
+            .ok_or_else(|| bad("riga del manifesto non valida".into()))?;
+        let file = file.trim();
+        if file.contains("..") || file.starts_with('/') || file.contains('\\') {
+            return Err(bad(format!("nome non valido: {file}")));
+        }
+        let got = sha256_file(&root.join(file)).map_err(|e| bad(format!("{file}: {e}")))?;
+        if !got.eq_ignore_ascii_case(hash.trim()) {
+            return Err(bad(format!("{file} alterato")));
+        }
+        if let Some(dir) = Path::new(file).parent() {
+            verify_manifest(&root.join(dir))?;
+        }
+    }
+    Ok(())
+}
+
 /// Ricalcola lo SHA-256 dei file elencati in `MANIFEST.sha256`
 /// (righe `esadecimale  nome`). Tutti i file richiesti devono esserci.
 pub fn verify_manifest(dir: &Path) -> Result<(), TranslateError> {

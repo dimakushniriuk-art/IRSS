@@ -37,6 +37,16 @@ pub struct Shared {
     pub monitors: Vec<irss_screen::MonitorInfo>,
     /// Schermo scelto.
     pub monitor: u32,
+    /// Partecipanti, se la sessione è condivisa.
+    pub party: Option<irss_proto::PartyView>,
+    /// Ultimo invito creato.
+    pub invite: Option<String>,
+    /// Il tecnico ha chiesto un invito.
+    pub invite_wanted: bool,
+    /// Azione sul gettone da mandare al centralino.
+    pub party_click: Option<irss_ui_common::party::PartyClick>,
+    /// Nome di questo tecnico.
+    pub me: String,
     rx_since: Option<Instant>,
     rx_bps: u64,
 }
@@ -181,6 +191,11 @@ impl Viewer {
             report: ReportForm::default(),
             rec: None,
         }
+    }
+
+    /// Nome della macchina di questa sessione.
+    pub fn machine_name(&self) -> String {
+        self.info.machine.clone()
     }
 
     /// Collega il registro di sessione agli eventi della finestra.
@@ -859,6 +874,33 @@ impl Viewer {
         let panel = central.map_or(ctx.content_rect(), |c| c.0);
 
         self.toolbar(&ctx, panel, active, elapsed, rate, unread);
+        if let Ok(shared) = self.shared.lock()
+            && let Some(party) = shared.party.clone()
+        {
+            egui::Area::new(egui::Id::unique("partecipanti-tecnico"))
+                .fixed_pos(egui::pos2(panel.left() + 12.0, panel.top() + 8.0))
+                .show(&ctx, |ui| {
+                    if let Some(click) = irss_ui_common::party::bar(ui, &party, false, &shared.me) {
+                        drop(shared);
+                        if let Ok(mut s) = self.shared.lock() {
+                            match click {
+                                irss_ui_common::party::PartyClick::Invite => {
+                                    s.invite_wanted = true;
+                                }
+                                other => {
+                                    s.party_click = Some(other);
+                                }
+                            }
+                            s.repaint();
+                        }
+                    }
+                });
+        }
+        if let Ok(shared) = self.shared.lock()
+            && let Some(inv) = &shared.invite
+        {
+            ui.label(format!("Invite code: {inv}"));
+        }
 
         // Sotto lo schermo: dove vanno mouse e tastiera.
         let (hint, fill, color) = match &closed {
@@ -1101,7 +1143,7 @@ impl Viewer {
                                 let net = if active {
                                     rate_text(rate)
                                 } else {
-                                    "chiusa".to_string()
+                                    "closed".to_string()
                                 };
                                 ui.label(
                                     egui::RichText::new(format!("{} · {net}", clock(elapsed)))
@@ -1151,6 +1193,24 @@ impl Viewer {
                                 theme::OK_SOFT,
                                 if g.files { "Files: granted" } else { "Files: not granted" },
                             );
+                            let command = self.shared.lock().ok().is_some_and(|s| {
+                                s.party
+                                    .as_ref()
+                                    .map(|p| p.commander.as_deref() == Some(s.me.as_str()))
+                                    .unwrap_or(self.control_on)
+                            });
+                            ui.label(
+                                egui::RichText::new(if command { "Command" } else { "View only" })
+                                    .small()
+                                    .color(if command { theme::ACCENT } else { theme::MUTED }),
+                            );
+                            if self.phone.connected() {
+                                ui.label(
+                                    egui::RichText::new("Phone")
+                                        .small()
+                                        .color(theme::OK),
+                                );
+                            }
                             ui.separator();
                             let monitors = self
                                 .shared
@@ -1561,7 +1621,7 @@ impl Viewer {
                             let p = ui.painter();
                             let c = r.center() + egui::vec2(0.0, 6.0);
                             let ended_well =
-                                !reason.contains("errore") && !reason.contains("tolta");
+                                !reason.contains("error") && !reason.contains("removed");
                             art::machine(
                                 p,
                                 c,

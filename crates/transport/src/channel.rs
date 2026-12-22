@@ -174,7 +174,7 @@ where
 
     let reply = tokio::time::timeout(Duration::from_secs(10), wire::read(&mut stream))
         .await
-        .map_err(|_| TransportError::PeerRejected("nessuna prova di identità".into()))??;
+        .map_err(|_| TransportError::PeerRejected("no identity proof".into()))??;
     let Wire::Bind {
         role: peer_role,
         cert,
@@ -182,12 +182,12 @@ where
     } = reply
     else {
         return Err(TransportError::PeerRejected(
-            "prova di identità mancante".into(),
+            "identity proof missing".into(),
         ));
     };
     let reject = |m: String| TransportError::PeerRejected(m);
     if peer_role == role.code() {
-        return Err(reject("ruolo dell'altro capo non valido".into()));
+        return Err(reject("peer role not valid".into()));
     }
     let cert = Certificate::from_bytes(&cert).map_err(|e| reject(e.to_string()))?;
     let peer = cert
@@ -195,7 +195,7 @@ where
         .map_err(|e| reject(e.to_string()))?;
     if peer.subject != me.expect_subject {
         return Err(reject(format!(
-            "atteso «{}», trovato «{}»",
+            "expected «{}», found «{}»",
             me.expect_subject, peer.subject
         )));
     }
@@ -205,9 +205,7 @@ where
         &binding_message(&exporter, &session_id, peer_role),
         &sig,
     )
-    .map_err(|_| {
-        reject("la firma non corrisponde a questo canale (possibile intermediario)".into())
-    })?;
+    .map_err(|_| reject("signature does not match this channel (possible intermediary)".into()))?;
     Ok(SecureChannel {
         stream,
         peer,
@@ -410,7 +408,7 @@ where
                             KIND_FILE => (&mut file_in, false),
                             _ => {
                                 let _ = wire::write(&mut wr, &Wire::Close("messaggio non consentito".into())).await;
-                                break CloseReason::Error("messaggio non consentito dall'altro capo".into());
+                                break CloseReason::Error("message not allowed from the other side".into());
                             }
                         };
                         let done = match re.add(&data, last) {
@@ -437,15 +435,15 @@ where
                     }
                     Some(Ok(Wire::Input(_))) => {
                         let _ = wire::write(&mut wr, &Wire::Close("messaggio non consentito".into())).await;
-                        break CloseReason::Error("messaggio non consentito dall'altro capo".into());
+                        break CloseReason::Error("message not allowed from the other side".into());
                     }
                     Some(Ok(Wire::Ctrl(b))) => {
                         let _ = events.send(Event::Ctrl(b)).await;
                     }
                     Some(Ok(Wire::Close(r))) => break CloseReason::PeerClosed(r),
-                    Some(Ok(Wire::Bind { .. })) => break CloseReason::Error("messaggio inatteso".into()),
+                    Some(Ok(Wire::Bind { .. })) => break CloseReason::Error("unexpected message".into()),
                     Some(Err(e)) => break CloseReason::Error(e),
-                    None => break CloseReason::Error("canale chiuso".into()),
+                    None => break CloseReason::Error("channel closed".into()),
                 }
             },
             cmd = outgoing.recv(), if outgoing_open => match cmd {

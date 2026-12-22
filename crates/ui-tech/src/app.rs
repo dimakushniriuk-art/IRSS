@@ -31,6 +31,12 @@ enum Msg {
     Ping(Result<u64, String>),
 }
 
+/// Una sessione aperta in una scheda.
+struct LiveTab {
+    machine: String,
+    viewer: Viewer,
+}
+
 /// Schermata attuale.
 enum Phase {
     /// Configurazione mancante o errata.
@@ -78,6 +84,8 @@ pub struct TechApp {
     history: Vec<cronologia::Entry>,
     ping: Option<Result<u64, String>>,
     last_ping: Option<Instant>,
+    /// Sessioni aperte (più macchine in schede).
+    tabs: Vec<LiveTab>,
 }
 
 impl TechApp {
@@ -111,6 +119,7 @@ impl TechApp {
             history,
             ping: None,
             last_ping: None,
+            tabs: Vec::new(),
         };
         app.scan_keys();
         app
@@ -150,6 +159,7 @@ impl TechApp {
     /// Misura il centralino ogni 30 secondi fuori dalle sessioni.
     fn maybe_ping(&mut self) {
         if matches!(self.phase, Phase::Session(_) | Phase::Waiting { .. })
+            || !self.tabs.is_empty()
             || self.last_ping.is_some_and(|t| t.elapsed() < PING_EVERY)
         {
             return;
@@ -222,7 +232,10 @@ impl TechApp {
                 Msg::Notes(n, entry) => {
                     self.remember(&entry);
                     if let Phase::Session(v) = &mut self.phase {
-                        v.notes = Some(n);
+                        v.notes = Some(n.clone());
+                    }
+                    if let Some(tab) = self.tabs.iter_mut().find(|t| t.machine == entry.machine) {
+                        tab.viewer.notes = Some(n);
                     }
                 }
                 Msg::Ping(r) => self.ping = Some(r),
@@ -308,6 +321,9 @@ impl TechApp {
             started: rete_now().try_into().unwrap_or_default(),
         });
         let mut sh = Shared::default();
+        if let Some(id) = &self.identity {
+            sh.me = id.body.subject.clone();
+        }
         sh.ctx = Some(self.ctx.clone());
         let shared = Arc::new(Mutex::new(sh));
         let Accepted {
@@ -376,6 +392,17 @@ impl TechApp {
             ctx.request_repaint();
         });
         self.phase = Phase::Session(Box::new(viewer));
+    }
+
+    /// Mette da parte la sessione visibile e torna al codice, per aprirne un'altra.
+    fn park_session(&mut self) {
+        let ready = self.ready_phase(None, String::new());
+        if let Phase::Session(v) = std::mem::replace(&mut self.phase, ready) {
+            self.tabs.push(LiveTab {
+                machine: v.machine_name(),
+                viewer: *v,
+            });
+        }
     }
 
     /// Invia la richiesta di sessione.
@@ -1432,26 +1459,89 @@ impl eframe::App for TechApp {
         self.poll();
         self.scan_keys();
         self.maybe_ping();
-        if let Phase::Session(v) = &mut self.phase {
-            match v.draw(ui) {
-                Some(EndChoice::New) => {
-                    self.ctx.send_viewport_cmd(egui::ViewportCommand::Title(
-                        "IRSS - Technician".into(),
-                    ));
-                    self.last_ping = None;
-                    self.phase = if self.identity.as_ref().is_some_and(|i| i.present()) {
-                        self.ready_phase(None, String::new())
-                    } else {
-                        self.identity = None;
-                        Self::key_phase(None)
-                    };
+        if matches!(self.phase, Phase::Session(_)) {
+            let mut switch = None;
+            let mut open_another = false;
+            egui::Panel::top("schede-sessioni").show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    for (i, tab) in self.tabs.iter().enumerate() {
+                        if ui.selectable_label(false, &tab.machine).clicked() {
+                            switch = Some(i);
+                        }
+                    }
+                    if let Phase::Session(v) = &self.phase
+                        && ui.selectable_label(true, v.machine_name()).clicked()
+                    {
+                        // già visibile
+                    }
+                    if ui.button("Open another machine").clicked() {
+                        open_another = true;
+                    }
+                });
+            });
+            if open_another {
+                self.park_session();
+                return;
+            }
+            if let Some(i) = switch
+                && i < self.tabs.len()
+            {
+                let ready = self.ready_phase(None, String::new());
+                if let Phase::Session(cur) = std::mem::replace(&mut self.phase, ready) {
+                    let next = self.tabs.remove(i);
+                    self.tabs.push(LiveTab {
+                        machine: cur.machine_name(),
+                        viewer: *cur,
+                    });
+                    self.phase = Phase::Session(Box::new(next.viewer));
                 }
-                Some(EndChoice::Exit) => {
-                    self.ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                return;
+            }
+            if let Phase::Session(v) = &mut self.phase {
+                match v.draw(ui) {
+                    Some(EndChoice::New) => {
+                        self.ctx.send_viewport_cmd(egui::ViewportCommand::Title(
+                            "IRSS - Technician".into(),
+                        ));
+                        self.last_ping = None;
+                        if let Some(tab) = self.tabs.pop() {
+                            self.phase = Phase::Session(Box::new(tab.viewer));
+                        } else {
+                            self.phase = if self.identity.as_ref().is_some_and(|i| i.present()) {
+                                self.ready_phase(None, String::new())
+                            } else {
+                                self.identity = None;
+                                Self::key_phase(None)
+                            };
+                        }
+                    }
+                    Some(EndChoice::Exit) => {
+                        self.ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                    None => {}
                 }
-                None => {}
             }
             return;
+        }
+        if !self.tabs.is_empty() {
+            let mut resume = None;
+            egui::Panel::top("schede-sessioni-parcheggio").show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label("Open sessions:");
+                    for (i, tab) in self.tabs.iter().enumerate() {
+                        if ui.selectable_label(false, &tab.machine).clicked() {
+                            resume = Some(i);
+                        }
+                    }
+                });
+            });
+            if let Some(i) = resume
+                && i < self.tabs.len()
+            {
+                let tab = self.tabs.remove(i);
+                self.phase = Phase::Session(Box::new(tab.viewer));
+                return;
+            }
         }
         if let Phase::Waiting { cancel, .. } = &self.phase
             && ui.ctx().input(|i| i.viewport().close_requested())

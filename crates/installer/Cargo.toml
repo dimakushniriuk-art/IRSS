@@ -1,0 +1,12 @@
+[package]
+name = "irss-installer"
+description = "Installatore Windows del pilota IRSS, anche senza firma"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+

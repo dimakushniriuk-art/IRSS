@@ -16,6 +16,8 @@ use irss_core_crypto::{Domain, PublicKey, Signer, sha256};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+pub mod fetch;
+
 /// Massimo numero di file in un aggiornamento.
 pub const MAX_FILES: usize = 64;
 /// Dimensione massima di un file (512 MiB: comprende i modelli di traduzione).
@@ -29,16 +31,16 @@ pub const SKEW: u64 = 300;
 #[derive(Debug, thiserror::Error)]
 pub enum UpdateError {
     /// Firma non valida o di un'altra chiave.
-    #[error("firma del manifesto non valida")]
+    #[error("manifest signature not valid")]
     BadSignature,
     /// Manifesto illeggibile o fuori dai limiti.
-    #[error("manifesto non valido: {0}")]
+    #[error("invalid manifest: {0}")]
     Invalid(String),
     /// Prodotto, componente o canale diversi.
-    #[error("aggiornamento per un altro {0}")]
+    #[error("update for a different {0}")]
     Mismatch(&'static str),
     /// Versione non più alta di quella installata o già vista.
-    #[error("versione {new} non più recente di {current}: aggiornamento rifiutato")]
+    #[error("version {new} is not newer than {current}: update refused")]
     Downgrade {
         /// Versione proposta.
         new: Version,
@@ -46,13 +48,13 @@ pub enum UpdateError {
         current: Version,
     },
     /// Manifesto scaduto o emesso nel futuro.
-    #[error("manifesto scaduto o con data non valida")]
+    #[error("manifest expired or with an invalid date")]
     Expired,
     /// File mancante o diverso dal manifesto.
-    #[error("file {0} mancante o alterato")]
+    #[error("file {0} missing or altered")]
     BadFile(String),
     /// Errore su disco.
-    #[error("errore su disco: {0}")]
+    #[error("disk error: {0}")]
     Io(String),
 }
 

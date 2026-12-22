@@ -2,6 +2,7 @@
 //! Viaggiano sullo stesso canale QUIC del relay, in CBOR.
 
 use crate::ProtoError;
+use crate::party::{PartyOp, PartyView};
 use crate::session::Profile;
 use crate::signed::{from_cbor, to_cbor};
 use serde::{Deserialize, Serialize};
@@ -98,6 +99,51 @@ pub enum ApiRequest {
         /// Sessione.
         session_id: [u8; 16],
     },
+    /// Un tecnico già in sessione crea un invito per un collega.
+    CreateInvite {
+        /// Token di login del tecnico.
+        token: [u8; 16],
+        /// Stanza (sessione del primo tecnico) o la propria sessione.
+        session_id: [u8; 16],
+    },
+    /// Un collega presenta il codice di invito: serve un nuovo «Accetta».
+    JoinInvite {
+        /// Token di login del tecnico invitato.
+        token: [u8; 16],
+        /// Codice `IRSSJ-…`.
+        invite: String,
+    },
+    /// Elenco dei partecipanti della stanza.
+    ListParty {
+        /// Token di login (macchina o tecnico della stanza).
+        token: [u8; 16],
+        /// Stanza o sessione di un partecipante.
+        session_id: [u8; 16],
+    },
+    /// Gettone, caccia, passaggio. La macchina (operatore) e i tecnici
+    /// possono solo le azioni del proprio ruolo.
+    PartyAction {
+        /// Token di login.
+        token: [u8; 16],
+        /// Stanza o sessione di un partecipante.
+        session_id: [u8; 16],
+        /// Azione.
+        op: PartyOp,
+    },
+    /// Manifesto firmato dell'aggiornamento, se il centralino ne ha uno.
+    FetchUpdate {
+        /// Componente: tecnico, cliente o centralino.
+        component: String,
+    },
+    /// Un file dell'aggiornamento, a pezzi.
+    FetchUpdateFile {
+        /// Componente.
+        component: String,
+        /// Nome del file nel manifesto.
+        name: String,
+        /// Posizione.
+        offset: u64,
+    },
 }
 
 /// Richiesta in attesa vista dal cliente.
@@ -184,6 +230,46 @@ pub enum ApiResponse {
         /// Motivo se la sessione è chiusa.
         reason: String,
     },
+    /// Invito creato.
+    InviteCreated {
+        /// Codice da dare al collega.
+        invite: String,
+        /// Scadenza (secondi Unix).
+        expires: u64,
+    },
+    /// Elenco della stanza.
+    Party(PartyView),
+    /// Manifesto firmato, oppure nessuno.
+    UpdateManifest(
+        /// Manifesto CBOR firmato.
+        #[serde(with = "serde_bytes_opt")]
+        Option<Vec<u8>>,
+    ),
+    /// Pezzo di file dell'aggiornamento.
+    UpdateChunk {
+        /// Byte.
+        #[serde(with = "serde_bytes")]
+        data: Vec<u8>,
+        /// Fine del file.
+        last: bool,
+    },
+}
+
+/// `Option<Vec<u8>>` come byte CBOR.
+mod serde_bytes_opt {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(v: &Option<Vec<u8>>, s: S) -> Result<S::Ok, S::Error> {
+        match v {
+            Some(b) => s.serialize_some(&serde_bytes::Bytes::new(b)),
+            None => s.serialize_none(),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Vec<u8>>, D::Error> {
+        let v: Option<serde_bytes::ByteBuf> = Option::deserialize(d)?;
+        Ok(v.map(|b| b.into_vec()))
+    }
 }
 
 impl ApiRequest {

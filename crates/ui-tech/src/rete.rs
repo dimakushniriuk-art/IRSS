@@ -201,12 +201,20 @@ pub async fn request(
         .map_err(|e| format!("broker unreachable ({e})"))?;
     let (token, me, offset) = login(&mut api, &id.cert, &id.key, server_now(0)).await?;
     step(Step::LoggedIn(me.clone()));
+    let invite = irss_proto::invite_from_text(code).is_some();
     let ApiResponse::RequestCreated { id: req, machine } = call(
         &mut api,
-        &ApiRequest::RequestSession {
-            token,
-            code: code.to_string(),
-            profile,
+        &if invite {
+            ApiRequest::JoinInvite {
+                token,
+                invite: code.to_string(),
+            }
+        } else {
+            ApiRequest::RequestSession {
+                token,
+                code: code.to_string(),
+                profile,
+            }
         },
     )
     .await?
@@ -293,7 +301,11 @@ pub fn link_config(
             .ok()
             .and_then(|e| e.parent().map(|d| d.join("modelli-traduzione")))
     });
-    let translator = models.filter(|d| d.is_dir()).map(|d| {
+    let translator = models.filter(|d| d.is_dir()).and_then(|d| {
+        if let Err(e) = irss_translate::verify_package(&d) {
+            println!("Translation package refused: {e}");
+            return None;
+        }
         let glossary = std::fs::read_to_string(d.join("glossario.txt"))
             .map(|t| irss_translate::Glossary::parse(&t))
             .unwrap_or_default();
@@ -304,7 +316,7 @@ pub fn link_config(
             d.display(),
             glossary.len()
         );
-        irss_translate::Translator::new(store, glossary)
+        Some(irss_translate::Translator::new(store, glossary))
     });
     LinkConfig {
         side: irss_chat::Side::Technician,
@@ -431,6 +443,8 @@ pub fn start_session(
         let token = r.token;
         let session_id = r.session_id;
         let out = out_tx.clone();
+        let sh_pulse = sh.clone();
+        let rec_pulse = rec.clone();
         rt.spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_secs(2)).await;
@@ -444,6 +458,97 @@ pub fn start_session(
                         break;
                     }
                     Err(_) => {}
+                }
+                if let Ok(irss_proto::ApiResponse::Party(p)) = irss_transport::client_api::call(
+                    &mut api,
+                    &irss_proto::ApiRequest::ListParty { token, session_id },
+                )
+                .await
+                    && let Ok(mut s) = sh_pulse.lock()
+                {
+                    let names: Vec<String> =
+                        p.participants.iter().map(|x| x.name.clone()).collect();
+                    let line = format!(
+                        "participants: {}; command: {}",
+                        names.join(", "),
+                        p.commander.as_deref().unwrap_or("nobody")
+                    );
+                    let changed = s.party.as_ref().is_none_or(|old| {
+                        old.commander != p.commander
+                            || old.participants.len() != p.participants.len()
+                            || old
+                                .participants
+                                .iter()
+                                .zip(p.participants.iter())
+                                .any(|(a, b)| a.name != b.name)
+                    });
+                    if changed {
+                        s.push_chat(line.clone());
+                        rec_pulse.event(&line);
+                    }
+                    s.party = Some(p);
+                    s.repaint();
+                }
+            }
+        });
+        let client = r.client.clone();
+        let token = r.token;
+        let session_id = r.session_id;
+        let sh_party = shared.clone();
+        rt.spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                let invite = sh_party.lock().ok().is_some_and(|s| s.invite_wanted);
+                let click = sh_party.lock().ok().and_then(|mut s| s.party_click.take());
+                if !invite && click.is_none() {
+                    continue;
+                }
+                let Ok(mut api) = client.api().await else {
+                    continue;
+                };
+                if invite {
+                    if let Ok(mut s) = sh_party.lock() {
+                        s.invite_wanted = false;
+                    }
+                    if let Ok(irss_proto::ApiResponse::InviteCreated { invite, .. }) =
+                        irss_transport::client_api::call(
+                            &mut api,
+                            &irss_proto::ApiRequest::CreateInvite { token, session_id },
+                        )
+                        .await
+                        && let Ok(mut s) = sh_party.lock()
+                    {
+                        s.invite = Some(invite);
+                        s.repaint();
+                    }
+                }
+                if let Some(click) = click {
+                    let op = match click {
+                        irss_ui_common::party::PartyClick::RequestCommand => {
+                            Some(irss_proto::PartyOp::RequestCommand)
+                        }
+                        irss_ui_common::party::PartyClick::ReleaseCommand => {
+                            Some(irss_proto::PartyOp::ReleaseCommand)
+                        }
+                        irss_ui_common::party::PartyClick::Pass(to) => {
+                            Some(irss_proto::PartyOp::PassCommand { to })
+                        }
+                        irss_ui_common::party::PartyClick::Handover(to) => {
+                            Some(irss_proto::PartyOp::Handover { to })
+                        }
+                        _ => None,
+                    };
+                    if let Some(op) = op {
+                        let _ = irss_transport::client_api::call(
+                            &mut api,
+                            &irss_proto::ApiRequest::PartyAction {
+                                token,
+                                session_id,
+                                op,
+                            },
+                        )
+                        .await;
+                    }
                 }
             }
         });

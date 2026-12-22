@@ -1,0 +1,57 @@
+//! Scarica un aggiornamento dal centralino e lo verifica prima di tenerlo.
+
+use crate::{Install, Manifest, Policy, UpdateError};
+use irss_core_crypto::sha256;
+use std::path::Path;
+
+/// Un pezzo scaricato.
+pub struct Chunk {
+    /// Byte.
+    pub data: Vec<u8>,
+    /// Ultimo pezzo.
+    pub last: bool,
+}
+
+/// Scrive i file già scaricati in `dest`, dopo aver aperto il manifesto firmato.
+pub fn save_verified(
+    manifest_bytes: &[u8],
+    files: &[(String, Vec<u8>)],
+    dest: &Path,
+    policy: &Policy,
+) -> Result<Manifest, UpdateError> {
+    let m = Manifest::open(manifest_bytes, &policy.key)?;
+    if m.product != "IRSS" {
+        return Err(UpdateError::Mismatch("product"));
+    }
+    if m.component != policy.component {
+        return Err(UpdateError::Mismatch("component"));
+    }
+    if m.channel != policy.channel {
+        return Err(UpdateError::Mismatch("channel"));
+    }
+    std::fs::create_dir_all(dest).map_err(|e| UpdateError::Io(e.to_string()))?;
+    std::fs::write(dest.join("manifesto.irss"), manifest_bytes)
+        .map_err(|e| UpdateError::Io(e.to_string()))?;
+    for f in &m.files {
+        let Some((_, data)) = files.iter().find(|(n, _)| n == &f.name) else {
+            return Err(UpdateError::BadFile(f.name.clone()));
+        };
+        if data.len() as u64 != f.size || sha256(data).as_slice() != f.sha256.as_slice() {
+            return Err(UpdateError::BadFile(f.name.clone()));
+        }
+        std::fs::write(dest.join(&f.name), data).map_err(|e| UpdateError::Io(e.to_string()))?;
+    }
+    Ok(m)
+}
+
+/// Applica un aggiornamento già scaricato e verificato.
+pub fn apply_saved(
+    dir: &Path,
+    install: &Install,
+    policy: &Policy,
+    now: u64,
+) -> Result<Manifest, UpdateError> {
+    let manifest =
+        std::fs::read(dir.join("manifesto.irss")).map_err(|e| UpdateError::Io(e.to_string()))?;
+    install.apply(&manifest, dir, policy, now)
+}

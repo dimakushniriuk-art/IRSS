@@ -463,6 +463,149 @@ async fn serve(
     }
 }
 
+/// Durante la sessione: inviti, Accetta del collega, elenco, gettone, schermo
+/// copiato verso ogni tecnico accettato.
+#[allow(clippy::too_many_arguments)]
+pub async fn watch_party(
+    net: Net,
+    id: Arc<MachineIdentity>,
+    client: RelayClient,
+    token: [u8; 16],
+    session_id: [u8; 16],
+    lang: String,
+    shared: Arc<std::sync::Mutex<crate::window::ClientShared>>,
+    rec: irss_ui_common::Recorder,
+) {
+    let mut guests = std::collections::HashSet::new();
+    let mut last_party = String::new();
+    loop {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        if shared.lock().ok().and_then(|s| s.closed.clone()).is_some() {
+            break;
+        }
+        let Ok(mut api) = client.api().await else {
+            continue;
+        };
+        if let Ok(ApiResponse::Party(p)) =
+            call(&mut api, &ApiRequest::ListParty { token, session_id }).await
+        {
+            let hub = shared.lock().ok().and_then(|s| s.hub.clone());
+            let names: Vec<String> = p.participants.iter().map(|x| x.name.clone()).collect();
+            let line = format!(
+                "participants: {}; command: {}",
+                names.join(", "),
+                p.commander.as_deref().unwrap_or("nobody")
+            );
+            if let Ok(mut s) = shared.lock() {
+                s.party = Some(p.clone());
+                if line != last_party {
+                    s.log.push(irss_ui_common::Line::System(line.clone()));
+                    rec.event(&line);
+                    last_party = line;
+                }
+                s.repaint();
+            }
+            if let Some(hub) = hub {
+                for person in &p.participants {
+                    let on = p.commander.as_deref() == Some(person.name.as_str());
+                    hub.allow_flag(person.session_id, on);
+                    if person.session_id == session_id || guests.contains(&person.session_id) {
+                        continue;
+                    }
+                    let opened = async {
+                        let io = client
+                            .open(person.session_id, Role::Machine.code(), token)
+                            .await
+                            .map_err(|e| e.to_string())?;
+                        let me = PeerIdentity {
+                            anchor: &net.anchor,
+                            crl: &net.crl,
+                            my_cert: &id.cert,
+                            signer: &id.key,
+                            expect_subject: &person.name,
+                        };
+                        establish_on_relay(io, Role::Machine, person.session_id, &me, server_now(0))
+                            .await
+                            .map_err(|e| e.to_string())
+                    }
+                    .await;
+                    if let Ok(channel) = opened {
+                        guests.insert(person.session_id);
+                        let allow = hub.allow_flag(person.session_id, on);
+                        let hub_g = hub.clone();
+                        let sid = person.session_id;
+                        tokio::spawn(crate::session::guest_session(channel, hub_g, sid, allow));
+                    }
+                }
+            }
+        }
+        if let Ok(ApiResponse::Pending(Some(view))) =
+            call(&mut api, &ApiRequest::Pending { token }).await
+            && let Ok(mut s) = shared.lock()
+        {
+            s.pending = Some(view);
+            s.repaint();
+        }
+        let answer = shared.lock().ok().and_then(|mut s| s.invite_answer.take());
+        let pending = shared.lock().ok().and_then(|s| s.pending.clone());
+        if let (Some(accept), Some(view)) = (answer, pending) {
+            let profile = Profile::VIEW_ONLY;
+            if let Ok(decision) = SignedDecision::sign(
+                &DecisionBody {
+                    v: FORMAT_VERSION,
+                    request_id: view.id,
+                    machine: id.body.subject.clone(),
+                    accept,
+                    profile,
+                    language: lang.clone(),
+                    at: server_now(0),
+                },
+                &id.key,
+            ) && let Ok(bytes) = decision.to_bytes()
+            {
+                let _ = call(
+                    &mut api,
+                    &ApiRequest::Decide {
+                        token,
+                        decision: bytes,
+                    },
+                )
+                .await;
+            }
+            if let Ok(mut s) = shared.lock() {
+                s.pending = None;
+                s.repaint();
+            }
+        }
+        let click = shared.lock().ok().and_then(|mut s| s.party_click.take());
+        if let Some(click) = click {
+            let op = match click {
+                irss_ui_common::party::PartyClick::Revoke => {
+                    Some(irss_proto::PartyOp::RevokeCommand)
+                }
+                irss_ui_common::party::PartyClick::Kick(who) => {
+                    Some(irss_proto::PartyOp::Kick { who })
+                }
+                irss_ui_common::party::PartyClick::Grant(to) => {
+                    Some(irss_proto::PartyOp::GrantCommand { to })
+                }
+                _ => None,
+            };
+            if let Some(op) = op {
+                let _ = call(
+                    &mut api,
+                    &ApiRequest::PartyAction {
+                        token,
+                        session_id,
+                        op,
+                    },
+                )
+                .await;
+            }
+        }
+    }
+}
+
 /// Chiude il registro della sessione, lo salva (firmato e, con la chiave dei
 /// registri, cifrato) e prova a consegnarlo al centralino. Restituisce i
 /// messaggi da mostrare.

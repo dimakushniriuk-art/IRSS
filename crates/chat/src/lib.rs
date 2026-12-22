@@ -23,22 +23,22 @@ pub const MAX_TEXT: usize = 10_000;
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum ChatError {
     /// Testo vuoto o troppo lungo.
-    #[error("messaggio vuoto o troppo lungo (massimo 10000 caratteri)")]
+    #[error("empty or too long message (maximum 10000 characters)")]
     BadText,
     /// Azione non consentita a questo capo.
-    #[error("non consentito: {0}")]
+    #[error("not allowed: {0}")]
     NotAllowed(&'static str),
     /// Si attende ancora la conferma della precedente istruzione critica.
-    #[error("attendere la conferma del cliente sull'istruzione critica precedente")]
+    #[error("wait for the customer to confirm the previous critical instruction")]
     PendingConfirmation,
     /// Codice di un testo di sicurezza sconosciuto.
-    #[error("testo di sicurezza sconosciuto")]
+    #[error("unknown safety text")]
     UnknownSafety,
     /// Conferma di un messaggio che non la richiede.
-    #[error("nessuna istruzione da confermare con questo numero")]
+    #[error("no instruction to confirm with this number")]
     NothingToConfirm,
     /// Messaggio non valido.
-    #[error("messaggio di chat non valido")]
+    #[error("invalid chat message")]
     Invalid,
 }
 

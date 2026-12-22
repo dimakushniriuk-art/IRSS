@@ -21,10 +21,10 @@ pub mod sim;
 #[derive(Debug, thiserror::Error)]
 pub enum TechKeyError {
     /// Nessuna chiave inserita.
-    #[error("inserire la chiave del tecnico")]
+    #[error("insert the technician key")]
     NotPresent,
     /// PIN errato.
-    #[error("PIN errato")]
+    #[error("wrong PIN")]
     WrongPin,
     /// Hardware non disponibile.
     #[error("{0}")]

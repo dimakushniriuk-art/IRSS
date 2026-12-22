@@ -46,19 +46,19 @@ pub const PARTIAL_DIR: &str = ".irss-parziali";
 #[derive(Debug, thiserror::Error)]
 pub enum FileError {
     /// Nome del file non accettabile.
-    #[error("nome del file non valido")]
+    #[error("invalid file name")]
     BadName,
     /// File troppo grande.
-    #[error("file troppo grande (massimo 16 TiB)")]
+    #[error("file too large (maximum 16 TiB)")]
     TooLarge,
     /// Messaggio fuori sequenza o non valido.
-    #[error("trasferimento non valido: {0}")]
+    #[error("invalid transfer: {0}")]
     Protocol(&'static str),
     /// Il contenuto ricevuto non corrisponde allo SHA-256 annunciato.
-    #[error("il contenuto non corrisponde all'impronta SHA-256")]
+    #[error("content does not match the SHA-256 digest")]
     HashMismatch,
     /// Errore del disco.
-    #[error("errore del disco: {0}")]
+    #[error("disk error: {0}")]
     Io(#[from] std::io::Error),
 }
 

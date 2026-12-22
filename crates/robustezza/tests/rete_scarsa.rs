@@ -9,7 +9,7 @@ use std::time::Duration;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn rete_scarsa_sessione_reattiva() {
-    let r = prova(640, 360, Link::new(1_000_000, 150, 0.01), 8, true).await;
+    let r = prova(640, 360, Link::new(1_000_000, 150, 0.01), 10, true).await;
     stampa("scarsa (1 Mbit/s, 150 ms, 1%)", &r);
     assert!(r.caduta.is_none(), "sessione caduta: {:?}", r.caduta);
     assert!(
