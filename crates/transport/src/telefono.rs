@@ -265,6 +265,19 @@ impl PhoneHub {
             );
         }
         let hub = self.clone();
+        // La lettura del tunnel in un compito a parte: `read_exact` non si può
+        // interrompere a metà, e dentro `select!` una scrittura verso il
+        // tecnico la interromperebbe (il flusso perderebbe l'allineamento).
+        let (in_tx, mut in_rx) = mpsc::channel::<Result<Tunnel, TransportError>>(CODA);
+        let lettore = tokio::spawn(async move {
+            loop {
+                let m = leggi(&mut recv).await;
+                let fine = m.is_err();
+                if in_tx.send(m).await.is_err() || fine {
+                    break;
+                }
+            }
+        });
         let fine = async {
             scrivi(
                 &mut send,
@@ -279,7 +292,7 @@ impl PhoneHub {
                         Some(m) => scrivi(&mut send, &m).await?,
                         None => break,
                     },
-                    m = leggi(&mut recv) => match m? {
+                    m = in_rx.recv() => match m.unwrap_or(Err(TransportError::Protocol("tunnel chiuso".into())))? {
                         Tunnel::Risposta { sdp } => hub.risposta(&id, Ok(sdp)),
                         Tunnel::Rifiuto(motivo) => hub.risposta(&id, Err(motivo)),
                         Tunnel::Pacchetto { indirizzo, dati } => {
@@ -302,6 +315,7 @@ impl PhoneHub {
             r = fine => r,
             _ = conn.closed() => Ok(()),
         };
+        lettore.abort();
         self.stato().togli(&id);
         conn.close(0u32.into(), b"fine");
         esito

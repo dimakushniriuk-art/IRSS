@@ -238,3 +238,108 @@ async fn tunnel_rifiutato_senza_autorizzazione_e_pagina_con_csp() {
     .await;
     assert!(r.starts_with("HTTP/1.1 413"), "{}", &r[..40.min(r.len())]);
 }
+/// Traffico fitto nei due sensi insieme: il tunnel non deve perdere
+/// l'allineamento dei messaggi (lettura e scrittura contemporanee).
+#[tokio::test(flavor = "multi_thread")]
+async fn traffico_nei_due_sensi_insieme() {
+    let (hub, client, _) = centralino(Arc::new(OpenRelay)).await;
+    let invito = [9u8; 16];
+    let tunnel = client.phone([1; 16], [2; 16], invito).await.unwrap();
+    let mut uscita = tunnel.uscita;
+    let mut entrata = tunnel.entrata;
+    let h2 = hub.clone();
+    let offerta = tokio::spawn(async move { h2.offerta(invito, "v=0".into(), vec![1; 32]).await });
+    assert!(matches!(
+        tokio::time::timeout(ATTESA, entrata.ricevi())
+            .await
+            .unwrap()
+            .unwrap(),
+        Tunnel::Offerta { .. }
+    ));
+    uscita
+        .invia(&Tunnel::Risposta {
+            sdp: "a=ice-ufrag:tec\r\n".into(),
+        })
+        .await
+        .unwrap();
+    offerta.await.unwrap().unwrap();
+    let tel = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+    tel.send_to(&stun("tec:tel"), hub.indirizzo_media())
+        .await
+        .unwrap();
+    assert!(matches!(
+        tokio::time::timeout(ATTESA, entrata.ricevi())
+            .await
+            .unwrap()
+            .unwrap(),
+        Tunnel::Pacchetto { .. }
+    ));
+    let tel_addr = tel.local_addr().unwrap();
+    const N: usize = 3000;
+    // Telefono → centralino → tecnico.
+    let t2 = tel.clone();
+    let media = hub.indirizzo_media();
+    let invio_tel = tokio::spawn(async move {
+        for i in 0..N {
+            let mut p = vec![0x80u8; 1200];
+            p[1..9].copy_from_slice(&(i as u64).to_le_bytes());
+            t2.send_to(&p, media).await.unwrap();
+            if i % 50 == 0 {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+        }
+    });
+    // Tecnico → centralino → telefono, nello stesso momento.
+    let invio_tec = tokio::spawn(async move {
+        for _ in 0..N {
+            uscita
+                .invia(&Tunnel::Pacchetto {
+                    indirizzo: tel_addr,
+                    dati: vec![0x90; 1200],
+                })
+                .await
+                .unwrap();
+        }
+        uscita
+    });
+    let t3 = tel.clone();
+    let ricevuti_tel = tokio::spawn(async move {
+        let mut n = 0usize;
+        let mut buf = [0u8; 1500];
+        while let Ok(Ok(_)) =
+            tokio::time::timeout(Duration::from_millis(800), t3.recv_from(&mut buf)).await
+        {
+            n += 1;
+        }
+        n
+    });
+    let mut al_tecnico = 0usize;
+    while let Ok(m) = tokio::time::timeout(Duration::from_millis(800), entrata.ricevi()).await {
+        match m.unwrap() {
+            Tunnel::Pacchetto { dati, .. } => {
+                assert_eq!(dati.len(), 1200);
+                al_tecnico += 1;
+            }
+            m => panic!("{m:?}"),
+        }
+    }
+    invio_tel.await.unwrap();
+    let mut uscita = invio_tec.await.unwrap();
+    let al_telefono = ricevuti_tel.await.unwrap();
+    assert!(al_tecnico > N / 2, "al tecnico: {al_tecnico}");
+    assert!(al_telefono > N / 2, "al telefono: {al_telefono}");
+    // Il tunnel è ancora vivo.
+    uscita
+        .invia(&Tunnel::Pacchetto {
+            indirizzo: tel_addr,
+            dati: b"ancora".to_vec(),
+        })
+        .await
+        .unwrap();
+    let mut buf = [0u8; 64];
+    let (n, _) = tokio::time::timeout(ATTESA, tel.recv_from(&mut buf))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(&buf[..n], b"ancora");
+}
