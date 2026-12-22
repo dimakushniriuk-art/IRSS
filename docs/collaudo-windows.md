@@ -139,15 +139,15 @@ Codice e consenso
 - [ ] **P7.2** Cliente: PIN `123456` e Invio. Atteso: **QR** grande, codice in testo, «Valid for … · single use», **Copy code**, **Send by e-mail**, **New code**.
 - [ ] **P7.3** **Send by e-mail**: si apre il programma di posta con oggetto e testo pronti (se non c'è un programma di posta, annotarlo).
 - [ ] **P7.4** Se c'è un telefono: inquadrare il QR con la fotocamera e annotare cosa legge → ______
-- [ ] **P7.5** Cliente: **Copy code**. Tecnico: PIN `222222`, Ctrl+V nel campo del codice, **Connect to the machine**.
+- [ ] **P7.5** Cliente: **Copy code**. Tecnico: PIN `222222`, Ctrl+V nel campo del codice, clic sul riquadro **File**, **Connect to the machine**.
 - [ ] **P7.6** Cliente: compare **Remote support request** con «Mario Rossi», ruolo e cosa chiede; la casella dei file **non** è spuntata. Premere **ACCEPT**.
 - [ ] **P7.7** Cliente: domanda per mouse e tastiera → prima **Not now**. Atteso nel tecnico: «Mouse and keyboard: not enabled», i clic non passano.
 - [ ] **P7.8** Tecnico: **Ask for control** (o Ctrl+K → cercare «control»). Atteso: nel cliente si riapre la domanda; **ENABLE MOUSE AND KEYBOARD** → il tecnico comanda (cornice ambra), **BLOCK MOUSE AND KEYBOARD** → si ferma.
 
 Chat, lingue e file
 - [ ] **P7.9** Aprire la **Chat** da tutti e due i lati; scrivere più messaggi nei due sensi. La finestra della chat si sposta, si allarga, si riduce.
-- [ ] **P7.10** Incollare un'immagine con Ctrl+V (es. fatta con Win+Shift+S). Atteso: anteprima nella chat; clic sull'anteprima = immagine a grandezza piena.
-- [ ] **P7.11** Trascinare un file nella finestra (cliente→tecnico e tecnico→cliente). Atteso: arriva in `%USERPROFILE%\IRSS-ricevuti`. Annotare se il trascinamento funziona: sì / no.
+- [ ] **P7.10** File ancora spenti dopo l'Accetta. Tecnico: **Ask for files**. Cliente: **ALLOW FILES**. Atteso: nel tecnico «Files: allowed by the customer».
+- [ ] **P7.11** Incollare un'immagine con Ctrl+V (es. fatta con Win+Shift+S) e trascinare un file nella finestra (cliente→tecnico e tecnico→cliente). Atteso: anteprima nella chat; clic sull'anteprima = immagine a grandezza piena; il file arriva in `%USERPROFILE%\IRSS-ricevuti`. Annotare se il trascinamento funziona: sì / no. Cliente: **BLOCK FILES** → un nuovo invio deve fallire.
 - [ ] **P7.12** File grande (es. 500 MB-1 GB): tempo impiegato ______
 - [ ] **P7.13** Cliente: menu **Language** della chat → Deutsch. Atteso: il tecnico lo vede subito. Con i modelli di P4: i messaggi tradotti, con l'originale sempre visibile. Senza modelli: messaggi non tradotti (annotare cosa mostra).
 - [ ] **P7.14** Tecnico: **Safety** → mandare un'**istruzione critica** e un **testo di sicurezza**. Atteso: nel cliente scheda rossa con **I understand, I confirm**; dopo il clic diventa verde anche nel tecnico.
@@ -190,7 +190,7 @@ Procedura completa: [due-pc.md](due-pc.md) (nel pacchetto: `LEGGIMI-due-pc.md`).
 - [ ] **P9.3** `AVVIA-SERVER.bat`, accettare l'amministratore. Atteso: indirizzo di questo PC e porta 4433; riga «Pagina del telefono: https://….trycloudflare.com/t»; chiavette aggiornate.
 - [ ] **P9.4** Chiavetta cliente nel PC cliente: `IRSS-CLIENTE\AVVIA-CLIENTE.bat`. Atteso: finestra «IRSS - Remote support». PIN `123456`, QR visibile.
 - [ ] **P9.5** PC tecnico, chiavetta tecnico: `IRSS-TECNICO\AVVIA-TECNICO.bat`. PIN `222222`, codice, **Connect to the machine**. Cliente: **ACCEPT**.
-- [ ] **P9.6** Atteso: il tecnico vede lo schermo **vero** del PC cliente (non l'effetto specchio). Chat nei due sensi.
+- [ ] **P9.6** Atteso: il tecnico vede lo schermo **vero** del PC cliente (non l'effetto specchio), nitido e senza ritardo evidente. Chat nei due sensi. **F11**: lo schermo riempie il monitor; di nuovo **F11** (o **Esc** se non si sta comandando la macchina) torna alla finestra.
 - [ ] **P9.7** Cliente: **ENABLE MOUSE AND KEYBOARD**. Il tecnico muove il mouse sul PC cliente.
 - [ ] **P9.8** Cellulare sullo stesso Wi-Fi: cliente **Connect phone**, oppure tecnico **Show the QR to the customer**. Atteso: il QR compare sul PC del cliente. Il telefono apre la pagina e il tecnico vede il video.
 - [ ] **P9.9** Togliere la chiavetta del cliente. Atteso: sessione chiusa entro un secondo su entrambi i PC.

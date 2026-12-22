@@ -1337,7 +1337,7 @@ fn tile(
     soft: Color32,
 ) {
     let lit = *on;
-    let resp = egui::Frame::new()
+    let inner = egui::Frame::new()
         .fill(if lit { soft } else { theme::BG_DEEP })
         .stroke(egui::Stroke::new(
             2.5,
@@ -1375,21 +1375,28 @@ fn tile(
                     art::paint_icon(ui.painter(), r.shrink(6.0), Icon::Check, Color32::WHITE);
                 });
             });
-        })
-        .response;
-    let resp = resp.on_hover_text(if editable {
-        "Click to ask for it or not"
-    } else {
-        "Viewing the screen is always needed"
-    });
+        });
+    // Il riquadro intero riceve il clic: i figli (icona, testo) non lo mangiano.
+    let mut resp = ui.interact(
+        inner.response.rect,
+        ui.scope_id().with(("perm-tile", title)),
+        if editable {
+            egui::Sense::click()
+        } else {
+            egui::Sense::hover()
+        },
+    );
     if editable {
-        let resp = resp
-            .interact(egui::Sense::click())
-            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
         if resp.clicked() {
             *on = !*on;
         }
     }
+    let _ = resp.on_hover_text(if editable {
+        "Click to ask for it or not"
+    } else {
+        "Viewing the screen is always needed"
+    });
 }
 
 /// Permessi in breve per la cronologia.

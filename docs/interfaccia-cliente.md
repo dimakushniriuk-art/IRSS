@@ -20,7 +20,7 @@ Schermate vere (Linux, Xvfb, schermo di prova): cartella del progetto `irss/inte
 | 1. Chiave | «Inserisci la chiave IRSS di questa macchina.» La chiave viene trovata da sola (unità D:…Z: su Windows, `/media`, `/run/media`, `/mnt`, `/Volumes` altrove, oppure `chiave =` nella configurazione). Campo PIN e «SBLOCCA». | PIN giusto: certificato della macchina verificato su questo PC (firma CA, scadenza, revoca, chiave corrispondente) → 2 |
 | 2. Codice di assistenza | A sinistra il **QR** grande (nero su bianco) con la barra del tempo «Valido ancora 9:56 · usabile una sola volta». A destra: stato del centralino, «Dai questo codice al tecnico.», macchina e cliente verificati, il codice in testo a righe, **Copia codice**, **Invia per e-mail** (apre il programma di posta con oggetto e testo pronti), **Nuovo codice**. Il codice si rinnova da solo prima della scadenza; se il centralino cade, si riprova da soli ogni 3 secondi. | Richiesta del tecnico → 3. Chiave tolta → 1 |
 | 3. Richiesta | Finestra in primo piano (e richiamo dell'attenzione): nome del tecnico, ruolo, «verificato dal certificato IRSS», cosa chiede. Mouse e tastiera: «solo dopo il tuo secondo consenso». File: casella **non spuntata** da spuntare apposta. **ACCETTA** / **Rifiuta**, conto alla rovescia di 2 minuti; il QR dietro diventa «Codice usato dal tecnico». | Accetta → 4. Rifiuta o tempo scaduto → 2 con un codice nuovo |
-| 4. Sessione | Barra: «Sessione attiva», durata, Chat, **Termina** (subito, senza domande). Al centro: chi assiste; la scheda **Mouse e tastiera del tecnico**: BLOCCATI con «ABILITA MOUSE E TASTIERA», oppure ABILITATI (bordo ambra) con «BLOCCA MOUSE E TASTIERA» (rosso); i permessi; le istruzioni critiche da confermare. Chat in colonna a destra. | Termina, chiave tolta o tecnico che chiude → 5 |
+| 4. Sessione | Barra: «Sessione attiva», durata, Chat, **Termina** (subito, senza domande). Al centro: chi assiste; la scheda **Mouse e tastiera del tecnico**: BLOCCATI con «ABILITA MOUSE E TASTIERA», oppure ABILITATI (bordo ambra) con «BLOCCA MOUSE E TASTIERA» (rosso); la scheda **File exchange**: BLOCKED con **ALLOW FILES**, oppure ALLOWED con **BLOCK FILES**; i permessi; le istruzioni critiche da confermare. Chat in colonna a destra. | Termina, chiave tolta o tecnico che chiude → 5 |
 | 4a. Consenso | Appena la sessione si apre (se il tecnico ha chiesto il comando) e ogni volta che il tecnico preme «Chiedi comando»: «Mario Rossi chiede di usare mouse e tastiera di questo PC.» **ABILITA** / **Non ora**. | — |
 | 5. Riepilogo | Tecnico, durata, mouse e tastiera (mai abilitati / abilitati da te), istruzioni confermate, file, dove è il registro. **NUOVA ASSISTENZA** (nuovo codice, senza rifare il PIN) o **Chiudi IRSS**. | — |
 
@@ -33,7 +33,13 @@ Schermate vere (Linux, Xvfb, schermo di prova): cartella del progetto `irss/inte
 - Il tecnico vede «Comando» barrato e la scritta «Mouse e tastiera bloccati: il cliente deve abilitarli»; il suo programma non invia nulla finché il cliente non abilita.
 - Ogni abilitazione, blocco e richiesta finisce nel registro di sessione di entrambi i capi.
 
-Nel terminale (`attendi --senza-finestra`): `/comando si`, `/comando no`; il tecnico in terminale: `/comando` per chiedere.
+Nel terminale (`attendi --senza-finestra`): `/comando si`, `/comando no`; `/file si`, `/file no`. Il tecnico in terminale: `/comando` per chiedere mouse e tastiera, `/file` per chiedere i file.
+
+## File: consenso anche durante la sessione
+
+- All'«Accetta» la casella dei file è **non spuntata**: i file partono spenti anche se il tecnico li ha chiesti.
+- In sessione il cliente vede **ALLOW FILES** / **BLOCK FILES**. Il tecnico, se i file sono spenti, preme **Ask for files**.
+- Il consenso vale nei due sensi e su entrambi i capi. Ogni consenso, blocco e richiesta finisce nel registro di sessione.
 
 ## Configurazione `irss-cliente.cfg`
 

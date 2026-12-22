@@ -668,8 +668,15 @@ impl ClientApp {
                 if r.view.requested.files {
                     ui.horizontal(|ui| {
                         theme::dot(ui, theme::INFO, 5.0);
-                        ui.checkbox(&mut r.files, bold(t.permetti_file, 15.0));
+                        ui.checkbox(&mut r.files, bold(t.permetti_file, 16.0));
                     });
+                    ui.label(
+                        RichText::new(
+                            "Leave unchecked to keep files off. You can allow them later in the session.",
+                        )
+                        .small()
+                        .color(theme::MUTED),
+                    );
                 }
                 ui.add_space(10.0);
                 if r.answered {

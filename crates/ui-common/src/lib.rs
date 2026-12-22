@@ -154,6 +154,10 @@ pub enum ChatAction {
     Control(bool),
     /// Il tecnico chiede al cliente mouse e tastiera.
     RequestControl,
+    /// Il cliente consente (`true`) o blocca i file.
+    Files(bool),
+    /// Il tecnico chiede al cliente di consentire i file.
+    RequestFiles,
     /// Il cliente chiede il codice per collegare il cellulare.
     PhoneAsk,
     /// Il tecnico manda l'indirizzo per il QR del cellulare.
@@ -239,6 +243,10 @@ pub enum Line {
     Control(bool),
     /// Il tecnico chiede mouse e tastiera.
     ControlRequest,
+    /// Il cliente ha consentito (`true`) o bloccato i file.
+    Files(bool),
+    /// Il tecnico chiede i file.
+    FilesRequest,
     /// Cellulare del cliente.
     Phone(PhoneLine),
     /// Lingua della chat scelta da questo capo (`mine`) o comunicata
@@ -292,6 +300,11 @@ impl Line {
             Line::ControlRequest => format!(
                 "[control] {peer} asks to use mouse and keyboard. To enable them type /comando si"
             ),
+            Line::Files(true) => "[files] File exchange ALLOWED by the customer.".into(),
+            Line::Files(false) => "[files] File exchange BLOCKED by the customer.".into(),
+            Line::FilesRequest => {
+                format!("[files] {peer} asks to exchange files. To allow them type /file si")
+            }
             Line::Phone(PhoneLine::Ask) => "[phone] The customer asks to connect the phone.".into(),
             Line::Phone(PhoneLine::Invite(_)) => {
                 "[phone] Phone code ready (QR in the window).".into()
@@ -408,6 +421,8 @@ pub struct ChatLog {
     unread: usize,
     control: bool,
     control_asks: u32,
+    files: bool,
+    files_asks: u32,
     phone: PhoneStatus,
     peer_lang: Option<String>,
 }
@@ -442,6 +457,8 @@ impl ChatLog {
         match &line {
             Line::Control(on) => self.control = *on,
             Line::ControlRequest => self.control_asks += 1,
+            Line::Files(on) => self.files = *on,
+            Line::FilesRequest => self.files_asks += 1,
             Line::Lang { mine: false, code } => {
                 // Solo memorizzata (la mostra l'intestazione della chat).
                 self.peer_lang = Some(code.clone());
@@ -528,6 +545,21 @@ impl ChatLog {
     /// stato comunicato nella sessione).
     pub fn control_enabled(&self) -> bool {
         self.control
+    }
+
+    /// Vero se il cliente ha consentito i file (Accetta o durante la sessione).
+    pub fn files_enabled(&self) -> bool {
+        self.files
+    }
+
+    /// Imposta lo stato iniziale dei file, dal profilo firmato all'Accetta.
+    pub fn set_files_enabled(&mut self, on: bool) {
+        self.files = on;
+    }
+
+    /// Quante volte il tecnico ha chiesto i file.
+    pub fn files_requests(&self) -> u32 {
+        self.files_asks
     }
 
     /// Stato del cellulare del cliente.
@@ -664,7 +696,7 @@ impl ChatWindow {
         log: &mut ChatLog,
         enabled: bool,
     ) -> Vec<ChatAction> {
-        let mut actions = self.common(ctx, enabled);
+        let mut actions = self.common(ctx, enabled && log.files_enabled());
         if !self.open {
             return actions;
         }
@@ -693,7 +725,7 @@ impl ChatWindow {
         log: &mut ChatLog,
         enabled: bool,
     ) -> Vec<ChatAction> {
-        let mut actions = self.common(ui.ctx(), enabled);
+        let mut actions = self.common(ui.ctx(), enabled && log.files_enabled());
         self.seen = log.unread;
         self.contents(ui, log, enabled, &mut actions);
         actions
@@ -897,18 +929,20 @@ impl ChatWindow {
                     r.request_focus();
                 }
             });
-            ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 36.0), rtl, |ui| {
-                let send = ui.button(self.tx.invia_file).clicked();
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.file_path)
-                        .desired_width(ui.available_width())
-                        .hint_text(self.tx.percorso_file),
-                );
-                if send && !self.file_path.trim().is_empty() {
-                    let p = std::mem::take(&mut self.file_path);
-                    actions.push(ChatAction::File(PathBuf::from(p.trim().trim_matches('"'))));
-                }
-            });
+            if log.files_enabled() {
+                ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 36.0), rtl, |ui| {
+                    let send = ui.button(self.tx.invia_file).clicked();
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.file_path)
+                            .desired_width(ui.available_width())
+                            .hint_text(self.tx.percorso_file),
+                    );
+                    if send && !self.file_path.trim().is_empty() {
+                        let p = std::mem::take(&mut self.file_path);
+                        actions.push(ChatAction::File(PathBuf::from(p.trim().trim_matches('"'))));
+                    }
+                });
+            }
         });
     }
 }
@@ -1130,6 +1164,26 @@ fn entry_ui(
             };
             ui.vertical_centered(|ui| {
                 ui.label(RichText::new(t).small().strong().color(theme::ACCENT));
+            });
+        }
+        Line::Files(on) => {
+            let t = match (role, *on) {
+                (Role::Customer, true) => "File exchange allowed",
+                (Role::Customer, false) => "File exchange blocked",
+                (Role::Technician, true) => "File exchange allowed by the customer",
+                (Role::Technician, false) => "File exchange blocked by the customer",
+            };
+            ui.vertical_centered(|ui| {
+                ui.label(RichText::new(t).small().strong().color(theme::FILES));
+            });
+        }
+        Line::FilesRequest => {
+            let t = match role {
+                Role::Customer => format!("{peer} asks to exchange files"),
+                Role::Technician => "You asked the customer to allow files".into(),
+            };
+            ui.vertical_centered(|ui| {
+                ui.label(RichText::new(t).small().strong().color(theme::FILES));
             });
         }
         Line::Phone(p) => {

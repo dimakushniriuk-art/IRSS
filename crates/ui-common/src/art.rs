@@ -57,6 +57,8 @@ pub enum Icon {
     Phone,
     /// Microfono.
     Mic,
+    /// Schermo a pieno monitor.
+    Fullscreen,
 }
 
 /// Disegna un'icona nel riquadro `rect` con il colore `color`.
@@ -258,6 +260,13 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
             ]);
             line(&[(12.0, 17.5), (12.0, 21.0)]);
             line(&[(9.0, 21.0), (15.0, 21.0)]);
+        }
+        Icon::Fullscreen => {
+            line(&[(4.0, 9.0), (4.0, 4.0), (9.0, 4.0)]);
+            line(&[(15.0, 4.0), (20.0, 4.0), (20.0, 9.0)]);
+            line(&[(4.0, 15.0), (4.0, 20.0), (9.0, 20.0)]);
+            line(&[(15.0, 20.0), (20.0, 20.0), (20.0, 15.0)]);
+            rrect(8.0, 8.0, 16.0, 16.0, 1.5);
         }
     }
 }

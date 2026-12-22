@@ -332,7 +332,9 @@ async fn run(args: &[String]) -> Result<(), String> {
         println!(" (button in the window, or /comando si; /comando no to block them).");
     }
     if profile.files {
-        println!(" The technician can send and receive files.");
+        println!(" File exchange is allowed. Type /file no to block it.");
+    } else {
+        println!(" File exchange is blocked. Type /file si to allow it.");
     }
     println!("{}", session::COMMANDS);
     println!(" Removing the key closes the session immediately.");

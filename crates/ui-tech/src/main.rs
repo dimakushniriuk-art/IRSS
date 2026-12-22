@@ -221,7 +221,7 @@ async fn headless(
     use std::sync::Arc;
     use tokio::sync::mpsc;
     println!(
-        "Commands: text = chat · /critico TEXT · /sicurezza CODE · /codici · /lingua CODE · /invia PATH · /fine"
+        "Commands: text = chat · /critico TEXT · /sicurezza CODE · /codici · /comando · /file · /lingua CODE · /invia PATH · /fine"
     );
     let (out_tx, out_rx) = mpsc::channel(32);
     let (ev_tx, mut ev_rx) = mpsc::channel(64);

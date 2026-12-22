@@ -255,7 +255,7 @@ impl Encoder {
                         t
                     }
                 };
-                let need = if want > s.scale { 2 } else { 4 };
+                let need = if want > s.scale { 2 } else { 1 };
                 since.elapsed() >= std::time::Duration::from_secs(need)
             }
             _ => {
@@ -266,9 +266,9 @@ impl Encoder {
         let st = match &mut self.state {
             Some(s) if s.width == frame.width && s.height == frame.height && !rescale => s,
             slot => {
-                // Partenza prudente: mai la piena risoluzione alla prima immagine
-                // (arriva subito; il ritocco la rende nitida appena è ferma).
-                let scale = if slot.is_none() { want.max(2) } else { want };
+                // La risoluzione segue la banda: su rete lenta la prima immagine
+                // resta ridotta e arriva subito; su rete locale parte già piena.
+                let scale = want;
                 self.rescale_since = None;
                 slot.insert(video::VideoState::new(
                     frame.width,
@@ -671,6 +671,28 @@ mod tests {
         assert_eq!(dec.frame().unwrap(), &last);
         // E poi silenzio.
         assert!(enc.encode(last.clone()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn video_rete_locale_a_piena_risoluzione() {
+        assert_eq!(video::scale_for(8_000_000, 1920, 1080), 1);
+        assert!(video::scale_for(300_000, 1920, 1080) > 1);
+        let mut enc = Encoder::video(30, 8_000_000);
+        let mut dec = Decoder::new();
+        let f = moving(320, 180, 1);
+        for m in enc.encode(f.clone()).unwrap() {
+            dec.apply(&m).unwrap();
+        }
+        let seen = dec.frame().unwrap();
+        assert_eq!((seen.width, seen.height), (320, 180));
+        // A piena risoluzione il video non passa da una riduzione: da fermo
+        // il ritocco deve comunque tornare identico.
+        for _ in 0..video::REFINE_AFTER + 1 {
+            for m in enc.encode(f.clone()).unwrap() {
+                dec.apply(&m).unwrap();
+            }
+        }
+        assert_eq!(dec.frame().unwrap(), &f);
     }
 
     #[test]

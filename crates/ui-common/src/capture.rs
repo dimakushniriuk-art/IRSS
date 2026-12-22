@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
 /// Immagini al secondo massime.
-pub const MAX_FPS: u32 = 15;
+pub const MAX_FPS: u32 = 30;
 
 /// Cattura e invia lo schermo finché `stop` o la sessione si chiude.
 ///
