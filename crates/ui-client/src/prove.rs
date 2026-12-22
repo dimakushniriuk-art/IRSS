@@ -139,8 +139,9 @@ async fn mondo() -> Mondo {
     let cert_server = server.certificate_der();
     tokio::spawn(server.serve(centralino.clone()));
     let net = Net {
-        server: addr,
+        server: addr.to_string(),
         cert_server,
+        proxy: None,
         anchor,
         crl,
     };
@@ -217,7 +218,7 @@ async fn chiedi(
     code: &str,
     profile: Profile,
 ) -> Result<(RelayClient, irss_transport::ApiClient, [u8; 16], [u8; 16]), String> {
-    let client = RelayClient::new(m.net.server, &m.net.cert_server).unwrap();
+    let client = m.net.client().unwrap();
     let mut api = client.api().await.map_err(|e| e.to_string())?;
     let (token, _, _) = login(&mut api, &m.cert_tecnico, &m.tecnico, server_now(0)).await?;
     match call(

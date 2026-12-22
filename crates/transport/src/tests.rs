@@ -481,3 +481,89 @@ async fn messaggi_del_canale_casuali_mai_un_panico() {
     // Qualche messaggio alterato resta valido per caso: va bene, purché nessun panico.
     assert!(validi < casi);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn certificato_stabile_e_sessione_tcp() {
+    let dir = std::env::temp_dir().join(format!("irss-cert-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let cert_path = dir.join("server.der");
+    let key_path = dir.join("server.key");
+    let names = vec!["irss-relay".into(), "centralino.example".into()];
+    let a = crate::RelayIdentity::load_or_create(&cert_path, &key_path, &names).unwrap();
+    let b = crate::RelayIdentity::load_or_create(&cert_path, &key_path, &names).unwrap();
+    assert_eq!(a.cert_der, b.cert_der);
+    assert_eq!(a.key_der, b.key_der);
+
+    let p = pki();
+    let r = RelayServer::bind_identity("127.0.0.1:0".parse().unwrap(), &a).unwrap();
+    let addr = r.local_addr().unwrap();
+    let cert = r.certificate_der();
+    tokio::spawn(r.serve(Arc::new(OpenRelay)));
+    let mc = RelayClient::new(addr, &cert).unwrap().force_tcp();
+    let tc = RelayClient::new(addr, &cert).unwrap().force_tcp();
+    let mut api = mc.api().await.unwrap();
+    let _ = api.call(b"x").await;
+    let (m_io, t_io) = tokio::join!(mc.open(SID, 1, [0; 16]), tc.open(SID, 2, [0; 16]));
+    let (m, t) = both(&p, m_io.unwrap(), t_io.unwrap()).await;
+    assert!(m.is_ok() && t.is_ok());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn api_attraverso_proxy_connect() {
+    let proxy = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy_addr = proxy.local_addr().unwrap();
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut inbound, _)) = proxy.accept().await else {
+                break;
+            };
+            tokio::spawn(async move {
+                let mut buf = vec![0u8; 512];
+                let mut n = 0;
+                loop {
+                    let k = inbound.read(&mut buf[n..]).await.unwrap_or(0);
+                    if k == 0 {
+                        return;
+                    }
+                    n += k;
+                    if buf[..n].windows(4).any(|w| w == b"\r\n\r\n") {
+                        break;
+                    }
+                }
+                let text = String::from_utf8_lossy(&buf[..n]);
+                let target = text
+                    .lines()
+                    .next()
+                    .and_then(|l| l.split_whitespace().nth(1))
+                    .unwrap_or("")
+                    .to_string();
+                let Ok(mut outbound) = tokio::net::TcpStream::connect(&target).await else {
+                    return;
+                };
+                let _ = inbound
+                    .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                    .await;
+                let _ = tokio::io::copy_bidirectional(&mut inbound, &mut outbound).await;
+            });
+        }
+    });
+    let (addr, cert) = relay().await;
+    let c =
+        RelayClient::connect_to(&addr.to_string(), &cert, Some(&proxy_addr.to_string())).unwrap();
+    let mut api = c.api().await.unwrap();
+    // OpenRelay risponde vuoto: basta che il tunnel e il TLS siano passati.
+    assert!(api.call(b"x").await.is_ok());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn client_risolve_localhost() {
+    let r = RelayServer::bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let port = r.local_addr().unwrap().port();
+    let cert = r.certificate_der();
+    tokio::spawn(r.serve(Arc::new(OpenRelay)));
+    // Il certificato di prova ha solo «irss-relay»: localhost come IP non serve,
+    // si usa 127.0.0.1 dopo la risoluzione del nome non è questo test.
+    let c = RelayClient::connect_to(&format!("127.0.0.1:{port}"), &cert, None).unwrap();
+    assert!(c.api().await.is_ok());
+}

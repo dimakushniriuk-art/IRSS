@@ -23,9 +23,82 @@ fn tls_err(e: impl std::fmt::Display) -> TransportError {
 pub(crate) fn ephemeral_cert(
     name: &str,
 ) -> Result<(CertificateDer<'static>, PrivateKeyDer<'static>), TransportError> {
-    let ck = rcgen::generate_simple_self_signed(vec![name.to_owned()]).map_err(tls_err)?;
-    let key = PrivatePkcs8KeyDer::from(ck.signing_key.serialize_der());
-    Ok((ck.cert.der().clone(), key.into()))
+    ephemeral_cert_names(&[name.to_owned()])
+}
+
+/// Come [`ephemeral_cert`], con più nomi nel certificato (relay + dominio).
+pub(crate) fn ephemeral_cert_names(
+    names: &[String],
+) -> Result<(CertificateDer<'static>, PrivateKeyDer<'static>), TransportError> {
+    let params = rcgen::CertificateParams::new(names.to_vec()).map_err(tls_err)?;
+    let key_pair = rcgen::KeyPair::generate().map_err(tls_err)?;
+    let cert = params.self_signed(&key_pair).map_err(tls_err)?;
+    let key = PrivatePkcs8KeyDer::from(key_pair.serialize_der());
+    Ok((cert.der().clone(), key.into()))
+}
+
+/// Certificato e chiave del relay, da file o appena creati.
+pub struct RelayIdentity {
+    /// Certificato DER da fissare nei client.
+    pub cert_der: Vec<u8>,
+    /// Chiave PKCS#8 DER.
+    pub key_der: Vec<u8>,
+}
+
+impl RelayIdentity {
+    /// Carica certificato e chiave se entrambi esistono; altrimenti li crea e
+    /// li scrive. I nomi (relay e, se c'è, il dominio) finiscono nel certificato
+    /// solo alla creazione: per cambiarli si cancellano i due file.
+    pub fn load_or_create(
+        cert_path: &std::path::Path,
+        key_path: &std::path::Path,
+        names: &[String],
+    ) -> Result<Self, TransportError> {
+        if cert_path.is_file() && key_path.is_file() {
+            let cert_der = std::fs::read(cert_path)?;
+            let key_der = std::fs::read(key_path)?;
+            // Controlla che la coppia sia usabile prima di ascoltare.
+            let _ = server_config(
+                CertificateDer::from(cert_der.clone()),
+                PrivatePkcs8KeyDer::from(key_der.clone()).into(),
+                b"irss-relay/1",
+            )?;
+            return Ok(RelayIdentity { cert_der, key_der });
+        }
+        let (cert, key) = ephemeral_cert_names(names)?;
+        let cert_der = cert.to_vec();
+        let key_der = match key {
+            PrivateKeyDer::Pkcs8(k) => k.secret_pkcs8_der().to_vec(),
+            _ => {
+                return Err(TransportError::Tls(
+                    "chiave del centralino in formato inatteso".into(),
+                ));
+            }
+        };
+        if let Some(dir) = cert_path.parent()
+            && !dir.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(dir)?;
+        }
+        if let Some(dir) = key_path.parent()
+            && !dir.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::write(cert_path, &cert_der)?;
+        std::fs::write(key_path, &key_der)?;
+        Ok(RelayIdentity { cert_der, key_der })
+    }
+
+    /// Certificato DER.
+    pub(crate) fn cert(&self) -> CertificateDer<'static> {
+        CertificateDer::from(self.cert_der.clone())
+    }
+
+    /// Chiave privata.
+    pub(crate) fn key(&self) -> PrivateKeyDer<'static> {
+        PrivatePkcs8KeyDer::from(self.key_der.clone()).into()
+    }
 }
 
 pub(crate) fn server_config(

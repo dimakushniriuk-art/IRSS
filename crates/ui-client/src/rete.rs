@@ -26,10 +26,12 @@ pub type Channel = irss_transport::SecureChannel<irss_transport::RelayStream>;
 /// Centralino e fiducia.
 #[derive(Debug, Clone)]
 pub struct Net {
-    /// Centralino.
-    pub server: std::net::SocketAddr,
+    /// Centralino (`host:porta` o `IP:porta`).
+    pub server: String,
     /// Certificato del centralino.
     pub cert_server: Vec<u8>,
+    /// Proxy HTTP CONNECT in uscita (`host:porta`), se c'è.
+    pub proxy: Option<String>,
     /// Radice di fiducia.
     pub anchor: TrustAnchor,
     /// Elenco di revoca.
@@ -41,14 +43,18 @@ impl Net {
     pub fn from_config(c: &crate::config::Config) -> Result<Self, String> {
         let read = |p: &Path| std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()));
         Ok(Net {
-            server: c
-                .server
-                .parse()
-                .map_err(|_| format!("invalid broker address: {}", c.server))?,
+            server: c.server.clone(),
             cert_server: read(&c.cert_server)?,
+            proxy: c.proxy.clone(),
             anchor: TrustAnchor::from_bytes(&read(&c.radice)?).map_err(|e| e.to_string())?,
             crl: RevocationList::from_bytes(&read(&c.revoche)?).map_err(|e| e.to_string())?,
         })
+    }
+
+    /// Client verso il centralino (QUIC, poi TCP; proxy se impostato).
+    pub fn client(&self) -> Result<RelayClient, String> {
+        RelayClient::connect_to(&self.server, &self.cert_server, self.proxy.as_deref())
+            .map_err(|e| e.to_string())
     }
 }
 
@@ -182,6 +188,13 @@ pub struct Control {
     pub stop: Arc<AtomicBool>,
 }
 
+/// Attesa crescente tra i tentativi: 1, 2, 4, 8 secondi (in quarti di secondo).
+fn backoff_ticks(delay: &mut u32) -> u32 {
+    let ticks = delay.saturating_mul(4).max(4);
+    *delay = delay.saturating_mul(2).min(8);
+    ticks
+}
+
 /// Attende un quarto di secondo; `false` se bisogna fermarsi.
 async fn tick(id: &MachineIdentity, ctl: &Control, send: &(dyn Fn(Update) + Sync)) -> bool {
     tokio::time::sleep(Duration::from_millis(250)).await;
@@ -219,11 +232,12 @@ pub async fn wait_for_technician(
     send: Box<dyn Fn(Update) + Send + Sync>,
 ) {
     let send = &*send;
+    let mut delay = 1u32;
     loop {
-        let client = match RelayClient::new(net.server, &net.cert_server) {
+        let client = match net.client() {
             Ok(c) => c,
             Err(e) => {
-                send(Update::Offline(e.to_string()));
+                send(Update::Offline(e));
                 return;
             }
         };
@@ -241,7 +255,8 @@ pub async fn wait_for_technician(
             Err(e) => {
                 send(Update::Offline(e));
                 client.shutdown().await;
-                for _ in 0..12 {
+                let wait = backoff_ticks(&mut delay);
+                for _ in 0..wait {
                     if !tick(&id, &ctl, send).await {
                         return;
                     }
@@ -249,6 +264,7 @@ pub async fn wait_for_technician(
                 continue;
             }
         };
+        delay = 1;
         send(Update::Online);
         // Registri rimasti indietro dalle sessioni precedenti.
         let _ = send_pending_logs(&mut api, token, &logs_dir).await;
@@ -276,6 +292,12 @@ pub async fn wait_for_technician(
             Served::Lost(e) => {
                 send(Update::Offline(e));
                 client.shutdown().await;
+                let wait = backoff_ticks(&mut delay);
+                for _ in 0..wait {
+                    if !tick(&id, &ctl, send).await {
+                        return;
+                    }
+                }
             }
         }
     }

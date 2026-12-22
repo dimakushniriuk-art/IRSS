@@ -40,6 +40,7 @@ Nel terminale (`attendi --senza-finestra`): `/comando si`, `/comando no`; il tec
 ```
 server = 203.0.113.10:4433
 cert-server = server.der
+# proxy = proxy.azienda:8080     # facoltativo: HTTP CONNECT, passa da TCP
 radice = radice.anchor
 revoche = revoche.crl
 # facoltative

@@ -88,7 +88,9 @@ pub async fn establish_on_relay(
 ) -> Result<SecureChannel<crate::RelayStream>, TransportError> {
     let conn = io.connection();
     let mut ch = establish(io, role, session_id, me, now).await?;
-    ch.attach_relay(conn);
+    if let Some(conn) = conn {
+        ch.attach_relay(conn);
+    }
     Ok(ch)
 }
 
@@ -230,6 +232,8 @@ pub enum Outgoing {
     Ctrl(Vec<u8>),
     /// «Termina».
     End,
+    /// Il centralino ha chiuso la sessione (revoca, durata, inattività).
+    BrokerClosed(String),
 }
 
 /// Motivo di chiusura.
@@ -245,6 +249,8 @@ pub enum CloseReason {
     Timeout,
     /// Errore di rete o di protocollo.
     Error(String),
+    /// Il centralino ha chiuso la sessione.
+    BrokerClosed(String),
 }
 
 impl std::fmt::Display for CloseReason {
@@ -255,6 +261,7 @@ impl std::fmt::Display for CloseReason {
             CloseReason::KeyRemoved => write!(f, "customer key removed"),
             CloseReason::Timeout => write!(f, "no answer from the other side"),
             CloseReason::Error(e) => write!(f, "error: {e}"),
+            CloseReason::BrokerClosed(r) => write!(f, "closed by the broker: {r}"),
         }
     }
 }
@@ -493,6 +500,10 @@ where
                 Some(Outgoing::End) => {
                     let _ = wire::write(&mut wr, &Wire::Close("terminata dall'utente".into())).await;
                     break CloseReason::LocalEnd;
+                }
+                Some(Outgoing::BrokerClosed(reason)) => {
+                    let _ = wire::write(&mut wr, &Wire::Close(reason.clone())).await;
+                    break CloseReason::BrokerClosed(reason);
                 }
                 None => {
                     // Chi invia ha finito: si chiude dopo aver svuotato le code.

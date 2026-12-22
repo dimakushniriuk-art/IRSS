@@ -318,6 +318,28 @@ async fn machine_session_inner(
             );
         })
     };
+    if let Some(r) = rejoin.as_ref() {
+        let client = r.client.clone();
+        let token = r.token;
+        let session_id = r.session_id;
+        let out = out_tx.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                let Ok(mut api) = client.api().await else {
+                    continue;
+                };
+                match irss_transport::client_api::session_pulse(&mut api, token, session_id).await {
+                    Ok(None) => {}
+                    Ok(Some(reason)) => {
+                        let _ = out.send(Outgoing::BrokerClosed(reason)).await;
+                        break;
+                    }
+                    Err(_) => {}
+                }
+            }
+        });
+    }
     drop(out_tx);
 
     let injector = std::thread::spawn(move || {

@@ -13,7 +13,7 @@ pub const FILE_NAME: &str = "irss-tecnico.cfg";
 /// Impostazioni del programma del tecnico.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
-    /// Indirizzo del centralino (`IP:PORTA`).
+    /// Indirizzo del centralino (`host:porta` o `IP:porta`).
     pub server: String,
     /// Certificato del centralino (fissato).
     pub cert_server: PathBuf,
@@ -33,6 +33,8 @@ pub struct Config {
     pub cartella_rapporti: Option<PathBuf>,
     /// Cartella della chiave (facoltativa: senza, la chiave si cerca da sola).
     pub chiave: Option<PathBuf>,
+    /// Proxy HTTP CONNECT in uscita (`host:porta`).
+    pub proxy: Option<String>,
 }
 
 impl Config {
@@ -69,7 +71,7 @@ impl Config {
                 .split_once('=')
                 .ok_or_else(|| format!("line {}: missing «=»", n + 1))?;
             let (k, v) = (k.trim().to_lowercase(), v.trim().to_string());
-            const KEYS: [&str; 10] = [
+            const KEYS: [&str; 11] = [
                 "server",
                 "cert-server",
                 "radice",
@@ -80,6 +82,7 @@ impl Config {
                 "cartella-file",
                 "cartella-rapporti",
                 "chiave",
+                "proxy",
             ];
             if !KEYS.contains(&k.as_str()) {
                 return Err(format!("line {}: unknown key «{k}»", n + 1));
@@ -116,6 +119,7 @@ impl Config {
             cartella_file: get.get("cartella-file").map(path),
             cartella_rapporti: get.get("cartella-rapporti").map(path),
             chiave: get.get("chiave").map(path),
+            proxy: get.get("proxy").cloned(),
         })
     }
 

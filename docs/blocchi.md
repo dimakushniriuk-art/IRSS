@@ -22,7 +22,7 @@ Ogni blocco si chiude con piano, stato, decisioni, commit, push e pull request. 
 - Più file insieme, con coda, avanzamento e annulla.
 - Gestore file locale/remoto, se resta nel prodotto.
 
-## 3. Rete e centralino `[ ]`
+## 3. Rete e centralino `[x]`
 - Ripiego TCP/443 se UDP è bloccato.
 - Supporto proxy in uscita.
 - Certificato stabile del centralino.

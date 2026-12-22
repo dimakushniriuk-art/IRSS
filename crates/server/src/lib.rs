@@ -34,6 +34,8 @@ pub const DECISION_TIMEOUT: u64 = 2 * 60;
 pub const JOIN_WINDOW: u64 = 2 * 60;
 /// Durata massima di una sessione accettata, riconnessioni comprese (secondi).
 pub const SESSION_LIVE: u64 = 8 * 3600;
+/// Senza battito da nessuno dei due capi la sessione si chiude (secondi).
+pub const SESSION_IDLE: u64 = 30 * 60;
 
 /// Identificativo casuale.
 pub type Id = [u8; NONCE_LEN];
@@ -140,6 +142,16 @@ struct Request {
     joined: [bool; 2],
     /// Sessione chiusa da un capo: niente riconnessione.
     closed: bool,
+    /// Seriale del certificato della macchina.
+    machine_serial: [u8; 16],
+    /// Scadenza del certificato della macchina.
+    machine_until: u64,
+    /// Seriale del certificato del tecnico.
+    tech_serial: [u8; 16],
+    /// Scadenza del certificato del tecnico.
+    tech_until: u64,
+    /// Ultimo battito di un capo (secondi Unix).
+    last_pulse: Option<u64>,
 }
 
 /// Evento del registro.
@@ -399,6 +411,11 @@ impl Broker {
                 accepted_at: None,
                 joined: [false, false],
                 closed: false,
+                machine_serial: verified.machine.serial,
+                machine_until: verified.machine.not_after,
+                tech_serial: tech.serial,
+                tech_until: tech.not_after,
+                last_pulse: None,
             },
         );
         self.record(
@@ -718,7 +735,69 @@ impl Broker {
             return Err(BrokerError::JoinDenied);
         }
         r.joined[slot] = true;
+        r.last_pulse = Some(now);
         Ok(())
+    }
+
+    /// Battito a sessione aperta: ricontrolla revoca, scadenza dei certificati,
+    /// durata massima e inattività. Se qualcosa non torna, chiude la sessione.
+    pub fn session_pulse(
+        &mut self,
+        token: &Id,
+        session: &Id,
+        now: u64,
+    ) -> Result<(bool, String), BrokerError> {
+        // Il login può scadere insieme alla durata massima: il battito deve
+        // comunque poter chiudere la sessione già aperta.
+        let who = self
+            .logins
+            .get(token)
+            .map(|s| s.cert.clone())
+            .ok_or(BrokerError::NotLoggedIn)?;
+        self.recheck(&who, now)?;
+        let revoked_serials = self.crl.verify(&self.anchor, now)?.revoked;
+        let Some(r) = self.requests.get_mut(session) else {
+            return Err(BrokerError::UnknownRequest);
+        };
+        let right = r.machine == who.subject || r.view.technician == who.subject;
+        if !right || !matches!(r.state, RequestState::Accepted { .. }) {
+            return Err(BrokerError::JoinDenied);
+        }
+        if r.closed {
+            return Ok((false, "sessione chiusa".into()));
+        }
+        let revoked =
+            revoked_serials.contains(&r.machine_serial) || revoked_serials.contains(&r.tech_serial);
+        let expired = now > r.machine_until || now > r.tech_until;
+        let too_long = r.accepted_at.is_some_and(|t| now > t + SESSION_LIVE);
+        let idle_from = r.last_pulse.or(r.accepted_at).unwrap_or(now);
+        let idle = now > idle_from + SESSION_IDLE;
+        let close = if revoked || expired || too_long || idle {
+            r.closed = true;
+            Some(
+                if revoked {
+                    "certificato revocato"
+                } else if expired {
+                    "certificato scaduto"
+                } else if too_long {
+                    "durata massima della sessione"
+                } else {
+                    "sessione inattiva"
+                }
+                .to_string(),
+            )
+        } else {
+            r.last_pulse = Some(now);
+            None
+        };
+        if let Some(why) = close {
+            self.record(
+                now,
+                format!("sessione {} chiusa dal centralino: {why}", hex(session)),
+            );
+            return Ok((false, why));
+        }
+        Ok((true, String::new()))
     }
 
     /// Il tecnico annulla la richiesta ancora in attesa: il cliente non la vede più.
@@ -902,6 +981,12 @@ impl Broker {
             ApiRequest::SessionClosed { token, session_id } => {
                 match self.close_session(&token, &session_id, now) {
                     Ok(()) => ApiResponse::Done,
+                    Err(e) => err(e),
+                }
+            }
+            ApiRequest::SessionPulse { token, session_id } => {
+                match self.session_pulse(&token, &session_id, now) {
+                    Ok((open, reason)) => ApiResponse::SessionPulse { open, reason },
                     Err(e) => err(e),
                 }
             }

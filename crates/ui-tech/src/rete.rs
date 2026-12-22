@@ -26,10 +26,12 @@ pub type Channel = irss_transport::SecureChannel<irss_transport::RelayStream>;
 /// Centralino e fiducia: tutto quello che serve oltre alla chiave.
 #[derive(Debug, Clone)]
 pub struct Net {
-    /// Centralino.
-    pub server: std::net::SocketAddr,
+    /// Centralino (`host:porta` o `IP:porta`).
+    pub server: String,
     /// Certificato del centralino.
     pub cert_server: Vec<u8>,
+    /// Proxy HTTP CONNECT in uscita (`host:porta`), se c'è.
+    pub proxy: Option<String>,
     /// Radice di fiducia.
     pub anchor: TrustAnchor,
     /// Elenco di revoca.
@@ -44,12 +46,25 @@ impl Net {
         radice: &Path,
         revoche: &Path,
     ) -> Result<Self, String> {
+        Self::load_proxy(server, cert_server, radice, revoche, None)
+    }
+
+    /// Come [`Self::load`], con proxy facoltativo.
+    pub fn load_proxy(
+        server: &str,
+        cert_server: &Path,
+        radice: &Path,
+        revoche: &Path,
+        proxy: Option<String>,
+    ) -> Result<Self, String> {
         let read = |p: &Path| std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()));
+        if server.rsplit_once(':').is_none() {
+            return Err(format!("invalid broker address: {server}"));
+        }
         Ok(Net {
-            server: server
-                .parse()
-                .map_err(|_| format!("invalid broker address: {server}"))?,
+            server: server.to_owned(),
             cert_server: read(cert_server)?,
+            proxy,
             anchor: TrustAnchor::from_bytes(&read(radice)?).map_err(|e| e.to_string())?,
             crl: RevocationList::from_bytes(&read(revoche)?).map_err(|e| e.to_string())?,
         })
@@ -57,7 +72,19 @@ impl Net {
 
     /// Dalla configurazione.
     pub fn from_config(c: &Config) -> Result<Self, String> {
-        Self::load(&c.server, &c.cert_server, &c.radice, &c.revoche)
+        Self::load_proxy(
+            &c.server,
+            &c.cert_server,
+            &c.radice,
+            &c.revoche,
+            c.proxy.clone(),
+        )
+    }
+
+    /// Client verso il centralino (QUIC, poi TCP; proxy se impostato).
+    pub fn client(&self) -> Result<RelayClient, String> {
+        RelayClient::connect_to(&self.server, &self.cert_server, self.proxy.as_deref())
+            .map_err(|e| e.to_string())
     }
 
     /// Ricarica l'elenco di revoca (può essere stato aggiornato).
@@ -167,7 +194,7 @@ pub async fn request(
     cancel: &AtomicBool,
     step: &(dyn Fn(Step) + Sync),
 ) -> Result<Accepted, String> {
-    let client = RelayClient::new(net.server, &net.cert_server).map_err(|e| e.to_string())?;
+    let client = net.client()?;
     let mut api = client
         .api()
         .await
@@ -245,7 +272,7 @@ pub async fn request(
 /// Ritardo di andata e ritorno verso il centralino (ms), misurato con una
 /// richiesta di sfida (nessun login).
 pub async fn ping(net: &Net) -> Result<u64, String> {
-    let client = RelayClient::new(net.server, &net.cert_server).map_err(|e| e.to_string())?;
+    let client = net.client()?;
     let mut api = client.api().await.map_err(|e| e.to_string())?;
     let t = std::time::Instant::now();
     call(&mut api, &ApiRequest::Challenge).await?;
@@ -398,6 +425,28 @@ pub fn start_session(
     };
     let sh = shared.clone();
     let lk = link.clone();
+    if let Some(r) = rejoin.as_ref() {
+        let client = r.client.clone();
+        let token = r.token;
+        let session_id = r.session_id;
+        let out = out_tx.clone();
+        rt.spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                let Ok(mut api) = client.api().await else {
+                    continue;
+                };
+                match irss_transport::client_api::session_pulse(&mut api, token, session_id).await {
+                    Ok(None) => {}
+                    Ok(Some(reason)) => {
+                        let _ = out.send(Outgoing::BrokerClosed(reason)).await;
+                        break;
+                    }
+                    Err(_) => {}
+                }
+            }
+        });
+    }
     let task = rt.spawn(async move {
         let events = tokio::spawn({
             let sh = sh.clone();
