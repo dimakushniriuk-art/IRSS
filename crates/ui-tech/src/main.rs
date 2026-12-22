@@ -28,7 +28,7 @@ Comandi:
       finestra completa: inserisci la chiave e il PIN, incolla il codice del cliente,
       scegli i permessi, attendi «Accetta» e lavora sullo schermo del cliente.
       Impostazioni in irss-tecnico.cfg accanto al programma (vedi docs/interfaccia-tecnico.md).
-  assisti --server IP:PORTA --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE --codice CODICE [--profilo vista|controllo|completo] [--senza-finestra] [--cartella-file DIR] [--lingua it|en|de|fr|es] [--modelli DIR] [--chiave-registri FILE]
+  assisti --server IP:PORTA --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE --codice CODICE [--profilo vista|controllo|completo] [--senza-finestra] [--cartella-file DIR] [--lingua CODICE] [--modelli DIR] [--chiave-registri FILE]
       come la finestra, ma tutto da riga di comando (prove automatiche).
       --senza-finestra: solo chat e file nel terminale. File ricevuti e registro dei
       file in --cartella-file (predefinita: IRSS-ricevuti nella cartella dell'utente).
@@ -131,7 +131,8 @@ fn assisti(args: &[String]) -> Result<(), String> {
     let lang = opt("--lingua").unwrap_or_else(|| "it".into());
     if !irss_translate::is_supported(&lang) {
         return Err(format!(
-            "lingua non supportata: {lang} (it, en, de, fr, es)"
+            "lingua non supportata: {lang} ({})",
+            irss_translate::LANGS.join(", ")
         ));
     }
     let link_cfg = rete::link_config(

@@ -98,7 +98,8 @@ impl Config {
         let lingua = get.get("lingua").cloned().unwrap_or_else(|| "it".into());
         if !irss_translate::is_supported(&lingua) {
             return Err(format!(
-                "lingua non supportata: {lingua} (it, en, de, fr, es)"
+                "lingua non supportata: {lingua} ({})",
+                irss_translate::LANGS.join(", ")
             ));
         }
         Ok(Config {
@@ -175,7 +176,7 @@ mod tests {
                 .contains("ripetuta")
         );
         assert!(
-            Config::parse(&format!("{BASE}lingua = ru\n"), b)
+            Config::parse(&format!("{BASE}lingua = ja\n"), b)
                 .unwrap_err()
                 .contains("non supportata")
         );

@@ -23,8 +23,14 @@ pub use store::{ModelInfo, ModelStore, verify_manifest};
 
 use std::collections::HashMap;
 
-/// Lingue della versione 1.
-pub const LANGS: [&str; 5] = ["it", "en", "de", "fr", "es"];
+/// Lingue della chat (scelta di Dima del 22/12: le più parlate in Europa,
+/// Asia, America e Africa). Ogni lingua passa dall'inglese quando manca un
+/// modello diretto, quindi servono i modelli `xx-en` ed `en-xx`. L'arabo
+/// manca finché la finestra non mostra bene il testo misto da destra a
+/// sinistra (oggi un codice come «M2» compare come «2M»).
+pub const LANGS: [&str; 15] = [
+    "en", "it", "de", "fr", "es", "pt", "pl", "ro", "nl", "ru", "uk", "tr", "zh", "hi", "sw",
+];
 
 /// Nome della lingua (in italiano), per i messaggi.
 pub fn lang_name(code: &str) -> &'static str {
@@ -34,6 +40,17 @@ pub fn lang_name(code: &str) -> &'static str {
         "de" => "tedesco",
         "fr" => "francese",
         "es" => "spagnolo",
+        "pt" => "portoghese",
+        "pl" => "polacco",
+        "ro" => "rumeno",
+        "nl" => "olandese",
+        "ru" => "russo",
+        "uk" => "ucraino",
+        "tr" => "turco",
+        "ar" => "arabo",
+        "zh" => "cinese",
+        "hi" => "hindi",
+        "sw" => "swahili",
         _ => "lingua sconosciuta",
     }
 }

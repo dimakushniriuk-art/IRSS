@@ -99,6 +99,9 @@ impl Engine for MarianEngine {
             return Err(TranslateError::TooLong);
         }
         ids.push(self.vocab.eos);
+        if let Some(p) = self.vocab.prefix {
+            ids.insert(0, p);
+        }
         let out = self.run(&ids).map_err(eng)?;
         Ok(self.vocab.decode(&out))
     }

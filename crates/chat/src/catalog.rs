@@ -3,8 +3,19 @@
 //! BOZZA: le traduzioni vanno approvate da un traduttore e dal responsabile
 //! della sicurezza prima dell'uso in produzione (vedi docs/piano.md, passo 10).
 
-/// Lingue della prima versione.
+/// Lingue con i testi di sicurezza approvati (e i testi del programma).
 pub const LANGUAGES: [&str; 5] = ["it", "en", "de", "fr", "es"];
+
+/// Lingue che si possono scegliere nella chat (stesse di `irss_translate::LANGS`).
+/// Per quelle senza testi approvati i testi di sicurezza arrivano in inglese.
+pub const CHAT_LANGUAGES: [&str; 15] = [
+    "en", "it", "de", "fr", "es", "pt", "pl", "ro", "nl", "ru", "uk", "tr", "zh", "hi", "sw",
+];
+
+/// Vero se per la lingua c'è il testo di sicurezza approvato.
+pub fn has_safety_texts(lang: &str) -> bool {
+    LANGUAGES.contains(&lang)
+}
 
 /// Un testo di sicurezza con le sue traduzioni.
 #[derive(Debug)]
@@ -79,9 +90,13 @@ pub const SAFETY_TEXTS: &[SafetyText] = &[
     },
 ];
 
-/// Testo approvato nella lingua richiesta (italiano se la lingua non c'è).
+/// Testo approvato nella lingua richiesta (inglese se per quella lingua non
+/// c'è un testo approvato: mai tradotto in automatico).
 pub fn safety_text(code: &str, lang: &str) -> Option<&'static str> {
     let s = SAFETY_TEXTS.iter().find(|s| s.code == code)?;
-    let i = LANGUAGES.iter().position(|l| *l == lang).unwrap_or(0);
+    let i = LANGUAGES
+        .iter()
+        .position(|l| *l == lang)
+        .or_else(|| LANGUAGES.iter().position(|l| *l == "en"))?;
     s.texts.get(i).copied()
 }
