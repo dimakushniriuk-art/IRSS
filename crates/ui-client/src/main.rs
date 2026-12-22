@@ -25,27 +25,28 @@ mod session;
 mod window;
 
 #[cfg_attr(not(feature = "sim-usb"), allow(dead_code))]
-const HELP: &str = "irss-ui-client: programma del cliente
+const HELP: &str = "irss-ui-client: customer program
 
-Comandi:
-  (nessuno) | finestra [--config FILE]
-      finestra completa: inserisci la chiave e il PIN, dai al tecnico il codice (QR o testo),
-      accetta o rifiuta la sua richiesta, abilita mouse e tastiera solo quando serve.
-      Impostazioni nel file irss-cliente.cfg accanto al programma (o --config FILE).
-  qr --usb DIR --pin P [--server IP:PORTA --cert-server FILE]
-      genera il codice di assistenza firmato dalla chiave (con --server usa l'ora del centralino)
-  attendi --server IP:PORTA --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE [--schermo-finto] [--senza-perdita] [--cartella-file DIR] [--senza-finestra] [--lingua it|en|de|fr|es] [--chiave-registri FILE]
-      resta in attesa di richieste, mostra la finestra «Accetta» e apre la sessione cifrata;
-      invia lo schermo e riceve mouse e tastiera (solo se il cliente concede il controllo);
-      togliere la chiave chiude tutto subito. --schermo-finto: immagine di prova e input
-      solo stampato (automatico fuori da Windows). Schermo: video VP8 in movimento, nitido
-      appena è fermo; --senza-perdita: sempre nitido (più banda). File ricevuti e registro dei file in
-      --cartella-file (predefinita: IRSS-ricevuti nella cartella dell'utente).
-      Durante la sessione si apre una finestra con chat e «Termina»
-      (--senza-finestra: tutto nel terminale). --lingua: lingua del cliente (predefinita it):
-      i testi di sicurezza arrivano in questa lingua e il tecnico traduce i suoi messaggi.
-      --chiave-registri: chiave pubblica dei registri; il registro della sessione viene
-      firmato, cifrato e consegnato al centralino (senza: copia leggibile solo su questo PC)";
+Commands:
+  (none) | finestra [--config FILE]
+      full window: insert the key and the PIN, give the technician the code (QR or text),
+      accept or reject their request, enable mouse and keyboard only when needed.
+      Settings in irss-cliente.cfg next to the program (or --config FILE).
+  qr --usb DIR --pin P [--server IP:PORT --cert-server FILE]
+      creates the support code signed by the key (with --server it uses the broker clock)
+  attendi --server IP:PORT --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE [--schermo-finto] [--senza-perdita] [--cartella-file DIR] [--senza-finestra] [--lingua CODE] [--chiave-registri FILE]
+      waits for requests, shows the «Accept» window and opens the encrypted session;
+      sends the screen and receives mouse and keyboard (only if the customer grants control);
+      removing the key closes everything at once. --schermo-finto: test image and input
+      only printed (automatic outside Windows). Screen: VP8 video while moving, sharp
+      as soon as it stops; --senza-perdita: always sharp (more bandwidth). Received files and file
+      log in --cartella-file (default: IRSS-ricevuti in the user's folder).
+      During the session a window opens with chat and «End»
+      (--senza-finestra: everything in the terminal). --lingua: customer's chat language
+      (default en): the technician translates their messages into it; safety texts arrive
+      in it when approved, otherwise in English.
+      --chiave-registri: public log key; the session log is signed, encrypted and
+      delivered to the broker (without it: readable copy only on this PC)";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -75,13 +76,12 @@ fn gui(args: &[String]) -> Result<(), String> {
         .map(std::path::PathBuf::from)
         .unwrap_or_else(config::Config::default_path);
     let cfg = config::Config::load(&path);
-    let fonts = irss_ui_common::system_fonts()
-        .ok_or("nessun carattere di sistema trovato per la finestra")?;
+    let fonts = irss_ui_common::system_fonts().ok_or("no system font found for the window")?;
     let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     let handle = rt.handle().clone();
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_title("IRSS - Assistenza remota")
+            .with_title("IRSS - Remote support")
             .with_inner_size([1000.0, 720.0])
             .with_min_inner_size([720.0, 560.0]),
         ..Default::default()
@@ -100,7 +100,7 @@ fn gui(args: &[String]) -> Result<(), String> {
     );
     // Lascia finire il salvataggio del registro, se ancora in corso.
     rt.shutdown_timeout(std::time::Duration::from_secs(10));
-    result.map_err(|e| format!("finestra: {e}"))
+    result.map_err(|e| format!("window: {e}"))
 }
 
 #[cfg(not(feature = "sim-usb"))]
@@ -144,7 +144,7 @@ async fn run(args: &[String]) -> Result<(), String> {
             .and_then(|i| args.get(i + 1))
             .cloned()
     };
-    let req = |n: &str| opt(n).ok_or_else(|| format!("manca {n}\n\n{HELP}"));
+    let req = |n: &str| opt(n).ok_or_else(|| format!("missing {n}\n\n{HELP}"));
     let read = |n: &str| -> Result<Vec<u8>, String> {
         let p = req(n)?;
         std::fs::read(&p).map_err(|e| format!("{p}: {e}"))
@@ -157,11 +157,11 @@ async fn run(args: &[String]) -> Result<(), String> {
     let key = SimUsbKey::open(&usb, &req("--pin")?).map_err(|e| e.to_string())?;
     presence_check(&key).map_err(|e| e.to_string())?;
     let cert_bytes = std::fs::read(key.cert_path())
-        .map_err(|_| "La chiave non è registrata: manca il certificato della macchina.")?;
+        .map_err(|_| "The key is not registered: the machine certificate is missing.")?;
     let cert = Certificate::from_bytes(&cert_bytes).map_err(|e| e.to_string())?;
     let machine = cert.peek().map_err(|e| e.to_string())?.subject;
     if key.is_simulated() {
-        eprintln!("ATTENZIONE: chiave simulata, solo per sviluppo.");
+        eprintln!("WARNING: simulated key, for development only.");
     }
     let connect = || -> Result<RelayClient, String> {
         let server: std::net::SocketAddr = req("--server")?
@@ -177,25 +177,26 @@ async fn run(args: &[String]) -> Result<(), String> {
             let ApiResponse::Challenge { server_time, .. } =
                 call(&mut api, &ApiRequest::Challenge).await?
             else {
-                return Err("risposta inattesa del centralino".into());
+                return Err("unexpected answer from the broker".into());
             };
-            (server_time, "ora del centralino")
+            (server_time, "broker clock")
         } else {
-            (server_now(0), "ora di questo PC")
+            (server_now(0), "this PC's clock")
         };
         let qr = SignedQr::create(&machine, now, 600, &key).map_err(|e| e.to_string())?;
-        println!("Macchina: {machine} ({from})");
-        println!("Codice di assistenza (valido 10 minuti, usabile una sola volta):");
+        println!("Machine: {machine} ({from})");
+        println!("Support code (valid 10 minutes, single use):");
         println!("{}", qr.to_text().map_err(|e| e.to_string())?);
-        println!("Contenuto del QR (base45):");
+        println!("QR content (base45):");
         println!("{}", qr.to_qr_string().map_err(|e| e.to_string())?);
         return Ok(());
     }
 
-    let lang = opt("--lingua").unwrap_or_else(|| "it".into());
-    if !irss_chat::LANGUAGES.contains(&lang.as_str()) {
+    let lang = opt("--lingua").unwrap_or_else(|| "en".into());
+    if !irss_chat::CHAT_LANGUAGES.contains(&lang.as_str()) {
         return Err(format!(
-            "lingua non supportata: {lang} (it, en, de, fr, es)"
+            "unsupported chat language: {lang} ({})",
+            irss_chat::CHAT_LANGUAGES.join(", ")
         ));
     }
     let anchor = TrustAnchor::from_bytes(&read("--radice")?).map_err(|e| e.to_string())?;
@@ -203,7 +204,7 @@ async fn run(args: &[String]) -> Result<(), String> {
     let client = connect()?;
     let mut api = client.api().await.map_err(|e| e.to_string())?;
     let (token, _, offset) = login(&mut api, &cert, &key, server_now(0)).await?;
-    println!("Macchina {machine} collegata al centralino (solo connessione in uscita).");
+    println!("Machine {machine} connected to the broker (outgoing connection only).");
     let files_dir = opt("--cartella-file")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| {
@@ -226,35 +227,35 @@ async fn run(args: &[String]) -> Result<(), String> {
     for m in irss_transport::client_api::send_pending_logs(&mut api, token, &logs_dir).await {
         println!("{m}");
     }
-    println!("In attesa di richieste di assistenza. Togliere la chiave per uscire.");
+    println!("Waiting for support requests. Remove the key to exit.");
 
     let view = loop {
         if presence_check(&key).is_err() {
-            return Err("Chiave rimossa: il programma torna inerte.".into());
+            return Err("Key removed: the program is idle again.".into());
         }
         match call(&mut api, &ApiRequest::Pending { token }).await? {
             ApiResponse::Pending(Some(v)) => break v,
             ApiResponse::Pending(None) => tokio::time::sleep(Duration::from_secs(1)).await,
-            _ => return Err("risposta inattesa del centralino".into()),
+            _ => return Err("unexpected answer from the broker".into()),
         }
     };
 
     println!();
     println!("+--------------------------------------------------------------+");
-    println!("|  RICHIESTA DI ASSISTENZA REMOTA");
+    println!("|  REMOTE SUPPORT REQUEST");
     println!(
-        "|  Tecnico:  {}  (verificato dal certificato IRSS)",
+        "|  Technician: {}  (verified by the IRSS certificate)",
         view.technician
     );
-    println!("|  Ruolo:    {}", view.technician_org);
-    println!("|  Chiede:   {}", view.requested.describe());
-    println!("|  Senza risposta entro 2 minuti la richiesta viene rifiutata.");
+    println!("|  Role:       {}", view.technician_org);
+    println!("|  Asks for:   {}", view.requested.describe());
+    println!("|  Without an answer within 2 minutes the request is rejected.");
     println!("+--------------------------------------------------------------+");
-    let mut choices = String::from("[a] Accetta   [v] Accetta solo visualizzazione   ");
+    let mut choices = String::from("[a] Accept   [v] Accept view only   ");
     if view.requested.control && view.requested.files {
-        choices.push_str("[c] Accetta senza file   ");
+        choices.push_str("[c] Accept without files   ");
     }
-    choices.push_str("[r] Rifiuta");
+    choices.push_str("[r] Reject");
     let left = view.answer_by.saturating_sub(server_now(offset));
     let answer = tokio::task::spawn_blocking(move || ask(&choices, Duration::from_secs(left)))
         .await
@@ -270,7 +271,7 @@ async fn run(args: &[String]) -> Result<(), String> {
                 files: false,
             },
         ),
-        None => return Err("Nessuna risposta: richiesta rifiutata.".into()),
+        None => return Err("No answer: request rejected.".into()),
         _ => (false, Profile::VIEW_ONLY),
     };
     presence_check(&key).map_err(|e| e.to_string())?;
@@ -301,7 +302,7 @@ async fn run(args: &[String]) -> Result<(), String> {
         ..
     }) = state
     else {
-        println!("Richiesta rifiutata.");
+        println!("Request rejected.");
         return Ok(());
     };
 
@@ -321,20 +322,20 @@ async fn run(args: &[String]) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     println!("==============================================================");
     println!(
-        " Sessione attiva con {} ({})",
+        " Session active with {} ({})",
         channel.peer.subject, channel.peer.organization
     );
-    println!(" Permessi: {}", profile.describe());
-    println!(" Il tecnico vede questo schermo.");
+    println!(" Permissions: {}", profile.describe());
+    println!(" The technician sees this screen.");
     if profile.control {
-        println!(" Mouse e tastiera del tecnico: BLOCCATI finché non li abiliti");
-        println!(" (pulsante nella finestra, oppure /comando si; /comando no per bloccarli).");
+        println!(" Technician's mouse and keyboard: BLOCKED until you enable them");
+        println!(" (button in the window, or /comando si; /comando no to block them).");
     }
     if profile.files {
-        println!(" Il tecnico può inviare e ricevere file.");
+        println!(" The technician can send and receive files.");
     }
     println!("{}", session::COMMANDS);
-    println!(" Togliendo la chiave la sessione si chiude subito.");
+    println!(" Removing the key closes the session immediately.");
     println!("==============================================================");
     if args.iter().any(|a| a == "--senza-perdita") {
         session::LOSSLESS.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -350,7 +351,7 @@ async fn run(args: &[String]) -> Result<(), String> {
         Box::new(move || presence_check(&*key).is_ok())
     };
     let rec = irss_ui_common::Recorder::new(session_id, "cliente", &machine, &technician);
-    rec.event(&format!("accettato {technician}: {}", profile.describe()));
+    rec.event(&format!("accepted {technician}: {}", profile.describe()));
     let reason = if args.iter().any(|a| a == "--senza-finestra") {
         let mut front = session::console_front(&technician);
         front.show = rec.wrap(front.show);
@@ -376,11 +377,11 @@ async fn run(args: &[String]) -> Result<(), String> {
         )
         .await?
     };
-    println!("Sessione chiusa: {reason}");
+    println!("Session closed: {reason}");
     if let Some(log) = rec.finish(&reason.to_string()) {
         match irss_ui_common::save_log(&log, &*key, &cert, audit.as_ref(), &logs_dir) {
             Ok((p, msg)) => println!("{msg} ({})", p.display()),
-            Err(e) => println!("Registro di sessione non salvato: {e}"),
+            Err(e) => println!("Session log not saved: {e}"),
         }
         if audit.is_some() {
             // La sessione potrebbe aver chiuso il collegamento: nuovo login.
@@ -394,7 +395,7 @@ async fn run(args: &[String]) -> Result<(), String> {
             .await;
             match sent {
                 Ok(msgs) => msgs.iter().for_each(|m| println!("{m}")),
-                Err(e) => println!("Registro non consegnato ora ({e}): riprovo al prossimo avvio."),
+                Err(e) => println!("Log not delivered now ({e}): retrying at next start."),
             }
         }
     }
@@ -417,8 +418,7 @@ async fn session_window(
     use std::sync::{Arc, Mutex};
     use window::{ClientShared, SessionApp, SessionView};
 
-    let fonts = irss_ui_common::system_fonts()
-        .ok_or("nessun carattere di sistema trovato per la finestra")?;
+    let fonts = irss_ui_common::system_fonts().ok_or("no system font found for the window")?;
     let shared = Arc::new(Mutex::new(ClientShared::default()));
     let (cmd_tx, cmds) = tokio::sync::mpsc::channel::<UserCmd>(64);
     let show = {
@@ -432,7 +432,7 @@ async fn session_window(
     };
     let sh = shared.clone();
     let lang_ui = lang.clone();
-    let tl = irss_ui_common::testi::testi(&lang);
+    let tl = &irss_ui_common::testi::EN;
     let session = tokio::spawn(async move {
         let reason = machine_session(
             channel,
@@ -463,7 +463,7 @@ async fn session_window(
     };
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_title("IRSS - Sessione di assistenza")
+            .with_title("IRSS - Support session")
             .with_inner_size([1000.0, 720.0]),
         ..Default::default()
     };
@@ -488,7 +488,7 @@ async fn session_window(
     // Finestra chiusa: «Termina» se la sessione è ancora aperta.
     let _ = cmd_tx.try_send(UserCmd::End);
     drop(cmd_tx);
-    let reason = session.await.map_err(|e| format!("sessione: {e}"))?;
-    result.map_err(|e| format!("finestra: {e}"))?;
+    let reason = session.await.map_err(|e| format!("session: {e}"))?;
+    result.map_err(|e| format!("window: {e}"))?;
     Ok(reason)
 }

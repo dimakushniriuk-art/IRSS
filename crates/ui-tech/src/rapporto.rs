@@ -63,21 +63,15 @@ impl ReportForm {
         };
         field(
             ui,
-            "PROBLEMA",
-            "Cosa non funzionava",
+            "PROBLEM",
+            "What was not working",
             &mut self.text.problem,
             1,
         );
-        field(ui, "CAUSA", "Perché succedeva", &mut self.text.cause, 2);
-        field(
-            ui,
-            "SOLUZIONE",
-            "Cosa hai fatto",
-            &mut self.text.solution,
-            2,
-        );
+        field(ui, "CAUSE", "Why it happened", &mut self.text.cause, 2);
+        field(ui, "SOLUTION", "What you did", &mut self.text.solution, 2);
         ui.horizontal(|ui| {
-            ui.label(theme::kicker("ESITO", theme::MUTED));
+            ui.label(theme::kicker("OUTCOME", theme::MUTED));
             ui.add_space(8.0);
             let pill = |ui: &mut egui::Ui, on: bool, text: &str, color: egui::Color32| {
                 let (fill, fg) = if on {
@@ -94,10 +88,10 @@ impl ReportForm {
                 )
                 .clicked()
             };
-            if pill(ui, self.text.solved, "Risolto", theme::OK) {
+            if pill(ui, self.text.solved, "Solved", theme::OK) {
                 self.text.solved = true;
             }
-            if pill(ui, !self.text.solved, "Non risolto", theme::ACCENT) {
+            if pill(ui, !self.text.solved, "Not solved", theme::ACCENT) {
                 self.text.solved = false;
             }
         });

@@ -67,7 +67,7 @@ impl Shared {
 /// Scelta del tecnico dopo la fine della sessione.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EndChoice {
-    /// Torna alla schermata «Nuova assistenza».
+    /// Torna alla schermata «New session».
     New,
     /// Chiude il programma.
     Exit,
@@ -122,7 +122,7 @@ pub struct Viewer {
     /// Messaggi da mostrare a fine sessione (registro salvato, consegnato…);
     /// `None` finché il salvataggio è in corso.
     pub notes: Option<Vec<String>>,
-    /// Offrire «Nuova assistenza» a fine sessione (finestra completa).
+    /// Offrire «New session» a fine sessione (finestra completa).
     pub offer_new: bool,
     /// Rapporto PDF di fine sessione.
     report: ReportForm,
@@ -141,7 +141,7 @@ impl Viewer {
             let (r, g) = (info.requested, info.granted);
             if (r.control && !g.control) || (r.files && !g.files) {
                 s.push_chat(format!(
-                    "Il cliente ha concesso meno di quanto chiesto: {}.",
+                    "The customer granted less than requested: {}.",
                     g.describe()
                 ));
             }
@@ -408,13 +408,10 @@ pub fn clock(d: Duration) -> String {
 
 /// Nome della lingua per il tecnico.
 pub fn language_name(code: &str) -> &str {
-    match code {
-        "it" => "italiano",
-        "en" => "inglese",
-        "de" => "tedesco",
-        "fr" => "francese",
-        "es" => "spagnolo",
-        other => other,
+    if irss_translate::is_supported(code) {
+        irss_translate::lang_name(code)
+    } else {
+        code
     }
 }
 
@@ -455,17 +452,17 @@ fn items(real_size: bool, chat_open: bool) -> Vec<Item> {
     let mut v: Vec<Item> = irss_chat::SAFETY_TEXTS
         .iter()
         .map(|s| Item {
-            group: "Sicurezza",
-            label: format!("Testo di sicurezza: {}", s.texts[0]),
-            hint: "nella lingua del cliente, da confermare",
+            group: "Safety",
+            label: format!("Safety text: {}", s.texts[1]),
+            hint: "in the customer's language (English if none is approved), to be confirmed",
             keys: "",
             command: Command::Safety(s.code),
         })
         .collect();
     v.push(Item {
-        group: "Sicurezza",
-        label: "Istruzione critica".into(),
-        hint: "il cliente deve confermare di averla capita",
+        group: "Safety",
+        label: "Critical instruction".into(),
+        hint: "the customer must confirm they understood it",
         keys: "",
         command: Command::Critical,
     });
@@ -477,66 +474,62 @@ fn items(real_size: bool, chat_open: bool) -> Vec<Item> {
         command,
     };
     v.push(it(
-        "Comunicazione",
-        "Invia un file",
-        "anche trascinandolo nella finestra",
+        "Communication",
+        "Send a file",
+        "also by dragging it into the window",
         "",
         Command::File,
     ));
     v.push(it(
-        "Comunicazione",
-        if chat_open {
-            "Nascondi la chat"
-        } else {
-            "Mostra la chat"
-        },
+        "Communication",
+        if chat_open { "Hide chat" } else { "Show chat" },
         "",
         "",
         Command::Chat,
     ));
     v.push(it(
-        "Comunicazione",
-        "Cellulare del cliente: video e voce",
-        "il QR compare sul PC del cliente",
+        "Communication",
+        "Customer's phone: video and voice",
+        "the QR appears on the customer's PC",
         "",
         Command::Phone,
     ));
     v.push(it(
-        "Macchina",
-        "Chiedi mouse e tastiera al cliente",
-        "il cliente li abilita o li blocca con un clic",
+        "Machine",
+        "Ask the customer for mouse and keyboard",
+        "the customer enables or blocks them with one click",
         "",
         Command::AskControl,
     ));
     v.push(it(
-        "Macchina",
-        "Riprendi mouse e tastiera",
-        "smetti di comandare la macchina",
+        "Machine",
+        "Take back mouse and keyboard",
+        "stop controlling the machine",
         "",
         Command::TakeBack,
     ));
     v.push(it(
-        "Macchina",
-        "Rilascia tutti i tasti",
-        "se un tasto sembra bloccato",
+        "Machine",
+        "Release all keys",
+        "if a key seems stuck",
         "",
         Command::ReleaseKeys,
     ));
     v.push(it(
-        "Vista",
+        "View",
         if real_size {
-            "Adatta alla finestra"
+            "Fit to window"
         } else {
-            "Dimensione reale (1:1)"
+            "Actual size (1:1)"
         },
         "",
         "",
         Command::Scale,
     ));
     v.push(it(
-        "Sessione",
-        "Termina la sessione",
-        "con conferma",
+        "Session",
+        "End the session",
+        "with confirmation",
         "",
         Command::End,
     ));
@@ -565,7 +558,7 @@ impl Viewer {
         self.mods = (false, false, false);
     }
 
-    /// Chiede al cliente di abilitare mouse e tastiera.
+    /// Asks the customer to enable mouse and keyboard.
     fn ask_control(&mut self) {
         if self.info.granted.control
             && let Some(o) = self.link.apply(ChatAction::RequestControl)
@@ -711,10 +704,10 @@ impl Viewer {
                                     theme::OK,
                                 );
                                 ui.vertical(|ui| {
-                                    ui.label(irss_ui_common::bold("Operatore in reparto", 15.5));
+                                    ui.label(irss_ui_common::bold("Operator on site", 15.5));
                                     ui.label(
                                         egui::RichText::new(format!(
-                                            "parla {}",
+                                            "speaks {}",
                                             language_name(
                                                 shared
                                                     .log
@@ -734,7 +727,7 @@ impl Viewer {
                                             Icon::Close,
                                             theme::BG_DEEP,
                                             theme::TEXT,
-                                            "Chiudi la chat",
+                                            "Close chat",
                                         )
                                         .clicked()
                                         {
@@ -764,9 +757,9 @@ impl Viewer {
                     ui.centered_and_justified(|ui| {
                         ui.label(
                             egui::RichText::new(if active {
-                                "In attesa dello schermo del cliente..."
+                                "Waiting for the customer's screen..."
                             } else {
-                                "Nessuna immagine ricevuta."
+                                "No image received."
                             })
                             .color(theme::MUTED),
                         )
@@ -824,26 +817,26 @@ impl Viewer {
 
         // Sotto lo schermo: dove vanno mouse e tastiera.
         let (hint, fill, color) = match &closed {
-            Some(r) => (format!("Sessione chiusa: {r}"), theme::DANGER, egui::Color32::WHITE),
+            Some(r) => (format!("Session closed: {r}"), theme::DANGER, egui::Color32::WHITE),
             None if !g.control => (
-                "Solo visualizzazione: il cliente non ha concesso mouse e tastiera".into(),
+                "View only: the customer did not grant mouse and keyboard".into(),
                 theme::PANEL,
                 theme::MUTED,
             ),
             None if !ctl => (
-                "Mouse e tastiera bloccati: il cliente deve abilitarli · «Chiedi comando» nella barra"
+                "Mouse and keyboard blocked: the customer must enable them · «Ask for control» in the bar"
                     .into(),
                 theme::ACCENT_SOFT,
                 theme::ACCENT,
             ),
             None if self.remote_focus => (
-                "Stai comandando la macchina · clic fuori dallo schermo per riprendere mouse e tastiera"
+                "You are controlling the machine · click outside the screen to take back mouse and keyboard"
                     .into(),
                 theme::ACCENT,
                 theme::ON_ACCENT,
             ),
             None => (
-                "Clic sullo schermo per comandare la macchina · Ctrl+K: tutte le funzioni".into(),
+                "Click the screen to control the machine · Ctrl+K: all functions".into(),
                 theme::PANEL,
                 theme::MUTED,
             ),
@@ -927,11 +920,11 @@ impl Viewer {
                             .circle_filled(r.center(), 24.0, theme::DANGER_SOFT);
                         art::paint_icon(ui.painter(), r.shrink(13.0), Icon::Power, theme::DANGER);
                         ui.vertical(|ui| {
-                            ui.label(irss_ui_common::bold("Terminare la sessione?", 21.0));
+                            ui.label(irss_ui_common::bold("End the session?", 21.0));
                             ui.label(
                                 egui::RichText::new(
-                                    "Il rapporto PDF va nei Documenti\\Assistenza tuoi e del \
-                                     cliente, con data e immagini della chat.",
+                                    "The PDF report goes to your and the customer's \
+                                     Documents\\Assistenza, with the date and chat images.",
                                 )
                                 .small()
                                 .color(theme::MUTED),
@@ -945,7 +938,7 @@ impl Viewer {
                     ui.horizontal(|ui| {
                         if ui
                             .add(
-                                egui::Button::new(irss_ui_common::bold("Continua", 14.0))
+                                egui::Button::new(irss_ui_common::bold("Continue", 14.0))
                                     .fill(theme::PANEL)
                                     .stroke(egui::Stroke::new(2.0, theme::LINE))
                                     .corner_radius(egui::CornerRadius::same(16))
@@ -958,7 +951,7 @@ impl Viewer {
                         if ui
                             .add(
                                 egui::Button::new(
-                                    irss_ui_common::bold("Termina senza rapporto", 14.0)
+                                    irss_ui_common::bold("End without report", 14.0)
                                         .color(theme::DANGER_TEXT),
                                 )
                                 .fill(theme::PANEL)
@@ -967,7 +960,7 @@ impl Viewer {
                                 .min_size(egui::vec2(170.0, 46.0)),
                             )
                             .on_hover_text(
-                                "Il rapporto si può ancora salvare dal riepilogo, solo sul tuo PC.",
+                                "You can still save the report from the summary, on your PC only.",
                             )
                             .clicked()
                         {
@@ -978,7 +971,7 @@ impl Viewer {
                         if ui
                             .add(
                                 egui::Button::new(
-                                    irss_ui_common::bold("Salva rapporto e termina", 14.0)
+                                    irss_ui_common::bold("Save report and end", 14.0)
                                         .color(egui::Color32::WHITE),
                                 )
                                 .fill(theme::DANGER)
@@ -1048,7 +1041,7 @@ impl Viewer {
                                         14.5,
                                     ))
                                     .on_hover_text(
-                                        "Cliente e macchina verificati dal certificato della macchina (CA IRSS)",
+                                        "Customer and machine verified by the machine certificate (IRSS CA)",
                                     );
                                     let (r, _) = ui
                                         .allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
@@ -1088,7 +1081,7 @@ impl Viewer {
                                 art::paint_icon(ui.painter(), r.shrink(8.0), icon, fg);
                                 resp.on_hover_text(tip);
                             };
-                            perm_icon(ui, Icon::Eye, g.view, false, theme::INFO, theme::INFO_SOFT, "Vedere: concesso");
+                            perm_icon(ui, Icon::Eye, g.view, false, theme::INFO, theme::INFO_SOFT, "View: granted");
                             perm_icon(
                                 ui,
                                 Icon::Cursor,
@@ -1097,9 +1090,9 @@ impl Viewer {
                                 theme::ACCENT,
                                 theme::ACCENT_SOFT,
                                 if self.control_on {
-                                    "Mouse e tastiera: abilitati dal cliente"
+                                    "Mouse and keyboard: enabled by the customer"
                                 } else {
-                                    "Mouse e tastiera: non abilitati"
+                                    "Mouse and keyboard: not enabled"
                                 },
                             );
                             perm_icon(
@@ -1109,7 +1102,7 @@ impl Viewer {
                                 false,
                                 theme::FILES,
                                 theme::OK_SOFT,
-                                if g.files { "File: concessi" } else { "File: non concessi" },
+                                if g.files { "Files: granted" } else { "Files: not granted" },
                             );
                             ui.separator();
                             if self.tex.is_some()
@@ -1118,7 +1111,7 @@ impl Viewer {
                                     Icon::Expand,
                                     theme::BG_DEEP,
                                     theme::TEXT,
-                                    if self.real_size { "Adatta alla finestra" } else { "Dimensione reale (1:1)" },
+                                    if self.real_size { "Fit to window" } else { "Actual size (1:1)" },
                                 )
                                 .clicked()
                             {
@@ -1153,9 +1146,9 @@ impl Viewer {
                                     if on { theme::OK } else if self.phone.open { theme::NAVY } else { theme::BG_DEEP },
                                     if on || self.phone.open { egui::Color32::WHITE } else { theme::TEXT },
                                     if on {
-                                        "Cellulare del cliente collegato: mostra o nascondi il video"
+                                        "Customer's phone connected: show or hide the video"
                                     } else {
-                                        "Cellulare del cliente: fa comparire il QR sul suo PC (video e voce)"
+                                        "Customer's phone: shows the QR on their PC (video and voice)"
                                     },
                                 );
                                 if b.clicked() {
@@ -1164,7 +1157,7 @@ impl Viewer {
                             }
                             if active {
                                 if g.files
-                                    && art::icon_button(ui, Icon::Upload, theme::BG_DEEP, theme::TEXT, "Invia un file")
+                                    && art::icon_button(ui, Icon::Upload, theme::BG_DEEP, theme::TEXT, "Send a file")
                                         .clicked()
                                 {
                                     self.chat.open = true;
@@ -1176,7 +1169,7 @@ impl Viewer {
                                 }
                                 if g.control && !self.control_on {
                                     let b = egui::Button::new(
-                                        irss_ui_common::bold("Chiedi comando", 14.0).color(theme::ACCENT),
+                                        irss_ui_common::bold("Ask for control", 14.0).color(theme::ACCENT),
                                     )
                                     .fill(theme::ACCENT_SOFT)
                                     .stroke(egui::Stroke::NONE)
@@ -1184,7 +1177,7 @@ impl Viewer {
                                     .min_size(egui::vec2(0.0, 40.0));
                                     if ui
                                         .add(b)
-                                        .on_hover_text("Chiede al cliente di abilitare mouse e tastiera")
+                                        .on_hover_text("Asks the customer to enable mouse and keyboard")
                                         .clicked()
                                     {
                                         self.ask_control();
@@ -1195,7 +1188,7 @@ impl Viewer {
                                     Icon::Shield,
                                     theme::DANGER_SOFT,
                                     theme::DANGER_TEXT,
-                                    "Sicurezza: testi di sicurezza e istruzioni critiche",
+                                    "Safety: safety texts and critical instructions",
                                 )
                                 .clicked()
                                 {
@@ -1205,7 +1198,7 @@ impl Viewer {
                                         selected: 0,
                                     });
                                 }
-                                if art::icon_button(ui, Icon::Search, theme::BG_DEEP, theme::TEXT, "Tutte le funzioni (Ctrl+K)")
+                                if art::icon_button(ui, Icon::Search, theme::BG_DEEP, theme::TEXT, "All functions (Ctrl+K)")
                                     .clicked()
                                 {
                                     self.take_back();
@@ -1213,7 +1206,7 @@ impl Viewer {
                                 }
                                 let b = egui::Button::new((
                                     egui::Atom::custom(egui::IdSalt::new("ico-fine"), egui::vec2(16.0, 16.0)),
-                                    irss_ui_common::bold("Termina", 14.0).color(egui::Color32::WHITE),
+                                    irss_ui_common::bold("End", 14.0).color(egui::Color32::WHITE),
                                 ))
                                 .fill(theme::DANGER)
                                 .stroke(egui::Stroke::NONE)
@@ -1232,7 +1225,7 @@ impl Viewer {
                                 if resp.clicked() {
                                     self.confirm_end = true;
                                 }
-                            } else if ui.add(theme::primary("Riepilogo", 14.0).min_size(egui::vec2(0.0, 40.0))).clicked() {
+                            } else if ui.add(theme::primary("Summary", 14.0).min_size(egui::vec2(0.0, 40.0))).clicked() {
                                 self.show_summary = true;
                             }
                         });
@@ -1288,7 +1281,7 @@ impl Viewer {
                 ui.set_width(620.0);
                 let r = ui.add(
                     egui::TextEdit::singleline(&mut p.query)
-                        .hint_text("Cerca una funzione: sicurezza, file, tasti, termina...")
+                        .hint_text("Search a function: safety, file, keys, end...")
                         .desired_width(f32::INFINITY)
                         .min_size(egui::vec2(0.0, 36.0)),
                 );
@@ -1319,7 +1312,7 @@ impl Viewer {
                                 .show(ui, |ui| {
                                     ui.set_width(ui.available_width());
                                     ui.horizontal(|ui| {
-                                        let c = if it.group == "Sicurezza" {
+                                        let c = if it.group == "Safety" {
                                             theme::DANGER
                                         } else {
                                             theme::MUTED
@@ -1359,15 +1352,13 @@ impl Viewer {
                         }
                     });
                 if found.is_empty() {
-                    ui.label(egui::RichText::new("Nessuna funzione trovata.").color(theme::MUTED));
+                    ui.label(egui::RichText::new("No function found.").color(theme::MUTED));
                 }
                 ui.add_space(4.0);
                 ui.label(
-                    egui::RichText::new(
-                        "Su e giù per scegliere · Invio per eseguire · Esc per chiudere",
-                    )
-                    .small()
-                    .color(theme::MUTED),
+                    egui::RichText::new("Up and down to choose · Enter to run · Esc to close")
+                        .small()
+                        .color(theme::MUTED),
                 );
             });
         if enter && let Some(it) = found.get(p.selected) {
@@ -1397,7 +1388,7 @@ impl Viewer {
                         ui.horizontal(|ui| {
                             art::icon(ui, Icon::File, 22.0, theme::OK);
                             ui.vertical(|ui| {
-                                ui.label(irss_ui_common::bold("Rapporto PDF salvato", 15.0));
+                                ui.label(irss_ui_common::bold("PDF report saved", 15.0));
                                 ui.label(
                                     egui::RichText::new(path.display().to_string())
                                         .small()
@@ -1405,7 +1396,7 @@ impl Viewer {
                                 );
                             });
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.button("Apri cartella").clicked() {
+                                if ui.button("Open folder").clicked() {
                                     open_folder(&path);
                                 }
                             });
@@ -1414,7 +1405,7 @@ impl Viewer {
                     other => {
                         if let Some(Err(e)) = other {
                             ui.label(
-                                egui::RichText::new(format!("Rapporto non salvato: {e}"))
+                                egui::RichText::new(format!("Report not saved: {e}"))
                                     .color(theme::DANGER_TEXT),
                             );
                             ui.add_space(6.0);
@@ -1423,10 +1414,10 @@ impl Viewer {
                         ui.horizontal(|ui| {
                             art::icon(ui, Icon::File, 22.0, theme::ACCENT);
                             ui.vertical(|ui| {
-                                ui.label(irss_ui_common::bold("Rapporto PDF", 15.0));
+                                ui.label(irss_ui_common::bold("PDF report", 15.0));
                                 ui.label(
                                     egui::RichText::new(
-                                        "La sessione è chiusa: il rapporto si salva solo sul tuo PC.",
+                                        "The session is closed: the report is saved on your PC only.",
                                     )
                                     .small()
                                     .color(theme::MUTED),
@@ -1437,7 +1428,7 @@ impl Viewer {
                         self.report.fields(ui);
                         ui.add_space(8.0);
                         if ui
-                            .add(theme::primary("Salva rapporto", 15.0).min_size(egui::vec2(180.0, 40.0)))
+                            .add(theme::primary("Save report", 15.0).min_size(egui::vec2(180.0, 40.0)))
                             .clicked()
                         {
                             self.report.saved = Some(self.link.save_report(&self.report.text));
@@ -1504,7 +1495,7 @@ impl Viewer {
                                 );
                             }
                             ui.add_space(6.0);
-                            ui.label(irss_ui_common::bold("Assistenza conclusa", 34.0));
+                            ui.label(irss_ui_common::bold("Support finished", 34.0));
                             ui.label(
                                 egui::RichText::new(format!(
                                     "{} · {} · {reason}",
@@ -1553,8 +1544,8 @@ impl Viewer {
                                 Icon::Shield,
                                 theme::OK,
                                 theme::OK_SOFT,
-                                format!("{confirmed} di {sent}"),
-                                "istruzioni confermate".into(),
+                                format!("{confirmed} of {sent}"),
+                                "instructions confirmed".into(),
                             );
                             stat(
                                 &mut cols[2],
@@ -1562,7 +1553,7 @@ impl Viewer {
                                 theme::ACCENT,
                                 theme::ACCENT_SOFT,
                                 (files_in + files_out).to_string(),
-                                format!("file: {files_in} ricevuti, {files_out} inviati"),
+                                format!("files: {files_in} received, {files_out} sent"),
                             );
                         });
                         ui.add_space(12.0);
@@ -1578,7 +1569,9 @@ impl Viewer {
                                         None => {
                                             ui.horizontal(|ui| {
                                                 ui.spinner();
-                                                ui.label("Firmo, cifro e consegno il registro...");
+                                                ui.label(
+                                                    "Signing, encrypting and delivering the log...",
+                                                );
                                             });
                                         }
                                         Some(n) => {
@@ -1597,7 +1590,7 @@ impl Viewer {
                             if self.offer_new {
                                 let resp = ui.add_enabled(
                                     ready,
-                                    theme::primary("Nuova assistenza", 19.0)
+                                    theme::primary("New session", 19.0)
                                         .min_size(egui::vec2(width - 270.0, 58.0)),
                                 );
                                 if resp.clicked() {
@@ -1611,11 +1604,11 @@ impl Viewer {
                                     .corner_radius(egui::CornerRadius::same(18))
                                     .min_size(egui::vec2(w, 58.0))
                             };
-                            if ui.add(plain("Rileggi la chat", 150.0)).clicked() {
+                            if ui.add(plain("Review the chat", 150.0)).clicked() {
                                 self.show_summary = false;
                                 self.chat.open = true;
                             }
-                            if ui.add_enabled(ready, plain("Esci", 90.0)).clicked() {
+                            if ui.add_enabled(ready, plain("Exit", 90.0)).clicked() {
                                 choice = Some(EndChoice::Exit);
                             }
                         });

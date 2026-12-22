@@ -205,11 +205,11 @@ pub enum CloseReason {
 impl std::fmt::Display for CloseReason {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            CloseReason::LocalEnd => write!(f, "sessione terminata da questo lato"),
-            CloseReason::PeerClosed(r) => write!(f, "chiusa dall'altro lato: {r}"),
-            CloseReason::KeyRemoved => write!(f, "chiave del cliente rimossa"),
-            CloseReason::Timeout => write!(f, "nessuna risposta dall'altro lato"),
-            CloseReason::Error(e) => write!(f, "errore: {e}"),
+            CloseReason::LocalEnd => write!(f, "session ended on this side"),
+            CloseReason::PeerClosed(r) => write!(f, "closed by the other side: {r}"),
+            CloseReason::KeyRemoved => write!(f, "customer key removed"),
+            CloseReason::Timeout => write!(f, "no answer from the other side"),
+            CloseReason::Error(e) => write!(f, "error: {e}"),
         }
     }
 }
@@ -419,7 +419,7 @@ where
                 if let Some(p) = presence.as_mut()
                     && !p()
                 {
-                    let _ = wire::write(&mut wr, &Wire::Close("chiave del cliente rimossa".into())).await;
+                    let _ = wire::write(&mut wr, &Wire::Close("customer key removed".into())).await;
                     break CloseReason::KeyRemoved;
                 }
             },

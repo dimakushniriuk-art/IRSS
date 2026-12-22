@@ -390,8 +390,8 @@ struct Fonts {
 
 impl Fonts {
     fn load() -> Result<Fonts, String> {
-        let regular = Face::load(crate::REGULAR)
-            .ok_or_else(|| "nessun carattere di sistema trovato".to_string())?;
+        let regular =
+            Face::load(crate::REGULAR).ok_or_else(|| "no system font found".to_string())?;
         Ok(Fonts {
             regular,
             bold: Face::load(crate::BOLD_FILES),
@@ -802,7 +802,7 @@ fn draw(
     );
     for (n, ops) in pages.into_iter().enumerate() {
         let settings =
-            PageSettings::from_wh(PAGE_W, PAGE_H).ok_or_else(|| "pagina non valida".to_string())?;
+            PageSettings::from_wh(PAGE_W, PAGE_H).ok_or_else(|| "invalid page".to_string())?;
         let mut page = doc.start_page_with(settings);
         let mut s = page.surface();
         let mut ops = ops;
@@ -871,7 +871,7 @@ fn draw(
         s.finish();
         page.finish();
     }
-    doc.finish().map_err(|e| format!("PDF non creato: {e:?}"))
+    doc.finish().map_err(|e| format!("PDF not created: {e:?}"))
 }
 
 /// Crea il PDF e lo salva nella cartella del rapporto con il nome
@@ -879,7 +879,7 @@ fn draw(
 pub fn save(r: &ReportData) -> Result<PathBuf, String> {
     let pdf = render(r)?;
     std::fs::create_dir_all(&r.ctx.dir)
-        .map_err(|e| format!("cartella {} non creata: {e}", r.ctx.dir.display()))?;
+        .map_err(|e| format!("folder {} not created: {e}", r.ctx.dir.display()))?;
     let base = format!(
         "{} {}",
         local(r.ctx.started).strftime("%Y-%m-%d %H%M"),
@@ -891,7 +891,7 @@ pub fn save(r: &ReportData) -> Result<PathBuf, String> {
         path = r.ctx.dir.join(format!("{base} ({n}).pdf"));
         n += 1;
     }
-    std::fs::write(&path, pdf).map_err(|e| format!("{} non salvato: {e}", path.display()))?;
+    std::fs::write(&path, pdf).map_err(|e| format!("{} not saved: {e}", path.display()))?;
     Ok(path)
 }
 

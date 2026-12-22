@@ -6,7 +6,7 @@ use crate::session::{UserCmd, tech_input_recent};
 use eframe::egui;
 use egui::RichText;
 use irss_proto::Profile;
-use irss_ui_common::testi::{Testi, f1, f2, testi};
+use irss_ui_common::testi::{EN, Testi, f1, f2};
 use irss_ui_common::{
     ChatAction, ChatLog, ChatWindow, PhoneStatus, Role, bold, save_pasted_image, theme,
 };
@@ -126,7 +126,7 @@ impl SessionView {
             ever_enabled: false,
             notes: None,
             offer_new: false,
-            t: testi(lang),
+            t: &EN,
             phone_qr: None,
         }
     }

@@ -42,8 +42,7 @@ impl State {
             || self.log.events.len() + 2 >= irss_proto::session_log::MAX_EVENTS
         {
             self.full = true;
-            self.log
-                .push(at, "registro pieno: eventi successivi non registrati");
+            self.log.push(at, "log full: later events not recorded");
             return;
         }
         self.bytes += text.len() + 16;
@@ -98,13 +97,13 @@ impl Recorder {
         match l {
             Line::Me(x) => {
                 s.sent += 1;
-                s.push(t, &format!("messaggio di {me}: {x}"));
+                s.push(t, &format!("message from {me}: {x}"));
             }
             Line::Peer(x) => {
                 s.received += 1;
-                s.push(t, &format!("messaggio di {peer}: {x}"));
+                s.push(t, &format!("message from {peer}: {x}"));
             }
-            Line::Note(x) => s.push(t, &format!("  nota: {x}")),
+            Line::Note(x) => s.push(t, &format!("  note: {x}")),
             Line::Critical {
                 id,
                 text,
@@ -112,49 +111,52 @@ impl Recorder {
                 safety,
             } => {
                 let k = if *safety {
-                    "testo di sicurezza"
+                    "safety text"
                 } else {
-                    "istruzione critica"
+                    "critical instruction"
                 };
                 let d = match (*mine, *safety) {
-                    (true, true) => "inviato",
-                    (false, true) => "ricevuto",
-                    (true, false) => "inviata",
-                    (false, false) => "ricevuta",
+                    (true, true) => "sent",
+                    (false, true) => "received",
+                    (true, false) => "sent",
+                    (false, false) => "received",
                 };
-                s.push(t, &format!("{k} n.{id} {d}: {text}"));
+                s.push(t, &format!("{k} no.{id} {d}: {text}"));
             }
             Line::Confirmed(id) => {
-                s.push(t, &format!("istruzione n.{id} confermata dal cliente"));
+                s.push(t, &format!("instruction no.{id} confirmed by the customer"));
             }
             Line::FileIn(p) => {
                 s.files_in += 1;
-                s.push(t, &format!("file ricevuto: {}", p.display()));
+                s.push(t, &format!("file received: {}", p.display()));
             }
             Line::FileOut(p) => {
                 s.files_out += 1;
-                s.push(t, &format!("file inviato: {}", p.display()));
+                s.push(t, &format!("file sent: {}", p.display()));
             }
-            Line::Control(true) => s.push(t, "mouse e tastiera del tecnico abilitati dal cliente"),
-            Line::Control(false) => s.push(t, "mouse e tastiera del tecnico bloccati dal cliente"),
-            Line::ControlRequest => s.push(t, "il tecnico chiede mouse e tastiera"),
+            Line::Control(true) => {
+                s.push(t, "technician's mouse and keyboard enabled by the customer")
+            }
+            Line::Control(false) => {
+                s.push(t, "technician's mouse and keyboard blocked by the customer")
+            }
+            Line::ControlRequest => s.push(t, "the technician asks for mouse and keyboard"),
             // L'indirizzo del cellulare contiene il segreto: si registra solo il fatto.
             Line::Phone(p) => s.push(
                 t,
                 match p {
-                    crate::PhoneLine::Ask => "il cliente chiede di collegare il cellulare",
-                    crate::PhoneLine::Invite(_) => "codice del cellulare creato",
-                    crate::PhoneLine::State(true) => "cellulare del cliente collegato",
-                    crate::PhoneLine::State(false) => "cellulare del cliente staccato",
-                    crate::PhoneLine::Stop => "il cliente ha staccato il cellulare",
+                    crate::PhoneLine::Ask => "the customer asks to connect the phone",
+                    crate::PhoneLine::Invite(_) => "phone code created",
+                    crate::PhoneLine::State(true) => "customer's phone connected",
+                    crate::PhoneLine::State(false) => "customer's phone disconnected",
+                    crate::PhoneLine::Stop => "the customer disconnected the phone",
                 },
             ),
-            Line::Lang { mine: true, code } => s.push(
-                t,
-                &format!("lingua della chat scelta su questo capo: {code}"),
-            ),
+            Line::Lang { mine: true, code } => {
+                s.push(t, &format!("chat language chosen on this side: {code}"))
+            }
             Line::Lang { mine: false, code } => {
-                s.push(t, &format!("l'altro capo scrive in: {code}"));
+                s.push(t, &format!("the other side writes in: {code}"));
             }
             Line::System(x) if !x.ends_with('%') => s.push(t, x),
             Line::System(_) => {}
@@ -167,7 +169,7 @@ impl Recorder {
         let t = now();
         // Il riepilogo entra sempre, anche a registro pieno.
         let summary = format!(
-            "riepilogo: durata {}, messaggi {} inviati e {} ricevuti, file {} inviati e {} ricevuti",
+            "summary: duration {}, messages {} sent and {} received, files {} sent and {} received",
             duration_text(t.saturating_sub(s.log.started)),
             s.sent,
             s.received,
@@ -201,11 +203,11 @@ pub fn save_log(
             let p = dir.join(format!("{base}.irsslog"));
             std::fs::write(&p, sealed.to_bytes().map_err(|e| e.to_string())?)
                 .map_err(|e| e.to_string())?;
-            Ok((p, "Registro di sessione firmato e cifrato.".into()))
+            Ok((p, "Session log signed and encrypted.".into()))
         }
         None => {
             let mut text = format!(
-                "Sessione {} ({}) {} con {}\n",
+                "Session {} ({}) {} with {}\n",
                 hex(&log.session),
                 log.role,
                 log.subject,
@@ -214,12 +216,12 @@ pub fn save_log(
             for e in &log.events {
                 text.push_str(&format!("{}\t{}\n", e.at, e.text));
             }
-            text.push_str(&format!("{}\tchiusa: {}\n", log.ended, log.reason));
+            text.push_str(&format!("{}\tclosed: {}\n", log.ended, log.reason));
             let p = dir.join(format!("{base}.txt"));
             std::fs::write(&p, text).map_err(|e| e.to_string())?;
             Ok((
                 p,
-                "Chiave dei registri non indicata: registro salvato solo su questo PC.".into(),
+                "No log key configured: log saved only on this PC.".into(),
             ))
         }
     }
@@ -254,24 +256,18 @@ mod tests {
         let log = r.finish("terminata").unwrap();
         assert_eq!(*seen.lock().unwrap(), 10);
         let all: Vec<&str> = log.events.iter().map(|e| e.text.as_str()).collect();
-        assert!(all.contains(&"messaggio di Mario Rossi: Apri il quadro 3"));
-        assert!(all.contains(&"  nota: originale: Open panel 3"));
-        assert!(all.contains(&"messaggio di MAC-0001: fatto"));
-        assert!(
-            all.iter()
-                .any(|t| t.contains("testo di sicurezza n.1 ricevuto"))
-        );
-        assert!(all.iter().any(|t| t.contains("confermata")));
-        assert!(all.iter().any(|t| t.contains("file ricevuto: a/b.txt")));
-        assert!(all.iter().any(|t| t.contains("file inviato: c/d.pdf")));
-        assert!(
-            all.iter()
-                .any(|t| t.contains("tastiera del tecnico abilitati"))
-        );
+        assert!(all.contains(&"message from Mario Rossi: Apri il quadro 3"));
+        assert!(all.contains(&"  note: originale: Open panel 3"));
+        assert!(all.contains(&"message from MAC-0001: fatto"));
+        assert!(all.iter().any(|t| t.contains("safety text no.1 received")));
+        assert!(all.iter().any(|t| t.contains("confirmed")));
+        assert!(all.iter().any(|t| t.contains("file received: a/b.txt")));
+        assert!(all.iter().any(|t| t.contains("file sent: c/d.pdf")));
+        assert!(all.iter().any(|t| t.contains("keyboard enabled")));
         assert!(!all.iter().any(|t| t.contains("50%")));
         let last = all.last().unwrap();
-        assert!(last.starts_with("riepilogo: durata 0:00:0"), "{last}");
-        assert!(last.contains("messaggi 1 inviati e 1 ricevuti, file 1 inviati e 1 ricevuti"));
+        assert!(last.starts_with("summary: duration 0:00:0"), "{last}");
+        assert!(last.contains("messages 1 sent and 1 received, files 1 sent and 1 received"));
         assert_eq!(log.reason, "terminata");
     }
 
@@ -285,8 +281,8 @@ mod tests {
         }
         let log = r.finish("terminata").unwrap();
         let all: Vec<&str> = log.events.iter().map(|e| e.text.as_str()).collect();
-        assert!(all.iter().any(|t| t.starts_with("registro pieno")));
-        assert!(all.last().unwrap().contains("messaggi 700 inviati"));
+        assert!(all.iter().any(|t| t.starts_with("log full")));
+        assert!(all.last().unwrap().contains("messages 700 sent"));
         // Sta nel limite del registro firmato e cifrato.
         let k = irss_core_crypto::SoftKey::generate().unwrap();
         let ca = irss_core_crypto::SoftKey::generate().unwrap();

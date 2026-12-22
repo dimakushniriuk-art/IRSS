@@ -41,16 +41,16 @@ impl Profile {
     pub fn describe(&self) -> String {
         let mut parts = vec![];
         if self.view {
-            parts.push("visualizzazione");
+            parts.push("screen view");
         }
         if self.control {
-            parts.push("controllo mouse e tastiera");
+            parts.push("mouse and keyboard control");
         }
         if self.files {
-            parts.push("trasferimento file");
+            parts.push("file transfer");
         }
         if parts.is_empty() {
-            "nessun accesso".into()
+            "no access".into()
         } else {
             parts.join(", ")
         }

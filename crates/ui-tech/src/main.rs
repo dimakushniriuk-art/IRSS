@@ -27,21 +27,21 @@ mod rete;
 mod viewer;
 
 #[cfg_attr(not(feature = "sim-usb"), allow(dead_code))]
-const HELP: &str = "irss-ui-tech: programma del tecnico (fase 0)
+const HELP: &str = "irss-ui-tech: technician program (phase 0)
 
-Comandi:
-  (nessuno) | finestra [--config FILE]
-      finestra completa: inserisci la chiave e il PIN, incolla il codice del cliente,
-      scegli i permessi, attendi «Accetta» e lavora sullo schermo del cliente.
-      Impostazioni in irss-tecnico.cfg accanto al programma (vedi docs/interfaccia-tecnico.md).
-  assisti --server IP:PORTA --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE --codice CODICE [--profilo vista|controllo|completo] [--senza-finestra] [--cartella-file DIR] [--lingua CODICE] [--modelli DIR] [--chiave-registri FILE]
-      come la finestra, ma tutto da riga di comando (prove automatiche).
-      --senza-finestra: solo chat e file nel terminale. File ricevuti e registro dei
-      file in --cartella-file (predefinita: IRSS-ricevuti nella cartella dell'utente).
-      --lingua: lingua del tecnico (predefinita it). --modelli: cartella dei modelli di
-      traduzione OPUS-MT (predefinita: modelli-traduzione accanto al programma).
-      --chiave-registri: chiave pubblica dei registri; a fine sessione il registro viene
-      firmato, cifrato e consegnato al centralino (senza: copia leggibile solo su questo PC)";
+Commands:
+  (none) | finestra [--config FILE]
+      full window: insert the key and the PIN, paste the customer's code,
+      choose the permissions, wait for «Accept» and work on the customer's screen.
+      Settings in irss-tecnico.cfg next to the program (see docs/interfaccia-tecnico.md).
+  assisti --server IP:PORT --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE --codice CODE [--profilo vista|controllo|completo] [--senza-finestra] [--cartella-file DIR] [--lingua CODE] [--modelli DIR] [--chiave-registri FILE]
+      like the window, but all from the command line (automatic tests).
+      --senza-finestra: chat and files only in the terminal. Received files and file
+      log in --cartella-file (default: IRSS-ricevuti in the user's folder).
+      --lingua: technician's chat language (default it). --modelli: folder of the OPUS-MT
+      translation models (default: modelli-traduzione next to the program).
+      --chiave-registri: public log key; at the end of the session the log is signed,
+      encrypted and delivered to the broker (without it: readable copy only on this PC)";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -56,7 +56,10 @@ fn main() -> ExitCode {
 
 #[cfg(not(feature = "sim-usb"))]
 fn run(_args: &[String]) -> Result<(), String> {
-    Err("Chiave FIDO2 del tecnico non ancora supportata; in sviluppo compila con --features sim-usb.".into())
+    Err(
+        "Technician FIDO2 key not supported yet; for development build with --features sim-usb."
+            .into(),
+    )
 }
 
 #[cfg(feature = "sim-usb")]
@@ -78,13 +81,12 @@ fn gui(args: &[String]) -> Result<(), String> {
         .map(std::path::PathBuf::from)
         .unwrap_or_else(config::Config::default_path);
     let cfg = config::Config::load(&path);
-    let fonts = irss_ui_common::system_fonts()
-        .ok_or("nessun carattere di sistema trovato per la finestra")?;
+    let fonts = irss_ui_common::system_fonts().ok_or("no system font found for the window")?;
     let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     let handle = rt.handle().clone();
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_title("IRSS - Tecnico")
+            .with_title("IRSS - Technician")
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([640.0, 480.0]),
         ..Default::default()
@@ -103,7 +105,7 @@ fn gui(args: &[String]) -> Result<(), String> {
     );
     // Lascia finire il salvataggio del registro, se ancora in corso.
     rt.shutdown_timeout(std::time::Duration::from_secs(10));
-    result.map_err(|e| format!("finestra: {e}"))
+    result.map_err(|e| format!("window: {e}"))
 }
 
 /// Tutto da riga di comando.
@@ -130,7 +132,7 @@ fn assisti(args: &[String]) -> Result<(), String> {
     let client = std::sync::Arc::new(client);
     let rec = irss_ui_common::Recorder::new(session_id, "tecnico", &me, &machine);
     rec.event(&format!(
-        "sessione aperta con {machine}: {}",
+        "session opened with {machine}: {}",
         granted.describe()
     ));
     let files_dir = opt("--cartella-file")
@@ -139,7 +141,7 @@ fn assisti(args: &[String]) -> Result<(), String> {
     let lang = opt("--lingua").unwrap_or_else(|| "it".into());
     if !irss_translate::is_supported(&lang) {
         return Err(format!(
-            "lingua non supportata: {lang} ({})",
+            "unsupported chat language: {lang} ({})",
             irss_translate::LANGS.join(", ")
         ));
     }
@@ -167,7 +169,7 @@ fn assisti(args: &[String]) -> Result<(), String> {
         };
         windowed(&rt, channel, info, link_cfg, &rec, phone)?
     };
-    println!("Sessione chiusa: {reason}");
+    println!("Session closed: {reason}");
     let audit = opt("--chiave-registri").map(std::path::PathBuf::from);
     for m in rt.block_on(rete::finish_log(
         audit.as_deref(),
@@ -197,7 +199,7 @@ async fn headless(
     use std::sync::Arc;
     use tokio::sync::mpsc;
     println!(
-        "Comandi: testo = chat · /critico TESTO · /sicurezza CODICE · /codici · /invia PERCORSO · /fine"
+        "Commands: text = chat · /critico TEXT · /sicurezza CODE · /codici · /lingua CODE · /invia PATH · /fine"
     );
     let (out_tx, out_rx) = mpsc::channel(32);
     let (ev_tx, mut ev_rx) = mpsc::channel(64);
@@ -250,12 +252,12 @@ async fn headless(
                                 && let Some(f) = dec.frame()
                             {
                                 println!(
-                                    "[schermo] {}x{}, aggiornamenti ricevuti: {updates}",
+                                    "[screen] {}x{}, updates received: {updates}",
                                     f.width, f.height
                                 );
                             }
                         }
-                        Err(e) => println!("[schermo] {e}"),
+                        Err(e) => println!("[screen] {e}"),
                     },
                     Event::Input(_) => {}
                 }
@@ -296,7 +298,7 @@ fn windowed(
         }
     }
 
-    let fonts = system_fonts().ok_or("nessun carattere di sistema trovato per la finestra")?;
+    let fonts = system_fonts().ok_or("no system font found for the window")?;
     let shared = Arc::new(Mutex::new(Shared::default()));
     let running = rete::start_session(rt.handle(), channel, link_cfg, rec, shared.clone());
     let out_tx = running.out.clone();
@@ -317,7 +319,7 @@ fn windowed(
             let mut v =
                 Viewer::new(running.shared, running.out, info, running.link).with_phone(phone);
             v.notes = Some(vec![
-                "Il registro di sessione viene salvato alla chiusura della finestra.".into(),
+                "The session log is saved when the window closes.".into(),
             ]);
             Ok(Box::new(Solo(v)))
         }),
@@ -327,8 +329,8 @@ fn windowed(
     drop(out_tx);
     let reason = rt
         .block_on(running.task)
-        .map_err(|e| format!("sessione: {e}"))?;
-    result.map_err(|e| format!("finestra: {e}"))?;
+        .map_err(|e| format!("session: {e}"))?;
+    result.map_err(|e| format!("window: {e}"))?;
     Ok(reason)
 }
 
@@ -346,7 +348,7 @@ async fn connect(
             .and_then(|i| args.get(i + 1))
             .cloned()
     };
-    let req = |n: &str| opt(n).ok_or_else(|| format!("manca {n}\n\n{HELP}"));
+    let req = |n: &str| opt(n).ok_or_else(|| format!("missing {n}\n\n{HELP}"));
     let profile = match opt("--profilo").as_deref() {
         None | Some("completo") => Profile::FULL,
         Some("controllo") => Profile {
@@ -355,7 +357,7 @@ async fn connect(
             files: false,
         },
         Some("vista") => Profile::VIEW_ONLY,
-        Some(p) => return Err(format!("profilo sconosciuto: {p}")),
+        Some(p) => return Err(format!("unknown profile: {p}")),
     };
     let net = rete::Net::load(
         &req("--server")?,
@@ -364,20 +366,20 @@ async fn connect(
         &PathBuf::from(req("--revoche")?),
     )?;
     let id = rete::open_key(&PathBuf::from(req("--usb")?), &req("--pin")?, &net)?;
-    eprintln!("ATTENZIONE: chiave del tecnico simulata, solo per sviluppo.");
+    eprintln!("WARNING: simulated technician key, for development only.");
     let code = codice::normalize(&req("--codice")?);
     let step = |s: rete::Step| match s {
-        rete::Step::LoggedIn(me) => println!("Login riuscito come {me}."),
+        rete::Step::LoggedIn(me) => println!("Signed in as {me}."),
         rete::Step::Sent(m) => println!(
-            "Richiesta inviata alla macchina {m} ({}). In attesa dell'«Accetta» del cliente...",
+            "Request sent to machine {m} ({}). Waiting for the customer's «Accept»...",
             profile.describe()
         ),
-        rete::Step::Accepted(p) => println!("Il cliente ha accettato: {}.", p.describe()),
+        rete::Step::Accepted(p) => println!("The customer accepted: {}.", p.describe()),
     };
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let acc = rete::request(&net, &id, &code, profile, &cancel, &step).await?;
     println!(
-        "Canale cifrato verificato con la macchina {} ({}).",
+        "Encrypted channel verified with machine {} ({}).",
         acc.channel.peer.subject, acc.channel.peer.organization
     );
     Ok((acc, profile, id))

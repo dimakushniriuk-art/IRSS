@@ -102,12 +102,12 @@ impl Audio {
             Some(d) => match apri_ingresso(&d, microfono, muto.clone()) {
                 Ok(s) => Some(s),
                 Err(e) => {
-                    avvisi.push(format!("Microfono non disponibile: {e}"));
+                    avvisi.push(format!("Microphone not available: {e}"));
                     None
                 }
             },
             None => {
-                avvisi.push("Nessun microfono su questo PC.".into());
+                avvisi.push("No microphone on this PC.".into());
                 None
             }
         };
@@ -115,12 +115,12 @@ impl Audio {
             Some(d) => match apri_uscita(&d, coda.clone()) {
                 Ok(s) => Some(s),
                 Err(e) => {
-                    avvisi.push(format!("Altoparlante non disponibile: {e}"));
+                    avvisi.push(format!("Speaker not available: {e}"));
                     None
                 }
             },
             None => {
-                avvisi.push("Nessun altoparlante su questo PC.".into());
+                avvisi.push("No speaker on this PC.".into());
                 None
             }
         };
@@ -182,7 +182,7 @@ fn preleva(c: &mut Coda, n: usize, uscita: &mut Vec<f32>) {
 }
 
 fn errore(e: cpal::Error) {
-    eprintln!("audio del cellulare: {e}");
+    eprintln!("phone audio: {e}");
 }
 
 fn apri_ingresso(
@@ -198,7 +198,7 @@ fn apri_ingresso(
         SampleFormat::I16 => ingresso::<i16>(d, cfg, microfono, muto),
         SampleFormat::I32 => ingresso::<i32>(d, cfg, microfono, muto),
         SampleFormat::U16 => ingresso::<u16>(d, cfg, microfono, muto),
-        f => return Err(format!("formato {f} non gestito")),
+        f => return Err(format!("format {f} not supported")),
     }?;
     s.play().map_err(|e| e.to_string())?;
     Ok(s)
@@ -259,7 +259,7 @@ fn apri_uscita(d: &cpal::Device, coda: Arc<Mutex<Coda>>) -> Result<cpal::Stream,
         SampleFormat::I16 => uscita::<i16>(d, cfg, coda),
         SampleFormat::I32 => uscita::<i32>(d, cfg, coda),
         SampleFormat::U16 => uscita::<u16>(d, cfg, coda),
-        f => return Err(format!("formato {f} non gestito")),
+        f => return Err(format!("format {f} not supported")),
     }?;
     s.play().map_err(|e| e.to_string())?;
     Ok(s)

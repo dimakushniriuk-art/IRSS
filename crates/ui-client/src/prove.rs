@@ -510,7 +510,7 @@ async fn rifiuto_poi_codice_riusato_rifiutato_e_codice_nuovo() {
     match cliente.next(5).await {
         Some(Update::Closed(msg)) => assert_eq!(
             msg,
-            irss_ui_common::testi::f1(irss_ui_common::testi::DE.hai_rifiutato, "Mario Rossi")
+            irss_ui_common::testi::f1(irss_ui_common::testi::EN.hai_rifiutato, "Mario Rossi")
         ),
         _ => panic!("il cliente non ha visto la chiusura"),
     }
@@ -582,7 +582,7 @@ async fn pin_sbagliato_e_certificato_di_altra_ca_rifiutati() {
     let e = rete::open_key(&m.chiave_cliente, PIN_CLIENTE, &altra)
         .err()
         .unwrap();
-    assert!(e.contains("non è valido"), "{e}");
+    assert!(e.contains("is not valid"), "{e}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

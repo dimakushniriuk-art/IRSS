@@ -44,7 +44,7 @@ radice = radice.anchor
 revoche = revoche.crl
 # facoltative
 chiave-registri = registri.pub
-lingua = it
+lingua = en                     # lingua iniziale della chat (una delle 15); la finestra è sempre in inglese
 cartella-file = C:\IRSS-ricevuti
 chiave = E:\
 schermo-finto = no
@@ -55,7 +55,7 @@ Voci sconosciute, ripetute o senza valore fermano il programma con il numero di 
 
 ## Limiti noti
 
-- Testi della finestra in it/en/de/fr/es secondo `lingua` (tabella unica in `ui-common/src/testi.rs`): **bozza da far approvare**, soprattutto consenso a mouse e tastiera e conferme. La schermata «Programma non configurato» resta in italiano.
+- Finestra sempre in inglese (decisione di Dima del 22/12; testi in `ui-common/src/testi.rs`): da far rileggere, soprattutto consenso a mouse e tastiera e conferme. `lingua` decide solo la lingua iniziale della chat, che il cliente può cambiare dal menu «Language».
 - Il tecnico, quando ha mouse e tastiera, può anche scrivere nella finestra IRSS del cliente (per esempio nella chat). Le conferme restano protette dalla sospensione di 1 secondo.
 - «Invia per e-mail» usa il programma di posta predefinito del sistema; senza programma di posta resta «Copia codice».
 - Lettura del QR dal lato tecnico: per ora con il telefono o un lettore (il testo letto si incolla nel programma del tecnico, che accetta anche la forma QR); fotocamera nel programma del tecnico da fare.

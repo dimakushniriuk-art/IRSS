@@ -222,7 +222,7 @@ async fn chiave_tolta_chiude_entro_un_secondo() {
     let elapsed = start.elapsed();
     assert_eq!(mh.await.unwrap(), CloseReason::KeyRemoved);
     assert!(
-        matches!(t_reason, CloseReason::PeerClosed(ref r) if r.contains("chiave")),
+        matches!(t_reason, CloseReason::PeerClosed(ref r) if r.contains("key removed")),
         "{t_reason:?}"
     );
     eprintln!("chiusura dopo la rimozione della chiave: {elapsed:?}");

@@ -16,7 +16,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [ ] **Dominio con certificato HTTPS** per centralino, aggiornamenti e pagina del telefono (passi 1, 9.2)
 - [ ] **Chiavi hardware vere**: 2-3 YubiKey (cliente PIV, tecnico FIDO2, CA) prima di chiudere i passi 5-7
 - [ ] **Telefoni veri** per la prova del video: iPhone e Android (passo 9.2)
-- [ ] Approvare: testi di sicurezza e testi del programma del cliente in 5 lingue, glossario tecnico (passi 10, 11)
+- [ ] Approvare: testi di sicurezza in 5 lingue, testi inglesi dei programmi (consenso e conferme), glossario tecnico (passi 10, 11)
 - [ ] Nominare il secondo revisore del codice e il secondo custode della CA; rileggere il contratto di lavoro (passo 1)
 
 ### Può farlo Claude senza Dima
@@ -248,7 +248,8 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [ ] Prova delle altre coppie con frasi tecniche e misura della memoria sul PC del tecnico (i modelli «tc-big» per portoghese e turco sono circa 3 volte più grandi)
 - [ ] Modelli nel pacchetto del tecnico (installatore, passo 12) e manifesto firmato con la chiave IRSS
 - [ ] Quantizzazione int8 (oggi float16 su disco, float32 in calcolo): solo se servono meno memoria o più velocità
-- [x] Testi dell'interfaccia del cliente nella sua lingua: finestra, richiesta, consenso, riepilogo, chat ed errori in it/en/de/fr/es da `lingua` della configurazione (`ui-common/src/testi.rs`, prova che ogni lingua ha tutti i testi). Traduzioni = **bozza da far approvare**
+- [x] ~~Testi del cliente in 5 lingue~~ sostituito il 22/12: **programmi del tecnico e del cliente sempre in inglese** (decisione di Dima), compresi chat comune, registro di sessione, motivi di chiusura e permessi; `lingua` nella configurazione è solo la lingua iniziale della chat
+- [ ] Messaggi d'errore dei livelli bassi (chiavi, centralino, file, chat) e strumenti a riga di comando (`ca-tool`, `server`) ancora in italiano
 - [ ] Glossario tecnico iniziale da far approvare a Dima
 - [ ] Attribuzione CC-BY visibile anche in «Informazioni» dell'installatore (oggi nella chat e in `ATTRIBUZIONE.txt`)
 

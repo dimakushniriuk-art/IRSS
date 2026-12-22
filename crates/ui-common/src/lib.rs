@@ -175,7 +175,7 @@ pub enum PhoneLine {
     Invite(String),
     /// Collegato o staccato.
     State(bool),
-    /// Il cliente ha staccato il cellulare.
+    /// The customer disconnected the phone.
     Stop,
 }
 
@@ -265,49 +265,45 @@ impl Line {
                 mine: true,
                 safety,
             } => {
-                let k = if *safety { "SICUREZZA" } else { "CRITICA" };
-                format!("[io] {k} n.{id}: {text} (in attesa di conferma)")
+                let k = if *safety { "SAFETY" } else { "CRITICAL" };
+                format!("[me] {k} no.{id}: {text} (waiting for confirmation)")
             }
             Line::Critical {
                 id, text, safety, ..
             } => {
                 let k = if *safety {
-                    "SICUREZZA"
+                    "SAFETY"
                 } else {
-                    "ISTRUZIONE CRITICA"
+                    "CRITICAL INSTRUCTION"
                 };
                 format!(
-                    "!!! {k} n.{id} da {peer}: {text}\n!!! Quando hai capito scrivi /ok {id} e premi Invio."
+                    "!!! {k} no.{id} from {peer}: {text}\n!!! When you have understood, type /ok {id} and press Enter."
                 )
             }
-            Line::Confirmed(id) => format!("[chat] Istruzione n.{id} confermata."),
-            Line::FileIn(p) => format!("[file] Ricevuto: {}", p.display()),
-            Line::FileOut(p) => format!("[file] Inviato: {}", p.display()),
+            Line::Confirmed(id) => format!("[chat] Instruction no.{id} confirmed."),
+            Line::FileIn(p) => format!("[file] Received: {}", p.display()),
+            Line::FileOut(p) => format!("[file] Sent: {}", p.display()),
             Line::Control(true) => {
-                "[comando] Mouse e tastiera del tecnico ABILITATI dal cliente.".into()
+                "[control] Technician's mouse and keyboard ENABLED by the customer.".into()
             }
             Line::Control(false) => {
-                "[comando] Mouse e tastiera del tecnico BLOCCATI dal cliente.".into()
+                "[control] Technician's mouse and keyboard BLOCKED by the customer.".into()
             }
             Line::ControlRequest => format!(
-                "[comando] {peer} chiede di usare mouse e tastiera. Per abilitarli scrivi /comando si"
+                "[control] {peer} asks to use mouse and keyboard. To enable them type /comando si"
             ),
-            Line::Phone(PhoneLine::Ask) => {
-                "[cellulare] Il cliente chiede di collegare il cellulare.".into()
-            }
+            Line::Phone(PhoneLine::Ask) => "[phone] The customer asks to connect the phone.".into(),
             Line::Phone(PhoneLine::Invite(_)) => {
-                "[cellulare] Codice per il cellulare pronto (QR nella finestra).".into()
+                "[phone] Phone code ready (QR in the window).".into()
             }
-            Line::Phone(PhoneLine::State(true)) => "[cellulare] Cellulare collegato.".into(),
-            Line::Phone(PhoneLine::State(false)) => "[cellulare] Cellulare staccato.".into(),
-            Line::Phone(PhoneLine::Stop) => {
-                "[cellulare] Il cliente ha staccato il cellulare.".into()
-            }
+            Line::Phone(PhoneLine::State(true)) => "[phone] Phone connected.".into(),
+            Line::Phone(PhoneLine::State(false)) => "[phone] Phone disconnected.".into(),
+            Line::Phone(PhoneLine::Stop) => "[phone] The customer disconnected the phone.".into(),
             Line::Lang { mine: true, code } => {
-                format!("[chat] Lingua della chat: {}", lang_native(code))
+                format!("[chat] Chat language: {}", lang_native(code))
             }
             Line::Lang { mine: false, code } => {
-                format!("[chat] {peer} scrive in {}", lang_native(code))
+                format!("[chat] {peer} writes in {}", lang_native(code))
             }
         }
     }
@@ -427,7 +423,7 @@ pub struct PhoneStatus {
     pub connected: bool,
     /// Richieste del cliente ricevute (lato tecnico).
     pub asks: u32,
-    /// Il cliente ha staccato il cellulare (lato tecnico).
+    /// The customer disconnected the phone (lato tecnico).
     pub stops: u32,
 }
 
@@ -628,20 +624,15 @@ impl ChatWindow {
             zoom: None,
             focus_input: false,
             lock_confirm: false,
-            tx: &testi::IT,
+            tx: &testi::EN,
             lang: "it".into(),
         }
     }
 
-    /// Lingua iniziale della chat. Per il cliente anche i testi della
-    /// finestra (lingua della configurazione); il programma del tecnico ha i
-    /// suoi testi. Cambiare la lingua della chat non cambia quella del
-    /// programma.
+    /// Lingua iniziale della chat. I testi della finestra restano in inglese
+    /// (scelta di Dima): la lingua vale solo per i messaggi della chat.
     pub fn with_lang(mut self, lang: &str) -> Self {
         self.lang = lang.into();
-        if self.role == Role::Customer {
-            self.tx = testi::testi(lang);
-        }
         self
     }
 
@@ -762,7 +753,7 @@ impl ChatWindow {
             .unwrap_or("immagine")
             .to_string();
         let mut open = true;
-        egui::Window::new(format!("Immagine: {name}"))
+        egui::Window::new(format!("Image: {name}"))
             .open(&mut open)
             .collapsible(true)
             .resizable(true)
@@ -839,25 +830,25 @@ impl ChatWindow {
         ui.add_enabled_ui(enabled, |ui| {
             if self.role == Role::Technician {
                 ui.horizontal(|ui| {
-                    let crit = RichText::new("Critica").color(if self.critical {
+                    let crit = RichText::new("Critical").color(if self.critical {
                         theme::DANGER_TEXT
                     } else {
                         theme::MUTED
                     });
                     ui.toggle_value(&mut self.critical, crit).on_hover_text(
-                        "Istruzione critica: il cliente deve confermare di averla capita",
+                        "Critical instruction: the customer must confirm they understood it",
                     );
                     // Da destra: prima il pulsante, poi la tendina nello spazio che
                     // resta (il testo scelto si accorcia, la colonna non si allarga).
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
-                            .button(RichText::new("Invia sicurezza").color(theme::DANGER_TEXT))
+                            .button(RichText::new("Send safety").color(theme::DANGER_TEXT))
                             .clicked()
                             && let Some(s) = SAFETY_TEXTS.get(self.safety)
                         {
                             actions.push(ChatAction::Safety(s.code.into()));
                         }
-                        let current = SAFETY_TEXTS.get(self.safety).map_or("", |s| s.texts[0]);
+                        let current = SAFETY_TEXTS.get(self.safety).map_or("", |s| s.texts[1]);
                         let width = ui.available_width();
                         egui::ComboBox::from_id_salt("sicurezza")
                             .selected_text(current)
@@ -866,12 +857,12 @@ impl ChatWindow {
                             .show_ui(ui, |ui| {
                                 ui.set_max_width(width.max(240.0));
                                 for (i, s) in SAFETY_TEXTS.iter().enumerate() {
-                                    ui.selectable_value(&mut self.safety, i, s.texts[0]);
+                                    ui.selectable_value(&mut self.safety, i, s.texts[1]);
                                 }
                             })
                             .response
                             .on_hover_text(
-                                "Testi di sicurezza approvati, nella lingua del cliente",
+                                "Approved safety texts, in the customer's language (English if none is approved)",
                             );
                     });
                 });
@@ -881,7 +872,7 @@ impl ChatWindow {
             let rtl = egui::Layout::right_to_left(egui::Align::Center);
             ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 36.0), rtl, |ui| {
                 let hint = if self.critical {
-                    "Istruzione critica da confermare"
+                    "Critical instruction to be confirmed"
                 } else {
                     self.tx.scrivi_messaggio
                 };
@@ -952,7 +943,7 @@ impl ChatWindow {
                 && let Some(p) = log.peer_lang()
             {
                 ui.label(
-                    RichText::new(format!("cliente: {}", lang_native(p)))
+                    RichText::new(format!("customer: {}", lang_native(p)))
                         .small()
                         .color(theme::MUTED),
                 );
@@ -1027,7 +1018,7 @@ fn entry_ui(
         Line::Lang { code, .. } => {
             let t = match role {
                 Role::Customer => testi::f1(tx.lingua_ora, lang_native(code)),
-                Role::Technician => format!("Ora scrivi in {}.", lang_native(code)),
+                Role::Technician => format!("You now write in {}.", lang_native(code)),
             };
             ui.vertical_centered(|ui| {
                 ui.label(RichText::new(t).small().italics().color(theme::MUTED));
@@ -1082,7 +1073,7 @@ fn entry_ui(
                             egui::Color32::WHITE,
                         );
                         ui.label(theme::kicker(
-                            &format!("{kind} n. {id}"),
+                            &format!("{kind} no. {id}"),
                             if e.confirmed {
                                 theme::OK
                             } else {
@@ -1097,7 +1088,7 @@ fn entry_ui(
                         ui.horizontal(|ui| {
                             theme::dot(ui, theme::ACCENT, 4.0);
                             ui.label(
-                                RichText::new("In attesa della conferma del cliente")
+                                RichText::new("Waiting for the customer's confirmation")
                                     .small()
                                     .color(theme::ACCENT),
                             );
@@ -1120,11 +1111,11 @@ fn entry_ui(
                 (Role::Customer, true) => (tx.ctl_on, theme::ACCENT),
                 (Role::Customer, false) => (tx.ctl_off, theme::MUTED),
                 (Role::Technician, true) => (
-                    "Mouse e tastiera del tecnico abilitati dal cliente",
+                    "Technician's mouse and keyboard enabled by the customer",
                     theme::ACCENT,
                 ),
                 (Role::Technician, false) => (
-                    "Mouse e tastiera del tecnico bloccati dal cliente",
+                    "Technician's mouse and keyboard blocked by the customer",
                     theme::MUTED,
                 ),
             };
@@ -1135,7 +1126,7 @@ fn entry_ui(
         Line::ControlRequest => {
             let t = match role {
                 Role::Customer => testi::f1(tx.ctl_chiede, peer),
-                Role::Technician => "Hai chiesto mouse e tastiera al cliente".into(),
+                Role::Technician => "You asked the customer for mouse and keyboard".into(),
             };
             ui.vertical_centered(|ui| {
                 ui.label(RichText::new(t).small().strong().color(theme::ACCENT));
@@ -1147,10 +1138,10 @@ fn entry_ui(
                 (Role::Customer, PhoneLine::Ask) => tx.tel_chiesto,
                 (Role::Customer, PhoneLine::State(true)) => tx.tel_collegato,
                 (Role::Customer, PhoneLine::State(false) | PhoneLine::Stop) => tx.tel_staccato,
-                (Role::Technician, PhoneLine::Ask) => "Il cliente vuole collegare il cellulare",
-                (Role::Technician, PhoneLine::State(true)) => "Cellulare del cliente collegato",
-                (Role::Technician, PhoneLine::State(false)) => "Cellulare del cliente staccato",
-                (Role::Technician, PhoneLine::Stop) => "Il cliente ha staccato il cellulare",
+                (Role::Technician, PhoneLine::Ask) => "The customer wants to connect the phone",
+                (Role::Technician, PhoneLine::State(true)) => "Customer's phone connected",
+                (Role::Technician, PhoneLine::State(false)) => "Customer's phone disconnected",
+                (Role::Technician, PhoneLine::Stop) => "The customer disconnected the phone",
             };
             ui.vertical_centered(|ui| {
                 ui.label(RichText::new(t).small().strong().color(theme::INFO));
@@ -1195,7 +1186,7 @@ fn entry_ui(
                                 .sense(egui::Sense::click()),
                         )
                         .on_hover_cursor(egui::CursorIcon::ZoomIn)
-                        .on_hover_text("Clic per aprire a grandezza piena");
+                        .on_hover_text("Click to open at full size");
                     if r.clicked() {
                         *zoom = Some(p.clone());
                     }
