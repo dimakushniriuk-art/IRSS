@@ -31,6 +31,9 @@ pub enum Notizia {
 pub struct Cellulare {
     /// Invito da mandare al PC del cliente (per il QR).
     pub invito: Invito,
+    /// Indirizzo della pagina del telefono dichiarato dal centralino (vuoto
+    /// se il centralino non lo conosce).
+    pub pagina: String,
     /// Notizie per l'interfaccia.
     pub notizie: mpsc::Receiver<Notizia>,
     /// Microfono del tecnico: blocchi da 160 campioni a 8 kHz.
@@ -39,6 +42,12 @@ pub struct Cellulare {
 }
 
 impl Cellulare {
+    /// Indirizzo completo per il QR (`https://host/t#...`), se il centralino
+    /// ha dichiarato la pagina.
+    pub fn indirizzo(&self) -> Option<String> {
+        (!self.pagina.is_empty()).then(|| self.invito.indirizzo(&self.pagina))
+    }
+
     /// Stacca il cellulare.
     pub fn chiudi(&mut self) {
         if let Some(c) = self.chiudi.take() {
@@ -66,6 +75,7 @@ pub async fn avvia(
         .phone(sessione, login, invito.id)
         .await
         .map_err(|e| e.to_string())?;
+    let pagina = tunnel.pagina.clone();
     let (tx, rx) = mpsc::channel(64);
     let (mic_tx, mic_rx) = mpsc::channel(50);
     let (stop_tx, stop_rx) = tokio::sync::oneshot::channel();
@@ -76,6 +86,7 @@ pub async fn avvia(
     });
     Ok(Cellulare {
         invito,
+        pagina,
         notizie: rx,
         microfono: mic_tx,
         chiudi: Some(stop_tx),

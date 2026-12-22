@@ -294,10 +294,21 @@ impl TechApp {
         sh.ctx = Some(self.ctx.clone());
         let shared = Arc::new(Mutex::new(sh));
         let Accepted {
-            channel, client, ..
+            channel,
+            client,
+            session_id,
+            token,
+            ..
         } = acc;
+        let client = Arc::new(client);
         let running = rete::start_session(&self.rt, channel, link_cfg, &rec, shared);
-        let mut viewer = Viewer::new(running.shared, running.out, info.clone(), running.link);
+        let mut viewer = Viewer::new(running.shared, running.out, info.clone(), running.link)
+            .with_phone(crate::cellulare::PhoneLink {
+                rt: self.rt.clone(),
+                client: client.clone(),
+                session: session_id,
+                token,
+            });
         viewer.offer_new = true;
         self.ctx
             .send_viewport_cmd(egui::ViewportCommand::Title(format!(

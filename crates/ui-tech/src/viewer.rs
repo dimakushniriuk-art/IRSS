@@ -7,6 +7,8 @@ use irss_proto::Profile;
 use irss_screen::Decoder;
 use irss_transport::Outgoing;
 use irss_ui_common::art::{self, Icon};
+
+use crate::cellulare::{PhoneLink, PhonePanel};
 use irss_ui_common::{
     ChatAction, ChatLink, ChatLog, ChatWindow, Line, Role, save_pasted_image, theme,
 };
@@ -112,6 +114,10 @@ pub struct Viewer {
     palette: Option<Palette>,
     /// Il cliente ha abilitato mouse e tastiera.
     control_on: bool,
+    /// Cellulare del cliente (video e voce).
+    phone: PhonePanel,
+    /// Messaggi del cellulare da mandare al cliente.
+    phone_out: Vec<ChatAction>,
     /// Messaggi da mostrare a fine sessione (registro salvato, consegnato…);
     /// `None` finché il salvataggio è in corso.
     pub notes: Option<Vec<String>>,
@@ -159,9 +165,29 @@ impl Viewer {
             show_summary: true,
             palette: None,
             control_on: false,
+            phone: PhonePanel::new(None),
+            phone_out: Vec::new(),
             notes: None,
             offer_new: false,
         }
+    }
+
+    /// Permette il cellulare del cliente (serve il collegamento al centralino).
+    pub fn with_phone(mut self, link: PhoneLink) -> Self {
+        self.phone = PhonePanel::new(Some(link));
+        self
+    }
+
+    /// Pulsante «Cellulare»: apre la finestra e fa comparire il QR al cliente.
+    fn phone_button(&mut self) {
+        self.take_back();
+        if self.phone.open && (self.phone.connected() || self.phone.pending()) {
+            self.phone.open = false;
+            return;
+        }
+        self.phone.open = true;
+        let a = self.phone.start();
+        self.phone_out.extend(a);
     }
 
     fn send_input(&self, ev: InputEvent) {
@@ -384,6 +410,7 @@ enum Command {
     TakeBack,
     ReleaseKeys,
     AskControl,
+    Phone,
     End,
 }
 
@@ -438,6 +465,13 @@ fn items(real_size: bool, chat_open: bool) -> Vec<Item> {
         "",
         "",
         Command::Chat,
+    ));
+    v.push(it(
+        "Comunicazione",
+        "Cellulare del cliente: video e voce",
+        "il QR compare sul PC del cliente",
+        "",
+        Command::Phone,
     ));
     v.push(it(
         "Macchina",
@@ -535,6 +569,7 @@ impl Viewer {
             Command::TakeBack => self.take_back(),
             Command::ReleaseKeys => self.release_all(),
             Command::AskControl => self.ask_control(),
+            Command::Phone => self.phone_button(),
             Command::End => self.confirm_end = true,
         }
     }
@@ -584,6 +619,12 @@ impl Viewer {
         // Mouse e tastiera passano solo se il cliente li ha abilitati
         // (la macchina scarta comunque ogni evento finché non lo fa).
         let ctl = g.control && shared.log.control_enabled();
+        if active {
+            let a = self.phone.poll(&ctx, &shared.log);
+            self.phone_out.extend(a);
+        } else {
+            let _ = self.phone.stop();
+        }
         if self.control_on && !ctl {
             self.take_back();
         }
@@ -797,6 +838,11 @@ impl Viewer {
                     });
             });
 
+        if active {
+            let a = self.phone.window(&ctx);
+            self.phone_out.extend(a);
+        }
+        actions.append(&mut self.phone_out);
         for a in actions {
             if let Some(o) = self.link.apply(a) {
                 let _ = self.out.try_send(o);
@@ -1040,6 +1086,23 @@ impl Viewer {
                             }
                             if chat.clicked() {
                                 self.chat.open = !self.chat.open;
+                            }
+                            if active && self.phone.available() {
+                                let on = self.phone.connected();
+                                let b = art::icon_button(
+                                    ui,
+                                    Icon::Phone,
+                                    if on { theme::OK } else if self.phone.open { theme::NAVY } else { theme::BG_DEEP },
+                                    if on || self.phone.open { egui::Color32::WHITE } else { theme::TEXT },
+                                    if on {
+                                        "Cellulare del cliente collegato: mostra o nascondi il video"
+                                    } else {
+                                        "Cellulare del cliente: fa comparire il QR sul suo PC (video e voce)"
+                                    },
+                                );
+                                if b.clicked() {
+                                    self.phone_button();
+                                }
                             }
                             if active {
                                 if g.files

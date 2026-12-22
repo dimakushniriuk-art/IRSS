@@ -53,6 +53,10 @@ pub enum Icon {
     Arrow,
     /// Attenzione.
     Alert,
+    /// Cellulare (video dal telefono del cliente).
+    Phone,
+    /// Microfono.
+    Mic,
 }
 
 /// Disegna un'icona nel riquadro `rect` con il colore `color`.
@@ -235,6 +239,25 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
         Icon::Arrow => {
             line(&[(5.0, 12.0), (19.0, 12.0)]);
             line(&[(13.0, 6.0), (19.0, 12.0), (13.0, 18.0)]);
+        }
+        Icon::Phone => {
+            rrect(7.0, 2.0, 17.0, 22.0, 2.5);
+            line(&[(10.5, 5.0), (13.5, 5.0)]);
+            p.circle_filled(at(12.0, 18.5), 1.2 * k, color);
+        }
+        Icon::Mic => {
+            rrect(9.0, 3.0, 15.0, 14.0, 3.0);
+            line(&[
+                (6.0, 11.0),
+                (6.0, 12.0),
+                (8.0, 16.0),
+                (12.0, 17.5),
+                (16.0, 16.0),
+                (18.0, 12.0),
+                (18.0, 11.0),
+            ]);
+            line(&[(12.0, 17.5), (12.0, 21.0)]);
+            line(&[(9.0, 21.0), (15.0, 21.0)]);
         }
     }
 }

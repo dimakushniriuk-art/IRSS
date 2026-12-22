@@ -49,6 +49,9 @@ pub enum Tunnel {
     Pronto {
         /// Indirizzo pubblico della porta media.
         media: SocketAddr,
+        /// Indirizzo pubblico della pagina del telefono (`https://host`),
+        /// vuoto se il centralino non lo conosce.
+        pagina: String,
     },
     /// Centralino → tecnico: offerta del telefono.
     Offerta {
@@ -124,6 +127,7 @@ pub struct PhoneHub {
     stato: Mutex<Stato>,
     socket: Arc<UdpSocket>,
     pubblico: SocketAddr,
+    pagina: Mutex<String>,
 }
 
 impl std::fmt::Debug for PhoneHub {
@@ -147,6 +151,7 @@ impl PhoneHub {
             stato: Mutex::new(Stato::default()),
             socket,
             pubblico: pubblico.unwrap_or(locale),
+            pagina: Mutex::new(String::new()),
         });
         let h = hub.clone();
         tokio::spawn(async move { h.ricevi_udp().await });
@@ -156,6 +161,19 @@ impl PhoneHub {
     /// Indirizzo media dichiarato ai telefoni.
     pub fn indirizzo_media(&self) -> SocketAddr {
         self.pubblico
+    }
+
+    /// Indirizzo pubblico della pagina del telefono (`https://host`), mandato
+    /// al tecnico per comporre il QR.
+    pub fn imposta_pagina(&self, pagina: &str) {
+        if let Ok(mut p) = self.pagina.lock() {
+            *p = pagina.trim_end_matches('/').to_string();
+        }
+    }
+
+    /// Indirizzo della pagina del telefono (vuoto se non impostato).
+    pub fn pagina(&self) -> String {
+        self.pagina.lock().map(|p| p.clone()).unwrap_or_default()
     }
 
     /// Inviti attivi (per prove e statistiche).
@@ -283,6 +301,7 @@ impl PhoneHub {
                 &mut send,
                 &Tunnel::Pronto {
                     media: self.pubblico,
+                    pagina: self.pagina(),
                 },
             )
             .await?;
@@ -406,6 +425,8 @@ async fn leggi(r: &mut RecvStream) -> Result<Tunnel, TransportError> {
 pub struct TunnelTecnico {
     /// Indirizzo media del centralino da dichiarare al telefono.
     pub media: SocketAddr,
+    /// Indirizzo della pagina del telefono (vuoto se il centralino non lo sa).
+    pub pagina: String,
     /// Metà in uscita.
     pub uscita: TunnelUscita,
     /// Metà in entrata.
@@ -464,12 +485,13 @@ pub(crate) async fn apri(
             String::from_utf8_lossy(&motivo)
         )));
     }
-    let media = match leggi(&mut recv).await? {
-        Tunnel::Pronto { media } => media,
+    let (media, pagina) = match leggi(&mut recv).await? {
+        Tunnel::Pronto { media, pagina } => (media, pagina),
         _ => return Err(TransportError::Protocol("saluto del tunnel".into())),
     };
     Ok(TunnelTecnico {
         media,
+        pagina,
         uscita: TunnelUscita {
             send,
             conn,
