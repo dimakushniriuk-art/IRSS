@@ -122,19 +122,26 @@ jobs:
       - uses: actions/checkout@v4
       - uses: EmbarkStudios/cargo-deny-action@v2
   telefono:
-    # Video e audio dal cellulare: browser vero (Chromium) con fotocamera finta.
+    # Video e audio dal cellulare: browser veri (Chromium, Firefox, WebKit)
+    # con fotocamera e microfono finti, attraverso il centralino.
     needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Playwright e Chromium
+      - name: Playwright e ${{ matrix.browser }}
         run: |
           npm install --no-save --no-package-lock playwright@1.63.0
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps ${{ matrix.browser }}
       - name: Prova da capo a capo
+        env:
+          BROWSER: ${{ matrix.browser }}
         run: scripts/prova-telefono.sh
   traduzione:
     # Prova della traduzione con i modelli OPUS-MT veri (scaricati da Hugging Face).
