@@ -91,6 +91,17 @@ impl Recorder {
                 .log
                 .push(t, "mouse e tastiera del tecnico bloccati dal cliente"),
             Line::ControlRequest => s.log.push(t, "il tecnico chiede mouse e tastiera"),
+            // L'indirizzo del cellulare contiene il segreto: si registra solo il fatto.
+            Line::Phone(p) => s.log.push(
+                t,
+                match p {
+                    crate::PhoneLine::Ask => "il cliente chiede di collegare il cellulare",
+                    crate::PhoneLine::Invite(_) => "codice del cellulare creato",
+                    crate::PhoneLine::State(true) => "cellulare del cliente collegato",
+                    crate::PhoneLine::State(false) => "cellulare del cliente staccato",
+                    crate::PhoneLine::Stop => "il cliente ha staccato il cellulare",
+                },
+            ),
             Line::Lang { mine: true, code } => s.log.push(
                 t,
                 &format!("lingua della chat scelta su questo capo: {code}"),

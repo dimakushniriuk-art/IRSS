@@ -58,8 +58,10 @@ async fn http(addr: std::net::SocketAddr, richiesta: String) -> String {
 async fn invito_monouso_e_pacchetti_solo_verso_il_telefono() {
     let (hub, client, _) = centralino(Arc::new(OpenRelay)).await;
     let invito = [5u8; 16];
+    hub.imposta_pagina("https://irss.example/");
     let tunnel = client.phone([1; 16], [2; 16], invito).await.unwrap();
     assert_eq!(tunnel.media, hub.indirizzo_media());
+    assert_eq!(tunnel.pagina, "https://irss.example");
     let mut uscita = tunnel.uscita;
     let mut entrata = tunnel.entrata;
 
@@ -238,6 +240,7 @@ async fn tunnel_rifiutato_senza_autorizzazione_e_pagina_con_csp() {
     .await;
     assert!(r.starts_with("HTTP/1.1 413"), "{}", &r[..40.min(r.len())]);
 }
+
 /// Traffico fitto nei due sensi insieme: il tunnel non deve perdere
 /// l'allineamento dei messaggi (lettura e scrittura contemporanee).
 #[tokio::test(flavor = "multi_thread")]
