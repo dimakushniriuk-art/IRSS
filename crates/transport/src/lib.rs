@@ -28,7 +28,8 @@ pub use channel::{
 };
 pub use flow::{Flow, FlowStats};
 pub use relay::{
-    ApiClient, OpenRelay, RelayClient, RelayLimits, RelayServer, RelayStream, ServerHandler,
+    ApiClient, OpenRelay, RelayClient, RelayHealth, RelayLimits, RelayServer, RelayStream,
+    ServerHandler,
 };
 pub use telefono::{PhoneHub, Tunnel, TunnelTecnico};
 pub use tls::RelayIdentity;

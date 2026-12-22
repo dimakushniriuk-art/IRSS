@@ -236,7 +236,7 @@ async fn machine_session_inner(
             files_ui: front.files_ui,
         },
         out_tx.clone(),
-        front.show,
+        front.show.clone(),
     );
 
     // Input: un thread dedicato che possiede filtro e iniettore.
@@ -395,6 +395,7 @@ async fn machine_session_inner(
         let link = link.clone();
         let reset_enc = reset_enc.clone();
         let in_tx = in_tx.clone();
+        let show = front.show.clone();
         tokio::spawn(async move {
             while let Some(ev) = ev_rx.recv().await {
                 match ev {
@@ -411,6 +412,9 @@ async fn machine_session_inner(
                             continue;
                         }
                         if let Some(ScreenCtrl::Select(id)) = ScreenCtrl::from_bytes(&b) {
+                            show(irss_ui_common::Line::System(format!(
+                                "technician selected screen {id}"
+                            )));
                             let _ = sel_tx.send(id);
                         }
                     }
@@ -440,9 +444,18 @@ async fn machine_session_inner(
         };
         flow.resume();
         reset_enc.store(true, Ordering::Relaxed);
+        (front.show)(irss_ui_common::Line::System(
+            "Network lost: reconnecting to the same session…".into(),
+        ));
         match try_rejoin(r).await {
-            Ok(ch) => channel = ch,
-            Err(_) => break reason,
+            Ok(ch) => {
+                (front.show)(irss_ui_common::Line::System("Reconnected.".into()));
+                channel = ch;
+            }
+            Err(_) => {
+                (front.show)(irss_ui_common::Line::System("Reconnect failed.".into()));
+                break reason;
+            }
         }
     };
     if let Some(r) = &rejoin {

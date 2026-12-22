@@ -19,6 +19,8 @@ const KEY_FILE: &str = "key.cbor";
 pub const CERT_FILE: &str = "machine.cert";
 /// Nome del file del certificato tecnico sulla chiavetta.
 pub const TECH_CERT_FILE: &str = "technician.cert";
+/// Nome del file del certificato amministratore sulla chiavetta.
+pub const ADMIN_CERT_FILE: &str = "admin.cert";
 
 #[derive(Serialize, Deserialize)]
 struct KeyFile {
@@ -122,6 +124,11 @@ impl SimUsbKey {
     /// Percorso del certificato tecnico sulla chiavetta.
     pub fn tech_cert_path(&self) -> PathBuf {
         Self::dir(&self.root).join(TECH_CERT_FILE)
+    }
+
+    /// Percorso del certificato amministratore sulla chiavetta.
+    pub fn admin_cert_path(&self) -> PathBuf {
+        Self::dir(&self.root).join(ADMIN_CERT_FILE)
     }
 }
 

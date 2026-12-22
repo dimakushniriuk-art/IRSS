@@ -21,6 +21,8 @@ pub enum CertKind {
     Machine,
     /// Tecnico con la sua chiave FIDO2.
     Technician,
+    /// Amministratore della console del centralino.
+    Administrator,
 }
 
 /// Radice di fiducia: l'unica chiave che i software conoscono in anticipo.

@@ -3,6 +3,7 @@
 //! Fase 0: riga di comando, nessuna rete.
 #![forbid(unsafe_code)]
 
+use irss_core_crypto::Signer;
 use irss_proto::{Certificate, NonceStore, QrPolicy, RevocationList, SignedQr, TrustAnchor};
 use std::process::ExitCode;
 
@@ -23,6 +24,9 @@ Comandi:
         --media IP:PORTA [--media-pubblico IP:PORTA]               porta UDP per video e audio
         --web-indirizzo https://dominio   indirizzo pubblico della pagina (per il QR)
       Senza --web-cert la pagina va in HTTP solo su un indirizzo locale (prove).
+      Console (facoltativa, solo HTTPS):
+        --console IP:PORTA --console-cert FILE.pem --console-chiave FILE.pem
+      Firma periodica del registro: --chiave-firme FILE (se manca, DIR/firme-registro.key).
   backup --dati DIR
       copia di sicurezza dell'archivio in DIR/backup
   ripristina --dati DIR [--da FILE]
@@ -32,7 +36,11 @@ Comandi:
   sblocca --dati DIR --radice FILE --revoche FILE --soggetto NOME
       toglie il blocco
   verifica-registro --dati DIR
-      controlla che il registro eventi non sia stato alterato
+      controlla catena di hash e firme periodiche
+  esporta-registro --dati DIR --uscita FILE
+      copia registro e firme per un controllo; il registro non si modifica
+  firma-console --usb DIR --pin P --sfida HEX
+      firma la sfida della console con la chiave dell'amministratore (feature sim-usb)
   prova-sessione --ca DIR --usb-cliente DIR --pin-cliente P --usb-tecnico DIR --pin-tecnico P [--profilo vista|controllo|completo]
       simula in un solo processo login del tecnico, richiesta e finestra «Accetta» (feature sim-usb)";
 
@@ -66,6 +74,13 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("verifica-qr") => verify_qr(args),
         Some("avvia") => start(args),
         Some("verifica-registro") => verify_log(args),
+        Some("esporta-registro") => export_log(args),
+        #[cfg(feature = "sim-usb")]
+        Some("firma-console") => sign_console(args),
+        #[cfg(not(feature = "sim-usb"))]
+        Some("firma-console") => {
+            Err("questo comando richiede la feature di sviluppo sim-usb".into())
+        }
         Some("backup") => backup_cmd(args),
         Some("ripristina") => restore_cmd(args),
         Some("blocca") => block_cmd(args, true),
@@ -81,12 +96,16 @@ fn run(args: &[String]) -> Result<(), String> {
 }
 
 struct Central {
-    broker: std::sync::Mutex<irss_server::Broker>,
+    broker: std::sync::Arc<std::sync::Mutex<irss_server::Broker>>,
     crl_path: std::path::PathBuf,
     crl_mtime: std::sync::Mutex<Option<std::time::SystemTime>>,
 }
 
 impl Central {
+    fn broker_arc(&self) -> std::sync::Arc<std::sync::Mutex<irss_server::Broker>> {
+        self.broker.clone()
+    }
+
     fn broker(&self) -> std::sync::MutexGuard<'_, irss_server::Broker> {
         let mut b = self.broker.lock().unwrap_or_else(|p| p.into_inner());
         // Ricarica l'elenco di revoca se il file è cambiato: una revoca vale subito.
@@ -147,7 +166,7 @@ fn start(args: &[String]) -> Result<(), String> {
     println!("Codici già usati ricordati: {}", broker.used_codes());
     let crl_mtime = std::fs::metadata(&crl_path).and_then(|m| m.modified()).ok();
     let central = std::sync::Arc::new(Central {
-        broker: std::sync::Mutex::new(broker),
+        broker: std::sync::Arc::new(std::sync::Mutex::new(broker)),
         crl_path,
         crl_mtime: std::sync::Mutex::new(crl_mtime),
     });
@@ -179,6 +198,23 @@ fn start(args: &[String]) -> Result<(), String> {
             server.local_addr().map_err(|e| e.to_string())?
         );
         println!("Dati: {}", dati.display());
+        let (seal_key_path, _) = match opt(args, "--chiave-firme") {
+            Some(p) => {
+                let key = std::path::PathBuf::from(&p);
+                let pub_path = dati.join("firme-registro.pub");
+                if !pub_path.exists() {
+                    let k = irss_server::audit::load_seal_key(&key)?;
+                    std::fs::write(&pub_path, k.public_key().to_sec1())
+                        .map_err(|e| e.to_string())?;
+                }
+                (key, pub_path)
+            }
+            None => irss_server::audit::ensure_dev_seal_key(&dati)?,
+        };
+        if let Ok(t) = now() {
+            let key = irss_server::audit::load_seal_key(&seal_key_path)?;
+            central.broker().seal_audit(&key, t)?;
+        }
         let backup_central = central.clone();
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(std::time::Duration::from_secs(3600));
@@ -192,6 +228,49 @@ fn start(args: &[String]) -> Result<(), String> {
                 }
             }
         });
+        let seal_central = central.clone();
+        let seal_path = seal_key_path.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(std::time::Duration::from_secs(
+                irss_server::audit::SEAL_EVERY,
+            ));
+            tick.tick().await;
+            loop {
+                tick.tick().await;
+                if let Ok(t) = now()
+                    && let Ok(key) = irss_server::audit::load_seal_key(&seal_path)
+                    && let Err(e) = seal_central.broker().seal_audit(&key, t)
+                {
+                    eprintln!("firma registro: {e}");
+                }
+            }
+        });
+        if let Some(console) = opt(args, "--console") {
+            let cert = opt(args, "--console-cert")
+                .ok_or("con --console servono --console-cert e --console-chiave (solo HTTPS)")?;
+            let key = opt(args, "--console-chiave")
+                .ok_or("con --console servono --console-cert e --console-chiave (solo HTTPS)")?;
+            let tls = irss_server::web::tls_da_file(&cert, &key)?;
+            let listener = tokio::net::TcpListener::bind(&console)
+                .await
+                .map_err(|e| format!("--console {console}: {e}"))?;
+            println!(
+                "Console HTTPS su https://{}/console",
+                listener.local_addr().map_err(|e| e.to_string())?
+            );
+            let stato = std::sync::Arc::new(irss_server::console::Console::new(
+                central.broker_arc(),
+                dati.clone(),
+                central.crl_path.clone(),
+                server.health(),
+                server.limits(),
+            ));
+            tokio::spawn(async move {
+                if let Err(e) = irss_server::console::serve(listener, tls, stato).await {
+                    eprintln!("console: {e}");
+                }
+            });
+        }
         let server = match opt(args, "--web") {
             None => server,
             Some(web) => {
@@ -307,9 +386,57 @@ fn verify_log(args: &[String]) -> Result<(), String> {
     let dati = std::path::PathBuf::from(
         opt(args, "--dati").ok_or_else(|| format!("manca --dati\n\n{HELP}"))?,
     );
-    let (n, _) = irss_server::audit::verify(&dati.join("registro.log"))?;
-    println!("Registro integro: {n} eventi, catena di hash valida.");
+    let public = irss_server::audit::load_seal_public(&dati.join("firme-registro.pub")).ok();
+    let (n, _, f) = irss_server::audit::verify_with_seals(
+        &dati.join("registro.log"),
+        &dati.join("registro.firme"),
+        public.as_ref(),
+    )?;
+    println!("Registro integro: {n} eventi, catena di hash valida, {f} firme.");
     Ok(())
+}
+
+fn export_log(args: &[String]) -> Result<(), String> {
+    let dati = dati_dir(args)?;
+    let out = opt(args, "--uscita").ok_or_else(|| format!("manca --uscita\n\n{HELP}"))?;
+    irss_server::audit::export(
+        &dati.join("registro.log"),
+        &dati.join("registro.firme"),
+        std::path::Path::new(&out),
+    )?;
+    println!("Registro esportato in {out}");
+    Ok(())
+}
+
+#[cfg(feature = "sim-usb")]
+fn sign_console(args: &[String]) -> Result<(), String> {
+    use irss_core_crypto::{Domain, Signer};
+    use irss_hwkey_client::sim::SimUsbKey;
+    let usb = opt(args, "--usb").ok_or("manca --usb")?;
+    let pin = opt(args, "--pin").ok_or("manca --pin")?;
+    let sfida = opt(args, "--sfida").ok_or("manca --sfida")?;
+    let challenge = parse_hex16(&sfida)?;
+    let key = SimUsbKey::open(std::path::Path::new(&usb), &pin).map_err(|e| e.to_string())?;
+    let sig = key
+        .sign(Domain::AdminLogin, &challenge)
+        .map_err(|e| e.to_string())?;
+    let cert = std::fs::read(key.admin_cert_path()).map_err(|e| e.to_string())?;
+    println!("certificato {}", irss_core_crypto::hex(&cert));
+    println!("firma {}", irss_core_crypto::hex(&sig));
+    Ok(())
+}
+
+#[cfg(feature = "sim-usb")]
+fn parse_hex16(s: &str) -> Result<[u8; 16], String> {
+    if s.len() != 32 {
+        return Err("la sfida deve essere di 32 cifre esadecimali".into());
+    }
+    let mut out = [0u8; 16];
+    for (i, slot) in out.iter_mut().enumerate() {
+        *slot = u8::from_str_radix(s.get(i * 2..i * 2 + 2).unwrap_or("zz"), 16)
+            .map_err(|_| "sfida non esadecimale")?;
+    }
+    Ok(out)
 }
 
 fn verify_qr(args: &[String]) -> Result<(), String> {

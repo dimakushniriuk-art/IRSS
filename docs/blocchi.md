@@ -36,19 +36,19 @@ Ogni blocco si chiude con piano, stato, decisioni, commit, push e pull request. 
 - Migrazione dai file attuali.
 - Backup e ripristino automatici.
 
-## 5. Console del server `[ ]`
+## 5. Console del server `[x]`
 - Interfaccia web solo HTTPS, login amministratore con chiave.
 - Pagine: macchine, tecnici, sessioni, richieste, revoche, registro.
 - Azioni: chiudi sessione, blocca, carica certificati e revoche firmati.
 - Vista salute. La console non legge schermo, chat, file né registri di sessione cifrati.
 
-## 6. Log automatico `[ ]`
+## 6. Log automatico `[x]`
 - Completare i buchi del registro di sessione.
 - Registrare ogni azione della console.
 - Firma periodica della catena.
 - Consultazione, verifica ed esportazione. Il registro non si modifica.
 
-## 7. Chiavi, senza hardware vero `[ ]`
+## 7. Chiavi, senza hardware vero `[x]`
 - Interfaccia della postazione CA, separata dal server.
 - Emissione, rinnovo, revoca, chiave di riserva.
 - Sul centralino solo file già firmati.

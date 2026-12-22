@@ -26,7 +26,15 @@ Comandi:
                                           firma il certificato della macchina e lo scrive sulla chiavetta
   emetti-tecnico --ca DIR --usb DIR --pin P --nome NOME --ruolo RUOLO --clienti \"A,B\" [--giorni N]
                                           firma il certificato del tecnico (chiave simulata al posto di FIDO2)
+  emetti-amministratore --ca DIR --usb DIR --pin P --nome NOME [--giorni N]
+                                          firma il certificato dell'amministratore della console
+  rinnova --ca DIR --usb DIR --pin P [--giorni N]
+                                          riemette il certificato della stessa chiave
+  riserva --ca DIR --usb DIR --pin P --usb-riserva DIR --pin-riserva P [--giorni N]
+                                          emette un secondo certificato per lo stesso soggetto, su un'altra chiave
+  postazione --ca DIR --dev [--elenco]    menu della postazione CA (separata dal centralino)
   revoca --ca DIR [--seriale HEX]         aggiunge un seriale revocato (opzionale) e riemette l'elenco di revoca
+  chiave-firme-registro --dir DIR --dev   crea la chiave (di sviluppo) che firma la catena del registro
   chiave-aggiornamenti --dir DIR --dev    crea la chiave (di sviluppo) che firma gli aggiornamenti;
                                           la chiave pubblica va in aggiornamenti.pub
   firma-aggiornamento --dir DIR --cartella FILE_DIR --componente tecnico|cliente|centralino
@@ -75,10 +83,23 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("emetti-macchina") => sim::issue_machine(args),
         #[cfg(feature = "sim-usb")]
         Some("emetti-tecnico") => sim::issue_technician(args),
+        #[cfg(feature = "sim-usb")]
+        Some("emetti-amministratore") => sim::issue_admin(args),
+        #[cfg(feature = "sim-usb")]
+        Some("rinnova") => sim::renew(args),
+        #[cfg(feature = "sim-usb")]
+        Some("riserva") => sim::spare(args),
         #[cfg(not(feature = "sim-usb"))]
-        Some("prepara-chiavetta" | "emetti-macchina" | "emetti-tecnico") => {
-            Err("questo comando richiede la feature di sviluppo sim-usb".into())
-        }
+        Some(
+            "prepara-chiavetta"
+            | "emetti-macchina"
+            | "emetti-tecnico"
+            | "emetti-amministratore"
+            | "rinnova"
+            | "riserva",
+        ) => Err("questo comando richiede la feature di sviluppo sim-usb".into()),
+        Some("postazione") => station(args),
+        Some("chiave-firme-registro") => seal_key(args),
         Some("revoca") => revoke(args),
         Some("chiave-aggiornamenti") => update_key(args),
         Some("firma-aggiornamento") => sign_update(args),
@@ -178,6 +199,7 @@ fn revoke(args: &[String]) -> Result<(), String> {
 #[cfg(feature = "sim-usb")]
 mod sim {
     use super::*;
+    use irss_core_crypto::Signer;
     use irss_hwkey_client::HwKey;
     use irss_hwkey_client::sim::SimUsbKey;
     use irss_proto::{CertBody, CertKind, Certificate, FORMAT_VERSION};
@@ -203,6 +225,17 @@ mod sim {
             req(args, "--cliente")?,
             vec![],
             365,
+        )
+    }
+
+    pub fn issue_admin(args: &[String]) -> Result<(), String> {
+        issue(
+            args,
+            CertKind::Administrator,
+            req(args, "--nome")?,
+            "amministratore".into(),
+            vec![],
+            90,
         )
     }
 
@@ -261,6 +294,7 @@ mod sim {
         let (path, what) = match kind {
             CertKind::Machine => (key.cert_path(), "macchina"),
             CertKind::Technician => (key.tech_cert_path(), "tecnico"),
+            CertKind::Administrator => (key.admin_cert_path(), "amministratore"),
         };
         std::fs::write(&path, cert.to_bytes().map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
@@ -271,6 +305,279 @@ mod sim {
         );
         Ok(())
     }
+
+    fn read_any_cert(key: &SimUsbKey) -> Result<(CertKind, irss_proto::CertBody), String> {
+        for (path, kind) in [
+            (key.cert_path(), CertKind::Machine),
+            (key.tech_cert_path(), CertKind::Technician),
+            (key.admin_cert_path(), CertKind::Administrator),
+        ] {
+            if path.exists() {
+                let cert =
+                    Certificate::from_bytes(&std::fs::read(&path).map_err(|e| e.to_string())?)
+                        .map_err(|e| e.to_string())?;
+                let body = cert.peek().map_err(|e| e.to_string())?;
+                return Ok((kind, body));
+            }
+        }
+        Err("sulla chiavetta non c'è un certificato da rinnovare".into())
+    }
+
+    pub fn renew(args: &[String]) -> Result<(), String> {
+        let usb = PathBuf::from(req(args, "--usb")?);
+        let key = SimUsbKey::open(&usb, &req(args, "--pin")?).map_err(|e| e.to_string())?;
+        let (kind, body) = read_any_cert(&key)?;
+        if body.public_key != key.public_key().to_sec1() {
+            return Err("il certificato non appartiene a questa chiave".into());
+        }
+        let days = opt(args, "--giorni").unwrap_or_else(|| {
+            if kind == CertKind::Machine {
+                "365".into()
+            } else {
+                "90".into()
+            }
+        });
+        let mut forwarded = args.to_vec();
+        if opt(args, "--giorni").is_none() {
+            forwarded.push("--giorni".into());
+            forwarded.push(days);
+        }
+        match kind {
+            CertKind::Machine => {
+                forwarded.push("--macchina".into());
+                forwarded.push(body.subject);
+                forwarded.push("--cliente".into());
+                forwarded.push(body.organization);
+                issue_machine(&forwarded)
+            }
+            CertKind::Technician => {
+                forwarded.push("--nome".into());
+                forwarded.push(body.subject);
+                forwarded.push("--ruolo".into());
+                forwarded.push(body.organization);
+                forwarded.push("--clienti".into());
+                forwarded.push(body.customers.join(","));
+                issue_technician(&forwarded)
+            }
+            CertKind::Administrator => {
+                forwarded.push("--nome".into());
+                forwarded.push(body.subject);
+                issue_admin(&forwarded)
+            }
+        }
+    }
+
+    pub fn spare(args: &[String]) -> Result<(), String> {
+        let usb = PathBuf::from(req(args, "--usb")?);
+        let key = SimUsbKey::open(&usb, &req(args, "--pin")?).map_err(|e| e.to_string())?;
+        let (kind, body) = read_any_cert(&key)?;
+        let spare_usb = req(args, "--usb-riserva")?;
+        let spare_pin = req(args, "--pin-riserva")?;
+        let mut forwarded = vec![
+            "riserva".into(),
+            "--ca".into(),
+            req(args, "--ca")?,
+            "--usb".into(),
+            spare_usb,
+            "--pin".into(),
+            spare_pin,
+        ];
+        if let Some(d) = opt(args, "--giorni") {
+            forwarded.push("--giorni".into());
+            forwarded.push(d);
+        }
+        match kind {
+            CertKind::Machine => {
+                forwarded.push("--macchina".into());
+                forwarded.push(body.subject);
+                forwarded.push("--cliente".into());
+                forwarded.push(body.organization);
+                issue_machine(&forwarded)
+            }
+            CertKind::Technician => {
+                forwarded.push("--nome".into());
+                forwarded.push(body.subject);
+                forwarded.push("--ruolo".into());
+                forwarded.push(body.organization);
+                forwarded.push("--clienti".into());
+                forwarded.push(body.customers.join(","));
+                issue_technician(&forwarded)
+            }
+            CertKind::Administrator => {
+                forwarded.push("--nome".into());
+                forwarded.push(body.subject);
+                issue_admin(&forwarded)
+            }
+        }
+    }
+}
+
+fn station(args: &[String]) -> Result<(), String> {
+    if !args.iter().any(|a| a == "--dev") {
+        return Err(
+            "la postazione di produzione richiede hardware e cerimonia a due persone. Usa --dev."
+                .into(),
+        );
+    }
+    let dir = PathBuf::from(req(args, "--ca")?);
+    if !dir.join(CA_KEY).exists() {
+        return Err("CA di sviluppo non trovata: prima `init --ca DIR --dev`".into());
+    }
+    println!("Postazione CA di sviluppo in {}.", dir.display());
+    println!("Separata dal centralino: qui si firmano i file, sul server si caricano già firmati.");
+    println!("La CA di sviluppo resta solo per laboratorio.");
+    println!("PIV e FIDO2: interfaccia pronta; oggi si usano le chiavette simulate.");
+    if args.iter().any(|a| a == "--elenco") {
+        println!(
+            "Comandi: emetti-macchina, emetti-tecnico, emetti-amministratore, rinnova, riserva, revoca."
+        );
+        return Ok(());
+    }
+    loop {
+        println!();
+        println!("1 emetti macchina");
+        println!("2 emetti tecnico");
+        println!("3 emetti amministratore");
+        println!("4 rinnova");
+        println!("5 chiave di riserva");
+        println!("6 revoca");
+        println!("0 esci");
+        print!("scelta: ");
+        let _ = std::io::Write::flush(&mut std::io::stdout());
+        let mut line = String::new();
+        if std::io::stdin()
+            .read_line(&mut line)
+            .map_err(|e| e.to_string())?
+            == 0
+        {
+            break;
+        }
+        let scelta = line.trim();
+        if scelta == "0" || scelta.eq_ignore_ascii_case("esci") {
+            break;
+        }
+        let mut cmd = vec![
+            "postazione".into(),
+            "--ca".into(),
+            dir.display().to_string(),
+        ];
+        let ask = |etichetta: &str| -> Result<String, String> {
+            print!("{etichetta}: ");
+            let _ = std::io::Write::flush(&mut std::io::stdout());
+            let mut v = String::new();
+            std::io::stdin()
+                .read_line(&mut v)
+                .map_err(|e| e.to_string())?;
+            Ok(v.trim().to_owned())
+        };
+        let esito = match scelta {
+            "1" => {
+                cmd[0] = "emetti-macchina".into();
+                cmd.extend([
+                    "--usb".into(),
+                    ask("chiavetta")?,
+                    "--pin".into(),
+                    ask("PIN")?,
+                    "--macchina".into(),
+                    ask("macchina")?,
+                    "--cliente".into(),
+                    ask("cliente")?,
+                ]);
+                run(&cmd)
+            }
+            "2" => {
+                cmd[0] = "emetti-tecnico".into();
+                cmd.extend([
+                    "--usb".into(),
+                    ask("chiavetta")?,
+                    "--pin".into(),
+                    ask("PIN")?,
+                    "--nome".into(),
+                    ask("nome")?,
+                    "--ruolo".into(),
+                    ask("ruolo")?,
+                    "--clienti".into(),
+                    ask("clienti")?,
+                ]);
+                run(&cmd)
+            }
+            "3" => {
+                cmd[0] = "emetti-amministratore".into();
+                cmd.extend([
+                    "--usb".into(),
+                    ask("chiavetta")?,
+                    "--pin".into(),
+                    ask("PIN")?,
+                    "--nome".into(),
+                    ask("nome")?,
+                ]);
+                run(&cmd)
+            }
+            "4" => {
+                cmd[0] = "rinnova".into();
+                cmd.extend([
+                    "--usb".into(),
+                    ask("chiavetta")?,
+                    "--pin".into(),
+                    ask("PIN")?,
+                ]);
+                run(&cmd)
+            }
+            "5" => {
+                cmd[0] = "riserva".into();
+                cmd.extend([
+                    "--usb".into(),
+                    ask("chiavetta attuale")?,
+                    "--pin".into(),
+                    ask("PIN attuale")?,
+                    "--usb-riserva".into(),
+                    ask("chiavetta di riserva")?,
+                    "--pin-riserva".into(),
+                    ask("PIN di riserva")?,
+                ]);
+                run(&cmd)
+            }
+            "6" => {
+                cmd[0] = "revoca".into();
+                let seriale = ask("seriale (vuoto = solo riemetti l'elenco)")?;
+                if !seriale.is_empty() {
+                    cmd.extend(["--seriale".into(), seriale]);
+                }
+                run(&cmd)
+            }
+            _ => Err("scelta non valida".into()),
+        };
+        if let Err(e) = esito {
+            eprintln!("errore: {e}");
+        }
+    }
+    Ok(())
+}
+
+const SEAL_KEY: &str = "firme-registro-dev.key";
+const SEAL_PUB: &str = "firme-registro.pub";
+
+fn seal_key(args: &[String]) -> Result<(), String> {
+    let dir = PathBuf::from(req(args, "--dir")?);
+    if !args.iter().any(|a| a == "--dev") {
+        return Err(
+            "la chiave di produzione delle firme del registro richiede hardware offline. Usa --dev."
+                .into(),
+        );
+    }
+    if dir.join(SEAL_KEY).exists() {
+        return Err(format!("{} contiene già una chiave", dir.display()));
+    }
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let key = SoftKey::generate().map_err(|e| e.to_string())?;
+    std::fs::write(dir.join(SEAL_KEY), &*key.secret()).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join(SEAL_PUB), key.public_key().to_sec1()).map_err(|e| e.to_string())?;
+    println!(
+        "Chiave delle firme del registro (sviluppo) creata in {}; pubblica: {}",
+        dir.display(),
+        dir.join(SEAL_PUB).display()
+    );
+    Ok(())
 }
 
 const UPDATE_KEY: &str = "aggiornamenti-dev.key";

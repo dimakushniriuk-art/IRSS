@@ -24,7 +24,8 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [ ] Procedura scritta per il confronto con TeamViewer/AnyDesk (passo 9)
 - [ ] Video dal telefono: Opus (passo 9.2)
 - [x] «Annulla» del tecnico comunicato al centralino (passo 7)
-- [x] Centralino: certificato stabile, revoca e durata comunicate durante la sessione (passi 6-8; firma periodica del registro: blocco 6)
+- [x] Centralino: certificato stabile, revoca e durata comunicate durante la sessione (passi 6-8)
+- [x] Console HTTPS del centralino, log automatico firmato, postazione CA senza hardware vero (blocchi 5-7)
 - [x] Ripiego su TCP/443 per le reti che bloccano UDP, proxy in uscita (passo 8)
 - [x] Schermo: datagrammi QUIC, cattura più veloce (DXGI/WGC), più schermi, puntatore (passo 9; da provare su Windows vero)
 - [x] File: scelta del file e di intere cartelle con finestra di dialogo; coda, avanzamento e annulla; gestore locale/remoto (passo 10; da provare su Windows)
@@ -80,7 +81,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 ### 4. CA offline e nucleo crittografico **(c)** `[~]`
 - [x] `core-crypto`: ECDSA P-256 su SHA-256 con separazione dei domini, firme low-S, nonce 128 bit
 - [x] `proto`: certificati macchina/tecnico, elenco di revoca, ambiente Dev/Prod separato, CBOR
-- [x] `ca-tool` di sviluppo: init, emetti-macchina, revoca (produzione rifiutata finché manca l'hardware)
+- [x] `ca-tool` di sviluppo: init, emetti-macchina, emetti-tecnico, emetti-amministratore, rinnova, riserva, revoca, postazione (produzione rifiutata finché manca l'hardware)
 - [x] Test: firma, alterazione, CA sbagliata, ambiente sbagliato, scadenza, revoca
 - [x] `ca-tool emetti-tecnico` (in fase 0 con chiave simulata; clienti abilitati nel certificato, validità 90 giorni)
 - [ ] CA di produzione su YubiKey/HSM e procedura di cerimonia a due persone
@@ -94,6 +95,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] `irss-ui-client qr` e `irss-server verifica-qr` da riga di comando
 - [x] Immagine QR sullo schermo del cliente (`qrcodegen`, MIT; contenuto base45 in modo alfanumerico, correzione media), con codice in testo, «Copia codice», «Invia per e-mail», «Nuovo codice» e rinnovo automatico prima della scadenza. Provato: QR letto da `zbarimg` e incollato nel programma del tecnico → sessione aperta
 - [ ] Controllo di presenza continuo ogni 500 ms durante la sessione
+- [x] Interfaccia `piv` pronta: `PivKey::open` rifiuta finché manca la YubiKey
 - [ ] Backend `piv` per YubiKey reale via PC/SC su Windows (serve hardware)
 - [ ] Ora del QR presa dal server invece che dall'orologio della macchina
 
@@ -113,7 +115,8 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Archivio SQLite sul centralino (`centralino.sqlite`): macchine, tecnici, certificati, revoche, richieste, sessioni, blocchi, registri, codici usati. PostgreSQL solo se SQLite non basta
 - [ ] Login FIDO2 vero dei tecnici (webauthn-rs), chiave di riserva
 - [x] Backup automatico dell'archivio (all'avvio e ogni ora, ultime 14 copie) e ripristino (`irss-server ripristina`)
-- [ ] Monitoraggio e firma periodica del registro con chiave separata
+- [x] Monitoraggio e firma periodica del registro con chiave separata (`registro.firme`, ogni 15 minuti)
+- [x] Console HTTPS (`--console`): login amministratore con chiave, pagine macchine/tecnici/sessioni/richieste/revoche/registro, salute, niente lettura dei contenuti di sessione
 - [x] Certificato del centralino stabile (certificato e chiave restano ai riavvii; `--nome` per il dominio)
 
 ### 7. Autorizzazione tecnico e conferma cliente **(c)** `[~]`
@@ -121,6 +124,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Risposta «Accetta / Rifiuta» firmata dalla chiave del cliente: il centralino non può falsificarla
 - [x] Il cliente può solo ridurre il profilo (vista / controllo / file); rifiuto automatico dopo 2 minuti
 - [x] Prova a riga di comando: `irss-server prova-sessione` (finestra testuale)
+- [x] Interfaccia `hwkey-tech` (`TechKey`) con stub FIDO2 e simulazione `sim-usb`
 - [ ] `hwkey-tech` via webauthn.dll (chiave FIDO2 vera)
 - [x] Finestra grafica «Accetta» (egui) con nome verificato, ruolo, cosa chiede, file da spuntare apposta, conto alla rovescia; lingua della configurazione nella decisione firmata ([interfaccia-cliente.md](interfaccia-cliente.md))
 - [x] **Secondo consenso per mouse e tastiera (richiesta di Dima):** a sessione aperta mouse e tastiera del tecnico partono **bloccati**; il cliente li abilita con un clic e li blocca quando vuole; il tecnico può solo chiederli («Chiedi comando»). Filtro sulla macchina cambiato prima dell'avviso al tecnico, tasti rilasciati al blocco, conferme critiche sospese 1 s dopo ogni evento del tecnico, tutto nel registro di sessione

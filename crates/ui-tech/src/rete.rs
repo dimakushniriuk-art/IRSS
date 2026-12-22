@@ -425,6 +425,7 @@ pub fn start_session(
     };
     let sh = shared.clone();
     let lk = link.clone();
+    let rec = rec.clone();
     if let Some(r) = rejoin.as_ref() {
         let client = r.client.clone();
         let token = r.token;
@@ -497,15 +498,20 @@ pub fn start_session(
                 s.push_chat("Network lost: reconnecting to the same session…".into());
                 s.repaint();
             }
+            rec.event("Network lost: reconnecting to the same session…");
             match try_rejoin(r).await {
                 Ok(ch) => {
                     if let Ok(mut s) = sh.lock() {
                         s.push_chat("Reconnected.".into());
                         s.repaint();
                     }
+                    rec.event("Reconnected.");
                     channel = ch;
                 }
-                Err(_) => break reason,
+                Err(_) => {
+                    rec.event("Reconnect failed.");
+                    break reason;
+                }
             }
         };
         drop(ev_tx);

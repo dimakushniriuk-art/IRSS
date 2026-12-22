@@ -195,6 +195,34 @@ fn admit(
     })
 }
 
+/// Contatori del relay per la vista salute della console.
+#[derive(Debug, Clone, Default)]
+pub struct RelayHealth {
+    inner: Arc<std::sync::Mutex<HealthInner>>,
+}
+
+#[derive(Debug, Default)]
+struct HealthInner {
+    open: usize,
+    refused: u64,
+}
+
+impl RelayHealth {
+    /// Connessioni aperte e rifiuti per limite.
+    pub fn snapshot(&self) -> (usize, u64) {
+        let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        (g.open, g.refused)
+    }
+
+    fn set_open(&self, n: usize) {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).open = n;
+    }
+
+    fn refuse(&self) {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).refused += 1;
+    }
+}
+
 /// Relay in ascolto (QUIC e TCP sulla stessa porta).
 pub struct RelayServer {
     endpoint: Endpoint,
@@ -203,6 +231,7 @@ pub struct RelayServer {
     cert: CertificateDer<'static>,
     limits: RelayLimits,
     phone: Option<Arc<crate::telefono::PhoneHub>>,
+    health: RelayHealth,
 }
 
 impl RelayServer {
@@ -239,7 +268,18 @@ impl RelayServer {
             cert,
             limits: RelayLimits::default(),
             phone: None,
+            health: RelayHealth::default(),
         })
+    }
+
+    /// Contatori aggiornati mentre il relay serve.
+    pub fn health(&self) -> RelayHealth {
+        self.health.clone()
+    }
+
+    /// Limiti attuali contro le raffiche.
+    pub fn limits(&self) -> RelayLimits {
+        self.limits
     }
 
     /// Abilita il collegamento del cellulare del cliente.
@@ -274,12 +314,16 @@ impl RelayServer {
         let counts: Arc<std::sync::Mutex<Counts>> = Arc::default();
         let limits = self.limits;
         let phone = self.phone.clone();
+        let health = self.health.clone();
         if let Ok(tcp) = TcpListener::from_std(self.tcp) {
             let pending_t = pending.clone();
             let counts_t = counts.clone();
             let handler_t = handler.clone();
             let tls = self.tls.clone();
-            tokio::spawn(serve_tcp(tcp, tls, pending_t, counts_t, handler_t, limits));
+            let health_t = health.clone();
+            tokio::spawn(serve_tcp(
+                tcp, tls, pending_t, counts_t, handler_t, limits, health_t,
+            ));
         }
         while let Some(incoming) = self.endpoint.accept().await {
             if !incoming.remote_address_validated() {
@@ -287,12 +331,16 @@ impl RelayServer {
                 continue;
             }
             let Some(slot) = admit(&counts, incoming.remote_address().ip(), &limits) else {
+                health.refuse();
                 incoming.refuse();
                 continue;
             };
+            health.set_open(counts.lock().unwrap_or_else(|e| e.into_inner()).total);
             let pending = pending.clone();
             let handler = handler.clone();
             let phone = phone.clone();
+            let health_end = health.clone();
+            let counts_end = counts.clone();
             tokio::spawn(async move {
                 let _slot = slot;
                 if let Ok(conn) = incoming.await {
@@ -302,6 +350,7 @@ impl RelayServer {
                     let _ = handle(conn, pending, handler, phone, limits.api_per_sec).await;
                     watch.closed().await;
                 }
+                health_end.set_open(counts_end.lock().unwrap_or_else(|e| e.into_inner()).total);
             });
         }
     }
@@ -314,23 +363,29 @@ async fn serve_tcp(
     counts: Arc<std::sync::Mutex<Counts>>,
     handler: Arc<dyn ServerHandler>,
     limits: RelayLimits,
+    health: RelayHealth,
 ) {
     loop {
         let Ok((tcp, peer)) = listener.accept().await else {
             continue;
         };
         let Some(slot) = admit(&counts, peer.ip(), &limits) else {
+            health.refuse();
             drop(tcp);
             continue;
         };
+        health.set_open(counts.lock().unwrap_or_else(|e| e.into_inner()).total);
         let tls = tls.clone();
         let pending = pending.clone();
         let handler = handler.clone();
+        let health_end = health.clone();
+        let counts_end = counts.clone();
         tokio::spawn(async move {
             let _slot = slot;
             if let Ok(stream) = accept_tls(tcp, tls).await {
                 let _ = handle_tcp(stream, pending, handler, limits.api_per_sec).await;
             }
+            health_end.set_open(counts_end.lock().unwrap_or_else(|e| e.into_inner()).total);
         });
     }
 }

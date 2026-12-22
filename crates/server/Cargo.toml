@@ -18,6 +18,7 @@ irss-core-crypto = { version = "0.0.0", path = "../core-crypto" }
 irss-hwkey-client = { version = "0.0.0", path = "../hwkey-client", optional = true }
 irss-phone = { version = "0.0.0", path = "../phone" }
 irss-proto = { version = "0.0.0", path = "../proto" }
+fs4 = "0.12"
 irss-transport = { version = "0.0.0", path = "../transport" }
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"] }
 rustls = { version = "0.23.49", default-features = false, features = ["ring", "std"] }
@@ -29,3 +30,6 @@ tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring
 
 [features]
 sim-usb = ["dep:irss-hwkey-client", "irss-hwkey-client/sim-usb"]
+
+[dev-dependencies]
+rcgen = { version = "0.14.12", default-features = false, features = ["ring", "crypto"] }
