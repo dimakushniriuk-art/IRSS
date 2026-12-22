@@ -7,7 +7,7 @@ Queste istruzioni valgono per Claude Code, Cursor e qualsiasi altro strumento. `
 - La memoria del progetto è il repository GitHub `dimakushniriuk-art/IRSS`, ramo `main`. Codice, documenti, stato e decisioni vivono solo lì.
 - Le chat di Claude Code e di Cursor **non si vedono tra loro**. Ogni scelta, avanzamento o lavoro aperto va scritto nei documenti del repository, altrimenti l'altro strumento non lo sa.
 - Prima di iniziare: `git fetch origin` e allinearsi a `origin/main`. Se c'è una pull request aperta dell'altro strumento, leggerla prima di partire.
-- A fine lavoro: commit, push e pull request verso `main`. Dopo il merge, l'altro strumento deve fare pull. Un lavoro non pushato non esiste per l'altro lato.
+- A fine lavoro: commit, push e pull request verso `main`. Merge quando la CI è verde. Dopo il merge, l'altro strumento deve fare pull. Un lavoro non pushato non esiste per l'altro lato.
 - Un solo lavoro alla volta sugli stessi file. Non tenere due sessioni aperte sulla stessa modifica.
 - Dettaglio: [docs/lavoro-condiviso.md](docs/lavoro-condiviso.md).
 

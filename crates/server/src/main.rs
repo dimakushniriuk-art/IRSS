@@ -71,6 +71,10 @@ fn now() -> Result<u64, String> {
 
 fn run(args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
+        Some("--help" | "-h") => {
+            println!("{HELP}");
+            Ok(())
+        }
         Some("verifica-qr") => verify_qr(args),
         Some("avvia") => start(args),
         Some("verifica-registro") => verify_log(args),

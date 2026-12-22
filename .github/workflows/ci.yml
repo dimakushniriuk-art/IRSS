@@ -195,7 +195,8 @@ jobs:
         run: cargo test --release --locked -p irss-translate -- --ignored --nocapture
   riproducibile-windows:
     # Due compilazioni in cartelle diverse devono dare programmi identici.
-    if: github.event_name == 'push'
+    # Gira anche sulle pull request: il merge aspetta la CI verde, e questo
+    # controllo prima si vedeva solo dopo il push su main.
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -214,7 +215,7 @@ jobs:
               cd "$d"
               WIN=$(cygpath -w "$PWD")
               CARGO_HOME_WIN=$(cygpath -w "${CARGO_HOME:-$HOME/.cargo}")
-              RUSTFLAGS="--remap-path-prefix=$PWD=/irss --remap-path-prefix=$WIN=/irss --remap-path-prefix=$HOME/.cargo=/cargo --remap-path-prefix=$CARGO_HOME_WIN=/cargo" \
+              RUSTFLAGS="--remap-path-prefix=$PWD=/irss --remap-path-prefix=$WIN=/irss --remap-path-prefix=$HOME/.cargo=/cargo --remap-path-prefix=$CARGO_HOME_WIN=/cargo -C link-arg=/Brepro" \
                 cargo build --workspace --release --locked
             )
           done

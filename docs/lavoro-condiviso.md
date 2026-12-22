@@ -39,7 +39,7 @@ Regola: se una cosa deve sopravvivere e essere vista dall'altro strumento, va sc
 3. Commit.
 4. Push del ramo.
 5. Pull request verso `main`.
-6. Merge quando la CI è verde.
+6. Merge quando la CI è verde (Cursor può farlo da solo, richiesta di Dima del 22/12).
 7. Dall'altro strumento: `git pull origin main` prima di riprendere.
 
 Senza push e merge, l'altro strumento resta sul lavoro vecchio.
