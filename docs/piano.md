@@ -173,7 +173,9 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Lato tecnico in rete (`irss_phone::tecnico::avvia`): certificato, invito, tunnel e guida del collegamento
 - [x] Prova a browser vero attraverso il centralino (`prova-telefono-centralino`, job CI `telefono`) e prove Rust dell'inoltro: invito monouso, pacchetti solo da/verso l'indirizzo che si è presentato con il nome ICE del tecnico, CSP
 - [ ] Certificato HTTPS pubblico: con Let's Encrypt fuori da IRSS (file PEM in `--web-cert`/`--web-chiave`); rinnovo automatico da valutare
-- [ ] Programma del cliente: pulsante «Collega il cellulare» e QR; il tecnico può farlo comparire da remoto
+- [x] Messaggi nel canale cifrato: `PhoneAsk`/`PhoneStop` (cliente → tecnico), `PhoneInvite`/`PhoneState` (tecnico → cliente); indirizzo controllato da entrambi i lati (HTTPS, pagina `/t`, invito nel frammento; HTTP solo verso questo PC)
+- [x] Programma del cliente: scheda «Mostra la macchina con il cellulare» con «Collega il cellulare», QR, pagina mostrata sotto il QR, «Stacca il cellulare»; testi in 5 lingue (bozza); l'indirizzo con il segreto non va mai nella chat né nel registro
+- [ ] Il tecnico fa comparire il QR da remoto e risponde da solo alla richiesta del cliente (con il programma del tecnico)
 - [ ] Programma del tecnico: finestra video spostabile/ingrandibile, microfono e altoparlante (`cpal`), «Stacca cellulare»
 - [ ] Fine sessione, «Termina» o chiave tolta chiudono anche il telefono; eventi nel registro di sessione
 - [ ] Prova automatica con browser in CI (Chromium; Firefox e WebKit di Playwright se possibile)
