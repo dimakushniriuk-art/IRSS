@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 pub mod audit;
+pub mod web;
 
 use audit::AuditLog;
 use irss_core_crypto::{Domain, NONCE_LEN, hex, random_nonce};
@@ -650,6 +651,43 @@ impl Broker {
             return Err(BrokerError::JoinDenied);
         }
         r.joined[slot] = true;
+        Ok(())
+    }
+
+    /// Il tecnico chiede di collegare il cellulare del cliente: solo il
+    /// tecnico di quella sessione, già entrato nel relay, con il login valido.
+    pub fn authorize_phone(
+        &mut self,
+        session: &Id,
+        token: &Id,
+        now: u64,
+    ) -> Result<(), BrokerError> {
+        let res = self.check_phone(session, token, now);
+        let who = self
+            .logins
+            .get(token)
+            .map(|s| s.cert.subject.clone())
+            .unwrap_or_else(|| "sconosciuto".into());
+        match &res {
+            Ok(()) => self.record(
+                now,
+                format!("cellulare del cliente: invito del tecnico {who}"),
+            ),
+            Err(e) => self.record(now, format!("RIFIUTO cellulare per {who}: {e}")),
+        }
+        res
+    }
+
+    fn check_phone(&mut self, session: &Id, token: &Id, now: u64) -> Result<(), BrokerError> {
+        let who = self.tech(token, now)?;
+        self.recheck(&who, now)?;
+        let r = self.requests.get(session).ok_or(BrokerError::JoinDenied)?;
+        let ok = matches!(r.state, RequestState::Accepted { .. })
+            && r.view.technician == who.subject
+            && r.joined[1];
+        if !ok {
+            return Err(BrokerError::JoinDenied);
+        }
         Ok(())
     }
 
