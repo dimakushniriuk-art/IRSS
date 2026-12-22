@@ -238,7 +238,7 @@ Una chiavetta USB normale si copia: la chiave privata è un file. Serve solo a s
 | 2026-12-22 | La CI misura anche le finestre del profilo `prova` con `sim-usb`, dopo `strip` | Il rilascio senza `sim-usb` non contiene la finestra: misurarlo non dice la dimensione del client. L’obiettivo 15 MB resta; oggi cliente ~26 MB, tecnico ~36 MB |
 | 2026-12-22 | Arabo ancora fuori dalla chat | Il testo misto deve leggersi dritto; oggi un codice come «M2» rischia di comparire al contrario |
 | 2026-12-22 | `irss-server --help` stampa l’aiuto ed esce con 0 | La CI misura la RAM con `--help`; prima `--help` era trattato come comando sconosciuto e usciva con 1 |
-| 2026-12-22 | Se un modello OPUS-MT non ha `model.shared.weight`, lo script copia gli embedding del decoder | Candle legge solo `shared`; fr-en e nl-en arrivano con `decoder.embed_tokens` |
+| 2026-12-22 | Se un modello OPUS-MT non ha `model.shared.weight`, lo script copia gli embedding del decoder; un modello già in cartella senza quel tensore si rifà | Candle legge solo `shared`; fr-en e nl-en arrivano con `decoder.embed_tokens`. La cache della CI non deve saltare un modello incompleto |
 | 2026-12-22 | Build Windows riproducibili con `/Brepro` oltre a `SOURCE_DATE_EPOCH` | Il linker MSVC scrive data e ora nel PE; `/Brepro` le rende fisse |
 | 2026-12-22 | Il job `riproducibile-windows` gira anche sulle pull request | Prima si vedeva solo dopo il merge su `main`; il merge aspetta la CI verde della PR |
 | 2026-12-22 | Documentazione delle funzioni in `documentazione/`, una cartella per funzione, con schermate; `docs/` resta la memoria di progetto | Chi arriva dopo legge ogni funzione senza mescolarla con stato, piano e decisioni |

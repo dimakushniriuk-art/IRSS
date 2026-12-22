@@ -31,8 +31,8 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] File: scelta del file e di intere cartelle con finestra di dialogo; coda, avanzamento e annulla; gestore locale/remoto (passo 10; da provare su Windows)
 - [x] Traduzione: prova di tutte le 15 lingue della chat con frasi tecniche; modelli nel pacchetto con manifesto firmato; arabo ancora fuori (passo 11)
 - [x] Installatore Windows senza firma per il pilota, aggiornamenti scaricati dal centralino (passo 12)
-- [~] Build riproducibili su Windows; procedura scritta per difetti e vulnerabilità (CRA) (passo 3). La CI di `main` dopo la PR #27 ha ancora impronte diverse: correzione `/Brepro` in corso
-- [~] Misure automatiche di dimensione e memoria in CI: RAM sotto 150 MB; obiettivo client < 15 MB non ancora raggiunto (finestra di laboratorio ~26 MB / ~36 MB)
+- [~] Build riproducibili su Windows; procedura scritta per difetti e vulnerabilità (CRA) (passo 3). La CI di `main` dopo la PR #27 ha ancora impronte diverse: `/Brepro` è su questo ramo, da confermare sulla CI della PR
+- [~] Misure automatiche di dimensione e memoria in CI: RAM sotto 150 MB; obiettivo client < 15 MB non ancora raggiunto (finestra di laboratorio ~26 MB / ~36 MB). Su `main` il job cadeva perché `--help` usciva con 1; su questo ramo `--help` esce con 0
 - [x] Fuzzing breve con cargo-fuzz in CI (passo 13; il giro di ore resta su macchina dedicata)
 - [x] Lettura del QR da file immagine (passo 7)
 - [ ] Lettura del QR dalla fotocamera (passo 7; serve il PC)
@@ -76,7 +76,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] CI verifica che la simulazione non entri nei rilasci
 - [x] SBOM a ogni build (CycloneDX, job CI `sbom`, un file per programma)
 - [x] Build riproducibili su Linux (job CI `riproducibile`: due cartelle diverse, stesse impronte SHA-256)
-- [~] Build riproducibili anche su Windows (job CI `riproducibile-windows`): dopo la PR #27 le impronte non coincidono; si aggiunge `/Brepro` e il job gira anche sulla PR
+- [~] Build riproducibili anche su Windows (job CI `riproducibile-windows`): dopo la PR #27 le impronte non coincidono; `/Brepro` è su questo ramo e il job gira anche sulla PR, da confermare in CI
 - [ ] Firma dei binari (Authenticode) con chiave fuori dalla CI
 - [x] Procedura scritta: revisione, difetti, vulnerabilità, segnalazioni CRA → [procedura-cra.md](procedura-cra.md)
 - [x] Prove con dati casuali in CI su tutti i formati, canale e schermo compresi; cargo-fuzz breve in CI (il giro di ore resta al passo 13)
