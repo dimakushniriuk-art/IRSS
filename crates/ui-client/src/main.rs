@@ -211,7 +211,7 @@ async fn run(args: &[String]) -> Result<(), String> {
             let home = std::env::var_os("USERPROFILE")
                 .or_else(|| std::env::var_os("HOME"))
                 .unwrap_or_else(|| ".".into());
-            std::path::PathBuf::from(home).join("IRSS-ricevuti")
+            irss_ui_common::session_files_dir(std::path::PathBuf::from(home).join("IRSS-ricevuti"))
         });
     let logs_dir = files_dir.join("registri-sessione");
     let audit = match opt("--chiave-registri") {
@@ -445,6 +445,7 @@ async fn session_window(
         }))
     };
     let sh = shared.clone();
+    let files_ui = shared.lock().ok().map(|s| s.files.clone());
     let lang_ui = lang.clone();
     let tl = &irss_ui_common::testi::EN;
     let session = tokio::spawn(async move {
@@ -459,6 +460,7 @@ async fn session_window(
                 cmds,
                 show,
                 report: None,
+                files_ui,
             },
             rejoin,
         )

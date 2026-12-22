@@ -383,3 +383,120 @@ fn senza_permesso_file_rifiutati() {
     ));
     assert!(!b_dir.path().join("x.bin").exists());
 }
+
+#[test]
+fn percorso_relativo_sicuro() {
+    assert_eq!(safe_rel_path("plc/main.st").unwrap(), "plc/main.st");
+    assert_eq!(safe_rel_path("plc\\sub\\a.txt").unwrap(), "plc/sub/a.txt");
+    assert!(safe_rel_path("../x").is_err());
+    assert!(safe_rel_path("/etc/passwd").is_err());
+    assert!(safe_rel_path("C:\\Windows\\a.dll").is_err());
+    assert_eq!(safe_rel_path("").unwrap(), "");
+}
+
+#[test]
+fn cartella_arriva_con_lo_stesso_percorso() {
+    let a_dir = tempfile::tempdir().unwrap();
+    let b_dir = tempfile::tempdir().unwrap();
+    let src = tempfile::tempdir().unwrap();
+    let folder = src.path().join("commessa");
+    std::fs::create_dir_all(folder.join("sub")).unwrap();
+    std::fs::write(folder.join("a.txt"), b"uno").unwrap();
+    std::fs::write(folder.join("sub").join("b.txt"), b"due").unwrap();
+    let (a, _b, an, bn) = pair(true, true, a_dir.path(), b_dir.path());
+    a.send_file(folder);
+    wait_for(
+        &bn,
+        |n| matches!(n, Notice::Received { path, .. } if path.ends_with("a.txt")),
+    );
+    wait_for(
+        &bn,
+        |n| matches!(n, Notice::Received { path, .. } if path.ends_with("b.txt")),
+    );
+    assert_eq!(
+        std::fs::read(b_dir.path().join("commessa").join("a.txt")).unwrap(),
+        b"uno"
+    );
+    assert_eq!(
+        std::fs::read(b_dir.path().join("commessa").join("sub").join("b.txt")).unwrap(),
+        b"due"
+    );
+    wait_for(&an, |n| matches!(n, Notice::Sent(_)));
+    wait_for(&an, |n| matches!(n, Notice::Sent(_)));
+}
+
+#[test]
+fn elenco_remoto_resta_nella_cartella() {
+    let a_dir = tempfile::tempdir().unwrap();
+    let b_dir = tempfile::tempdir().unwrap();
+    std::fs::write(b_dir.path().join("nota.txt"), b"x").unwrap();
+    let (a, _b, an, _bn) = pair(true, true, a_dir.path(), b_dir.path());
+    a.list_remote(String::new());
+    let Notice::Listed { entries, .. } = wait_for(&an, |n| matches!(n, Notice::Listed { .. }))
+    else {
+        panic!()
+    };
+    assert!(entries.iter().any(|e| e.name == "nota.txt" && !e.dir));
+    a.list_remote("..".into());
+    assert!(matches!(
+        wait_for(&an, |n| matches!(n, Notice::ListFailed { .. })),
+        Notice::ListFailed { .. }
+    ));
+}
+
+#[test]
+fn prelievo_resta_nella_cartella() {
+    let a_dir = tempfile::tempdir().unwrap();
+    let b_dir = tempfile::tempdir().unwrap();
+    std::fs::write(b_dir.path().join("nota.txt"), b"ciao").unwrap();
+    let (a, _b, an, _bn) = pair(true, true, a_dir.path(), b_dir.path());
+    a.pull("nota.txt".into());
+    let Notice::Received { path, .. } = wait_for(&an, |n| matches!(n, Notice::Received { .. }))
+    else {
+        panic!()
+    };
+    assert_eq!(std::fs::read(&path).unwrap(), b"ciao");
+    a.pull("../nota.txt".into());
+    assert!(matches!(
+        wait_for(&an, |n| matches!(n, Notice::Failed { .. })),
+        Notice::Failed { .. }
+    ));
+}
+
+#[test]
+fn annulla_svuota_la_coda() {
+    let a_dir = tempfile::tempdir().unwrap();
+    let b_dir = tempfile::tempdir().unwrap();
+    let src = tempfile::tempdir().unwrap();
+    let p1 = write(src.path(), "uno.bin", CHUNK as usize * 4);
+    let p2 = write(src.path(), "due.bin", 20);
+    let (a, _b, an, bn) = pair(true, true, a_dir.path(), b_dir.path());
+    a.send_file(p1);
+    a.send_file(p2);
+    wait_for(&bn, |n| matches!(n, Notice::Incoming { .. }));
+    a.cancel_all();
+    wait_for(
+        &an,
+        |n| matches!(n, Notice::Failed { reason, .. } if reason.contains("cancelled")),
+    );
+    std::thread::sleep(Duration::from_millis(400));
+    assert!(!b_dir.path().join("due.bin").exists());
+}
+
+#[test]
+fn cambio_cartella_di_arrivo() {
+    let a_dir = tempfile::tempdir().unwrap();
+    let b_dir = tempfile::tempdir().unwrap();
+    let nuova = b_dir.path().join("altra");
+    let src = tempfile::tempdir().unwrap();
+    let p = write(src.path(), "x.bin", 12);
+    let (a, b, _an, bn) = pair(true, true, a_dir.path(), b_dir.path());
+    b.set_dest(nuova.clone());
+    wait_for(&bn, |n| matches!(n, Notice::Dest(_)));
+    a.send_file(p);
+    let Notice::Received { path, .. } = wait_for(&bn, |n| matches!(n, Notice::Received { .. }))
+    else {
+        panic!()
+    };
+    assert!(path.starts_with(&nuova));
+}

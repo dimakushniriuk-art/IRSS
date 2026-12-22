@@ -131,6 +131,8 @@ pub struct Front {
     pub show: Show,
     /// Dati per il rapporto PDF del tecnico (`None`: nessun PDF).
     pub report: Option<irss_ui_common::report::ReportContext>,
+    /// Stato dei file per la finestra (`None`: terminale).
+    pub files_ui: Option<std::sync::Arc<std::sync::Mutex<irss_ui_common::FilesUi>>>,
 }
 
 /// Interfaccia da terminale.
@@ -162,6 +164,7 @@ pub fn console_front(peer: &str) -> Front {
         cmds,
         show: Arc::new(move |l| println!("{}", l.console_text(&peer))),
         report: None,
+        files_ui: None,
     }
 }
 
@@ -230,6 +233,7 @@ async fn machine_session_inner(
             translator: None,
             flow: Some(flow.clone()),
             report: front.report,
+            files_ui: front.files_ui,
         },
         out_tx.clone(),
         front.show,

@@ -144,9 +144,11 @@ impl ClientApp {
     }
 
     fn files_dir(&self) -> PathBuf {
-        self.cfg
+        let configured = self
+            .cfg
             .as_ref()
-            .map_or_else(crate::config::default_files_dir, Config::files_dir)
+            .map_or_else(crate::config::default_files_dir, Config::files_dir);
+        irss_ui_common::session_files_dir(configured)
     }
 
     /// Collegamento al centralino e codice di assistenza.
@@ -297,6 +299,7 @@ impl ClientApp {
         let audit = cfg.chiave_registri.clone();
         let lang = cfg.lingua.clone();
         let t = self.t;
+        let files_ui = shared.lock().ok().map(|s| s.files.clone());
         let (id, tx, sh, ctx) = (
             id.clone(),
             self.tx.clone(),
@@ -343,6 +346,7 @@ impl ClientApp {
                 cmds,
                 show,
                 report: Some(report),
+                files_ui,
             };
             let reason = if let Some(rejoin) = rejoin {
                 crate::session::machine_session_rejoin(

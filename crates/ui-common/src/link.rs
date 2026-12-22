@@ -8,7 +8,7 @@ use crate::{ChatAction, Line, PhoneLine, is_image};
 use irss_chat::{
     Chat, ChatEvent, ChatWire, ReportText, Side, Translated, has_safety_texts, safety_text,
 };
-use irss_files::{FileWorker, Notice, WorkerConfig};
+use irss_files::{DirEntry, FileWorker, Notice, QueueItem, WorkerConfig};
 use irss_translate::{Quality, Translation, Translator, lang_name};
 use irss_transport::Outgoing;
 use std::collections::HashMap;
@@ -40,6 +40,73 @@ pub struct LinkConfig {
     pub flow: Option<irss_transport::Flow>,
     /// Dati per il rapporto PDF di fine sessione (`None`: nessun rapporto).
     pub report: Option<ReportContext>,
+    /// Stato dei file condiviso con la finestra (`None`: stato interno).
+    pub files_ui: Option<Arc<Mutex<FilesUi>>>,
+}
+
+/// Stato dei file mostrato nella finestra.
+#[derive(Debug, Clone)]
+pub struct FilesUi {
+    /// Trasferimento concesso in questa sessione.
+    pub allowed: bool,
+    /// Cartella di arrivo.
+    pub dest: PathBuf,
+    /// Coda di invio.
+    pub queue: Vec<QueueItem>,
+    /// File in arrivo.
+    pub incoming: Option<String>,
+    /// Dimensione del file in arrivo.
+    pub incoming_size: u64,
+    /// Percentuale ricevuta.
+    pub incoming_pct: u64,
+    /// Ultimo elenco remoto.
+    pub listed_path: String,
+    /// Voci dell'elenco remoto.
+    pub listed: Vec<DirEntry>,
+    /// Errore dell'ultimo elenco.
+    pub list_error: Option<String>,
+}
+
+impl Default for FilesUi {
+    fn default() -> Self {
+        FilesUi {
+            allowed: false,
+            dest: PathBuf::new(),
+            queue: Vec::new(),
+            incoming: None,
+            incoming_size: 0,
+            incoming_pct: 0,
+            listed_path: String::new(),
+            listed: Vec::new(),
+            list_error: None,
+        }
+    }
+}
+
+/// Cartella di arrivo salvata, se c'è; altrimenti quella indicata.
+pub fn session_files_dir(configured: PathBuf) -> PathBuf {
+    saved_files_dir().unwrap_or(configured)
+}
+
+fn saved_files_path() -> PathBuf {
+    let home = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .unwrap_or_else(|| ".".into());
+    PathBuf::from(home).join("IRSS-cartella-file")
+}
+
+fn saved_files_dir() -> Option<PathBuf> {
+    let text = std::fs::read_to_string(saved_files_path()).ok()?;
+    let p = PathBuf::from(text.trim());
+    if p.as_os_str().is_empty() {
+        None
+    } else {
+        Some(p)
+    }
+}
+
+fn remember_files_dir(dir: &std::path::Path) {
+    let _ = std::fs::write(saved_files_path(), dir.to_string_lossy().as_bytes());
 }
 
 /// Cosa è passato nella chat, per il rapporto.
@@ -73,6 +140,7 @@ pub struct ChatLink {
     show: Show,
     report: Option<ReportContext>,
     exchanged: Arc<Mutex<Exchanged>>,
+    files_ui: Arc<Mutex<FilesUi>>,
 }
 
 impl std::fmt::Debug for ChatLink {
@@ -101,9 +169,15 @@ impl ChatLink {
             })
         };
         let sent_paths: Arc<Mutex<HashMap<String, PathBuf>>> = Arc::default();
+        let files_ui = cfg.files_ui.clone().unwrap_or_default();
+        if let Ok(mut u) = files_ui.lock() {
+            u.allowed = cfg.files_allowed;
+            u.dest = cfg.dest.clone();
+        }
         let (files, thread) = {
             let show = show.clone();
             let sent_paths = sent_paths.clone();
+            let files_ui = files_ui.clone();
             let out = out.clone();
             FileWorker::spawn(
                 WorkerConfig {
@@ -119,6 +193,7 @@ impl ChatLink {
                     })
                 },
                 Box::new(move |n| {
+                    apply_notice(&files_ui, &n);
                     for l in notice_lines(n, &sent_paths) {
                         show(l);
                     }
@@ -157,7 +232,13 @@ impl ChatLink {
             show,
             report: cfg.report,
             exchanged,
+            files_ui,
         })
+    }
+
+    /// Copia dello stato dei file per la finestra.
+    pub fn files_ui(&self) -> FilesUi {
+        self.files_ui.lock().map(|u| u.clone()).unwrap_or_default()
     }
 
     fn job(&self, j: Job) -> Option<Job> {
@@ -183,6 +264,27 @@ impl ChatLink {
                 }
                 (self.show)(Line::System(format!("Sending: {}", p.display())));
                 self.files.send_file(p);
+                return None;
+            }
+            ChatAction::CancelCurrent => {
+                self.files.cancel_current();
+                return None;
+            }
+            ChatAction::CancelAll => {
+                self.files.cancel_all();
+                return None;
+            }
+            ChatAction::SetDest(dest) => {
+                remember_files_dir(&dest);
+                self.files.set_dest(dest);
+                return None;
+            }
+            ChatAction::ListRemote(path) => {
+                self.files.list_remote(path);
+                return None;
+            }
+            ChatAction::Pull(path) => {
+                self.files.pull(path);
                 return None;
             }
             ChatAction::Text { text, critical } => chat.compose(&text, critical).map(|(id, w)| {
@@ -728,7 +830,54 @@ fn notice_lines(n: Notice, sent: &Mutex<HashMap<String, PathBuf>>) -> Vec<Line> 
             return vec![Line::FileOut(p), file_note(&r)];
         }
         Notice::Failed { name, reason } => Line::System(format!("File failed: {name}: {reason}")),
+        Notice::Dest(p) => Line::System(format!("Receive folder: {}", p.display())),
+        Notice::ListFailed { reason } => Line::System(format!("Remote folder: {reason}")),
+        Notice::Queue(_) | Notice::Listed { .. } => return Vec::new(),
     }]
+}
+
+fn apply_notice(ui: &Mutex<FilesUi>, n: &Notice) {
+    let Ok(mut u) = ui.lock() else {
+        return;
+    };
+    match n {
+        Notice::Incoming { name, size, .. } => {
+            u.incoming = Some(name.clone());
+            u.incoming_size = *size;
+            u.incoming_pct = 0;
+        }
+        Notice::Progress {
+            name,
+            percent,
+            outgoing,
+        } => {
+            if *outgoing {
+                if let Some(q) = u.queue.iter_mut().find(|q| q.name == *name) {
+                    q.percent = *percent;
+                    q.active = true;
+                }
+            } else {
+                u.incoming = Some(name.clone());
+                u.incoming_pct = *percent;
+            }
+        }
+        Notice::Received { .. } => {
+            u.incoming = None;
+            u.incoming_pct = 0;
+        }
+        Notice::Sent(_) => {}
+        Notice::Failed { .. } => {
+            u.incoming = None;
+        }
+        Notice::Queue(q) => u.queue = q.clone(),
+        Notice::Listed { path, entries } => {
+            u.listed_path = path.clone();
+            u.listed = entries.clone();
+            u.list_error = None;
+        }
+        Notice::Dest(p) => u.dest = p.clone(),
+        Notice::ListFailed { reason } => u.list_error = Some(reason.clone()),
+    }
 }
 
 fn size_text(b: u64) -> String {
@@ -917,6 +1066,7 @@ mod tests {
                 translator: Some(tr),
                 flow: None,
                 report: None,
+                files_ui: None,
             },
             tout,
             Arc::new(move |l| t2.lock().unwrap().push(l)),
@@ -930,6 +1080,7 @@ mod tests {
                 translator: None,
                 flow: None,
                 report: None,
+                files_ui: None,
             },
             mout,
             Arc::new(move |l| m2.lock().unwrap().push(l)),
@@ -1059,6 +1210,7 @@ mod tests {
                 translator: Some(tr),
                 flow: None,
                 report: None,
+                files_ui: None,
             },
             tout,
             tshow,
@@ -1072,6 +1224,7 @@ mod tests {
                 translator: None,
                 flow: None,
                 report: None,
+                files_ui: None,
             },
             mout,
             mshow,
@@ -1134,6 +1287,7 @@ mod tests {
                 translator: None,
                 flow: None,
                 report: None,
+                files_ui: None,
             },
             tout,
             tshow,
@@ -1172,6 +1326,7 @@ mod tests {
                 translator: None,
                 flow: None,
                 report: Some(ctx("tecnico", "it")),
+                files_ui: None,
             },
             tout,
             tshow,
@@ -1187,6 +1342,7 @@ mod tests {
                 translator: None,
                 flow: None,
                 report: Some(ctx("cliente", "de")),
+                files_ui: None,
             },
             mout,
             mshow,

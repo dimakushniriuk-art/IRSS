@@ -277,7 +277,7 @@ impl TechApp {
             requested,
             language: acc.language.clone(),
         };
-        let files_dir = cfg.files_dir();
+        let files_dir = irss_ui_common::session_files_dir(cfg.files_dir());
         let rec = irss_ui_common::Recorder::new(acc.session_id, "tecnico", &acc.me, &acc.machine);
         rec.event(&format!(
             "session opened with {}: {}",

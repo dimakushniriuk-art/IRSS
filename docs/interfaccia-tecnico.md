@@ -70,7 +70,7 @@ Provato su Linux con finestre vere (Xvfb + xdotool), centralino e cliente veri: 
 - Chiave FIDO2 vera al posto della chiavetta simulata (PIN + tocco).
 - «Annulla» avvisato al centralino: oggi il cliente vede la richiesta finché non risponde o scade (2 minuti); se accetta, nessuno entra nella sessione e il relay la scarta dopo 2 minuti.
 - Ritardo di andata e ritorno nella barra durante la sessione (oggi: banda ricevuta in sessione; ritardo verso il centralino solo nella schermata iniziale).
-- Scelta del file con la finestra di dialogo del sistema; più schermi.
+- Più schermi: da provare su Windows vero.
 - Prova su Windows vero e su schermi con scala diversa da 100%.
 
 ## Mouse e tastiera: consenso del cliente

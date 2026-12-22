@@ -18,6 +18,7 @@ irss-translate = { version = "0.0.0", path = "../translate" }
 irss-transport = { version = "0.0.0", path = "../transport" }
 jiff = "1"
 krilla = "0.8"
+rfd = "0.18.0"
 skrifa = "0.42.1"
 tokio = { version = "1.55.0", features = ["sync"] }
 

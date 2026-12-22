@@ -765,6 +765,7 @@ impl Viewer {
                                 );
                             });
                             ui.separator();
+                            self.chat.set_files(self.link.files_ui());
                             actions = self.chat.show_in(ui, &mut shared.log, active);
                         },
                     );
@@ -892,6 +893,8 @@ impl Viewer {
             self.phone_out.extend(a);
         }
         actions.append(&mut self.phone_out);
+        self.chat.set_files(self.link.files_ui());
+        actions.append(&mut self.chat.file_actions(&ctx));
         for a in actions {
             if let Some(o) = self.link.apply(a) {
                 let _ = self.out.try_send(o);

@@ -1,7 +1,10 @@
 //! Lavoratore dei file per una sessione: un thread che riceve i messaggi dal
 //! canale, scrive su disco, invia i blocchi e avvisa l'interfaccia.
 
-use crate::{FileError, FileMsg, FileRecord, OutgoingFile, Receiver, is_executable};
+use crate::{
+    DirEntry, FileError, FileMsg, FileRecord, OutgoingFile, Receiver, collect_send, is_executable,
+    list_dir, under_root,
+};
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, RecvTimeoutError, TryRecvError};
@@ -17,6 +20,17 @@ pub struct WorkerConfig {
     pub allowed: bool,
     /// Registro dei file (una riga per file).
     pub log: Option<PathBuf>,
+}
+
+/// Voce della coda di invio.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QueueItem {
+    /// Nome relativo.
+    pub name: String,
+    /// Percentuale (0 se in attesa).
+    pub percent: u64,
+    /// Vero se è il file in corso.
+    pub active: bool,
 }
 
 /// Avvisi per l'interfaccia.
@@ -58,11 +72,32 @@ pub enum Notice {
         /// Motivo.
         reason: String,
     },
+    /// Coda di invio aggiornata.
+    Queue(Vec<QueueItem>),
+    /// Elenco remoto arrivato.
+    Listed {
+        /// Percorso relativo.
+        path: String,
+        /// Voci.
+        entries: Vec<DirEntry>,
+    },
+    /// Cartella di arrivo cambiata.
+    Dest(PathBuf),
+    /// Elenco remoto rifiutato.
+    ListFailed {
+        /// Motivo.
+        reason: String,
+    },
 }
 
 enum Cmd {
     Incoming(Vec<u8>),
     Send(PathBuf),
+    CancelCurrent,
+    CancelAll,
+    SetDest(PathBuf),
+    ListRemote(String),
+    Pull(String),
     Stop,
 }
 
@@ -90,9 +125,34 @@ impl FileWorker {
         let _ = self.tx.send(Cmd::Incoming(bytes));
     }
 
-    /// Mette in coda un file da inviare.
+    /// Mette in coda un file o una cartella da inviare.
     pub fn send_file(&self, path: PathBuf) {
         let _ = self.tx.send(Cmd::Send(path));
+    }
+
+    /// Annulla il file in corso; la coda prosegue.
+    pub fn cancel_current(&self) {
+        let _ = self.tx.send(Cmd::CancelCurrent);
+    }
+
+    /// Annulla il file in corso e svuota la coda.
+    pub fn cancel_all(&self) {
+        let _ = self.tx.send(Cmd::CancelAll);
+    }
+
+    /// Cambia la cartella di arrivo.
+    pub fn set_dest(&self, dest: PathBuf) {
+        let _ = self.tx.send(Cmd::SetDest(dest));
+    }
+
+    /// Chiede l'elenco remoto.
+    pub fn list_remote(&self, path: String) {
+        let _ = self.tx.send(Cmd::ListRemote(path));
+    }
+
+    /// Chiede all'altro capo di inviare un percorso della sua cartella di arrivo.
+    pub fn pull(&self, path: String) {
+        let _ = self.tx.send(Cmd::Pull(path));
     }
 
     /// Ferma il lavoratore (a fine sessione). I trasferimenti in corso restano
@@ -113,9 +173,10 @@ struct State {
     out: Box<dyn FnMut(Vec<u8>) -> bool + Send>,
     notify: Box<dyn FnMut(Notice) + Send>,
     receiver: Option<Receiver>,
-    queue: VecDeque<PathBuf>,
+    queue: VecDeque<(PathBuf, String)>,
     outgoing: Option<OutgoingFile>,
     next_id: u32,
+    next_list: u32,
     last_in_pct: u64,
     last_out_pct: u64,
     in_started: Instant,
@@ -141,6 +202,25 @@ impl State {
         }
     }
 
+    fn queue_notice(&mut self) {
+        let mut items = Vec::new();
+        if let Some(o) = &self.outgoing {
+            items.push(QueueItem {
+                name: o.name().to_owned(),
+                percent: o.percent(),
+                active: true,
+            });
+        }
+        for (_, name) in &self.queue {
+            items.push(QueueItem {
+                name: name.clone(),
+                percent: 0,
+                active: false,
+            });
+        }
+        (self.notify)(Notice::Queue(items));
+    }
+
     fn fail_out(&mut self, reason: String) {
         if let Some(o) = self.outgoing.take() {
             let rec = o.record(&format!("fallito: {reason}"));
@@ -154,29 +234,55 @@ impl State {
 
     fn start_next(&mut self) {
         while self.outgoing.is_none() {
-            let Some(path) = self.queue.pop_front() else {
+            let Some((path, remote)) = self.queue.pop_front() else {
+                self.queue_notice();
                 return;
             };
             if !self.cfg.allowed {
                 (self.notify)(Notice::Failed {
-                    name: path.display().to_string(),
+                    name: remote,
                     reason: "file transfer was not granted".into(),
                 });
                 continue;
             }
             self.next_id = self.next_id.wrapping_add(1);
-            match OutgoingFile::open(self.next_id, &path) {
+            match OutgoingFile::open_as(self.next_id, &path, &remote) {
                 Ok(o) => {
                     let offer = o.offer();
                     self.outgoing = Some(o);
                     self.last_out_pct = 0;
                     self.send(&offer);
+                    self.queue_notice();
                 }
                 Err(e) => (self.notify)(Notice::Failed {
-                    name: path.display().to_string(),
+                    name: remote,
                     reason: e.to_string(),
                 }),
             }
+        }
+    }
+
+    fn enqueue(&mut self, path: PathBuf) {
+        match collect_send(&path) {
+            Ok(items) => {
+                for item in items {
+                    self.queue.push_back(item);
+                }
+                self.start_next();
+            }
+            Err(e) => (self.notify)(Notice::Failed {
+                name: path.display().to_string(),
+                reason: e.to_string(),
+            }),
+        }
+    }
+
+    fn cancel_current(&mut self) {
+        if let Some(o) = self.outgoing.as_ref() {
+            let id = o.id();
+            self.send(&FileMsg::Cancel { id });
+            self.fail_out("cancelled".into());
+            self.start_next();
         }
     }
 
@@ -213,7 +319,7 @@ impl State {
                     self.log(&rec);
                     (self.notify)(Notice::Failed {
                         name: rec.name,
-                        reason: "annullato dall'altro capo".into(),
+                        reason: "cancelled by the other side".into(),
                     });
                 }
             }
@@ -244,6 +350,47 @@ impl State {
                     self.start_next();
                 }
             }
+            FileMsg::List { id, path } => self.on_list(id, &path),
+            FileMsg::Listed { path, entries, .. } => {
+                (self.notify)(Notice::Listed { path, entries });
+            }
+            FileMsg::ListFailed { reason, .. } => {
+                (self.notify)(Notice::ListFailed { reason });
+            }
+            FileMsg::Pull { path } => self.enqueue_rel(&path),
+        }
+    }
+
+    fn enqueue_rel(&mut self, rel: &str) {
+        match under_root(&self.cfg.dest, rel) {
+            Ok(p) => self.enqueue(p),
+            Err(e) => (self.notify)(Notice::Failed {
+                name: rel.to_owned(),
+                reason: e.to_string(),
+            }),
+        }
+    }
+
+    fn on_list(&mut self, id: u32, path: &str) {
+        if !self.cfg.allowed {
+            self.send(&FileMsg::ListFailed {
+                id,
+                reason: "file transfer was not granted".into(),
+            });
+            return;
+        }
+        let listed = crate::safe_rel_path(path).and_then(|rel| {
+            under_root(&self.cfg.dest, &rel).and_then(|p| {
+                let _ = std::fs::create_dir_all(&self.cfg.dest);
+                list_dir(&p).map(|entries| (rel, entries))
+            })
+        });
+        match listed {
+            Ok((path, entries)) => self.send(&FileMsg::Listed { id, path, entries }),
+            Err(e) => self.send(&FileMsg::ListFailed {
+                id,
+                reason: e.to_string(),
+            }),
         }
     }
 
@@ -362,6 +509,7 @@ impl State {
                         percent: self.last_out_pct,
                         outgoing: true,
                     });
+                    self.queue_notice();
                 }
             }
             Ok(None) => {}
@@ -400,6 +548,7 @@ fn run(
         queue: VecDeque::new(),
         outgoing: None,
         next_id: 0,
+        next_list: 0,
         last_in_pct: 0,
         last_out_pct: 0,
         in_started: Instant::now(),
@@ -424,10 +573,44 @@ fn run(
         match cmd {
             Some(Cmd::Incoming(b)) => s.handle(&b),
             Some(Cmd::Stop) => break,
-            Some(Cmd::Send(p)) => {
-                s.queue.push_back(p);
-                s.start_next();
+            Some(Cmd::Send(p)) => s.enqueue(p),
+            Some(Cmd::CancelCurrent) => s.cancel_current(),
+            Some(Cmd::CancelAll) => {
+                s.queue.clear();
+                s.cancel_current();
+                s.queue_notice();
             }
+            Some(Cmd::SetDest(dest)) => {
+                if s.receiver.as_ref().and_then(Receiver::current).is_some() {
+                    (s.notify)(Notice::Failed {
+                        name: dest.display().to_string(),
+                        reason: "cannot change the folder while a file is arriving".into(),
+                    });
+                } else {
+                    let _ = std::fs::create_dir_all(&dest);
+                    s.cfg.dest = dest.clone();
+                    s.cfg.log = Some(dest.join("registro-file.log"));
+                    s.receiver = None;
+                    (s.notify)(Notice::Dest(dest));
+                }
+            }
+            Some(Cmd::ListRemote(path)) => match crate::safe_rel_path(&path) {
+                Ok(path) => {
+                    s.next_list = s.next_list.wrapping_add(1);
+                    let id = s.next_list;
+                    s.send(&FileMsg::List { id, path });
+                }
+                Err(_) => (s.notify)(Notice::ListFailed {
+                    reason: "invalid path".into(),
+                }),
+            },
+            Some(Cmd::Pull(path)) => match crate::safe_rel_path(&path) {
+                Ok(path) if !path.is_empty() => s.send(&FileMsg::Pull { path }),
+                _ => (s.notify)(Notice::Failed {
+                    name: path,
+                    reason: "invalid path".into(),
+                }),
+            },
             None => {}
         }
         s.pump();

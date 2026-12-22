@@ -26,6 +26,8 @@ pub struct ClientShared {
     pub closed: Option<String>,
     /// Per ridisegnare la finestra.
     pub ctx: Option<egui::Context>,
+    /// Stato dei file della sessione.
+    pub files: Arc<Mutex<irss_ui_common::FilesUi>>,
 }
 
 impl ClientShared {
@@ -189,6 +191,9 @@ impl SessionView {
         let pending = shared.log.pending_confirmations().len();
         let unread = self.chat.unread(&shared.log);
         let phone = shared.log.phone().clone();
+        if let Ok(files) = shared.files.lock() {
+            self.chat.set_files(files.clone());
+        }
         let mut phone_ui = None;
 
         egui::Panel::top("barra-cliente")
@@ -252,6 +257,9 @@ impl SessionView {
                         });
                     });
                     ui.separator();
+                    if let Ok(files) = shared.files.lock() {
+                        self.chat.set_files(files.clone());
+                    }
                     actions = self.chat.show_in(ui, &mut shared.log, true);
                 });
         }
@@ -320,6 +328,7 @@ impl SessionView {
                 }
             }
         }
+        actions.extend(self.chat.file_actions(&ctx));
         // File trascinati nella finestra (la chat li raccoglie anche chiusa).
         for a in actions {
             let _ = self.cmds.try_send(UserCmd::Chat(a));
