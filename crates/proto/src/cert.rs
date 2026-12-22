@@ -233,6 +233,11 @@ impl RevocationList {
         Ok(body)
     }
 
+    /// Contenuto non verificato, solo per l'archivio (mai per decidere).
+    pub fn peek(&self) -> Result<RevocationBody, ProtoError> {
+        self.0.peek()
+    }
+
     /// Serializza in CBOR.
     pub fn to_bytes(&self) -> Result<Vec<u8>, ProtoError> {
         to_cbor(&self.0)

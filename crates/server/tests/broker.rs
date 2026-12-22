@@ -739,3 +739,93 @@ fn battito_chiude_per_durata_inattivita_e_revoca() {
         (false, "certificato revocato".into())
     );
 }
+
+fn dir_prova(nome: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!(
+        "irss-{nome}-{}",
+        irss_core_crypto::hex(&irss_core_crypto::random_nonce().unwrap())
+    ))
+}
+
+#[test]
+fn macchina_resta_dopo_il_riavvio_senza_nuovo_login() {
+    let dir = dir_prova("macchina");
+    let m = mondo();
+    let anchor = TrustAnchor::new(Env::Dev, &m.ca.public_key());
+    let lista = crl(&m.ca, vec![]);
+    let q = qr(&m);
+    let cert = m.cert_tecnico.clone();
+    {
+        let mut b = Broker::with_storage(anchor.clone(), lista.clone(), &dir, NOW).unwrap();
+        let mc = cert_fn2(&m);
+        login(&mut b, &m.cliente, &mc).unwrap();
+    }
+    let mut b = Broker::with_storage(anchor, lista, &dir, NOW + 5).unwrap();
+    let t = login(&mut b, &m.tecnico, &cert).unwrap();
+    b.request_session(&t, &q, Profile::FULL, NOW + 6).unwrap();
+}
+
+#[test]
+fn migra_i_codici_dal_file_della_fase_0() {
+    let dir = dir_prova("migra");
+    std::fs::create_dir_all(&dir).unwrap();
+    let nonce = [0xabu8; 16];
+    std::fs::write(
+        dir.join("codici-usati.txt"),
+        format!("{} {}\n", irss_core_crypto::hex(&nonce), NOW + 600),
+    )
+    .unwrap();
+    let m = mondo();
+    let anchor = TrustAnchor::new(Env::Dev, &m.ca.public_key());
+    let b = Broker::with_storage(anchor, crl(&m.ca, vec![]), &dir, NOW).unwrap();
+    assert_eq!(b.used_codes(), 1);
+    assert!(dir.join("centralino.sqlite").exists());
+}
+
+#[test]
+fn backup_e_ripristino_dell_archivio() {
+    let dir = dir_prova("backup");
+    let m = mondo();
+    let anchor = TrustAnchor::new(Env::Dev, &m.ca.public_key());
+    let lista = crl(&m.ca, vec![]);
+    let q = qr(&m);
+    let cert = m.cert_tecnico.clone();
+    let copia;
+    {
+        let mut b = Broker::with_storage(anchor.clone(), lista.clone(), &dir, NOW).unwrap();
+        let t = login(&mut b, &m.tecnico, &cert).unwrap();
+        let mc = cert_fn2(&m);
+        login(&mut b, &m.cliente, &mc).unwrap();
+        b.request_session(&t, &q, Profile::FULL, NOW).unwrap();
+        copia = b.backup(NOW + 1).unwrap();
+    }
+    std::fs::remove_file(dir.join("centralino.sqlite")).unwrap();
+    let _ = std::fs::remove_file(dir.join("centralino.sqlite-wal"));
+    let _ = std::fs::remove_file(dir.join("centralino.sqlite-shm"));
+    Broker::restore_storage(&dir, Some(&copia)).unwrap();
+    let mut b = Broker::with_storage(anchor, lista, &dir, NOW + 5).unwrap();
+    assert_eq!(b.used_codes(), 1);
+    let t = login(&mut b, &m.tecnico, &cert).unwrap();
+    assert_eq!(
+        b.request_session(&t, &q, Profile::FULL, NOW + 6),
+        Err(BrokerError::Proto(ProtoError::Replay))
+    );
+}
+
+#[test]
+fn soggetto_bloccato_non_fa_login() {
+    let dir = dir_prova("blocco");
+    let m = mondo();
+    let anchor = TrustAnchor::new(Env::Dev, &m.ca.public_key());
+    let lista = crl(&m.ca, vec![]);
+    let cert = m.cert_tecnico.clone();
+    {
+        let mut b = Broker::with_storage(anchor.clone(), lista.clone(), &dir, NOW).unwrap();
+        b.block("Mario Rossi", "prova", NOW).unwrap();
+    }
+    let mut b = Broker::with_storage(anchor, lista, &dir, NOW + 1).unwrap();
+    assert!(b.is_blocked("Mario Rossi"));
+    assert_eq!(login(&mut b, &m.tecnico, &cert), Err(BrokerError::Blocked));
+    b.unblock("Mario Rossi", NOW + 2).unwrap();
+    login(&mut b, &m.tecnico, &cert).unwrap();
+}

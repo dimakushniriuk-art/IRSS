@@ -78,6 +78,19 @@ impl NonceStore {
         Ok(true)
     }
 
+    /// Copia dei numeri ancora ricordati (per l'archivio del centralino).
+    pub fn entries(&self) -> Vec<([u8; 16], u64)> {
+        self.seen.iter().map(|(n, e)| (*n, *e)).collect()
+    }
+
+    /// Registro in memoria già riempito (caricato dall'archivio).
+    pub fn from_entries(entries: impl IntoIterator<Item = ([u8; 16], u64)>) -> Self {
+        NonceStore {
+            seen: entries.into_iter().collect(),
+            journal: None,
+        }
+    }
+
     /// Numeri ancora ricordati.
     pub fn len(&self) -> usize {
         self.seen.len()

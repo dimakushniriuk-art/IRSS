@@ -15,13 +15,22 @@ Comandi:
       avvia centralino + relay (QUIC e TCP sulla stessa porta). Il certificato e la
       chiave restano gli stessi ai riavvii (chiave: FILE.key, oppure --chiave-server).
       --nome DOMINIO aggiunge il nome al certificato (solo alla prima creazione).
-      In DIR: codici-usati.txt e registro.log (a catena di hash). L'elenco di revoca
-      viene ricaricato quando il file cambia.
+      In DIR: centralino.sqlite (archivio), registro.log (a catena di hash) e
+      backup/. I file della fase 0 (codici-usati.txt, registri-sessione) si migrano
+      al primo avvio. L'elenco di revoca viene ricaricato quando il file cambia.
       Cellulare del cliente (facoltativo):
         --web IP:PORTA --web-cert FILE.pem --web-chiave FILE.pem   pagina HTTPS per il telefono
         --media IP:PORTA [--media-pubblico IP:PORTA]               porta UDP per video e audio
         --web-indirizzo https://dominio   indirizzo pubblico della pagina (per il QR)
       Senza --web-cert la pagina va in HTTP solo su un indirizzo locale (prove).
+  backup --dati DIR
+      copia di sicurezza dell'archivio in DIR/backup
+  ripristina --dati DIR [--da FILE]
+      ripristina l'archivio dall'ultima copia o da FILE (centralino spento)
+  blocca --dati DIR --radice FILE --revoche FILE --soggetto NOME [--motivo TESTO]
+      blocca una macchina o un tecnico
+  sblocca --dati DIR --radice FILE --revoche FILE --soggetto NOME
+      toglie il blocco
   verifica-registro --dati DIR
       controlla che il registro eventi non sia stato alterato
   prova-sessione --ca DIR --usb-cliente DIR --pin-cliente P --usb-tecnico DIR --pin-tecnico P [--profilo vista|controllo|completo]
@@ -57,6 +66,10 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("verifica-qr") => verify_qr(args),
         Some("avvia") => start(args),
         Some("verifica-registro") => verify_log(args),
+        Some("backup") => backup_cmd(args),
+        Some("ripristina") => restore_cmd(args),
+        Some("blocca") => block_cmd(args, true),
+        Some("sblocca") => block_cmd(args, false),
         #[cfg(feature = "sim-usb")]
         Some("prova-sessione") => demo::run(args),
         #[cfg(not(feature = "sim-usb"))]
@@ -166,6 +179,19 @@ fn start(args: &[String]) -> Result<(), String> {
             server.local_addr().map_err(|e| e.to_string())?
         );
         println!("Dati: {}", dati.display());
+        let backup_central = central.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(std::time::Duration::from_secs(3600));
+            tick.tick().await;
+            loop {
+                tick.tick().await;
+                if let Ok(t) = now()
+                    && let Err(e) = backup_central.broker().backup(t)
+                {
+                    eprintln!("backup archivio: {e}");
+                }
+            }
+        });
         let server = match opt(args, "--web") {
             None => server,
             Some(web) => {
@@ -223,6 +249,58 @@ fn start(args: &[String]) -> Result<(), String> {
         server.serve(central).await;
         Ok::<(), String>(())
     })
+}
+
+fn dati_dir(args: &[String]) -> Result<std::path::PathBuf, String> {
+    Ok(std::path::PathBuf::from(
+        opt(args, "--dati").ok_or_else(|| format!("manca --dati\n\n{HELP}"))?,
+    ))
+}
+
+fn open_stored(args: &[String]) -> Result<irss_server::Broker, String> {
+    let dati = dati_dir(args)?;
+    let anchor = TrustAnchor::from_bytes(
+        &std::fs::read(opt(args, "--radice").ok_or("manca --radice")?)
+            .map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    let crl = RevocationList::from_bytes(
+        &std::fs::read(opt(args, "--revoche").ok_or("manca --revoche")?)
+            .map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    irss_server::Broker::with_storage(anchor, crl, &dati, now()?)
+}
+
+fn backup_cmd(args: &[String]) -> Result<(), String> {
+    let dati = dati_dir(args)?;
+    let store = irss_server::store::Store::open(&dati.join("centralino.sqlite"))?;
+    let path = store.backup(now()?)?;
+    println!("Copia di sicurezza: {}", path.display());
+    Ok(())
+}
+
+fn restore_cmd(args: &[String]) -> Result<(), String> {
+    let dati = dati_dir(args)?;
+    let from = opt(args, "--da").map(std::path::PathBuf::from);
+    let src = irss_server::Broker::restore_storage(&dati, from.as_deref())?;
+    println!("Archivio ripristinato da {}", src.display());
+    Ok(())
+}
+
+fn block_cmd(args: &[String], block: bool) -> Result<(), String> {
+    let subject = opt(args, "--soggetto").ok_or_else(|| format!("manca --soggetto\n\n{HELP}"))?;
+    let mut broker = open_stored(args)?;
+    let t = now()?;
+    if block {
+        let reason = opt(args, "--motivo").unwrap_or_else(|| "amministratore".into());
+        broker.block(&subject, &reason, t)?;
+        println!("Bloccato: {subject}");
+    } else {
+        broker.unblock(&subject, t)?;
+        println!("Sbloccato: {subject}");
+    }
+    Ok(())
 }
 
 fn verify_log(args: &[String]) -> Result<(), String> {

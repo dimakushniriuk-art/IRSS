@@ -30,7 +30,7 @@ Ogni blocco si chiude con piano, stato, decisioni, commit, push e pull request. 
 - Riconnessione del cliente al centralino: visibile e robusta.
 - Centralino predisposto per il dominio HTTPS.
 
-## 4. Dati del centralino `[ ]`
+## 4. Dati del centralino `[x]`
 - Archivio vero (SQLite sul centralino; PostgreSQL solo se SQLite non basta).
 - Schema: macchine, tecnici, certificati, revoche, sessioni, richieste, blocchi, registri.
 - Migrazione dai file attuali.
