@@ -104,6 +104,8 @@ pub struct Front {
     pub cmds: mpsc::Receiver<UserCmd>,
     /// Righe della chat da mostrare.
     pub show: Show,
+    /// Dati per il rapporto PDF del tecnico (`None`: nessun PDF).
+    pub report: Option<irss_ui_common::report::ReportContext>,
 }
 
 /// Interfaccia da terminale.
@@ -134,6 +136,7 @@ pub fn console_front(peer: &str) -> Front {
     Front {
         cmds,
         show: Arc::new(move |l| println!("{}", l.console_text(&peer))),
+        report: None,
     }
 }
 
@@ -162,6 +165,7 @@ where
             dest: files_dir,
             translator: None,
             flow: Some(flow.clone()),
+            report: front.report,
         },
         out_tx.clone(),
         front.show,

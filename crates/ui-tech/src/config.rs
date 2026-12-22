@@ -29,6 +29,8 @@ pub struct Config {
     pub lingua: String,
     /// Cartella dei file ricevuti (facoltativa).
     pub cartella_file: Option<PathBuf>,
+    /// Cartella dei rapporti PDF (facoltativa: `Documenti\Assistenza`).
+    pub cartella_rapporti: Option<PathBuf>,
     /// Cartella della chiave (facoltativa: senza, la chiave si cerca da sola).
     pub chiave: Option<PathBuf>,
 }
@@ -67,7 +69,7 @@ impl Config {
                 .split_once('=')
                 .ok_or_else(|| format!("riga {}: manca «=»", n + 1))?;
             let (k, v) = (k.trim().to_lowercase(), v.trim().to_string());
-            const KEYS: [&str; 9] = [
+            const KEYS: [&str; 10] = [
                 "server",
                 "cert-server",
                 "radice",
@@ -76,6 +78,7 @@ impl Config {
                 "modelli",
                 "lingua",
                 "cartella-file",
+                "cartella-rapporti",
                 "chiave",
             ];
             if !KEYS.contains(&k.as_str()) {
@@ -111,6 +114,7 @@ impl Config {
             modelli: get.get("modelli").map(path),
             lingua,
             cartella_file: get.get("cartella-file").map(path),
+            cartella_rapporti: get.get("cartella-rapporti").map(path),
             chiave: get.get("chiave").map(path),
         })
     }
@@ -119,6 +123,13 @@ impl Config {
     /// cartella dell'utente).
     pub fn files_dir(&self) -> PathBuf {
         self.cartella_file.clone().unwrap_or_else(default_files_dir)
+    }
+
+    /// Cartella dei rapporti PDF (predefinita: `Documenti\Assistenza`).
+    pub fn reports_dir(&self) -> PathBuf {
+        self.cartella_rapporti
+            .clone()
+            .unwrap_or_else(irss_ui_common::report::documents_folder)
     }
 }
 

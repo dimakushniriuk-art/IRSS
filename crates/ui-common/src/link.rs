@@ -2,9 +2,12 @@
 //! azioni dell'utente in messaggi per il canale e i messaggi ricevuti in righe
 //! da mostrare.
 
+use crate::report::{ReportContext, ReportData};
 use crate::testi::{self, Testi, f1};
-use crate::{ChatAction, Line, PhoneLine};
-use irss_chat::{Chat, ChatEvent, ChatWire, Side, Translated, has_safety_texts, safety_text};
+use crate::{ChatAction, Line, PhoneLine, is_image};
+use irss_chat::{
+    Chat, ChatEvent, ChatWire, ReportText, Side, Translated, has_safety_texts, safety_text,
+};
 use irss_files::{FileWorker, Notice, WorkerConfig};
 use irss_translate::{Quality, Translation, Translator, lang_name};
 use irss_transport::Outgoing;
@@ -13,6 +16,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use tokio::sync::mpsc;
+
+fn now() -> i64 {
+    jiff::Timestamp::now().as_second()
+}
 
 /// Dove mostrare le righe (finestra o terminale).
 pub type Show = Arc<dyn Fn(Line) + Send + Sync>;
@@ -31,6 +38,17 @@ pub struct LinkConfig {
     pub translator: Option<Translator>,
     /// Flusso della sessione: i file aspettano che la rete abbia spazio.
     pub flow: Option<irss_transport::Flow>,
+    /// Dati per il rapporto PDF di fine sessione (`None`: nessun rapporto).
+    pub report: Option<ReportContext>,
+}
+
+/// Cosa è passato nella chat, per il rapporto.
+#[derive(Debug, Default)]
+struct Exchanged {
+    /// File ricevuti e inviati, in ordine.
+    files: Vec<PathBuf>,
+    /// Primo messaggio dell'altro capo (il problema, di solito).
+    first_peer: Option<String>,
 }
 
 enum Job {
@@ -40,6 +58,8 @@ enum Job {
     MyLang,
     Out(ChatWire),
     In(ChatEvent),
+    /// Chiudere la sessione dopo i messaggi già in coda (rapporto).
+    End,
 }
 
 /// Chat e file della sessione.
@@ -52,6 +72,8 @@ pub struct ChatLink {
     jobs: Mutex<Option<std::sync::mpsc::Sender<Job>>>,
     tr_thread: Mutex<Option<JoinHandle<()>>>,
     show: Show,
+    report: Option<ReportContext>,
+    exchanged: Arc<Mutex<Exchanged>>,
 }
 
 impl std::fmt::Debug for ChatLink {
@@ -65,6 +87,20 @@ impl ChatLink {
     /// I file passano solo se il cliente li ha concessi. Con un traduttore,
     /// i messaggi passano da un thread che traduce (in ordine).
     pub fn start(cfg: LinkConfig, out: mpsc::Sender<Outgoing>, show: Show) -> Arc<Self> {
+        let exchanged: Arc<Mutex<Exchanged>> = Arc::default();
+        let show: Show = {
+            let ex = exchanged.clone();
+            Arc::new(move |l: Line| {
+                if let Ok(mut e) = ex.lock() {
+                    match &l {
+                        Line::FileIn(p) | Line::FileOut(p) => e.files.push(p.clone()),
+                        Line::Peer(t) if e.first_peer.is_none() => e.first_peer = Some(t.clone()),
+                        _ => {}
+                    }
+                }
+                show(l);
+            })
+        };
         let sent_paths: Arc<Mutex<HashMap<String, PathBuf>>> = Arc::default();
         let (files, thread) = {
             let show = show.clone();
@@ -121,6 +157,8 @@ impl ChatLink {
             jobs: Mutex::new(jobs),
             tr_thread: Mutex::new(tr_thread),
             show,
+            report: cfg.report,
+            exchanged,
         })
     }
 
@@ -236,6 +274,11 @@ impl ChatLink {
                 .receive(w)
         });
         match r {
+            Ok(ChatEvent::Report {
+                text,
+                lang,
+                translation,
+            }) => self.received_report(text, lang, translation),
             Ok(ChatEvent::Hello { lang }) => {
                 (self.show)(Line::Lang {
                     mine: false,
@@ -252,6 +295,104 @@ impl ChatLink {
                 }
             }
             Err(e) => (self.show)(Line::System(format!("Messaggio ignorato: {e}"))),
+        }
+    }
+
+    /// Primo messaggio dell'altro capo (per proporre il problema).
+    pub fn first_peer_message(&self) -> Option<String> {
+        self.exchanged
+            .lock()
+            .ok()
+            .and_then(|e| e.first_peer.clone())
+    }
+
+    /// Dati del rapporto con i testi indicati e le immagini della chat.
+    fn report_data(
+        &self,
+        text: ReportText,
+        original: Option<(String, ReportText)>,
+    ) -> Option<ReportData> {
+        let ctx = self.report.clone()?;
+        let files = self
+            .exchanged
+            .lock()
+            .map(|e| e.files.clone())
+            .unwrap_or_default();
+        let (images, others): (Vec<PathBuf>, Vec<PathBuf>) =
+            files.into_iter().partition(|p| is_image(p));
+        let mut seen = std::collections::HashSet::new();
+        let images = images
+            .into_iter()
+            .filter(|p| seen.insert(p.clone()))
+            .collect();
+        let files = others
+            .iter()
+            .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .collect();
+        Some(ReportData {
+            ctx,
+            ended: now(),
+            text,
+            original,
+            images,
+            files,
+        })
+    }
+
+    /// Salva il rapporto PDF su questo PC (anche a sessione chiusa).
+    pub fn save_report(&self, text: &ReportText) -> Result<PathBuf, String> {
+        let text = text.cleaned().map_err(|e| e.to_string())?;
+        let data = self
+            .report_data(text, None)
+            .ok_or_else(|| "rapporto non previsto in questa sessione".to_string())?;
+        crate::report::save(&data)
+    }
+
+    /// Invia il rapporto al cliente e poi chiude la sessione (solo tecnico).
+    /// Restituisce i messaggi da mettere in coda, in ordine; se c'è il
+    /// traduttore li invia lui, dopo la traduzione.
+    pub fn send_report_and_end(&self, text: &ReportText) -> Vec<Outgoing> {
+        let w = match self.chat.lock().map(|c| c.compose_report(text)) {
+            Ok(Ok(w)) => w,
+            Ok(Err(e)) => {
+                (self.show)(Line::System(e.to_string()));
+                return vec![Outgoing::End];
+            }
+            Err(_) => return vec![Outgoing::End],
+        };
+        match self.job(Job::Out(w)) {
+            None => match self.job(Job::End) {
+                None => vec![],
+                Some(_) => vec![Outgoing::End],
+            },
+            Some(Job::Out(w)) => vec![Outgoing::Chat(w.to_bytes()), Outgoing::End],
+            Some(_) => vec![Outgoing::End],
+        }
+    }
+
+    /// Rapporto ricevuto dal tecnico: il PDF si crea su questo PC, nella
+    /// lingua del cliente, con le immagini della chat.
+    fn received_report(&self, text: ReportText, lang: String, translation: Option<ReportText>) {
+        let tx = self.texts();
+        let (shown, original) = match translation {
+            Some(t) => (t, Some((lang, text))),
+            None => (text, None),
+        };
+        let Some(data) = self.report_data(shown, original) else {
+            return;
+        };
+        let show = self.show.clone();
+        let spawned = std::thread::Builder::new()
+            .name("irss-rapporto".into())
+            .spawn(move || {
+                let line = match crate::report::save(&data) {
+                    Ok(p) => f1(tx.rapporto_salvato, p.display()),
+                    Err(e) => f1(tx.rapporto_ko, e),
+                };
+                show(Line::System(line));
+            });
+        if spawned.is_err() {
+            (self.show)(Line::System(f1(tx.rapporto_ko, "thread")));
         }
     }
 
@@ -361,7 +502,7 @@ fn event_lines(ev: ChatEvent, local: Option<Received>, tx: &Testi) -> Vec<Line> 
         ChatEvent::PhoneInvite { url } => vec![Line::Phone(PhoneLine::Invite(url))],
         ChatEvent::PhoneState { connected } => vec![Line::Phone(PhoneLine::State(connected))],
         ChatEvent::PhoneStop => vec![Line::Phone(PhoneLine::Stop)],
-        ChatEvent::Hello { .. } => vec![],
+        ChatEvent::Hello { .. } | ChatEvent::Report { .. } => vec![],
     }
 }
 
@@ -394,6 +535,11 @@ impl TrWorker {
                         .blocking_send(Outgoing::Chat(w.to_bytes()))
                         .is_err()
                     {
+                        break;
+                    }
+                }
+                Job::End => {
+                    if self.out.blocking_send(Outgoing::End).is_err() {
                         break;
                     }
                 }
@@ -452,6 +598,37 @@ impl TrWorker {
         let Some(tr) = self.tr.as_mut() else {
             return w;
         };
+        if let ChatWire::Report {
+            text,
+            lang,
+            translation,
+        } = &mut w
+        {
+            if *lang != peer {
+                let mut one = |s: &str| {
+                    if s.is_empty() {
+                        Ok(String::new())
+                    } else {
+                        tr.translate(s, lang, &peer).map(|t| t.text)
+                    }
+                };
+                let t = (|| {
+                    Ok::<_, irss_translate::TranslateError>(ReportText {
+                        problem: one(&text.problem)?,
+                        cause: one(&text.cause)?,
+                        solution: one(&text.solution)?,
+                        solved: text.solved,
+                    })
+                })();
+                match t.map(|t| t.cleaned()) {
+                    Ok(Ok(t)) => *translation = Some((peer, t)),
+                    _ => (self.show)(Line::Note(
+                        "rapporto: traduzione non riuscita, il cliente riceve l'originale".into(),
+                    )),
+                }
+            }
+            return w;
+        }
         if let ChatWire::Message {
             text,
             translation,
@@ -749,6 +926,7 @@ mod tests {
                 dest: dirs.path().join("t"),
                 translator: Some(tr),
                 flow: None,
+                report: None,
             },
             tout,
             Arc::new(move |l| t2.lock().unwrap().push(l)),
@@ -761,6 +939,7 @@ mod tests {
                 dest: dirs.path().join("m"),
                 translator: None,
                 flow: None,
+                report: None,
             },
             mout,
             Arc::new(move |l| m2.lock().unwrap().push(l)),
@@ -889,6 +1068,7 @@ mod tests {
                 dest: dirs.path().join("t"),
                 translator: Some(tr),
                 flow: None,
+                report: None,
             },
             tout,
             tshow,
@@ -901,6 +1081,7 @@ mod tests {
                 dest: dirs.path().join("m"),
                 translator: None,
                 flow: None,
+                report: None,
             },
             mout,
             mshow,
@@ -962,6 +1143,7 @@ mod tests {
                 dest: dirs.path().join("t"),
                 translator: None,
                 flow: None,
+                report: None,
             },
             tout,
             tshow,
@@ -975,5 +1157,106 @@ mod tests {
         assert!(matches!(&t[1], Line::Peer(x) if x == "Bonjour"));
         assert!(matches!(&t[2], Line::Note(x) if x.contains("non attiva")));
         tech.finish();
+    }
+
+    #[test]
+    fn rapporto_arriva_al_cliente_prima_della_fine() {
+        let dirs = tempfile::tempdir().unwrap();
+        let ctx = |dir: &str, lang: &str| ReportContext {
+            dir: dirs.path().join(dir),
+            lang: lang.into(),
+            customer: "Cliente Prova".into(),
+            machine: "MAC-0001".into(),
+            technician: "Mario Rossi".into(),
+            perms: String::new(),
+            started: now() - 600,
+        };
+        let (tshow, _tlines) = collect();
+        let (tout, mut trx) = mpsc::channel(16);
+        let tech = ChatLink::start(
+            LinkConfig {
+                side: Side::Technician,
+                lang: "it".into(),
+                files_allowed: false,
+                dest: dirs.path().join("t"),
+                translator: None,
+                flow: None,
+                report: Some(ctx("tecnico", "it")),
+            },
+            tout,
+            tshow,
+        );
+        let (mshow, mlines) = collect();
+        let (mout, mut mrx) = mpsc::channel(16);
+        let machine = ChatLink::start(
+            LinkConfig {
+                side: Side::Machine,
+                lang: "de".into(),
+                files_allowed: false,
+                dest: dirs.path().join("m"),
+                translator: None,
+                flow: None,
+                report: Some(ctx("cliente", "de")),
+            },
+            mout,
+            mshow,
+        );
+        // Lingue e primo messaggio del cliente: diventa il problema proposto.
+        tech.chat_in(&chat_bytes(&mut mrx));
+        let _hello = chat_bytes(&mut trx);
+        let out = machine.apply(ChatAction::Text {
+            text: "Presse steht".into(),
+            critical: false,
+        });
+        let Some(Outgoing::Chat(b)) = out else {
+            panic!()
+        };
+        tech.chat_in(&b);
+        for _ in 0..200 {
+            if tech.first_peer_message().is_some() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(tech.first_peer_message().as_deref(), Some("Presse steht"));
+        let text = ReportText {
+            problem: "Presse steht".into(),
+            cause: "Sensore S3 sporco".into(),
+            solution: "Pulito".into(),
+            solved: true,
+        };
+        let local = tech.save_report(&text);
+        // Il rapporto parte dal thread della chat, seguito dalla fine.
+        assert!(tech.send_report_and_end(&text).is_empty());
+        let b = chat_bytes(&mut trx);
+        let mut ended = false;
+        for _ in 0..200 {
+            match trx.try_recv() {
+                Ok(Outgoing::End) => {
+                    ended = true;
+                    break;
+                }
+                Ok(_) => {}
+                Err(_) => std::thread::sleep(Duration::from_millis(10)),
+            }
+        }
+        assert!(ended, "fine dopo il rapporto");
+        machine.chat_in(&b);
+        if local.is_err() {
+            eprintln!("nessun carattere di sistema: PDF non provato");
+            return;
+        }
+        assert!(local.unwrap().starts_with(dirs.path().join("tecnico")));
+        let l = wait_for(&mlines, 2);
+        assert!(
+            matches!(&l[1], Line::System(x) if x.contains("Servicebericht")),
+            "{l:?}"
+        );
+        let saved: Vec<_> = std::fs::read_dir(dirs.path().join("cliente"))
+            .unwrap()
+            .collect();
+        assert_eq!(saved.len(), 1);
+        tech.finish();
+        machine.finish();
     }
 }

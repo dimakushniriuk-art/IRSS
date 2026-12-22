@@ -9,6 +9,7 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettaglio è nei passi qui sotto.
 
 ### Serve Dima
+- [ ] **Rapporto PDF**: provarlo su Windows e dire se il modulo in «Termina» va bene così (passo 10.2)
 - [ ] **Prova su Windows 10/11** con il pacchetto di GitHub: schermo, mouse e tastiera, file, chat, trascinamento, finestre grafiche di tecnico e cliente (passi 9, 10, 10.1)
 - [ ] **Programmare le due chiavette USB** con i file .bat e provarle (passo 5)
 - [ ] **Confronto con TeamViewer/AnyDesk** sullo stesso PC e la stessa rete limitata (passo 9; la procedura la prepara Claude)
@@ -215,6 +216,15 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [ ] Prova su Windows vero
 
 > **Requisito di sicurezza (non togliere):** la chat è libera, **tranne** le istruzioni marcate come critiche e i testi di sicurezza. Solo per questi il cliente deve confermare («Ho capito, confermo» o `/ok N`), e il tecnico non può inviarne un altro finché il precedente non è confermato. Serve a provare che il cliente ha capito un'istruzione che può mettere a rischio persone o impianti.
+
+#### 10.2 Rapporto PDF di fine sessione `[x]` (in sviluppo, richiesta di Dima 22/12)
+- [x] Modulo dentro «Termina»: problema (proposto dal primo messaggio del cliente), causa, soluzione, esito «Risolto / Non risolto»; «Termina senza rapporto» per le prove
+- [x] PDF con data, durata, cliente, macchina, tecnico, permessi, esito, testi, file e tutte le immagini della chat (ridotte a 1600 px), più pagine, caratteri di sistema
+- [x] Tecnico: `Documenti\Assistenza\<Cliente>\`; cliente: `Documenti\Assistenza\` (registro di Windows, anche OneDrive); voce `cartella-rapporti`; nessuna sovrascrittura
+- [x] Al cliente solo i testi (anche senza permesso «file»), tradotti nella sua lingua con l'originale sotto; il rapporto parte prima della chiusura
+- [x] Sessione caduta: modulo nel riepilogo, PDF solo sul PC del tecnico
+- [ ] Prova a vista con le finestre vere e su Windows (cartella Documenti, OneDrive)
+- [ ] Approvare le etichette del PDF in de/fr/es; più lingue del cliente (oggi le etichette seguono le 5 lingue del programma, il resto in inglese)
 
 ### 11. Traduzione `[~]` (funziona; restano pacchetto, int8, approvazione dei testi tradotti)
 - [x] Motore locale in Rust puro (`candle`, MIT/Apache-2.0) per i modelli OPUS-MT, solo sul PC del tecnico; nessuna rete durante l'uso
