@@ -1,6 +1,6 @@
 //! Audio G.711 legge µ (PCMU), 8 kHz: codifica e decodifica scritte qui dalla
 //! norma ITU-T G.711. Tutti i browser lo supportano in WebRTC.
-//! È la qualità del telefono fisso; Opus (banda larga) è un passo successivo.
+//! È la qualità del telefono fisso; resta come ripiego se il telefono non offre Opus.
 
 /// Campioni al secondo.
 pub const FREQUENZA: u32 = 8000;

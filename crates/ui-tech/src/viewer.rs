@@ -619,9 +619,12 @@ impl Viewer {
 
     /// Asks the customer to enable mouse and keyboard.
     fn ask_control(&mut self) {
-        if self.info.granted.control
-            && let Some(o) = self.link.apply(ChatAction::RequestControl)
-        {
+        let may_command = self.shared.lock().ok().is_some_and(|s| {
+            s.party.as_ref().map_or(self.info.granted.control, |p| {
+                p.commander.as_deref() == Some(s.me.as_str())
+            })
+        });
+        if may_command && let Some(o) = self.link.apply(ChatAction::RequestControl) {
             let _ = self.out.try_send(o);
         }
     }
@@ -696,9 +699,14 @@ impl Viewer {
         }
         let elapsed = self.closed_after.unwrap_or_else(|| self.started.elapsed());
         let g = self.info.granted;
-        // Mouse e tastiera passano solo se il cliente li ha abilitati
-        // (la macchina scarta comunque ogni evento finché non lo fa).
-        let ctl = g.control && shared.log.control_enabled();
+        // Mouse e tastiera: gettone della sessione condivisa, altrimenti il
+        // profilo accettato. Il cliente deve comunque averli abilitati.
+        let may_command = self.shared.lock().ok().is_some_and(|s| {
+            s.party
+                .as_ref()
+                .map_or(g.control, |p| p.commander.as_deref() == Some(s.me.as_str()))
+        });
+        let ctl = may_command && shared.log.control_enabled();
         if active {
             let a = self.phone.poll(&ctx, &shared.log);
             self.phone_out.extend(a);

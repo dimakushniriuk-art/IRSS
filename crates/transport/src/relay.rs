@@ -43,7 +43,7 @@ pub trait ServerHandler: Send + Sync + 'static {
     /// Autorizza il tecnico a collegare il cellulare del cliente nella
     /// sessione `session_id`. Senza implementazione: sempre rifiutato.
     fn authorize_phone(&self, _session_id: [u8; 16], _token: [u8; 16]) -> Result<(), String> {
-        Err("cellulare non disponibile".into())
+        Err("phone unavailable".into())
     }
 }
 
@@ -97,7 +97,7 @@ enum Pipe {
 impl Pipe {
     fn close(&self) {
         if let Pipe::Quic { conn, .. } = self {
-            conn.close(3u32.into(), b"nessun altro capo");
+            conn.close(3u32.into(), b"no other peer");
         }
     }
 }
@@ -138,12 +138,11 @@ impl Default for RelayLimits {
 
 static BANDWIDTH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(50_000_000);
 
-async fn copy_limited<R, W>(reader: &mut R, writer: &mut W) -> std::io::Result<u64>
+async fn copy_limited<R, W>(reader: &mut R, writer: &mut W, bps: u64) -> std::io::Result<u64>
 where
     R: AsyncRead + Unpin,
     W: AsyncWrite + Unpin,
 {
-    let bps = BANDWIDTH.load(Ordering::Relaxed);
     let mut buf = vec![0u8; 16 * 1024];
     let start = std::time::Instant::now();
     let mut sent = 0u64;
@@ -289,7 +288,32 @@ impl RelayServer {
             QuicServerConfig::try_from(tls).map_err(quic_err)?,
         ));
         cfg.transport_config(transport_config()?);
-        let endpoint = Endpoint::server(cfg, addr)?;
+        // Su Windows la porta effimera può cadere in un intervallo riservato (errore 10013).
+        let mut last = None;
+        let mut bound = None;
+        for _ in 0..8 {
+            match Endpoint::server(cfg.clone(), addr) {
+                Ok(endpoint) => {
+                    bound = Some(endpoint);
+                    break;
+                }
+                Err(e)
+                    if e.kind() == std::io::ErrorKind::PermissionDenied
+                        || e.kind() == std::io::ErrorKind::AddrInUse =>
+                {
+                    last = Some(e);
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
+        let endpoint = match bound {
+            Some(e) => e,
+            None => {
+                return Err(last
+                    .unwrap_or_else(|| std::io::Error::other("relay bind failed"))
+                    .into());
+            }
+        };
         let local = endpoint.local_addr()?;
         let tcp = std::net::TcpListener::bind(local)?;
         tcp.set_nonblocking(true)?;
@@ -490,7 +514,7 @@ async fn serve_api(
         }
         let len = u32::from_be_bytes(len) as usize;
         if len > MAX_API_MSG {
-            conn.close(5u32.into(), b"messaggio troppo grande");
+            conn.close(5u32.into(), b"message too large");
             break;
         }
         let mut req = vec![0u8; len];
@@ -519,11 +543,11 @@ async fn handle(
     let mut head = [0u8; 6];
     tokio::time::timeout(Duration::from_secs(10), recv.read_exact(&mut head))
         .await
-        .map_err(|_| TransportError::Protocol("saluto mancante".into()))?
+        .map_err(|_| TransportError::Protocol("hello missing".into()))?
         .map_err(quic_err)?;
     if &head[..4] != MAGIC || head[4] != 1 {
         conn.close(1u32.into(), b"protocollo");
-        return Err(TransportError::Protocol("saluto non valido".into()));
+        return Err(TransportError::Protocol("invalid hello".into()));
     }
     if head[5] == KIND_API {
         return serve_api(conn, send, recv, handler, api_per_sec).await;
@@ -540,7 +564,7 @@ async fn handle(
     let mut join = [0u8; JOIN_LEN];
     tokio::time::timeout(Duration::from_secs(10), recv.read_exact(&mut join))
         .await
-        .map_err(|_| TransportError::Protocol("saluto mancante".into()))?
+        .map_err(|_| TransportError::Protocol("hello missing".into()))?
         .map_err(quic_err)?;
     let mut id = [0u8; 16];
     id.copy_from_slice(&join[..16]);
@@ -556,7 +580,7 @@ async fn handle(
         let _ = send.write_all(reason.as_bytes()).await;
         let _ = send.shutdown().await;
         tokio::time::sleep(Duration::from_millis(200)).await;
-        conn.close(4u32.into(), b"non autorizzato");
+        conn.close(4u32.into(), b"not authorized");
         return Err(TransportError::PeerRejected(reason));
     }
     send.write_all(&[JOIN_OK]).await.map_err(quic_err)?;
@@ -581,16 +605,16 @@ async fn handle_tcp(
     let mut head = [0u8; 6];
     tokio::time::timeout(Duration::from_secs(10), stream.read_exact(&mut head))
         .await
-        .map_err(|_| TransportError::Protocol("saluto mancante".into()))??;
+        .map_err(|_| TransportError::Protocol("hello missing".into()))??;
     if &head[..4] != MAGIC || head[4] != 1 {
-        return Err(TransportError::Protocol("saluto non valido".into()));
+        return Err(TransportError::Protocol("invalid hello".into()));
     }
     if head[5] == KIND_API {
         let (recv, send) = tokio::io::split(stream);
         return serve_api_io(send, recv, handler, api_per_sec).await;
     }
     if head[5] == crate::telefono::KIND_PHONE {
-        let reason = "cellulare: serve UDP";
+        let reason = "phone: UDP required";
         let _ = stream.write_all(&[JOIN_DENIED]).await;
         let _ = stream.write_all(reason.as_bytes()).await;
         return Err(TransportError::PeerRejected(reason.into()));
@@ -603,7 +627,7 @@ async fn handle_tcp(
     let mut join = [0u8; JOIN_LEN];
     tokio::time::timeout(Duration::from_secs(10), stream.read_exact(&mut join))
         .await
-        .map_err(|_| TransportError::Protocol("saluto mancante".into()))??;
+        .map_err(|_| TransportError::Protocol("hello missing".into()))??;
     let mut id = [0u8; 16];
     id.copy_from_slice(&join[..16]);
     let role = join[16];
@@ -668,7 +692,7 @@ async fn serve_phone(
     let mut head = [0u8; crate::telefono::PHONE_LEN];
     tokio::time::timeout(Duration::from_secs(10), recv.read_exact(&mut head))
         .await
-        .map_err(|_| TransportError::Protocol("saluto mancante".into()))?
+        .map_err(|_| TransportError::Protocol("hello missing".into()))?
         .map_err(quic_err)?;
     let mut session = [0u8; 16];
     let mut token = [0u8; 16];
@@ -677,7 +701,7 @@ async fn serve_phone(
     token.copy_from_slice(&head[16..32]);
     invite.copy_from_slice(&head[32..48]);
     let auth = match &phone {
-        None => Err("cellulare non attivo su questo centralino".to_string()),
+        None => Err("phone not enabled on this broker".to_string()),
         Some(_) => {
             let h = handler.clone();
             tokio::task::spawn_blocking(move || h.authorize_phone(session, token))
@@ -691,7 +715,7 @@ async fn serve_phone(
         let _ = send.write_all(reason.as_bytes()).await;
         let _ = send.shutdown().await;
         tokio::time::sleep(Duration::from_millis(200)).await;
-        conn.close(4u32.into(), b"non autorizzato");
+        conn.close(4u32.into(), b"not authorized");
         return Err(TransportError::PeerRejected(reason));
     };
     send.write_all(&[JOIN_OK]).await.map_err(quic_err)?;
@@ -727,11 +751,11 @@ async fn bridge_quic(
     // Ogni senso, finito il flusso, chiude in modo ordinato il lato opposto così
     // gli ultimi messaggi (per esempio «chiave rimossa») arrivano sempre.
     let ab = async {
-        let _ = copy_limited(&mut a_recv, &mut b_send).await;
+        let _ = copy_limited(&mut a_recv, &mut b_send, BANDWIDTH.load(Ordering::Relaxed)).await;
         let _ = b_send.shutdown().await;
     };
     let ba = async {
-        let _ = copy_limited(&mut b_recv, &mut a_send).await;
+        let _ = copy_limited(&mut b_recv, &mut a_send, BANDWIDTH.load(Ordering::Relaxed)).await;
         let _ = a_send.shutdown().await;
     };
     let a_d = a_conn.clone();
@@ -780,11 +804,11 @@ async fn bridge_mixed(a: Pipe, b: Pipe) {
     let (mut a_recv, mut a_send, a_conn) = split_pipe(a);
     let (mut b_recv, mut b_send, b_conn) = split_pipe(b);
     let ab = async {
-        let _ = copy_limited(&mut a_recv, &mut b_send).await;
+        let _ = copy_limited(&mut a_recv, &mut b_send, BANDWIDTH.load(Ordering::Relaxed)).await;
         let _ = b_send.shutdown().await;
     };
     let ba = async {
-        let _ = copy_limited(&mut b_recv, &mut a_send).await;
+        let _ = copy_limited(&mut b_recv, &mut a_send, BANDWIDTH.load(Ordering::Relaxed)).await;
         let _ = a_send.shutdown().await;
     };
     tokio::join!(ab, ba);
@@ -918,7 +942,7 @@ impl RelayClient {
                     if status[0] != JOIN_OK {
                         let reason = recv.read_to_end(1024).await.unwrap_or_default();
                         return Err(TransportError::PeerRejected(format!(
-                            "il centralino non autorizza l'ingresso: {}",
+                            "the broker does not authorize join: {}",
                             String::from_utf8_lossy(&reason)
                         )));
                     }
@@ -944,7 +968,7 @@ impl RelayClient {
             let mut reason = Vec::new();
             let _ = stream.read_to_end(&mut reason).await;
             return Err(TransportError::PeerRejected(format!(
-                "il centralino non autorizza l'ingresso: {}",
+                "the broker does not authorize join: {}",
                 String::from_utf8_lossy(&reason)
             )));
         }
@@ -1029,7 +1053,7 @@ impl ApiClient {
                 recv.read_exact(&mut rlen).await.map_err(quic_err)?;
                 let rlen = u32::from_be_bytes(rlen) as usize;
                 if rlen > MAX_API_MSG {
-                    return Err(TransportError::Protocol("risposta troppo grande".into()));
+                    return Err(TransportError::Protocol("response too large".into()));
                 }
                 let mut resp = vec![0u8; rlen];
                 recv.read_exact(&mut resp).await.map_err(quic_err)?;
@@ -1042,7 +1066,7 @@ impl ApiClient {
                 stream.read_exact(&mut rlen).await?;
                 let rlen = u32::from_be_bytes(rlen) as usize;
                 if rlen > MAX_API_MSG {
-                    return Err(TransportError::Protocol("risposta troppo grande".into()));
+                    return Err(TransportError::Protocol("response too large".into()));
                 }
                 let mut resp = vec![0u8; rlen];
                 stream.read_exact(&mut resp).await?;

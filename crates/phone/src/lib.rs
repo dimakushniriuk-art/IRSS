@@ -7,7 +7,8 @@
 //! - [`invito`]: contenuto del QR e verifica reciproca telefono/tecnico.
 //! - [`collegamento`]: WebRTC lato tecnico con `str0m` (senza rete propria).
 //! - [`cripto`]: DTLS e SRTP in Rust puro.
-//! - [`g711`]: audio G.711 µ-law.
+//! - [`g711`]: audio G.711 µ-law (ripiego).
+//! - [`opus`]: audio Opus a 48 kHz.
 //! - [`tecnico`]: lato tecnico in rete (tunnel verso il centralino).
 //! - [`PAGINA`]: la pagina web del telefono.
 #![forbid(unsafe_code)]

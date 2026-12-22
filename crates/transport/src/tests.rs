@@ -427,6 +427,62 @@ async fn relay_chiude_chi_manda_troppe_richieste() {
     assert_eq!(errori, 1, "raffica non fermata");
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn relay_tiene_cento_connessioni_insieme() {
+    let r = RelayServer::bind("127.0.0.1:0".parse().unwrap())
+        .unwrap()
+        .with_limits(crate::RelayLimits {
+            per_ip: 200,
+            total: 200,
+            new_per_ip_10s: 200,
+            api_per_sec: 200,
+            ..Default::default()
+        });
+    let addr = r.local_addr().unwrap();
+    let cert = r.certificate_der();
+    tokio::spawn(r.serve(Arc::new(OpenRelay)));
+    let c = RelayClient::new(addr, &cert).unwrap();
+    let mut aperte = Vec::new();
+    for i in 0..100 {
+        aperte.push(
+            c.api()
+                .await
+                .unwrap_or_else(|e| panic!("connessione {i}: {e}")),
+        );
+    }
+    assert_eq!(aperte.len(), 100);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn relay_tiene_cento_sessioni_insieme() {
+    let r = RelayServer::bind("127.0.0.1:0".parse().unwrap())
+        .unwrap()
+        .with_limits(crate::RelayLimits {
+            per_ip: 400,
+            total: 400,
+            new_per_ip_10s: 400,
+            api_per_sec: 400,
+            ..Default::default()
+        });
+    let addr = r.local_addr().unwrap();
+    let cert = r.certificate_der();
+    tokio::spawn(r.serve(Arc::new(OpenRelay)));
+    let mut aperte = Vec::new();
+    for i in 0..100u8 {
+        let mut sid = [0u8; 16];
+        sid[0] = i;
+        sid[1] = 9;
+        let mc = RelayClient::new(addr, &cert).unwrap();
+        let tc = RelayClient::new(addr, &cert).unwrap();
+        let (m, t) = tokio::join!(mc.open(sid, 1, [0; 16]), tc.open(sid, 2, [0; 16]));
+        aperte.push((
+            m.unwrap_or_else(|e| panic!("macchina {i}: {e}")),
+            t.unwrap_or_else(|e| panic!("tecnico {i}: {e}")),
+        ));
+    }
+    assert_eq!(aperte.len(), 100);
+}
+
 /// Generatore pseudo-casuale semplice e riproducibile (xorshift).
 struct Rng(u64);
 impl Rng {

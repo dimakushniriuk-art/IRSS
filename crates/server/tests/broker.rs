@@ -298,7 +298,7 @@ fn tecnico_revocato_dopo_il_login() {
     let mut m = mondo();
     let cert = m.cert_tecnico.clone();
     let t = login(&mut m.broker, &m.tecnico, &cert).unwrap();
-    m.broker.update_revocations(crl(&m.ca, vec![[2; 16]]));
+    m.broker.update_revocations(crl(&m.ca, vec![[2; 16]]), NOW);
     assert_eq!(
         m.broker.request_session(&t, &qr(&m), Profile::FULL, NOW),
         Err(BrokerError::Proto(ProtoError::Revoked))
@@ -733,7 +733,12 @@ fn battito_chiude_per_durata_inattivita_e_revoca() {
     let (t, mt, id) = accettata(&mut m);
     m.broker.authorize_join(&id, 2, &t, NOW + 3).unwrap();
     m.broker.authorize_join(&id, 1, &mt, NOW + 3).unwrap();
-    m.broker.update_revocations(crl(&m.ca, vec![[1; 16]]));
+    m.broker
+        .update_revocations(crl(&m.ca, vec![[1; 16]]), NOW + 4);
+    assert!(
+        m.broker.sessions_view().iter().all(|s| s.0 != id),
+        "la revoca chiude subito la sessione"
+    );
     assert_eq!(
         m.broker.session_pulse(&t, &id, NOW + 5).unwrap(),
         (false, "certificate revoked".into())
@@ -780,6 +785,28 @@ fn migra_i_codici_dal_file_della_fase_0() {
     let b = Broker::with_storage(anchor, crl(&m.ca, vec![]), &dir, NOW).unwrap();
     assert_eq!(b.used_codes(), 1);
     assert!(dir.join("centralino.sqlite").exists());
+}
+
+#[test]
+fn migra_i_certificati_dai_file() {
+    let dir = dir_prova("migra-cert");
+    std::fs::create_dir_all(dir.join("certificati")).unwrap();
+    let m = mondo();
+    let macchina = cert_fn2(&m);
+    std::fs::write(
+        dir.join("certificati").join("macchina.cert"),
+        macchina.to_bytes().unwrap(),
+    )
+    .unwrap();
+    std::fs::write(dir.join("tecnico.cert"), m.cert_tecnico.to_bytes().unwrap()).unwrap();
+    let anchor = TrustAnchor::new(Env::Dev, &m.ca.public_key());
+    let b = Broker::with_storage(anchor, crl(&m.ca, vec![]), &dir, NOW).unwrap();
+    assert!(b.machines_view().iter().any(|(n, _, _)| n == "MAC-0001"));
+    assert!(
+        b.technicians_view()
+            .iter()
+            .any(|(n, _, _)| n == "Mario Rossi")
+    );
 }
 
 #[test]

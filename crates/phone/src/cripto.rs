@@ -46,20 +46,20 @@ impl Certificato {
     /// Crea un certificato P-256 autofirmato con un numero di serie casuale.
     pub fn nuovo() -> Result<Self, PhoneError> {
         let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)
-            .map_err(|_| PhoneError::Crypto("chiave DTLS"))?;
+            .map_err(|_| PhoneError::Crypto("DTLS key"))?;
         let mut params = rcgen::CertificateParams::new(Vec::<String>::new())
-            .map_err(|_| PhoneError::Crypto("certificato DTLS"))?;
+            .map_err(|_| PhoneError::Crypto("DTLS certificate"))?;
         let mut dn = rcgen::DistinguishedName::new();
         dn.push(rcgen::DnType::CommonName, "IRSS tecnico");
         params.distinguished_name = dn;
         // Numero di serie diverso per ogni certificato (Firefox lo richiede).
         let mut serial = [0u8; 16];
-        getrandom::fill(&mut serial).map_err(|_| PhoneError::Crypto("casuale"))?;
+        getrandom::fill(&mut serial).map_err(|_| PhoneError::Crypto("random"))?;
         serial[0] &= 0x7f;
         params.serial_number = Some(serial.to_vec().into());
         let cert = params
             .self_signed(&key)
-            .map_err(|_| PhoneError::Crypto("certificato DTLS"))?;
+            .map_err(|_| PhoneError::Crypto("DTLS certificate"))?;
         let der = cert.der().to_vec();
         let impronta: [u8; 32] = Sha256::digest(&der).into();
         Ok(Certificato {
@@ -149,7 +149,7 @@ impl DtlsProvider for Dtls {
             DtlsVersion::Auto => dimpl::Dtls::new_auto(config, c, now),
             _ => {
                 return Err(str0m::crypto::CryptoError::Other(
-                    "versione DTLS non gestita".into(),
+                    "DTLS version not supported".into(),
                 ));
             }
         };

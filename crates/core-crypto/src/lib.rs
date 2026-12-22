@@ -66,6 +66,8 @@ pub enum Domain {
     AdminLogin,
     /// Firma periodica della catena del registro eventi.
     AuditSeal,
+    /// Manifesto del pacchetto modelli di traduzione.
+    ModelPackage,
 }
 
 impl Domain {
@@ -80,6 +82,7 @@ impl Domain {
             Domain::ChannelBinding => b"IRSS/v1/channel-binding",
             Domain::UpdateManifest => b"IRSS/v1/update-manifest",
             Domain::SessionLog => b"IRSS/v1/session-log",
+            Domain::ModelPackage => b"IRSS/v1/model-package",
             Domain::AdminLogin => b"IRSS/v1/admin-login",
             Domain::AuditSeal => b"IRSS/v1/audit-seal",
         }

@@ -166,9 +166,7 @@ impl InputGate {
     /// gli eventi per rilasciare tasti e pulsanti rimasti premuti.
     pub fn set_enabled(&mut self, on: bool) -> Result<Vec<InputEvent>, InputError> {
         if on && !self.profile.control {
-            return Err(InputError::Rejected(
-                "il cliente ha concesso solo la visualizzazione",
-            ));
+            return Err(InputError::Rejected("the customer granted view only"));
         }
         self.enabled = on;
         Ok(if on { Vec::new() } else { self.release_all() })
@@ -182,20 +180,18 @@ impl InputGate {
     /// Controlla un evento. Se passa, lo restituisce pronto per l'invio al sistema.
     pub fn check(&mut self, ev: InputEvent, now: Instant) -> Result<InputEvent, InputError> {
         if !self.profile.control {
-            return Err(InputError::Rejected(
-                "il cliente ha concesso solo la visualizzazione",
-            ));
+            return Err(InputError::Rejected("the customer granted view only"));
         }
         if !self.enabled {
             return Err(InputError::Rejected(
-                "il cliente non ha abilitato mouse e tastiera",
+                "the customer has not enabled mouse and keyboard",
             ));
         }
         match self.window_start {
             Some(s) if now.duration_since(s) < Duration::from_secs(1) => {
                 self.in_window += 1;
                 if self.in_window > MAX_EVENTS_PER_SECOND {
-                    return Err(InputError::Rejected("troppi eventi al secondo"));
+                    return Err(InputError::Rejected("too many events per second"));
                 }
             }
             _ => {
@@ -214,16 +210,16 @@ impl InputGate {
             }
             InputEvent::Wheel { dy } => {
                 if !(-10..=10).contains(dy) {
-                    return Err(InputError::Rejected("rotellina"));
+                    return Err(InputError::Rejected("wheel"));
                 }
             }
             InputEvent::Key { key, down } => {
                 match key {
                     KeyCode::Named(NamedKey::F(n)) if !(1..=12).contains(n) => {
-                        return Err(InputError::Rejected("tasto funzione"));
+                        return Err(InputError::Rejected("function key"));
                     }
                     KeyCode::Char(c) if c.is_control() => {
-                        return Err(InputError::Rejected("carattere di controllo"));
+                        return Err(InputError::Rejected("control character"));
                     }
                     _ => {}
                 }
@@ -235,7 +231,7 @@ impl InputGate {
             }
             InputEvent::Text(t) => {
                 if t.chars().count() > MAX_TEXT || t.chars().any(char::is_control) {
-                    return Err(InputError::Rejected("testo"));
+                    return Err(InputError::Rejected("text"));
                 }
             }
         }

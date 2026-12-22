@@ -76,8 +76,8 @@ Ogni blocco si chiude con piano, stato, decisioni, commit, push e pull request. 
 - Modelli di traduzione nel pacchetto, con manifesto.
 - Misura automatica di dimensione e memoria in CI.
 
-## 12. Cellulare e traduzione, lato codice `[~]`
-- Opus: prove automatiche sul codec fatte; il telefono resta su G.711 finché `opus-rs` ha `unsafe`.
+## 12. Cellulare e traduzione, lato codice `[x]`
+- Opus: il collegamento usa Opus se il telefono lo offre; G.711 resta come ripiego.
 - Prova automatica delle 15 lingue con frasi tecniche.
 - Arabo solo quando il testo misto si legge dritto (ancora fuori).
 

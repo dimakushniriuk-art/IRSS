@@ -17,7 +17,7 @@ pub async fn session_pulse(
             open: false,
             reason,
         } => Ok(Some(reason)),
-        _ => Err("risposta inattesa del centralino".into()),
+        _ => Err("unexpected broker response".into()),
     }
 }
 
@@ -45,7 +45,7 @@ pub async fn login(
         server_time,
     } = call(api, &ApiRequest::Challenge).await?
     else {
-        return Err("risposta inattesa del centralino".into());
+        return Err("unexpected broker response".into());
     };
     let sig = key
         .sign(Domain::TechLogin, &challenge)
@@ -66,7 +66,7 @@ pub async fn login(
                 i64::try_from(server_time).unwrap_or(0) - i64::try_from(local_now).unwrap_or(0);
             Ok((token, subject, offset))
         }
-        _ => Err("risposta inattesa del centralino".into()),
+        _ => Err("unexpected broker response".into()),
     }
 }
 
@@ -140,19 +140,19 @@ pub async fn send_pending_logs(
         let done = match upload_log(api, token, bytes).await {
             Ok(ApiResponse::LogStored(h)) => {
                 out.push(format!(
-                    "Registro di sessione consegnato al centralino: {name} (SHA-256 {})",
+                    "Session log delivered to the broker: {name} (SHA-256 {})",
                     irss_core_crypto::hex(&h)
                 ));
                 true
             }
             Ok(_) => {
-                out.push(format!("Registro {name}: risposta inattesa del centralino"));
+                out.push(format!("Log {name}: unexpected broker response"));
                 false
             }
             Err(e) if e.contains("already stored") => true,
             Err(e) => {
                 out.push(format!(
-                    "Registro {name} non consegnato ({e}): riprovo al prossimo avvio"
+                    "Log {name} not delivered ({e}): will retry at next start"
                 ));
                 false
             }

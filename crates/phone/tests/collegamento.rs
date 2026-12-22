@@ -1,12 +1,13 @@
 //! Prova del collegamento tecnico ↔ telefono senza rete e senza browser: il
-//! «telefono» è un secondo `str0m` che invia video VP8 e audio G.711.
+//! «telefono» è un secondo `str0m` che invia video VP8 e audio Opus.
 #![allow(clippy::unwrap_used, clippy::panic, missing_docs)]
 
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use irss_phone::invito::impronta_sdp;
-use irss_phone::{Certificato, Collegamento, Evento, Invito, PhoneError, cripto, g711};
+use irss_phone::opus::{self, Encoder as OpusEncoder};
+use irss_phone::{Certificato, Collegamento, Evento, Invito, PhoneError, cripto};
 use str0m::change::{SdpAnswer, SdpPendingOffer};
 use str0m::format::Codec;
 use str0m::media::{Direction, Frequency, MediaKind, MediaTime, Mid};
@@ -27,6 +28,7 @@ struct Telefono {
 fn telefono(now: Instant) -> (Telefono, String, SdpPendingOffer) {
     let mut rtc = RtcConfig::new()
         .set_crypto_provider(cripto::fornitore())
+        .enable_opus(true, false)
         .enable_pcmu(true, false)
         .build(now);
     rtc.add_local_candidate(Candidate::host(TELEFONO.parse().unwrap(), "udp").unwrap());
@@ -127,6 +129,7 @@ fn video_e_audio_dal_telefono_e_voce_dal_tecnico() {
         vp8_encoder::Encoder::new(vp8_encoder::EncoderConfig::new(w, h, 25, 400_000)).unwrap();
     let mut n = 0u32;
     let mut audio_t = 0u64;
+    let mut opus_enc = OpusEncoder::new().unwrap();
     let (immagini, dim, audio) = gira(&mut tel, &mut tec, &mut now, 400, |tel, tec, now| {
         if !tel.collegato {
             return;
@@ -148,17 +151,19 @@ fn video_e_audio_dal_telefono_e_voce_dal_tecnico() {
             }
         }
         if n.is_multiple_of(2) {
-            let pcm = vec![1000i16; g711::CAMPIONI_20MS];
+            let pcm8 = vec![1000i16; 160];
+            let pcm48 = opus::upsample_8k_to_48k(&pcm8);
+            let packet = opus_enc.encode(&pcm48).unwrap();
             let wr = tel.rtc.writer(tel.audio).unwrap();
             let pt = wr
                 .payload_params()
-                .find(|p| p.spec().codec == Codec::PCMU)
+                .find(|p| p.spec().codec == Codec::Opus)
                 .unwrap()
                 .pt();
-            let t = MediaTime::new(audio_t, Frequency::EIGHT_KHZ);
-            audio_t += 160;
-            wr.write(pt, now, t, g711::codifica_blocco(&pcm)).unwrap();
-            tec.invia_audio(&pcm, now);
+            let t = MediaTime::new(audio_t, Frequency::FORTY_EIGHT_KHZ);
+            audio_t += opus::CAMPIONI_20MS as u64;
+            wr.write(pt, now, t, packet).unwrap();
+            tec.invia_audio(&pcm8, now);
         }
     });
     assert!(tel.collegato, "il telefono non si è collegato");
@@ -169,7 +174,7 @@ fn video_e_audio_dal_telefono_e_voce_dal_tecnico() {
         "audio dal telefono: {}",
         tec.pacchetti_audio
     );
-    assert!(audio >= 100 * 160, "audio dal tecnico: {audio} byte");
+    assert!(tel.audio_ricevuto >= 100, "audio dal tecnico: {audio} byte");
     assert!(!tec.chiuso());
 
     // Il telefono smette di trasmettere: il tecnico chiude dopo il silenzio.

@@ -367,7 +367,7 @@ impl Broker {
                 }
                 self.record(now, format!("{} chiede il gettone di comando", who.subject));
             }
-            PartyOp::PassCommand { to } | PartyOp::Handover { to } => {
+            PartyOp::PassCommand { to } => {
                 if !is_tech {
                     return self.fail(now, "comando", BrokerError::WrongRole);
                 }
@@ -385,6 +385,50 @@ impl Broker {
                     }
                 }
                 self.record(now, format!("{} passa il comando a {to}", who.subject));
+            }
+            PartyOp::Handover { to } => {
+                if !is_tech {
+                    return self.fail(now, "comando", BrokerError::WrongRole);
+                }
+                let commander = self.rooms.get(&room_id).and_then(|r| r.commander.clone());
+                if commander.as_deref() != Some(who.subject.as_str()) {
+                    return self.fail(now, "comando", BrokerError::CommandDenied);
+                }
+                if to == who.subject {
+                    return self.fail(now, "comando", BrokerError::CommandDenied);
+                }
+                if self.ensure_member(&room_id, &to).is_err() {
+                    return self.fail(now, "comando", BrokerError::NotInRoom);
+                }
+                if let Some(room) = self.rooms.get_mut(&room_id) {
+                    room.commander = Some(to.clone());
+                    for m in &mut room.members {
+                        m.view_only = m.name != to;
+                    }
+                }
+                // Il collega resta. Chi passa la sessione esce, tranne il
+                // primo tecnico: la sua sessione tiene aperto il canale
+                // con la macchina, quindi resta in sola visione.
+                if *session != room_id {
+                    if let Some(r) = self.requests.get_mut(session) {
+                        r.closed = true;
+                    }
+                    if let Some(room) = self.rooms.get_mut(&room_id) {
+                        room.members.retain(|m| m.name != who.subject);
+                    }
+                    self.record(
+                        now,
+                        format!("{} passa la sessione a {to} e esce", who.subject),
+                    );
+                } else {
+                    self.record(
+                        now,
+                        format!(
+                            "{} passa la sessione a {to} e resta in sola visione",
+                            who.subject
+                        ),
+                    );
+                }
             }
             PartyOp::ReleaseCommand => {
                 if !is_tech {

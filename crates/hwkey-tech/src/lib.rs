@@ -55,7 +55,7 @@ impl Fido2Key {
     /// Apre la YubiKey FIDO2. Oggi restituisce sempre «hardware non disponibile».
     pub fn open() -> Result<Self, TechKeyError> {
         Err(TechKeyError::Unavailable(
-            "FIDO2: serve la YubiKey vera; webauthn.dll arriva dopo".into(),
+            "FIDO2: the real YubiKey is required; webauthn.dll comes later".into(),
         ))
     }
 }
@@ -66,7 +66,7 @@ impl Signer for Fido2Key {
     }
 
     fn sign_prehash(&self, _digest: &[u8; 32]) -> Result<Vec<u8>, CryptoError> {
-        Err(CryptoError::Signing("FIDO2 non disponibile".into()))
+        Err(CryptoError::Signing("FIDO2 unavailable".into()))
     }
 }
 

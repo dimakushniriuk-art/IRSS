@@ -2,7 +2,7 @@
 //! chi lo usa consegna i pacchetti ricevuti e spedisce quelli in uscita.
 //!
 //! - Video solo dal telefono al tecnico (VP8, decodificato in Rust).
-//! - Audio nei due sensi (G.711 µ-law).
+//! - Audio nei due sensi: Opus se il telefono lo offre, altrimenti G.711 µ-law.
 //! - ICE «lite»: il tecnico non cerca indirizzi, ne dichiara uno solo (quello
 //!   del relay del centralino); il telefono lo contatta.
 
@@ -19,6 +19,7 @@ use str0m::{Candidate, Event, IceConnectionState, Input, Output, Rtc, RtcConfig}
 
 use crate::cripto::{Certificato, fornitore};
 use crate::invito::{Invito, impronta_sdp};
+use crate::opus::{self, Decoder as OpusDecoder, Encoder as OpusEncoder};
 use crate::{PhoneError, g711};
 
 /// Lato massimo dell'immagine accettata dal telefono (pixel).
@@ -58,6 +59,8 @@ pub struct Collegamento {
     locale: SocketAddr,
     video: Option<Mid>,
     audio: Option<Mid>,
+    opus_enc: Option<OpusEncoder>,
+    opus_dec: Option<OpusDecoder>,
     decoder: Option<vp8_decoder::Decoder>,
     attesa_chiave: bool,
     ultimo_pli: Option<Instant>,
@@ -95,36 +98,38 @@ impl Collegamento {
         now: Instant,
     ) -> Result<(Self, String), PhoneError> {
         if certificato.impronta != invito.impronta {
-            return Err(PhoneError::Invito("certificato diverso dall'invito"));
+            return Err(PhoneError::Invito("certificate does not match the invite"));
         }
         if offerta.len() > SDP_MASSIMO {
-            return Err(PhoneError::Sdp("offerta troppo lunga"));
+            return Err(PhoneError::Sdp("offer too long"));
         }
         let fp = impronta_sdp(offerta)?;
         if !invito.verifica_mac(&fp, mac) {
-            return Err(PhoneError::Rifiutato("firma del telefono non valida"));
+            return Err(PhoneError::Rifiutato("phone signature not valid"));
         }
-        let offer = SdpOffer::from_sdp_string(offerta).map_err(|_| PhoneError::Sdp("offerta"))?;
+        let offer = SdpOffer::from_sdp_string(offerta).map_err(|_| PhoneError::Sdp("offer"))?;
         let mut rtc = RtcConfig::new()
             .set_crypto_provider(fornitore())
             .set_dtls_cert(certificato.cert.clone())
             .set_ice_lite(true)
             .clear_codecs()
             .enable_vp8(true)
+            .enable_opus(true, false)
             .enable_pcmu(true, false)
             .build(now);
-        let cand =
-            Candidate::host(locale, "udp").map_err(|_| PhoneError::Sdp("indirizzo locale"))?;
+        let cand = Candidate::host(locale, "udp").map_err(|_| PhoneError::Sdp("local address"))?;
         rtc.add_local_candidate(cand);
         let answer = rtc
             .sdp_api()
             .accept_offer(offer)
-            .map_err(|_| PhoneError::Sdp("offerta non accettabile"))?;
+            .map_err(|_| PhoneError::Sdp("offer not acceptable"))?;
         let mut c = Collegamento {
             rtc,
             locale,
             video: None,
             audio: None,
+            opus_enc: OpusEncoder::new().ok(),
+            opus_dec: OpusDecoder::new().ok(),
             decoder: None,
             attesa_chiave: true,
             ultimo_pli: None,
@@ -198,6 +203,24 @@ impl Collegamento {
         let Some(w) = self.rtc.writer(mid) else {
             return;
         };
+        let opus_pt = w
+            .payload_params()
+            .find(|p| p.spec().codec == Codec::Opus)
+            .map(|p| p.pt());
+        if let (Some(pt), Some(enc)) = (opus_pt, self.opus_enc.as_mut()) {
+            let up = opus::upsample_8k_to_48k(pcm);
+            if up.len() == opus::CAMPIONI_20MS
+                && let Ok(packet) = enc.encode(&up)
+            {
+                let t = MediaTime::new(self.tempo_audio, Frequency::FORTY_EIGHT_KHZ);
+                self.tempo_audio += opus::CAMPIONI_20MS as u64;
+                if w.write(pt, now, t, packet).is_err() {
+                    return;
+                }
+                self.svuota(now);
+                return;
+            }
+        }
         let Some(pt) = w
             .payload_params()
             .find(|p| p.spec().codec == Codec::PCMU)
@@ -258,6 +281,15 @@ impl Collegamento {
                         self.attesa_chiave = true;
                     }
                     self.video_frame(&d.data, now);
+                } else if Some(d.mid) == self.audio && d.params.spec().codec == Codec::Opus {
+                    self.pacchetti_audio += 1;
+                    if d.data.len() <= 4000
+                        && let Some(dec) = self.opus_dec.as_mut()
+                        && let Ok(pcm48) = dec.decode(&d.data)
+                    {
+                        self.eventi
+                            .push_back(Evento::Audio(opus::downsample_48k_to_8k(&pcm48)));
+                    }
                 } else if Some(d.mid) == self.audio && d.params.spec().codec == Codec::PCMU {
                     self.pacchetti_audio += 1;
                     if d.data.len() <= 4000 {

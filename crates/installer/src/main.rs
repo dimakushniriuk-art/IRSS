@@ -70,7 +70,8 @@ fn run(args: &[String]) -> Result<(), String> {
             || name_s.ends_with(".bat")
             || name_s.ends_with(".md")
             || name_s == "aggiornamenti.pub"
-            || name_s == "modelli.manifesto";
+            || name_s == "modelli.manifesto"
+            || name_s == "PACCHETTO.sig";
         if path.is_file() && keep {
             copy_file(&path, &dst.join(&name))?;
             copied += 1;
