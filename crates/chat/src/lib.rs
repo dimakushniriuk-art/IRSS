@@ -62,6 +62,53 @@ pub struct Translated {
     pub uncertain: bool,
 }
 
+/// Lunghezza massima di ogni campo del rapporto (caratteri): con la
+/// traduzione allegata il messaggio resta sotto il limite di un messaggio.
+pub const MAX_REPORT_FIELD: usize = 1_500;
+
+/// Testi del rapporto di fine sessione scritti dal tecnico.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportText {
+    /// Il problema segnalato.
+    pub problem: String,
+    /// La causa trovata.
+    pub cause: String,
+    /// Cosa è stato fatto.
+    pub solution: String,
+    /// Problema risolto.
+    pub solved: bool,
+}
+
+impl ReportText {
+    /// Toglie i caratteri di controllo e rifiuta campi troppo lunghi (i
+    /// campi possono essere vuoti).
+    pub fn cleaned(&self) -> Result<ReportText, ChatError> {
+        let f = |t: &str| {
+            let t: String = t
+                .trim()
+                .chars()
+                .filter(|c| *c == '\n' || !c.is_control())
+                .collect();
+            if t.chars().count() > MAX_REPORT_FIELD {
+                Err(ChatError::BadText)
+            } else {
+                Ok(t)
+            }
+        };
+        Ok(ReportText {
+            problem: f(&self.problem)?,
+            cause: f(&self.cause)?,
+            solution: f(&self.solution)?,
+            solved: self.solved,
+        })
+    }
+
+    /// Tutti i campi di testo vuoti.
+    pub fn is_empty(&self) -> bool {
+        self.problem.is_empty() && self.cause.is_empty() && self.solution.is_empty()
+    }
+}
+
 /// Messaggi della chat sul canale.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ChatWire {
@@ -104,6 +151,17 @@ pub enum ChatWire {
     },
     /// Il tecnico chiede al cliente di abilitare mouse e tastiera.
     ControlRequest,
+    /// Rapporto di fine sessione (solo dal tecnico): il cliente ne fa il
+    /// suo PDF con le immagini della chat che ha già.
+    Report {
+        /// Testi scritti dal tecnico.
+        text: ReportText,
+        /// Lingua in cui sono scritti.
+        lang: String,
+        /// Traduzione nella lingua del cliente (fatta sul PC del tecnico).
+        #[serde(default)]
+        translation: Option<(String, ReportText)>,
+    },
     /// Il cliente chiede un codice per collegare il cellulare (solo macchina).
     PhoneAsk,
     /// Indirizzo da mostrare come QR al cliente (solo tecnico).
@@ -203,6 +261,15 @@ pub enum ChatEvent {
     },
     /// Il tecnico chiede mouse e tastiera.
     ControlRequest,
+    /// Rapporto di fine sessione dal tecnico.
+    Report {
+        /// Testi originali del tecnico.
+        text: ReportText,
+        /// Lingua dei testi originali.
+        lang: String,
+        /// Traduzione nella lingua di chi legge, se c'è.
+        translation: Option<ReportText>,
+    },
     /// Il cliente chiede di collegare il cellulare.
     PhoneAsk,
     /// Indirizzo (già controllato) da mostrare come QR.
@@ -385,6 +452,18 @@ impl Chat {
         Ok(ChatWire::ControlRequest)
     }
 
+    /// Prepara il rapporto di fine sessione (solo tecnico).
+    pub fn compose_report(&self, text: &ReportText) -> Result<ChatWire, ChatError> {
+        if self.side != Side::Technician {
+            return Err(ChatError::NotAllowed("solo il tecnico invia il rapporto"));
+        }
+        Ok(ChatWire::Report {
+            text: text.cleaned()?,
+            lang: self.lang.clone(),
+            translation: None,
+        })
+    }
+
     /// Chiede un codice per il cellulare (solo cliente).
     pub fn phone_ask(&self) -> Result<ChatWire, ChatError> {
         self.only(
@@ -501,6 +580,27 @@ impl Chat {
                     return Err(ChatError::NotAllowed("richiesta di comando dal cliente"));
                 }
                 Ok(ChatEvent::ControlRequest)
+            }
+            ChatWire::Report {
+                text,
+                lang,
+                translation,
+            } => {
+                if self.side != Side::Machine {
+                    return Err(ChatError::NotAllowed("rapporto dal cliente"));
+                }
+                if !valid_lang(&lang) {
+                    return Err(ChatError::Invalid);
+                }
+                let translation = match translation {
+                    Some((l, t)) if l == self.lang && l != lang => Some(t.cleaned()?),
+                    _ => None,
+                };
+                Ok(ChatEvent::Report {
+                    text: text.cleaned()?,
+                    lang,
+                    translation,
+                })
             }
             ChatWire::PhoneAsk => {
                 self.only(Side::Technician, "richiesta del cellulare dal tecnico")?;
@@ -786,5 +886,75 @@ mod tests {
         }
         // Lingua sconosciuta: italiano.
         assert_eq!(safety_text("STOP", "xx"), safety_text("STOP", "en"));
+    }
+
+    #[test]
+    fn rapporto_solo_dal_tecnico_con_traduzione() {
+        let mut t = Chat::new(Side::Technician, "it");
+        let mut m = Chat::new(Side::Machine, "de");
+        let r = ReportText {
+            problem: " Pressa ferma\u{7} ".into(),
+            cause: "Sensore S3 sporco".into(),
+            solution: String::new(),
+            solved: true,
+        };
+        let ChatWire::Report { text, lang, .. } = t.compose_report(&r).unwrap() else {
+            panic!()
+        };
+        assert_eq!(text.problem, "Pressa ferma");
+        let tradotto = ReportText {
+            problem: "Presse steht".into(),
+            ..text.clone()
+        };
+        let w = ChatWire::Report {
+            text: text.clone(),
+            lang: lang.clone(),
+            translation: Some(("de".into(), tradotto.clone())),
+        };
+        let ChatEvent::Report {
+            text: t2,
+            translation,
+            ..
+        } = m.receive(roundtrip(w)).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(t2, text);
+        assert_eq!(translation, Some(tradotto));
+        // Traduzione in un'altra lingua: ignorata.
+        let w = ChatWire::Report {
+            text: text.clone(),
+            lang,
+            translation: Some(("fr".into(), text.clone())),
+        };
+        assert!(matches!(
+            m.receive(w),
+            Ok(ChatEvent::Report {
+                translation: None,
+                ..
+            })
+        ));
+        // Il cliente non invia rapporti e il tecnico non li riceve.
+        assert!(m.compose_report(&r).is_err());
+        assert!(t.receive(t.compose_report(&r).unwrap()).is_err());
+        // Campi troppo lunghi: rifiutati.
+        let lungo = ReportText {
+            cause: "x".repeat(MAX_REPORT_FIELD + 1),
+            ..r
+        };
+        assert!(t.compose_report(&lungo).is_err());
+        // Il messaggio più grande possibile resta leggibile.
+        let max = ReportText {
+            problem: "é".repeat(MAX_REPORT_FIELD),
+            cause: "é".repeat(MAX_REPORT_FIELD),
+            solution: "é".repeat(MAX_REPORT_FIELD),
+            solved: false,
+        };
+        let w = ChatWire::Report {
+            text: max.clone(),
+            lang: "it".into(),
+            translation: Some(("de".into(), max)),
+        };
+        assert!(ChatWire::from_bytes(&w.to_bytes()).is_ok());
     }
 }

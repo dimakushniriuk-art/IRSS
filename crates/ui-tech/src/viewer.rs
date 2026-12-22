@@ -1,6 +1,7 @@
 //! Sessione nella finestra del tecnico: barra (cliente verificato, durata,
 //! permessi, rete, «Termina»), schermo del cliente, mouse e tastiera, chat.
 
+use crate::rapporto::{ReportForm, open_folder};
 use eframe::egui;
 use irss_input::{Button, InputEvent, KeyCode, NamedKey};
 use irss_proto::Profile;
@@ -123,6 +124,8 @@ pub struct Viewer {
     pub notes: Option<Vec<String>>,
     /// Offrire «New session» a fine sessione (finestra completa).
     pub offer_new: bool,
+    /// Rapporto PDF di fine sessione.
+    report: ReportForm,
 }
 
 impl Viewer {
@@ -169,6 +172,7 @@ impl Viewer {
             phone_out: Vec::new(),
             notes: None,
             offer_new: false,
+            report: ReportForm::default(),
         }
     }
 
@@ -193,6 +197,30 @@ impl Viewer {
     fn send_input(&self, ev: InputEvent) {
         // Coda piena: l'evento si perde invece di bloccare la finestra.
         let _ = self.out.try_send(Outgoing::Input(ev.to_bytes()));
+    }
+
+    /// Salva il rapporto su questo PC, lo invia al cliente e chiude.
+    fn end_with_report(&mut self) {
+        if self.ended {
+            return;
+        }
+        self.ended = true;
+        self.report.saved = Some(self.link.save_report(&self.report.text));
+        let msgs = self.link.send_report_and_end(&self.report.text);
+        if msgs.is_empty() {
+            return;
+        }
+        // In ordine e senza perdere «fine» se la coda è piena.
+        let out = self.out.clone();
+        let _ = std::thread::Builder::new()
+            .name("irss-fine".into())
+            .spawn(move || {
+                for m in msgs {
+                    if out.blocking_send(m).is_err() {
+                        break;
+                    }
+                }
+            });
     }
 
     fn end(&mut self) {
@@ -880,56 +908,87 @@ impl Viewer {
 
         self.palette_ui(&ctx, active);
         if self.confirm_end && active {
+            self.report.prefill(self.link.first_peer_message());
             let m = egui::Modal::new(egui::Id::unique("conferma-termina"))
                 .frame(theme::sheet(24, 26))
                 .show(&ctx, |ui| {
-                    ui.set_width(400.0);
-                    ui.vertical_centered(|ui| {
+                    ui.set_width(520.0);
+                    ui.horizontal(|ui| {
                         let (r, _) =
-                            ui.allocate_exact_size(egui::vec2(64.0, 64.0), egui::Sense::hover());
+                            ui.allocate_exact_size(egui::vec2(48.0, 48.0), egui::Sense::hover());
                         ui.painter()
-                            .circle_filled(r.center(), 32.0, theme::DANGER_SOFT);
-                        art::paint_icon(ui.painter(), r.shrink(18.0), Icon::Power, theme::DANGER);
-                        ui.add_space(6.0);
-                        ui.label(irss_ui_common::bold("End the session?", 22.0));
-                        ui.label(
-                            egui::RichText::new(
-                                "To connect again the customer will have to create a new code.",
-                            )
-                            .color(theme::MUTED),
-                        );
+                            .circle_filled(r.center(), 24.0, theme::DANGER_SOFT);
+                        art::paint_icon(ui.painter(), r.shrink(13.0), Icon::Power, theme::DANGER);
+                        ui.vertical(|ui| {
+                            ui.label(irss_ui_common::bold("End the session?", 21.0));
+                            ui.label(
+                                egui::RichText::new(
+                                    "The PDF report goes to your and the customer's \
+                                     Documents\\Assistenza, with the date and chat images.",
+                                )
+                                .small()
+                                .color(theme::MUTED),
+                            );
+                        });
                     });
+                    ui.add_space(12.0);
+                    self.report.fields(ui);
                     ui.add_space(14.0);
-                    ui.columns(2, |cols| {
-                        if cols[0]
+                    let mut close = false;
+                    ui.horizontal(|ui| {
+                        if ui
                             .add(
-                                egui::Button::new(irss_ui_common::bold("Continue", 15.0))
+                                egui::Button::new(irss_ui_common::bold("Continue", 14.0))
                                     .fill(theme::PANEL)
                                     .stroke(egui::Stroke::new(2.0, theme::LINE))
                                     .corner_radius(egui::CornerRadius::same(16))
-                                    .min_size(egui::vec2(cols[0].available_width(), 50.0)),
+                                    .min_size(egui::vec2(110.0, 46.0)),
                             )
                             .clicked()
                         {
                             self.confirm_end = false;
                         }
-                        if cols[1]
+                        if ui
                             .add(
                                 egui::Button::new(
-                                    irss_ui_common::bold("End", 15.0).color(egui::Color32::WHITE),
+                                    irss_ui_common::bold("End without report", 14.0)
+                                        .color(theme::DANGER_TEXT),
+                                )
+                                .fill(theme::PANEL)
+                                .stroke(egui::Stroke::new(2.0, theme::LINE))
+                                .corner_radius(egui::CornerRadius::same(16))
+                                .min_size(egui::vec2(170.0, 46.0)),
+                            )
+                            .on_hover_text(
+                                "You can still save the report from the summary, on your PC only.",
+                            )
+                            .clicked()
+                        {
+                            close = true;
+                            self.release_all();
+                            self.end();
+                        }
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    irss_ui_common::bold("Save report and end", 14.0)
+                                        .color(egui::Color32::WHITE),
                                 )
                                 .fill(theme::DANGER)
                                 .stroke(egui::Stroke::NONE)
                                 .corner_radius(egui::CornerRadius::same(16))
-                                .min_size(egui::vec2(cols[1].available_width(), 50.0)),
+                                .min_size(egui::vec2(ui.available_width(), 46.0)),
                             )
                             .clicked()
                         {
-                            self.confirm_end = false;
+                            close = true;
                             self.release_all();
-                            self.end();
+                            self.end_with_report();
                         }
                     });
+                    if close {
+                        self.confirm_end = false;
+                    }
                 });
             if m.should_close() {
                 self.confirm_end = false;
@@ -1314,6 +1373,71 @@ impl Viewer {
         }
     }
 
+    /// Rapporto nel riepilogo: dove è stato salvato, oppure il modulo per
+    /// salvarlo ora (solo su questo PC: la sessione è già chiusa).
+    fn report_card(&mut self, ui: &mut egui::Ui) {
+        egui::Frame::new()
+            .fill(theme::BG_DEEP)
+            .corner_radius(egui::CornerRadius::same(16))
+            .inner_margin(egui::Margin::same(14))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                match &self.report.saved {
+                    Some(Ok(path)) => {
+                        let path = path.clone();
+                        ui.horizontal(|ui| {
+                            art::icon(ui, Icon::File, 22.0, theme::OK);
+                            ui.vertical(|ui| {
+                                ui.label(irss_ui_common::bold("PDF report saved", 15.0));
+                                ui.label(
+                                    egui::RichText::new(path.display().to_string())
+                                        .small()
+                                        .color(theme::MUTED),
+                                );
+                            });
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui.button("Open folder").clicked() {
+                                    open_folder(&path);
+                                }
+                            });
+                        });
+                    }
+                    other => {
+                        if let Some(Err(e)) = other {
+                            ui.label(
+                                egui::RichText::new(format!("Report not saved: {e}"))
+                                    .color(theme::DANGER_TEXT),
+                            );
+                            ui.add_space(6.0);
+                        }
+                        self.report.prefill(self.link.first_peer_message());
+                        ui.horizontal(|ui| {
+                            art::icon(ui, Icon::File, 22.0, theme::ACCENT);
+                            ui.vertical(|ui| {
+                                ui.label(irss_ui_common::bold("PDF report", 15.0));
+                                ui.label(
+                                    egui::RichText::new(
+                                        "The session is closed: the report is saved on your PC only.",
+                                    )
+                                    .small()
+                                    .color(theme::MUTED),
+                                );
+                            });
+                        });
+                        ui.add_space(8.0);
+                        self.report.fields(ui);
+                        ui.add_space(8.0);
+                        if ui
+                            .add(theme::primary("Save report", 15.0).min_size(egui::vec2(180.0, 40.0)))
+                            .clicked()
+                        {
+                            self.report.saved = Some(self.link.save_report(&self.report.text));
+                        }
+                    }
+                }
+            });
+    }
+
     /// Riepilogo a fine sessione, a schermo intero.
     #[allow(clippy::too_many_arguments)]
     fn summary(
@@ -1458,6 +1582,8 @@ impl Viewer {
                                     });
                                 });
                             });
+                        ui.add_space(12.0);
+                        self.report_card(ui);
                         ui.add_space(16.0);
                         let ready = self.notes.is_some();
                         ui.horizontal(|ui| {

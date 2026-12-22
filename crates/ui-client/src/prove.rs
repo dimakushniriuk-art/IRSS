@@ -365,7 +365,11 @@ fn avvia_macchina_con(
         ScreenMode::Synthetic,
         files,
         "de".into(),
-        Front { cmds, show },
+        Front {
+            cmds,
+            show,
+            report: None,
+        },
     ));
     (cmd_tx, task, client)
 }

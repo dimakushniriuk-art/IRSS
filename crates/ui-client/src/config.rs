@@ -27,6 +27,8 @@ pub struct Config {
     pub lingua: String,
     /// Cartella dei file ricevuti (facoltativa).
     pub cartella_file: Option<PathBuf>,
+    /// Cartella dei rapporti PDF (facoltativa: `Documenti\Assistenza`).
+    pub cartella_rapporti: Option<PathBuf>,
     /// Cartella della chiave (facoltativa: senza, la chiave si cerca da sola).
     pub chiave: Option<PathBuf>,
     /// Schermo di prova e input solo stampato (sviluppo; automatico fuori da Windows).
@@ -58,7 +60,7 @@ impl Config {
 
     /// Interpreta il testo; `base` è la cartella per i percorsi relativi.
     pub fn parse(text: &str, base: &Path) -> Result<Self, String> {
-        const KEYS: [&str; 10] = [
+        const KEYS: [&str; 11] = [
             "server",
             "cert-server",
             "radice",
@@ -66,6 +68,7 @@ impl Config {
             "chiave-registri",
             "lingua",
             "cartella-file",
+            "cartella-rapporti",
             "chiave",
             "schermo-finto",
             "senza-perdita",
@@ -117,6 +120,7 @@ impl Config {
             chiave_registri: get.get("chiave-registri").map(path),
             lingua,
             cartella_file: get.get("cartella-file").map(path),
+            cartella_rapporti: get.get("cartella-rapporti").map(path),
             chiave: get.get("chiave").map(path),
             schermo_finto: flag("schermo-finto")?,
             senza_perdita: flag("senza-perdita")?,
@@ -127,6 +131,13 @@ impl Config {
     /// cartella dell'utente).
     pub fn files_dir(&self) -> PathBuf {
         self.cartella_file.clone().unwrap_or_else(default_files_dir)
+    }
+
+    /// Cartella dei rapporti PDF (predefinita: `Documenti\Assistenza`).
+    pub fn reports_dir(&self) -> PathBuf {
+        self.cartella_rapporti
+            .clone()
+            .unwrap_or_else(irss_ui_common::report::documents_folder)
     }
 }
 

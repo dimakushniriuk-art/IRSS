@@ -282,6 +282,7 @@ pub fn link_config(
         dest,
         translator,
         flow: Some(irss_transport::Flow::new()),
+        report: None,
     }
 }
 

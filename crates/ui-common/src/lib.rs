@@ -12,6 +12,7 @@ pub mod art;
 mod capture;
 mod link;
 mod record;
+pub mod report;
 pub mod testi;
 pub mod theme;
 pub use capture::{MAX_FPS, send_screen};
@@ -21,57 +22,61 @@ pub use record::{Recorder, save_log};
 /// Famiglia del carattere grassetto di sistema (titoli, pulsanti principali).
 pub const BOLD: &str = "grassetto";
 
+/// Caratteri normali di sistema, nell'ordine in cui si cercano.
+pub(crate) const REGULAR: &[&str] = &[
+    "C:\\Windows\\Fonts\\segoeui.ttf",
+    "C:\\Windows\\Fonts\\arial.ttf",
+    "/System/Library/Fonts/Supplemental/Arial.ttf",
+    "/Library/Fonts/Arial.ttf",
+    "/System/Library/Fonts/Geneva.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+];
+/// Caratteri grassetto di sistema.
+pub(crate) const BOLD_FILES: &[&str] = &[
+    "C:\\Windows\\Fonts\\segoeuib.ttf",
+    "C:\\Windows\\Fonts\\arialbd.ttf",
+    "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+    "/Library/Fonts/Arial Bold.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+];
+/// Caratteri a spaziatura fissa.
+const MONO: &[&str] = &[
+    "C:\\Windows\\Fonts\\consola.ttf",
+    "C:\\Windows\\Fonts\\cour.ttf",
+    "/System/Library/Fonts/Menlo.ttc",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf",
+];
+/// Di riserva per le lingue della chat che il carattere normale non copre
+/// (cinese, hindi, arabo): uno per scrittura, se c'è sul PC.
+pub(crate) const EXTRA: &[&[&str]] = &[
+    &[
+        "C:\\Windows\\Fonts\\msyh.ttc",
+        "C:\\Windows\\Fonts\\simsun.ttc",
+        "/System/Library/Fonts/PingFang.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+    ],
+    &[
+        "C:\\Windows\\Fonts\\Nirmala.ttf",
+        "/System/Library/Fonts/Kohinoor.ttc",
+        "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf",
+        "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
+    ],
+    &[
+        "C:\\Windows\\Fonts\\segoeui.ttf",
+        "/System/Library/Fonts/GeezaPro.ttc",
+        "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ],
+];
+
 /// Carica i caratteri di sistema: normale, grassetto e a spaziatura fissa
 /// (nessun carattere incluso nel programma: quelli di egui hanno licenze fuori
 /// dall'elenco consentito). Se manca il grassetto o il fisso si usa il normale.
 pub fn system_fonts() -> Option<egui::FontDefinitions> {
-    const REGULAR: &[&str] = &[
-        "C:\\Windows\\Fonts\\segoeui.ttf",
-        "C:\\Windows\\Fonts\\arial.ttf",
-        "/System/Library/Fonts/Supplemental/Arial.ttf",
-        "/Library/Fonts/Arial.ttf",
-        "/System/Library/Fonts/Geneva.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-    ];
-    const BOLD_FILES: &[&str] = &[
-        "C:\\Windows\\Fonts\\segoeuib.ttf",
-        "C:\\Windows\\Fonts\\arialbd.ttf",
-        "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
-        "/Library/Fonts/Arial Bold.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
-    ];
-    const MONO: &[&str] = &[
-        "C:\\Windows\\Fonts\\consola.ttf",
-        "C:\\Windows\\Fonts\\cour.ttf",
-        "/System/Library/Fonts/Menlo.ttc",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf",
-    ];
-    // Di riserva per le lingue della chat che il carattere normale non copre
-    // (cinese, hindi, arabo): uno per scrittura, se c'è sul PC.
-    const EXTRA: &[&[&str]] = &[
-        &[
-            "C:\\Windows\\Fonts\\msyh.ttc",
-            "C:\\Windows\\Fonts\\simsun.ttc",
-            "/System/Library/Fonts/PingFang.ttc",
-            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-            "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
-        ],
-        &[
-            "C:\\Windows\\Fonts\\Nirmala.ttf",
-            "/System/Library/Fonts/Kohinoor.ttc",
-            "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf",
-            "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
-        ],
-        &[
-            "C:\\Windows\\Fonts\\segoeui.ttf",
-            "/System/Library/Fonts/GeezaPro.ttc",
-            "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        ],
-    ];
     let load = |list: &[&str]| list.iter().find_map(|p| std::fs::read(p).ok());
     let regular = load(REGULAR)?;
     let mut fonts = egui::FontDefinitions::empty();

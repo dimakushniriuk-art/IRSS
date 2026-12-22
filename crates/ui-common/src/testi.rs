@@ -150,6 +150,8 @@ pub struct Testi {
     pub lingua_ora: &'static str,
     pub trad_auto: &'static str,
     pub trad_incerta: &'static str,
+    pub rapporto_salvato: &'static str,
+    pub rapporto_ko: &'static str,
 }
 
 /// Testi in `en`.
@@ -294,6 +296,8 @@ pub static EN: Testi = Testi {
     lingua_ora: "Chat language: {}. The technician's messages arrive translated into this language.",
     trad_auto: "Automatic translation. Original: {}",
     trad_incerta: "Uncertain automatic translation: ask the technician to confirm. Original: {}",
+    rapporto_salvato: "The technician wrote the support report: saved in {}",
+    rapporto_ko: "Support report not saved: {}",
 };
 
 /// Sostituisce il primo `{}` con `a`.

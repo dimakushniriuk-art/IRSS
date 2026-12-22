@@ -284,12 +284,29 @@ impl TechApp {
             acc.machine,
             acc.granted.describe()
         ));
-        let link_cfg = rete::link_config(
+        let mut link_cfg = rete::link_config(
             &cfg.lingua,
             cfg.modelli.clone(),
             &acc.granted,
             files_dir.clone(),
         );
+        // Rapporto PDF: Documenti\Assistenza\<Cliente> (o la cartella scelta).
+        link_cfg.report = Some(irss_ui_common::report::ReportContext {
+            dir: cfg
+                .reports_dir()
+                .join(irss_ui_common::report::safe_name(&info.customer)),
+            lang: "it".into(),
+            customer: info.customer.clone(),
+            machine: info.machine.clone(),
+            technician: acc.me.clone(),
+            perms: irss_ui_common::report::perms_text(
+                "it",
+                acc.granted.view,
+                acc.granted.control,
+                acc.granted.files,
+            ),
+            started: rete_now().try_into().unwrap_or_default(),
+        });
         let mut sh = Shared::default();
         sh.ctx = Some(self.ctx.clone());
         let shared = Arc::new(Mutex::new(sh));
