@@ -10,8 +10,8 @@ use irss_proto::{
 };
 use irss_screen::{Decoder, Encoder, Frame};
 use irss_transport::{
-    Event, Flow, OpenRelay, Outgoing, PeerIdentity, RelayClient, RelayServer, Role, establish,
-    run_session,
+    Event, Flow, OpenRelay, Outgoing, PeerIdentity, RelayClient, RelayServer, Role,
+    establish_on_relay, run_session,
 };
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
@@ -167,8 +167,8 @@ pub async fn prova(w: u32, h: u32, link: Link, secondi: u64, moving: bool) -> Ri
         expect_subject: "MAC-0001",
     };
     let (m, t) = tokio::join!(
-        establish(m_io.unwrap(), Role::Machine, sid, &m_id, now()),
-        establish(t_io.unwrap(), Role::Technician, sid, &t_id, now())
+        establish_on_relay(m_io.unwrap(), Role::Machine, sid, &m_id, now()),
+        establish_on_relay(t_io.unwrap(), Role::Technician, sid, &t_id, now())
     );
     let (m, t) = (m.unwrap(), t.unwrap());
 
@@ -177,8 +177,15 @@ pub async fn prova(w: u32, h: u32, link: Link, secondi: u64, moving: bool) -> Ri
     let (t_out, t_out_rx) = mpsc::channel(8);
     let (t_ev_tx, mut t_ev) = mpsc::channel(64);
     let m_flow = Flow::new();
-    let mh = tokio::spawn(run_session(m, None, m_out_rx, m_ev_tx, m_flow.clone()));
-    let th = tokio::spawn(run_session(t, None, t_out_rx, t_ev_tx, Flow::new()));
+    let m_flow_run = m_flow.clone();
+    let mh = tokio::spawn(async move {
+        let mut rx = m_out_rx;
+        run_session(m, None, &mut rx, m_ev_tx, m_flow_run).await
+    });
+    let th = tokio::spawn(async move {
+        let mut rx = t_out_rx;
+        run_session(t, None, &mut rx, t_ev_tx, Flow::new()).await
+    });
 
     // Macchina: il mouse sposta il cursore disegnato.
     let cursor = Arc::new((AtomicU32::new(100), AtomicU32::new(100)));
@@ -209,7 +216,20 @@ pub async fn prova(w: u32, h: u32, link: Link, secondi: u64, moving: bool) -> Ri
                 moving,
             };
             let mut enc = Encoder::video(irss_ui_common::MAX_FPS, flow.bitrate());
-            irss_ui_common::send_screen(&mut src, &mut enc, &flow, &out, &stop);
+            let reset = AtomicBool::new(false);
+            let (_sel_tx, sel_rx) = std::sync::mpsc::channel();
+            irss_ui_common::send_screen(
+                &mut src,
+                &mut enc,
+                &flow,
+                &out,
+                &irss_ui_common::ScreenCtl {
+                    stop: &stop,
+                    reset: &reset,
+                    select: &sel_rx,
+                },
+                |_| {},
+            );
         })
     };
 

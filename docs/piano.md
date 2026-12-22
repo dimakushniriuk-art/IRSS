@@ -23,15 +23,17 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Procedura di collaudo su Windows e cellulare con caselle e script `.bat` numerati ([collaudo-windows.md](collaudo-windows.md))
 - [ ] Procedura scritta per il confronto con TeamViewer/AnyDesk (passo 9)
 - [ ] Video dal telefono: Opus (passo 9.2)
-- [ ] Centralino: certificato stabile, revoca e durata comunicate durante la sessione, firma periodica del registro, «Annulla» del tecnico (passi 6-8)
+- [x] «Annulla» del tecnico comunicato al centralino (passo 7)
+- [ ] Centralino: certificato stabile, revoca e durata comunicate durante la sessione, firma periodica del registro (passi 6-8)
 - [ ] Ripiego su TCP/443 per le reti che bloccano UDP (passo 8)
-- [ ] Schermo: datagrammi QUIC, cattura più veloce (DXGI), più schermi, puntatore (passo 9)
+- [x] Schermo: datagrammi QUIC, cattura più veloce (DXGI/WGC), più schermi, puntatore (passo 9; da provare su Windows vero)
 - [ ] File: scelta del file e di intere cartelle con finestra di dialogo; più file insieme invece che uno alla volta (passo 10)
 - [ ] Traduzione: prova di tutte le 15 lingue della chat con frasi tecniche vere, modelli nel pacchetto con manifesto firmato, arabo con testo da destra a sinistra (passo 11)
 - [ ] Installatore Windows senza firma per il pilota, aggiornamenti scaricati dal centralino (passo 12)
 - [ ] Build riproducibili su Windows; procedura scritta per difetti e vulnerabilità (CRA) (passo 3)
 - [ ] Misure: dimensione del programma (< 15 MB) e memoria (< 150 MB) (passo 13)
-- [ ] Lettura del QR da fotocamera o immagine (passo 7)
+- [x] Lettura del QR da file immagine (passo 7)
+- [ ] Lettura del QR dalla fotocamera (passo 7; serve il PC)
 
 ### Serve qualcuno di esterno
 - [ ] Persona competente per confermare livelli di sicurezza (SL-T) e numeri delle norme (passo 2)
@@ -126,9 +128,9 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Nuovo stile dell'interfaccia del tecnico (richiesta di Dima: come TeamViewer/AnyDesk ma più deciso e più semplice): tema scuro con accento ambra, schermata unica per collegarsi, attesa con conto alla rovescia, barra mobile, chat a fumetti in colonna, Ctrl+K con tutte le funzioni, riepilogo, cronologia delle sessioni, ritardo del centralino
 - [x] Versione grafica dell'interfaccia (richiesta di Dima: «più grafica e meno stile IT»): tema chiaro con accento corallo per tecnico e cliente, disegni e icone tracciati in egui (`ui-common/art.rs`), colonna di navigazione, anello del certificato, tacche del centralino, attesa animata, barra della sessione a icone, riepilogo illustrato
 - [x] Sessione del tecnico: cliente e macchina verificati sempre visibili, durata, permessi concessi, banda, dove vanno mouse e tastiera, «Termina» e chiusura con conferma, riepilogo con esito del registro, «Nuova assistenza»
-- [ ] Lettura del QR dalla fotocamera o da un'immagine
-- [ ] «Annulla» comunicato al centralino (oggi la richiesta resta visibile al cliente fino a risposta o scadenza)
-- [ ] Profilo predefinito «solo visualizzazione» nella finestra grafica
+- [x] Lettura del QR da un file immagine (`rqrr`); fotocamera dopo, sul PC
+- [x] «Annulla» comunicato al centralino: il cliente non vede più la richiesta
+- [x] Profilo predefinito «solo visualizzazione» nella finestra «Accetta»
 
 ### 8. Canale cifrato e relay **(c)** `[~]`
 - [x] Relay QUIC «cieco» (`irss-server relay`): unisce i due capi per ID di sessione, certificato del relay fissato nei client
@@ -138,7 +140,8 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Battito ogni 1 s, chiusura dopo 3 s di silenzio, «Termina» (`/fine`)
 - [x] Chiave tolta → sessione chiusa e tecnico avvisato (misurato ~250 ms nel caso medio, massimo ~500 ms + rete)
 - [x] Prova a tre processi: `irss-server avvia`, `irss-ui-client attendi`, `irss-ui-tech assisti`
-- [x] Il relay accetta solo sessioni accettate dal centralino: ID + login dei due capi, entro 2 minuti dall'«Accetta», una sola volta per ruolo
+- [x] Il relay accetta solo sessioni accettate dal centralino: ID + login dei due capi, entro 2 minuti dall'«Accetta» per il primo ingresso; poi lo stesso capo può rientrare sulla sessione già accettata (fino a 8 ore, finché non è chiusa)
+- [x] Riconnessione automatica per 60 secondi se cade la rete, sulla sessione già accettata
 - [ ] Revoca, durata massima e inattività comunicate dal centralino durante la sessione
 - [ ] Ripiego TLS su TCP/443 per le reti che bloccano UDP
 - [ ] Scambio di chiavi post-quantistico (provider TLS diverso da `ring`, da valutare)
@@ -158,8 +161,10 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Simulatore di rete (banda, ritardo, coda, perdite) e misura `examples/rete-scarsa.rs` (1920×1080, finestra trascinata, mouse→schermo); prova automatica in CI su rete scarsa
 - [ ] Confronto con TeamViewer/AnyDesk sullo stesso PC e con la stessa rete limitata (procedura da preparare per Dima)
 - [x] Ritocco senza perdita più compatto: deflate con filtro sulle righe (3-5 volte meno byte di LZ4 su schermate vere: 74 kB invece di 406 kB per 1400×900), decompressione limitata alla dimensione del riquadro
-- [ ] Schermo su canale non ordinato (datagrammi QUIC) per evitare l'attesa dopo un pacchetto perso
-- [ ] Cattura più veloce (DXGI Desktop Duplication / Windows.Graphics.Capture), più schermi, puntatore
+- [x] Schermo su datagrammi QUIC cifrati da capo a capo (AES-GCM); se un pezzo manca si chiede un fotogramma intero. Ripiego sul flusso ordinato se i datagrammi non ci sono
+- [x] Cattura più veloce (Windows.Graphics.Capture / DXGI), elenco e cambio schermo, puntatore disegnato sull'immagine; mouse sullo schermo secondario a passi relativi (enigo assoluto copre solo lo schermo principale)
+- [x] Testo digitato in Unicode: il carattere arriva uguale anche con layout di tastiera diversi; le scorciatoie usano il tasto virtuale
+- [x] Screenshot salvabile dal tecnico (PNG)
 - [x] Indicatore grafico «Sessione attiva – Termina» anche sul PC del cliente (finestra completa)
 
 #### 9.2 Video e audio dal cellulare del cliente `[~]` (richiesta di Dima, 22/12) → [video-telefono.md](video-telefono.md)

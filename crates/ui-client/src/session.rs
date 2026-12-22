@@ -10,15 +10,14 @@
 use irss_chat::Side;
 use irss_input::{Injector, InputEvent, InputGate, LogInjector};
 use irss_proto::Profile;
-use irss_screen::{Encoder, FrameSource, SyntheticSource};
+use irss_screen::{Encoder, FrameSource, ScreenCtrl, SyntheticSource};
 use irss_transport::console::console_lines;
 use irss_transport::{CloseReason, Event, Outgoing, SecureChannel, run_session};
 use irss_ui_common::{ChatAction, ChatLink, LinkConfig, Show, parse_console};
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
-use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::mpsc;
 
 /// Schermo solo senza perdita (`--senza-perdita`): più banda, mai sfocato.
@@ -96,6 +95,32 @@ enum InputMsg {
     Event(Vec<u8>),
     /// Consenso del cliente cambiato.
     Control(bool),
+    /// Schermo scelto: origine e dimensione per il mouse.
+    Monitor { x: i32, y: i32, w: u32, h: u32 },
+}
+
+/// Dati per rientrare nella sessione già accettata se cade la rete.
+pub struct Rejoin {
+    /// Collegamento al centralino.
+    pub client: irss_transport::RelayClient,
+    /// Login della macchina.
+    pub token: [u8; 16],
+    /// Sessione.
+    pub session_id: [u8; 16],
+    /// Radice.
+    pub anchor: irss_proto::TrustAnchor,
+    /// Revoche.
+    pub crl: irss_proto::RevocationList,
+    /// Certificato della macchina.
+    pub cert: irss_proto::Certificate,
+    /// Chiave della macchina.
+    pub signer: Arc<dyn irss_core_crypto::Signer + Send + Sync>,
+    /// Nome del tecnico atteso.
+    pub expect_subject: String,
+}
+
+fn reconnectable(r: &CloseReason) -> bool {
+    matches!(r, CloseReason::Timeout | CloseReason::Error(_))
 }
 
 /// Interfaccia della sessione: da dove arrivano i comandi e dove si mostra la chat.
@@ -141,18 +166,57 @@ pub fn console_front(peer: &str) -> Front {
 }
 
 /// Fa girare la sessione finché si chiude.
-pub async fn machine_session<S>(
-    channel: SecureChannel<S>,
+pub async fn machine_session(
+    channel: SecureChannel<irss_transport::RelayStream>,
     presence: Box<dyn FnMut() -> bool + Send>,
     profile: Profile,
     mode: ScreenMode,
     files_dir: PathBuf,
     lang: String,
     front: Front,
-) -> CloseReason
-where
-    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
-{
+) -> CloseReason {
+    machine_session_inner(
+        channel, presence, profile, mode, files_dir, lang, front, None,
+    )
+    .await
+}
+
+/// Come [`machine_session`], con riconnessione sulla sessione già accettata.
+#[allow(clippy::too_many_arguments)]
+pub async fn machine_session_rejoin(
+    channel: SecureChannel<irss_transport::RelayStream>,
+    presence: Box<dyn FnMut() -> bool + Send>,
+    profile: Profile,
+    mode: ScreenMode,
+    files_dir: PathBuf,
+    lang: String,
+    front: Front,
+    rejoin: Rejoin,
+) -> CloseReason {
+    machine_session_inner(
+        channel,
+        presence,
+        profile,
+        mode,
+        files_dir,
+        lang,
+        front,
+        Some(rejoin),
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn machine_session_inner(
+    mut channel: SecureChannel<irss_transport::RelayStream>,
+    presence: Box<dyn FnMut() -> bool + Send>,
+    profile: Profile,
+    mode: ScreenMode,
+    files_dir: PathBuf,
+    lang: String,
+    front: Front,
+    rejoin: Option<Rejoin>,
+) -> CloseReason {
     let (out_tx, out_rx) = mpsc::channel(8);
     let (ev_tx, mut ev_rx) = mpsc::channel(64);
     let flow = irss_transport::Flow::new();
@@ -205,18 +269,23 @@ where
         })
     };
     let stop = Arc::new(AtomicBool::new(false));
+    let reset_enc = Arc::new(AtomicBool::new(false));
+    let (sel_tx, sel_rx) = std::sync::mpsc::channel::<u32>();
 
     // Cattura: un thread dedicato, regolato dal flusso (nessuna coda di immagini).
+    // La sorgente nasce qui: su Windows lo schermo è legato al thread.
     let capture = {
         let stop = stop.clone();
+        let reset_enc = reset_enc.clone();
         let out = out_tx.clone();
         let flow = flow.clone();
+        let in_tx = in_tx.clone();
         std::thread::spawn(move || {
             let mut source = match open_source(mode) {
                 Ok(s) => s,
                 Err(e) => {
                     eprintln!("Screen not available: {e}");
-                    return;
+                    Box::new(SyntheticSource::new(1280, 720)) as Box<dyn FrameSource>
                 }
             };
             let mut enc = if LOSSLESS.load(Ordering::Relaxed) {
@@ -224,7 +293,25 @@ where
             } else {
                 Encoder::video(irss_ui_common::MAX_FPS, flow.bitrate())
             };
-            irss_ui_common::send_screen(source.as_mut(), &mut enc, &flow, &out, &stop);
+            irss_ui_common::send_screen(
+                &mut *source,
+                &mut enc,
+                &flow,
+                &out,
+                &irss_ui_common::ScreenCtl {
+                    stop: &stop,
+                    reset: &reset_enc,
+                    select: &sel_rx,
+                },
+                |m| {
+                    let _ = in_tx.send(InputMsg::Monitor {
+                        x: m.x,
+                        y: m.y,
+                        w: m.width,
+                        h: m.height,
+                    });
+                },
+            );
         })
     };
     drop(out_tx);
@@ -248,6 +335,10 @@ where
                         let _ = inj.inject(&ev);
                     }
                     warned = false;
+                    continue;
+                }
+                InputMsg::Monitor { x, y, w, h } => {
+                    inj.set_monitor(x, y, w, h);
                     continue;
                 }
             };
@@ -276,6 +367,8 @@ where
 
     let events = {
         let link = link.clone();
+        let reset_enc = reset_enc.clone();
+        let in_tx = in_tx.clone();
         tokio::spawn(async move {
             while let Some(ev) = ev_rx.recv().await {
                 match ev {
@@ -286,21 +379,112 @@ where
                             break;
                         }
                     }
+                    Event::Ctrl(b) => {
+                        if b == b"need-full" {
+                            reset_enc.store(true, Ordering::Relaxed);
+                            continue;
+                        }
+                        if let Some(ScreenCtrl::Select(id)) = ScreenCtrl::from_bytes(&b) {
+                            let _ = sel_tx.send(id);
+                        }
+                    }
                     Event::Screen(_) => {}
                 }
             }
         })
     };
 
-    let reason = run_session(channel, Some(presence), out_rx, ev_tx, flow).await;
+    let presence = Arc::new(Mutex::new(presence));
+    let mut out_rx = out_rx;
+    let reason = loop {
+        let p = presence.clone();
+        let reason = run_session(
+            channel,
+            Some(Box::new(move || p.lock().map(|mut f| f()).unwrap_or(false))),
+            &mut out_rx,
+            ev_tx.clone(),
+            flow.clone(),
+        )
+        .await;
+        if !reconnectable(&reason) {
+            break reason;
+        }
+        let Some(r) = rejoin.as_ref() else {
+            break reason;
+        };
+        flow.resume();
+        reset_enc.store(true, Ordering::Relaxed);
+        match try_rejoin(r).await {
+            Ok(ch) => channel = ch,
+            Err(_) => break reason,
+        }
+    };
+    if let Some(r) = &rejoin {
+        let _ = close_on_broker(r).await;
+    }
+    flow.close();
     stop.store(true, Ordering::Relaxed);
     commands.abort();
+    drop(out_rx);
+    drop(ev_tx);
+    drop(in_tx);
     let _ = events.await;
     let _ = tokio::task::spawn_blocking(move || {
-        let _ = injector.join();
+        // Prima la cattura: tiene un mittente verso il thread dell'input.
         let _ = capture.join();
+        let _ = injector.join();
         link.finish();
     })
     .await;
     reason
+}
+
+async fn try_rejoin(r: &Rejoin) -> Result<SecureChannel<irss_transport::RelayStream>, String> {
+    let start = Instant::now();
+    loop {
+        let attempt = async {
+            let io = r
+                .client
+                .open(r.session_id, irss_transport::Role::Machine.code(), r.token)
+                .await
+                .map_err(|e| e.to_string())?;
+            let me = irss_transport::PeerIdentity {
+                anchor: &r.anchor,
+                crl: &r.crl,
+                my_cert: &r.cert,
+                signer: &*r.signer,
+                expect_subject: &r.expect_subject,
+            };
+            irss_transport::establish_on_relay(
+                io,
+                irss_transport::Role::Machine,
+                r.session_id,
+                &me,
+                irss_transport::client_api::server_now(0),
+            )
+            .await
+            .map_err(|e| e.to_string())
+        }
+        .await;
+        if let Ok(ch) = attempt {
+            return Ok(ch);
+        }
+        if start.elapsed() > std::time::Duration::from_secs(60) {
+            return Err("reconnect failed".into());
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
+}
+
+async fn close_on_broker(r: &Rejoin) -> Result<(), String> {
+    let mut api = r.client.api().await.map_err(|e| e.to_string())?;
+    irss_transport::client_api::call(
+        &mut api,
+        &irss_proto::ApiRequest::SessionClosed {
+            token: r.token,
+            session_id: r.session_id,
+        },
+    )
+    .await?;
+    Ok(())
 }

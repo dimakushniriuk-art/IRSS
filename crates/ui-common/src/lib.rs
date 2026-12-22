@@ -15,7 +15,7 @@ mod record;
 pub mod report;
 pub mod testi;
 pub mod theme;
-pub use capture::{MAX_FPS, send_screen};
+pub use capture::{MAX_FPS, ScreenCtl, send_screen};
 pub use link::{ChatLink, LinkConfig, Show, parse_console};
 pub use record::{Recorder, save_log};
 

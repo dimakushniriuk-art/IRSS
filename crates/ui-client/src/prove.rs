@@ -17,7 +17,7 @@ use irss_proto::{
 use irss_transport::client_api::{call, login, server_now};
 use irss_transport::{
     CloseReason, Event, Outgoing, PeerIdentity, RelayClient, RelayServer, Role, ServerHandler,
-    establish, run_session,
+    run_session,
 };
 use irss_ui_common::ChatAction;
 use std::path::PathBuf;
@@ -309,9 +309,15 @@ async fn sessione(
             signer: &m.tecnico,
             expect_subject: "MAC-0001",
         };
-        let ch = establish(io, Role::Technician, session_id, &me, server_now(0))
-            .await
-            .unwrap();
+        let ch = irss_transport::establish_on_relay(
+            io,
+            Role::Technician,
+            session_id,
+            &me,
+            server_now(0),
+        )
+        .await
+        .unwrap();
         // Il client del tecnico resta vivo finché serve il canale.
         std::mem::forget(client);
         ch
@@ -384,13 +390,10 @@ fn avvia_tecnico(
 ) {
     let (out_tx, out_rx) = mpsc::channel(64);
     let (ev_tx, ev_rx) = mpsc::channel(256);
-    let task = tokio::spawn(run_session(
-        ch,
-        None,
-        out_rx,
-        ev_tx,
-        irss_transport::Flow::new(),
-    ));
+    let task = tokio::spawn(async move {
+        let mut rx = out_rx;
+        run_session(ch, None, &mut rx, ev_tx, irss_transport::Flow::new()).await
+    });
     (out_tx, ev_rx, task)
 }
 

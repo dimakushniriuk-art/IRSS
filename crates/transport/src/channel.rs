@@ -13,6 +13,7 @@ use tokio::sync::mpsc;
 
 const INNER_ALPN: &[u8] = b"irss-e2e/1";
 const EXPORTER_LABEL: &[u8] = b"EXPORTER-IRSS-channel-binding";
+const DATAGRAM_LABEL: &[u8] = crate::dgram::DATAGRAM_LABEL;
 /// Battito inviato ogni secondo.
 pub const HEARTBEAT: Duration = Duration::from_secs(1);
 /// Senza notizie per 3 secondi la sessione si chiude.
@@ -65,6 +66,30 @@ pub struct SecureChannel<S> {
     stream: tokio_rustls::TlsStream<S>,
     /// Certificato verificato dell'altro capo.
     pub peer: CertBody,
+    datagram_key: [u8; 32],
+    datagrams: Option<quinn::Connection>,
+    dgram_dir: u8,
+}
+
+impl SecureChannel<crate::RelayStream> {
+    /// Collega i datagrammi QUIC del relay (dopo [`establish`]).
+    pub fn attach_relay(&mut self, conn: quinn::Connection) {
+        self.datagrams = Some(conn);
+    }
+}
+
+/// Come [`establish`], poi abilita i datagrammi del relay.
+pub async fn establish_on_relay(
+    io: crate::RelayStream,
+    role: Role,
+    session_id: [u8; 16],
+    me: &PeerIdentity<'_>,
+    now: u64,
+) -> Result<SecureChannel<crate::RelayStream>, TransportError> {
+    let conn = io.connection();
+    let mut ch = establish(io, role, session_id, me, now).await?;
+    ch.attach_relay(conn);
+    Ok(ch)
 }
 
 fn binding_message(exporter: &[u8], session_id: &[u8; 16], role: u8) -> Vec<u8> {
@@ -87,33 +112,45 @@ where
     S: AsyncRead + AsyncWrite + Unpin + Send,
 {
     let tls_err = |e: std::io::Error| TransportError::Tls(e.to_string());
-    let (mut stream, exporter): (tokio_rustls::TlsStream<S>, [u8; 32]) = match role {
-        Role::Machine => {
-            let (cert, key) = ephemeral_cert("irss-machine")?;
-            let acceptor =
-                tokio_rustls::TlsAcceptor::from(Arc::new(server_config(cert, key, INNER_ALPN)?));
-            let s = acceptor.accept(io).await.map_err(tls_err)?;
-            let exp = s
-                .get_ref()
-                .1
-                .export_keying_material([0u8; 32], EXPORTER_LABEL, Some(&session_id))
-                .map_err(|e| TransportError::Tls(e.to_string()))?;
-            (s.into(), exp)
-        }
-        Role::Technician => {
-            let connector =
-                tokio_rustls::TlsConnector::from(Arc::new(inner_client_config(INNER_ALPN)?));
-            let name = ServerName::try_from("irss-machine")
-                .map_err(|e| TransportError::Tls(e.to_string()))?;
-            let s = connector.connect(name, io).await.map_err(tls_err)?;
-            let exp = s
-                .get_ref()
-                .1
-                .export_keying_material([0u8; 32], EXPORTER_LABEL, Some(&session_id))
-                .map_err(|e| TransportError::Tls(e.to_string()))?;
-            (s.into(), exp)
-        }
-    };
+    let (mut stream, exporter, datagram_key): (tokio_rustls::TlsStream<S>, [u8; 32], [u8; 32]) =
+        match role {
+            Role::Machine => {
+                let (cert, key) = ephemeral_cert("irss-machine")?;
+                let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(server_config(
+                    cert, key, INNER_ALPN,
+                )?));
+                let s = acceptor.accept(io).await.map_err(tls_err)?;
+                let exp = s
+                    .get_ref()
+                    .1
+                    .export_keying_material([0u8; 32], EXPORTER_LABEL, Some(&session_id))
+                    .map_err(|e| TransportError::Tls(e.to_string()))?;
+                let dgram = s
+                    .get_ref()
+                    .1
+                    .export_keying_material([0u8; 32], DATAGRAM_LABEL, Some(&session_id))
+                    .map_err(|e| TransportError::Tls(e.to_string()))?;
+                (s.into(), exp, dgram)
+            }
+            Role::Technician => {
+                let connector =
+                    tokio_rustls::TlsConnector::from(Arc::new(inner_client_config(INNER_ALPN)?));
+                let name = ServerName::try_from("irss-machine")
+                    .map_err(|e| TransportError::Tls(e.to_string()))?;
+                let s = connector.connect(name, io).await.map_err(tls_err)?;
+                let exp = s
+                    .get_ref()
+                    .1
+                    .export_keying_material([0u8; 32], EXPORTER_LABEL, Some(&session_id))
+                    .map_err(|e| TransportError::Tls(e.to_string()))?;
+                let dgram = s
+                    .get_ref()
+                    .1
+                    .export_keying_material([0u8; 32], DATAGRAM_LABEL, Some(&session_id))
+                    .map_err(|e| TransportError::Tls(e.to_string()))?;
+                (s.into(), exp, dgram)
+            }
+        };
 
     let my_sig = me.signer.sign(
         Domain::ChannelBinding,
@@ -169,7 +206,13 @@ where
     .map_err(|_| {
         reject("la firma non corrisponde a questo canale (possibile intermediario)".into())
     })?;
-    Ok(SecureChannel { stream, peer })
+    Ok(SecureChannel {
+        stream,
+        peer,
+        datagram_key,
+        datagrams: None,
+        dgram_dir: role.code(),
+    })
 }
 
 /// Comandi verso la sessione.
@@ -183,6 +226,8 @@ pub enum Outgoing {
     Screen(Vec<u8>),
     /// Evento di mouse o tastiera (consentito solo al tecnico).
     Input(Vec<u8>),
+    /// Controllo dello schermo (monitor, scelta, immagine intera).
+    Ctrl(Vec<u8>),
     /// «Termina».
     End,
 }
@@ -225,6 +270,8 @@ pub enum Event {
     Screen(Vec<u8>),
     /// Evento di mouse o tastiera ricevuto (solo sul lato macchina).
     Input(Vec<u8>),
+    /// Controllo dello schermo ricevuto.
+    Ctrl(Vec<u8>),
 }
 
 /// Messaggio di schermo massimo ricomposto (byte).
@@ -293,7 +340,7 @@ impl Reassembly {
 pub async fn run_session<S>(
     channel: SecureChannel<S>,
     mut presence: Option<Box<dyn FnMut() -> bool + Send>>,
-    mut outgoing: mpsc::Receiver<Outgoing>,
+    outgoing: &mut mpsc::Receiver<Outgoing>,
     events: mpsc::Sender<Event>,
     flow: crate::Flow,
 ) -> CloseReason
@@ -303,6 +350,20 @@ where
     // Direzioni consentite: lo schermo va solo dalla macchina al tecnico,
     // mouse e tastiera solo dal tecnico alla macchina.
     let i_am_machine = channel.peer.kind == CertKind::Technician;
+    let dgram_key = channel.datagram_key;
+    let dgram_dir = channel.dgram_dir;
+    let peer_dir = if dgram_dir == 1 { 2 } else { 1 };
+    let datagrams = channel.datagrams.clone();
+    let use_dgram = datagrams
+        .as_ref()
+        .and_then(|c| c.max_datagram_size())
+        .is_some();
+    if use_dgram {
+        flow.set_unpaced_screen(true);
+    }
+    let mut dgram_seq = 0u32;
+    let mut dgram_ctr = 0u64;
+    let mut assemble = crate::dgram::ScreenAssemble::default();
     let (mut rd, mut wr) = tokio::io::split(channel.stream);
     let (in_tx, mut in_rx) = mpsc::channel::<Result<Wire, String>>(64);
     let reader = tokio::spawn(async move {
@@ -357,8 +418,11 @@ where
                             break CloseReason::Error(e.to_string());
                         }
                         if let Some(m) = done {
-                            let ev = if screen { Event::Screen(m) } else { Event::File(m) };
-                            let _ = events.send(ev).await;
+                            if screen {
+                                let _ = events.try_send(Event::Screen(m));
+                            } else {
+                                let _ = events.send(Event::File(m)).await;
+                            }
                         }
                     }
                     Some(Ok(Wire::Input(b))) if i_am_machine => {
@@ -367,6 +431,9 @@ where
                     Some(Ok(Wire::Input(_))) => {
                         let _ = wire::write(&mut wr, &Wire::Close("messaggio non consentito".into())).await;
                         break CloseReason::Error("messaggio non consentito dall'altro capo".into());
+                    }
+                    Some(Ok(Wire::Ctrl(b))) => {
+                        let _ = events.send(Event::Ctrl(b)).await;
                     }
                     Some(Ok(Wire::Close(r))) => break CloseReason::PeerClosed(r),
                     Some(Ok(Wire::Bind { .. })) => break CloseReason::Error("messaggio inatteso".into()),
@@ -381,9 +448,44 @@ where
                     }
                 }
                 Some(Outgoing::File(b)) => file_q.push(b),
-                Some(Outgoing::Screen(b)) if i_am_machine => screen_q.push(b),
+                Some(Outgoing::Screen(b)) if i_am_machine => {
+                    if use_dgram {
+                        if let Some(conn) = &datagrams
+                            && let Some(max) = conn.max_datagram_size()
+                        {
+                            dgram_seq = dgram_seq.wrapping_add(1);
+                            match crate::dgram::seal_screen(
+                                &dgram_key,
+                                dgram_dir,
+                                &mut dgram_ctr,
+                                dgram_seq,
+                                &b,
+                                max,
+                            ) {
+                                Ok(parts) => {
+                                    for p in parts {
+                                        if conn.send_datagram(p.into()).is_err() {
+                                            screen_q.push(b.clone());
+                                            break;
+                                        }
+                                    }
+                                }
+                                Err(_) => screen_q.push(b),
+                            }
+                        } else {
+                            screen_q.push(b);
+                        }
+                    } else {
+                        screen_q.push(b);
+                    }
+                }
                 Some(Outgoing::Input(b)) if !i_am_machine => {
                     if let Err(e) = wire::write(&mut wr, &Wire::Input(b)).await {
+                        break CloseReason::Error(e.to_string());
+                    }
+                }
+                Some(Outgoing::Ctrl(b)) => {
+                    if let Err(e) = wire::write(&mut wr, &Wire::Ctrl(b)).await {
                         break CloseReason::Error(e.to_string());
                     }
                 }
@@ -423,6 +525,36 @@ where
                     break CloseReason::KeyRemoved;
                 }
             },
+            d = async {
+                match &datagrams {
+                    Some(c) => c.read_datagram().await.map_err(|e| e.to_string()),
+                    None => std::future::pending().await,
+                }
+            }, if datagrams.is_some() && !i_am_machine => {
+                last_rx = tokio::time::Instant::now();
+                match d {
+                    Ok(raw) => {
+                        if let Some((seq, frag, nfrag, part)) =
+                            crate::dgram::open_datagram(&dgram_key, peer_dir, &raw)
+                        {
+                            match assemble.push(seq, frag, nfrag, part) {
+                                Ok(Some(m)) => {
+                                    // Lo schermo non deve bloccare la sessione:
+                                    // se la finestra è indietro, si tiene l'ultimo.
+                                    let _ = events.try_send(Event::Screen(m));
+                                }
+                                Ok(None) => {}
+                                Err(()) => {
+                                    let need = b"need-full".to_vec();
+                                    let _ = events.send(Event::Ctrl(need.clone())).await;
+                                    let _ = wire::write(&mut wr, &Wire::Ctrl(need)).await;
+                                }
+                            }
+                        }
+                    }
+                    Err(e) => break CloseReason::Error(e),
+                }
+            },
         }
         // Invio dei pezzi finché la rete ha spazio: prima lo schermo, poi i file.
         let mut failed = None;
@@ -451,7 +583,6 @@ where
             break CloseReason::Error(e);
         }
     };
-    flow.close();
     use tokio::io::AsyncWriteExt;
     let _ = wr.shutdown().await;
     reader.abort();

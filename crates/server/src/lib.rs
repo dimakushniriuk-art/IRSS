@@ -32,6 +32,8 @@ pub const REQUEST_TTL: u64 = 5 * 60;
 pub const DECISION_TIMEOUT: u64 = 2 * 60;
 /// Tempo per entrare nel relay dopo l'«Accetta» (secondi).
 pub const JOIN_WINDOW: u64 = 2 * 60;
+/// Durata massima di una sessione accettata, riconnessioni comprese (secondi).
+pub const SESSION_LIVE: u64 = 8 * 3600;
 
 /// Identificativo casuale.
 pub type Id = [u8; NONCE_LEN];
@@ -109,6 +111,8 @@ pub enum RequestState {
     Rejected,
     /// Nessuna risposta entro il tempo limite.
     TimedOut,
+    /// Annullata dal tecnico prima della risposta.
+    Cancelled,
 }
 
 /// Richiesta come la vede il cliente nella finestra «Accetta».
@@ -134,6 +138,8 @@ struct Request {
     expires: u64,
     accepted_at: Option<u64>,
     joined: [bool; 2],
+    /// Sessione chiusa da un capo: niente riconnessione.
+    closed: bool,
 }
 
 /// Evento del registro.
@@ -392,6 +398,7 @@ impl Broker {
                 expires: now + REQUEST_TTL,
                 accepted_at: None,
                 joined: [false, false],
+                closed: false,
             },
         );
         self.record(
@@ -614,7 +621,7 @@ impl Broker {
             r.state = state.clone();
             if matches!(state, RequestState::Accepted { .. }) {
                 r.accepted_at = Some(now);
-                r.expires = r.expires.max(now + JOIN_WINDOW);
+                r.expires = r.expires.max(now + SESSION_LIVE);
                 self.accepted.insert(
                     body.request_id,
                     AcceptedSession {
@@ -695,17 +702,67 @@ impl Broker {
             .get_mut(session)
             .ok_or(BrokerError::JoinDenied)?;
         let ok_state = matches!(r.state, RequestState::Accepted { .. });
-        let in_time = r.accepted_at.is_some_and(|t| now <= t + JOIN_WINDOW);
+        let first = r.accepted_at.is_some_and(|t| now <= t + JOIN_WINDOW);
+        let live = r
+            .accepted_at
+            .is_some_and(|t| now <= t + SESSION_LIVE && !r.closed);
         let right_person = match kind {
             CertKind::Machine => r.machine == who.subject,
             CertKind::Technician => r.view.technician == who.subject,
         };
         let slot = usize::from(role - 1);
-        if !ok_state || !in_time || !right_person || r.joined[slot] {
+        // Prima ingresso: una sola volta, entro 2 minuti. Poi, sulla stessa
+        // sessione già accettata, lo stesso capo può rientrare se la rete cade.
+        let reopen = r.joined[slot] && live;
+        if !ok_state || !right_person || r.closed || !(first || reopen) {
             return Err(BrokerError::JoinDenied);
         }
         r.joined[slot] = true;
         Ok(())
+    }
+
+    /// Il tecnico annulla la richiesta ancora in attesa: il cliente non la vede più.
+    pub fn cancel_request(&mut self, token: &Id, id: &Id, now: u64) -> Result<(), BrokerError> {
+        let tech = self.tech(token, now)?;
+        self.recheck(&tech, now)?;
+        self.expire(now);
+        let Some(r) = self.requests.get_mut(id) else {
+            return self.fail(now, "annulla richiesta", BrokerError::UnknownRequest);
+        };
+        if r.view.technician != tech.subject || r.state != RequestState::Pending {
+            return self.fail(now, "annulla richiesta", BrokerError::UnknownRequest);
+        }
+        r.state = RequestState::Cancelled;
+        let who = tech.subject.clone();
+        self.record(now, format!("{who} ha ANNULLATO la richiesta"));
+        Ok(())
+    }
+
+    /// Chiude la sessione accettata: i due capi non possono più rientrare.
+    pub fn close_session(&mut self, token: &Id, session: &Id, now: u64) -> Result<(), BrokerError> {
+        let who = self.who_any(token, now)?;
+        self.recheck(&who, now)?;
+        let Some(r) = self.requests.get_mut(session) else {
+            return Err(BrokerError::UnknownRequest);
+        };
+        let right = r.machine == who.subject || r.view.technician == who.subject;
+        if !right || !matches!(r.state, RequestState::Accepted { .. }) {
+            return Err(BrokerError::JoinDenied);
+        }
+        r.closed = true;
+        self.record(
+            now,
+            format!("sessione {} chiusa da {}", hex(session), who.subject),
+        );
+        Ok(())
+    }
+
+    fn who_any(&self, token: &Id, now: u64) -> Result<CertBody, BrokerError> {
+        let s = self.logins.get(token).ok_or(BrokerError::NotLoggedIn)?;
+        if s.expires < now {
+            return Err(BrokerError::NotLoggedIn);
+        }
+        Ok(s.cert.clone())
     }
 
     /// Il tecnico chiede di collegare il cellulare del cliente: solo il
@@ -836,6 +893,18 @@ impl Broker {
                     Err(e) => err(e),
                 }
             }
+            ApiRequest::CancelRequest { token, id } => {
+                match self.cancel_request(&token, &id, now) {
+                    Ok(()) => ApiResponse::Done,
+                    Err(e) => err(e),
+                }
+            }
+            ApiRequest::SessionClosed { token, session_id } => {
+                match self.close_session(&token, &session_id, now) {
+                    Ok(()) => ApiResponse::Done,
+                    Err(e) => err(e),
+                }
+            }
         }
     }
 
@@ -844,6 +913,7 @@ impl Broker {
             RequestState::Pending => ApiState::Pending,
             RequestState::Rejected => ApiState::Rejected,
             RequestState::TimedOut => ApiState::TimedOut,
+            RequestState::Cancelled => ApiState::Cancelled,
             RequestState::Accepted { profile, language } => {
                 let r = self.requests.get(id);
                 ApiState::Accepted {

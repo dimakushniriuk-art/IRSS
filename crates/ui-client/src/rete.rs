@@ -10,7 +10,7 @@ use irss_proto::{
     FORMAT_VERSION, PendingView, Profile, RevocationList, SignedDecision, SignedQr, TrustAnchor,
 };
 use irss_transport::client_api::{call, login, send_pending_logs, server_now};
-use irss_transport::{ApiClient, PeerIdentity, RelayClient, Role, establish};
+use irss_transport::{ApiClient, PeerIdentity, RelayClient, Role, establish_on_relay};
 use irss_ui_common::testi::{EN, f1};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -66,6 +66,16 @@ impl MachineIdentity {
     /// Vero se la chiave è ancora inserita.
     pub fn present(&self) -> bool {
         self.key.is_present()
+    }
+}
+
+impl irss_core_crypto::Signer for MachineIdentity {
+    fn public_key(&self) -> irss_core_crypto::PublicKey {
+        irss_core_crypto::Signer::public_key(&self.key)
+    }
+
+    fn sign_prehash(&self, digest: &[u8; 32]) -> Result<Vec<u8>, irss_core_crypto::CryptoError> {
+        irss_core_crypto::Signer::sign_prehash(&self.key, digest)
     }
 }
 
@@ -131,6 +141,8 @@ pub struct Started {
     pub profile: Profile,
     /// ID della sessione.
     pub session_id: [u8; 16],
+    /// Login della macchina (riconnessione e chiusura).
+    pub token: [u8; 16],
 }
 
 /// Novità per la finestra.
@@ -253,6 +265,7 @@ pub async fn wait_for_technician(
                     client,
                     profile,
                     session_id,
+                    token,
                 })));
                 return;
             }
@@ -333,6 +346,14 @@ async fn serve(
                         send(Update::KeyRemoved);
                         return Served::Stop;
                     }
+                    if let Ok(ApiResponse::Pending(None)) =
+                        call(api, &ApiRequest::Pending { token }).await
+                    {
+                        send(Update::Closed(
+                            "The technician cancelled the request.".into(),
+                        ));
+                        break None;
+                    }
                 }
             }
         };
@@ -408,7 +429,7 @@ async fn serve(
                 signer: &id.key,
                 expect_subject: &technician,
             };
-            establish(io, Role::Machine, session_id, &me, server_now(offset))
+            establish_on_relay(io, Role::Machine, session_id, &me, server_now(offset))
                 .await
                 .map_err(|e| e.to_string())
         }

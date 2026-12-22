@@ -64,6 +64,8 @@ struct State {
     screen_queued: usize,
     file_queued: usize,
     closed: bool,
+    /// Schermo su datagrammi: non si aspetta la conferma di ogni immagine.
+    unpaced_screen: bool,
 }
 
 /// Maniglia condivisa del flusso di una sessione.
@@ -93,6 +95,7 @@ impl Flow {
             screen_queued: 0,
             file_queued: 0,
             closed: false,
+            unpaced_screen: false,
         })))
     }
 
@@ -104,7 +107,15 @@ impl Flow {
     /// C'è spazio per una nuova immagine dello schermo?
     pub fn screen_ready(&self) -> bool {
         let s = self.lock();
+        if s.unpaced_screen {
+            return !s.closed;
+        }
         !s.closed && s.screen_queued == 0 && (s.inflight < s.window || s.inflight == 0)
+    }
+
+    /// Schermo su datagrammi: la cattura non aspetta le conferme del flusso.
+    pub fn set_unpaced_screen(&self, on: bool) {
+        self.lock().unpaced_screen = on;
     }
 
     /// Chi cattura lo schermo segnala subito un'immagine consegnata alla
@@ -169,8 +180,14 @@ impl Flow {
         s.file_queued = file;
     }
 
-    pub(crate) fn close(&self) {
+    /// Chiude il flusso (fine sessione).
+    pub fn close(&self) {
         self.lock().closed = true;
+    }
+
+    /// Dopo una caduta di rete: la stessa sessione può riprendere.
+    pub fn resume(&self) {
+        self.lock().closed = false;
     }
 
     /// L'altro capo ha ricevuto `count` pezzi in tutto.

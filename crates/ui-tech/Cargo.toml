@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 cpal = { version = "0.18.2", optional = true }
 eframe = { version = "0.38.1", default-features = false, features = ["glow", "x11", "clipboard"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "bmp"] }
 irss-chat = { version = "0.0.0", path = "../chat" }
 irss-core-crypto = { version = "0.0.0", path = "../core-crypto" }
 irss-hwkey-client = { version = "0.0.0", path = "../hwkey-client" }
@@ -22,6 +23,8 @@ irss-screen = { version = "0.0.0", path = "../screen" }
 irss-translate = { version = "0.0.0", path = "../translate" }
 irss-transport = { version = "0.0.0", path = "../transport" }
 irss-ui-common = { version = "0.0.0", path = "../ui-common" }
+rfd = "0.18.0"
+rqrr = "0.11.0"
 tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "io-util", "io-std", "sync", "time"] }
 
 [features]

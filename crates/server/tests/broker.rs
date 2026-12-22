@@ -407,12 +407,33 @@ fn ingresso_nel_relay_solo_per_i_due_autorizzati() {
         m.broker.authorize_join(&id, 2, &t2, NOW + 3),
         Err(BrokerError::JoinDenied)
     );
-    // I due giusti entrano, una volta sola.
+    // I due giusti entrano. Dopo il primo ingresso lo stesso capo può
+    // rientrare sulla sessione già accettata (rete caduta).
     m.broker.authorize_join(&id, 2, &t, NOW + 3).unwrap();
     m.broker.authorize_join(&id, 1, &mt, NOW + 3).unwrap();
+    m.broker.authorize_join(&id, 2, &t, NOW + 4).unwrap();
+    m.broker.close_session(&t, &id, NOW + 5).unwrap();
     assert_eq!(
-        m.broker.authorize_join(&id, 2, &t, NOW + 4),
+        m.broker.authorize_join(&id, 2, &t, NOW + 6),
         Err(BrokerError::JoinDenied)
+    );
+}
+
+#[test]
+fn annulla_toglie_la_richiesta_al_cliente() {
+    let mut m = mondo();
+    let cert = m.cert_tecnico.clone();
+    let t = login(&mut m.broker, &m.tecnico, &cert).unwrap();
+    let id = m
+        .broker
+        .request_session(&t, &qr(&m), Profile::FULL, NOW)
+        .unwrap();
+    assert!(m.broker.pending_for("MAC-0001", NOW + 1).is_some());
+    m.broker.cancel_request(&t, &id, NOW + 2).unwrap();
+    assert!(m.broker.pending_for("MAC-0001", NOW + 3).is_none());
+    assert_eq!(
+        m.broker.request_state(&t, &id, NOW + 3).unwrap(),
+        RequestState::Cancelled
     );
 }
 

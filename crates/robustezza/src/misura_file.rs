@@ -10,8 +10,8 @@ use irss_core_crypto::{Signer, SoftKey};
 use irss_files::{FileWorker, Notice, WorkerConfig};
 use irss_proto::{CertKind, Env, RevocationList, TrustAnchor};
 use irss_transport::{
-    Event, Flow, OpenRelay, Outgoing, PeerIdentity, RelayClient, RelayServer, Role, establish,
-    run_session,
+    Event, Flow, OpenRelay, Outgoing, PeerIdentity, RelayClient, RelayServer, Role,
+    establish_on_relay, run_session,
 };
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -145,8 +145,8 @@ pub async fn prova(link: Link, file: &Path, limite: Duration) -> Tempi {
         expect_subject: "MAC-0001",
     };
     let (m, t) = tokio::join!(
-        establish(m_io.unwrap(), Role::Machine, sid, &m_id, now()),
-        establish(t_io.unwrap(), Role::Technician, sid, &t_id, now())
+        establish_on_relay(m_io.unwrap(), Role::Machine, sid, &m_id, now()),
+        establish_on_relay(t_io.unwrap(), Role::Technician, sid, &t_id, now())
     );
     let (m, t) = (m.unwrap(), t.unwrap());
     let (m_out, m_out_rx) = mpsc::channel(64);
@@ -154,8 +154,16 @@ pub async fn prova(link: Link, file: &Path, limite: Duration) -> Tempi {
     let (t_out, t_out_rx) = mpsc::channel(64);
     let (t_ev_tx, t_ev) = mpsc::channel(64);
     let (m_flow, t_flow) = (Flow::new(), Flow::new());
-    tokio::spawn(run_session(m, None, m_out_rx, m_ev_tx, m_flow.clone()));
-    tokio::spawn(run_session(t, None, t_out_rx, t_ev_tx, t_flow.clone()));
+    let m_flow_run = m_flow.clone();
+    let t_flow_run = t_flow.clone();
+    tokio::spawn(async move {
+        let mut rx = m_out_rx;
+        run_session(m, None, &mut rx, m_ev_tx, m_flow_run).await
+    });
+    tokio::spawn(async move {
+        let mut rx = t_out_rx;
+        run_session(t, None, &mut rx, t_ev_tx, t_flow_run).await
+    });
 
     let dir = tempfile::tempdir().unwrap();
     let macchina = capo(dir.path().join("macchina"), m_flow, m_out, m_ev);
