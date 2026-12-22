@@ -237,3 +237,5 @@ Una chiavetta USB normale si copia: la chiave privata è un file. Serve solo a s
 | 2026-12-22 | Su Windows il bind del relay e della porta media riprova se la porta effimera è riservata (errore 10013) | I runner Windows riservano intervalli di porte; un solo tentativo faceva fallire le prove del telefono |
 | 2026-12-22 | La CI misura anche le finestre del profilo `prova` con `sim-usb`, dopo `strip` | Il rilascio senza `sim-usb` non contiene la finestra: misurarlo non dice la dimensione del client. L’obiettivo 15 MB resta; oggi cliente ~26 MB, tecnico ~36 MB |
 | 2026-12-22 | Arabo ancora fuori dalla chat | Il testo misto deve leggersi dritto; oggi un codice come «M2» rischia di comparire al contrario |
+| 2026-12-22 | Documentazione delle funzioni in `documentazione/`, una cartella per funzione, con schermate; `docs/` resta la memoria di progetto | Chi arriva dopo legge ogni funzione senza mescolarla con stato, piano e decisioni |
+| 2026-12-22 | Nella finestra di sessione non si rifà `lock` sulla `Mutex` già tenuta da `draw` | `std::sync::Mutex` non è rientrante: il secondo `lock` bloccava cliente e tecnico |

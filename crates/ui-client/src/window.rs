@@ -263,37 +263,31 @@ impl SessionView {
                 });
             });
 
-        if let Ok(shared) = self.shared.lock() {
-            if let Some(party) = shared.party.clone() {
-                egui::Panel::top("partecipanti-cliente").show(ui, |ui| {
-                    if let Some(click) =
-                        irss_ui_common::party::bar(ui, &party, true, &self.info.machine)
-                        && let Ok(mut s) = self.shared.lock()
-                    {
-                        s.party_click = Some(click);
+        // Il lucchetto è già tenuto: un secondo `lock` sulla stessa Mutex blocca la finestra.
+        if let Some(party) = shared.party.clone() {
+            egui::Panel::top("partecipanti-cliente").show(ui, |ui| {
+                if let Some(click) =
+                    irss_ui_common::party::bar(ui, &party, true, &self.info.machine)
+                {
+                    shared.party_click = Some(click);
+                }
+            });
+        }
+        if let Some(pending) = shared.pending.clone() {
+            egui::Panel::top("invito-cliente").show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(format!(
+                        "{} asks to join. New technicians start view only.",
+                        pending.technician
+                    ));
+                    if ui.button("Accept").clicked() {
+                        shared.invite_answer = Some(true);
+                    }
+                    if ui.button("Reject").clicked() {
+                        shared.invite_answer = Some(false);
                     }
                 });
-            }
-            if let Some(pending) = shared.pending.clone() {
-                egui::Panel::top("invito-cliente").show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(format!(
-                            "{} asks to join. New technicians start view only.",
-                            pending.technician
-                        ));
-                        if ui.button("Accept").clicked()
-                            && let Ok(mut s) = self.shared.lock()
-                        {
-                            s.invite_answer = Some(true);
-                        }
-                        if ui.button("Reject").clicked()
-                            && let Ok(mut s) = self.shared.lock()
-                        {
-                            s.invite_answer = Some(false);
-                        }
-                    });
-                });
-            }
+            });
         }
 
         let mut actions = Vec::new();
