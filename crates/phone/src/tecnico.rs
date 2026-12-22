@@ -122,7 +122,7 @@ async fn guida(
             .as_ref()
             .map(|c| tokio::time::Instant::from_std(c.scadenza()));
         tokio::select! {
-            _ = &mut stop => break "staccato dal tecnico".to_string(),
+            _ = &mut stop => break "detached by the technician".to_string(),
             m = in_rx.recv() => match m {
                 Some(Ok(Tunnel::Offerta { sdp, mac })) => {
                     if coll.is_some() {
@@ -131,14 +131,14 @@ async fn guida(
                     match Collegamento::accetta(&cert, &invito, &sdp, &mac, media, Instant::now()) {
                         Ok((c, risposta)) => {
                             if uscita.invia(&Tunnel::Risposta { sdp: risposta }).await.is_err() {
-                                break "centralino non raggiungibile".into();
+                                break "broker unreachable".into();
                             }
                             coll = Some(c);
                             let _ = notizie.send(Notizia::Offerta).await;
                         }
                         Err(e) => {
                             let _ = uscita.invia(&Tunnel::Rifiuto(e.to_string())).await;
-                            break format!("telefono rifiutato: {e}");
+                            break format!("phone rejected: {e}");
                         }
                     }
                 }
@@ -148,7 +148,7 @@ async fn guida(
                     }
                 }
                 Some(Ok(_)) => {}
-                Some(Err(_)) | None => break "centralino non raggiungibile".into(),
+                Some(Err(_)) | None => break "broker unreachable".into(),
             },
             Some(pcm) = microfono.recv() => {
                 if let Some(c) = coll.as_mut() {
@@ -190,7 +190,7 @@ async fn svuota(
             Evento::Invia { a, dati, .. } => {
                 let m = Tunnel::Pacchetto { indirizzo: a, dati };
                 if uscita.invia(&m).await.is_err() {
-                    return Some("centralino non raggiungibile".into());
+                    return Some("broker unreachable".into());
                 }
             }
             Evento::Collegato => {

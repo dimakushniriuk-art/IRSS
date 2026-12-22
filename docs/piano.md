@@ -22,17 +22,18 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 ### Può farlo Claude senza Dima
 - [x] Procedura di collaudo su Windows e cellulare con caselle e script `.bat` numerati ([collaudo-windows.md](collaudo-windows.md))
 - [x] Procedura scritta per il confronto con TeamViewer/AnyDesk ([confronto-teamviewer-anydesk.md](confronto-teamviewer-anydesk.md))
-- [~] Video dal telefono: Opus provato in automatico; resta G.711 finché il codec ha `unsafe` (passo 9.2)
+- [x] Video dal telefono: Opus nel collegamento, G.711 come ripiego (passo 9.2; telefoni veri restano a Dima)
 - [x] «Annulla» del tecnico comunicato al centralino (passo 7)
 - [x] Centralino: certificato stabile, revoca e durata comunicate durante la sessione (passi 6-8)
 - [x] Console HTTPS del centralino, log automatico firmato, postazione CA senza hardware vero (blocchi 5-7)
 - [x] Ripiego su TCP/443 per le reti che bloccano UDP, proxy in uscita (passo 8)
 - [x] Schermo: datagrammi QUIC, cattura più veloce (DXGI/WGC), più schermi, puntatore (passo 9; da provare su Windows vero)
 - [x] File: scelta del file e di intere cartelle con finestra di dialogo; coda, avanzamento e annulla; gestore locale/remoto (passo 10; da provare su Windows)
-- [x] Traduzione: prova di tutte le 15 lingue della chat con frasi tecniche; modelli nel pacchetto con manifesto; arabo ancora fuori (passo 11)
+- [x] Traduzione: prova di tutte le 15 lingue della chat con frasi tecniche; modelli nel pacchetto con manifesto firmato; arabo ancora fuori (passo 11)
 - [x] Installatore Windows senza firma per il pilota, aggiornamenti scaricati dal centralino (passo 12)
 - [x] Build riproducibili su Windows; procedura scritta per difetti e vulnerabilità (CRA) (passo 3)
-- [x] Misure automatiche di dimensione e memoria in CI (passo 13; i tetti 15 MB / 150 MB si leggono dai file della CI)
+- [~] Misure automatiche di dimensione e memoria in CI: RAM sotto 150 MB; obiettivo client < 15 MB non ancora raggiunto (finestra di laboratorio ~26 MB / ~36 MB)
+- [x] Fuzzing breve con cargo-fuzz in CI (passo 13; il giro di ore resta su macchina dedicata)
 - [x] Lettura del QR da file immagine (passo 7)
 - [ ] Lettura del QR dalla fotocamera (passo 7; serve il PC)
 
@@ -76,7 +77,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Build riproducibili anche su Windows (job CI `riproducibile-windows`)
 - [ ] Firma dei binari (Authenticode) con chiave fuori dalla CI
 - [x] Procedura scritta: revisione, difetti, vulnerabilità, segnalazioni CRA → [procedura-cra.md](procedura-cra.md)
-- [~] Prove con dati casuali in CI su tutti i formati, canale e schermo compresi (cargo-fuzz prolungato: passo 13)
+- [x] Prove con dati casuali in CI su tutti i formati, canale e schermo compresi; cargo-fuzz breve in CI (il giro di ore resta al passo 13)
 
 ### 4. CA offline e nucleo crittografico **(c)** `[~]`
 - [x] `core-crypto`: ECDSA P-256 su SHA-256 con separazione dei domini, firme low-S, nonce 128 bit
@@ -174,10 +175,10 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 
 #### 9.2 Video e audio dal cellulare del cliente `[~]` (richiesta di Dima, 22/12) → [video-telefono.md](video-telefono.md)
 - [x] Scelta della tecnica: pagina web WebRTC sul telefono, `str0m` sul tecnico, relay cieco sul centralino
-- [x] Librerie controllate: `str0m` 0.26 sì (MIT/Apache, senza `unsafe`); `opus-rs` rimandato (molto `unsafe`, giovane)
+- [x] Librerie controllate: `str0m` 0.26 sì (MIT/Apache, senza `unsafe`); `opus-rs` usato dietro involucro IRSS senza `unsafe`
 - [x] Crittografia WebRTC solo Rust (DTLS `dimpl` + SRTP RustCrypto, certificato `rcgen`/`ring`), senza `aws-lc`
 - [x] Invito nel QR (id, segreto, impronta) con verifica reciproca telefono/tecnico: il centralino non può sostituirsi a nessuno dei due
-- [x] Collegamento lato tecnico (crate `phone`): video VP8 decodificato, audio G.711 nei due sensi, richiesta di immagine chiave, chiusura dopo 5 s di silenzio
+- [x] Collegamento lato tecnico (crate `phone`): video VP8 decodificato, audio Opus nei due sensi (G.711 di ripiego), richiesta di immagine chiave, chiusura dopo 5 s di silenzio
 - [x] Pagina web del telefono in it/en/de/fr/es: avviso privacy, camera posteriore/anteriore, luce (dove c'è), microfono, chiudi; segreto tolto dalla cronologia
 - [x] Prova con Chromium vero e fotocamera finta (`prova-telefono` + `scripts/prova-telefono.mjs`): video decodificato dal tecnico, audio nei due sensi
 - [x] Prova automatica in Rust (telefono simulato con `str0m`): video, audio, firme sbagliate rifiutate, chiusura per silenzio
@@ -196,7 +197,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [ ] Audio del tecnico provato con microfono e cuffia veri (nel contenitore di prova non ci sono schede audio)
 - [x] Prova con telefoni veri preparata senza dominio: `prova-windows.ps1 -Telefono` (tunnel HTTPS temporaneo per la pagina, media in Wi-Fi)
 - [ ] Prova su telefoni veri: iPhone (Safari), Android (Chrome, Samsung Internet, Firefox) ← tocca a Dima
-- [~] Audio migliore con Opus: prove automatiche fatte; G.711 resta finché `opus-rs` ha `unsafe`
+- [x] Audio migliore con Opus: il collegamento usa Opus se il telefono lo offre; G.711 resta come ripiego. Il crate `opus-rs` ha `unsafe` interno; il codice IRSS resta senza `unsafe`
 - [ ] Dominio e certificato HTTPS pubblico (serve da Dima)
 
 ### 10. File e chat `[~]`
@@ -258,10 +259,10 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [ ] Giapponese e coreano: manca un modello OPUS-MT inglese→giapponese adatto; coreano solo con modelli «tc-big» (da valutare)
 - [ ] Qualità di swahili (modello del Congo, `swc-en`), rumeno e portoghese verso l'inglese (modello «ROMANCE»): da provare con frasi tecniche
 - [x] Prova delle 15 lingue con frasi tecniche in CI (i modelli «tc-big» restano più grandi; misura memoria sul PC del tecnico ancora da fare)
-- [~] Modelli nel pacchetto del tecnico (`PACCHETTO.sha256`); manifesto firmato con la chiave IRSS ancora da chiudere
+- [x] Modelli nel pacchetto del tecnico (`PACCHETTO.sha256`); `ca-tool firma-modelli` firma con la chiave degli aggiornamenti (`Domain::ModelPackage`)
 - [ ] Quantizzazione int8 (oggi float16 su disco, float32 in calcolo): solo se servono meno memoria o più velocità
 - [x] ~~Testi del cliente in 5 lingue~~ sostituito il 22/12: **programmi del tecnico e del cliente sempre in inglese** (decisione di Dima), compresi chat comune, registro di sessione, motivi di chiusura e permessi; `lingua` nella configurazione è solo la lingua iniziale della chat
-- [~] Messaggi d'errore dei livelli bassi in inglese; strumenti a riga di comando (`ca-tool`, `server`) ancora in italiano
+- [x] Messaggi d'errore dei livelli bassi in inglese; gli strumenti a riga di comando (`ca-tool`, `server`) restano in italiano
 - [ ] Glossario tecnico iniziale da far approvare a Dima
 - [ ] Attribuzione CC-BY visibile anche in «Informazioni» dell'installatore (oggi nella chat e in `ATTRIBUZIONE.txt`)
 
@@ -294,9 +295,10 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Vulnerabilità note nelle librerie: `cargo deny check` (RustSec) in CI
 - [x] Prove automatiche del programma del cliente contro un centralino vero nello stesso processo (`ui-client/src/prove.rs`, feature `sim-usb`): QR scaduto rifiutato, codice riusato rifiutato (testo e QR), rifiuto, chiave tolta in attesa (programma inerte) e in sessione (chiusura < 1 s), PIN sbagliato e certificato di un'altra CA, mouse e tastiera solo dopo il consenso
 - [~] Test per ogni `REQ-xxx`: 38 su 43 hanno una prova automatica (test o CI) ([requisiti.md](requisiti.md))
-- [ ] Fuzzing prolungato guidato dalla copertura (cargo-fuzz, su macchina dedicata) e analisi statica
+- [x] Fuzzing breve guidato dalla copertura in CI (`cargo-fuzz`, 30 s per bersaglio)
+- [ ] Fuzzing prolungato (ore) su macchina dedicata e analisi statica
 - [x] Limite di connessioni sul relay (minaccia D3): indirizzo verificato, 32 aperte e 60 nuove ogni 10 s per IP, 10 000 in tutto, 20 richieste API/s
-- [~] Misure: mouse→schermo su rete buona 103 ms (obiettivo < 150 ms raggiunto); scarsa 611 ms (andata e ritorno 300 ms); pessima 1,6 s (andata e ritorno 600 ms). Mancano client < 15 MB e RAM < 150 MB
+- [~] Misure: mouse→schermo su rete buona 103 ms (obiettivo < 150 ms raggiunto); scarsa 611 ms (andata e ritorno 300 ms); pessima 1,6 s (andata e ritorno 600 ms). RAM di `irss-server --help` sotto 150 MB. Client sotto 15 MB: non ancora (finestra di laboratorio dopo strip: cliente ~26 MB, tecnico ~36 MB)
 
 ### 14. Penetration test e pilota **(c)** `[ ]`
 - [ ] Penetration test esterno e correzioni

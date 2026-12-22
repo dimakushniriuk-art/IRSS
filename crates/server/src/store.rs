@@ -179,7 +179,99 @@ impl Store {
                     .map_err(|e| format!("migrazione registri: {e}"))?;
             }
         }
+        self.migrate_certs(dir, now)?;
         self.set_meta("migrato", "1")?;
+        Ok(())
+    }
+
+    fn migrate_certs(&mut self, dir: &Path, now: u64) -> Result<(), String> {
+        let mut files = Vec::new();
+        let cert_dir = dir.join("certificati");
+        if cert_dir.is_dir() {
+            for entry in
+                std::fs::read_dir(&cert_dir).map_err(|e| format!("{}: {e}", cert_dir.display()))?
+            {
+                let entry = entry.map_err(|e| format!("migrazione certificati: {e}"))?;
+                if entry.path().is_file() {
+                    files.push(entry.path());
+                }
+            }
+        }
+        if let Ok(rd) = std::fs::read_dir(dir) {
+            for entry in rd.flatten() {
+                let path = entry.path();
+                if path.is_file()
+                    && path
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .is_some_and(|e| e == "cert")
+                {
+                    files.push(path);
+                }
+            }
+        }
+        for path in files {
+            let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let Ok(cert) = Certificate::from_bytes(&bytes) else {
+                continue;
+            };
+            let Ok(body) = cert.peek() else {
+                continue;
+            };
+            match body.kind {
+                irss_proto::CertKind::Machine => {
+                    self.conn
+                        .execute(
+                            "INSERT OR REPLACE INTO macchine
+                             (soggetto, cliente, seriale, certificato, aggiornato)
+                             VALUES (?1, ?2, ?3, ?4, ?5)",
+                            params![
+                                body.subject,
+                                body.organization,
+                                body.serial.as_slice(),
+                                bytes,
+                                now as i64
+                            ],
+                        )
+                        .map_err(|e| format!("migrazione certificati: {e}"))?;
+                }
+                irss_proto::CertKind::Technician | irss_proto::CertKind::Administrator => {
+                    self.conn
+                        .execute(
+                            "INSERT OR REPLACE INTO tecnici
+                             (soggetto, ruolo, seriale, certificato, aggiornato)
+                             VALUES (?1, ?2, ?3, ?4, ?5)",
+                            params![
+                                body.subject,
+                                body.organization,
+                                body.serial.as_slice(),
+                                bytes,
+                                now as i64
+                            ],
+                        )
+                        .map_err(|e| format!("migrazione certificati: {e}"))?;
+                }
+            }
+            let tipo = match body.kind {
+                irss_proto::CertKind::Machine => "macchina",
+                irss_proto::CertKind::Technician => "tecnico",
+                irss_proto::CertKind::Administrator => "amministratore",
+            };
+            self.conn
+                .execute(
+                    "INSERT OR REPLACE INTO certificati
+                     (seriale, tipo, soggetto, certificato, scade)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![
+                        body.serial.as_slice(),
+                        tipo,
+                        body.subject,
+                        bytes,
+                        body.not_after as i64
+                    ],
+                )
+                .map_err(|e| format!("migrazione certificati: {e}"))?;
+        }
         Ok(())
     }
 
@@ -592,16 +684,33 @@ impl Store {
     }
 }
 
-/// Se manca `centralino.sqlite` e c'è una copia, la ripristina.
+/// Se manca `centralino.sqlite`, o se il file c'è ma non è integro, ripristina
+/// l'ultima copia.
 pub fn restore_if_missing(dir: &Path) -> Result<(), String> {
     let db = dir.join("centralino.sqlite");
-    if db.exists() {
+    if db.exists() && sqlite_ok(&db) {
         return Ok(());
     }
     if let Some(src) = latest_backup(dir)? {
+        if db.exists() {
+            let broken = dir.join("centralino.sqlite.corrotto");
+            let _ = std::fs::rename(&db, &broken);
+            for extra in ["centralino.sqlite-wal", "centralino.sqlite-shm"] {
+                let _ = std::fs::remove_file(dir.join(extra));
+            }
+        }
         std::fs::copy(&src, &db).map_err(|e| format!("ripristino: {e}"))?;
     }
     Ok(())
+}
+
+fn sqlite_ok(path: &Path) -> bool {
+    let Ok(conn) = Connection::open(path) else {
+        return false;
+    };
+    conn.query_row("PRAGMA integrity_check", [], |row| row.get::<_, String>(0))
+        .map(|s| s == "ok")
+        .unwrap_or(false)
 }
 
 /// Ripristina l'archivio da una copia. Il centralino deve essere spento.

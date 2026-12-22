@@ -117,7 +117,7 @@ impl Central {
             && let Ok(bytes) = std::fs::read(&self.crl_path)
             && let Ok(crl) = RevocationList::from_bytes(&bytes)
         {
-            b.update_revocations(crl);
+            b.update_revocations(crl, now().unwrap_or(0));
             *last = mtime;
         }
         b

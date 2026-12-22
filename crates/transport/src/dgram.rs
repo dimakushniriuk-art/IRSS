@@ -25,19 +25,19 @@ pub fn seal_screen(
     max_datagram: usize,
 ) -> Result<Vec<Vec<u8>>, TransportError> {
     if msg.len() > MAX_MSG {
-        return Err(TransportError::Protocol("schermo troppo grande".into()));
+        return Err(TransportError::Protocol("screen too large".into()));
     }
     let room = max_datagram
         .checked_sub(NONCE_LEN + 16 + HDR)
         .filter(|n| *n > 0)
-        .ok_or_else(|| TransportError::Protocol("datagramma troppo piccolo".into()))?;
+        .ok_or_else(|| TransportError::Protocol("datagram too small".into()))?;
     let nfrag = u16::try_from(msg.len().div_ceil(room).max(1))
-        .map_err(|_| TransportError::Protocol("troppi pezzi".into()))?;
+        .map_err(|_| TransportError::Protocol("too many pieces".into()))?;
     if nfrag > MAX_FRAGS {
-        return Err(TransportError::Protocol("troppi pezzi".into()));
+        return Err(TransportError::Protocol("too many pieces".into()));
     }
     let cipher = Aes256Gcm::new_from_slice(key)
-        .map_err(|_| TransportError::Protocol("chiave datagrammi".into()))?;
+        .map_err(|_| TransportError::Protocol("datagram key".into()))?;
     let mut out = Vec::with_capacity(nfrag as usize);
     let empty = [0u8; 0];
     let chunks: Vec<&[u8]> = if msg.is_empty() {
@@ -56,7 +56,7 @@ pub fn seal_screen(
         plain.extend_from_slice(&nfrag.to_be_bytes());
         plain.extend_from_slice(part);
         let nonce = Nonce::try_from(&nonce[..])
-            .map_err(|_| TransportError::Protocol("nonce datagramma".into()))?;
+            .map_err(|_| TransportError::Protocol("datagram nonce".into()))?;
         let ct = cipher
             .encrypt(
                 &nonce,
@@ -65,7 +65,7 @@ pub fn seal_screen(
                     aad: b"irss-dgram",
                 },
             )
-            .map_err(|_| TransportError::Protocol("cifratura datagramma".into()))?;
+            .map_err(|_| TransportError::Protocol("datagram encryption".into()))?;
         let mut d = Vec::with_capacity(NONCE_LEN + ct.len());
         d.extend_from_slice(&nonce);
         d.extend_from_slice(&ct);

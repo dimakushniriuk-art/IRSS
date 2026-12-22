@@ -33,13 +33,13 @@ pub fn host_of(server: &str) -> Result<&str, TransportError> {
     if let Some(rest) = server.strip_prefix('[') {
         let end = rest
             .find(']')
-            .ok_or_else(|| TransportError::Protocol("indirizzo IPv6 non valido".into()))?;
+            .ok_or_else(|| TransportError::Protocol("invalid IPv6 address".into()))?;
         return Ok(&rest[..end]);
     }
     server
         .rsplit_once(':')
         .map(|(h, _)| h)
-        .ok_or_else(|| TransportError::Protocol("serve host:porta".into()))
+        .ok_or_else(|| TransportError::Protocol("need host:port".into()))
 }
 
 /// Nome TLS: IP → nome fisso del relay; altrimenti il nome host (dominio).
@@ -57,20 +57,20 @@ pub(crate) async fn resolve(server: &str) -> Result<SocketAddr, TransportError> 
     let mut addrs = lookup_host(server).await?;
     addrs
         .next()
-        .ok_or_else(|| TransportError::Protocol(format!("nessun indirizzo per {server}")))
+        .ok_or_else(|| TransportError::Protocol(format!("no address for {server}")))
 }
 
 async fn tcp_to(server: &str, proxy: Option<&str>) -> Result<TcpStream, TransportError> {
     let stream = if let Some(proxy) = proxy {
         let mut s = tokio::time::timeout(TCP_WAIT, TcpStream::connect(resolve(proxy).await?))
             .await
-            .map_err(|_| TransportError::Protocol("proxy non raggiungibile".into()))??;
+            .map_err(|_| TransportError::Protocol("proxy unreachable".into()))??;
         http_connect(&mut s, server).await?;
         s
     } else {
         tokio::time::timeout(TCP_WAIT, TcpStream::connect(resolve(server).await?))
             .await
-            .map_err(|_| TransportError::Protocol("centralino TCP non raggiungibile".into()))??
+            .map_err(|_| TransportError::Protocol("broker TCP unreachable".into()))??
     };
     stream.set_nodelay(true)?;
     Ok(stream)
@@ -85,15 +85,13 @@ async fn http_connect(stream: &mut TcpStream, target: &str) -> Result<(), Transp
     loop {
         let n = tokio::time::timeout(TCP_WAIT, stream.read(&mut b))
             .await
-            .map_err(|_| TransportError::Protocol("proxy: risposta assente".into()))??;
+            .map_err(|_| TransportError::Protocol("proxy: no response".into()))??;
         if n == 0 {
-            return Err(TransportError::Protocol("proxy: connessione chiusa".into()));
+            return Err(TransportError::Protocol("proxy: connection closed".into()));
         }
         buf.push(b[0]);
         if buf.len() > 8192 {
-            return Err(TransportError::Protocol(
-                "proxy: risposta troppo lunga".into(),
-            ));
+            return Err(TransportError::Protocol("proxy: response too long".into()));
         }
         if buf.windows(4).any(|w| w == b"\r\n\r\n") {
             break;

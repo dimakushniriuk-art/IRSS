@@ -181,9 +181,9 @@ impl FileMsg {
     /// Decodifica.
     pub fn from_bytes(b: &[u8]) -> Result<Self, FileError> {
         if b.len() as u64 > CHUNK + 4096 {
-            return Err(FileError::Protocol("messaggio troppo grande"));
+            return Err(FileError::Protocol("message too large"));
         }
-        ciborium::from_reader(b).map_err(|_| FileError::Protocol("formato"))
+        ciborium::from_reader(b).map_err(|_| FileError::Protocol("format"))
     }
 }
 
@@ -334,7 +334,7 @@ pub fn collect_send(path: &Path) -> Result<Vec<(PathBuf, String)>, FileError> {
     let mut out = Vec::new();
     walk_dir(path, &root_name, &mut out)?;
     if out.is_empty() {
-        return Err(FileError::Protocol("cartella vuota"));
+        return Err(FileError::Protocol("empty folder"));
     }
     Ok(out)
 }
@@ -359,7 +359,7 @@ fn walk_dir(dir: &Path, prefix: &str, out: &mut Vec<(PathBuf, String)>) -> Resul
             walk_dir(&p, &rel, out)?;
         } else if meta.is_file() {
             if out.len() >= MAX_TREE_FILES {
-                return Err(FileError::Protocol("troppi file nella cartella"));
+                return Err(FileError::Protocol("too many files in the folder"));
             }
             if rel.chars().count() > MAX_REL {
                 return Err(FileError::BadName);
@@ -374,7 +374,7 @@ fn walk_dir(dir: &Path, prefix: &str, out: &mut Vec<(PathBuf, String)>) -> Resul
 pub fn list_dir(dir: &Path) -> Result<Vec<DirEntry>, FileError> {
     let mut entries = Vec::new();
     if !dir.is_dir() {
-        return Err(FileError::Protocol("cartella assente"));
+        return Err(FileError::Protocol("folder missing"));
     }
     for e in std::fs::read_dir(dir)? {
         let e = e?;
@@ -673,7 +673,7 @@ impl OutgoingFile {
     /// già presenti dall'altra parte entrano comunque nell'impronta.
     pub fn start(&mut self, from_chunk: u64) -> Result<(), FileError> {
         if !matches!(self.state, OutState::Offered) || from_chunk >= chunk_count(self.size) {
-            return Err(FileError::Protocol("blocco di ripresa"));
+            return Err(FileError::Protocol("resume block"));
         }
         hash_prefix(&mut self.file, self.size, from_chunk, &mut self.hasher)?;
         self.file.seek(SeekFrom::Start(from_chunk * CHUNK))?;
@@ -791,7 +791,7 @@ impl Receiver {
         key: &[u8],
     ) -> Result<FileMsg, FileError> {
         if self.current.is_some() {
-            return Err(FileError::Protocol("un altro file è in arrivo"));
+            return Err(FileError::Protocol("another file is arriving"));
         }
         let name = safe_rel_path(name)?;
         if name.is_empty() {
@@ -800,7 +800,7 @@ impl Receiver {
         if size > MAX_FILE {
             return Err(FileError::TooLarge);
         }
-        let key: [u8; 32] = key.try_into().map_err(|_| FileError::Protocol("chiave"))?;
+        let key: [u8; 32] = key.try_into().map_err(|_| FileError::Protocol("key"))?;
         let partial = self
             .dir
             .join(PARTIAL_DIR)
@@ -839,9 +839,9 @@ impl Receiver {
             .current
             .as_mut()
             .filter(|c| c.id == id)
-            .ok_or(FileError::Protocol("blocco senza proposta"))?;
+            .ok_or(FileError::Protocol("block without offer"))?;
         if index != cur.next || index >= chunk_count(cur.size) {
-            return Err(FileError::Protocol("blocco fuori ordine"));
+            return Err(FileError::Protocol("block out of order"));
         }
         let len = chunk_len(cur.size, index) as usize;
         let plain: &[u8] = if lz4 {
@@ -849,13 +849,13 @@ impl Receiver {
             let out = &mut cur.buf[..len];
             match lz4_flex::block::decompress_into(data, out) {
                 Ok(n) if n == len => out,
-                _ => return Err(FileError::Protocol("blocco compresso non valido")),
+                _ => return Err(FileError::Protocol("invalid compressed block")),
             }
         } else {
             data
         };
         if plain.len() != len {
-            return Err(FileError::Protocol("lunghezza del blocco"));
+            return Err(FileError::Protocol("block length"));
         }
         cur.file.write_all(plain)?;
         cur.hasher.update(plain);
@@ -870,13 +870,13 @@ impl Receiver {
             .current
             .as_mut()
             .filter(|c| c.id == id)
-            .ok_or(FileError::Protocol("fine senza proposta"))?;
+            .ok_or(FileError::Protocol("end without offer"))?;
         if cur.next != chunk_count(cur.size) {
-            return Err(FileError::Protocol("fine prima dell'ultimo blocco"));
+            return Err(FileError::Protocol("end before the last block"));
         }
         cur.file.sync_all()?;
         let Some(cur) = self.current.take() else {
-            return Err(FileError::Protocol("stato"));
+            return Err(FileError::Protocol("state"));
         };
         drop(cur.file);
         let got: [u8; 32] = cur.hasher.finalize().into();

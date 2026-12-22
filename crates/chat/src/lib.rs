@@ -374,7 +374,7 @@ impl Chat {
         if critical {
             if self.side != Side::Technician {
                 return Err(ChatError::NotAllowed(
-                    "solo il tecnico invia istruzioni critiche",
+                    "only the technician sends critical instructions",
                 ));
             }
             if self.awaiting.is_some() {
@@ -401,7 +401,7 @@ impl Chat {
     pub fn compose_safety(&mut self, code: &str) -> Result<(u32, ChatWire), ChatError> {
         if self.side != Side::Technician {
             return Err(ChatError::NotAllowed(
-                "solo il tecnico invia testi di sicurezza",
+                "only the technician sends safety texts",
             ));
         }
         if !SAFETY_TEXTS.iter().any(|s| s.code == code) {
@@ -436,7 +436,7 @@ impl Chat {
     pub fn control(&self, enabled: bool) -> Result<ChatWire, ChatError> {
         if self.side != Side::Machine {
             return Err(ChatError::NotAllowed(
-                "solo il cliente decide su mouse e tastiera",
+                "only the customer decides on mouse and keyboard",
             ));
         }
         Ok(ChatWire::Control { enabled })
@@ -446,7 +446,7 @@ impl Chat {
     pub fn request_control(&self) -> Result<ChatWire, ChatError> {
         if self.side != Side::Technician {
             return Err(ChatError::NotAllowed(
-                "solo il tecnico chiede mouse e tastiera",
+                "only the technician asks for mouse and keyboard",
             ));
         }
         Ok(ChatWire::ControlRequest)
@@ -455,7 +455,9 @@ impl Chat {
     /// Prepara il rapporto di fine sessione (solo tecnico).
     pub fn compose_report(&self, text: &ReportText) -> Result<ChatWire, ChatError> {
         if self.side != Side::Technician {
-            return Err(ChatError::NotAllowed("solo il tecnico invia il rapporto"));
+            return Err(ChatError::NotAllowed(
+                "only the technician sends the report",
+            ));
         }
         Ok(ChatWire::Report {
             text: text.cleaned()?,
@@ -466,10 +468,7 @@ impl Chat {
 
     /// Chiede un codice per il cellulare (solo cliente).
     pub fn phone_ask(&self) -> Result<ChatWire, ChatError> {
-        self.only(
-            Side::Machine,
-            "solo il cliente chiede il codice del cellulare",
-        )?;
+        self.only(Side::Machine, "only the customer asks for the phone code")?;
         Ok(ChatWire::PhoneAsk)
     }
 
@@ -477,7 +476,7 @@ impl Chat {
     pub fn phone_invite(&self, url: &str) -> Result<ChatWire, ChatError> {
         self.only(
             Side::Technician,
-            "solo il tecnico crea il codice del cellulare",
+            "only the technician creates the phone code",
         )?;
         if !valid_phone_url(url) {
             return Err(ChatError::Invalid);
@@ -487,13 +486,16 @@ impl Chat {
 
     /// Avvisa che il cellulare si è collegato o staccato (solo tecnico).
     pub fn phone_state(&self, connected: bool) -> Result<ChatWire, ChatError> {
-        self.only(Side::Technician, "solo il tecnico vede il cellulare")?;
+        self.only(Side::Technician, "only the technician sees the phone")?;
         Ok(ChatWire::PhoneState { connected })
     }
 
     /// Stacca il cellulare (solo cliente).
     pub fn phone_stop(&self) -> Result<ChatWire, ChatError> {
-        self.only(Side::Machine, "solo il cliente stacca il cellulare da qui")?;
+        self.only(
+            Side::Machine,
+            "only the customer disconnects the phone here",
+        )?;
         Ok(ChatWire::PhoneStop)
     }
 
@@ -531,7 +533,9 @@ impl Chat {
                 };
                 if critical {
                     if self.side != Side::Machine {
-                        return Err(ChatError::NotAllowed("istruzione critica dal cliente"));
+                        return Err(ChatError::NotAllowed(
+                            "critical instruction from the customer",
+                        ));
                     }
                     self.to_confirm.push(id);
                 }
@@ -552,7 +556,7 @@ impl Chat {
             }
             ChatWire::Safety { id, code } => {
                 if self.side != Side::Machine {
-                    return Err(ChatError::NotAllowed("testo di sicurezza dal cliente"));
+                    return Err(ChatError::NotAllowed("safety text from the customer"));
                 }
                 let text = safety_text(&code, &self.lang).ok_or(ChatError::UnknownSafety)?;
                 self.to_confirm.push(id);
@@ -571,13 +575,15 @@ impl Chat {
             }
             ChatWire::Control { enabled } => {
                 if self.side != Side::Technician {
-                    return Err(ChatError::NotAllowed("mouse e tastiera decisi dal tecnico"));
+                    return Err(ChatError::NotAllowed(
+                        "mouse and keyboard decided by the technician",
+                    ));
                 }
                 Ok(ChatEvent::Control { enabled })
             }
             ChatWire::ControlRequest => {
                 if self.side != Side::Machine {
-                    return Err(ChatError::NotAllowed("richiesta di comando dal cliente"));
+                    return Err(ChatError::NotAllowed("command request from the customer"));
                 }
                 Ok(ChatEvent::ControlRequest)
             }
@@ -587,7 +593,7 @@ impl Chat {
                 translation,
             } => {
                 if self.side != Side::Machine {
-                    return Err(ChatError::NotAllowed("rapporto dal cliente"));
+                    return Err(ChatError::NotAllowed("report from the customer"));
                 }
                 if !valid_lang(&lang) {
                     return Err(ChatError::Invalid);
@@ -603,22 +609,22 @@ impl Chat {
                 })
             }
             ChatWire::PhoneAsk => {
-                self.only(Side::Technician, "richiesta del cellulare dal tecnico")?;
+                self.only(Side::Technician, "phone request from the technician")?;
                 Ok(ChatEvent::PhoneAsk)
             }
             ChatWire::PhoneStop => {
-                self.only(Side::Technician, "cellulare staccato dal tecnico")?;
+                self.only(Side::Technician, "phone disconnected by the technician")?;
                 Ok(ChatEvent::PhoneStop)
             }
             ChatWire::PhoneInvite { url } => {
-                self.only(Side::Machine, "codice del cellulare dal cliente")?;
+                self.only(Side::Machine, "phone code from the customer")?;
                 if !valid_phone_url(&url) {
                     return Err(ChatError::Invalid);
                 }
                 Ok(ChatEvent::PhoneInvite { url })
             }
             ChatWire::PhoneState { connected } => {
-                self.only(Side::Machine, "stato del cellulare dal cliente")?;
+                self.only(Side::Machine, "phone state from the customer")?;
                 Ok(ChatEvent::PhoneState { connected })
             }
         }

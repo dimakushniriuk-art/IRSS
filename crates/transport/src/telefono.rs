@@ -27,7 +27,7 @@ use crate::TransportError;
 
 /// Tipo di flusso QUIC del tunnel del telefono.
 pub(crate) const KIND_PHONE: u8 = b'T';
-/// Lunghezza del saluto del tunnel: sessione, login, invito.
+/// Lunghezza del tunnel hello: sessione, login, invito.
 pub(crate) const PHONE_LEN: usize = 48;
 /// Validità di un invito non ancora usato.
 pub const DURATA_INVITO: Duration = Duration::from_secs(300);
@@ -83,13 +83,13 @@ pub enum Tunnel {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ErroreTelefono {
     /// Invito sconosciuto, scaduto o già usato.
-    #[error("codice non valido o scaduto")]
+    #[error("invalid or expired code")]
     Invito,
     /// Il tecnico non ha risposto o ha rifiutato.
-    #[error("il tecnico non ha accettato: {0}")]
+    #[error("the technician did not accept: {0}")]
     Tecnico(String),
     /// Richiesta non valida.
-    #[error("richiesta non valida")]
+    #[error("invalid request")]
     Richiesta,
 }
 
@@ -145,7 +145,27 @@ impl PhoneHub {
         addr: SocketAddr,
         pubblico: Option<SocketAddr>,
     ) -> Result<Arc<Self>, TransportError> {
-        let socket = Arc::new(UdpSocket::bind(addr).await?);
+        let mut last = None;
+        let mut socket = None;
+        for _ in 0..8 {
+            match UdpSocket::bind(addr).await {
+                Ok(s) => {
+                    socket = Some(s);
+                    break;
+                }
+                Err(e)
+                    if e.kind() == std::io::ErrorKind::PermissionDenied
+                        || e.kind() == std::io::ErrorKind::AddrInUse =>
+                {
+                    last = Some(e);
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
+        let socket =
+            Arc::new(socket.ok_or_else(|| {
+                last.unwrap_or_else(|| std::io::Error::other("media bind failed"))
+            })?);
         let locale = socket.local_addr()?;
         let hub = Arc::new(PhoneHub {
             stato: Mutex::new(Stato::default()),
@@ -207,12 +227,12 @@ impl PhoneHub {
             v.attesa = Some(tx);
             v.verso_tecnico
                 .try_send(Tunnel::Offerta { sdp, mac })
-                .map_err(|_| ErroreTelefono::Tecnico("non raggiungibile".into()))?;
+                .map_err(|_| ErroreTelefono::Tecnico("unreachable".into()))?;
         }
         match tokio::time::timeout(ATTESA_RISPOSTA, rx).await {
             Ok(Ok(Ok(sdp))) => Ok(sdp),
             Ok(Ok(Err(motivo))) => Err(ErroreTelefono::Tecnico(motivo)),
-            _ => Err(ErroreTelefono::Tecnico("nessuna risposta".into())),
+            _ => Err(ErroreTelefono::Tecnico("no response".into())),
         }
     }
 
@@ -268,7 +288,7 @@ impl PhoneHub {
             let mut s = self.stato();
             if s.voci.contains_key(&id) {
                 conn.close(7u32.into(), b"invito gia registrato");
-                return Err(TransportError::Protocol("invito già registrato".into()));
+                return Err(TransportError::Protocol("invite already registered".into()));
             }
             s.voci.insert(
                 id,
@@ -311,7 +331,7 @@ impl PhoneHub {
                         Some(m) => scrivi(&mut send, &m).await?,
                         None => break,
                     },
-                    m = in_rx.recv() => match m.unwrap_or(Err(TransportError::Protocol("tunnel chiuso".into())))? {
+                    m = in_rx.recv() => match m.unwrap_or(Err(TransportError::Protocol("tunnel closed".into())))? {
                         Tunnel::Risposta { sdp } => hub.risposta(&id, Ok(sdp)),
                         Tunnel::Rifiuto(motivo) => hub.risposta(&id, Err(motivo)),
                         Tunnel::Pacchetto { indirizzo, dati } => {
@@ -324,7 +344,7 @@ impl PhoneHub {
                                 let _ = hub.socket.send_to(&dati, indirizzo).await;
                             }
                         }
-                        _ => return Err(TransportError::Protocol("messaggio inatteso".into())),
+                        _ => return Err(TransportError::Protocol("unexpected message".into())),
                     },
                 }
             }
@@ -367,7 +387,7 @@ pub fn ufrag_sdp(sdp: &str) -> Option<String> {
 
 /// Prima parte (prima di `:`) dell'attributo USERNAME di una richiesta STUN.
 pub fn nome_stun(p: &[u8]) -> Option<String> {
-    // Intestazione STUN: tipo (richiesta di binding 0x0001), lunghezza,
+    // Intestazione STUN: tipo (richiesta di binding 0x0001), length,
     // «magic cookie» 0x2112A442, ID della transazione (RFC 8489).
     if p.len() < 20 || p[0..2] != [0x00, 0x01] || p[4..8] != [0x21, 0x12, 0xA4, 0x42] {
         return None;
@@ -392,10 +412,9 @@ async fn scrivi(s: &mut SendStream, m: &Tunnel) -> Result<(), TransportError> {
     let mut corpo = Vec::new();
     ciborium::into_writer(m, &mut corpo).map_err(|e| TransportError::Protocol(e.to_string()))?;
     if corpo.len() > MAX_MESSAGGIO {
-        return Err(TransportError::Protocol("messaggio troppo grande".into()));
+        return Err(TransportError::Protocol("message too large".into()));
     }
-    let len =
-        u32::try_from(corpo.len()).map_err(|_| TransportError::Protocol("lunghezza".into()))?;
+    let len = u32::try_from(corpo.len()).map_err(|_| TransportError::Protocol("length".into()))?;
     s.write_all(&len.to_be_bytes())
         .await
         .map_err(|e| TransportError::Quic(e.to_string()))?;
@@ -412,7 +431,7 @@ async fn leggi(r: &mut RecvStream) -> Result<Tunnel, TransportError> {
         .map_err(|e| TransportError::Quic(e.to_string()))?;
     let len = u32::from_be_bytes(len) as usize;
     if len > MAX_MESSAGGIO {
-        return Err(TransportError::Protocol("messaggio troppo grande".into()));
+        return Err(TransportError::Protocol("message too large".into()));
     }
     let mut corpo = vec![0u8; len];
     r.read_exact(&mut corpo)
@@ -481,13 +500,13 @@ pub(crate) async fn apri(
     if stato[0] != 0 {
         let motivo = recv.read_to_end(1024).await.unwrap_or_default();
         return Err(TransportError::PeerRejected(format!(
-            "il centralino non autorizza il cellulare: {}",
+            "the broker does not authorize the phone: {}",
             String::from_utf8_lossy(&motivo)
         )));
     }
     let (media, pagina) = match leggi(&mut recv).await? {
         Tunnel::Pronto { media, pagina } => (media, pagina),
-        _ => return Err(TransportError::Protocol("saluto del tunnel".into())),
+        _ => return Err(TransportError::Protocol("tunnel hello".into())),
     };
     Ok(TunnelTecnico {
         media,

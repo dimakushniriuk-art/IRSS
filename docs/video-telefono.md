@@ -34,8 +34,8 @@ Il centralino quindi non può fingersi né il telefono (non conosce il segreto) 
 | Tecnico | `str0m` 0.26 (MIT/Apache-2.0, `forbid(unsafe_code)`), modo «sans-IO», ICE lite | Libreria WebRTC in Rust senza rete propria: si collega al nostro relay e alle nostre prove |
 | Crittografia | Fornitore proprio (`crates/phone/src/cripto.rs`) con `dimpl` + RustCrypto; certificato con `rcgen` + `ring` | Il fornitore pronto in Rust si porta dietro `aws-lc` (codice C) solo per creare il certificato |
 | Video | VP8, decodificato con `vp8-decoder` (lo stesso dello schermo) | Tutti i browser lo inviano in WebRTC; niente codice C |
-| Audio | G.711 µ-law 8 kHz, scritto da noi dalla norma ITU-T | Obbligatorio in WebRTC, quindi presente ovunque; codice minimo e sicuro. Qualità «telefono fisso» |
-| Audio migliore (dopo) | Opus | `opus-rs` (BSD-3, Rust puro) ha ~290 blocchi `unsafe` ed è giovane: prima prove a dati casuali prolungate |
+| Audio | Opus 48 kHz se il telefono lo offre; altrimenti G.711 µ-law 8 kHz | Opus è la qualità normale di WebRTC. G.711 resta il ripiego obbligatorio dei browser |
+| Codec Opus | `opus-rs` 0.1.42 (BSD-3) dietro involucro IRSS senza `unsafe` | Le prove a dati casuali passano; l'`unsafe` resta nella dipendenza, non nei crate IRSS |
 | WebTransport | Scartato | Safari lo ha solo da marzo 2026 (26.4); mancano eco, jitter e controllo della congestione |
 | App nativa | Rimandata | Più attrito per il cliente; si valuta se servono funzioni che il browser non ha |
 

@@ -227,7 +227,7 @@ impl Encoder {
     pub fn encode(&mut self, frame: Frame) -> Result<Vec<Vec<u8>>, ScreenError> {
         check_size(frame.width, frame.height)?;
         if frame.rgba.len() != frame.width as usize * frame.height as usize * 4 {
-            return Err(ScreenError::Invalid("dimensione dei dati"));
+            return Err(ScreenError::Invalid("data size"));
         }
         let pixels = frame.width as u64 * frame.height as u64;
         match self.video {
@@ -401,13 +401,13 @@ fn to_bytes(width: u32, height: u32, tiles: Vec<Tile>) -> Result<Vec<u8>, Screen
 
 fn to_msg(m: &Msg) -> Result<Vec<u8>, ScreenError> {
     let mut out = Vec::new();
-    ciborium::into_writer(m, &mut out).map_err(|_| ScreenError::Invalid("codifica"))?;
+    ciborium::into_writer(m, &mut out).map_err(|_| ScreenError::Invalid("encoding"))?;
     Ok(out)
 }
 
 fn check_size(width: u32, height: u32) -> Result<(), ScreenError> {
     if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE {
-        return Err(ScreenError::Invalid("dimensioni dello schermo"));
+        return Err(ScreenError::Invalid("screen size"));
     }
     Ok(())
 }
@@ -441,9 +441,9 @@ impl Decoder {
     /// Applica un messaggio. Restituisce `true` se l'immagine è cambiata.
     pub fn apply(&mut self, msg: &[u8]) -> Result<bool, ScreenError> {
         if msg.len() > 4 * MAX_MESSAGE {
-            return Err(ScreenError::Invalid("messaggio troppo grande"));
+            return Err(ScreenError::Invalid("message too large"));
         }
-        let upd = match ciborium::from_reader(msg).map_err(|_| ScreenError::Invalid("formato"))? {
+        let upd = match ciborium::from_reader(msg).map_err(|_| ScreenError::Invalid("format"))? {
             Msg::Tiles(u) => u,
             Msg::Video {
                 width,
@@ -459,37 +459,37 @@ impl Decoder {
         let mut decoded = Vec::with_capacity(upd.tiles.len());
         for t in &upd.tiles {
             if t.w == 0 || t.h == 0 || t.w > TILE || t.h > TILE {
-                return Err(ScreenError::Invalid("riquadro"));
+                return Err(ScreenError::Invalid("tile"));
             }
             if t.x.checked_add(t.w).is_none_or(|e| e > upd.width)
                 || t.y.checked_add(t.h).is_none_or(|e| e > upd.height)
             {
-                return Err(ScreenError::Invalid("riquadro fuori dallo schermo"));
+                return Err(ScreenError::Invalid("tile outside the screen"));
             }
             let len = t.w as usize * t.h as usize * 4;
             let px = match t.z {
                 Z_LZ4 => {
                     let mut px = vec![0u8; len];
                     let n = lz4_flex::block::decompress_into(&t.lz4, &mut px)
-                        .map_err(|_| ScreenError::Invalid("compressione"))?;
+                        .map_err(|_| ScreenError::Invalid("compression"))?;
                     if n != len {
-                        return Err(ScreenError::Invalid("lunghezza del riquadro"));
+                        return Err(ScreenError::Invalid("tile length"));
                     }
                     px
                 }
                 Z_DEFLATE | Z_DEFLATE_SUB => {
                     // Mai più byte di quelli del riquadro (difesa dalle «bombe»).
                     let mut px = miniz_oxide::inflate::decompress_to_vec_with_limit(&t.lz4, len)
-                        .map_err(|_| ScreenError::Invalid("compressione"))?;
+                        .map_err(|_| ScreenError::Invalid("compression"))?;
                     if px.len() != len {
-                        return Err(ScreenError::Invalid("lunghezza del riquadro"));
+                        return Err(ScreenError::Invalid("tile length"));
                     }
                     if t.z == Z_DEFLATE_SUB {
                         sub_unfilter(&mut px, t.w);
                     }
                     px
                 }
-                _ => return Err(ScreenError::Invalid("compressione sconosciuta")),
+                _ => return Err(ScreenError::Invalid("unknown compression")),
             };
             decoded.push(px);
         }

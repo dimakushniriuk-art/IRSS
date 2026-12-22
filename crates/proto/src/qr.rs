@@ -112,7 +112,7 @@ impl SignedQr {
                 .decode(clean.to_ascii_uppercase().as_bytes())
                 .map_err(|e| ProtoError::Decode(e.to_string()))?
         } else {
-            base45::decode(s).ok_or_else(|| ProtoError::Decode("base45 non valido".into()))?
+            base45::decode(s).ok_or_else(|| ProtoError::Decode("invalid base45".into()))?
         };
         Ok(SignedQr(from_cbor(&bytes)?))
     }
@@ -164,7 +164,7 @@ impl SignedQr {
             .2
             .as_slice()
             .try_into()
-            .map_err(|_| ProtoError::Decode("numero casuale di lunghezza errata".into()))?;
+            .map_err(|_| ProtoError::Decode("nonce length is wrong".into()))?;
         match nonces.insert(nonce, exp.saturating_add(policy.clock_skew), now) {
             Ok(true) => {}
             Ok(false) => return Err(ProtoError::Replay),

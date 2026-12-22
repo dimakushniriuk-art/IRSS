@@ -1,12 +1,16 @@
-//! Simulatore di carico in laboratorio: 100 sessioni sul centralino, senza clienti veri.
+//! Simulatore di carico in laboratorio: 100 sessioni sul centralino e 100
+//! coppie aperte sul relay, senza clienti veri.
 //!
 //! `cargo run --release -p irss-robustezza --example carico`
 #![forbid(unsafe_code)]
 #![allow(missing_docs, clippy::unwrap_used)]
 
+use std::sync::Arc;
+
 use irss_core_crypto::{Domain, Signer, SoftKey};
 use irss_proto::*;
 use irss_server::*;
+use irss_transport::{OpenRelay, RelayClient, RelayLimits, RelayServer};
 
 const NOW: u64 = 1_800_000_000;
 const DAY: u64 = 86_400;
@@ -82,4 +86,36 @@ fn main() {
         start.elapsed().as_millis()
     );
     assert_eq!(broker.sessions_view().len(), 100);
+
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    rt.block_on(async {
+        let relay = RelayServer::bind("127.0.0.1:0".parse().unwrap())
+            .unwrap()
+            .with_limits(RelayLimits {
+                per_ip: 400,
+                total: 400,
+                new_per_ip_10s: 400,
+                api_per_sec: 400,
+                ..Default::default()
+            });
+        let addr = relay.local_addr().unwrap();
+        let cert = relay.certificate_der();
+        tokio::spawn(relay.serve(Arc::new(OpenRelay)));
+        let mut aperte = Vec::new();
+        for i in 0..100u8 {
+            let mut sid = [0u8; 16];
+            sid[0] = i;
+            sid[1] = 3;
+            let mc = RelayClient::new(addr, &cert).unwrap();
+            let tc = RelayClient::new(addr, &cert).unwrap();
+            let (m, t) = tokio::join!(mc.open(sid, 1, [0; 16]), tc.open(sid, 2, [0; 16]));
+            aperte.push((m.unwrap(), t.unwrap()));
+        }
+        println!(
+            "coppie sul relay: {} in {} ms",
+            aperte.len(),
+            start.elapsed().as_millis()
+        );
+        assert_eq!(aperte.len(), 100);
+    });
 }

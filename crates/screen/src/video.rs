@@ -237,7 +237,7 @@ impl VideoDecoder {
         frame: &mut Option<Frame>,
     ) -> Result<bool, ScreenError> {
         if width as u64 * height as u64 > MAX_VIDEO_PIXELS {
-            return Err(ScreenError::Invalid("video troppo grande"));
+            return Err(ScreenError::Invalid("video too large"));
         }
         let info = vp8_decoder::frame_info(data).map_err(|_| ScreenError::Invalid("video"))?;
         if info.keyframe {
@@ -248,7 +248,7 @@ impl VideoDecoder {
         let dec = self
             .dec
             .as_mut()
-            .ok_or(ScreenError::Invalid("video senza immagine chiave"))?;
+            .ok_or(ScreenError::Invalid("video without keyframe"))?;
         match dec.decode(data) {
             Ok(Some(p)) => {
                 // Video ridotto ammesso solo con una delle riduzioni previste.
@@ -256,7 +256,7 @@ impl VideoDecoder {
                     .find(|s| p.width == width.div_ceil(*s) && p.height == height.div_ceil(*s))
                 else {
                     self.dec = None;
-                    return Err(ScreenError::Invalid("dimensioni del video"));
+                    return Err(ScreenError::Invalid("video size"));
                 };
                 let f = frame.get_or_insert_with(|| Frame::black(width, height));
                 if f.width != width || f.height != height {

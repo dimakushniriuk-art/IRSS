@@ -1,4 +1,4 @@
-//! Messaggi dentro il canale cifrato: lunghezza (u32) + CBOR.
+//! Messaggi dentro il canale cifrato: length (u32) + CBOR.
 
 use crate::TransportError;
 use serde::{Deserialize, Serialize};
@@ -44,10 +44,9 @@ pub(crate) async fn write<W: AsyncWrite + Unpin>(
     let mut body = Vec::new();
     ciborium::into_writer(msg, &mut body).map_err(|e| TransportError::Protocol(e.to_string()))?;
     if body.len() > MAX_FRAME {
-        return Err(TransportError::Protocol("messaggio troppo grande".into()));
+        return Err(TransportError::Protocol("message too large".into()));
     }
-    let len =
-        u32::try_from(body.len()).map_err(|_| TransportError::Protocol("lunghezza".into()))?;
+    let len = u32::try_from(body.len()).map_err(|_| TransportError::Protocol("length".into()))?;
     w.write_all(&len.to_be_bytes()).await?;
     w.write_all(&body).await?;
     w.flush().await?;
@@ -59,7 +58,7 @@ pub(crate) async fn read<R: AsyncRead + Unpin>(r: &mut R) -> Result<Wire, Transp
     r.read_exact(&mut len).await?;
     let len = u32::from_be_bytes(len) as usize;
     if len > MAX_FRAME {
-        return Err(TransportError::Protocol("messaggio troppo grande".into()));
+        return Err(TransportError::Protocol("message too large".into()));
     }
     let mut body = vec![0u8; len];
     r.read_exact(&mut body).await?;

@@ -326,7 +326,7 @@ impl Reassembly {
     }
     fn add(&mut self, data: &[u8], last: bool) -> Result<Option<Vec<u8>>, String> {
         if self.buf.len() + data.len() > self.max {
-            return Err("messaggio ricomposto troppo grande".into());
+            return Err("reassembled message too large".into());
         }
         self.buf.extend_from_slice(data);
         Ok(last.then(|| std::mem::take(&mut self.buf)))
@@ -407,7 +407,7 @@ where
                             KIND_SCREEN if !i_am_machine => (&mut screen_in, true),
                             KIND_FILE => (&mut file_in, false),
                             _ => {
-                                let _ = wire::write(&mut wr, &Wire::Close("messaggio non consentito".into())).await;
+                                let _ = wire::write(&mut wr, &Wire::Close("message not allowed".into())).await;
                                 break CloseReason::Error("message not allowed from the other side".into());
                             }
                         };
@@ -434,7 +434,7 @@ where
                         let _ = events.send(Event::Input(b)).await;
                     }
                     Some(Ok(Wire::Input(_))) => {
-                        let _ = wire::write(&mut wr, &Wire::Close("messaggio non consentito".into())).await;
+                        let _ = wire::write(&mut wr, &Wire::Close("message not allowed".into())).await;
                         break CloseReason::Error("message not allowed from the other side".into());
                     }
                     Some(Ok(Wire::Ctrl(b))) => {

@@ -38,12 +38,28 @@ impl std::fmt::Debug for GuestHub {
     }
 }
 
-#[derive(Default)]
 struct GuestInner {
     outs: Mutex<Vec<([u8; 16], mpsc::Sender<Outgoing>)>>,
     input: Mutex<Option<std::sync::mpsc::Sender<InputMsg>>>,
     allow: Mutex<HashMap<[u8; 16], Arc<AtomicBool>>>,
     link: Mutex<Option<Arc<ChatLink>>>,
+    /// Sessione del primo tecnico.
+    host: Mutex<Option<[u8; 16]>>,
+    /// Il primo tecnico ha il gettone. Vero finché l'elenco non dice altro.
+    host_allow: AtomicBool,
+}
+
+impl Default for GuestInner {
+    fn default() -> Self {
+        Self {
+            outs: Mutex::new(Vec::new()),
+            input: Mutex::new(None),
+            allow: Mutex::new(HashMap::new()),
+            link: Mutex::new(None),
+            host: Mutex::new(None),
+            host_allow: AtomicBool::new(true),
+        }
+    }
 }
 
 impl GuestHub {
@@ -66,6 +82,18 @@ impl GuestHub {
         }
     }
 
+    /// Sessione del primo tecnico: il suo input segue lo stesso gettone.
+    pub fn set_host(&self, session: [u8; 16]) {
+        if let Ok(mut slot) = self.inner.host.lock() {
+            *slot = Some(session);
+        }
+    }
+
+    /// Vero se il primo tecnico può mandare mouse e tastiera.
+    pub fn host_allows(&self) -> bool {
+        self.inner.host_allow.load(Ordering::Relaxed)
+    }
+
     /// Chat della macchina, per i messaggi dei colleghi.
     pub fn set_link(&self, link: Arc<ChatLink>) {
         if let Ok(mut slot) = self.inner.link.lock() {
@@ -81,6 +109,15 @@ impl GuestHub {
             .or_insert_with(|| Arc::new(AtomicBool::new(on)))
             .clone();
         flag.store(on, Ordering::Relaxed);
+        if self
+            .inner
+            .host
+            .lock()
+            .ok()
+            .is_some_and(|h| *h == Some(session))
+        {
+            self.inner.host_allow.store(on, Ordering::Relaxed);
+        }
         flag
     }
 
@@ -358,6 +395,9 @@ async fn machine_session_inner(
     rejoin: Option<Rejoin>,
 ) -> CloseReason {
     let hub = front.hub.clone().unwrap_or_default();
+    if let Some(r) = rejoin.as_ref() {
+        hub.set_host(r.session_id);
+    }
     let (wire_tx, out_rx) = mpsc::channel(8);
     let (out_tx, mut fan_rx) = mpsc::channel(8);
     let (ev_tx, mut ev_rx) = mpsc::channel(64);
@@ -559,6 +599,9 @@ async fn machine_session_inner(
                         link.file_in(b);
                     }
                     Event::Input(b) => {
+                        if !hub.host_allows() {
+                            continue;
+                        }
                         if in_tx.send(InputMsg::Event(b)).is_err() {
                             break;
                         }

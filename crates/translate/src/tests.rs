@@ -297,6 +297,7 @@ fn marian_minuscolo_end_to_end() {
 #[ignore = "richiede i modelli OPUS-MT (scripts/prepara-modelli-traduzione.py)"]
 fn modelli_veri() {
     let root = std::env::var("IRSS_MODELLI").unwrap();
+    verify_package(Path::new(&root)).unwrap();
     let store = ModelStore::open(Path::new(&root));
     assert!(store.has("it", "en"), "manca it-en");
     let mut t = Translator::new(

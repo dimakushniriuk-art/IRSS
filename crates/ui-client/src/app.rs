@@ -332,6 +332,7 @@ impl ClientApp {
         };
         let net = self.net.clone();
         let hub = crate::session::GuestHub::new();
+        hub.set_host(session_id);
         if let Ok(mut s) = shared.lock() {
             s.hub = Some(hub.clone());
         }

@@ -211,6 +211,54 @@ fn invito_accetta_sola_visione_e_gettone() {
 }
 
 #[test]
+fn passaggio_sessione_distingue_ospite_e_primo_tecnico() {
+    let mut m = mondo();
+    let (t, mt, id) = sessione_aperta(&mut m);
+    let (invite, _) = m.broker.create_invite(&t, &id, NOW + 2).unwrap();
+    let tc = login(&mut m.broker, &m.collega, &m.cert_c);
+    let child = m.broker.join_invite(&tc, &invite, NOW + 3).unwrap();
+    m.broker
+        .decide_with_login(&mt, &accept(child, &m.cliente, Profile::VIEW_ONLY), NOW + 4)
+        .unwrap();
+
+    let party = m
+        .broker
+        .party_action(
+            &t,
+            &id,
+            PartyOp::Handover {
+                to: "Luca Bianchi".into(),
+            },
+            NOW + 5,
+        )
+        .unwrap();
+    assert_eq!(party.commander.as_deref(), Some("Luca Bianchi"));
+    assert_eq!(party.participants.len(), 2);
+    assert!(
+        m.broker.authorize_join(&id, 2, &t, NOW + 6).is_ok(),
+        "il primo tecnico resta: tiene il canale con la macchina"
+    );
+
+    let party = m
+        .broker
+        .party_action(
+            &tc,
+            &child,
+            PartyOp::Handover {
+                to: "Mario Rossi".into(),
+            },
+            NOW + 7,
+        )
+        .unwrap();
+    assert_eq!(party.commander.as_deref(), Some("Mario Rossi"));
+    assert_eq!(party.participants.len(), 1);
+    assert_eq!(
+        m.broker.authorize_join(&child, 2, &tc, NOW + 8),
+        Err(BrokerError::JoinDenied)
+    );
+}
+
+#[test]
 fn undicesimo_tecnico_rifiutato() {
     let mut m = mondo();
     let (t, mt, id) = sessione_aperta(&mut m);

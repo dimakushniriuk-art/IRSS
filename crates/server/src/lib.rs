@@ -292,7 +292,7 @@ impl Broker {
         b.updates_dir = Some(dir.join("aggiornamenti"));
         store.load_into(&mut b, now)?;
         b.store = Some(store);
-        b.update_revocations(crl);
+        b.update_revocations(crl, now);
         b.persist()?;
         b.backup(now)?;
         b.record(now, "centralino avviato");
@@ -400,9 +400,34 @@ impl Broker {
         Err(e)
     }
 
-    /// Sostituisce l'elenco di revoca (vale subito per i nuovi controlli).
-    pub fn update_revocations(&mut self, crl: RevocationList) {
+    /// Sostituisce l'elenco di revoca e chiude subito le sessioni revocate.
+    pub fn update_revocations(&mut self, crl: RevocationList, now: u64) {
         self.crl = crl;
+        if let Ok(list) = self.crl.verify(&self.anchor, now) {
+            let ids: Vec<Id> = self
+                .requests
+                .iter()
+                .filter(|(_, r)| {
+                    matches!(r.state, RequestState::Accepted { .. })
+                        && !r.closed
+                        && (list.revoked.contains(&r.machine_serial)
+                            || list.revoked.contains(&r.tech_serial))
+                })
+                .map(|(id, _)| *id)
+                .collect();
+            for id in ids {
+                if let Some(r) = self.requests.get_mut(&id) {
+                    r.closed = true;
+                }
+                self.record(
+                    now,
+                    format!(
+                        "sessione {} chiusa dal centralino: certificate revoked",
+                        hex(&id)
+                    ),
+                );
+            }
+        }
         self.persist_or_flag();
     }
 
@@ -981,11 +1006,14 @@ impl Broker {
             if !right || !matches!(r.state, RequestState::Accepted { .. }) {
                 return Err(BrokerError::JoinDenied);
             }
-            if r.closed {
-                return Ok((false, "session closed".into()));
-            }
             let revoked = revoked_serials.contains(&r.machine_serial)
                 || revoked_serials.contains(&r.tech_serial);
+            if r.closed {
+                if revoked {
+                    return Ok((false, "certificate revoked".into()));
+                }
+                return Ok((false, "session closed".into()));
+            }
             let expired = now > r.machine_until || now > r.tech_until;
             let too_long = r.accepted_at.is_some_and(|t| now > t + SESSION_LIVE);
             let idle_from = r.last_pulse.or(r.accepted_at).unwrap_or(now);
@@ -1418,7 +1446,7 @@ impl Broker {
                 )),
             );
         }
-        self.update_revocations(crl);
+        self.update_revocations(crl, now);
         self.record(
             now,
             format!(

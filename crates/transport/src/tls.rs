@@ -71,7 +71,7 @@ impl RelayIdentity {
             PrivateKeyDer::Pkcs8(k) => k.secret_pkcs8_der().to_vec(),
             _ => {
                 return Err(TransportError::Tls(
-                    "chiave del centralino in formato inatteso".into(),
+                    "broker key in unexpected format".into(),
                 ));
             }
         };
@@ -159,7 +159,7 @@ impl ServerCertVerifier for BoundLater {
         _cert: &CertificateDer<'_>,
         _dss: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        Err(rustls::Error::General("TLS 1.2 non ammesso".into()))
+        Err(rustls::Error::General("TLS 1.2 not allowed".into()))
     }
 
     fn verify_tls13_signature(

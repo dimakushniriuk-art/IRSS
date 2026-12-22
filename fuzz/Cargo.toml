@@ -1,0 +1,44 @@
+[package]
+name = "irss-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "LicenseRef-IRSS-Proprietary"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4.13"
+irss-proto = { path = "../crates/proto" }
+irss-screen = { path = "../crates/screen" }
+irss-files = { path = "../crates/files" }
+irss-input = { path = "../crates/input" }
+irss-chat = { path = "../crates/chat" }
+
+[[bin]]
+name = "formati"
+path = "fuzz_targets/formati.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "schermo"
+path = "fuzz_targets/schermo.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "canale"
+path = "fuzz_targets/canale.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
+members = ["."]
+
+[profile.release]
+debug = 1

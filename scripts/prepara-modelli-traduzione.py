@@ -229,6 +229,21 @@ def main():
             print(f"{coppia}: già presente")
             continue
         prepara(coppia, radice)
+    scrivi_pacchetto(radice)
+
+
+def scrivi_pacchetto(radice):
+    """Manifesto del pacchetto: impronta di ogni MANIFEST.sha256 di coppia."""
+    righe = []
+    if not os.path.isdir(radice):
+        return
+    for nome in sorted(os.listdir(radice)):
+        man = os.path.join(radice, nome, "MANIFEST.sha256")
+        if os.path.isfile(man):
+            righe.append(f"{sha256(man)}  {nome}/MANIFEST.sha256\n")
+    with open(os.path.join(radice, "PACCHETTO.sha256"), "w", encoding="utf-8") as f:
+        f.writelines(righe)
+    print(f"PACCHETTO.sha256: {len(righe)} modelli")
 
 
 if __name__ == "__main__":

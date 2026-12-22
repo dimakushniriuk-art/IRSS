@@ -94,7 +94,19 @@ impl ModelStore {
 /// `impronta  cartella/MANIFEST.sha256`. Poi verifica ogni modello elencato.
 pub fn verify_package(root: &Path) -> Result<(), TranslateError> {
     let path = root.join("PACCHETTO.sha256");
+    let has_models = std::fs::read_dir(root)
+        .ok()
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|e| e.path().join("MANIFEST.sha256").is_file());
     if !path.is_file() {
+        if has_models {
+            return Err(TranslateError::BadModel(
+                path.display().to_string(),
+                "package manifest missing".into(),
+            ));
+        }
         return Ok(());
     }
     let name = path.display().to_string();
@@ -103,14 +115,14 @@ pub fn verify_package(root: &Path) -> Result<(), TranslateError> {
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
         let (hash, file) = line
             .split_once("  ")
-            .ok_or_else(|| bad("riga del manifesto non valida".into()))?;
+            .ok_or_else(|| bad("invalid manifest line".into()))?;
         let file = file.trim();
         if file.contains("..") || file.starts_with('/') || file.contains('\\') {
-            return Err(bad(format!("nome non valido: {file}")));
+            return Err(bad(format!("invalid name: {file}")));
         }
         let got = sha256_file(&root.join(file)).map_err(|e| bad(format!("{file}: {e}")))?;
         if !got.eq_ignore_ascii_case(hash.trim()) {
-            return Err(bad(format!("{file} alterato")));
+            return Err(bad(format!("{file} altered")));
         }
         if let Some(dir) = Path::new(file).parent() {
             verify_manifest(&root.join(dir))?;
@@ -125,25 +137,25 @@ pub fn verify_manifest(dir: &Path) -> Result<(), TranslateError> {
     let name = dir.display().to_string();
     let bad = |m: String| TranslateError::BadModel(name.clone(), m);
     let text = std::fs::read_to_string(dir.join("MANIFEST.sha256"))
-        .map_err(|e| bad(format!("manifesto illeggibile: {e}")))?;
+        .map_err(|e| bad(format!("manifest unreadable: {e}")))?;
     let mut listed = Vec::new();
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
         let (hash, file) = line
             .split_once("  ")
-            .ok_or_else(|| bad("riga del manifesto non valida".into()))?;
+            .ok_or_else(|| bad("invalid manifest line".into()))?;
         let file = file.trim();
         if file.contains('/') || file.contains('\\') || file.contains("..") {
-            return Err(bad(format!("nome non valido nel manifesto: {file}")));
+            return Err(bad(format!("invalid name in the manifest: {file}")));
         }
         let got = sha256_file(&dir.join(file)).map_err(|e| bad(format!("{file}: {e}")))?;
         if !got.eq_ignore_ascii_case(hash.trim()) {
-            return Err(bad(format!("{file} alterato (SHA-256 diverso)")));
+            return Err(bad(format!("{file} altered (SHA-256 mismatch)")));
         }
         listed.push(file.to_owned());
     }
     for r in REQUIRED {
         if !listed.iter().any(|f| f == r) {
-            return Err(bad(format!("{r} non è nel manifesto")));
+            return Err(bad(format!("{r} is not in the manifest")));
         }
     }
     Ok(())

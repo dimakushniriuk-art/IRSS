@@ -306,6 +306,10 @@ pub fn link_config(
             println!("Translation package refused: {e}");
             return None;
         }
+        if let Err(e) = verify_model_signature(&d) {
+            println!("Translation package refused: {e}");
+            return None;
+        }
         let glossary = std::fs::read_to_string(d.join("glossario.txt"))
             .map(|t| irss_translate::Glossary::parse(&t))
             .unwrap_or_default();
@@ -688,6 +692,38 @@ pub async fn finish_log(
         )),
     }
     msgs
+}
+
+fn verify_model_signature(dir: &Path) -> Result<(), String> {
+    let manifesto = dir.join("PACCHETTO.sha256");
+    let has_models = std::fs::read_dir(dir)
+        .ok()
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|e| e.path().join("MANIFEST.sha256").is_file());
+    if !manifesto.is_file() {
+        if has_models {
+            return Err("package manifest missing".into());
+        }
+        return Ok(());
+    }
+    let pub_path = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(|d| d.join("aggiornamenti.pub")))
+        .filter(|p| p.is_file());
+    let Some(pub_path) = pub_path else {
+        return Ok(());
+    };
+    let sig_path = dir.join("PACCHETTO.sig");
+    let bytes = std::fs::read(&manifesto).map_err(|e| e.to_string())?;
+    let sig = std::fs::read(&sig_path).map_err(|_| "package signature missing".to_string())?;
+    let key = irss_core_crypto::PublicKey::from_sec1(
+        &std::fs::read(&pub_path).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    key.verify(irss_core_crypto::Domain::ModelPackage, &bytes, &sig)
+        .map_err(|_| "package signature not valid".to_string())
 }
 
 #[cfg(test)]

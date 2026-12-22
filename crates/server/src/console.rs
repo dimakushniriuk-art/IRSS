@@ -48,6 +48,8 @@ pub struct Console {
     pub limits: RelayLimits,
     sessioni: Mutex<HashMap<String, (String, u64)>>,
     login: Mutex<HashMap<std::net::IpAddr, (Instant, u32)>>,
+    /// Ultima consultazione registrata per amministratore e pagina.
+    consulti: Mutex<HashMap<(String, String), Instant>>,
 }
 
 impl Console {
@@ -67,6 +69,7 @@ impl Console {
             limits,
             sessioni: Mutex::new(HashMap::new()),
             login: Mutex::new(HashMap::new()),
+            consulti: Mutex::new(HashMap::new()),
         }
     }
 }
@@ -82,11 +85,28 @@ fn broker(c: &Console) -> std::sync::MutexGuard<'_, Broker> {
     c.broker.lock().unwrap_or_else(|p| p.into_inner())
 }
 
+/// Registra la consultazione, senza ripetere la stessa pagina entro un minuto
+/// (la pagina sessioni si aggiorna da sola ogni 5 secondi).
+fn registra_consultazione(c: &Console, who: &str, pagina: &str, now: u64, what: &str) {
+    let key = (who.to_owned(), pagina.to_owned());
+    {
+        let mut map = c.consulti.lock().unwrap_or_else(|p| p.into_inner());
+        if map
+            .get(&key)
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(60))
+        {
+            return;
+        }
+        map.insert(key, Instant::now());
+    }
+    broker(c).record_console(now, who, what);
+}
+
 fn reload_crl(c: &Console) {
     if let Ok(bytes) = std::fs::read(&c.crl_path)
         && let Ok(crl) = RevocationList::from_bytes(&bytes)
     {
-        broker(c).update_revocations(crl);
+        broker(c).update_revocations(crl, now());
     }
 }
 
@@ -554,7 +574,10 @@ pub async fn rispondi(
     let method = req.method().clone();
     if path == "/console" && method == Method::GET {
         return match chi(c, &req, now) {
-            Some(who) => html(StatusCode::OK, salute(c, &who), None),
+            Some(who) => {
+                registra_consultazione(c, &who, "salute", now, "consultazione della salute");
+                html(StatusCode::OK, salute(c, &who), None)
+            }
             None => html(StatusCode::OK, login_page(c, None), None),
         };
     }
@@ -628,13 +651,28 @@ pub async fn rispondi(
             return redirect("/console", None);
         };
         match (method, path.as_str()) {
-            (Method::GET, "/console/macchine") => html(StatusCode::OK, macchine(c, &who), None),
-            (Method::GET, "/console/tecnici") => html(StatusCode::OK, tecnici(c, &who), None),
-            (Method::GET, "/console/sessioni") => html(StatusCode::OK, sessioni(c, &who), None),
-            (Method::GET, "/console/richieste") => html(StatusCode::OK, richieste(c, &who), None),
-            (Method::GET, "/console/revoche") => html(StatusCode::OK, revoche(c, &who), None),
+            (Method::GET, "/console/macchine") => {
+                registra_consultazione(c, &who, "macchine", now, "consultazione delle macchine");
+                html(StatusCode::OK, macchine(c, &who), None)
+            }
+            (Method::GET, "/console/tecnici") => {
+                registra_consultazione(c, &who, "tecnici", now, "consultazione dei tecnici");
+                html(StatusCode::OK, tecnici(c, &who), None)
+            }
+            (Method::GET, "/console/sessioni") => {
+                registra_consultazione(c, &who, "sessioni", now, "consultazione delle sessioni");
+                html(StatusCode::OK, sessioni(c, &who), None)
+            }
+            (Method::GET, "/console/richieste") => {
+                registra_consultazione(c, &who, "richieste", now, "consultazione delle richieste");
+                html(StatusCode::OK, richieste(c, &who), None)
+            }
+            (Method::GET, "/console/revoche") => {
+                registra_consultazione(c, &who, "revoche", now, "consultazione delle revoche");
+                html(StatusCode::OK, revoche(c, &who), None)
+            }
             (Method::GET, "/console/registro") => {
-                broker(c).record_console(now, &who, "consultazione del registro");
+                registra_consultazione(c, &who, "registro", now, "consultazione del registro");
                 html(StatusCode::OK, registro(c, &who), None)
             }
             (Method::GET, "/console/esci") => {

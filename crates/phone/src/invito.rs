@@ -50,8 +50,8 @@ impl Invito {
     pub fn nuovo(impronta: [u8; 32]) -> Result<Self, PhoneError> {
         let mut id = [0u8; 16];
         let mut segreto = [0u8; 32];
-        getrandom::fill(&mut id).map_err(|_| PhoneError::Crypto("casuale"))?;
-        getrandom::fill(&mut segreto).map_err(|_| PhoneError::Crypto("casuale"))?;
+        getrandom::fill(&mut id).map_err(|_| PhoneError::Crypto("random"))?;
+        getrandom::fill(&mut segreto).map_err(|_| PhoneError::Crypto("random"))?;
         Ok(Invito {
             id,
             segreto,
@@ -136,7 +136,7 @@ pub fn impronta_sdp(sdp: &str) -> Result<[u8; 32], PhoneError> {
             return Err(PhoneError::Sdp("impronta"));
         };
         if !alg.eq_ignore_ascii_case("sha-256") {
-            return Err(PhoneError::Sdp("impronta non sha-256"));
+            return Err(PhoneError::Sdp("fingerprint is not sha-256"));
         }
         let mut v = [0u8; 32];
         let mut n = 0;
@@ -152,11 +152,11 @@ pub fn impronta_sdp(sdp: &str) -> Result<[u8; 32], PhoneError> {
             return Err(PhoneError::Sdp("impronta"));
         }
         match trovata {
-            Some(t) if t != v => return Err(PhoneError::Sdp("impronte diverse")),
+            Some(t) if t != v => return Err(PhoneError::Sdp("fingerprints differ")),
             _ => trovata = Some(v),
         }
     }
-    trovata.ok_or(PhoneError::Sdp("impronta mancante"))
+    trovata.ok_or(PhoneError::Sdp("fingerprint missing"))
 }
 
 const ALFABETO: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";

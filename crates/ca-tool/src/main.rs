@@ -4,7 +4,7 @@
 //! produzione userà una chiave hardware e una cerimonia a due persone.
 #![forbid(unsafe_code)]
 
-use irss_core_crypto::{Signer, SoftKey, hex};
+use irss_core_crypto::{Domain, Signer, SoftKey, hex};
 use irss_proto::{Env, RevocationList, TrustAnchor};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -40,6 +40,7 @@ Comandi:
   firma-aggiornamento --dir DIR --cartella FILE_DIR --componente tecnico|cliente|centralino
                       --versione X.Y.Z [--giorni N] [--note TESTO] --uscita FILE
                                           firma il manifesto dei file di FILE_DIR (canale dev)
+  firma-modelli --dir DIR --pacchetto DIR  firma PACCHETTO.sha256 dei modelli (stessa chiave degli aggiornamenti)
   chiave-registri --dir DIR --dev         crea la chiave (di sviluppo) che apre i registri di sessione;
                                           la chiave pubblica (registri.pub) va ai programmi
   leggi-registro --dir DIR --radice FILE --file REGISTRO.irsslog
@@ -103,6 +104,7 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("revoca") => revoke(args),
         Some("chiave-aggiornamenti") => update_key(args),
         Some("firma-aggiornamento") => sign_update(args),
+        Some("firma-modelli") => sign_models(args),
         Some("chiave-registri") => audit_key(args),
         Some("leggi-registro") => read_log(args),
         _ => Err(HELP.into()),
@@ -644,6 +646,22 @@ fn sign_update(args: &[String]) -> Result<(), String> {
         days,
         out
     );
+    Ok(())
+}
+
+fn sign_models(args: &[String]) -> Result<(), String> {
+    let dir = PathBuf::from(req(args, "--dir")?);
+    let pack = PathBuf::from(req(args, "--pacchetto")?);
+    let secret = std::fs::read(dir.join(UPDATE_KEY)).map_err(|e| e.to_string())?;
+    let key = SoftKey::from_secret(&secret).map_err(|e| e.to_string())?;
+    let manifesto = pack.join("PACCHETTO.sha256");
+    let bytes = std::fs::read(&manifesto).map_err(|e| format!("{}: {e}", manifesto.display()))?;
+    let sig = key
+        .sign(Domain::ModelPackage, &bytes)
+        .map_err(|e| e.to_string())?;
+    let out = pack.join("PACCHETTO.sig");
+    std::fs::write(&out, sig).map_err(|e| e.to_string())?;
+    println!("Pacchetto modelli firmato: {}", out.display());
     Ok(())
 }
 

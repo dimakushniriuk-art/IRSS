@@ -17,7 +17,7 @@ impl PivKey {
     /// Apre la YubiKey PIV. Oggi restituisce sempre «hardware non disponibile».
     pub fn open() -> Result<Self, HwKeyError> {
         Err(HwKeyError::Corrupt(
-            "PIV: serve la YubiKey vera; il dialogo PC/SC arriva dopo".into(),
+            "PIV: the real YubiKey is required; PC/SC comes later".into(),
         ))
     }
 }
@@ -28,7 +28,7 @@ impl Signer for PivKey {
     }
 
     fn sign_prehash(&self, _digest: &[u8; 32]) -> Result<Vec<u8>, CryptoError> {
-        Err(CryptoError::Signing("PIV non disponibile".into()))
+        Err(CryptoError::Signing("PIV not available".into()))
     }
 }
 
