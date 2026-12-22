@@ -92,6 +92,7 @@ proptest! {
         let _ = irss_proto::base45::decode(&s);
         let _ = irss_ui_common::parse_console(&s);
         let _ = irss_files::safe_name(&s);
+        let _ = irss_files::safe_rel_path(&s);
         let _ = irss_files::is_executable(&s);
         let _ = irss_translate::Glossary::parse(&s);
         let _ = s.parse::<irss_updater::Version>();

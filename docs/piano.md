@@ -27,7 +27,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [ ] Centralino: certificato stabile, revoca e durata comunicate durante la sessione, firma periodica del registro (passi 6-8)
 - [ ] Ripiego su TCP/443 per le reti che bloccano UDP (passo 8)
 - [x] Schermo: datagrammi QUIC, cattura più veloce (DXGI/WGC), più schermi, puntatore (passo 9; da provare su Windows vero)
-- [ ] File: scelta del file e di intere cartelle con finestra di dialogo; più file insieme invece che uno alla volta (passo 10)
+- [x] File: scelta del file e di intere cartelle con finestra di dialogo; coda, avanzamento e annulla; gestore locale/remoto (passo 10; da provare su Windows)
 - [ ] Traduzione: prova di tutte le 15 lingue della chat con frasi tecniche vere, modelli nel pacchetto con manifesto firmato, arabo con testo da destra a sinistra (passo 11)
 - [ ] Installatore Windows senza firma per il pilota, aggiornamenti scaricati dal centralino (passo 12)
 - [ ] Build riproducibili su Windows; procedura scritta per difetti e vulnerabilità (CRA) (passo 3)
@@ -208,7 +208,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Prova a tre processi: chat, critica + conferma, sicurezza + conferma, file nei due sensi (900 KB, eseguibile con avviso), file rifiutati con «solo visualizzazione»
 - [ ] Traduzioni dei testi di sicurezza da far approvare (traduttore + responsabile sicurezza) ← bozza
 - [x] Nomi dei file, dimensione, durata e SHA-256 anche nel registro di sessione consegnato al centralino (22/12)
-- [ ] Scelta del file con finestra di dialogo e cartella di arrivo configurabile dalla finestra
+- [x] Scelta del file e della cartella con finestra di dialogo; cartella di arrivo dalla finestra, salvata; invio di cartelle con lo stesso percorso; coda, avanzamento, annulla; gestore file a due colonne dietro il permesso «file»
 - [x] Finestra grafica sul PC del cliente (sessione attiva, permessi, chat, conferme, Termina); `--senza-finestra` per il terminale
 - [ ] Prova su Windows vero
 

@@ -139,7 +139,7 @@ fn assisti(args: &[String]) -> Result<(), String> {
     ));
     let files_dir = opt("--cartella-file")
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(config::default_files_dir);
+        .unwrap_or_else(|| irss_ui_common::session_files_dir(config::default_files_dir()));
     let lang = opt("--lingua").unwrap_or_else(|| "it".into());
     if !irss_translate::is_supported(&lang) {
         return Err(format!(

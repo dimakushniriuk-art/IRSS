@@ -16,7 +16,7 @@ Ogni blocco si chiude con piano, stato, decisioni, commit, push e pull request. 
 - Profilo predefinito «solo visualizzazione» nella finestra «Accetta».
 - Screenshot salvabile dal tecnico.
 
-## 2. File `[ ]`
+## 2. File `[x]`
 - Finestra per scegliere il file e la cartella di arrivo.
 - Invio di intere cartelle.
 - Più file insieme, con coda, avanzamento e annulla.

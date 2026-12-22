@@ -10,13 +10,15 @@ use std::sync::Arc;
 
 pub mod art;
 mod capture;
+mod files_panel;
 mod link;
 mod record;
 pub mod report;
 pub mod testi;
 pub mod theme;
 pub use capture::{MAX_FPS, ScreenCtl, send_screen};
-pub use link::{ChatLink, LinkConfig, Show, parse_console};
+pub use files_panel::FilesPanel;
+pub use link::{ChatLink, FilesUi, LinkConfig, Show, parse_console, session_files_dir};
 pub use record::{Recorder, save_log};
 
 /// Famiglia del carattere grassetto di sistema (titoli, pulsanti principali).
@@ -148,8 +150,18 @@ pub enum ChatAction {
     Safety(String),
     /// Conferma di aver capito l'istruzione (cliente).
     Confirm(u32),
-    /// Invio di un file (anche immagini).
+    /// Invio di un file o di una cartella (anche immagini).
     File(PathBuf),
+    /// Annulla il file in corso; la coda prosegue.
+    CancelCurrent,
+    /// Annulla il file in corso e svuota la coda.
+    CancelAll,
+    /// Cambia la cartella di arrivo.
+    SetDest(PathBuf),
+    /// Chiede l'elenco remoto.
+    ListRemote(String),
+    /// Chiede un file o una cartella dalla cartella di arrivo dell'altro capo.
+    Pull(String),
     /// Il cliente abilita (`true`) o blocca mouse e tastiera del tecnico.
     Control(bool),
     /// Il tecnico chiede al cliente mouse e tastiera.
@@ -594,6 +606,10 @@ pub struct ChatWindow {
     tx: &'static testi::Testi,
     /// Lingua della chat di chi usa la finestra.
     lang: String,
+    /// Stato dei file.
+    files: FilesUi,
+    /// Gestore file.
+    panel: FilesPanel,
 }
 
 /// Immagine aperta a grandezza piena (clic sull'anteprima).
@@ -626,7 +642,17 @@ impl ChatWindow {
             lock_confirm: false,
             tx: &testi::EN,
             lang: "it".into(),
+            files: FilesUi {
+                allowed: true,
+                ..FilesUi::default()
+            },
+            panel: FilesPanel::default(),
         }
+    }
+
+    /// Aggiorna coda, cartella e permesso file.
+    pub fn set_files(&mut self, files: FilesUi) {
+        self.files = files;
     }
 
     /// Lingua iniziale della chat. I testi della finestra restano in inglese
@@ -721,13 +747,18 @@ impl ChatWindow {
                 .map(|f| f.path().to_path_buf())
                 .collect()
         });
-        if enabled {
+        if enabled && self.files.allowed {
             for p in dropped {
                 actions.push(ChatAction::File(p));
             }
         }
         self.zoom_window(ctx);
         actions
+    }
+
+    /// Gestore file, anche a chat chiusa.
+    pub fn file_actions(&mut self, ctx: &egui::Context) -> Vec<ChatAction> {
+        self.panel.show(ctx, &self.files)
     }
 
     /// Finestra con l'immagine a grandezza piena: si sposta, si ridimensiona,
@@ -796,10 +827,15 @@ impl ChatWindow {
         actions: &mut Vec<ChatAction>,
     ) {
         self.lang_row(ui, log, enabled && !self.lock_confirm, actions);
-        let bottom_height = if self.role == Role::Technician {
-            136.0
+        let queue_h = if self.files.queue.is_empty() && self.files.incoming.is_none() {
+            0.0
         } else {
-            100.0
+            72.0
+        };
+        let bottom_height = if self.role == Role::Technician {
+            176.0 + queue_h
+        } else {
+            140.0 + queue_h
         };
         let mut zoom = None;
         egui::ScrollArea::vertical()
@@ -897,18 +933,74 @@ impl ChatWindow {
                     r.request_focus();
                 }
             });
-            ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 36.0), rtl, |ui| {
-                let send = ui.button(self.tx.invia_file).clicked();
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.file_path)
-                        .desired_width(ui.available_width())
-                        .hint_text(self.tx.percorso_file),
-                );
-                if send && !self.file_path.trim().is_empty() {
-                    let p = std::mem::take(&mut self.file_path);
-                    actions.push(ChatAction::File(PathBuf::from(p.trim().trim_matches('"'))));
+            ui.add_enabled_ui(self.files.allowed, |ui| {
+                ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 36.0), rtl, |ui| {
+                    let send = ui.button(self.tx.invia_file).clicked();
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.file_path)
+                            .desired_width(ui.available_width())
+                            .hint_text(self.tx.percorso_file),
+                    );
+                    if send && !self.file_path.trim().is_empty() {
+                        let p = std::mem::take(&mut self.file_path);
+                        actions.push(ChatAction::File(PathBuf::from(p.trim().trim_matches('"'))));
+                    }
+                });
+                ui.horizontal(|ui| {
+                    if ui.button("Choose file").clicked()
+                        && let Some(paths) = rfd::FileDialog::new().pick_files()
+                    {
+                        for p in paths {
+                            actions.push(ChatAction::File(p));
+                        }
+                    }
+                    if ui.button("Choose folder").clicked()
+                        && let Some(p) = rfd::FileDialog::new().pick_folder()
+                    {
+                        actions.push(ChatAction::File(p));
+                    }
+                    if ui.button("Receive folder").clicked()
+                        && let Some(p) = rfd::FileDialog::new().pick_folder()
+                    {
+                        actions.push(ChatAction::SetDest(p));
+                    }
+                    if ui.button("Files").clicked() {
+                        self.panel.open = !self.panel.open;
+                    }
+                });
+                if !self.files.dest.as_os_str().is_empty() {
+                    ui.label(
+                        RichText::new(format!("Receive folder: {}", self.files.dest.display()))
+                            .small()
+                            .weak(),
+                    );
                 }
+                self.queue_ui(ui, actions);
             });
+        });
+    }
+
+    fn queue_ui(&self, ui: &mut egui::Ui, actions: &mut Vec<ChatAction>) {
+        if let Some(name) = &self.files.incoming {
+            ui.label(format!("Receiving {name}: {}%", self.files.incoming_pct));
+        }
+        if self.files.queue.is_empty() {
+            return;
+        }
+        let total = self.files.queue.len();
+        let done_pct: u64 = self.files.queue.iter().map(|q| q.percent).sum::<u64>() / total as u64;
+        ui.label(format!("Sending {total} file(s), {done_pct}%"));
+        for q in &self.files.queue {
+            let mark = if q.active { "▸" } else { "·" };
+            ui.label(format!("{mark} {}  {}%", q.name, q.percent));
+        }
+        ui.horizontal(|ui| {
+            if ui.button("Cancel current").clicked() {
+                actions.push(ChatAction::CancelCurrent);
+            }
+            if ui.button("Cancel all").clicked() {
+                actions.push(ChatAction::CancelAll);
+            }
         });
     }
 }

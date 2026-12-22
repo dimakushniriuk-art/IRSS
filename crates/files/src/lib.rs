@@ -14,6 +14,9 @@
 //! - Un trasferimento interrotto lascia un file parziale: la volta dopo, se lo
 //!   stesso file viene offerto di nuovo, si riprende da lì.
 //! - Ogni file concluso o fallito finisce nel registro dei file.
+//! - Una cartella si invia file per file, con percorsi relativi sicuri: il
+//!   destinatario ricrea le sottocartelle senza uscire dalla cartella di arrivo.
+//! - Elenco e prelievo (`List` / `Pull`) restano dentro la cartella di arrivo.
 #![forbid(unsafe_code)]
 
 use serde::{Deserialize, Serialize};
@@ -24,7 +27,7 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 mod worker;
-pub use worker::{FileWorker, Notice, WorkerConfig};
+pub use worker::{FileWorker, Notice, QueueItem, WorkerConfig};
 
 /// Dimensione di un blocco.
 pub const CHUNK: u64 = 1024 * 1024;
@@ -32,6 +35,10 @@ pub const CHUNK: u64 = 1024 * 1024;
 pub const MAX_FILE: u64 = 1 << 44;
 /// Lunghezza massima del nome (caratteri).
 pub const MAX_NAME: usize = 150;
+/// Lunghezza massima di un percorso relativo (caratteri).
+pub const MAX_REL: usize = 400;
+/// Massimo di file in un solo invio di cartella.
+pub const MAX_TREE_FILES: usize = 10_000;
 /// Cartella dei file parziali, dentro la cartella di destinazione.
 pub const PARTIAL_DIR: &str = ".irss-parziali";
 
@@ -121,6 +128,45 @@ pub enum FileMsg {
         /// Numero del trasferimento.
         id: u32,
     },
+    /// Chiede l'elenco di una cartella nella destinazione dell'altro capo.
+    List {
+        /// Numero della richiesta.
+        id: u32,
+        /// Percorso relativo (vuoto: radice della cartella di arrivo).
+        path: String,
+    },
+    /// Elenco richiesto.
+    Listed {
+        /// Numero della richiesta.
+        id: u32,
+        /// Percorso relativo elencato.
+        path: String,
+        /// Voci.
+        entries: Vec<DirEntry>,
+    },
+    /// Elenco rifiutato.
+    ListFailed {
+        /// Numero della richiesta.
+        id: u32,
+        /// Motivo.
+        reason: String,
+    },
+    /// Chiede all'altro capo di inviare un file o una cartella dalla sua destinazione.
+    Pull {
+        /// Percorso relativo nella cartella di arrivo dell'altro capo.
+        path: String,
+    },
+}
+
+/// Voce di un elenco cartella.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DirEntry {
+    /// Nome (un solo componente).
+    pub name: String,
+    /// Vero se è una cartella.
+    pub dir: bool,
+    /// Dimensione (0 per le cartelle).
+    pub size: u64,
 }
 
 impl FileMsg {
@@ -209,8 +255,13 @@ fn chunk_len(size: u64, index: u64) -> u64 {
 /// su Windows, niente nomi riservati (CON, NUL, COM1...).
 pub fn safe_name(name: &str) -> Result<String, FileError> {
     let base = name.rsplit(['/', '\\']).next().unwrap_or("");
+    safe_component(base)
+}
+
+fn safe_component(base: &str) -> Result<String, FileError> {
     let base = base.trim().trim_end_matches(['.', ' ']);
     if base.is_empty()
+        || base == "."
         || base == ".."
         || base.chars().count() > MAX_NAME
         || base
@@ -229,6 +280,140 @@ pub fn safe_name(name: &str) -> Result<String, FileError> {
     } else {
         base.to_owned()
     })
+}
+
+/// Percorso relativo sicuro: niente radice, niente `..`, ogni pezzo come [`safe_name`].
+/// Stringa vuota = radice della cartella di arrivo.
+pub fn safe_rel_path(name: &str) -> Result<String, FileError> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Ok(String::new());
+    }
+    if name.starts_with(['/', '\\']) || name.chars().nth(1) == Some(':') {
+        return Err(FileError::BadName);
+    }
+    let mut parts = Vec::new();
+    for raw in name.split(['/', '\\']) {
+        if raw.is_empty() {
+            continue;
+        }
+        parts.push(safe_component(raw)?);
+    }
+    if parts.is_empty() {
+        return Err(FileError::BadName);
+    }
+    let joined = parts.join("/");
+    if joined.chars().count() > MAX_REL {
+        return Err(FileError::BadName);
+    }
+    Ok(joined)
+}
+
+/// File da inviare: percorso locale e nome relativo annunciato.
+pub fn collect_send(path: &Path) -> Result<Vec<(PathBuf, String)>, FileError> {
+    let meta = std::fs::symlink_metadata(path)?;
+    if meta.file_type().is_symlink() {
+        return Err(FileError::BadName);
+    }
+    if meta.is_file() {
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or(FileError::BadName)
+            .and_then(safe_name)?;
+        return Ok(vec![(path.to_path_buf(), name)]);
+    }
+    if !meta.is_dir() {
+        return Err(FileError::BadName);
+    }
+    let root_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or(FileError::BadName)
+        .and_then(safe_name)?;
+    let mut out = Vec::new();
+    walk_dir(path, &root_name, &mut out)?;
+    if out.is_empty() {
+        return Err(FileError::Protocol("cartella vuota"));
+    }
+    Ok(out)
+}
+
+fn walk_dir(dir: &Path, prefix: &str, out: &mut Vec<(PathBuf, String)>) -> Result<(), FileError> {
+    let mut entries: Vec<_> = std::fs::read_dir(dir)?.collect::<Result<_, _>>()?;
+    entries.sort_by_key(|e| e.file_name());
+    for e in entries {
+        let p = e.path();
+        let meta = std::fs::symlink_metadata(&p)?;
+        if meta.file_type().is_symlink() {
+            continue;
+        }
+        let Some(name) = e.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        let Ok(safe) = safe_component(&name) else {
+            continue;
+        };
+        let rel = format!("{prefix}/{safe}");
+        if meta.is_dir() {
+            walk_dir(&p, &rel, out)?;
+        } else if meta.is_file() {
+            if out.len() >= MAX_TREE_FILES {
+                return Err(FileError::Protocol("troppi file nella cartella"));
+            }
+            if rel.chars().count() > MAX_REL {
+                return Err(FileError::BadName);
+            }
+            out.push((p, rel));
+        }
+    }
+    Ok(())
+}
+
+/// Elenco di una cartella, solo nomi sicuri.
+pub fn list_dir(dir: &Path) -> Result<Vec<DirEntry>, FileError> {
+    let mut entries = Vec::new();
+    if !dir.is_dir() {
+        return Err(FileError::Protocol("cartella assente"));
+    }
+    for e in std::fs::read_dir(dir)? {
+        let e = e?;
+        let meta = std::fs::symlink_metadata(e.path())?;
+        if meta.file_type().is_symlink() {
+            continue;
+        }
+        let Some(name) = e.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        let Ok(safe) = safe_component(&name) else {
+            continue;
+        };
+        if safe.starts_with('.') {
+            continue;
+        }
+        entries.push(DirEntry {
+            name: safe,
+            dir: meta.is_dir(),
+            size: if meta.is_file() { meta.len() } else { 0 },
+        });
+        if entries.len() >= 500 {
+            break;
+        }
+    }
+    entries.sort_by(|a, b| b.dir.cmp(&a.dir).then(a.name.cmp(&b.name)));
+    Ok(entries)
+}
+
+/// Unisce un percorso relativo sicuro sotto `root`, senza uscire.
+pub fn under_root(root: &Path, rel: &str) -> Result<PathBuf, FileError> {
+    let rel = safe_rel_path(rel)?;
+    let mut p = root.to_path_buf();
+    if !rel.is_empty() {
+        for c in rel.split('/') {
+            p.push(c);
+        }
+    }
+    Ok(p)
 }
 
 /// Vero per i tipi di file che si possono eseguire: il cliente viene avvisato.
@@ -255,6 +440,23 @@ pub fn is_executable(name: &str) -> bool {
             | "msc"
             | "jar"
     )
+}
+
+/// Percorso di arrivo sotto `dir`, creando le sottocartelle. Non esce dalla radice.
+fn place_file(dir: &Path, rel: &str) -> Result<PathBuf, FileError> {
+    let rel = safe_rel_path(rel)?;
+    let mut parent = dir.to_path_buf();
+    let mut parts = rel.split('/');
+    let file = parts.next_back().ok_or(FileError::BadName)?;
+    for c in parts {
+        parent.push(c);
+    }
+    std::fs::create_dir_all(&parent)?;
+    let dest = unique_path(&parent, file);
+    if !dest.starts_with(dir) {
+        return Err(FileError::BadName);
+    }
+    Ok(dest)
 }
 
 /// Primo nome libero nella cartella: «nome.ext», «nome (1).ext», ...
@@ -398,6 +600,15 @@ impl OutgoingFile {
             .and_then(|n| n.to_str())
             .ok_or(FileError::BadName)
             .and_then(safe_name)?;
+        Self::open_as(id, path, &name)
+    }
+
+    /// Come [`Self::open`], con il nome relativo annunciato (cartelle).
+    pub fn open_as(id: u32, path: &Path, remote_name: &str) -> Result<Self, FileError> {
+        let name = safe_rel_path(remote_name)?;
+        if name.is_empty() || name.ends_with('/') {
+            return Err(FileError::BadName);
+        }
         let mut file = File::open(path)?;
         let meta = file.metadata()?;
         if !meta.is_file() {
@@ -582,7 +793,10 @@ impl Receiver {
         if self.current.is_some() {
             return Err(FileError::Protocol("un altro file è in arrivo"));
         }
-        let name = safe_name(name)?;
+        let name = safe_rel_path(name)?;
+        if name.is_empty() {
+            return Err(FileError::BadName);
+        }
         if size > MAX_FILE {
             return Err(FileError::TooLarge);
         }
@@ -670,13 +884,14 @@ impl Receiver {
             let _ = std::fs::remove_file(&cur.partial);
             return Err(FileError::HashMismatch);
         }
-        let dest = unique_path(&self.dir, &cur.name);
+        let dest = place_file(&self.dir, &cur.name)?;
         std::fs::rename(&cur.partial, &dest)?;
         let saved = dest
-            .file_name()
-            .and_then(|n| n.to_str())
+            .strip_prefix(&self.dir)
+            .ok()
+            .and_then(|p| p.to_str())
             .unwrap_or(&cur.name)
-            .to_owned();
+            .replace('\\', "/");
         Ok((
             dest,
             FileRecord {

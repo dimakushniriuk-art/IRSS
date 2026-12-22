@@ -375,6 +375,7 @@ fn avvia_macchina_con(
             cmds,
             show,
             report: None,
+            files_ui: None,
         },
     ));
     (cmd_tx, task, client)

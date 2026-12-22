@@ -1,0 +1,232 @@
+//! Gestore file a due colonne: cartelle di questo PC e cartella di arrivo
+//! dell'altro capo. Resta dentro la cartella di arrivo remota.
+
+use crate::ChatAction;
+use crate::link::FilesUi;
+use egui::RichText;
+use irss_files::{DirEntry, list_dir};
+use std::path::PathBuf;
+
+/// Finestra del gestore file.
+#[derive(Debug)]
+pub struct FilesPanel {
+    /// Aperta.
+    pub open: bool,
+    local: PathBuf,
+    remote: String,
+    local_sel: Option<String>,
+    remote_sel: Option<String>,
+    asked: String,
+}
+
+impl Default for FilesPanel {
+    fn default() -> Self {
+        FilesPanel {
+            open: false,
+            local: home_dir(),
+            remote: String::new(),
+            local_sel: None,
+            remote_sel: None,
+            asked: String::new(),
+        }
+    }
+}
+
+impl FilesPanel {
+    /// Disegna la finestra e restituisce le azioni.
+    pub fn show(&mut self, ctx: &egui::Context, files: &FilesUi) -> Vec<ChatAction> {
+        let mut actions = Vec::new();
+        if !self.open {
+            return actions;
+        }
+        if files.allowed && self.asked != self.remote {
+            self.asked = self.remote.clone();
+            actions.push(ChatAction::ListRemote(self.remote.clone()));
+        }
+        let mut open = self.open;
+        egui::Window::new("Files")
+            .open(&mut open)
+            .default_size([720.0, 420.0])
+            .resizable(true)
+            .show(ctx, |ui| {
+                if !files.allowed {
+                    ui.label("File transfer was not granted for this session.");
+                    return;
+                }
+                ui.label(
+                    RichText::new(format!("Receive folder: {}", files.dest.display()))
+                        .small()
+                        .weak(),
+                );
+                ui.columns(2, |cols| {
+                    local_col(
+                        &mut cols[0],
+                        &mut self.local,
+                        &mut self.local_sel,
+                        &mut actions,
+                    );
+                    remote_col(
+                        &mut cols[1],
+                        files,
+                        &mut self.remote,
+                        &mut self.remote_sel,
+                        &mut self.asked,
+                        &mut actions,
+                    );
+                });
+            });
+        self.open = open;
+        actions
+    }
+}
+
+fn local_col(
+    ui: &mut egui::Ui,
+    local: &mut PathBuf,
+    sel: &mut Option<String>,
+    actions: &mut Vec<ChatAction>,
+) {
+    ui.label(RichText::new("This PC").strong());
+    ui.label(RichText::new(local.display().to_string()).small().weak());
+    ui.horizontal(|ui| {
+        if ui.button("Up").clicked()
+            && let Some(p) = local.parent()
+        {
+            *local = p.to_path_buf();
+            *sel = None;
+        }
+        if ui.button("Home").clicked() {
+            *local = home_dir();
+            *sel = None;
+        }
+    });
+    let entries = list_dir(local).unwrap_or_default();
+    egui::ScrollArea::vertical()
+        .id_salt("locale")
+        .max_height(280.0)
+        .show(ui, |ui| {
+            for e in &entries {
+                let label = entry_label(e);
+                if ui
+                    .selectable_label(sel.as_deref() == Some(&e.name), label)
+                    .clicked()
+                {
+                    *sel = Some(e.name.clone());
+                }
+                if e.dir
+                    && ui
+                        .selectable_label(false, format!("Open {}", e.name))
+                        .clicked()
+                {
+                    local.push(&e.name);
+                    *sel = None;
+                }
+            }
+        });
+    if ui.button("Send selected").clicked()
+        && let Some(name) = sel.clone()
+    {
+        actions.push(ChatAction::File(local.join(name)));
+    }
+}
+
+fn remote_col(
+    ui: &mut egui::Ui,
+    files: &FilesUi,
+    remote: &mut String,
+    sel: &mut Option<String>,
+    asked: &mut String,
+    actions: &mut Vec<ChatAction>,
+) {
+    ui.label(RichText::new("Other PC (receive folder)").strong());
+    let shown = if remote.is_empty() {
+        "/".to_string()
+    } else {
+        format!("/{remote}")
+    };
+    ui.label(RichText::new(shown).small().weak());
+    ui.horizontal(|ui| {
+        if ui.button("Up").clicked() && !remote.is_empty() {
+            *remote = remote
+                .rsplit_once('/')
+                .map(|(p, _)| p.to_string())
+                .unwrap_or_default();
+            *sel = None;
+            *asked = String::new();
+        }
+        if ui.button("Refresh").clicked() {
+            *asked = String::new();
+        }
+    });
+    if let Some(err) = &files.list_error {
+        ui.colored_label(egui::Color32::from_rgb(180, 40, 40), err);
+    }
+    let entries = if files.listed_path == *remote {
+        files.listed.clone()
+    } else {
+        Vec::new()
+    };
+    egui::ScrollArea::vertical()
+        .id_salt("remoto")
+        .max_height(280.0)
+        .show(ui, |ui| {
+            for e in &entries {
+                let label = entry_label(e);
+                if ui
+                    .selectable_label(sel.as_deref() == Some(&e.name), label)
+                    .clicked()
+                {
+                    *sel = Some(e.name.clone());
+                }
+                if e.dir
+                    && ui
+                        .selectable_label(false, format!("Open {}", e.name))
+                        .clicked()
+                {
+                    if remote.is_empty() {
+                        *remote = e.name.clone();
+                    } else {
+                        remote.push('/');
+                        remote.push_str(&e.name);
+                    }
+                    *sel = None;
+                    *asked = String::new();
+                }
+            }
+        });
+    if ui.button("Get selected").clicked()
+        && let Some(name) = sel.clone()
+    {
+        let path = if remote.is_empty() {
+            name
+        } else {
+            format!("{remote}/{name}")
+        };
+        actions.push(ChatAction::Pull(path));
+    }
+}
+
+fn entry_label(e: &DirEntry) -> String {
+    if e.dir {
+        format!("[{}]", e.name)
+    } else {
+        format!("{}  {}", e.name, size_short(e.size))
+    }
+}
+
+fn size_short(b: u64) -> String {
+    if b >= 1 << 20 {
+        format!("{:.1} MB", b as f64 / f64::from(1 << 20))
+    } else if b >= 1 << 10 {
+        format!("{:.0} KB", b as f64 / 1024.0)
+    } else {
+        format!("{b} B")
+    }
+}
+
+fn home_dir() -> PathBuf {
+    let home = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .unwrap_or_else(|| ".".into());
+    PathBuf::from(home)
+}
