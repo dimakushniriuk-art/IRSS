@@ -12,3 +12,4 @@ alwaysApply: true
 - Dettaglio: `docs/lavoro-condiviso.md`.
 - Prodotto: solo **IRSS**. Documenti e messaggi in italiano.
 - Niente `unsafe`; solo licenze permissive; `sim-usb` mai in rilascio; niente codice GPL/AGPL.
+- Se cambia una funzione, aggiornare `documentazione/` (`python scripts/documentazione.py --aggiorna` e revisione di testo e schermate).

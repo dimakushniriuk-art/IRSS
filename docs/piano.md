@@ -37,6 +37,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Lettura del QR da file immagine (passo 7)
 - [ ] Lettura del QR dalla fotocamera (passo 7; serve il PC)
 - [x] Documentazione di ogni funzione completa, con schermate, in [`documentazione/`](../documentazione/README.md)
+- [x] Aggiornamento automatico della documentazione quando cambia una funzione (`scripts/documentazione.py`, controllo in CI)
 
 ### Serve qualcuno di esterno
 - [ ] Persona competente per confermare livelli di sicurezza (SL-T) e numeri delle norme (passo 2)
