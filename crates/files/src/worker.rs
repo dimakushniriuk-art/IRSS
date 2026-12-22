@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, RecvTimeoutError, TryRecvError};
 use std::thread::JoinHandle;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Impostazioni del lavoratore.
 #[derive(Debug, Clone)]
@@ -118,6 +118,8 @@ struct State {
     next_id: u32,
     last_in_pct: u64,
     last_out_pct: u64,
+    in_started: Instant,
+    out_started: Instant,
     open: bool,
 }
 
@@ -194,9 +196,15 @@ impl State {
                 id,
                 name,
                 size,
-                sha256,
-            } => self.on_offer(id, &name, size, &sha256),
-            FileMsg::Chunk { id, index, data } => self.on_chunk(id, index, &data),
+                key,
+            } => self.on_offer(id, &name, size, &key),
+            FileMsg::Chunk {
+                id,
+                index,
+                lz4,
+                data,
+            } => self.on_chunk(id, index, lz4, &data),
+            FileMsg::End { id, sha256 } => self.on_end(id, &sha256),
             FileMsg::Cancel { id } => {
                 if let Some(r) = self.receiver.as_mut()
                     && let Some(rec) = r.abort()
@@ -210,6 +218,7 @@ impl State {
                 }
             }
             FileMsg::Accept { id, from_chunk } => {
+                self.out_started = Instant::now();
                 let res = match self.outgoing.as_mut().filter(|o| o.id() == id) {
                     Some(o) => o.start(from_chunk),
                     None => return,
@@ -228,7 +237,8 @@ impl State {
             }
             FileMsg::Done { id } => {
                 if let Some(o) = self.outgoing.take_if(|o| o.id() == id) {
-                    let rec = o.record("completato");
+                    let mut rec = o.record("completato");
+                    rec.millis = self.out_started.elapsed().as_millis() as u64;
                     self.log(&rec);
                     (self.notify)(Notice::Sent(rec));
                     self.start_next();
@@ -237,7 +247,7 @@ impl State {
         }
     }
 
-    fn on_offer(&mut self, id: u32, name: &str, size: u64, sha256: &[u8]) {
+    fn on_offer(&mut self, id: u32, name: &str, size: u64, key: &[u8]) {
         if !self.cfg.allowed {
             self.send(&FileMsg::Reject {
                 id,
@@ -260,12 +270,13 @@ impl State {
         let Some(r) = self.receiver.as_mut() else {
             return;
         };
-        match r.offer(id, name, size, sha256) {
+        match r.offer(id, name, size, key) {
             Ok(accept) => {
                 let resumed =
                     matches!(accept, FileMsg::Accept { from_chunk, .. } if from_chunk > 0);
                 let shown = r.current().map(|c| c.0.to_owned()).unwrap_or_default();
                 self.last_in_pct = 0;
+                self.in_started = Instant::now();
                 (self.notify)(Notice::Incoming {
                     executable: is_executable(&shown),
                     name: shown,
@@ -281,14 +292,14 @@ impl State {
         }
     }
 
-    fn on_chunk(&mut self, id: u32, index: u64, data: &[u8]) {
+    fn on_chunk(&mut self, id: u32, index: u64, lz4: bool, data: &[u8]) {
         let Some(r) = self.receiver.as_mut() else {
             return;
         };
-        match r.chunk(id, index, data) {
-            Ok(None) => {
+        match r.chunk(id, index, lz4, data) {
+            Ok(()) => {
                 let pct = r.percent();
-                if pct >= self.last_in_pct + 10 {
+                if pct >= self.last_in_pct + 10 && pct < 100 {
                     self.last_in_pct = pct - pct % 10;
                     let name = r.current().map(|c| c.0.to_owned()).unwrap_or_default();
                     (self.notify)(Notice::Progress {
@@ -298,25 +309,40 @@ impl State {
                     });
                 }
             }
-            Ok(Some((path, record))) => {
+            Err(e) => self.in_failed(id, &e),
+        }
+    }
+
+    fn on_end(&mut self, id: u32, sha256: &[u8]) {
+        let Some(r) = self.receiver.as_mut() else {
+            return;
+        };
+        match r.end(id, sha256) {
+            Ok((path, mut record)) => {
+                record.millis = self.in_started.elapsed().as_millis() as u64;
                 self.log(&record);
                 self.send(&FileMsg::Done { id });
                 (self.notify)(Notice::Received { path, record });
             }
-            Err(e) => {
-                let rec = r.fail(&e);
-                self.send(&FileMsg::Failed {
-                    id,
-                    reason: e.to_string(),
-                });
-                if let Some(rec) = rec {
-                    self.log(&rec);
-                    (self.notify)(Notice::Failed {
-                        name: rec.name,
-                        reason: e.to_string(),
-                    });
-                }
-            }
+            Err(e) => self.in_failed(id, &e),
+        }
+    }
+
+    fn in_failed(&mut self, id: u32, e: &FileError) {
+        let Some(r) = self.receiver.as_mut() else {
+            return;
+        };
+        let rec = r.fail(e);
+        self.send(&FileMsg::Failed {
+            id,
+            reason: e.to_string(),
+        });
+        if let Some(rec) = rec {
+            self.log(&rec);
+            (self.notify)(Notice::Failed {
+                name: rec.name,
+                reason: e.to_string(),
+            });
         }
     }
 
@@ -376,6 +402,8 @@ fn run(
         next_id: 0,
         last_in_pct: 0,
         last_out_pct: 0,
+        in_started: Instant::now(),
+        out_started: Instant::now(),
         open: true,
     };
     while s.open {

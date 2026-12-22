@@ -2586,6 +2586,7 @@ name = "irss-files"
 version = "0.0.0"
 dependencies = [
  "ciborium",
+ "lz4_flex",
  "serde",
  "serde_bytes",
  "sha2",
@@ -2670,6 +2671,7 @@ dependencies = [
  "irss-transport",
  "irss-ui-common",
  "irss-updater",
+ "lz4_flex",
  "proptest",
  "sha2",
  "tempfile",

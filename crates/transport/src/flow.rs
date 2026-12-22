@@ -25,7 +25,7 @@ const MIN_WINDOW: usize = 16 * 1024;
 /// Finestra massima.
 const MAX_WINDOW: usize = 8 * 1024 * 1024;
 /// File in attesa oltre i quali chi invia un file aspetta.
-const FILE_QUEUE: usize = 256 * 1024;
+const FILE_QUEUE: usize = 4 * 1024 * 1024;
 /// Per quanto tempo vale il minimo del ritardo.
 const MIN_RTT_WINDOW: Duration = Duration::from_secs(10);
 /// Banda del video: limiti.
