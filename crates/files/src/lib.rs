@@ -1,11 +1,18 @@
 //! IRSS - modulo `files`: trasferimento di file a blocchi con verifica SHA-256.
 //!
-//! - Il mittente annuncia nome, dimensione e SHA-256 del file intero.
+//! Pensato per essere veloce con file di ogni dimensione, nei due sensi:
+//! - Il mittente annuncia nome, dimensione e una **chiave di ripresa** (impronta
+//!   di nome, dimensione, data di modifica, inizio e fine del file): si parte
+//!   subito, senza leggere prima tutto il file.
 //! - Il destinatario accetta (indicando da quale blocco riprendere) o rifiuta.
-//! - I blocchi (256 KiB) arrivano in ordine; alla fine il destinatario ricalcola
-//!   lo SHA-256 dal disco e solo se coincide rende visibile il file.
+//! - I blocchi (1 MiB) arrivano in ordine, **compressi con LZ4 solo quando
+//!   conviene** (testi, programmi PLC, registri, immagini disco); i file già
+//!   compressi (zip, video, foto) passano così come sono, senza costo.
+//! - Mittente e destinatario calcolano lo SHA-256 **mentre** i dati passano; alla
+//!   fine il mittente invia il suo e il destinatario rende visibile il file solo
+//!   se coincide con quello di ciò che ha scritto.
 //! - Un trasferimento interrotto lascia un file parziale: la volta dopo, se lo
-//!   stesso file (stesso SHA-256) viene offerto di nuovo, si riprende da lì.
+//!   stesso file viene offerto di nuovo, si riprende da lì.
 //! - Ogni file concluso o fallito finisce nel registro dei file.
 #![forbid(unsafe_code)]
 
@@ -14,14 +21,15 @@ use sha2::{Digest, Sha256};
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
 
 mod worker;
 pub use worker::{FileWorker, Notice, WorkerConfig};
 
 /// Dimensione di un blocco.
-pub const CHUNK: u64 = 256 * 1024;
-/// Dimensione massima di un file (4 GiB).
-pub const MAX_FILE: u64 = 4 * 1024 * 1024 * 1024;
+pub const CHUNK: u64 = 1024 * 1024;
+/// Dimensione massima di un file (16 TiB: in pratica nessun limite).
+pub const MAX_FILE: u64 = 1 << 44;
 /// Lunghezza massima del nome (caratteri).
 pub const MAX_NAME: usize = 150;
 /// Cartella dei file parziali, dentro la cartella di destinazione.
@@ -34,7 +42,7 @@ pub enum FileError {
     #[error("nome del file non valido")]
     BadName,
     /// File troppo grande.
-    #[error("file troppo grande (massimo 4 GiB)")]
+    #[error("file troppo grande (massimo 16 TiB)")]
     TooLarge,
     /// Messaggio fuori sequenza o non valido.
     #[error("trasferimento non valido: {0}")]
@@ -58,9 +66,9 @@ pub enum FileMsg {
         name: String,
         /// Dimensione in byte.
         size: u64,
-        /// SHA-256 del file intero.
+        /// Chiave di ripresa (32 byte): stesso file, stessa chiave.
         #[serde(with = "serde_bytes")]
-        sha256: Vec<u8>,
+        key: Vec<u8>,
     },
     /// Destinatario → mittente: accettato, inviare dal blocco indicato.
     Accept {
@@ -82,9 +90,19 @@ pub enum FileMsg {
         id: u32,
         /// Indice del blocco.
         index: u64,
+        /// Dati compressi con LZ4 (blocco senza intestazione).
+        lz4: bool,
         /// Dati.
         #[serde(with = "serde_bytes")]
         data: Vec<u8>,
+    },
+    /// Mittente → destinatario: tutti i blocchi inviati; SHA-256 del file intero.
+    End {
+        /// Numero del trasferimento.
+        id: u32,
+        /// SHA-256 calcolato dal mittente su ciò che ha inviato.
+        #[serde(with = "serde_bytes")]
+        sha256: Vec<u8>,
     },
     /// Destinatario → mittente: file completo e verificato.
     Done {
@@ -139,12 +157,14 @@ pub struct FileRecord {
     pub name: String,
     /// Dimensione.
     pub size: u64,
-    /// SHA-256 in esadecimale.
+    /// SHA-256 in esadecimale («-» se il trasferimento non è arrivato in fondo).
     pub sha256: String,
     /// Direzione.
     pub direction: Direction,
     /// Esito: «completato» o il motivo del fallimento.
     pub outcome: String,
+    /// Durata del trasferimento in millisecondi (0 se non nota).
+    pub millis: u64,
 }
 
 impl FileRecord {
@@ -268,37 +288,143 @@ pub fn sha256_file(path: &Path) -> std::io::Result<[u8; 32]> {
     Ok(h.finalize().into())
 }
 
+/// Estensioni di file già compressi: inutile provare LZ4.
+fn already_compressed(name: &str) -> bool {
+    let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    matches!(
+        ext.as_str(),
+        "zip"
+            | "7z"
+            | "rar"
+            | "gz"
+            | "tgz"
+            | "xz"
+            | "bz2"
+            | "zst"
+            | "lz4"
+            | "cab"
+            | "jpg"
+            | "jpeg"
+            | "png"
+            | "gif"
+            | "webp"
+            | "heic"
+            | "mp4"
+            | "mkv"
+            | "mov"
+            | "avi"
+            | "mp3"
+            | "aac"
+            | "ogg"
+            | "docx"
+            | "xlsx"
+            | "pptx"
+            | "jar"
+            | "apk"
+            | "msi"
+    )
+}
+
+/// Chiave di ripresa: impronta di nome, dimensione, data di modifica, primo e
+/// ultimo blocco. Si calcola leggendo al massimo 2 MiB, anche per file enormi.
+fn resume_key(file: &mut File, name: &str, size: u64, mtime: u64) -> std::io::Result<[u8; 32]> {
+    let mut h = Sha256::new();
+    h.update(b"IRSS/v1/file-resume-key\0");
+    h.update(name.as_bytes());
+    h.update([0]);
+    h.update(size.to_be_bytes());
+    h.update(mtime.to_be_bytes());
+    let mut buf = vec![0u8; chunk_len(size, 0) as usize];
+    file.seek(SeekFrom::Start(0))?;
+    file.read_exact(&mut buf)?;
+    h.update(&buf);
+    let last = chunk_count(size) - 1;
+    if last > 0 {
+        let mut buf = vec![0u8; chunk_len(size, last) as usize];
+        file.seek(SeekFrom::Start(last * CHUNK))?;
+        file.read_exact(&mut buf)?;
+        h.update(&buf);
+    }
+    Ok(h.finalize().into())
+}
+
+/// Aggiunge all'impronta i primi `chunks` blocchi del file (per la ripresa).
+fn hash_prefix(file: &mut File, size: u64, chunks: u64, h: &mut Sha256) -> std::io::Result<()> {
+    let mut left = (chunks * CHUNK).min(size);
+    file.seek(SeekFrom::Start(0))?;
+    let mut buf = vec![0u8; CHUNK as usize];
+    while left > 0 {
+        let n = left.min(CHUNK) as usize;
+        file.read_exact(&mut buf[..n])?;
+        h.update(&buf[..n]);
+        left -= n as u64;
+    }
+    Ok(())
+}
+
+#[derive(Debug)]
+enum OutState {
+    /// In attesa di «Accept».
+    Offered,
+    /// Invio del blocco indicato.
+    Sending(u64),
+    /// Tutti i blocchi e l'impronta inviati: si attende «Done».
+    Ended,
+}
+
 /// Un file in uscita.
 #[derive(Debug)]
 pub struct OutgoingFile {
     id: u32,
     name: String,
     size: u64,
-    sha256: [u8; 32],
+    key: [u8; 32],
+    hasher: Sha256,
+    sha256: Option<[u8; 32]>,
     file: File,
-    next: Option<u64>,
+    state: OutState,
+    /// Si prova LZ4 su ogni blocco (costa poco: oltre 2 GB/s anche sui dati
+    /// che non si comprimono), tranne per i file già compressi.
+    compress: bool,
+    buf: Vec<u8>,
+    sent_bytes: u64,
 }
 
 impl OutgoingFile {
-    /// Apre il file e ne calcola lo SHA-256.
+    /// Apre il file e ne calcola la chiave di ripresa (senza leggerlo tutto).
     pub fn open(id: u32, path: &Path) -> Result<Self, FileError> {
         let name = path
             .file_name()
             .and_then(|n| n.to_str())
             .ok_or(FileError::BadName)
             .and_then(safe_name)?;
-        let file = File::open(path)?;
-        let size = file.metadata()?.len();
+        let mut file = File::open(path)?;
+        let meta = file.metadata()?;
+        if !meta.is_file() {
+            return Err(FileError::BadName);
+        }
+        let size = meta.len();
         if size > MAX_FILE {
             return Err(FileError::TooLarge);
         }
+        let mtime = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_nanos() as u64);
+        let key = resume_key(&mut file, &name, size, mtime)?;
         Ok(OutgoingFile {
             id,
+            compress: !already_compressed(&name),
             name,
             size,
-            sha256: sha256_file(path)?,
+            key,
+            hasher: Sha256::new(),
+            sha256: None,
             file,
-            next: None,
+            state: OutState::Offered,
+            buf: vec![0u8; CHUNK as usize],
+            sent_bytes: 0,
         })
     }
 
@@ -312,50 +438,88 @@ impl OutgoingFile {
         &self.name
     }
 
+    /// Dimensione.
+    pub fn size(&self) -> u64 {
+        self.size
+    }
+
+    /// Byte messi sul canale finora (dopo la compressione).
+    pub fn sent_bytes(&self) -> u64 {
+        self.sent_bytes
+    }
+
     /// Messaggio di proposta.
     pub fn offer(&self) -> FileMsg {
         FileMsg::Offer {
             id: self.id,
             name: self.name.clone(),
             size: self.size,
-            sha256: self.sha256.to_vec(),
+            key: self.key.to_vec(),
         }
     }
 
-    /// Il destinatario ha accettato: si parte dal blocco indicato.
+    /// Il destinatario ha accettato: si parte dal blocco indicato. I blocchi
+    /// già presenti dall'altra parte entrano comunque nell'impronta.
     pub fn start(&mut self, from_chunk: u64) -> Result<(), FileError> {
-        if from_chunk > chunk_count(self.size) {
+        if !matches!(self.state, OutState::Offered) || from_chunk >= chunk_count(self.size) {
             return Err(FileError::Protocol("blocco di ripresa"));
         }
-        self.next = Some(from_chunk);
+        hash_prefix(&mut self.file, self.size, from_chunk, &mut self.hasher)?;
+        self.file.seek(SeekFrom::Start(from_chunk * CHUNK))?;
+        self.state = OutState::Sending(from_chunk);
         Ok(())
     }
 
-    /// Vero se l'invio è partito e restano blocchi da inviare.
+    /// Vero se l'invio è partito e resta qualcosa da inviare.
     pub fn sending(&self) -> bool {
-        self.next.is_some_and(|n| n < chunk_count(self.size))
+        matches!(self.state, OutState::Sending(_))
     }
 
-    /// Prossimo blocco da inviare, se ce ne sono.
+    /// Prossimo messaggio da inviare: un blocco, oppure alla fine l'impronta.
     pub fn next_chunk(&mut self) -> Result<Option<FileMsg>, FileError> {
-        let Some(index) = self.next.filter(|n| *n < chunk_count(self.size)) else {
+        let OutState::Sending(index) = self.state else {
             return Ok(None);
         };
-        let len = chunk_len(self.size, index);
-        let mut data = vec![0u8; len as usize];
-        self.file.seek(SeekFrom::Start(index * CHUNK))?;
-        self.file.read_exact(&mut data)?;
-        self.next = Some(index + 1);
+        if index >= chunk_count(self.size) {
+            let sha: [u8; 32] = std::mem::take(&mut self.hasher).finalize().into();
+            self.sha256 = Some(sha);
+            self.state = OutState::Ended;
+            return Ok(Some(FileMsg::End {
+                id: self.id,
+                sha256: sha.to_vec(),
+            }));
+        }
+        let len = chunk_len(self.size, index) as usize;
+        let raw = &mut self.buf[..len];
+        // Lettura in sequenza: il sistema legge in anticipo da solo.
+        self.file.read_exact(raw)?;
+        self.hasher.update(&*raw);
+        let mut lz4 = false;
+        let data = match self.compress.then(|| lz4_flex::block::compress(raw)) {
+            // Solo se si risparmia almeno il 10%.
+            Some(c) if c.len() < len - len / 10 => {
+                lz4 = true;
+                c
+            }
+            _ => raw.to_vec(),
+        };
+        self.sent_bytes += data.len() as u64;
+        self.state = OutState::Sending(index + 1);
         Ok(Some(FileMsg::Chunk {
             id: self.id,
             index,
+            lz4,
             data,
         }))
     }
 
     /// Percentuale inviata.
     pub fn percent(&self) -> u64 {
-        self.next.unwrap_or(0) * 100 / chunk_count(self.size)
+        match self.state {
+            OutState::Offered => 0,
+            OutState::Sending(n) => n * 100 / chunk_count(self.size),
+            OutState::Ended => 100,
+        }
     }
 
     /// Riga di registro.
@@ -363,9 +527,10 @@ impl OutgoingFile {
         FileRecord {
             name: self.name.clone(),
             size: self.size,
-            sha256: hex(&self.sha256),
+            sha256: self.sha256.map_or_else(|| "-".into(), |h| hex(&h)),
             direction: Direction::Out,
             outcome: outcome.into(),
+            millis: 0,
         }
     }
 }
@@ -376,10 +541,11 @@ struct Incoming {
     id: u32,
     name: String,
     size: u64,
-    sha256: [u8; 32],
     partial: PathBuf,
     file: File,
+    hasher: Sha256,
     next: u64,
+    buf: Vec<u8>,
 }
 
 /// Destinatario: riceve un file alla volta nella cartella indicata.
@@ -411,7 +577,7 @@ impl Receiver {
         id: u32,
         name: &str,
         size: u64,
-        sha256: &[u8],
+        key: &[u8],
     ) -> Result<FileMsg, FileError> {
         if self.current.is_some() {
             return Err(FileError::Protocol("un altro file è in arrivo"));
@@ -420,30 +586,32 @@ impl Receiver {
         if size > MAX_FILE {
             return Err(FileError::TooLarge);
         }
-        let sha256: [u8; 32] = sha256
-            .try_into()
-            .map_err(|_| FileError::Protocol("impronta"))?;
+        let key: [u8; 32] = key.try_into().map_err(|_| FileError::Protocol("chiave"))?;
         let partial = self
             .dir
             .join(PARTIAL_DIR)
-            .join(format!("{}.parziale", hex(&sha256)));
-        let file = OpenOptions::new()
+            .join(format!("{}.parziale", hex(&key)));
+        let mut file = OpenOptions::new()
             .create(true)
             .truncate(false)
             .read(true)
             .write(true)
             .open(&partial)?;
-        // Si tengono solo i blocchi interi già scritti.
+        // Si tengono solo i blocchi interi già scritti, e rientrano nell'impronta.
         let have = (file.metadata()?.len() / CHUNK).min(chunk_count(size) - 1);
         file.set_len(have * CHUNK)?;
+        let mut hasher = Sha256::new();
+        hash_prefix(&mut file, size, have, &mut hasher)?;
+        file.seek(SeekFrom::Start(have * CHUNK))?;
         self.current = Some(Incoming {
             id,
             name,
             size,
-            sha256,
             partial,
             file,
+            hasher,
             next: have,
+            buf: vec![0u8; CHUNK as usize],
         });
         Ok(FileMsg::Accept {
             id,
@@ -451,38 +619,54 @@ impl Receiver {
         })
     }
 
-    /// Riceve un blocco. Al termine verifica l'impronta e restituisce il
-    /// percorso finale e la riga di registro.
-    pub fn chunk(
-        &mut self,
-        id: u32,
-        index: u64,
-        data: &[u8],
-    ) -> Result<Option<(PathBuf, FileRecord)>, FileError> {
+    /// Riceve un blocco (in ordine) e lo scrive.
+    pub fn chunk(&mut self, id: u32, index: u64, lz4: bool, data: &[u8]) -> Result<(), FileError> {
         let cur = self
             .current
             .as_mut()
             .filter(|c| c.id == id)
             .ok_or(FileError::Protocol("blocco senza proposta"))?;
-        if index != cur.next {
+        if index != cur.next || index >= chunk_count(cur.size) {
             return Err(FileError::Protocol("blocco fuori ordine"));
         }
-        if data.len() as u64 != chunk_len(cur.size, index) {
+        let len = chunk_len(cur.size, index) as usize;
+        let plain: &[u8] = if lz4 {
+            // Decompressione limitata alla lunghezza attesa del blocco.
+            let out = &mut cur.buf[..len];
+            match lz4_flex::block::decompress_into(data, out) {
+                Ok(n) if n == len => out,
+                _ => return Err(FileError::Protocol("blocco compresso non valido")),
+            }
+        } else {
+            data
+        };
+        if plain.len() != len {
             return Err(FileError::Protocol("lunghezza del blocco"));
         }
-        cur.file.seek(SeekFrom::Start(index * CHUNK))?;
-        cur.file.write_all(data)?;
+        cur.file.write_all(plain)?;
+        cur.hasher.update(plain);
         cur.next += 1;
-        if cur.next < chunk_count(cur.size) {
-            return Ok(None);
+        Ok(())
+    }
+
+    /// Fine dell'invio: confronta l'impronta di ciò che è stato scritto con
+    /// quella del mittente e solo se coincide rende visibile il file.
+    pub fn end(&mut self, id: u32, sha256: &[u8]) -> Result<(PathBuf, FileRecord), FileError> {
+        let cur = self
+            .current
+            .as_mut()
+            .filter(|c| c.id == id)
+            .ok_or(FileError::Protocol("fine senza proposta"))?;
+        if cur.next != chunk_count(cur.size) {
+            return Err(FileError::Protocol("fine prima dell'ultimo blocco"));
         }
-        // Ultimo blocco: verifica dal disco.
         cur.file.sync_all()?;
         let Some(cur) = self.current.take() else {
             return Err(FileError::Protocol("stato"));
         };
         drop(cur.file);
-        if sha256_file(&cur.partial)? != cur.sha256 {
+        let got: [u8; 32] = cur.hasher.finalize().into();
+        if got.as_slice() != sha256 {
             let _ = std::fs::remove_file(&cur.partial);
             return Err(FileError::HashMismatch);
         }
@@ -493,16 +677,17 @@ impl Receiver {
             .and_then(|n| n.to_str())
             .unwrap_or(&cur.name)
             .to_owned();
-        Ok(Some((
+        Ok((
             dest,
             FileRecord {
                 name: saved,
                 size: cur.size,
-                sha256: hex(&cur.sha256),
+                sha256: hex(&got),
                 direction: Direction::In,
                 outcome: "completato".into(),
+                millis: 0,
             },
-        )))
+        ))
     }
 
     /// Percentuale ricevuta del file in corso.
@@ -517,9 +702,10 @@ impl Receiver {
         self.current.take().map(|c| FileRecord {
             name: c.name,
             size: c.size,
-            sha256: hex(&c.sha256),
+            sha256: "-".into(),
             direction: Direction::In,
             outcome: "interrotto (riprendibile)".into(),
+            millis: 0,
         })
     }
 
@@ -527,15 +713,16 @@ impl Receiver {
     /// l'errore non riguarda il contenuto.
     pub fn fail(&mut self, err: &FileError) -> Option<FileRecord> {
         let c = self.current.take()?;
-        if matches!(err, FileError::HashMismatch) {
+        if matches!(err, FileError::HashMismatch | FileError::Protocol(_)) {
             let _ = std::fs::remove_file(&c.partial);
         }
         Some(FileRecord {
             name: c.name,
             size: c.size,
-            sha256: hex(&c.sha256),
+            sha256: "-".into(),
             direction: Direction::In,
             outcome: format!("fallito: {err}"),
+            millis: 0,
         })
     }
 }

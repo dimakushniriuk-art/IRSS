@@ -4,7 +4,7 @@
 
 use crate::report::{ReportContext, ReportData};
 use crate::testi::{self, Testi, f1};
-use crate::{ChatAction, Line, is_image};
+use crate::{ChatAction, Line, PhoneLine, is_image};
 use irss_chat::{
     Chat, ChatEvent, ChatWire, ReportText, Side, Translated, has_safety_texts, safety_text,
 };
@@ -120,7 +120,7 @@ impl ChatLink {
                     })
                 },
                 Box::new(move |n| {
-                    if let Some(l) = notice_line(n, &sent_paths) {
+                    for l in notice_lines(n, &sent_paths) {
                         show(l);
                     }
                 }),
@@ -224,6 +224,14 @@ impl ChatLink {
             ChatAction::Confirm(id) => chat.confirm(id).map(|w| (Line::Confirmed(id), w)),
             ChatAction::Control(on) => chat.control(on).map(|w| (Line::Control(on), w)),
             ChatAction::RequestControl => chat.request_control().map(|w| (Line::ControlRequest, w)),
+            ChatAction::PhoneAsk => chat.phone_ask().map(|w| (Line::Phone(PhoneLine::Ask), w)),
+            ChatAction::PhoneInvite(url) => chat
+                .phone_invite(&url)
+                .map(|w| (Line::Phone(PhoneLine::Invite(url)), w)),
+            ChatAction::PhoneState(on) => chat
+                .phone_state(on)
+                .map(|w| (Line::Phone(PhoneLine::State(on)), w)),
+            ChatAction::PhoneStop => chat.phone_stop().map(|w| (Line::Phone(PhoneLine::Stop), w)),
             ChatAction::Lang(code) => chat.set_lang(&code).map(|w| {
                 (
                     Line::Lang {
@@ -490,6 +498,10 @@ fn event_lines(ev: ChatEvent, local: Option<Received>, tx: &Testi) -> Vec<Line> 
         ChatEvent::Confirmed { id } => vec![Line::Confirmed(id)],
         ChatEvent::Control { enabled } => vec![Line::Control(enabled)],
         ChatEvent::ControlRequest => vec![Line::ControlRequest],
+        ChatEvent::PhoneAsk => vec![Line::Phone(PhoneLine::Ask)],
+        ChatEvent::PhoneInvite { url } => vec![Line::Phone(PhoneLine::Invite(url))],
+        ChatEvent::PhoneState { connected } => vec![Line::Phone(PhoneLine::State(connected))],
+        ChatEvent::PhoneStop => vec![Line::Phone(PhoneLine::Stop)],
         ChatEvent::Hello { .. } | ChatEvent::Report { .. } => vec![],
     }
 }
@@ -668,8 +680,24 @@ impl TrWorker {
     }
 }
 
-fn notice_line(n: Notice, sent: &Mutex<HashMap<String, PathBuf>>) -> Option<Line> {
-    Some(match n {
+/// Dimensione, durata, velocità e impronta di un file arrivato o inviato:
+/// compare sotto il file nella chat e finisce nel registro di sessione.
+fn file_note(r: &irss_files::FileRecord) -> Line {
+    let speed = if r.millis > 0 {
+        let mbs = r.size as f64 / 1e6 / (r.millis as f64 / 1000.0);
+        format!(" in {:.1} s ({mbs:.1} MB/s)", r.millis as f64 / 1000.0)
+    } else {
+        String::new()
+    };
+    Line::Note(format!(
+        "{}{speed}, SHA-256 {}",
+        size_text(r.size),
+        r.sha256
+    ))
+}
+
+fn notice_lines(n: Notice, sent: &Mutex<HashMap<String, PathBuf>>) -> Vec<Line> {
+    vec![match n {
         Notice::Incoming {
             name,
             size,
@@ -693,28 +721,29 @@ fn notice_line(n: Notice, sent: &Mutex<HashMap<String, PathBuf>>) -> Option<Line
             outgoing,
         } => {
             if percent % 50 != 0 {
-                return None;
+                return Vec::new();
             }
             let d = if outgoing { "inviato" } else { "ricevuto" };
             Line::System(format!("{name}: {d} {percent}%"))
         }
-        Notice::Received { path, .. } => Line::FileIn(path),
+        Notice::Received { path, record } => return vec![Line::FileIn(path), file_note(&record)],
         Notice::Sent(r) => {
             let p = sent
                 .lock()
                 .ok()
                 .and_then(|mut m| m.remove(&r.name))
                 .unwrap_or_else(|| PathBuf::from(&r.name));
-            Line::FileOut(p)
+            return vec![Line::FileOut(p), file_note(&r)];
         }
         Notice::Failed { name, reason } => {
             Line::System(format!("File non riuscito: {name}: {reason}"))
         }
-    })
+    }]
 }
 
 fn size_text(b: u64) -> String {
     match b {
+        b if b >= 1 << 30 => format!("{:.2} GB", b as f64 / f64::from(1 << 30)),
         b if b >= 1 << 20 => format!("{:.1} MB", b as f64 / f64::from(1 << 20)),
         b if b >= 1 << 10 => format!("{:.0} KB", b as f64 / 1024.0),
         b => format!("{b} byte"),

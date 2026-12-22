@@ -335,6 +335,18 @@ fn avvia_macchina(
     tokio::task::JoinHandle<CloseReason>,
     RelayClient,
 ) {
+    avvia_macchina_con(m, started, Arc::new(|_| {}))
+}
+
+fn avvia_macchina_con(
+    m: &Mondo,
+    started: rete::Started,
+    show: irss_ui_common::Show,
+) -> (
+    mpsc::Sender<UserCmd>,
+    tokio::task::JoinHandle<CloseReason>,
+    RelayClient,
+) {
     let (cmd_tx, cmds) = mpsc::channel(16);
     let id = m.id.clone();
     let presence: Box<dyn FnMut() -> bool + Send> =
@@ -355,7 +367,7 @@ fn avvia_macchina(
         "de".into(),
         Front {
             cmds,
-            show: Arc::new(|_| {}),
+            show,
             report: None,
         },
     ));
@@ -571,4 +583,76 @@ async fn pin_sbagliato_e_certificato_di_altra_ca_rifiutati() {
         .err()
         .unwrap();
     assert!(e.contains("non è valido"), "{e}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn cellulare_codice_dal_tecnico_e_stato_al_cliente() {
+    use irss_ui_common::{Line, PhoneLine};
+    let m = mondo().await;
+    let (started, tech_channel, _cliente) = sessione(&m).await;
+    let righe: Arc<std::sync::Mutex<Vec<Line>>> = Arc::default();
+    let r2 = righe.clone();
+    let (cmds, macchina, _client) =
+        avvia_macchina_con(&m, started, Arc::new(move |l| r2.lock().unwrap().push(l)));
+    let (out, mut ev, _tecnico) = avvia_tecnico(tech_channel);
+
+    // Il cliente chiede il codice: arriva al tecnico.
+    cmds.send(UserCmd::Chat(ChatAction::PhoneAsk))
+        .await
+        .unwrap();
+    let fine = Instant::now() + Duration::from_secs(10);
+    let mut chiesto = false;
+    while !chiesto && Instant::now() < fine {
+        if let Ok(Some(Event::Chat(b))) =
+            tokio::time::timeout(Duration::from_secs(1), ev.recv()).await
+        {
+            chiesto = ChatWire::from_bytes(&b) == Ok(ChatWire::PhoneAsk);
+        }
+    }
+    assert!(chiesto, "richiesta del cellulare non arrivata al tecnico");
+
+    // Un indirizzo non ammesso viene ignorato, quello giusto arriva al cliente.
+    let cattivo = ChatWire::PhoneInvite {
+        url: "http://192.0.2.1/t#1.a".into(),
+    };
+    out.send(Outgoing::Chat(cattivo.to_bytes())).await.unwrap();
+    let url = "https://irss.example.com/t#1.abc.def.ghi";
+    let buono = ChatWire::PhoneInvite { url: url.into() };
+    out.send(Outgoing::Chat(buono.to_bytes())).await.unwrap();
+    let stato = ChatWire::PhoneState { connected: true };
+    out.send(Outgoing::Chat(stato.to_bytes())).await.unwrap();
+    let fine = Instant::now() + Duration::from_secs(10);
+    loop {
+        let v = righe.lock().unwrap().clone();
+        let inviti: Vec<_> = v
+            .iter()
+            .filter_map(|l| match l {
+                Line::Phone(PhoneLine::Invite(u)) => Some(u.clone()),
+                _ => None,
+            })
+            .collect();
+        if v.contains(&Line::Phone(PhoneLine::State(true))) {
+            assert_eq!(inviti, vec![url.to_string()]);
+            break;
+        }
+        assert!(Instant::now() < fine, "righe: {v:?}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    // Il cliente stacca il cellulare.
+    cmds.send(UserCmd::Chat(ChatAction::PhoneStop))
+        .await
+        .unwrap();
+    let fine = Instant::now() + Duration::from_secs(10);
+    let mut staccato = false;
+    while !staccato && Instant::now() < fine {
+        if let Ok(Some(Event::Chat(b))) =
+            tokio::time::timeout(Duration::from_secs(1), ev.recv()).await
+        {
+            staccato = ChatWire::from_bytes(&b) == Ok(ChatWire::PhoneStop);
+        }
+    }
+    assert!(staccato);
+    cmds.send(UserCmd::End).await.unwrap();
+    let _ = tokio::time::timeout(Duration::from_secs(10), macchina).await;
 }

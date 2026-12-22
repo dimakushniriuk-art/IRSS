@@ -48,10 +48,28 @@ Il centralino quindi non può fingersi né il telefono (non conosce il segreto) 
 - Nessuna registrazione (V1). Avviso privacy sulla pagina (persone e documenti inquadrati).
 - **Rischio residuo:** la pagina web la serve il centralino. Un centralino compromesso potrebbe servire una pagina modificata che manda il video altrove. Riduzione: pagina statica senza risorse esterne, Content-Security-Policy stretta con impronta dello script, pagina firmata e controllata in CI. Scritto in [rischi.md](rischi.md) (R13).
 
+## Come avviarlo
+
+```
+irss-server avvia ... --web 0.0.0.0:443 --web-cert fullchain.pem --web-chiave privkey.pem \
+                      --media 0.0.0.0:3478 [--media-pubblico IP:3478] \
+                      --web-indirizzo https://assistenza.dominio
+```
+
+`--web-indirizzo` è l'indirizzo che finisce nel QR (senza, quello locale di `--web`).
+
+Uso nella sessione:
+
+- **Cliente**: nella finestra della sessione, scheda «Mostra la macchina con il cellulare» → «Collega il cellulare». Compare il QR (con il nome della pagina sotto); a telefono collegato, «Stacca il cellulare». I pulsanti sono fermi mentre il tecnico usa mouse e tastiera.
+- **Tecnico**: pulsante con il telefono nella barra (o Ctrl+K → «Cellulare del cliente»): il QR compare sul PC del cliente. Se è il cliente a chiederlo, il tecnico risponde da solo. Finestra «Cellulare del cliente» spostabile e ridimensionabile, microfono acceso/spento, «Stacca». Meglio la cuffia: il PC del tecnico non cancella l'eco.
+- Fine sessione, «Termina» o chiave tolta chiudono anche il telefono.
+
+Senza `--web-cert` la pagina va in HTTP solo su un indirizzo locale (prove). Prova completa senza telefono: `scripts/prova-telefono.sh` (centralino vero, tecnico in rete, Chromium con fotocamera finta).
+
 ## Cosa serve
 
 - **Dominio con certificato HTTPS pubblico** (per esempio Let's Encrypt): i browser aprono fotocamera e microfono solo da pagine HTTPS. È il punto «Dominio» ancora aperto.
-- Porta UDP per il relay media sul centralino (oltre a 443/UDP del QUIC e 443/TCP per la pagina).
+- Porta UDP per il relay media sul centralino (oltre a 443/UDP del QUIC e 443/TCP per la pagina). Nessun server TURN: il centralino inoltra i pacchetti al tecnico dentro QUIC.
 
 ## Stato
 

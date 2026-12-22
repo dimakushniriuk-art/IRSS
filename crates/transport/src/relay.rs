@@ -33,6 +33,11 @@ pub trait ServerHandler: Send + Sync + 'static {
     -> Result<(), String>;
     /// Risponde a una richiesta API (CBOR in, CBOR out).
     fn api(&self, request: &[u8]) -> Vec<u8>;
+    /// Autorizza il tecnico a collegare il cellulare del cliente nella
+    /// sessione `session_id`. Senza implementazione: sempre rifiutato.
+    fn authorize_phone(&self, _session_id: [u8; 16], _token: [u8; 16]) -> Result<(), String> {
+        Err("cellulare non disponibile".into())
+    }
 }
 
 /// Gestore che accetta qualunque sessione e non ha API: solo per prove.
@@ -44,6 +49,9 @@ impl ServerHandler for OpenRelay {
     }
     fn api(&self, _: &[u8]) -> Vec<u8> {
         Vec::new()
+    }
+    fn authorize_phone(&self, _: [u8; 16], _: [u8; 16]) -> Result<(), String> {
+        Ok(())
     }
 }
 /// Nome nel certificato del relay.
@@ -166,6 +174,7 @@ pub struct RelayServer {
     endpoint: Endpoint,
     cert: CertificateDer<'static>,
     limits: RelayLimits,
+    phone: Option<Arc<crate::telefono::PhoneHub>>,
 }
 
 impl RelayServer {
@@ -182,7 +191,14 @@ impl RelayServer {
             endpoint,
             cert,
             limits: RelayLimits::default(),
+            phone: None,
         })
+    }
+
+    /// Abilita il collegamento del cellulare del cliente.
+    pub fn with_phone(mut self, hub: Arc<crate::telefono::PhoneHub>) -> Self {
+        self.phone = Some(hub);
+        self
     }
 
     /// Cambia i limiti contro le raffiche di connessioni.
@@ -209,6 +225,7 @@ impl RelayServer {
         let pending: Pending = Arc::new(Mutex::new(HashMap::new()));
         let counts: Arc<std::sync::Mutex<Counts>> = Arc::default();
         let limits = self.limits;
+        let phone = self.phone.clone();
         while let Some(incoming) = self.endpoint.accept().await {
             if !incoming.remote_address_validated() {
                 let _ = incoming.retry();
@@ -220,13 +237,14 @@ impl RelayServer {
             };
             let pending = pending.clone();
             let handler = handler.clone();
+            let phone = phone.clone();
             tokio::spawn(async move {
                 let _slot = slot;
                 if let Ok(conn) = incoming.await {
                     // Il posto resta occupato finché la connessione è aperta,
                     // anche mentre aspetta l'altro capo.
                     let watch = conn.clone();
-                    let _ = handle(conn, pending, handler, limits.api_per_sec).await;
+                    let _ = handle(conn, pending, handler, phone, limits.api_per_sec).await;
                     watch.closed().await;
                 }
             });
@@ -281,6 +299,7 @@ async fn handle(
     conn: Connection,
     pending: Pending,
     handler: Arc<dyn ServerHandler>,
+    phone: Option<Arc<crate::telefono::PhoneHub>>,
     api_per_sec: u32,
 ) -> Result<(), TransportError> {
     let (mut send, mut recv) = conn.accept_bi().await.map_err(quic_err)?;
@@ -295,6 +314,9 @@ async fn handle(
     }
     if head[5] == KIND_API {
         return serve_api(conn, send, recv, handler, api_per_sec).await;
+    }
+    if head[5] == crate::telefono::KIND_PHONE {
+        return serve_phone(conn, send, recv, handler, phone).await;
     }
     if head[5] != KIND_JOIN {
         conn.close(1u32.into(), b"protocollo");
@@ -366,6 +388,46 @@ async fn handle(
         }
     }
     Ok(())
+}
+
+async fn serve_phone(
+    conn: Connection,
+    mut send: SendStream,
+    mut recv: RecvStream,
+    handler: Arc<dyn ServerHandler>,
+    phone: Option<Arc<crate::telefono::PhoneHub>>,
+) -> Result<(), TransportError> {
+    let mut head = [0u8; crate::telefono::PHONE_LEN];
+    tokio::time::timeout(Duration::from_secs(10), recv.read_exact(&mut head))
+        .await
+        .map_err(|_| TransportError::Protocol("saluto mancante".into()))?
+        .map_err(quic_err)?;
+    let mut session = [0u8; 16];
+    let mut token = [0u8; 16];
+    let mut invite = [0u8; 16];
+    session.copy_from_slice(&head[..16]);
+    token.copy_from_slice(&head[16..32]);
+    invite.copy_from_slice(&head[32..48]);
+    let auth = match &phone {
+        None => Err("cellulare non attivo su questo centralino".to_string()),
+        Some(_) => {
+            let h = handler.clone();
+            tokio::task::spawn_blocking(move || h.authorize_phone(session, token))
+                .await
+                .map_err(quic_err)?
+        }
+    };
+    let (Ok(()), Some(hub)) = (&auth, phone) else {
+        let reason = auth.err().unwrap_or_default();
+        let _ = send.write_all(&[JOIN_DENIED]).await;
+        let _ = send.write_all(reason.as_bytes()).await;
+        let _ = send.shutdown().await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        conn.close(4u32.into(), b"non autorizzato");
+        return Err(TransportError::PeerRejected(reason));
+    };
+    send.write_all(&[JOIN_OK]).await.map_err(quic_err)?;
+    hub.servi(invite, conn, send, recv).await
 }
 
 async fn bridge(a: Waiting, b: Waiting) {
@@ -471,6 +533,22 @@ impl RelayClient {
             _conn: conn,
             _endpoint: self.endpoint.clone(),
         })
+    }
+
+    /// Apre il tunnel per il cellulare del cliente nella sessione
+    /// `session_id` (solo tecnico), per l'invito `invite_id`.
+    pub async fn phone(
+        &self,
+        session_id: [u8; 16],
+        token: [u8; 16],
+        invite_id: [u8; 16],
+    ) -> Result<crate::telefono::TunnelTecnico, TransportError> {
+        let (conn, send, recv) = self.connect(crate::telefono::KIND_PHONE).await?;
+        let mut saluto = [0u8; crate::telefono::PHONE_LEN];
+        saluto[..16].copy_from_slice(&session_id);
+        saluto[16..32].copy_from_slice(&token);
+        saluto[32..].copy_from_slice(&invite_id);
+        crate::telefono::apri(conn, send, recv, self.endpoint.clone(), saluto).await
     }
 
     /// Apre un canale per le richieste al centralino.

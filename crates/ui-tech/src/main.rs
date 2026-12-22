@@ -9,6 +9,10 @@ use std::process::ExitCode;
 
 #[cfg(feature = "sim-usb")]
 mod app;
+#[cfg(feature = "sim-usb")]
+mod audio;
+#[cfg(feature = "sim-usb")]
+mod cellulare;
 #[cfg_attr(not(feature = "sim-usb"), allow(dead_code))]
 mod codice;
 #[cfg_attr(not(feature = "sim-usb"), allow(dead_code))]
@@ -119,9 +123,11 @@ fn assisti(args: &[String]) -> Result<(), String> {
         machine,
         granted,
         session_id,
+        token,
         me,
         language,
     } = acc;
+    let client = std::sync::Arc::new(client);
     let rec = irss_ui_common::Recorder::new(session_id, "tecnico", &me, &machine);
     rec.event(&format!(
         "sessione aperta con {machine}: {}",
@@ -153,7 +159,13 @@ fn assisti(args: &[String]) -> Result<(), String> {
             requested,
             language,
         };
-        windowed(&rt, channel, info, link_cfg, &rec)?
+        let phone = cellulare::PhoneLink {
+            rt: rt.handle().clone(),
+            client: client.clone(),
+            session: session_id,
+            token,
+        };
+        windowed(&rt, channel, info, link_cfg, &rec, phone)?
     };
     println!("Sessione chiusa: {reason}");
     let audit = opt("--chiave-registri").map(std::path::PathBuf::from);
@@ -266,6 +278,7 @@ fn windowed(
     info: viewer::SessionInfo,
     link_cfg: irss_ui_common::LinkConfig,
     rec: &irss_ui_common::Recorder,
+    phone: cellulare::PhoneLink,
 ) -> Result<irss_transport::CloseReason, String> {
     use irss_transport::Outgoing;
     use irss_ui_common::system_fonts;
@@ -301,7 +314,8 @@ fn windowed(
             if let Ok(mut s) = shared.lock() {
                 s.ctx = Some(cc.egui_ctx.clone());
             }
-            let mut v = Viewer::new(running.shared, running.out, info, running.link);
+            let mut v =
+                Viewer::new(running.shared, running.out, info, running.link).with_phone(phone);
             v.notes = Some(vec![
                 "Il registro di sessione viene salvato alla chiusura della finestra.".into(),
             ]);

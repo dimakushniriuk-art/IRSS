@@ -149,6 +149,8 @@ pub struct Accepted {
     pub granted: Profile,
     /// ID della sessione.
     pub session_id: [u8; 16],
+    /// Accesso del tecnico al centralino (per il cellulare del cliente).
+    pub token: [u8; 16],
     /// Nome verificato del tecnico.
     pub me: String,
     /// Lingua del cliente.
@@ -228,6 +230,7 @@ pub async fn request(
         machine,
         granted,
         session_id,
+        token,
         me,
         language,
     })

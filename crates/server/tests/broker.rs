@@ -572,3 +572,110 @@ fn registro_di_sessione_conservato_solo_dai_due_capi() {
                 && e.what.contains("tecnico Mario Rossi"))
     );
 }
+
+#[test]
+fn registro_grande_consegnato_a_pezzi() {
+    let mut m = mondo();
+    let (t, mt, id) = accettata(&mut m);
+    let audit = SoftKey::generate().unwrap();
+    // Sessione con molta chat: il registro supera un messaggio API.
+    let mut l = SessionLog::new(id, "cliente", "MAC-0001", "Mario Rossi", NOW + 3);
+    for i in 0..400u64 {
+        l.push(
+            NOW + 4,
+            &format!("messaggio di Mario Rossi: {i} {}", "z".repeat(400)),
+        );
+    }
+    l.ended = NOW + 9;
+    let c = cert_fn2(&m);
+    let bytes = SealedLog::seal(&l, &m.cliente, &c, &audit.public_key())
+        .unwrap()
+        .to_bytes()
+        .unwrap();
+    let part = irss_proto::api::LOG_PART;
+    assert!(bytes.len() > part * 2);
+    // Un pezzo fuori ordine annulla la consegna.
+    assert!(
+        m.broker
+            .store_log_part(&mt, 10, bytes.len() as u64, &bytes[10..20], NOW + 10)
+            .is_err()
+    );
+    // Senza login: rifiutato.
+    assert!(
+        m.broker
+            .store_log_part(&[0; 16], 0, bytes.len() as u64, &bytes[..part], NOW + 10)
+            .is_err()
+    );
+    let mut off = 0;
+    let h = loop {
+        let end = (off + part).min(bytes.len());
+        match m
+            .broker
+            .store_log_part(
+                &mt,
+                off as u64,
+                bytes.len() as u64,
+                &bytes[off..end],
+                NOW + 10,
+            )
+            .unwrap()
+        {
+            Ok(h) => break h,
+            Err(next) => {
+                assert_eq!(next, end as u64);
+                off = end;
+            }
+        }
+    };
+    assert_eq!(h, irss_core_crypto::sha256(&bytes));
+    // Il registro è leggibile con la chiave dei registri.
+    let anchor = irss_proto::TrustAnchor::new(irss_proto::Env::Dev, &m.ca.public_key());
+    let (aperto, _) = SealedLog::from_bytes(&bytes)
+        .unwrap()
+        .open(&audit, &anchor)
+        .unwrap();
+    assert_eq!(aperto.events.len(), 400);
+    let _ = t;
+}
+
+#[test]
+fn cellulare_solo_per_il_tecnico_entrato_nella_sessione() {
+    let mut m = mondo();
+    let (t, mt, id) = accettata(&mut m);
+    // Prima di entrare nel relay: rifiutato.
+    assert_eq!(
+        m.broker.authorize_phone(&id, &t, NOW + 3),
+        Err(BrokerError::JoinDenied)
+    );
+    m.broker.authorize_join(&id, 2, &t, NOW + 3).unwrap();
+    m.broker.authorize_join(&id, 1, &mt, NOW + 3).unwrap();
+    // La macchina non può chiederlo, un altro tecnico nemmeno.
+    assert_eq!(
+        m.broker.authorize_phone(&id, &mt, NOW + 4),
+        Err(BrokerError::WrongRole)
+    );
+    let altro = SoftKey::generate().unwrap();
+    let c = cert(
+        &m.ca,
+        CertKind::Technician,
+        &altro,
+        "Luca Bianchi",
+        "T",
+        &["Cliente Srl"],
+        9,
+    );
+    let t2 = login(&mut m.broker, &altro, &c).unwrap();
+    assert_eq!(
+        m.broker.authorize_phone(&id, &t2, NOW + 4),
+        Err(BrokerError::JoinDenied)
+    );
+    // Sessione sconosciuta: rifiutato.
+    assert_eq!(
+        m.broker.authorize_phone(&[9; 16], &t, NOW + 4),
+        Err(BrokerError::JoinDenied)
+    );
+    // Il tecnico giusto, anche più volte (un invito nuovo per ogni QR).
+    m.broker.authorize_phone(&id, &t, NOW + 4).unwrap();
+    m.broker.authorize_phone(&id, &t, NOW + 60).unwrap();
+    assert!(m.broker.log().iter().any(|e| e.what.contains("cellulare")));
+}

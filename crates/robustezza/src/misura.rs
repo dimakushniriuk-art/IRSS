@@ -18,16 +18,22 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
-const DAY: u64 = 86_400;
+pub(crate) const DAY: u64 = 86_400;
 
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs()
 }
 
-fn cert(ca: &SoftKey, kind: CertKind, key: &SoftKey, subject: &str, serial: u8) -> Certificate {
+pub(crate) fn cert(
+    ca: &SoftKey,
+    kind: CertKind,
+    key: &SoftKey,
+    subject: &str,
+    serial: u8,
+) -> Certificate {
     Certificate::issue(
         CertBody {
             v: FORMAT_VERSION,

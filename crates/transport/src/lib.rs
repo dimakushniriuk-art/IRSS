@@ -16,6 +16,7 @@ pub mod client_api;
 pub mod console;
 pub mod flow;
 pub mod relay;
+pub mod telefono;
 mod tls;
 mod wire;
 
@@ -26,6 +27,7 @@ pub use flow::{Flow, FlowStats};
 pub use relay::{
     ApiClient, OpenRelay, RelayClient, RelayLimits, RelayServer, RelayStream, ServerHandler,
 };
+pub use telefono::{PhoneHub, Tunnel, TunnelTecnico};
 
 /// Errori del trasporto.
 #[derive(Debug, thiserror::Error)]

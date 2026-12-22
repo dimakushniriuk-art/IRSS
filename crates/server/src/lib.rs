@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 pub mod audit;
+pub mod web;
 
 use audit::AuditLog;
 use irss_core_crypto::{Domain, NONCE_LEN, hex, random_nonce};
@@ -159,6 +160,8 @@ pub struct Broker {
     audit_ok: bool,
     accepted: HashMap<Id, AcceptedSession>,
     logs_dir: Option<std::path::PathBuf>,
+    /// Registri in arrivo a pezzi, per login: (dimensione totale, byte ricevuti).
+    log_parts: HashMap<Id, (u64, Vec<u8>)>,
 }
 
 /// Sessione accettata: chi può consegnarne il registro (per 7 giorni).
@@ -184,6 +187,7 @@ impl Broker {
             machines: HashMap::new(),
             challenges: HashMap::new(),
             logins: HashMap::new(),
+            log_parts: HashMap::new(),
             requests: HashMap::new(),
             log: Vec::new(),
             audit: AuditLog::memory(),
@@ -429,6 +433,9 @@ impl Broker {
         }
         self.requests.retain(|_, r| r.expires >= now);
         self.accepted.retain(|_, a| a.at + LOG_WINDOW >= now);
+        let logins = &self.logins;
+        self.log_parts
+            .retain(|k, _| logins.get(k).is_some_and(|s| s.expires >= now));
     }
 
     /// Conserva il registro (cifrato) di una sessione consegnato da uno dei
@@ -445,6 +452,54 @@ impl Broker {
             Ok(h) => Ok(h),
             Err(e) => self.fail(now, "registro di sessione", e),
         }
+    }
+
+    /// Riceve un pezzo di registro. All'ultimo pezzo conserva il registro
+    /// come [`Broker::store_log`] (`Ok(Ok(sha256))`); altrimenti indica da
+    /// dove continuare (`Ok(Err(posizione))`). Un pezzo fuori ordine o oltre
+    /// il limite annulla la consegna in corso.
+    pub fn store_log_part(
+        &mut self,
+        token: &Id,
+        offset: u64,
+        total: u64,
+        data: &[u8],
+        now: u64,
+    ) -> Result<Result<[u8; 32], u64>, BrokerError> {
+        self.expire(now);
+        if !self.logins.get(token).is_some_and(|s| s.expires >= now) {
+            self.log_parts.remove(token);
+            return self.fail(now, "registro di sessione", BrokerError::NotLoggedIn);
+        }
+        let max = (irss_proto::session_log::MAX_SEALED + 256) as u64;
+        let (t, buf) = self
+            .log_parts
+            .entry(*token)
+            .or_insert_with(|| (total, Vec::new()));
+        let ok = total <= max
+            && *t == total
+            && offset == buf.len() as u64
+            && data.len() <= irss_proto::api::LOG_PART
+            && offset + data.len() as u64 <= total
+            && (!data.is_empty() || offset == total);
+        if !ok {
+            self.log_parts.remove(token);
+            return self.fail(
+                now,
+                "registro di sessione",
+                BrokerError::Proto(irss_proto::ProtoError::Decode(
+                    "pezzo di registro non valido".into(),
+                )),
+            );
+        }
+        buf.extend_from_slice(data);
+        if (buf.len() as u64) < total {
+            return Ok(Err(buf.len() as u64));
+        }
+        let Some((_, all)) = self.log_parts.remove(token) else {
+            return Ok(Err(0));
+        };
+        self.store_log(token, &all, now).map(Ok)
     }
 
     fn store_log_inner(
@@ -653,6 +708,43 @@ impl Broker {
         Ok(())
     }
 
+    /// Il tecnico chiede di collegare il cellulare del cliente: solo il
+    /// tecnico di quella sessione, già entrato nel relay, con il login valido.
+    pub fn authorize_phone(
+        &mut self,
+        session: &Id,
+        token: &Id,
+        now: u64,
+    ) -> Result<(), BrokerError> {
+        let res = self.check_phone(session, token, now);
+        let who = self
+            .logins
+            .get(token)
+            .map(|s| s.cert.subject.clone())
+            .unwrap_or_else(|| "sconosciuto".into());
+        match &res {
+            Ok(()) => self.record(
+                now,
+                format!("cellulare del cliente: invito del tecnico {who}"),
+            ),
+            Err(e) => self.record(now, format!("RIFIUTO cellulare per {who}: {e}")),
+        }
+        res
+    }
+
+    fn check_phone(&mut self, session: &Id, token: &Id, now: u64) -> Result<(), BrokerError> {
+        let who = self.tech(token, now)?;
+        self.recheck(&who, now)?;
+        let r = self.requests.get(session).ok_or(BrokerError::JoinDenied)?;
+        let ok = matches!(r.state, RequestState::Accepted { .. })
+            && r.view.technician == who.subject
+            && r.joined[1];
+        if !ok {
+            return Err(BrokerError::JoinDenied);
+        }
+        Ok(())
+    }
+
     /// Risponde a una richiesta arrivata dalla rete.
     pub fn handle_api(&mut self, req: ApiRequest, now: u64) -> ApiResponse {
         let err = |e: BrokerError| ApiResponse::Error(e.to_string());
@@ -722,6 +814,16 @@ impl Broker {
             },
             ApiRequest::UploadLog { token, log } => match self.store_log(&token, &log, now) {
                 Ok(h) => ApiResponse::LogStored(h),
+                Err(e) => err(e),
+            },
+            ApiRequest::UploadLogPart {
+                token,
+                offset,
+                total,
+                data,
+            } => match self.store_log_part(&token, offset, total, &data, now) {
+                Ok(Ok(h)) => ApiResponse::LogStored(h),
+                Ok(Err(next)) => ApiResponse::LogPart(next),
                 Err(e) => err(e),
             },
             ApiRequest::Decide { token, decision } => {
