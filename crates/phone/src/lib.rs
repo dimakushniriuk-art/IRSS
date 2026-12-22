@@ -8,6 +8,7 @@
 //! - [`collegamento`]: WebRTC lato tecnico con `str0m` (senza rete propria).
 //! - [`cripto`]: DTLS e SRTP in Rust puro.
 //! - [`g711`]: audio G.711 µ-law.
+//! - [`tecnico`]: lato tecnico in rete (tunnel verso il centralino).
 //! - [`PAGINA`]: la pagina web del telefono.
 #![forbid(unsafe_code)]
 
@@ -15,6 +16,7 @@ pub mod collegamento;
 pub mod cripto;
 pub mod g711;
 pub mod invito;
+pub mod tecnico;
 
 pub use collegamento::{Collegamento, Evento};
 pub use cripto::Certificato;

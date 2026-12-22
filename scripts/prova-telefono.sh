@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Prova da capo a capo del telefono: tecnico finto (Rust) + Chromium con
-# fotocamera e microfono finti. Esce con errore se video o audio non passano.
+# Prova da capo a capo del telefono: centralino vero (relay QUIC, porta media,
+# pagina web con CSP) + tecnico in rete + Chromium con fotocamera e microfono
+# finti. Esce con errore se video o audio non passano.
 set -euo pipefail
-cargo build --locked -p irss-phone --example prova-telefono
+cargo build --locked -p irss-server --example prova-telefono-centralino
 LOG=$(mktemp)
-./target/debug/examples/prova-telefono 30 > "$LOG" 2>&1 &
+./target/debug/examples/prova-telefono-centralino 30 > "$LOG" 2>&1 &
 TEC=$!
 for _ in $(seq 50); do grep -q INDIRIZZO "$LOG" && break; sleep 0.2; done
 URL=$(grep INDIRIZZO "$LOG" | cut -d' ' -f2)

@@ -1,0 +1,240 @@
+//! Centralino e cellulare: invito monouso, autorizzazione, inoltro dei
+//! pacchetti solo verso gli indirizzi ammessi, pagina con CSP.
+#![allow(clippy::unwrap_used, clippy::panic, missing_docs)]
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use irss_transport::telefono::{ErroreTelefono, Tunnel};
+use irss_transport::{OpenRelay, PhoneHub, RelayClient, RelayServer, ServerHandler};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::UdpSocket;
+
+const ATTESA: Duration = Duration::from_secs(5);
+
+async fn centralino(
+    h: Arc<dyn ServerHandler>,
+) -> (Arc<PhoneHub>, RelayClient, std::net::SocketAddr) {
+    let hub = PhoneHub::bind("127.0.0.1:0".parse().unwrap(), None)
+        .await
+        .unwrap();
+    let relay = RelayServer::bind("127.0.0.1:0".parse().unwrap())
+        .unwrap()
+        .with_phone(hub.clone());
+    let client = RelayClient::new(relay.local_addr().unwrap(), &relay.certificate_der()).unwrap();
+    tokio::spawn(relay.serve(h));
+    let web = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let web_addr = web.local_addr().unwrap();
+    tokio::spawn(irss_server::web::serve(web, None, hub.clone()));
+    (hub, client, web_addr)
+}
+
+fn stun(username: &str) -> Vec<u8> {
+    let u = username.as_bytes();
+    let pad = u.len().div_ceil(4) * 4;
+    let mut p = vec![0x00, 0x01];
+    p.extend_from_slice(&((4 + pad) as u16).to_be_bytes());
+    p.extend_from_slice(&[0x21, 0x12, 0xA4, 0x42]);
+    p.extend_from_slice(&[7; 12]);
+    p.extend_from_slice(&[0x00, 0x06]);
+    p.extend_from_slice(&(u.len() as u16).to_be_bytes());
+    p.extend_from_slice(u);
+    p.resize(p.len() + pad - u.len(), 0);
+    p
+}
+
+async fn http(addr: std::net::SocketAddr, richiesta: String) -> String {
+    let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+    s.write_all(richiesta.as_bytes()).await.unwrap();
+    let mut out = String::new();
+    tokio::time::timeout(ATTESA, s.read_to_string(&mut out))
+        .await
+        .unwrap()
+        .unwrap();
+    out
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn invito_monouso_e_pacchetti_solo_verso_il_telefono() {
+    let (hub, client, _) = centralino(Arc::new(OpenRelay)).await;
+    let invito = [5u8; 16];
+    let tunnel = client.phone([1; 16], [2; 16], invito).await.unwrap();
+    assert_eq!(tunnel.media, hub.indirizzo_media());
+    let mut uscita = tunnel.uscita;
+    let mut entrata = tunnel.entrata;
+
+    // Un secondo tunnel con lo stesso invito non è ammesso.
+    let doppio = client.phone([1; 16], [2; 16], invito).await;
+    if let Ok(mut d) = doppio {
+        assert!(
+            tokio::time::timeout(ATTESA, d.entrata.ricevi())
+                .await
+                .unwrap()
+                .is_err()
+        );
+    }
+
+    // Invito sconosciuto.
+    assert_eq!(
+        hub.offerta([6; 16], "v=0".into(), vec![0; 32]).await,
+        Err(ErroreTelefono::Invito)
+    );
+    // Il telefono offre; il tecnico risponde con il suo nome ICE.
+    let h2 = hub.clone();
+    let offerta =
+        tokio::spawn(async move { h2.offerta(invito, "v=0\r\n".into(), vec![1; 32]).await });
+    match tokio::time::timeout(ATTESA, entrata.ricevi())
+        .await
+        .unwrap()
+        .unwrap()
+    {
+        Tunnel::Offerta { sdp, mac } => {
+            assert_eq!(sdp, "v=0\r\n");
+            assert_eq!(mac, vec![1; 32]);
+        }
+        m => panic!("{m:?}"),
+    }
+    uscita
+        .invia(&Tunnel::Risposta {
+            sdp: "v=0\r\na=ice-ufrag:tecnico1\r\n".into(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        offerta.await.unwrap().unwrap(),
+        "v=0\r\na=ice-ufrag:tecnico1\r\n"
+    );
+    // Una seconda offerta per lo stesso invito: rifiutata.
+    assert_eq!(
+        hub.offerta(invito, "v=0".into(), vec![1; 32]).await,
+        Err(ErroreTelefono::Invito)
+    );
+
+    // Pacchetto da un estraneo (non STUN, o STUN con un altro nome): scartato.
+    let estraneo = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    estraneo
+        .send_to(b"\x80ciao", hub.indirizzo_media())
+        .await
+        .unwrap();
+    estraneo
+        .send_to(&stun("altro:x"), hub.indirizzo_media())
+        .await
+        .unwrap();
+    // Il telefono si presenta con la richiesta STUN giusta.
+    let tel = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let richiesta = stun("tecnico1:tel");
+    tel.send_to(&richiesta, hub.indirizzo_media())
+        .await
+        .unwrap();
+    match tokio::time::timeout(ATTESA, entrata.ricevi())
+        .await
+        .unwrap()
+        .unwrap()
+    {
+        Tunnel::Pacchetto { indirizzo, dati } => {
+            assert_eq!(indirizzo, tel.local_addr().unwrap());
+            assert_eq!(dati, richiesta);
+        }
+        m => panic!("{m:?}"),
+    }
+    // Ora anche gli altri pacchetti dello stesso indirizzo passano.
+    tel.send_to(b"\x80media", hub.indirizzo_media())
+        .await
+        .unwrap();
+    match tokio::time::timeout(ATTESA, entrata.ricevi())
+        .await
+        .unwrap()
+        .unwrap()
+    {
+        Tunnel::Pacchetto { dati, .. } => assert_eq!(dati, b"\x80media"),
+        m => panic!("{m:?}"),
+    }
+    // Il tecnico non può usare il centralino per spedire altrove.
+    uscita
+        .invia(&Tunnel::Pacchetto {
+            indirizzo: estraneo.local_addr().unwrap(),
+            dati: b"no".to_vec(),
+        })
+        .await
+        .unwrap();
+    uscita
+        .invia(&Tunnel::Pacchetto {
+            indirizzo: tel.local_addr().unwrap(),
+            dati: b"si".to_vec(),
+        })
+        .await
+        .unwrap();
+    let mut buf = [0u8; 64];
+    let (n, da) = tokio::time::timeout(ATTESA, tel.recv_from(&mut buf))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(&buf[..n], b"si");
+    assert_eq!(da, hub.indirizzo_media());
+    assert!(
+        tokio::time::timeout(Duration::from_millis(300), estraneo.recv_from(&mut buf))
+            .await
+            .is_err()
+    );
+
+    // Il tecnico chiude: il centralino dimentica l'invito e gli indirizzi.
+    uscita.chiudi();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(hub.inviti(), 0);
+}
+
+struct Chiuso;
+impl ServerHandler for Chiuso {
+    fn authorize_join(&self, _: [u8; 16], _: u8, _: [u8; 16]) -> Result<(), String> {
+        Err("no".into())
+    }
+    fn api(&self, _: &[u8]) -> Vec<u8> {
+        Vec::new()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn tunnel_rifiutato_senza_autorizzazione_e_pagina_con_csp() {
+    let (hub, client, web) = centralino(Arc::new(Chiuso)).await;
+    assert!(client.phone([1; 16], [2; 16], [3; 16]).await.is_err());
+    assert_eq!(hub.inviti(), 0);
+
+    let r = http(
+        web,
+        "GET /t HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n".into(),
+    )
+    .await;
+    assert!(r.starts_with("HTTP/1.1 200"));
+    assert!(r.contains("content-security-policy: default-src 'none'; script-src 'sha256-"));
+    assert!(r.contains("cache-control: no-store"));
+    assert!(r.contains("<title>IRSS</title>"));
+
+    let corpo = r#"{"id":"BQUFBQUFBQUFBQUFBQUFBQ","sdp":"v=0","mac":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}"#;
+    let r = http(
+        web,
+        format!(
+            "POST /api/telefono/offerta HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{corpo}",
+            corpo.len()
+        ),
+    )
+    .await;
+    assert!(r.starts_with("HTTP/1.1 404"), "{r}");
+
+    let r = http(
+        web,
+        "GET /../etc/passwd HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n".into(),
+    )
+    .await;
+    assert!(r.starts_with("HTTP/1.1 404") || r.starts_with("HTTP/1.1 400"));
+
+    // Corpo troppo grande.
+    let r = http(
+        web,
+        format!(
+            "POST /api/telefono/offerta HTTP/1.1\r\nHost: x\r\nContent-Length: 200000\r\nConnection: close\r\n\r\n{}",
+            "a".repeat(200_000)
+        ),
+    )
+    .await;
+    assert!(r.starts_with("HTTP/1.1 413"), "{}", &r[..40.min(r.len())]);
+}

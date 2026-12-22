@@ -169,7 +169,10 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Pagina web del telefono in it/en/de/fr/es: avviso privacy, camera posteriore/anteriore, luce (dove c'è), microfono, chiudi; segreto tolto dalla cronologia
 - [x] Prova con Chromium vero e fotocamera finta (`prova-telefono` + `scripts/prova-telefono.mjs`): video decodificato dal tecnico, audio nei due sensi
 - [x] Prova automatica in Rust (telefono simulato con `str0m`): video, audio, firme sbagliate rifiutate, chiusura per silenzio
-- [ ] Centralino: pagina HTTPS (CSP stretta), offerta/risposta verso il tecnico via QUIC, relay media UDP cieco, invito monouso 5 min legato alla sessione
+- [x] Centralino: pagina HTTPS (`--web`, CSP con impronte, limiti per IP e sul corpo), offerta/risposta verso il tecnico in un tunnel QUIC (tipo `T`), porta media UDP (`--media`) inoltrata «cieca», invito monouso 5 min; tunnel solo per il tecnico già entrato nella sessione (`Broker::authorize_phone`)
+- [x] Lato tecnico in rete (`irss_phone::tecnico::avvia`): certificato, invito, tunnel e guida del collegamento
+- [x] Prova a browser vero attraverso il centralino (`prova-telefono-centralino`, job CI `telefono`) e prove Rust dell'inoltro: invito monouso, pacchetti solo da/verso l'indirizzo che si è presentato con il nome ICE del tecnico, CSP
+- [ ] Certificato HTTPS pubblico: con Let's Encrypt fuori da IRSS (file PEM in `--web-cert`/`--web-chiave`); rinnovo automatico da valutare
 - [ ] Programma del cliente: pulsante «Collega il cellulare» e QR; il tecnico può farlo comparire da remoto
 - [ ] Programma del tecnico: finestra video spostabile/ingrandibile, microfono e altoparlante (`cpal`), «Stacca cellulare»
 - [ ] Fine sessione, «Termina» o chiave tolta chiudono anche il telefono; eventi nel registro di sessione
