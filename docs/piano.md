@@ -25,7 +25,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [ ] Ripiego su TCP/443 per le reti che bloccano UDP (passo 8)
 - [ ] Schermo: datagrammi QUIC, cattura più veloce (DXGI), più schermi, puntatore (passo 9)
 - [ ] File: registro anche al centralino, scelta del file con finestra di dialogo (passo 10)
-- [ ] Traduzione: prova de/fr/es, modelli nel pacchetto con manifesto firmato (passo 11)
+- [ ] Traduzione: prova di tutte le 15 lingue della chat con frasi tecniche vere, modelli nel pacchetto con manifesto firmato, arabo con testo da destra a sinistra (passo 11)
 - [ ] Installatore Windows senza firma per il pilota, aggiornamenti scaricati dal centralino (passo 12)
 - [ ] Build riproducibili su Windows; procedura scritta per difetti e vulnerabilità (CRA) (passo 3)
 - [ ] Misure: dimensione del programma (< 15 MB) e memoria (< 150 MB) (passo 13)
@@ -218,7 +218,15 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Chat: ogni capo comunica la sua lingua; il tecnico traduce i messaggi in arrivo e allega la traduzione a quelli in uscita; **originale sempre visibile** su entrambi i capi; testi di sicurezza mai tradotti in automatico (catalogo)
 - [x] Opzioni `--lingua` (tecnico e cliente) e `--modelli` (tecnico)
 - [x] Prova con i modelli veri nel job CI `traduzione` (it-en, en-it): 5 frasi corrette, tutti i termini protetti mantenuti, 0,3-0,9 s a frase su CPU
-- [ ] Prova delle altre coppie (de, fr, es) e misura della memoria sul PC del tecnico
+- [x] **Lingua scelta da ciascuno nella chat (22/12, richiesta di Dima):** menu «Lingua» nella chat del cliente e del tecnico, anche a sessione aperta; l'altro capo lo sa subito (`Hello` ripetuto) e la traduzione si adegua; ognuno sceglie solo la propria; il menu del cliente è sospeso mentre il tecnico usa mouse e tastiera; `/lingua CODICE` nel terminale; cambio scritto nel registro di sessione
+- [x] **15 lingue della chat:** en, it, de, fr, es, pt, pl, ro, nl, ru, uk, tr, zh, hi, sw (scelta di Dima: le più parlate in Europa, Asia, America, più l'Africa). Il programma resta nella sua lingua: cambiare la lingua della chat non cambia i testi della finestra
+- [x] Modelli con più lingue di arrivo: simbolo `>>pol<<`, `>>cmn_Hans<<`, `>>por<<` scritto nel vocabolario e aggiunto da IRSS; lo script rifiuta un modello che lo chiede senza averlo (`--controlla` in CI per tutte le coppie)
+- [x] Testi di sicurezza in inglese per le lingue senza testo approvato (mai tradotti in automatico), con avviso al tecnico
+- [x] Caratteri di riserva per cinese e hindi (Windows: Microsoft YaHei, Nirmala UI); provato a vista su Linux
+- [ ] Arabo: modelli pronti, ma egui mostra male il testo misto da destra a sinistra (un codice «M2» diventa «2M»): da aggiungere quando il testo è riordinato correttamente
+- [ ] Giapponese e coreano: manca un modello OPUS-MT inglese→giapponese adatto; coreano solo con modelli «tc-big» (da valutare)
+- [ ] Qualità di swahili (modello del Congo, `swc-en`), rumeno e portoghese verso l'inglese (modello «ROMANCE»): da provare con frasi tecniche
+- [ ] Prova delle altre coppie con frasi tecniche e misura della memoria sul PC del tecnico (i modelli «tc-big» per portoghese e turco sono circa 3 volte più grandi)
 - [ ] Modelli nel pacchetto del tecnico (installatore, passo 12) e manifesto firmato con la chiave IRSS
 - [ ] Quantizzazione int8 (oggi float16 su disco, float32 in calcolo): solo se servono meno memoria o più velocità
 - [x] Testi dell'interfaccia del cliente nella sua lingua: finestra, richiesta, consenso, riepilogo, chat ed errori in it/en/de/fr/es da `lingua` della configurazione (`ui-common/src/testi.rs`, prova che ogni lingua ha tutti i testi). Traduzioni = **bozza da far approvare**

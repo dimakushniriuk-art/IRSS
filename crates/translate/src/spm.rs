@@ -16,6 +16,10 @@ const MAX_VOCAB: usize = 200_000;
 struct VocabFile {
     source: Vec<(String, f32)>,
     vocab: HashMap<String, u32>,
+    /// Simbolo della lingua di arrivo da mettere in testa alla frase
+    /// (modelli con più lingue di arrivo, per esempio `>>pol<<`).
+    #[serde(default)]
+    prefix: Option<String>,
 }
 
 /// Vocabolario di un modello.
@@ -32,6 +36,8 @@ pub struct Vocab {
     pub eos: u32,
     /// Id di `<pad>`.
     pub pad: u32,
+    /// Simbolo della lingua di arrivo, se il modello lo richiede.
+    pub prefix: Option<u32>,
 }
 
 impl Vocab {
@@ -44,6 +50,11 @@ impl Vocab {
         }
         let get = |k: &str| f.vocab.get(k).copied().ok_or_else(|| bad(k));
         let (unk, eos, pad) = (get("<unk>")?, get("</s>")?, get("<pad>")?);
+        let prefix = match &f.prefix {
+            Some(p) if p.starts_with(">>") && p.ends_with("<<") => Some(get(p)?),
+            Some(p) => return Err(bad(&format!("simbolo di lingua non valido: {p}"))),
+            None => None,
+        };
         let mut pieces = HashMap::new();
         let mut max_piece = 1;
         let mut min_score = 0f32;
@@ -67,6 +78,7 @@ impl Vocab {
             unk,
             eos,
             pad,
+            prefix,
         })
     }
 
@@ -134,7 +146,7 @@ impl Vocab {
                 continue;
             }
             if let Some(p) = self.names.get(id) {
-                if p.starts_with('<') && p.ends_with('>') {
+                if (p.starts_with('<') && p.ends_with('>')) || p.starts_with(">>") {
                     continue;
                 }
                 s.push_str(p);

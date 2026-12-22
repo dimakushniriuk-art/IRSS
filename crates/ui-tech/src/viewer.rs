@@ -127,7 +127,7 @@ impl Viewer {
         info: SessionInfo,
         link: Arc<ChatLink>,
     ) -> Self {
-        let chat = ChatWindow::new(Role::Technician, &info.machine);
+        let chat = ChatWindow::new(Role::Technician, &info.machine).with_lang(&link.lang());
         if let Ok(mut s) = shared.lock() {
             let (r, g) = (info.requested, info.granted);
             if (r.control && !g.control) || (r.files && !g.files) {
@@ -646,7 +646,12 @@ impl Viewer {
                                     ui.label(
                                         egui::RichText::new(format!(
                                             "parla {}",
-                                            language_name(&self.info.language)
+                                            language_name(
+                                                shared
+                                                    .log
+                                                    .peer_lang()
+                                                    .unwrap_or(&self.info.language)
+                                            )
                                         ))
                                         .small()
                                         .color(theme::MUTED),
