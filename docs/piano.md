@@ -4,6 +4,41 @@ Lista unica dei lavori, da aggiornare a ogni passo chiuso. Le scelte e il loro p
 
 Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per la sicurezza
 
+## Cosa resta da fare (riepilogo, 22 dicembre 2026)
+
+Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettaglio è nei passi qui sotto.
+
+### Serve Dima
+- [ ] **Prova su Windows 10/11** con il pacchetto di GitHub: schermo, mouse e tastiera, file, chat, trascinamento, finestre grafiche di tecnico e cliente (passi 9, 10, 10.1)
+- [ ] **Programmare le due chiavette USB** con i file .bat e provarle (passo 5)
+- [ ] **Confronto con TeamViewer/AnyDesk** sullo stesso PC e la stessa rete limitata (passo 9; la procedura la prepara Claude)
+- [ ] **Dominio con certificato HTTPS** per centralino, aggiornamenti e pagina del telefono (passi 1, 9.2)
+- [ ] **Chiavi hardware vere**: 2-3 YubiKey (cliente PIV, tecnico FIDO2, CA) prima di chiudere i passi 5-7
+- [ ] **Telefoni veri** per la prova del video: iPhone e Android (passo 9.2)
+- [ ] Approvare: testi di sicurezza e testi del programma del cliente in 5 lingue, glossario tecnico (passi 10, 11)
+- [ ] Nominare il secondo revisore del codice e il secondo custode della CA; rileggere il contratto di lavoro (passo 1)
+
+### Può farlo Claude senza Dima
+- [ ] Procedura scritta per il confronto con TeamViewer/AnyDesk (passo 9)
+- [ ] Video dal telefono: centralino (pagina HTTPS, relay media), QR nel programma del cliente, finestra video e audio nel tecnico, chiusura insieme alla sessione, prova con browser in CI (passo 9.2)
+- [ ] Centralino: certificato stabile, revoca e durata comunicate durante la sessione, firma periodica del registro, «Annulla» del tecnico (passi 6-8)
+- [ ] Ripiego su TCP/443 per le reti che bloccano UDP (passo 8)
+- [ ] Schermo: datagrammi QUIC, cattura più veloce (DXGI), più schermi, puntatore (passo 9)
+- [ ] File: registro anche al centralino, scelta del file con finestra di dialogo (passo 10)
+- [ ] Traduzione: prova de/fr/es, modelli nel pacchetto con manifesto firmato (passo 11)
+- [ ] Installatore Windows senza firma per il pilota, aggiornamenti scaricati dal centralino (passo 12)
+- [ ] Build riproducibili su Windows; procedura scritta per difetti e vulnerabilità (CRA) (passo 3)
+- [ ] Misure: dimensione del programma (< 15 MB) e memoria (< 150 MB) (passo 13)
+- [ ] Lettura del QR da fotocamera o immagine (passo 7)
+
+### Serve qualcuno di esterno
+- [ ] Persona competente per confermare livelli di sicurezza (SL-T) e numeri delle norme (passo 2)
+- [ ] Legale: classe CRA prima della vendita (passo 1)
+- [ ] Penetration test esterno (passo 14)
+- [ ] Ente di certificazione: preventivi presto, poi audit (passo 15)
+- [ ] Certificato di firma del codice prima della vendita (scelta attuale: «Aspettare») (passo 12)
+- [ ] Traduttore e responsabile sicurezza per approvare i testi tradotti (passo 10)
+
 ## A. Preparazione
 
 ### 1. Decisioni e quadro legale `[~]`
@@ -229,8 +264,12 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [ ] Preventivi da due enti di certificazione (da chiedere presto)
 - [ ] Audit IEC 62443-4-1, valutazione 4-2, 2-4
 - [ ] Fascicolo CRA, manuale, dichiarazione UE
+- [ ] Manuale per il costruttore della macchina: IRSS va incluso nella sua valutazione dei rischi (rischi.md §5)
+- [ ] Procedura di cerimonia della CA di produzione, scritta e provata con due persone
 
 ### 16. Rilascio e manutenzione `[ ]`
 - [ ] Distribuzione e registrazione chiavi
-- [ ] Gestione vulnerabilità e segnalazioni CRA
+- [ ] Gestione vulnerabilità e segnalazioni CRA (dalla vendita: obbligo di segnalare le vulnerabilità sfruttate, da verificare con il legale)
+- [ ] Indirizzo pubblico per segnalare vulnerabilità e periodo di supporto dichiarato
+- [ ] SBOM consegnato insieme a ogni versione rilasciata
 - [ ] Seconda versione: video, più monitor, audio, lingue, altri OS
