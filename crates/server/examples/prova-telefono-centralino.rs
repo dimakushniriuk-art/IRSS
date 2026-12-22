@@ -21,7 +21,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .nth(1)
         .and_then(|s| s.parse().ok())
         .unwrap_or(20);
-    let hub = PhoneHub::bind("127.0.0.1:0".parse()?, None).await?;
+    // Porta media: di norma 127.0.0.1; `MEDIA_IP` per usare un'interfaccia
+    // vera (Firefox non usa 127.0.0.1 per ICE).
+    let ip = std::env::var("MEDIA_IP").unwrap_or_else(|_| "127.0.0.1".into());
+    let hub = PhoneHub::bind(format!("{ip}:0").parse()?, None).await?;
     let relay = RelayServer::bind("127.0.0.1:0".parse()?)?.with_phone(hub.clone());
     let relay_addr = relay.local_addr()?;
     let cert = relay.certificate_der();
