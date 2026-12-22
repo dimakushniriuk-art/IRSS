@@ -91,6 +91,13 @@ pub enum ApiRequest {
         /// Sessione.
         session_id: [u8; 16],
     },
+    /// Battito a sessione aperta: revoca, durata massima e inattività.
+    SessionPulse {
+        /// Token di login.
+        token: [u8; 16],
+        /// Sessione.
+        session_id: [u8; 16],
+    },
 }
 
 /// Richiesta in attesa vista dal cliente.
@@ -170,6 +177,13 @@ pub enum ApiResponse {
     Error(String),
     /// Richiesta annullata o sessione chiusa.
     Done,
+    /// Esito del battito di sessione.
+    SessionPulse {
+        /// `true` se la sessione può continuare.
+        open: bool,
+        /// Motivo se la sessione è chiusa.
+        reason: String,
+    },
 }
 
 impl ApiRequest {

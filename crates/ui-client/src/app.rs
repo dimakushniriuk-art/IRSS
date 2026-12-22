@@ -761,6 +761,7 @@ pub(crate) fn close_text(t: &Testi, reason: &irss_transport::CloseReason) -> Str
         R::KeyRemoved => t.fine_chiave.into(),
         R::Timeout => t.fine_silenzio.into(),
         R::Error(e) => f1(t.fine_errore, e),
+        R::BrokerClosed(r) => format!("Closed by the broker: {r}"),
     }
 }
 

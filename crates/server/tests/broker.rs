@@ -700,3 +700,42 @@ fn cellulare_solo_per_il_tecnico_entrato_nella_sessione() {
     m.broker.authorize_phone(&id, &t, NOW + 60).unwrap();
     assert!(m.broker.log().iter().any(|e| e.what.contains("cellulare")));
 }
+
+#[test]
+fn battito_chiude_per_durata_inattivita_e_revoca() {
+    let mut m = mondo();
+    let (t, mt, id) = accettata(&mut m);
+    m.broker.authorize_join(&id, 2, &t, NOW + 3).unwrap();
+    m.broker.authorize_join(&id, 1, &mt, NOW + 3).unwrap();
+    assert_eq!(
+        m.broker.session_pulse(&t, &id, NOW + 4).unwrap(),
+        (true, String::new())
+    );
+    assert!(
+        !m.broker
+            .session_pulse(&t, &id, NOW + 4 + SESSION_IDLE + 1)
+            .unwrap()
+            .0
+    );
+
+    let mut m = mondo();
+    let (t, mt, id) = accettata(&mut m);
+    m.broker.authorize_join(&id, 2, &t, NOW + 3).unwrap();
+    m.broker.authorize_join(&id, 1, &mt, NOW + 3).unwrap();
+    assert_eq!(
+        m.broker
+            .session_pulse(&mt, &id, NOW + 2 + SESSION_LIVE + 1)
+            .unwrap(),
+        (false, "durata massima della sessione".into())
+    );
+
+    let mut m = mondo();
+    let (t, mt, id) = accettata(&mut m);
+    m.broker.authorize_join(&id, 2, &t, NOW + 3).unwrap();
+    m.broker.authorize_join(&id, 1, &mt, NOW + 3).unwrap();
+    m.broker.update_revocations(crl(&m.ca, vec![[1; 16]]));
+    assert_eq!(
+        m.broker.session_pulse(&t, &id, NOW + 5).unwrap(),
+        (false, "certificato revocato".into())
+    );
+}

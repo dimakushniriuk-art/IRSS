@@ -17,6 +17,7 @@ pub mod console;
 mod dgram;
 pub mod flow;
 pub mod relay;
+mod tcp;
 pub mod telefono;
 mod tls;
 mod wire;
@@ -30,6 +31,7 @@ pub use relay::{
     ApiClient, OpenRelay, RelayClient, RelayLimits, RelayServer, RelayStream, ServerHandler,
 };
 pub use telefono::{PhoneHub, Tunnel, TunnelTecnico};
+pub use tls::RelayIdentity;
 
 /// Errori del trasporto.
 #[derive(Debug, thiserror::Error)]

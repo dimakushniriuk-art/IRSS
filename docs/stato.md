@@ -29,15 +29,16 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 - **Rapporto PDF di fine sessione (22/12, richiesta di Dima) fatto in sviluppo:** «Termina» apre un modulo con problema (proposto dal primo messaggio del cliente), causa, soluzione ed esito; «Salva rapporto e termina» crea il PDF sul PC del tecnico (`Documenti\Assistenza\<Cliente>\AAAA-MM-GG HHMM Macchina.pdf`) e invia i testi al cliente, che crea il suo PDF in `Documenti\Assistenza` nella sua lingua, con le immagini della chat. Se la sessione cade, il modulo è nel riepilogo (solo PC del tecnico). Prove automatiche: PDF con testi, immagini e più pagine, rapporto che arriva al cliente prima della fine. Esempi in `irss/rapporto-pdf/` nei file del progetto. Da provare a vista con le finestre vere e su Windows.
 - **File veloci e cronologia della sessione (22/12, richiesta di Dima):** file nei due sensi più veloci e di ogni dimensione (fino a 16 TiB): partenza immediata senza rileggere il file, SHA-256 calcolato durante il passaggio, blocchi da 1 MiB, LZ4 solo quando conviene. Misura con `cargo run --release -p irss-robustezza --example misura-file [MB] [casuale]` (relay, canale cifrato e controllo del flusso veri): file misto 100 MB a 100 Mbit/s 4,8 s (prima 9,1 s), su 4G 20 Mbit/s 15,2 s (prima 28,9 s), sullo stesso PC 230-380 MB/s; file non comprimibile alla velocità della rete (88 Mbit/s su 100). Il registro di sessione ora contiene **il testo di ogni messaggio** (scelta di Dima), i file con dimensione, durata e SHA-256 e un riepilogo con la durata; i registri grandi arrivano al centralino a pezzi da 48 KiB (prima oltre 64 KiB non arrivavano). Manca: informativa privacy, prova su Windows.
 - **Programmi solo in inglese (22/12, decisione di Dima):** finestre del tecnico e del cliente, chat comune, registro di sessione, motivi di chiusura e permessi in inglese; la lingua scelta vale solo per i messaggi della chat. Testi di sicurezza scelti dal tecnico mostrati in inglese. Provato con le prove automatiche e a vista (schermate iniziali del tecnico).
-- **Blocchi di lavoro (22/12):** il resto del codice è in [blocchi.md](blocchi.md), 13 blocchi. Il **blocco 1/13** (sessione 1 a 1) è fatto in sviluppo e mergiato su `main`. Il **blocco 2/13** (file) è fatto in sviluppo: finestra per scegliere file e cartella, cartella di arrivo salvata, invio di cartelle con lo stesso percorso relativo, coda con avanzamento e annulla, gestore file locale/remoto dietro il permesso «file». Da provare su Windows vero. Il blocco 3 (rete e centralino) parte solo dopo conferma di Dima.
+- **Blocchi di lavoro (22/12):** il resto del codice è in [blocchi.md](blocchi.md), 13 blocchi. Il **blocco 1/13** (sessione 1 a 1) è fatto in sviluppo e mergiato su `main`. Il **blocco 2/13** (file) è fatto in sviluppo e mergiato su `main`. Il **blocco 3/13** (rete e centralino) è fatto in sviluppo: certificato stabile, battito di sessione (revoca, 8 ore, 30 minuti di inattività), ripiego TLS/TCP sulla stessa porta, proxy HTTP CONNECT, riconnessione del cliente con attesa crescente, nome host e `--nome` per il dominio. Da provare su rete Windows vera. Il blocco 4 (dati del centralino) parte solo dopo conferma di Dima.
 - **Tutto ciò che resta da fare** è nel riepilogo in cima a [piano.md](piano.md) e in [blocchi.md](blocchi.md).
-- **Prossimo lavoro senza Dima:** blocco 3/13 (rete e centralino), dopo conferma. Fuori dai blocchi restano anche procedura TeamViewer/AnyDesk, procedura CRA e build riproducibili su Windows.
+- **Prossimo lavoro senza Dima:** blocco 4/13 (dati del centralino), dopo conferma. Fuori dai blocchi restano anche procedura TeamViewer/AnyDesk, procedura CRA e build riproducibili su Windows.
 - **Serve da Dima:** secondo revisore, secondo custode della CA, dominio; YubiKey vere prima di chiudere il passo 6.
 
 ## Cosa è stato fatto e perché
 
 | Data | Fatto | Perché |
 |---|---|---|
+| 2026-12-22 | Blocco 3/13: rete e centralino (certificato stabile, battito di sessione, TCP, proxy, riconnessione, dominio) | Le reti industriali bloccano spesso UDP; il certificato non deve cambiare a ogni avvio |
 | 2026-12-22 | Blocco 2/13: file (dialoghi, cartelle, coda, gestore locale/remoto) | Si chiude il trasferimento file prima della rete; le prove su Windows vero restano a Dima |
 | 2026-12-22 | Blocco 1/13: sessione 1 a 1 (puntatore, più schermi, WGC, datagrammi, Unicode, riconnessione, Annulla, QR da immagine, sola visione, screenshot) | Prima si chiude la sessione singola; le prove su Windows vero restano a Dima |
 | 2026-12-22 | Lavoro condiviso Claude Code / Cursor: `AGENTS.md`, `CLAUDE.md` allineati, [lavoro-condiviso.md](lavoro-condiviso.md) | I due strumenti non condividono le chat; senza documenti nel repository il lavoro si perde o diverge |
@@ -82,6 +83,7 @@ $B/irss-server prova-sessione --ca ./ca --usb-cliente /percorso/chiavetta --pin-
 
 # Tappe 3-4: centralino di rete, «Accetta» e canale cifrato (tre finestre del terminale)
 $B/irss-server avvia --ascolta 127.0.0.1:4433 --cert-server server.der --radice ca/radice.anchor --revoche ca/revoche.crl --dati ./dati
+# La chiave resta in server.key. Ai riavvii il certificato non cambia.
 $B/irss-ui-client attendi --server 127.0.0.1:4433 --cert-server server.der --usb /percorso/chiavetta --pin 123456 --radice ca/radice.anchor --revoche ca/revoche.crl
 $B/irss-ui-client qr --usb /percorso/chiavetta --pin 123456 --server 127.0.0.1:4433 --cert-server server.der
 $B/irss-ui-tech assisti --server 127.0.0.1:4433 --cert-server server.der --usb /percorso/chiavetta-tecnico --pin 222222 --radice ca/radice.anchor --revoche ca/revoche.crl --codice IRSS1-...
@@ -114,10 +116,9 @@ Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 - Dati del centralino su file (nessun database); un solo centralino.
 - Il registro a catena di hash scopre le modifiche ma non la cancellazione della coda: serve una firma periodica con chiave separata (passo 12).
 - Con `attendi` (comando di prova) la domanda «Accetta» è ancora nel terminale; la finestra completa la mostra in grafica.
-- Revoca e durata massima non vengono ancora comunicate dal centralino durante una sessione già aperta.
-- Il cliente usa una porta UDP temporanea in uscita per QUIC (non accetta connessioni nuove). Il ripiego su TCP/443 non è ancora fatto.
+- Il cliente usa una porta UDP temporanea in uscita per QUIC (non accetta connessioni nuove). Se UDP è bloccato passa a TLS/TCP sulla stessa porta; il cellulare resta su QUIC/UDP.
 - TLS usa il provider `ring`, senza scambio di chiavi post-quantistico.
-- Il certificato del centralino cambia a ogni avvio e va ricopiato a cliente e tecnico.
+- Il certificato HTTPS pubblico del dominio resta da Dima: `--nome` prepara il certificato autofirmato; Let's Encrypt resta fuori da IRSS.
 - Senza `--server`, l'ora del QR viene dall'orologio della macchina (tolleranza 2 minuti).
 
 ## Mappa del codice
@@ -132,7 +133,7 @@ Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 | `server` | `Broker` + registro a catena di hash + comandi `avvia`, `verifica-registro`, `verifica-qr`, `prova-sessione` |
 | `screen` | Cattura (Windows), sorgente sintetica, riquadri LZ4, video VP8 con ritocco senza perdita (`video.rs`), decodifica controllata, esempio `misura-schermo` |
 | `input` | Eventi mouse/tastiera, filtro `InputGate`, invio su Windows |
-| `transport` | Relay QUIC + API, canale TLS 1.3 legato alle chiavi, sessione con battito e controllo della chiave |
+| `transport` | Relay QUIC + TCP + API, canale TLS 1.3 legato alle chiavi, sessione con battito e controllo della chiave |
 | `ui-tech` | Finestra completa (`app.rs`), configurazione (`config.rs`), controllo del codice (`codice.rs`), chiave/richiesta/sessione (`rete.rs`), vista della sessione (`viewer.rs`); comando `assisti` per le prove |
 | `files` | Trasferimento a blocchi da 1 MiB con LZ4 adattivo, SHA-256 durante il passaggio, chiave di ripresa, percorsi relativi sicuri, cartelle, elenco e prelievo nella cartella di arrivo, registro, lavoratore con coda |
 | `chat` | Messaggi, istruzioni critiche, catalogo dei testi di sicurezza |

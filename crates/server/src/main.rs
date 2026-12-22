@@ -12,7 +12,9 @@ Comandi:
   verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
       verifica un codice di assistenza (testo IRSS1-... o base45)
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR
-      avvia centralino + relay (QUIC). Scrive il certificato da dare a cliente e tecnico.
+      avvia centralino + relay (QUIC e TCP sulla stessa porta). Il certificato e la
+      chiave restano gli stessi ai riavvii (chiave: FILE.key, oppure --chiave-server).
+      --nome DOMINIO aggiunge il nome al certificato (solo alla prima creazione).
       In DIR: codici-usati.txt e registro.log (a catena di hash). L'elenco di revoca
       viene ricaricato quando il file cambia.
       Cellulare del cliente (facoltativo):
@@ -138,10 +140,29 @@ fn start(args: &[String]) -> Result<(), String> {
     });
     let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     rt.block_on(async {
-        let server = irss_transport::RelayServer::bind(addr).map_err(|e| e.to_string())?;
-        std::fs::write(&out, server.certificate_der()).map_err(|e| format!("{out}: {e}"))?;
+        let cert_path = std::path::PathBuf::from(&out);
+        let key_path = match opt(args, "--chiave-server") {
+            Some(p) => std::path::PathBuf::from(p),
+            None => {
+                let mut p = cert_path.clone();
+                p.set_extension("key");
+                if p == cert_path {
+                    std::path::PathBuf::from(format!("{out}.key"))
+                } else {
+                    p
+                }
+            }
+        };
+        let mut names = vec![irss_transport::relay::RELAY_NAME.to_string()];
+        if let Some(n) = opt(args, "--nome") {
+            names.push(n);
+        }
+        let identity = irss_transport::RelayIdentity::load_or_create(&cert_path, &key_path, &names)
+            .map_err(|e| e.to_string())?;
+        let server = irss_transport::RelayServer::bind_identity(addr, &identity)
+            .map_err(|e| e.to_string())?;
         println!(
-            "Centralino e relay in ascolto su {} (UDP). Certificato da distribuire: {out}",
+            "Centralino e relay in ascolto su {} (UDP e TCP). Certificato: {out}",
             server.local_addr().map_err(|e| e.to_string())?
         );
         println!("Dati: {}", dati.display());

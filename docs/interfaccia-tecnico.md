@@ -43,8 +43,9 @@ File `cronologia-sessioni.txt` nella cartella dei file ricevuti: una riga per se
 File `irss-tecnico.cfg` accanto al programma (oppure `irss-ui-tech finestra --config FILE`). Una voce per riga, `#` per i commenti, percorsi relativi alla cartella del file.
 
 ```
-server = 203.0.113.10:4433      # centralino (obbligatorio)
+server = 203.0.113.10:4433      # centralino (obbligatorio; anche nome:porta)
 cert-server = server.der        # certificato del centralino (obbligatorio)
+# proxy = proxy.azienda:8080    # facoltativo: HTTP CONNECT, passa da TCP
 radice = radice.anchor          # radice di fiducia IRSS (obbligatorio)
 revoche = revoche.crl           # elenco di revoca (obbligatorio, riletto a ogni richiesta)
 chiave-registri = registri.pub  # chiave pubblica dei registri (facoltativa)

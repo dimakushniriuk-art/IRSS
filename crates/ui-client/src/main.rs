@@ -164,10 +164,12 @@ async fn run(args: &[String]) -> Result<(), String> {
         eprintln!("WARNING: simulated key, for development only.");
     }
     let connect = || -> Result<RelayClient, String> {
-        let server: std::net::SocketAddr = req("--server")?
-            .parse()
-            .map_err(|_| "--server: indirizzo non valido")?;
-        RelayClient::new(server, &read("--cert-server")?).map_err(|e| e.to_string())
+        let server = req("--server")?;
+        if server.rsplit_once(':').is_none() {
+            return Err("--server: serve host:porta".into());
+        }
+        RelayClient::connect_to(&server, &read("--cert-server")?, opt("--proxy").as_deref())
+            .map_err(|e| e.to_string())
     };
 
     if cmd == Some("qr") {

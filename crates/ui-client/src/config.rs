@@ -13,7 +13,7 @@ pub const FILE_NAME: &str = "irss-cliente.cfg";
 /// Impostazioni del programma del cliente.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
-    /// Indirizzo del centralino (`IP:PORTA`).
+    /// Indirizzo del centralino (`host:porta` o `IP:porta`).
     pub server: String,
     /// Certificato del centralino (fissato).
     pub cert_server: PathBuf,
@@ -35,6 +35,8 @@ pub struct Config {
     pub schermo_finto: bool,
     /// Schermo sempre nitido, senza video (più banda).
     pub senza_perdita: bool,
+    /// Proxy HTTP CONNECT in uscita (`host:porta`).
+    pub proxy: Option<String>,
 }
 
 impl Config {
@@ -60,7 +62,7 @@ impl Config {
 
     /// Interpreta il testo; `base` è la cartella per i percorsi relativi.
     pub fn parse(text: &str, base: &Path) -> Result<Self, String> {
-        const KEYS: [&str; 11] = [
+        const KEYS: [&str; 12] = [
             "server",
             "cert-server",
             "radice",
@@ -72,6 +74,7 @@ impl Config {
             "chiave",
             "schermo-finto",
             "senza-perdita",
+            "proxy",
         ];
         let mut get = std::collections::HashMap::new();
         for (n, raw) in text.lines().enumerate() {
@@ -124,6 +127,7 @@ impl Config {
             chiave: get.get("chiave").map(path),
             schermo_finto: flag("schermo-finto")?,
             senza_perdita: flag("senza-perdita")?,
+            proxy: get.get("proxy").cloned(),
         })
     }
 

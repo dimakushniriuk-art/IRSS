@@ -4,6 +4,23 @@ use crate::ApiClient;
 use irss_core_crypto::{Domain, Signer};
 use irss_proto::{ApiRequest, ApiResponse, Certificate};
 
+/// Battito a sessione aperta. `Ok(None)` se la sessione può continuare;
+/// `Ok(Some(motivo))` se il centralino l'ha chiusa.
+pub async fn session_pulse(
+    api: &mut ApiClient,
+    token: [u8; 16],
+    session_id: [u8; 16],
+) -> Result<Option<String>, String> {
+    match call(api, &ApiRequest::SessionPulse { token, session_id }).await? {
+        ApiResponse::SessionPulse { open: true, .. } => Ok(None),
+        ApiResponse::SessionPulse {
+            open: false,
+            reason,
+        } => Ok(Some(reason)),
+        _ => Err("risposta inattesa del centralino".into()),
+    }
+}
+
 /// Invia una richiesta e restituisce la risposta; gli errori del centralino
 /// diventano `Err` con il motivo.
 pub async fn call(api: &mut ApiClient, req: &ApiRequest) -> Result<ApiResponse, String> {

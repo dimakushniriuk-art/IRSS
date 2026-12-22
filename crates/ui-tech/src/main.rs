@@ -403,12 +403,21 @@ async fn connect(
         Some("vista") => Profile::VIEW_ONLY,
         Some(p) => return Err(format!("unknown profile: {p}")),
     };
-    let net = rete::Net::load(
-        &req("--server")?,
-        &PathBuf::from(req("--cert-server")?),
-        &PathBuf::from(req("--radice")?),
-        &PathBuf::from(req("--revoche")?),
-    )?;
+    let net = match opt("--proxy") {
+        Some(p) => rete::Net::load_proxy(
+            &req("--server")?,
+            &PathBuf::from(req("--cert-server")?),
+            &PathBuf::from(req("--radice")?),
+            &PathBuf::from(req("--revoche")?),
+            Some(p),
+        )?,
+        None => rete::Net::load(
+            &req("--server")?,
+            &PathBuf::from(req("--cert-server")?),
+            &PathBuf::from(req("--radice")?),
+            &PathBuf::from(req("--revoche")?),
+        )?,
+    };
     let id = rete::open_key(&PathBuf::from(req("--usb")?), &req("--pin")?, &net)?;
     eprintln!("WARNING: simulated technician key, for development only.");
     let code = codice::normalize(&req("--codice")?);

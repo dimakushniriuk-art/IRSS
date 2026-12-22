@@ -1,8 +1,10 @@
 //! Relay QUIC: unisce due connessioni in uscita con lo stesso ID di sessione e
 //! copia i byte nei due sensi. Non decifra nulla: dentro c'è TLS da capo a capo.
+//! Se UDP non passa, lo stesso protocollo viaggia su TLS/TCP (stessa porta).
 
 use crate::TransportError;
-use crate::tls::{ephemeral_cert, pinned_client_config, server_config};
+use crate::tcp::{self, accept_tls, connect_tls, tls_server_name};
+use crate::tls::{RelayIdentity, ephemeral_cert, pinned_client_config, server_config};
 use quinn::crypto::rustls::{QuicClientConfig, QuicServerConfig};
 use quinn::{Connection, Endpoint, RecvStream, SendStream};
 use rustls::pki_types::CertificateDer;
@@ -10,9 +12,11 @@ use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::task::{Context, Poll};
 use std::time::Duration;
-use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, Join, ReadBuf};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, Join, ReadBuf};
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Mutex;
 
 const ALPN: &[u8] = b"irss-relay/1";
@@ -23,6 +27,9 @@ const JOIN_LEN: usize = 16 + 1 + 16;
 const JOIN_OK: u8 = 0;
 const JOIN_DENIED: u8 = 1;
 const MAX_API_MSG: usize = 64 * 1024;
+const PATH_AUTO: u8 = 0;
+const PATH_QUIC: u8 = 1;
+const PATH_TCP: u8 = 2;
 
 /// Ciò che il server fa oltre a copiare byte: autorizzare l'ingresso nelle
 /// sessioni e rispondere alle richieste API. Lo implementa il centralino.
@@ -76,11 +83,28 @@ fn transport_config() -> Result<Arc<quinn::TransportConfig>, TransportError> {
     Ok(Arc::new(t))
 }
 
+enum Pipe {
+    Quic {
+        send: SendStream,
+        recv: RecvStream,
+        conn: Connection,
+    },
+    Tcp {
+        stream: Box<tokio_rustls::server::TlsStream<TcpStream>>,
+    },
+}
+
+impl Pipe {
+    fn close(&self) {
+        if let Pipe::Quic { conn, .. } = self {
+            conn.close(3u32.into(), b"nessun altro capo");
+        }
+    }
+}
+
 struct Waiting {
     role: u8,
-    send: SendStream,
-    recv: RecvStream,
-    conn: Connection,
+    pipe: Pipe,
 }
 
 type Pending = Arc<Mutex<HashMap<[u8; 16], Waiting>>>;
@@ -171,9 +195,11 @@ fn admit(
     })
 }
 
-/// Relay in ascolto.
+/// Relay in ascolto (QUIC e TCP sulla stessa porta).
 pub struct RelayServer {
     endpoint: Endpoint,
+    tcp: std::net::TcpListener,
+    tls: Arc<rustls::ServerConfig>,
     cert: CertificateDer<'static>,
     limits: RelayLimits,
     phone: Option<Arc<crate::telefono::PhoneHub>>,
@@ -183,14 +209,33 @@ impl RelayServer {
     /// Avvia il relay con un certificato temporaneo.
     pub fn bind(addr: SocketAddr) -> Result<Self, TransportError> {
         let (cert, key) = ephemeral_cert(RELAY_NAME)?;
+        Self::bind_with(addr, cert, key)
+    }
+
+    /// Avvia il relay con certificato e chiave già pronti (stabili tra i riavvii).
+    pub fn bind_identity(addr: SocketAddr, id: &RelayIdentity) -> Result<Self, TransportError> {
+        Self::bind_with(addr, id.cert(), id.key())
+    }
+
+    fn bind_with(
+        addr: SocketAddr,
+        cert: CertificateDer<'static>,
+        key: rustls::pki_types::PrivateKeyDer<'static>,
+    ) -> Result<Self, TransportError> {
         let tls = server_config(cert.clone(), key, ALPN)?;
+        let tls_tcp = Arc::new(tls.clone());
         let mut cfg = quinn::ServerConfig::with_crypto(Arc::new(
             QuicServerConfig::try_from(tls).map_err(quic_err)?,
         ));
         cfg.transport_config(transport_config()?);
         let endpoint = Endpoint::server(cfg, addr)?;
+        let local = endpoint.local_addr()?;
+        let tcp = std::net::TcpListener::bind(local)?;
+        tcp.set_nonblocking(true)?;
         Ok(RelayServer {
             endpoint,
+            tcp,
+            tls: tls_tcp,
             cert,
             limits: RelayLimits::default(),
             phone: None,
@@ -223,11 +268,19 @@ impl RelayServer {
     ///
     /// Prima di tutto l'indirizzo viene verificato (QUIC «retry»: un indirizzo
     /// falsificato non riceve risposta), poi si applicano i [`RelayLimits`].
+    /// Sulla stessa porta ascolta anche TLS/TCP, per le reti senza UDP.
     pub async fn serve(self, handler: Arc<dyn ServerHandler>) {
         let pending: Pending = Arc::new(Mutex::new(HashMap::new()));
         let counts: Arc<std::sync::Mutex<Counts>> = Arc::default();
         let limits = self.limits;
         let phone = self.phone.clone();
+        if let Ok(tcp) = TcpListener::from_std(self.tcp) {
+            let pending_t = pending.clone();
+            let counts_t = counts.clone();
+            let handler_t = handler.clone();
+            let tls = self.tls.clone();
+            tokio::spawn(serve_tcp(tcp, tls, pending_t, counts_t, handler_t, limits));
+        }
         while let Some(incoming) = self.endpoint.accept().await {
             if !incoming.remote_address_validated() {
                 let _ = incoming.retry();
@@ -252,6 +305,76 @@ impl RelayServer {
             });
         }
     }
+}
+
+async fn serve_tcp(
+    listener: TcpListener,
+    tls: Arc<rustls::ServerConfig>,
+    pending: Pending,
+    counts: Arc<std::sync::Mutex<Counts>>,
+    handler: Arc<dyn ServerHandler>,
+    limits: RelayLimits,
+) {
+    loop {
+        let Ok((tcp, peer)) = listener.accept().await else {
+            continue;
+        };
+        let Some(slot) = admit(&counts, peer.ip(), &limits) else {
+            drop(tcp);
+            continue;
+        };
+        let tls = tls.clone();
+        let pending = pending.clone();
+        let handler = handler.clone();
+        tokio::spawn(async move {
+            let _slot = slot;
+            if let Ok(stream) = accept_tls(tcp, tls).await {
+                let _ = handle_tcp(stream, pending, handler, limits.api_per_sec).await;
+            }
+        });
+    }
+}
+
+async fn serve_api_io<R, W>(
+    mut send: W,
+    mut recv: R,
+    handler: Arc<dyn ServerHandler>,
+    per_sec: u32,
+) -> Result<(), TransportError>
+where
+    R: AsyncRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    let mut window = std::time::Instant::now();
+    let mut in_window = 0u32;
+    loop {
+        if window.elapsed() >= Duration::from_secs(1) {
+            window = std::time::Instant::now();
+            in_window = 0;
+        }
+        in_window += 1;
+        if in_window > per_sec {
+            break;
+        }
+        let mut len = [0u8; 4];
+        if recv.read_exact(&mut len).await.is_err() {
+            break;
+        }
+        let len = u32::from_be_bytes(len) as usize;
+        if len > MAX_API_MSG {
+            break;
+        }
+        let mut req = vec![0u8; len];
+        recv.read_exact(&mut req).await?;
+        let h = handler.clone();
+        let resp = tokio::task::spawn_blocking(move || h.api(&req))
+            .await
+            .map_err(quic_err)?;
+        let rlen = u32::try_from(resp.len()).map_err(quic_err)?;
+        send.write_all(&rlen.to_be_bytes()).await?;
+        send.write_all(&resp).await?;
+    }
+    Ok(())
 }
 
 async fn serve_api(
@@ -349,47 +472,102 @@ async fn handle(
         return Err(TransportError::PeerRejected(reason));
     }
     send.write_all(&[JOIN_OK]).await.map_err(quic_err)?;
+    pair(
+        pending,
+        id,
+        Waiting {
+            role,
+            pipe: Pipe::Quic { send, recv, conn },
+        },
+    )
+    .await;
+    Ok(())
+}
 
+async fn handle_tcp(
+    mut stream: tokio_rustls::server::TlsStream<TcpStream>,
+    pending: Pending,
+    handler: Arc<dyn ServerHandler>,
+    api_per_sec: u32,
+) -> Result<(), TransportError> {
+    let mut head = [0u8; 6];
+    tokio::time::timeout(Duration::from_secs(10), stream.read_exact(&mut head))
+        .await
+        .map_err(|_| TransportError::Protocol("saluto mancante".into()))??;
+    if &head[..4] != MAGIC || head[4] != 1 {
+        return Err(TransportError::Protocol("saluto non valido".into()));
+    }
+    if head[5] == KIND_API {
+        let (recv, send) = tokio::io::split(stream);
+        return serve_api_io(send, recv, handler, api_per_sec).await;
+    }
+    if head[5] == crate::telefono::KIND_PHONE {
+        let reason = "cellulare: serve UDP";
+        let _ = stream.write_all(&[JOIN_DENIED]).await;
+        let _ = stream.write_all(reason.as_bytes()).await;
+        return Err(TransportError::PeerRejected(reason.into()));
+    }
+    if head[5] != KIND_JOIN {
+        return Err(TransportError::Protocol(
+            "tipo di flusso sconosciuto".into(),
+        ));
+    }
+    let mut join = [0u8; JOIN_LEN];
+    tokio::time::timeout(Duration::from_secs(10), stream.read_exact(&mut join))
+        .await
+        .map_err(|_| TransportError::Protocol("saluto mancante".into()))??;
+    let mut id = [0u8; 16];
+    id.copy_from_slice(&join[..16]);
+    let role = join[16];
+    let mut token = [0u8; 16];
+    token.copy_from_slice(&join[17..33]);
+    let h = handler.clone();
+    let auth = tokio::task::spawn_blocking(move || h.authorize_join(id, role, token))
+        .await
+        .map_err(quic_err)?;
+    if let Err(reason) = auth {
+        let _ = stream.write_all(&[JOIN_DENIED]).await;
+        let _ = stream.write_all(reason.as_bytes()).await;
+        let _ = stream.shutdown().await;
+        return Err(TransportError::PeerRejected(reason));
+    }
+    stream.write_all(&[JOIN_OK]).await?;
+    pair(
+        pending,
+        id,
+        Waiting {
+            role,
+            pipe: Pipe::Tcp {
+                stream: Box::new(stream),
+            },
+        },
+    )
+    .await;
+    Ok(())
+}
+
+async fn pair(pending: Pending, id: [u8; 16], me: Waiting) {
     let mut map = pending.lock().await;
     match map.remove(&id) {
-        Some(other) if other.role != role => {
+        Some(other) if other.role != me.role => {
             drop(map);
-            bridge(
-                Waiting {
-                    role,
-                    send,
-                    recv,
-                    conn,
-                },
-                other,
-            )
-            .await;
+            bridge(me, other).await;
         }
         Some(other) => {
-            // Stesso ruolo due volte: si chiudono entrambi.
-            other.conn.close(2u32.into(), b"ruolo duplicato");
-            conn.close(2u32.into(), b"ruolo duplicato");
+            other.pipe.close();
+            me.pipe.close();
         }
         None => {
-            map.insert(
-                id,
-                Waiting {
-                    role,
-                    send,
-                    recv,
-                    conn,
-                },
-            );
+            map.insert(id, me);
             drop(map);
             tokio::spawn(async move {
                 tokio::time::sleep(PAIR_TIMEOUT).await;
                 if let Some(w) = pending.lock().await.remove(&id) {
-                    w.conn.close(3u32.into(), b"nessun altro capo");
+                    w.pipe.close();
                 }
             });
         }
     }
-    Ok(())
 }
 
 async fn serve_phone(
@@ -433,18 +611,31 @@ async fn serve_phone(
 }
 
 async fn bridge(a: Waiting, b: Waiting) {
-    let Waiting {
-        send: mut a_send,
-        recv: mut a_recv,
-        conn: a_conn,
-        ..
-    } = a;
-    let Waiting {
-        send: mut b_send,
-        recv: mut b_recv,
-        conn: b_conn,
-        ..
-    } = b;
+    match (a.pipe, b.pipe) {
+        (
+            Pipe::Quic {
+                send: a_send,
+                recv: a_recv,
+                conn: a_conn,
+            },
+            Pipe::Quic {
+                send: b_send,
+                recv: b_recv,
+                conn: b_conn,
+            },
+        ) => bridge_quic(a_send, a_recv, a_conn, b_send, b_recv, b_conn).await,
+        (pa, pb) => bridge_mixed(pa, pb).await,
+    }
+}
+
+async fn bridge_quic(
+    mut a_send: SendStream,
+    mut a_recv: RecvStream,
+    a_conn: Connection,
+    mut b_send: SendStream,
+    mut b_recv: RecvStream,
+    b_conn: Connection,
+) {
     // Ogni senso, finito il flusso, chiude in modo ordinato il lato opposto così
     // gli ultimi messaggi (per esempio «chiave rimossa») arrivano sempre.
     let ab = async {
@@ -484,37 +675,105 @@ async fn bridge(a: Waiting, b: Waiting) {
     b_conn.close(0u32.into(), b"fine");
 }
 
+type HalfRead = Pin<Box<dyn AsyncRead + Send>>;
+type HalfWrite = Pin<Box<dyn AsyncWrite + Send>>;
+
+fn split_pipe(pipe: Pipe) -> (HalfRead, HalfWrite, Option<Connection>) {
+    match pipe {
+        Pipe::Quic { send, recv, conn } => (Box::pin(recv), Box::pin(send), Some(conn)),
+        Pipe::Tcp { stream } => {
+            let (r, w) = tokio::io::split(*stream);
+            (Box::pin(r), Box::pin(w), None)
+        }
+    }
+}
+
+async fn bridge_mixed(a: Pipe, b: Pipe) {
+    let (mut a_recv, mut a_send, a_conn) = split_pipe(a);
+    let (mut b_recv, mut b_send, b_conn) = split_pipe(b);
+    let ab = async {
+        let _ = tokio::io::copy(&mut a_recv, &mut b_send).await;
+        let _ = b_send.shutdown().await;
+    };
+    let ba = async {
+        let _ = tokio::io::copy(&mut b_recv, &mut a_send).await;
+        let _ = a_send.shutdown().await;
+    };
+    tokio::join!(ab, ba);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    if let Some(c) = a_conn {
+        c.close(0u32.into(), b"fine");
+    }
+    if let Some(c) = b_conn {
+        c.close(0u32.into(), b"fine");
+    }
+}
+
 /// Client del relay (cliente o tecnico).
 #[derive(Clone)]
 pub struct RelayClient {
     endpoint: Endpoint,
-    relay: SocketAddr,
+    server: String,
+    tls_name: String,
+    cert: Vec<u8>,
+    proxy: Option<String>,
+    path: Arc<AtomicU8>,
+    tcp_only: bool,
 }
 
 impl RelayClient {
     /// Prepara il client fissando il certificato del relay.
     pub fn new(relay: SocketAddr, relay_cert_der: &[u8]) -> Result<Self, TransportError> {
+        Self::connect_to(&relay.to_string(), relay_cert_der, None)
+    }
+
+    /// Come [`Self::new`], con nome host (o IP) e proxy HTTP CONNECT facoltativo.
+    pub fn connect_to(
+        server: &str,
+        relay_cert_der: &[u8],
+        proxy: Option<&str>,
+    ) -> Result<Self, TransportError> {
         let tls = pinned_client_config(CertificateDer::from(relay_cert_der.to_vec()), ALPN)?;
         let mut cfg =
             quinn::ClientConfig::new(Arc::new(QuicClientConfig::try_from(tls).map_err(quic_err)?));
         cfg.transport_config(transport_config()?);
-        let bind: SocketAddr = if relay.is_ipv4() {
-            SocketAddr::from(([0, 0, 0, 0], 0))
-        } else {
-            SocketAddr::from(([0u16; 8], 0))
+        let bind = match tcp::resolve_sync_family(server) {
+            Ok(true) => SocketAddr::from(([0, 0, 0, 0], 0)),
+            _ => SocketAddr::from(([0u16; 8], 0)),
         };
         let mut endpoint = Endpoint::client(bind)?;
         endpoint.set_default_client_config(cfg);
-        Ok(RelayClient { endpoint, relay })
+        let tls_name = tls_server_name(server, RELAY_NAME)?;
+        Ok(RelayClient {
+            endpoint,
+            server: server.to_owned(),
+            tls_name,
+            cert: relay_cert_der.to_vec(),
+            proxy: proxy.map(str::to_owned),
+            path: Arc::new(AtomicU8::new(if proxy.is_some() {
+                PATH_TCP
+            } else {
+                PATH_AUTO
+            })),
+            tcp_only: proxy.is_some(),
+        })
     }
 
-    async fn connect(
+    /// Forza il ripiego TCP (prove: UDP considerato bloccato).
+    pub fn force_tcp(mut self) -> Self {
+        self.tcp_only = true;
+        self.path.store(PATH_TCP, Ordering::Relaxed);
+        self
+    }
+
+    async fn quic_connect(
         &self,
         kind: u8,
     ) -> Result<(Connection, SendStream, RecvStream), TransportError> {
+        let addr = tcp::resolve(&self.server).await?;
         let conn = self
             .endpoint
-            .connect(self.relay, RELAY_NAME)
+            .connect(addr, &self.tls_name)
             .map_err(quic_err)?
             .await
             .map_err(quic_err)?;
@@ -527,6 +786,30 @@ impl RelayClient {
         Ok((conn, send, recv))
     }
 
+    async fn tcp_connect(
+        &self,
+        kind: u8,
+    ) -> Result<tokio_rustls::client::TlsStream<TcpStream>, TransportError> {
+        let tls = pinned_client_config(CertificateDer::from(self.cert.clone()), ALPN)?;
+        let mut stream = connect_tls(
+            &self.server,
+            self.proxy.as_deref(),
+            &self.tls_name,
+            Arc::new(tls),
+        )
+        .await?;
+        let mut head = Vec::with_capacity(6);
+        head.extend_from_slice(MAGIC);
+        head.push(1);
+        head.push(kind);
+        stream.write_all(&head).await?;
+        Ok(stream)
+    }
+
+    async fn prefer_tcp(&self) -> bool {
+        self.tcp_only || self.path.load(Ordering::Relaxed) == PATH_TCP
+    }
+
     /// Entra nella sessione autorizzata. `role`: 1 macchina, 2 tecnico.
     pub async fn open(
         &self,
@@ -534,25 +817,53 @@ impl RelayClient {
         role: u8,
         token: [u8; 16],
     ) -> Result<RelayStream, TransportError> {
-        let (conn, mut send, mut recv) = self.connect(KIND_JOIN).await?;
         let mut join = Vec::with_capacity(JOIN_LEN);
         join.extend_from_slice(&session_id);
         join.push(role);
         join.extend_from_slice(&token);
-        send.write_all(&join).await.map_err(quic_err)?;
+        if !self.prefer_tcp().await {
+            match tokio::time::timeout(tcp::QUIC_WAIT, self.quic_connect(KIND_JOIN)).await {
+                Ok(Ok((conn, mut send, mut recv))) => {
+                    send.write_all(&join).await.map_err(quic_err)?;
+                    let mut status = [0u8; 1];
+                    recv.read_exact(&mut status).await.map_err(quic_err)?;
+                    if status[0] != JOIN_OK {
+                        let reason = recv.read_to_end(1024).await.unwrap_or_default();
+                        return Err(TransportError::PeerRejected(format!(
+                            "il centralino non autorizza l'ingresso: {}",
+                            String::from_utf8_lossy(&reason)
+                        )));
+                    }
+                    self.path.store(PATH_QUIC, Ordering::Relaxed);
+                    return Ok(RelayStream {
+                        io: StreamIo::Quic(tokio::io::join(recv, send)),
+                        hold: Hold::Quic {
+                            conn,
+                            endpoint: self.endpoint.clone(),
+                        },
+                    });
+                }
+                _ => {
+                    self.path.store(PATH_TCP, Ordering::Relaxed);
+                }
+            }
+        }
+        let mut stream = self.tcp_connect(KIND_JOIN).await?;
+        stream.write_all(&join).await?;
         let mut status = [0u8; 1];
-        recv.read_exact(&mut status).await.map_err(quic_err)?;
+        stream.read_exact(&mut status).await?;
         if status[0] != JOIN_OK {
-            let reason = recv.read_to_end(1024).await.unwrap_or_default();
+            let mut reason = Vec::new();
+            let _ = stream.read_to_end(&mut reason).await;
             return Err(TransportError::PeerRejected(format!(
                 "il centralino non autorizza l'ingresso: {}",
                 String::from_utf8_lossy(&reason)
             )));
         }
+        self.path.store(PATH_TCP, Ordering::Relaxed);
         Ok(RelayStream {
-            io: tokio::io::join(recv, send),
-            _conn: conn,
-            _endpoint: self.endpoint.clone(),
+            io: StreamIo::Tcp(Box::new(stream)),
+            hold: Hold::Tcp,
         })
     }
 
@@ -564,7 +875,7 @@ impl RelayClient {
         token: [u8; 16],
         invite_id: [u8; 16],
     ) -> Result<crate::telefono::TunnelTecnico, TransportError> {
-        let (conn, send, recv) = self.connect(crate::telefono::KIND_PHONE).await?;
+        let (conn, send, recv) = self.quic_connect(crate::telefono::KIND_PHONE).await?;
         let mut saluto = [0u8; crate::telefono::PHONE_LEN];
         saluto[..16].copy_from_slice(&session_id);
         saluto[16..32].copy_from_slice(&token);
@@ -574,11 +885,27 @@ impl RelayClient {
 
     /// Apre un canale per le richieste al centralino.
     pub async fn api(&self) -> Result<ApiClient, TransportError> {
-        let (conn, send, recv) = self.connect(KIND_API).await?;
+        if !self.prefer_tcp().await {
+            match tokio::time::timeout(tcp::QUIC_WAIT, self.quic_connect(KIND_API)).await {
+                Ok(Ok((conn, send, recv))) => {
+                    self.path.store(PATH_QUIC, Ordering::Relaxed);
+                    return Ok(ApiClient {
+                        io: ApiIo::Quic {
+                            send,
+                            recv,
+                            _conn: conn,
+                        },
+                    });
+                }
+                _ => {
+                    self.path.store(PATH_TCP, Ordering::Relaxed);
+                }
+            }
+        }
+        let stream = self.tcp_connect(KIND_API).await?;
+        self.path.store(PATH_TCP, Ordering::Relaxed);
         Ok(ApiClient {
-            send,
-            recv,
-            _conn: conn,
+            io: ApiIo::Tcp(Box::new(stream)),
         })
     }
 
@@ -588,45 +915,82 @@ impl RelayClient {
     }
 }
 
+enum ApiIo {
+    Quic {
+        send: SendStream,
+        recv: RecvStream,
+        _conn: Connection,
+    },
+    Tcp(Box<tokio_rustls::client::TlsStream<TcpStream>>),
+}
+
 /// Canale per le richieste al centralino.
 pub struct ApiClient {
-    send: SendStream,
-    recv: RecvStream,
-    _conn: Connection,
+    io: ApiIo,
 }
 
 impl ApiClient {
     /// Invia una richiesta (CBOR) e attende la risposta.
     pub async fn call(&mut self, request: &[u8]) -> Result<Vec<u8>, TransportError> {
         let len = u32::try_from(request.len()).map_err(quic_err)?;
-        self.send
-            .write_all(&len.to_be_bytes())
-            .await
-            .map_err(quic_err)?;
-        self.send.write_all(request).await.map_err(quic_err)?;
-        let mut rlen = [0u8; 4];
-        self.recv.read_exact(&mut rlen).await.map_err(quic_err)?;
-        let rlen = u32::from_be_bytes(rlen) as usize;
-        if rlen > MAX_API_MSG {
-            return Err(TransportError::Protocol("risposta troppo grande".into()));
+        match &mut self.io {
+            ApiIo::Quic { send, recv, .. } => {
+                send.write_all(&len.to_be_bytes()).await.map_err(quic_err)?;
+                send.write_all(request).await.map_err(quic_err)?;
+                let mut rlen = [0u8; 4];
+                recv.read_exact(&mut rlen).await.map_err(quic_err)?;
+                let rlen = u32::from_be_bytes(rlen) as usize;
+                if rlen > MAX_API_MSG {
+                    return Err(TransportError::Protocol("risposta troppo grande".into()));
+                }
+                let mut resp = vec![0u8; rlen];
+                recv.read_exact(&mut resp).await.map_err(quic_err)?;
+                Ok(resp)
+            }
+            ApiIo::Tcp(stream) => {
+                stream.write_all(&len.to_be_bytes()).await?;
+                stream.write_all(request).await?;
+                let mut rlen = [0u8; 4];
+                stream.read_exact(&mut rlen).await?;
+                let rlen = u32::from_be_bytes(rlen) as usize;
+                if rlen > MAX_API_MSG {
+                    return Err(TransportError::Protocol("risposta troppo grande".into()));
+                }
+                let mut resp = vec![0u8; rlen];
+                stream.read_exact(&mut resp).await?;
+                Ok(resp)
+            }
         }
-        let mut resp = vec![0u8; rlen];
-        self.recv.read_exact(&mut resp).await.map_err(quic_err)?;
-        Ok(resp)
     }
+}
+
+enum StreamIo {
+    Quic(Join<RecvStream, SendStream>),
+    Tcp(Box<tokio_rustls::client::TlsStream<TcpStream>>),
+}
+
+enum Hold {
+    Quic {
+        conn: Connection,
+        endpoint: Endpoint,
+    },
+    Tcp,
 }
 
 /// Flusso bidirezionale attraverso il relay.
 pub struct RelayStream {
-    io: Join<RecvStream, SendStream>,
-    _conn: Connection,
-    _endpoint: Endpoint,
+    io: StreamIo,
+    hold: Hold,
 }
 
 impl RelayStream {
     /// Connessione QUIC verso il relay (datagrammi dello schermo).
-    pub fn connection(&self) -> Connection {
-        self._conn.clone()
+    /// Assente sul ripiego TCP: lo schermo passa sul flusso ordinato.
+    pub fn connection(&self) -> Option<Connection> {
+        match &self.hold {
+            Hold::Quic { conn, .. } => Some(conn.clone()),
+            Hold::Tcp => None,
+        }
     }
 }
 
@@ -635,9 +999,11 @@ impl Drop for RelayStream {
         // Chiudere subito la connessione QUIC farebbe perdere gli ultimi dati non
         // ancora confermati (per esempio il messaggio di chiusura). Si tiene viva
         // la connessione finché il relay la chiude, al massimo 2 secondi.
-        if let Ok(rt) = tokio::runtime::Handle::try_current() {
-            let conn = self._conn.clone();
-            let endpoint = self._endpoint.clone();
+        if let Hold::Quic { conn, endpoint } = &self.hold
+            && let Ok(rt) = tokio::runtime::Handle::try_current()
+        {
+            let conn = conn.clone();
+            let endpoint = endpoint.clone();
             rt.spawn(async move {
                 let _ = tokio::time::timeout(Duration::from_secs(2), conn.closed()).await;
                 conn.close(0u32.into(), b"fine");
@@ -653,7 +1019,10 @@ impl AsyncRead for RelayStream {
         cx: &mut Context<'_>,
         buf: &mut ReadBuf<'_>,
     ) -> Poll<std::io::Result<()>> {
-        Pin::new(&mut self.get_mut().io).poll_read(cx, buf)
+        match &mut self.get_mut().io {
+            StreamIo::Quic(io) => Pin::new(io).poll_read(cx, buf),
+            StreamIo::Tcp(io) => Pin::new(io).poll_read(cx, buf),
+        }
     }
 }
 
@@ -663,12 +1032,21 @@ impl AsyncWrite for RelayStream {
         cx: &mut Context<'_>,
         buf: &[u8],
     ) -> Poll<std::io::Result<usize>> {
-        Pin::new(&mut self.get_mut().io).poll_write(cx, buf)
+        match &mut self.get_mut().io {
+            StreamIo::Quic(io) => Pin::new(io).poll_write(cx, buf),
+            StreamIo::Tcp(io) => Pin::new(io).poll_write(cx, buf),
+        }
     }
     fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        Pin::new(&mut self.get_mut().io).poll_flush(cx)
+        match &mut self.get_mut().io {
+            StreamIo::Quic(io) => Pin::new(io).poll_flush(cx),
+            StreamIo::Tcp(io) => Pin::new(io).poll_flush(cx),
+        }
     }
     fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        Pin::new(&mut self.get_mut().io).poll_shutdown(cx)
+        match &mut self.get_mut().io {
+            StreamIo::Quic(io) => Pin::new(io).poll_shutdown(cx),
+            StreamIo::Tcp(io) => Pin::new(io).poll_shutdown(cx),
+        }
     }
 }

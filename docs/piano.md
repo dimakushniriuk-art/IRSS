@@ -24,8 +24,8 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [ ] Procedura scritta per il confronto con TeamViewer/AnyDesk (passo 9)
 - [ ] Video dal telefono: Opus (passo 9.2)
 - [x] «Annulla» del tecnico comunicato al centralino (passo 7)
-- [ ] Centralino: certificato stabile, revoca e durata comunicate durante la sessione, firma periodica del registro (passi 6-8)
-- [ ] Ripiego su TCP/443 per le reti che bloccano UDP (passo 8)
+- [x] Centralino: certificato stabile, revoca e durata comunicate durante la sessione (passi 6-8; firma periodica del registro: blocco 6)
+- [x] Ripiego su TCP/443 per le reti che bloccano UDP, proxy in uscita (passo 8)
 - [x] Schermo: datagrammi QUIC, cattura più veloce (DXGI/WGC), più schermi, puntatore (passo 9; da provare su Windows vero)
 - [x] File: scelta del file e di intere cartelle con finestra di dialogo; coda, avanzamento e annulla; gestore locale/remoto (passo 10; da provare su Windows)
 - [ ] Traduzione: prova di tutte le 15 lingue della chat con frasi tecniche vere, modelli nel pacchetto con manifesto firmato, arabo con testo da destra a sinistra (passo 11)
@@ -113,7 +113,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [ ] Archivio dati su file in fase 0; PostgreSQL solo se servirà (più macchine, più centralini)
 - [ ] Login FIDO2 vero dei tecnici (webauthn-rs), chiave di riserva
 - [ ] Monitoraggio, backup, firma periodica del registro con chiave separata
-- [ ] Certificato del centralino stabile (oggi cambia a ogni avvio e va ricopiato)
+- [x] Certificato del centralino stabile (certificato e chiave restano ai riavvii; `--nome` per il dominio)
 
 ### 7. Autorizzazione tecnico e conferma cliente **(c)** `[~]`
 - [x] Richiesta di sessione: tecnico autenticato + QR valido + tecnico abilitato per quel cliente
@@ -142,8 +142,8 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Prova a tre processi: `irss-server avvia`, `irss-ui-client attendi`, `irss-ui-tech assisti`
 - [x] Il relay accetta solo sessioni accettate dal centralino: ID + login dei due capi, entro 2 minuti dall'«Accetta» per il primo ingresso; poi lo stesso capo può rientrare sulla sessione già accettata (fino a 8 ore, finché non è chiusa)
 - [x] Riconnessione automatica per 60 secondi se cade la rete, sulla sessione già accettata
-- [ ] Revoca, durata massima e inattività comunicate dal centralino durante la sessione
-- [ ] Ripiego TLS su TCP/443 per le reti che bloccano UDP
+- [x] Revoca, durata massima e inattività comunicate dal centralino durante la sessione (`SessionPulse`)
+- [x] Ripiego TLS su TCP/443 per le reti che bloccano UDP; proxy HTTP CONNECT in uscita
 - [ ] Scambio di chiavi post-quantistico (provider TLS diverso da `ring`, da valutare)
 - [ ] Prova con scansione delle porte sulla macchina (il client QUIC usa una porta UDP temporanea in uscita: da documentare)
 
