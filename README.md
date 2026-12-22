@@ -7,6 +7,7 @@ Codice 100% proprietario in Rust, sviluppato per la certificazione IEC 62443-4-1
 ## Documenti
 
 - **[Stato del progetto: da qui si riparte](docs/stato.md)**
+- [Lavoro da Claude Code e da Cursor](docs/lavoro-condiviso.md)
 - [Piano di lavoro](docs/piano.md)
 - [Specifica tecnica v1](docs/specifica-tecnica-v1.md)
 - [Fasi di sviluppo](docs/fasi-di-sviluppo.md)
