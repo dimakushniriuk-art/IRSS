@@ -25,7 +25,7 @@ Procedura passo per passo, da eseguire in ordine, con le caselle da spuntare. Og
 
 ## 1. Scaricare il pacchetto
 
-Il pacchetto `irss-prova-windows` viene creato da GitHub Actions sulle pull request e su `main`, e resta scaricabile **14 giorni**. Finché la correzione non è su `main`, scaricare il pacchetto dall'esecuzione della pull request, non da una vecchia esecuzione di `main`.
+Il pacchetto `irss-prova-windows` viene creato da GitHub Actions sulle pull request e su `main`, e resta scaricabile **14 giorni**. Finché il collaudo non è su `main`, scaricare il pacchetto dall'esecuzione della pull request che lo porta lì, non dall'esecuzione di `main` dopo il merge della sola PR 19.
 
 1. ☐ Aprire (da collegati a GitHub) l'elenco delle esecuzioni della CI:
    https://github.com/dimakushniriuk-art/IRSS/actions/workflows/ci.yml
