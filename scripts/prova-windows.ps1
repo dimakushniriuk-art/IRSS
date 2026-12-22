@@ -36,6 +36,11 @@ New-Item -ItemType Directory -Force $D | Out-Null
 Set-Location $D
 if (-not $ChiaveCliente) { $ChiaveCliente = Join-Path $D "chiave-cliente" }
 if (-not $ChiaveTecnico) { $ChiaveTecnico = Join-Path $D "chiave-tecnico" }
+# Modelli di traduzione facoltativi (4-modelli-traduzione.bat): se ci sono,
+# la chat del tecnico traduce.
+$Modelli = Join-Path $D "modelli-traduzione"
+$RigaModelli = @()
+if (Test-Path $Modelli) { $RigaModelli = @("modelli = $Modelli") }
 $PinCliente = "123456"
 $PinTecnico = "222222"
 $Server = "127.0.0.1:4433"
@@ -137,7 +142,7 @@ if ($FinestraCliente) {
         "radice = ca\radice.anchor",
         "revoche = ca\revoche.crl",
         "chiave = $ChiaveTecnico"
-    ) | Set-Content -Encoding UTF8 (Join-Path $D "irss-tecnico.cfg")
+    ) + $RigaModelli | Set-Content -Encoding UTF8 (Join-Path $D "irss-tecnico.cfg")
     Write-Host "== Avvio della finestra del cliente e della finestra del tecnico"
     Start-Process -FilePath (Join-Path $B "irss-ui-client.exe") -WorkingDirectory $D -ArgumentList @(
         "finestra", "--config", (Q (Join-Path $D "irss-cliente.cfg")))
@@ -181,7 +186,7 @@ if ($FinestraTecnico) {
         "radice = ca\radice.anchor",
         "revoche = ca\revoche.crl",
         "chiave = $ChiaveTecnico"
-    ) | Set-Content -Encoding UTF8 $cfg
+    ) + $RigaModelli | Set-Content -Encoding UTF8 $cfg
     Set-Clipboard -Value $m.Value
     Write-Host "== Avvio della finestra del tecnico (il codice è negli appunti: Ctrl+V)"
     Start-Process -FilePath (Join-Path $B "irss-ui-tech.exe") -WorkingDirectory $D -ArgumentList @(

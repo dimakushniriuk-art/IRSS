@@ -10,7 +10,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 
 ### Serve Dima
 - [ ] **Rapporto PDF**: provarlo su Windows e dire se il modulo in «Termina» va bene così (passo 10.2)
-- [ ] **Prova su Windows 10/11** con il pacchetto di GitHub: schermo, mouse e tastiera, file, chat, trascinamento, finestre grafiche di tecnico e cliente (passi 9, 10, 10.1)
+- [ ] **Prova su Windows 10/11** con il pacchetto di GitHub seguendo [collaudo-windows.md](collaudo-windows.md) (script `.bat` numerati 1-9): schermo, mouse e tastiera, file, chat, trascinamento, finestre grafiche di tecnico e cliente (passi 9, 10, 10.1)
 - [ ] **Programmare le due chiavette USB** con i file .bat e provarle (passo 5)
 - [ ] **Confronto con TeamViewer/AnyDesk** sullo stesso PC e la stessa rete limitata (passo 9; la procedura la prepara Claude)
 - [ ] **Dominio con certificato HTTPS** per centralino, aggiornamenti e pagina del telefono (passi 1, 9.2)
@@ -20,6 +20,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [ ] Nominare il secondo revisore del codice e il secondo custode della CA; rileggere il contratto di lavoro (passo 1)
 
 ### Può farlo Claude senza Dima
+- [x] Procedura di collaudo su Windows e cellulare con caselle e script `.bat` numerati ([collaudo-windows.md](collaudo-windows.md))
 - [ ] Procedura scritta per il confronto con TeamViewer/AnyDesk (passo 9)
 - [ ] Video dal telefono: Opus (passo 9.2)
 - [ ] Centralino: certificato stabile, revoca e durata comunicate durante la sessione, firma periodica del registro, «Annulla» del tecnico (passi 6-8)

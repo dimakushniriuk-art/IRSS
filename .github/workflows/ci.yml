@@ -52,7 +52,8 @@ jobs:
         run: |
           New-Item -ItemType Directory pacchetto | Out-Null
           Copy-Item target\prova\irss-*.exe pacchetto\
-          Copy-Item scripts\prova-windows.ps1, scripts\programma-chiavetta.ps1, scripts\programma-chiavetta-*.bat pacchetto\
+          Copy-Item scripts\prova-windows.ps1, scripts\programma-chiavetta.ps1, scripts\*.bat, scripts\prepara-modelli-traduzione.py pacchetto\
+          Copy-Item docs\collaudo-windows.md pacchetto\LEGGIMI-collaudo.md
       - name: Prova delle chiavette senza formattare (elenco e cartelle al posto delle chiavette)
         shell: powershell
         run: |
@@ -71,6 +72,29 @@ jobs:
           name: irss-prova-windows
           path: pacchetto
           retention-days: 14
+  bat-collaudo:
+    # Gli script .bat numerati del collaudo partono e leggono le risposte (senza programmi veri).
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Controllo dei .bat con programmi finti
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory prova-bat | Out-Null
+          Copy-Item scripts\*.bat, scripts\*.ps1 prova-bat\
+          foreach ($f in "irss-server", "irss-ui-client", "irss-ui-tech", "irss-ca-tool") { Set-Content "prova-bat\$f.exe" "" }
+          Set-Content invio.txt "" -Encoding ascii
+          Set-Content risposte.txt "Q", "", "" -Encoding ascii
+          $out = cmd /c "prova-bat\1-controlla-pc.bat < invio.txt" | Out-String
+          Write-Host $out
+          if ($out -notmatch "TUTTO PRONTO") { throw "1-controlla-pc.bat non riuscito" }
+          $out = cmd /c "prova-bat\5-prova-base.bat < risposte.txt" | Out-String
+          Write-Host $out
+          if ($out -notmatch "Q: non e' una chiave del cliente") { throw "_avvia-prova.bat non controlla la chiavetta" }
+          $out = cmd /c "prova-bat\9-chiudi-tutto.bat < invio.txt" | Out-String
+          Write-Host $out
+          if ($out -notmatch "Programmi IRSS chiusi") { throw "9-chiudi-tutto.bat non riuscito" }
   riproducibile:
     # Due compilazioni in cartelle diverse devono dare programmi identici, byte per byte.
     if: github.event_name == 'push'
