@@ -48,7 +48,7 @@ impl Config {
     pub fn load(path: &Path) -> Result<Self, String> {
         let text = std::fs::read_to_string(path).map_err(|e| {
             format!(
-                "Non trovo la configurazione {} ({e}). Chiedi a chi ha installato IRSS di prepararla.",
+                "Configuration {} not found ({e}). Ask whoever installed IRSS to prepare it.",
                 path.display()
             )
         })?;
@@ -78,34 +78,35 @@ impl Config {
             }
             let (k, v) = line
                 .split_once('=')
-                .ok_or_else(|| format!("riga {}: manca «=»", n + 1))?;
+                .ok_or_else(|| format!("line {}: missing «=»", n + 1))?;
             let (k, v) = (k.trim().to_lowercase(), v.trim().to_string());
             if !KEYS.contains(&k.as_str()) {
-                return Err(format!("riga {}: voce sconosciuta «{k}»", n + 1));
+                return Err(format!("line {}: unknown key «{k}»", n + 1));
             }
             if v.is_empty() {
-                return Err(format!("riga {}: «{k}» senza valore", n + 1));
+                return Err(format!("line {}: «{k}» has no value", n + 1));
             }
             if get.insert(k.clone(), v).is_some() {
-                return Err(format!("riga {}: «{k}» ripetuta", n + 1));
+                return Err(format!("line {}: «{k}» repeated", n + 1));
             }
         }
         let path = |v: &String| {
             let p = PathBuf::from(v);
             if p.is_absolute() { p } else { base.join(p) }
         };
-        let need = |k: &str| get.get(k).ok_or_else(|| format!("manca «{k} = ...»"));
+        let need = |k: &str| get.get(k).ok_or_else(|| format!("missing «{k} = ...»"));
         let flag = |k: &str| -> Result<bool, String> {
             match get.get(k).map(|v| v.to_lowercase()).as_deref() {
                 None | Some("no") => Ok(false),
                 Some("si" | "sì") => Ok(true),
-                Some(v) => Err(format!("«{k}»: scrivere si oppure no (non «{v}»)")),
+                Some(v) => Err(format!("«{k}»: write si or no (not «{v}»)")),
             }
         };
-        let lingua = get.get("lingua").cloned().unwrap_or_else(|| "it".into());
-        if !irss_chat::LANGUAGES.contains(&lingua.as_str()) {
+        let lingua = get.get("lingua").cloned().unwrap_or_else(|| "en".into());
+        if !irss_chat::CHAT_LANGUAGES.contains(&lingua.as_str()) {
             return Err(format!(
-                "lingua non supportata: {lingua} (it, en, de, fr, es)"
+                "unsupported chat language: {lingua} ({})",
+                irss_chat::CHAT_LANGUAGES.join(", ")
             ));
         }
         Ok(Config {
@@ -150,7 +151,7 @@ mod tests {
         assert_eq!(c.server, "127.0.0.1:4433");
         assert_eq!(c.cert_server, Path::new("/opt/irss/server.der"));
         assert_eq!(c.radice, Path::new("/opt/irss/ca/radice.anchor"));
-        assert_eq!(c.lingua, "it");
+        assert_eq!(c.lingua, "en");
         assert_eq!(c.chiave, None);
         assert!(!c.schermo_finto && !c.senza_perdita);
     }
@@ -173,8 +174,8 @@ mod tests {
         assert!(err("server = x\n").contains("cert-server"));
         assert!(err(&format!("{BASE}porta = 1\n")).contains("sconosciuta"));
         assert!(err(&format!("{BASE}server = y\n")).contains("ripetuta"));
-        assert!(err(&format!("{BASE}lingua = ru\n")).contains("non supportata"));
-        assert!(err(&format!("{BASE}schermo-finto = forse\n")).contains("si oppure no"));
-        assert!(err("server\n").contains("riga 1"));
+        assert!(err(&format!("{BASE}lingua = ja\n")).contains("unsupported"));
+        assert!(err(&format!("{BASE}schermo-finto = forse\n")).contains("si or no"));
+        assert!(err("server\n").contains("line 1"));
     }
 }

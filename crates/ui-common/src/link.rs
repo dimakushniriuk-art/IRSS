@@ -44,7 +44,6 @@ enum Job {
 
 /// Chat e file della sessione.
 pub struct ChatLink {
-    side: Side,
     chat: Arc<Mutex<Chat>>,
     files: FileWorker,
     sent_paths: Arc<Mutex<HashMap<String, PathBuf>>>,
@@ -113,7 +112,6 @@ impl ChatLink {
             (None, None)
         };
         Arc::new(ChatLink {
-            side: cfg.side,
             chat,
             files,
             sent_paths,
@@ -145,7 +143,7 @@ impl ChatLink {
                 {
                     m.insert(name.to_owned(), p.clone());
                 }
-                (self.show)(Line::System(format!("In invio: {}", p.display())));
+                (self.show)(Line::System(format!("Sending: {}", p.display())));
                 self.files.send_file(p);
                 return None;
             }
@@ -167,8 +165,8 @@ impl ChatLink {
                     && !has_safety_texts(p)
                 {
                     (self.show)(Line::System(format!(
-                        "Il cliente scrive in {}: per questa lingua non c'è un testo di \
-                         sicurezza approvato, lo riceve in inglese (mai tradotto in automatico).",
+                        "The customer writes in {}: there is no approved safety text for \
+                         this language, they receive it in English (never machine-translated).",
                         lang_name(p)
                     )));
                 }
@@ -251,7 +249,7 @@ impl ChatLink {
                     }
                 }
             }
-            Err(e) => (self.show)(Line::System(format!("Messaggio ignorato: {e}"))),
+            Err(e) => (self.show)(Line::System(format!("Message ignored: {e}"))),
         }
     }
 
@@ -262,15 +260,9 @@ impl ChatLink {
             .map_or_else(|_| "it".into(), |c| c.lang().to_owned())
     }
 
-    /// Testi delle note per chi legge (il cliente nella sua lingua attuale).
+    /// Testi delle note (in inglese come tutto il programma).
     fn texts(&self) -> &'static Testi {
-        match self.side {
-            Side::Machine => self
-                .chat
-                .lock()
-                .map_or(&testi::IT, |c| testi::testi(c.lang())),
-            Side::Technician => &testi::IT,
-        }
+        &testi::EN
     }
 
     /// Messaggio di trasferimento file ricevuto.
@@ -314,14 +306,14 @@ fn event_lines(ev: ChatEvent, local: Option<Received>, tx: &Testi) -> Vec<Line> 
         } => {
             let (shown, note) = match (local, translation) {
                 (Some(Received::Translated(t)), _) => {
-                    let mut n = format!("tradotto, originale in {}", lang_name(&lang));
+                    let mut n = format!("translated from {}", lang_name(&lang));
                     if t.pivot {
-                        n.push_str(" passando dall'inglese");
+                        n.push_str(" via English");
                     }
                     if t.quality == Quality::Uncertain {
-                        n.push_str(", traduzione incerta");
+                        n.push_str(", uncertain translation");
                     }
-                    (t.text, Some(format!("{n}. Originale: {text}")))
+                    (t.text, Some(format!("{n}. Original: {text}")))
                 }
                 (Some(Received::Failed(e)), _) => (text, Some(e)),
                 (None, Some(t)) => {
@@ -399,7 +391,7 @@ impl TrWorker {
                 }
                 Job::In(ev) => {
                     let local = self.incoming(&ev);
-                    for l in event_lines(ev, local, &testi::IT) {
+                    for l in event_lines(ev, local, &testi::EN) {
                         (self.show)(l);
                     }
                 }
@@ -418,28 +410,28 @@ impl TrWorker {
         if peer == me {
             if mine {
                 (self.show)(Line::System(format!(
-                    "Scrivi nella stessa lingua del cliente ({name}): nessuna traduzione."
+                    "You write in the customer's language ({name}): no translation."
                 )));
             } else {
                 (self.show)(Line::System(format!(
-                    "Il cliente scrive in {name}, come te: nessuna traduzione."
+                    "The customer writes in {name}, like you: no translation."
                 )));
             }
             return;
         }
         let msg = match &self.tr {
             Some(t) if t.route(&me, &peer).is_some() && t.route(&peer, &me).is_some() => format!(
-                "Il cliente scrive in {name}: traduzione automatica attiva su questo PC \
-                 (modelli OPUS-MT di Helsinki-NLP, licenza in ATTRIBUZIONE.txt). Il cliente vede \
-                 sempre anche il tuo testo originale."
+                "The customer writes in {name}: automatic translation active on this PC \
+                 (OPUS-MT models by Helsinki-NLP, licence in ATTRIBUZIONE.txt). The customer always \
+                 sees your original text too."
             ),
             Some(_) => format!(
-                "Il cliente scrive in {name}: modelli di traduzione {me}↔{peer} non installati, \
-                 i messaggi restano nella lingua originale."
+                "The customer writes in {name}: translation models {me}↔{peer} not installed, \
+                 messages stay in their original language."
             ),
-            None => format!(
-                "Il cliente scrive in {name}: traduzione non attiva (nessuna cartella dei modelli)."
-            ),
+            None => {
+                format!("The customer writes in {name}: translation not active (no models folder).")
+            }
         };
         (self.show)(Line::System(msg));
     }
@@ -466,9 +458,9 @@ impl TrWorker {
             }
             match tr.translate(text, lang, &peer) {
                 Ok(t) => {
-                    let mut n = format!("inviato anche in {}", lang_name(&peer));
+                    let mut n = format!("also sent in {}", lang_name(&peer));
                     if t.quality == Quality::Uncertain {
-                        n.push_str(" (traduzione incerta)");
+                        n.push_str(" (uncertain translation)");
                     }
                     (self.show)(Line::Note(format!("{n}: {}", t.text)));
                     *translation = Some(Translated {
@@ -478,7 +470,7 @@ impl TrWorker {
                     });
                 }
                 Err(e) => (self.show)(Line::Note(format!(
-                    "traduzione non riuscita ({e}): il cliente riceve solo l'originale"
+                    "translation failed ({e}): the customer receives only the original"
                 ))),
             }
         }
@@ -496,9 +488,9 @@ impl TrWorker {
         Some(match self.tr.as_mut() {
             Some(tr) => match tr.translate(text, lang, &me) {
                 Ok(t) => Received::Translated(t),
-                Err(e) => Received::Failed(format!("traduzione non disponibile: {e}")),
+                Err(e) => Received::Failed(format!("translation not available: {e}")),
             },
-            None => Received::Failed("traduzione non attiva".into()),
+            None => Received::Failed("translation not active".into()),
         })
     }
 }
@@ -527,14 +519,14 @@ fn notice_lines(n: Notice, sent: &Mutex<HashMap<String, PathBuf>>) -> Vec<Line> 
             executable,
             resumed,
         } => {
-            let r = if resumed { " (ripresa)" } else { "" };
+            let r = if resumed { " (resumed)" } else { "" };
             let w = if executable {
-                " ATTENZIONE: è un programma eseguibile, aprilo solo se sei sicuro."
+                " WARNING: this is an executable program, open it only if you are sure."
             } else {
                 ""
             };
             Line::System(format!(
-                "File in arrivo: {name} ({}){r}.{w}",
+                "Incoming file: {name} ({}){r}.{w}",
                 size_text(size)
             ))
         }
@@ -546,7 +538,7 @@ fn notice_lines(n: Notice, sent: &Mutex<HashMap<String, PathBuf>>) -> Vec<Line> 
             if percent % 50 != 0 {
                 return Vec::new();
             }
-            let d = if outgoing { "inviato" } else { "ricevuto" };
+            let d = if outgoing { "sent" } else { "received" };
             Line::System(format!("{name}: {d} {percent}%"))
         }
         Notice::Received { path, record } => return vec![Line::FileIn(path), file_note(&record)],
@@ -558,9 +550,7 @@ fn notice_lines(n: Notice, sent: &Mutex<HashMap<String, PathBuf>>) -> Vec<Line> 
                 .unwrap_or_else(|| PathBuf::from(&r.name));
             return vec![Line::FileOut(p), file_note(&r)];
         }
-        Notice::Failed { name, reason } => {
-            Line::System(format!("File non riuscito: {name}: {reason}"))
-        }
+        Notice::Failed { name, reason } => Line::System(format!("File failed: {name}: {reason}")),
     }]
 }
 
@@ -590,7 +580,7 @@ pub fn parse_console(line: &str) -> Result<Option<ChatAction>, String> {
             .trim()
             .parse()
             .map(|id| Some(ChatAction::Confirm(id)))
-            .map_err(|_| "uso: /ok NUMERO".into());
+            .map_err(|_| "usage: /ok NUMBER".into());
     }
     if let Some(t) = line.strip_prefix("/critico ") {
         return Ok(Some(ChatAction::Text {
@@ -606,9 +596,9 @@ pub fn parse_console(line: &str) -> Result<Option<ChatAction>, String> {
             "si" | "sì" => Ok(Some(ChatAction::Control(true))),
             "no" => Ok(Some(ChatAction::Control(false))),
             "" => Ok(Some(ChatAction::RequestControl)),
-            _ => {
-                Err("uso: /comando si | /comando no (cliente) · /comando (tecnico: chiede)".into())
-            }
+            _ => Err(
+                "usage: /comando si | /comando no (customer) · /comando (technician: asks)".into(),
+            ),
         };
     }
     if let Some(l) = line.strip_prefix("/lingua") {
@@ -617,7 +607,7 @@ pub fn parse_console(line: &str) -> Result<Option<ChatAction>, String> {
             Ok(Some(ChatAction::Lang(l)))
         } else {
             Err(format!(
-                "uso: /lingua {}",
+                "usage: /lingua {}",
                 irss_chat::CHAT_LANGUAGES.join("|")
             ))
         };
@@ -625,12 +615,12 @@ pub fn parse_console(line: &str) -> Result<Option<ChatAction>, String> {
     if line == "/codici" {
         return Err(irss_chat::SAFETY_TEXTS
             .iter()
-            .map(|s| format!("{} = {}", s.code, s.texts[0]))
+            .map(|s| format!("{} = {}", s.code, s.texts[1]))
             .collect::<Vec<_>>()
             .join("\n"));
     }
     if line.starts_with('/') {
-        return Err("Comandi: testo = chat · /ok N · /critico TESTO · /sicurezza CODICE · /codici · /comando [si|no] · /lingua CODICE · /invia PERCORSO · /fine".into());
+        return Err("Commands: text = chat · /ok N · /critico TEXT · /sicurezza CODE · /codici · /comando [si|no] · /lingua CODE · /invia PATH · /fine".into());
     }
     Ok(Some(ChatAction::Text {
         text: line.into(),
@@ -777,7 +767,7 @@ mod tests {
         tech.chat_in(&b);
         let t = wait_for(&tlines, 4);
         assert!(matches!(&t[2], Line::Lang { mine: false, code } if code == "fr"));
-        assert!(matches!(&t[3], Line::System(x) if x.contains("francese") && x.contains("attiva")));
+        assert!(matches!(&t[3], Line::System(x) if x.contains("French") && x.contains("active")));
         assert!(
             tech.apply(ChatAction::Text {
                 text: "Premi il pulsante S3".into(),
@@ -792,7 +782,7 @@ mod tests {
             "{m:?}"
         );
         assert!(
-            matches!(&m[3], Line::Note(n) if n == "Traduction automatique. Original : Premi il pulsante S3")
+            matches!(&m[3], Line::Note(n) if n == "Automatic translation. Original: Premi il pulsante S3")
         );
 
         // Il tecnico passa al francese: nessuna traduzione, il cliente lo sa.
@@ -805,7 +795,7 @@ mod tests {
         );
         assert!(
             t.iter()
-                .any(|l| matches!(l, Line::System(x) if x.contains("nessuna traduzione")))
+                .any(|l| matches!(l, Line::System(x) if x.contains("no translation")))
         );
         assert!(
             tech.apply(ChatAction::Text {
@@ -838,7 +828,7 @@ mod tests {
         let t = wait_for(&tlines, n + 2);
         assert!(
             t.iter().any(
-                |l| matches!(l, Line::System(x) if x.contains("polacco") && x.contains("inglese"))
+                |l| matches!(l, Line::System(x) if x.contains("Polish") && x.contains("English"))
             ),
             "{t:?}"
         );
@@ -909,7 +899,7 @@ mod tests {
         mach.chat_in(&chat_bytes(&mut trx));
         tech.chat_in(&chat_bytes(&mut mrx));
         let l = wait_for(&tlines, 1);
-        assert!(matches!(&l[0], Line::System(t) if t.contains("tedesco") && t.contains("attiva")));
+        assert!(matches!(&l[0], Line::System(t) if t.contains("German") && t.contains("active")));
 
         // Tecnico → cliente: istruzione critica tradotta, originale visibile.
         assert!(
@@ -926,7 +916,7 @@ mod tests {
         );
         // Nota nella lingua del cliente.
         assert!(
-            matches!(&m[1], Line::Note(n) if n == "Automatische Übersetzung. Original: Premi il pulsante S3")
+            matches!(&m[1], Line::Note(n) if n == "Automatic translation. Original: Premi il pulsante S3")
         );
         let t = wait_for(&tlines, 3);
         assert!(matches!(&t[2], Line::Note(n) if n.contains("Drücke den Knopf S3")));
@@ -943,7 +933,7 @@ mod tests {
         let t = wait_for(&tlines, 5);
         assert!(matches!(&t[3], Line::Peer(x) if x == "Fatto"));
         assert!(
-            matches!(&t[4], Line::Note(n) if n.contains("originale in tedesco") && n.contains("Fertig"))
+            matches!(&t[4], Line::Note(n) if n.contains("translated from German") && n.contains("Fertig"))
         );
         tech.finish();
         mach.finish();
@@ -971,9 +961,9 @@ mod tests {
         let (_, w) = m.compose("Bonjour", false).unwrap();
         tech.chat_in(&w.to_bytes());
         let t = wait_for(&tlines, 3);
-        assert!(matches!(&t[0], Line::System(x) if x.contains("non attiva")));
+        assert!(matches!(&t[0], Line::System(x) if x.contains("not active")));
         assert!(matches!(&t[1], Line::Peer(x) if x == "Bonjour"));
-        assert!(matches!(&t[2], Line::Note(x) if x.contains("non attiva")));
+        assert!(matches!(&t[2], Line::Note(x) if x.contains("not active")));
         tech.finish();
     }
 }

@@ -372,7 +372,7 @@ fn senza_permesso_file_rifiutati() {
     a.send_file(p.clone());
     assert!(matches!(
         wait_for(&an, |n| matches!(n, Notice::Failed { .. })),
-        Notice::Failed { reason, .. } if reason.contains("non è stato concesso")
+        Notice::Failed { reason, .. } if reason.contains("not granted")
     ));
     // Il mittente non ha il permesso: non parte nulla.
     let (a, _b, an, _bn) = pair(false, true, a_dir.path(), b_dir.path());

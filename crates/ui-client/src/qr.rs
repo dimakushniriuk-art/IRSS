@@ -24,8 +24,8 @@ impl QrMatrix {
     /// anche da una foto dello schermo un po' sfocata o con riflessi.
     pub fn encode(text: &str) -> Result<Self, String> {
         let qr = QrCode::encode_text(text, QrCodeEcc::Medium)
-            .map_err(|_| "codice troppo lungo per un QR".to_string())?;
-        let n = usize::try_from(qr.size()).map_err(|_| "QR non valido".to_string())?;
+            .map_err(|_| "code too long for a QR".to_string())?;
+        let n = usize::try_from(qr.size()).map_err(|_| "invalid QR".to_string())?;
         let side = n + 2 * QUIET;
         let mut dark = vec![false; side * side];
         for y in 0..n {

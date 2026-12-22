@@ -32,26 +32,26 @@ pub const LANGS: [&str; 15] = [
     "en", "it", "de", "fr", "es", "pt", "pl", "ro", "nl", "ru", "uk", "tr", "zh", "hi", "sw",
 ];
 
-/// Nome della lingua (in italiano), per i messaggi.
+/// Nome della lingua in inglese, per i messaggi.
 pub fn lang_name(code: &str) -> &'static str {
     match code {
-        "it" => "italiano",
-        "en" => "inglese",
-        "de" => "tedesco",
-        "fr" => "francese",
-        "es" => "spagnolo",
-        "pt" => "portoghese",
-        "pl" => "polacco",
-        "ro" => "rumeno",
-        "nl" => "olandese",
-        "ru" => "russo",
-        "uk" => "ucraino",
-        "tr" => "turco",
-        "ar" => "arabo",
-        "zh" => "cinese",
-        "hi" => "hindi",
-        "sw" => "swahili",
-        _ => "lingua sconosciuta",
+        "it" => "Italian",
+        "en" => "English",
+        "de" => "German",
+        "fr" => "French",
+        "es" => "Spanish",
+        "pt" => "Portuguese",
+        "pl" => "Polish",
+        "ro" => "Romanian",
+        "nl" => "Dutch",
+        "ru" => "Russian",
+        "uk" => "Ukrainian",
+        "tr" => "Turkish",
+        "ar" => "Arabic",
+        "zh" => "Chinese",
+        "hi" => "Hindi",
+        "sw" => "Swahili",
+        _ => "unknown language",
     }
 }
 

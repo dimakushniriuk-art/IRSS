@@ -123,22 +123,22 @@ pub fn recent(dir: &Path, n: usize) -> Vec<Entry> {
     v
 }
 
-/// «adesso», «12 min fa», «3 ore fa», «ieri», «5 giorni fa».
+/// «just now», «12 min ago», «3 hours ago», «yesterday», «5 days ago».
 pub fn ago(when: u64, now: u64) -> String {
     let s = now.saturating_sub(when);
     match s {
-        0..=59 => "adesso".into(),
-        60..=3599 => format!("{} min fa", s / 60),
+        0..=59 => "just now".into(),
+        60..=3599 => format!("{} min ago", s / 60),
         3600..=86_399 => {
             let h = s / 3600;
             if h == 1 {
-                "1 ora fa".into()
+                "1 hour ago".into()
             } else {
-                format!("{h} ore fa")
+                format!("{h} hours ago")
             }
         }
-        86_400..=172_799 => "ieri".into(),
-        _ => format!("{} giorni fa", s / 86_400),
+        86_400..=172_799 => "yesterday".into(),
+        _ => format!("{} days ago", s / 86_400),
     }
 }
 
@@ -181,11 +181,11 @@ mod tests {
 
     #[test]
     fn tempo_trascorso() {
-        assert_eq!(ago(100, 130), "adesso");
-        assert_eq!(ago(0, 720), "12 min fa");
-        assert_eq!(ago(0, 3600), "1 ora fa");
-        assert_eq!(ago(0, 7300), "2 ore fa");
-        assert_eq!(ago(0, 90_000), "ieri");
-        assert_eq!(ago(0, 432_000), "5 giorni fa");
+        assert_eq!(ago(100, 130), "just now");
+        assert_eq!(ago(0, 720), "12 min ago");
+        assert_eq!(ago(0, 3600), "1 hour ago");
+        assert_eq!(ago(0, 7300), "2 hours ago");
+        assert_eq!(ago(0, 90_000), "yesterday");
+        assert_eq!(ago(0, 432_000), "5 days ago");
     }
 }

@@ -46,7 +46,7 @@ impl Config {
     pub fn load(path: &Path) -> Result<Self, String> {
         let text = std::fs::read_to_string(path).map_err(|e| {
             format!(
-                "Non trovo la configurazione {} ({e}). Chiedi a chi ha installato IRSS di prepararla.",
+                "Configuration {} not found ({e}). Ask whoever installed IRSS to prepare it.",
                 path.display()
             )
         })?;
@@ -65,7 +65,7 @@ impl Config {
             }
             let (k, v) = line
                 .split_once('=')
-                .ok_or_else(|| format!("riga {}: manca «=»", n + 1))?;
+                .ok_or_else(|| format!("line {}: missing «=»", n + 1))?;
             let (k, v) = (k.trim().to_lowercase(), v.trim().to_string());
             const KEYS: [&str; 9] = [
                 "server",
@@ -79,13 +79,13 @@ impl Config {
                 "chiave",
             ];
             if !KEYS.contains(&k.as_str()) {
-                return Err(format!("riga {}: voce sconosciuta «{k}»", n + 1));
+                return Err(format!("line {}: unknown key «{k}»", n + 1));
             }
             if seen.contains(&k) {
-                return Err(format!("riga {}: «{k}» ripetuta", n + 1));
+                return Err(format!("line {}: «{k}» repeated", n + 1));
             }
             if v.is_empty() {
-                return Err(format!("riga {}: «{k}» senza valore", n + 1));
+                return Err(format!("line {}: «{k}» has no value", n + 1));
             }
             seen.push(k.clone());
             get.insert(k, v);
@@ -94,11 +94,11 @@ impl Config {
             let p = PathBuf::from(v);
             if p.is_absolute() { p } else { base.join(p) }
         };
-        let need = |k: &str| get.get(k).ok_or_else(|| format!("manca «{k} = ...»"));
+        let need = |k: &str| get.get(k).ok_or_else(|| format!("missing «{k} = ...»"));
         let lingua = get.get("lingua").cloned().unwrap_or_else(|| "it".into());
         if !irss_translate::is_supported(&lingua) {
             return Err(format!(
-                "lingua non supportata: {lingua} ({})",
+                "unsupported chat language: {lingua} ({})",
                 irss_translate::LANGS.join(", ")
             ));
         }

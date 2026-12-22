@@ -48,7 +48,7 @@ impl Net {
         Ok(Net {
             server: server
                 .parse()
-                .map_err(|_| format!("indirizzo del centralino non valido: {server}"))?,
+                .map_err(|_| format!("invalid broker address: {server}"))?,
             cert_server: read(cert_server)?,
             anchor: TrustAnchor::from_bytes(&read(radice)?).map_err(|e| e.to_string())?,
             crl: RevocationList::from_bytes(&read(revoche)?).map_err(|e| e.to_string())?,
@@ -114,14 +114,14 @@ pub fn open_key(root: &Path, pin: &str, net: &Net) -> Result<TechIdentity, Strin
     let key = SimUsbKey::open(root, pin).map_err(|e| e.to_string())?;
     let cert = Certificate::from_bytes(
         &std::fs::read(key.tech_cert_path())
-            .map_err(|_| "sulla chiave manca il certificato del tecnico")?,
+            .map_err(|_| "the technician certificate is missing from the key")?,
     )
     .map_err(|e| e.to_string())?;
     let body = cert
         .verify(&net.anchor, CertKind::Technician, &net.crl, server_now(0))
-        .map_err(|e| format!("il tuo certificato non è valido: {e}"))?;
+        .map_err(|e| format!("your certificate is not valid: {e}"))?;
     if body.public_key != irss_core_crypto::Signer::public_key(&key).to_sec1() {
-        return Err("il certificato sulla chiave non corrisponde alla chiave".into());
+        return Err("the certificate on the key does not match the key".into());
     }
     Ok(TechIdentity { key, cert, body })
 }
@@ -171,7 +171,7 @@ pub async fn request(
     let mut api = client
         .api()
         .await
-        .map_err(|e| format!("centralino non raggiungibile ({e})"))?;
+        .map_err(|e| format!("broker unreachable ({e})"))?;
     let (token, me, offset) = login(&mut api, &id.cert, &id.key, server_now(0)).await?;
     step(Step::LoggedIn(me.clone()));
     let ApiResponse::RequestCreated { id: req, machine } = call(
@@ -184,14 +184,14 @@ pub async fn request(
     )
     .await?
     else {
-        return Err("risposta inattesa del centralino".into());
+        return Err("unexpected answer from the broker".into());
     };
     step(Step::Sent(machine.clone()));
     let (session_id, granted, language) = loop {
         for _ in 0..4 {
             tokio::time::sleep(Duration::from_millis(250)).await;
             if cancel.load(Ordering::Relaxed) {
-                return Err("Richiesta annullata.".into());
+                return Err("Request cancelled.".into());
             }
         }
         match call(&mut api, &ApiRequest::RequestState { token, id: req }).await? {
@@ -202,11 +202,13 @@ pub async fn request(
                 language,
                 ..
             }) => break (session_id, profile, language),
-            ApiResponse::State(ApiState::Rejected) => return Err("Il cliente ha rifiutato.".into()),
-            ApiResponse::State(ApiState::TimedOut) => {
-                return Err("Nessuna risposta dal cliente: richiesta scaduta.".into());
+            ApiResponse::State(ApiState::Rejected) => {
+                return Err("The customer rejected the request.".into());
             }
-            _ => return Err("risposta inattesa del centralino".into()),
+            ApiResponse::State(ApiState::TimedOut) => {
+                return Err("No answer from the customer: request expired.".into());
+            }
+            _ => return Err("unexpected answer from the broker".into()),
         }
     };
     step(Step::Accepted(granted));
@@ -266,7 +268,7 @@ pub fn link_config(
             .unwrap_or_default();
         let store = irss_translate::ModelStore::open(&d);
         println!(
-            "Traduzione: {} modelli in {} ({} voci nel glossario).",
+            "Translation: {} models in {} ({} glossary entries).",
             store.models().len(),
             d.display(),
             glossary.len()
@@ -338,7 +340,7 @@ pub fn start_session(
                             match s.decoder.apply(&b) {
                                 Ok(true) => s.version += 1,
                                 Ok(false) => {}
-                                Err(e) => s.push_chat(format!("Schermo: {e}")),
+                                Err(e) => s.push_chat(format!("Screen: {e}")),
                             }
                             s.repaint();
                         }
@@ -385,10 +387,7 @@ pub async fn finish_log(
         {
             Ok(k) => Some(k),
             Err(e) => {
-                msgs.push(format!(
-                    "Chiave dei registri non valida ({}: {e}).",
-                    p.display()
-                ));
+                msgs.push(format!("Invalid log key ({}: {e}).", p.display()));
                 None
             }
         },
@@ -397,7 +396,7 @@ pub async fn finish_log(
     let dir = files_dir.join("registri-sessione");
     match irss_ui_common::save_log(&log, &id.key, &id.cert, audit.as_ref(), &dir) {
         Ok((p, msg)) => msgs.push(format!("{msg} ({})", p.display())),
-        Err(e) => msgs.push(format!("Registro di sessione non salvato: {e}")),
+        Err(e) => msgs.push(format!("Session log not saved: {e}")),
     }
     if audit.is_none() {
         return msgs;
@@ -411,7 +410,7 @@ pub async fn finish_log(
     match sent {
         Ok(m) => msgs.extend(m),
         Err(e) => msgs.push(format!(
-            "Registro non consegnato ora ({e}): riprovo alla prossima sessione."
+            "Log not delivered now ({e}): retrying at the next session."
         )),
     }
     msgs

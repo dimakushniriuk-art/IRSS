@@ -163,7 +163,7 @@ impl TechApp {
         self.rt.spawn(async move {
             let r = tokio::time::timeout(Duration::from_secs(5), rete::ping(&net))
                 .await
-                .unwrap_or_else(|_| Err("nessuna risposta".into()));
+                .unwrap_or_else(|_| Err("no answer".into()));
             let _ = tx.send(Msg::Ping(r));
             ctx.request_repaint();
         });
@@ -181,7 +181,7 @@ impl TechApp {
         {
             self.identity = None;
             self.phase = Self::key_phase(Some(
-                "La chiave è stata tolta: inseriscila di nuovo per continuare.".into(),
+                "The key was removed: insert it again to continue.".into(),
             ));
         }
         if let Phase::Key { found, chosen, .. } = &mut self.phase {
@@ -258,7 +258,7 @@ impl TechApp {
                         outcome: Outcome::Failed,
                     });
                     (
-                        format!("{e} Chiedi al cliente un codice nuovo."),
+                        format!("{e} Ask the customer for a new code."),
                         String::new(),
                     )
                 } else {
@@ -280,7 +280,7 @@ impl TechApp {
         let files_dir = cfg.files_dir();
         let rec = irss_ui_common::Recorder::new(acc.session_id, "tecnico", &acc.me, &acc.machine);
         rec.event(&format!(
-            "sessione aperta con {}: {}",
+            "session opened with {}: {}",
             acc.machine,
             acc.granted.describe()
         ));
@@ -331,7 +331,7 @@ impl TechApp {
                     };
                     (r.to_string(), o)
                 }
-                Err(e) => (format!("errore interno: {e}"), Outcome::Warning),
+                Err(e) => (format!("internal error: {e}"), Outcome::Warning),
             };
             let seconds = t0.elapsed().as_secs();
             let notes =
@@ -451,9 +451,9 @@ impl TechApp {
                         },
                     );
                     resp.on_hover_text(if key_on {
-                        "Chiave IRSS sbloccata"
+                        "IRSS key unlocked"
                     } else {
-                        "Chiave non sbloccata"
+                        "Key not unlocked"
                     });
                 });
                 if let Some(id) = &self.identity {
@@ -476,7 +476,7 @@ impl TechApp {
                             Color32::from_rgb(0x7A, 0x2A, 0x10),
                         );
                         resp.on_hover_text(format!(
-                            "{}\n{}\nClienti: {}\nTogli la chiave e IRSS si blocca.",
+                            "{}\n{}\nCustomers: {}\nRemove the key and IRSS locks.",
                             id.body.subject,
                             id.body.organization,
                             id.body.customers.join(", ")
@@ -557,9 +557,9 @@ impl TechApp {
                             }
                             ui.label(
                                 RichText::new(if self.identity.is_some() {
-                                    "giorni di certificato"
+                                    "days of certificate"
                                 } else {
-                                    "chiave da sbloccare"
+                                    "key to unlock"
                                 })
                                 .small()
                                 .color(theme::MUTED),
@@ -573,7 +573,7 @@ impl TechApp {
                             let (r, _) = ui
                                 .allocate_exact_size(egui::vec2(64.0, 64.0), egui::Sense::hover());
                             let (on, text, color) = match &self.ping {
-                                None => (0, "centralino...".to_string(), theme::MUTED),
+                                None => (0, "broker...".to_string(), theme::MUTED),
                                 Some(Ok(ms)) => (
                                     if *ms < 80 {
                                         4
@@ -582,11 +582,11 @@ impl TechApp {
                                     } else {
                                         2
                                     },
-                                    format!("centralino · {ms} ms"),
+                                    format!("broker · {ms} ms"),
                                     theme::MUTED,
                                 ),
                                 Some(Err(_)) => {
-                                    (0, "centralino assente".into(), theme::DANGER_TEXT)
+                                    (0, "broker unreachable".into(), theme::DANGER_TEXT)
                                 }
                             };
                             art::signal(
@@ -606,12 +606,12 @@ impl TechApp {
                     ui.set_min_height(ui.available_height() - 4.0);
                     ui.horizontal(|ui| {
                         art::icon(ui, Icon::Clock, 18.0, theme::TEXT);
-                        ui.label(bold("Ultime assistenze", 15.5));
+                        ui.label(bold("Recent sessions", 15.5));
                     });
                     ui.add_space(4.0);
                     if self.history.is_empty() {
                         ui.label(
-                            RichText::new("Ancora nessuna assistenza su questo PC.")
+                            RichText::new("No support sessions on this PC yet.")
                                 .color(theme::MUTED),
                         );
                     }
@@ -683,7 +683,7 @@ impl TechApp {
                     ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                         ui.label(
                             RichText::new(
-                                "Per ricollegarti serve sempre un codice nuovo del cliente.",
+                                "To reconnect you always need a new code from the customer.",
                             )
                             .small()
                             .color(theme::MUTED),
@@ -703,29 +703,29 @@ impl TechApp {
                     .and_then(|i| i.body.subject.split_whitespace().next().map(String::from));
                 ui.label(
                     RichText::new(match name {
-                        Some(n) => format!("Ciao, {n}"),
-                        None => "IRSS · Tecnico".into(),
+                        Some(n) => format!("Hello, {n}"),
+                        None => "IRSS · Technician".into(),
                     })
                     .color(theme::MUTED),
                 );
                 ui.label(bold(
                     match &self.phase {
-                        Phase::Key { .. } | Phase::Setup(_) => "Prima, la tua chiave",
-                        Phase::Waiting { .. } => "Collegamento in corso",
-                        _ => "Chi aiutiamo oggi?",
+                        Phase::Key { .. } | Phase::Setup(_) => "First, your key",
+                        Phase::Waiting { .. } => "Connecting",
+                        _ => "Who are we helping today?",
                     },
                     32.0,
                 ));
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let (text, soft, color) = match (&self.identity, &self.phase) {
-                    (Some(_), _) => ("Chiave sbloccata", theme::OK_SOFT, theme::OK),
+                    (Some(_), _) => ("Key unlocked", theme::OK_SOFT, theme::OK),
                     (None, Phase::Key { found, .. }) if !found.is_empty() => (
-                        "Chiave inserita: scrivi il PIN",
+                        "Key inserted: enter the PIN",
                         theme::ACCENT_SOFT,
                         theme::ACCENT,
                     ),
-                    _ => ("Inserisci la chiave", theme::BG_DEEP, theme::MUTED),
+                    _ => ("Insert the key", theme::BG_DEEP, theme::MUTED),
                 };
                 egui::Frame::new()
                     .fill(theme::PANEL)
@@ -752,13 +752,13 @@ impl TechApp {
     }
 
     fn draw_setup(ui: &mut egui::Ui, error: &str) {
-        ui.label(theme::kicker("Configurazione", theme::ACCENT));
-        ui.label(bold("Programma non configurato", 34.0));
+        ui.label(theme::kicker("Configuration", theme::ACCENT));
+        ui.label(bold("Program not configured", 34.0));
         ui.add_space(8.0);
         ui.label(RichText::new(error).color(theme::DANGER_TEXT));
         ui.add_space(8.0);
         ui.label(format!(
-            "Il file {} accanto al programma deve indicare il centralino e i file di fiducia IRSS. Esempio:",
+            "The file {} next to the program must name the broker and the IRSS trust files. Example:",
             crate::config::FILE_NAME
         ));
         ui.code(
@@ -820,9 +820,9 @@ impl TechApp {
             ui.add_space(8.0);
             ui.label(bold(
                 if found.is_empty() {
-                    "Inserisci la tua chiave IRSS"
+                    "Insert your IRSS key"
                 } else {
-                    "Scrivi il PIN della chiave"
+                    "Enter the key's PIN"
                 },
                 30.0,
             ));
@@ -836,7 +836,7 @@ impl TechApp {
                     ui.add_space((ui.available_width() - 360.0).max(0.0) / 2.0);
                     ui.spinner();
                     ui.label(
-                        RichText::new("La riconosco da sola appena la inserisci.")
+                        RichText::new("It is recognised as soon as you insert it.")
                             .color(theme::MUTED),
                     );
                 });
@@ -849,10 +849,10 @@ impl TechApp {
         ui.vertical_centered(|ui| {
             if found.len() == 1 {
                 ui.label(
-                    RichText::new(format!("Chiave in {}", found[0].display())).color(theme::MUTED),
+                    RichText::new(format!("Key in {}", found[0].display())).color(theme::MUTED),
                 );
             } else {
-                egui::ComboBox::from_label("Chiave")
+                egui::ComboBox::from_label("Key")
                     .selected_text(found[*chosen].display().to_string())
                     .show_ui(ui, |ui| {
                         for (i, f) in found.iter().enumerate() {
@@ -880,7 +880,7 @@ impl TechApp {
             go |= ui
                 .add_enabled(
                     !pin.is_empty(),
-                    theme::primary("Sblocca", 18.0).min_size(egui::vec2(170.0, 54.0)),
+                    theme::primary("Unlock", 18.0).min_size(egui::vec2(170.0, 54.0)),
                 )
                 .clicked();
         });
@@ -895,7 +895,7 @@ impl TechApp {
                 self.identity = Some(Arc::new(id));
                 self.phase = self.ready_phase(None, String::new());
             }
-            Err(e) => *error = Some(format!("Accesso non riuscito: {e}.")),
+            Err(e) => *error = Some(format!("Sign-in failed: {e}.")),
         }
     }
 
@@ -921,10 +921,7 @@ impl TechApp {
         if let Some(e) = error {
             ui.label(RichText::new(e.as_str()).color(theme::DANGER_TEXT));
         }
-        ui.label(bold(
-            "1 · Incolla il codice che ti ha mandato il cliente",
-            16.5,
-        ));
+        ui.label(bold("1 · Paste the code the customer sent you", 16.5));
         // Invio con un codice leggibile = «Collegati» (non va a capo nel campo).
         let enter = ok && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
         let (border, fill) = match &check {
@@ -961,7 +958,7 @@ impl TechApp {
                             .desired_rows(if ok { 2 } else { 3 })
                             .desired_width(w.max(120.0))
                             .text_color(if ok { theme::MUTED } else { theme::TEXT })
-                            .hint_text("IRSS1-… (anche copiato da una e-mail)"),
+                            .hint_text("IRSS1-… (also copied from an e-mail)"),
                     );
                     if code.is_empty() && !r.has_focus() {
                         r.request_focus();
@@ -985,7 +982,7 @@ impl TechApp {
                                     if *remaining > 0 {
                                         ui.label(
                                             RichText::new(format!(
-                                                "Codice valido · scade tra {}",
+                                                "Valid code · expires in {}",
                                                 clock(Duration::from_secs(
                                                     remaining.unsigned_abs()
                                                 ))
@@ -995,7 +992,7 @@ impl TechApp {
                                         );
                                     } else {
                                         ui.label(
-                                            RichText::new("Sembra scaduto (orologio del PC)")
+                                            RichText::new("Looks expired (PC clock)")
                                                 .small()
                                                 .color(theme::ACCENT),
                                         );
@@ -1008,10 +1005,8 @@ impl TechApp {
             });
         if matches!(check, CodeCheck::Invalid) {
             ui.label(
-                RichText::new(
-                    "Non è un codice IRSS completo: ricopialo per intero (inizia con IRSS1-).",
-                )
-                .color(theme::DANGER_TEXT),
+                RichText::new("Not a complete IRSS code: copy all of it (it starts with IRSS1-).")
+                    .color(theme::DANGER_TEXT),
             );
         }
         if let CodeCheck::Readable { machine, remaining } = &check
@@ -1019,19 +1014,19 @@ impl TechApp {
         {
             ui.label(
                 RichText::new(format!(
-                    "Il codice per {machine} sembra scaduto secondo l'orologio di questo PC: se il centralino lo rifiuta, chiedi al cliente un codice nuovo."
+                    "The code for {machine} looks expired by this PC's clock: if the broker rejects it, ask the customer for a new code."
                 ))
                 .color(theme::ACCENT),
             );
         }
         ui.add_space(14.0);
-        ui.label(bold("2 · Cosa ti serve?", 16.5));
+        ui.label(bold("2 · What do you need?", 16.5));
         ui.columns(3, |cols| {
             tile(
                 &mut cols[0],
                 Icon::Eye,
-                "Vedere",
-                "lo schermo, sempre",
+                "View",
+                "the screen, always",
                 &mut true,
                 false,
                 theme::INFO,
@@ -1040,8 +1035,8 @@ impl TechApp {
             tile(
                 &mut cols[1],
                 Icon::Cursor,
-                "Comandare",
-                "mouse e tastiera",
+                "Control",
+                "mouse and keyboard",
                 control,
                 true,
                 theme::ACCENT,
@@ -1051,7 +1046,7 @@ impl TechApp {
                 &mut cols[2],
                 Icon::Folder,
                 "File",
-                "solo se servono",
+                "only if needed",
                 files,
                 true,
                 theme::FILES,
@@ -1061,7 +1056,7 @@ impl TechApp {
         ui.add_space(18.0);
         let button = egui::Button::new((
             egui::Atom::grow(),
-            bold("Collegati alla macchina", 21.0).color(theme::ON_ACCENT),
+            bold("Connect to the machine", 21.0).color(theme::ON_ACCENT),
             egui::Atom::grow(),
         ))
         .fill(theme::ACCENT)
@@ -1083,7 +1078,7 @@ impl TechApp {
         ui.add_space(4.0);
         ui.vertical_centered(|ui| {
             ui.label(
-                RichText::new("Invio = Collegati · il cliente vede il tuo nome verificato e cosa chiedi, e decide lui.")
+                RichText::new("Enter = Connect · the customer sees your verified name and what you ask for, and decides.")
                     .small()
                     .color(theme::MUTED),
             );
@@ -1111,21 +1106,21 @@ impl TechApp {
         ui.vertical_centered(|ui| {
             ui.label(bold(
                 match step {
-                    0 => "Entro nel centralino con la tua chiave...",
-                    1 => "Il centralino controlla il codice...",
-                    2 => "Il cliente sta decidendo",
-                    _ => "Apro il canale cifrato...",
+                    0 => "Signing in to the broker with your key...",
+                    1 => "The broker is checking the code...",
+                    2 => "The customer is deciding",
+                    _ => "Opening the encrypted channel...",
                 },
                 30.0,
             ));
             ui.label(
-                RichText::new("Vede il tuo nome verificato e cosa chiedi. Appena accetta, si apre lo schermo.")
+                RichText::new("They see your verified name and what you ask for. As soon as they accept, the screen opens.")
                     .color(theme::MUTED),
             );
         });
         ui.add_space(10.0);
         let m = if machine.is_empty() {
-            "Macchina".to_string()
+            "Machine".to_string()
         } else {
             machine.clone()
         };
@@ -1139,7 +1134,7 @@ impl TechApp {
             r,
             70.0,
             [step >= 1, step >= 2, step >= 3],
-            Some((["Tu · chiave ok", "Codice verificato", m.as_str()], phase)),
+            Some((["You · key ok", "Code verified", m.as_str()], phase)),
         );
         ui.add_space(14.0);
         ui.horizontal(|ui| {
@@ -1167,12 +1162,12 @@ impl TechApp {
             ui.vertical(|ui| {
                 ui.add_space(26.0);
                 ui.horizontal(|ui| {
-                    chip(ui, Icon::Eye, "Vedere", theme::INFO, theme::INFO_SOFT);
+                    chip(ui, Icon::Eye, "View", theme::INFO, theme::INFO_SOFT);
                     if requested.control {
                         chip(
                             ui,
                             Icon::Cursor,
-                            "Comandare",
+                            "Control",
                             theme::ACCENT,
                             theme::ACCENT_SOFT,
                         );
@@ -1188,7 +1183,7 @@ impl TechApp {
                         .add(
                             egui::Button::new((
                                 egui::Atom::grow(),
-                                bold("Annulla  (Esc)", 15.0),
+                                bold("Cancel  (Esc)", 15.0),
                                 egui::Atom::grow(),
                             ))
                             .fill(theme::PANEL)
@@ -1282,7 +1277,7 @@ fn path_art(
         if labels.is_some() { 16.0 } else { 13.0 },
         egui::FontFamily::Name(irss_ui_common::BOLD.into()),
     );
-    let names = labels.map_or(["Tu", "Centralino IRSS", "Macchina del cliente"], |l| l.0);
+    let names = labels.map_or(["Tu", "IRSS broker", "Customer's machine"], |l| l.0);
     for (i, n) in names.iter().enumerate() {
         p.text(
             egui::pos2(xs[i], y + radius + 12.0),
@@ -1366,9 +1361,9 @@ fn tile(
         })
         .response;
     let resp = resp.on_hover_text(if editable {
-        "Clic per chiederlo o no"
+        "Click to ask for it or not"
     } else {
-        "Vedere lo schermo serve sempre"
+        "Viewing the screen is always needed"
     });
     if editable {
         let resp = resp
@@ -1383,10 +1378,10 @@ fn tile(
 /// Permessi in breve per la cronologia.
 fn short_perms(p: &Profile) -> String {
     match (p.control, p.files) {
-        (true, true) => "comando, file".into(),
+        (true, true) => "control, files".into(),
         (true, false) => "comando".into(),
-        (false, true) => "vista, file".into(),
-        (false, false) => "solo vista".into(),
+        (false, true) => "view, files".into(),
+        (false, false) => "view only".into(),
     }
 }
 
@@ -1403,8 +1398,9 @@ impl eframe::App for TechApp {
         if let Phase::Session(v) = &mut self.phase {
             match v.draw(ui) {
                 Some(EndChoice::New) => {
-                    self.ctx
-                        .send_viewport_cmd(egui::ViewportCommand::Title("IRSS - Tecnico".into()));
+                    self.ctx.send_viewport_cmd(egui::ViewportCommand::Title(
+                        "IRSS - Technician".into(),
+                    ));
                     self.last_ping = None;
                     self.phase = if self.identity.as_ref().is_some_and(|i| i.present()) {
                         self.ready_phase(None, String::new())
@@ -1436,11 +1432,9 @@ impl eframe::App for TechApp {
             )
             .show(ui, |ui| {
                 ui.label(
-                    RichText::new(
-                        "Versione di sviluppo: chiave del tecnico simulata su chiavetta USB.",
-                    )
-                    .small()
-                    .color(theme::ACCENT),
+                    RichText::new("Development version: technician key simulated on a USB stick.")
+                        .small()
+                        .color(theme::ACCENT),
                 );
             });
         let wide = ui.available_width() >= 1100.0;

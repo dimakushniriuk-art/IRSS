@@ -99,7 +99,7 @@ impl PhonePanel {
             return Vec::new();
         }
         let Some(l) = self.link.clone() else {
-            self.note = Some("Il cellulare non è disponibile con questo centralino.".into());
+            self.note = Some("The phone is not available with this broker.".into());
             return Vec::new();
         };
         let (tx, rx) = oneshot::channel();
@@ -146,7 +146,7 @@ impl PhonePanel {
         if st.stops > self.stops {
             self.stops = st.stops;
             self.reset();
-            self.note = Some("Il cliente ha staccato il cellulare.".into());
+            self.note = Some("The customer disconnected the phone.".into());
         }
         if let Some(rx) = &mut self.starting {
             match rx.try_recv() {
@@ -159,17 +159,15 @@ impl PhonePanel {
                             self.cell = Some(c);
                         }
                         _ => {
-                            self.note = Some(
-                                "Il centralino non ha un indirizzo HTTPS per la pagina del cellulare."
-                                    .into(),
-                            );
+                            self.note =
+                                Some("The broker has no HTTPS address for the phone page.".into());
                             out.push(ChatAction::PhoneState(false));
                         }
                     }
                 }
                 Ok(Err(e)) => {
                     self.starting = None;
-                    self.note = Some(format!("Cellulare non disponibile: {e}"));
+                    self.note = Some(format!("Phone not available: {e}"));
                     out.push(ChatAction::PhoneState(false));
                 }
                 Err(oneshot::error::TryRecvError::Empty) => {
@@ -227,7 +225,7 @@ impl PhonePanel {
         }
         if let Some(m) = closed {
             self.reset();
-            self.note = Some(format!("Cellulare: {m}."));
+            self.note = Some(format!("Phone: {m}."));
             out.push(ChatAction::PhoneState(false));
         }
         out
@@ -240,7 +238,7 @@ impl PhonePanel {
             return out;
         }
         let mut open = true;
-        egui::Window::new("Cellulare del cliente")
+        egui::Window::new("Customer's phone")
             .id(egui::Id::unique("finestra-cellulare"))
             .open(&mut open)
             .resizable(true)
@@ -250,11 +248,11 @@ impl PhonePanel {
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     let (txt, col) = if self.connected {
-                        ("Video e audio in diretta", theme::OK)
+                        ("Live video and audio", theme::OK)
                     } else if self.pending() {
-                        ("Il cliente deve inquadrare il QR", theme::MUTED)
+                        ("The customer must scan the QR", theme::MUTED)
                     } else {
-                        ("Non collegato", theme::MUTED)
+                        ("Not connected", theme::MUTED)
                     };
                     ui.label(egui::RichText::new(txt).color(col));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -262,7 +260,7 @@ impl PhonePanel {
                             if ui
                                 .add(
                                     egui::Button::new(
-                                        irss_ui_common::bold("Stacca", 13.0)
+                                        irss_ui_common::bold("Disconnect", 13.0)
                                             .color(theme::DANGER_TEXT),
                                     )
                                     .fill(theme::DANGER_SOFT),
@@ -272,7 +270,7 @@ impl PhonePanel {
                                 out.extend(self.stop());
                             }
                         } else if ui
-                            .add(theme::primary("Mostra il QR al cliente", 13.0))
+                            .add(theme::primary("Show the QR to the customer", 13.0))
                             .clicked()
                         {
                             out.extend(self.start());
@@ -283,10 +281,10 @@ impl PhonePanel {
                                 (
                                     theme::DANGER_SOFT,
                                     theme::DANGER_TEXT,
-                                    "Riaccendi il microfono",
+                                    "Turn the microphone back on",
                                 )
                             } else {
-                                (theme::OK_SOFT, theme::OK, "Spegni il microfono")
+                                (theme::OK_SOFT, theme::OK, "Turn the microphone off")
                             };
                             if art::icon_button(ui, Icon::Mic, fill, fg, tip).clicked() {
                                 a.imposta_muto(!muto);

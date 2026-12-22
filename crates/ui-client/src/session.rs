@@ -211,7 +211,7 @@ where
             let mut source = match open_source(mode) {
                 Ok(s) => s,
                 Err(e) => {
-                    eprintln!("Schermo non disponibile: {e}");
+                    eprintln!("Screen not available: {e}");
                     return;
                 }
             };
@@ -231,7 +231,7 @@ where
         let mut inj = match open_injector(mode) {
             Ok(i) => i,
             Err(e) => {
-                eprintln!("Mouse e tastiera non disponibili: {e}");
+                eprintln!("Mouse and keyboard not available: {e}");
                 return;
             }
         };

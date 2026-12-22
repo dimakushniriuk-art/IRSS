@@ -257,7 +257,7 @@ fn simbolo_della_lingua_di_arrivo() {
     assert_eq!(tiny_vocab().prefix, None);
     assert_eq!(LANGS.len(), 15);
     for l in LANGS {
-        assert_ne!(lang_name(l), "lingua sconosciuta", "{l}");
+        assert_ne!(lang_name(l), "unknown language", "{l}");
     }
 }
 

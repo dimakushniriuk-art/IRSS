@@ -49,7 +49,7 @@ radice = radice.anchor          # radice di fiducia IRSS (obbligatorio)
 revoche = revoche.crl           # elenco di revoca (obbligatorio, riletto a ogni richiesta)
 chiave-registri = registri.pub  # chiave pubblica dei registri (facoltativa)
 modelli = modelli-traduzione    # modelli di traduzione (facoltativa)
-lingua = it                     # it, en, de, fr, es
+lingua = it                     # lingua iniziale della chat (una delle 15); il programma è in inglese
 cartella-file = D:\IRSS         # file ricevuti e registri (predefinita: IRSS-ricevuti)
 chiave = E:\                    # solo se la chiave non va cercata da sola
 ```
@@ -70,7 +70,7 @@ Provato su Linux con finestre vere (Xvfb + xdotool), centralino e cliente veri: 
 - Chiave FIDO2 vera al posto della chiavetta simulata (PIN + tocco).
 - «Annulla» avvisato al centralino: oggi il cliente vede la richiesta finché non risponde o scade (2 minuti); se accetta, nessuno entra nella sessione e il relay la scarta dopo 2 minuti.
 - Ritardo di andata e ritorno nella barra durante la sessione (oggi: banda ricevuta in sessione; ritardo verso il centralino solo nella schermata iniziale).
-- Scelta del file con la finestra di dialogo del sistema; più schermi; testi dell'interfaccia in altre lingue.
+- Scelta del file con la finestra di dialogo del sistema; più schermi.
 - Prova su Windows vero e su schermi con scala diversa da 100%.
 
 ## Mouse e tastiera: consenso del cliente

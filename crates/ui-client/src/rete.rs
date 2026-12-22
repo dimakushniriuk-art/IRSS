@@ -11,7 +11,7 @@ use irss_proto::{
 };
 use irss_transport::client_api::{call, login, send_pending_logs, server_now};
 use irss_transport::{ApiClient, PeerIdentity, RelayClient, Role, establish};
-use irss_ui_common::testi::{f1, testi};
+use irss_ui_common::testi::{EN, f1};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -44,7 +44,7 @@ impl Net {
             server: c
                 .server
                 .parse()
-                .map_err(|_| format!("indirizzo del centralino non valido: {}", c.server))?,
+                .map_err(|_| format!("invalid broker address: {}", c.server))?,
             cert_server: read(&c.cert_server)?,
             anchor: TrustAnchor::from_bytes(&read(&c.radice)?).map_err(|e| e.to_string())?,
             crl: RevocationList::from_bytes(&read(&c.revoche)?).map_err(|e| e.to_string())?,
@@ -85,14 +85,14 @@ pub fn open_key(root: &Path, pin: &str, net: &Net) -> Result<MachineIdentity, St
     irss_hwkey_client::presence_check(&key).map_err(|e| e.to_string())?;
     let cert = Certificate::from_bytes(
         &std::fs::read(key.cert_path())
-            .map_err(|_| "sulla chiave manca il certificato della macchina")?,
+            .map_err(|_| "the machine certificate is missing from the key")?,
     )
     .map_err(|e| e.to_string())?;
     let body = cert
         .verify(&net.anchor, CertKind::Machine, &net.crl, server_now(0))
-        .map_err(|e| format!("il certificato della macchina non è valido: {e}"))?;
+        .map_err(|e| format!("the machine certificate is not valid: {e}"))?;
     if body.public_key != irss_core_crypto::Signer::public_key(&key).to_sec1() {
-        return Err("il certificato sulla chiave non corrisponde alla chiave".into());
+        return Err("the certificate on the key does not match the key".into());
     }
     Ok(MachineIdentity { key, cert, body })
 }
@@ -219,7 +219,7 @@ pub async fn wait_for_technician(
             let mut api = client
                 .api()
                 .await
-                .map_err(|e| format!("centralino non raggiungibile ({e})"))?;
+                .map_err(|e| format!("broker unreachable ({e})"))?;
             let (token, _, offset) = login(&mut api, &id.cert, &id.key, server_now(0)).await?;
             Ok::<_, String>((api, token, offset))
         }
@@ -286,7 +286,7 @@ async fn serve(
     token: [u8; 16],
     offset: i64,
 ) -> Served {
-    let t = testi(lang);
+    let t = &EN;
     let mut code: Option<Code> = None;
     let mut polls = 0u32;
     loop {
@@ -299,7 +299,7 @@ async fn serve(
                     send(Update::Code(c.clone()));
                     code = Some(c);
                 }
-                Err(e) => return Served::Lost(format!("codice non creato: {e}")),
+                Err(e) => return Served::Lost(format!("code not created: {e}")),
             }
         }
         if !tick(id, ctl, send).await {
@@ -312,7 +312,7 @@ async fn serve(
         let view = match call(api, &ApiRequest::Pending { token }).await {
             Ok(ApiResponse::Pending(Some(v))) => v,
             Ok(ApiResponse::Pending(None)) => continue,
-            Ok(_) => return Served::Lost("risposta inattesa del centralino".into()),
+            Ok(_) => return Served::Lost("unexpected answer from the broker".into()),
             Err(e) => return Served::Lost(e),
         };
         // Il codice mostrato è stato usato dal tecnico: dopo la risposta ne serve uno nuovo.
@@ -441,10 +441,7 @@ pub async fn finish_log(
         {
             Ok(k) => Some(k),
             Err(e) => {
-                msgs.push(format!(
-                    "Chiave dei registri non valida ({}: {e}).",
-                    p.display()
-                ));
+                msgs.push(format!("Invalid log key ({}: {e}).", p.display()));
                 None
             }
         },
@@ -452,7 +449,7 @@ pub async fn finish_log(
     };
     match irss_ui_common::save_log(&log, &id.key, &id.cert, audit.as_ref(), logs_dir) {
         Ok((p, msg)) => msgs.push(format!("{msg} ({})", p.display())),
-        Err(e) => msgs.push(format!("Registro di sessione non salvato: {e}")),
+        Err(e) => msgs.push(format!("Session log not saved: {e}")),
     }
     if audit.is_none() {
         return msgs;
@@ -466,7 +463,7 @@ pub async fn finish_log(
     match sent {
         Ok(m) => msgs.extend(m),
         Err(e) => msgs.push(format!(
-            "Registro non consegnato ora ({e}): riprovo alla prossima sessione."
+            "Log not delivered now ({e}): retrying at the next session."
         )),
     }
     msgs

@@ -12,7 +12,7 @@ use egui::RichText;
 use irss_hwkey_client::HwKey;
 use irss_proto::{PendingView, Profile};
 use irss_transport::client_api::server_now;
-use irss_ui_common::testi::{Testi, f1, testi};
+use irss_ui_common::testi::{EN, Testi, f1};
 use irss_ui_common::{Recorder, bold, theme};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -104,7 +104,7 @@ impl ClientApp {
             Ok((c, n)) => (Some(c), Some(n), key_phase(None)),
             Err(e) => (None, None, Phase::Setup(e)),
         };
-        let t = testi(cfg.as_ref().map_or("it", |c| c.lingua.as_str()));
+        let t = &EN;
         let mut app = ClientApp {
             t,
             rt,
@@ -260,7 +260,7 @@ impl ClientApp {
         let (cmd_tx, cmds) = mpsc::channel::<UserCmd>(64);
         let rec = Recorder::new(s.session_id, "cliente", &machine, &s.technician);
         rec.event(&format!(
-            "accettato {}: {}",
+            "accepted {}: {}",
             s.technician,
             s.profile.describe()
         ));
@@ -344,17 +344,17 @@ impl ClientApp {
     }
 
     fn draw_setup(ui: &mut egui::Ui, error: &str) {
-        ui.label(theme::kicker("Configurazione", theme::ACCENT));
-        ui.label(bold("Programma non configurato", 34.0));
+        ui.label(theme::kicker("Configuration", theme::ACCENT));
+        ui.label(bold("Program not configured", 34.0));
         ui.add_space(8.0);
         ui.label(RichText::new(error).color(theme::DANGER_TEXT));
         ui.add_space(8.0);
         ui.label(format!(
-            "Il file {} accanto al programma deve indicare il centralino e i file di fiducia IRSS. Esempio:",
+            "The file {} next to the program must name the broker and the IRSS trust files. Example:",
             crate::config::FILE_NAME
         ));
         ui.code(
-            "server = 203.0.113.10:4433\ncert-server = server.der\nradice = radice.anchor\nrevoche = revoche.crl\nchiave-registri = registri.pub\nlingua = it",
+            "server = 203.0.113.10:4433\ncert-server = server.der\nradice = radice.anchor\nrevoche = revoche.crl\nchiave-registri = registri.pub\nlingua = en",
         );
     }
 
@@ -434,7 +434,7 @@ impl ClientApp {
         match rete::open_key(&root, &pin_text, net) {
             Ok(id) => {
                 if id.key.is_simulated() {
-                    eprintln!("ATTENZIONE: chiave simulata, solo per sviluppo.");
+                    eprintln!("WARNING: simulated key, for development only.");
                 }
                 self.identity = Some(Arc::new(id));
                 self.start_waiting(None);

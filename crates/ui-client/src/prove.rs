@@ -506,7 +506,7 @@ async fn rifiuto_poi_codice_riusato_rifiutato_e_codice_nuovo() {
     match cliente.next(5).await {
         Some(Update::Closed(msg)) => assert_eq!(
             msg,
-            irss_ui_common::testi::f1(irss_ui_common::testi::DE.hai_rifiutato, "Mario Rossi")
+            irss_ui_common::testi::f1(irss_ui_common::testi::EN.hai_rifiutato, "Mario Rossi")
         ),
         _ => panic!("il cliente non ha visto la chiusura"),
     }

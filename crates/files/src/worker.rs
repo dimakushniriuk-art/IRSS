@@ -160,7 +160,7 @@ impl State {
             if !self.cfg.allowed {
                 (self.notify)(Notice::Failed {
                     name: path.display().to_string(),
-                    reason: "il trasferimento file non è stato concesso".into(),
+                    reason: "file transfer was not granted".into(),
                 });
                 continue;
             }
@@ -251,7 +251,7 @@ impl State {
         if !self.cfg.allowed {
             self.send(&FileMsg::Reject {
                 id,
-                reason: "il trasferimento file non è stato concesso".into(),
+                reason: "file transfer was not granted".into(),
             });
             return;
         }
