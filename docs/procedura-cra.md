@@ -12,7 +12,7 @@ Bozza interna. La classe CRA e gli obblighi di segnalazione vanno confermati con
 2. Si riproduce con una prova automatica, se possibile.
 3. Si corregge sul ramo di lavoro, con prova che falliva prima.
 4. `cargo fmt`, `cargo clippy -D warnings`, test con e senza `sim-usb`.
-5. Pull request verso `main`. Dima decide il merge.
+5. Pull request verso `main`. Merge quando la CI è verde.
 
 ## Vulnerabilità
 1. Non pubblicare i dettagli finché non c'è la correzione.

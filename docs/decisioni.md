@@ -237,3 +237,8 @@ Una chiavetta USB normale si copia: la chiave privata è un file. Serve solo a s
 | 2026-12-22 | Su Windows il bind del relay e della porta media riprova se la porta effimera è riservata (errore 10013) | I runner Windows riservano intervalli di porte; un solo tentativo faceva fallire le prove del telefono |
 | 2026-12-22 | La CI misura anche le finestre del profilo `prova` con `sim-usb`, dopo `strip` | Il rilascio senza `sim-usb` non contiene la finestra: misurarlo non dice la dimensione del client. L’obiettivo 15 MB resta; oggi cliente ~26 MB, tecnico ~36 MB |
 | 2026-12-22 | Arabo ancora fuori dalla chat | Il testo misto deve leggersi dritto; oggi un codice come «M2» rischia di comparire al contrario |
+| 2026-12-22 | Cursor mergia su `main` quando la CI è verde, e corregge da solo gli errori di CI | Richiesta di Dima: lavorare senza che lui apra i log o prema Merge |
+| 2026-12-22 | `irss-server --help` stampa l’aiuto ed esce con 0 | La CI misura la RAM con `--help`; prima `--help` era trattato come comando sconosciuto e usciva con 1 |
+| 2026-12-22 | Se un modello OPUS-MT non ha `model.shared.weight`, lo script copia gli embedding del decoder | Candle legge solo `shared`; fr-en e nl-en arrivano con `decoder.embed_tokens` |
+| 2026-12-22 | Build Windows riproducibili con `/Brepro` oltre a `SOURCE_DATE_EPOCH` | Il linker MSVC scrive data e ora nel PE; `/Brepro` le rende fisse |
+| 2026-12-22 | Il job `riproducibile-windows` gira anche sulle pull request | Prima si vedeva solo dopo il merge su `main`; il merge aspetta la CI verde della PR |

@@ -41,8 +41,10 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 - **Blocco 12:** Opus nel collegamento del telefono, G.711 di ripiego. CI traduce le 15 lingue con frasi tecniche. Arabo fuori finché il testo misto non si legge dritto.
 - **Blocco 13:** [confronto-teamviewer-anydesk.md](confronto-teamviewer-anydesk.md), [procedura-cra.md](procedura-cra.md), [privacy.md](privacy.md), [manuale-costruttore.md](manuale-costruttore.md). CI: build riproducibili Windows, prove casuali più lunghe, misure, cargo-fuzz breve.
 - **Tutto ciò che resta da fare** è nel riepilogo in cima a [piano.md](piano.md) e in [blocchi.md](blocchi.md).
-- **Prossimo lavoro senza Dima:** merge di questa PR dopo che Dima la indica. Fuori dai blocchi restano collaudo Windows, chiavette vere, dominio, telefoni veri.
-- **Serve da Dima:** secondo revisore, secondo custode della CA, dominio; YubiKey vere prima di chiudere il passo 6; merge di questa PR; prove insieme sul PC, sulle chiavette e sui telefoni.
+- **CI di `main` dopo la PR #27 (22/12 sera):** i job `check` Linux/Windows sono verdi. Rossi: `misure` (`irss-server --help` usciva con errore), `traduzione` (fr-en e nl-en senza `model.shared.weight`), `riproducibile-windows` (impronte diverse). Correzione sul ramo `cursor/fix-ci-main-554b`: `--help` esce con 0; lo script dei modelli copia `model.shared.weight`; Windows usa `/Brepro`. Prove locali: fmt, clippy, test con e senza `sim-usb`, `cargo deny`, `--help`, traduzione con i modelli veri (anche fr-en e nl-en). Il job Windows ora gira anche sulla PR.
+- **Merge (22/12 sera):** Dima ha chiesto che Cursor mergi da solo quando la CI è verde, e che legga e corregga gli errori senza di lui.
+- **Prossimo lavoro senza Dima:** chiudere la CI di `main` (misure, traduzione, build riproducibili Windows). Fuori dai blocchi restano collaudo Windows, chiavette vere, dominio, telefoni veri.
+- **Serve da Dima:** secondo revisore, secondo custode della CA, dominio; YubiKey vere prima di chiudere il passo 6; prove insieme sul PC, sulle chiavette e sui telefoni.
 
 ## Cosa è stato fatto e perché
 
@@ -50,6 +52,7 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 |---|---|---|
 | 2026-12-22 | Buchi dei blocchi 4, 6, 8–13 chiusi: gettone, revoca immediata, Opus, manifesto firmato, CI | Restano solo le prove da fare insieme a Dima (Windows, chiavette, dominio, telefoni, approvazioni) |
 | 2026-12-22 | Blocchi 8–13/13: 10 tecnici, 100 sessioni, interfacce, pacchetto, documenti | Una macchina può essere vista da più tecnici con un solo comando; il centralino regge 100 sessioni; il pilota si installa e si aggiorna con manifesto firmato |
+| 2026-12-22 | Merge e correzione CI in autonomia, su richiesta di Dima | Deve poter lavorare senza aprire i log né premere Merge |
 | 2026-12-22 | Blocchi 5–7/13: console HTTPS, registro firmato, postazione CA senza YubiKey | Il centralino si governa senza leggere i contenuti di sessione; la coda del registro tagliata si scopre; le chiavi vere restano dietro l’interfaccia |
 | 2026-12-22 | Blocco 4/13: dati del centralino (SQLite, migrazione, backup e ripristino) | Macchine, sessioni e codici usati devono sopravvivere al riavvio senza restare solo in memoria |
 | 2026-12-22 | Blocco 3/13: rete e centralino (certificato stabile, battito di sessione, TCP, proxy, riconnessione, dominio) | Le reti industriali bloccano spesso UDP; il certificato non deve cambiare a ogni avvio |

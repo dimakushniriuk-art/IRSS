@@ -171,6 +171,22 @@ def prepara(coppia, radice):
         for k, v in originali.items()
         if not k.endswith("embed_positions.weight") and k != "lm_head.weight"
     }
+    # Alcune conversioni Hugging Face non hanno model.shared.weight e tengono
+    # solo model.decoder.embed_tokens.weight. Candle (Marian) legge shared.
+    if "model.shared.weight" not in pesi:
+        sorgente = None
+        for chiave in (
+            "model.encoder.embed_tokens.weight",
+            "model.decoder.embed_tokens.weight",
+        ):
+            if chiave in originali:
+                sorgente = originali[chiave]
+                break
+        if sorgente is None:
+            sys.exit(f"{nome}: manca model.shared.weight e gli embedding")
+        pesi["model.shared.weight"] = np.ascontiguousarray(sorgente.astype(np.float16))
+    pesi.pop("model.encoder.embed_tokens.weight", None)
+    pesi.pop("model.decoder.embed_tokens.weight", None)
     save_file(pesi, os.path.join(dest, "model.safetensors"))
 
     # Vocabolario: pezzi SentencePiece della lingua di partenza + id comuni.
