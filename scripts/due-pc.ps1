@@ -22,7 +22,8 @@ param(
     [string]$CartellaCliente = "",
     [string]$CartellaTecnico = "",
     [switch]$SenzaFirewall,
-    [switch]$SenzaElevazione
+    [switch]$SenzaElevazione,
+    [switch]$SenzaTelefono
 )
 $ErrorActionPreference = "Stop"
 # I .bat leggono lo stdout: un throw da solo finisce sullo stderr e in CI non si vede.
@@ -35,7 +36,9 @@ $Prova = Join-Path $env:USERPROFILE "IRSS-prova"
 $DuePc = Join-Path $env:USERPROFILE "IRSS-due-pc"
 $Ca = Join-Path $Prova "ca"
 $Porta = 4433
+$PortaMedia = 3478
 $NomeFw = "IRSS due PC UDP 4433"
+$NomeFwMedia = "IRSS due PC UDP 3478"
 
 function Scrivi-Cfg([string]$percorso, [string[]]$righe) {
     $utf8 = New-Object System.Text.UTF8Encoding $false
@@ -151,6 +154,49 @@ function Apri-Firewall {
     $null = netsh advfirewall firewall add rule name="$NomeFw" dir=in action=allow protocol=UDP localport=$Porta profile=private
     if ($LASTEXITCODE -ne 0) { throw "regola del firewall non creata" }
     Write-Host "Firewall: consentito UDP $Porta sulle reti private."
+    if (-not $SenzaTelefono) {
+        netsh advfirewall firewall delete rule name="$NomeFwMedia" | Out-Null
+        $null = netsh advfirewall firewall add rule name="$NomeFwMedia" dir=in action=allow protocol=UDP localport=$PortaMedia profile=private
+        if ($LASTEXITCODE -ne 0) { throw "regola del firewall per il cellulare non creata" }
+        Write-Host "Firewall: consentito UDP $PortaMedia (video e audio del cellulare) sulle reti private."
+    }
+}
+function Trova-Cloudflared {
+    foreach ($p in @(
+            (Join-Path $B "cloudflared.exe"),
+            (Join-Path $DuePc "cloudflared.exe"),
+            (Join-Path $Prova "cloudflared.exe")
+        )) {
+        if (Test-Path $p) { return $p }
+    }
+    $nelPath = Get-Command cloudflared -ErrorAction SilentlyContinue
+    if ($nelPath) { return $nelPath.Source }
+    $dest = Join-Path $Prova "cloudflared.exe"
+    Write-Host "== Scarico cloudflared (Cloudflare, GitHub ufficiale)"
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    Invoke-WebRequest -UseBasicParsing -OutFile $dest `
+        "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe"
+    return $dest
+}
+function Avvia-Pagina-Telefono {
+    Get-Process cloudflared -ErrorAction SilentlyContinue | Stop-Process -Force
+    $Cf = Trova-Cloudflared
+    $CfLog = Join-Path $DuePc "cloudflared.log"
+    Remove-Item -ErrorAction SilentlyContinue $CfLog
+    Write-Host "== Avvio del tunnel HTTPS temporaneo per la pagina del cellulare"
+    Start-Process -FilePath $Cf -WorkingDirectory $DuePc -WindowStyle Minimized -ArgumentList @(
+        "tunnel", "--no-autoupdate", "--logfile", (Q $CfLog), "--url", "http://127.0.0.1:8443")
+    $pagina = $null
+    for ($i = 0; $i -lt 60 -and -not $pagina; $i++) {
+        Start-Sleep -Milliseconds 500
+        if (Test-Path $CfLog) {
+            $t = [regex]::Match((Get-Content -Raw $CfLog), "https://[a-z0-9-]+\.trycloudflare\.com")
+            if ($t.Success) { $pagina = $t.Value }
+        }
+    }
+    if (-not $pagina) { throw "tunnel HTTPS del cellulare non partito: vedi $CfLog" }
+    Write-Host "== Pagina del telefono: $pagina/t"
+    return $pagina
 }
 function Scrivi-Cfg-Avvio([string]$ruolo, [string]$cartellaProg, [string]$radiceUsb) {
     $ind = Join-Path $cartellaProg "server.txt"
@@ -189,7 +235,7 @@ function Scrivi-Cfg-Avvio([string]$ruolo, [string]$cartellaProg, [string]$radice
 
 switch ($Azione) {
     "chiudi" {
-        Get-Process irss-server, irss-ui-client, irss-ui-tech -ErrorAction SilentlyContinue | Stop-Process -Force
+        Get-Process irss-server, irss-ui-client, irss-ui-tech, cloudflared -ErrorAction SilentlyContinue | Stop-Process -Force
         Write-Host "Programmi IRSS chiusi."
         return
     }
@@ -264,20 +310,31 @@ switch ($Azione) {
         Esegui $caTool @("revoca", "--ca", "ca")
         Pop-Location
 
-        Get-Process irss-server -ErrorAction SilentlyContinue | Stop-Process -Force
+        Get-Process irss-server, cloudflared -ErrorAction SilentlyContinue | Stop-Process -Force
         Start-Sleep -Milliseconds 400
         Apri-Firewall
 
+        $ExtraServer = @()
+        if (-not $SenzaTelefono) {
+            $Pagina = Avvia-Pagina-Telefono
+            $ExtraServer = @(
+                "--web", "127.0.0.1:8443",
+                "--web-indirizzo", $Pagina,
+                "--media", "0.0.0.0:$PortaMedia",
+                "--media-pubblico", "$($rete.Ip):$PortaMedia"
+            )
+        }
+
         $cert = Join-Path $DuePc "server.der"
         $chiave = Join-Path $DuePc "server.key"
-        Start-Process -FilePath $serverExe -WorkingDirectory $DuePc -ArgumentList @(
+        Start-Process -FilePath $serverExe -WorkingDirectory $DuePc -ArgumentList (@(
             "avvia", "--ascolta", "0.0.0.0:$Porta",
             "--cert-server", (Q $cert),
             "--chiave-server", (Q $chiave),
             "--radice", (Q (Join-Path $Ca "radice.anchor")),
             "--revoche", (Q (Join-Path $Ca "revoche.crl")),
             "--dati", (Q (Join-Path $DuePc "dati"))
-        )
+        ) + $ExtraServer)
         $ok = $false
         for ($i = 0; $i -lt 50; $i++) {
             Start-Sleep -Milliseconds 200
@@ -294,6 +351,10 @@ switch ($Azione) {
         Write-Host "  1. Togli la chiavetta del CLIENTE, mettila nel PC cliente (stesso Wi-Fi), apri IRSS-CLIENTE\AVVIA-CLIENTE.bat"
         Write-Host "  2. Su questo PC lascia la chiavetta del TECNICO e apri IRSS-TECNICO\AVVIA-TECNICO.bat"
         Write-Host "  3. Cliente: PIN 123456. Tecnico: PIN 222222. Poi codice, Connect, ACCEPT."
+        if (-not $SenzaTelefono) {
+            Write-Host "  4. Cellulare (stesso Wi-Fi): sul cliente Connect phone, oppure sul tecnico Show the QR to the customer."
+            Write-Host "     Il QR compare sul PC del cliente. Il telefono inquadra il QR e apre la pagina."
+        }
         Write-Host "Per fermare tutto: CHIUDI-DUE-PC.bat"
         return
     }

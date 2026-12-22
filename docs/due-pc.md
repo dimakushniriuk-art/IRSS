@@ -24,11 +24,12 @@ Le chiavette **non** vengono formattate: restano le chiavi già create.
 
 ## Ogni prova
 
-1. Sul PC del tecnico, chiavette ancora inserite: doppio clic su `AVVIA-SERVER.bat`. Accetta l'amministratore (serve al firewall, UDP 4433, reti private).
-2. Atteso: finestra del centralino, riga con l'indirizzo di questo PC (es. `192.168.1.10:4433`), chiavette aggiornate.
+1. Sul PC del tecnico, chiavette ancora inserite: doppio clic su `AVVIA-SERVER.bat`. Accetta l'amministratore (serve al firewall, UDP 4433 e UDP 3478, reti private). La prima volta scarica `cloudflared`.
+2. Atteso: finestra del centralino, riga con l'indirizzo di questo PC (es. `192.168.1.10:4433`), pagina del telefono `https://….trycloudflare.com/t`, chiavette aggiornate.
 3. Togli la chiavetta del **cliente**, mettila nel **PC cliente**. Aprila e doppio clic su `IRSS-CLIENTE\AVVIA-CLIENTE.bat`.
 4. Sul PC del tecnico, chiavetta del tecnico inserita: doppio clic su `IRSS-TECNICO\AVVIA-TECNICO.bat`.
 5. Cliente: PIN `123456`, **Copy code**. Tecnico: PIN `222222`, Ctrl+V, **Connect to the machine**. Cliente: **ACCEPT**.
+6. Cellulare, stesso Wi-Fi: sul cliente **Connect phone**, oppure sul tecnico **Show the QR to the customer**. Il QR compare sul **PC del cliente**. Il telefono inquadra il QR, apre la pagina, **Start camera**.
 
 Se Windows mostra SmartScreen: **Ulteriori informazioni** → **Esegui comunque**. I programmi di sviluppo non sono firmati.
 
@@ -40,6 +41,8 @@ Se Windows mostra SmartScreen: **Ulteriori informazioni** → **Esegui comunque*
 | Cliente non raggiunge il centralino | Stesso Wi-Fi; rete Privata; `AVVIA-SERVER.bat` ancora aperto; se il Wi-Fi ha cambiato indirizzo, aggiorna di nuovo le chiavette. |
 | Chiavetta non trovata | Lettera diversa: va bene, gli script cercano `IRSS-SIM`. Controlla che sia la chiavetta giusta (cliente = `machine.cert`, tecnico = `technician.cert`). |
 | Firewall | `AVVIA-SERVER.bat` deve girare come amministratore. |
+| `Phone not available` / `cellulare non attivo` | Il centralino è partito senza cellulare. Chiudi con `CHIUDI-DUE-PC.bat` e rilancia `AVVIA-SERVER.bat` dal pacchetto nuovo. |
+| QR del cellulare non si vede sul tecnico | Normale: il QR compare sul PC del cliente. Sul tecnico resta la finestra «Customer's phone». |
 
 A fine prova: `CHIUDI-DUE-PC.bat` sul PC del tecnico.
 

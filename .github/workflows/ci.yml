@@ -79,7 +79,7 @@ jobs:
           if (-not (Test-Path "$cli\IRSS-CLIENTE\irss-ui-client.exe")) { exit 1 }
           if (-not (Test-Path "$tec\IRSS-TECNICO\irss-ui-tech.exe")) { exit 1 }
           if (-not (Test-Path "$cli\IRSS-CLIENTE\AVVIA-CLIENTE.bat")) { exit 1 }
-          powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\due-pc.ps1 -Azione server -SenzaFirewall -SenzaElevazione -CartellaCliente $cli -CartellaTecnico $tec
+          powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\due-pc.ps1 -Azione server -SenzaFirewall -SenzaElevazione -SenzaTelefono -CartellaCliente $cli -CartellaTecnico $tec
           if ($LASTEXITCODE -ne 0) { exit 1 }
           if (-not (Test-Path "$env:USERPROFILE\IRSS-due-pc\server.der")) { exit 1 }
           if (-not (Test-Path "$env:USERPROFILE\IRSS-due-pc\server.key")) { exit 1 }
@@ -88,7 +88,7 @@ jobs:
           if (Test-Path "$cli\IRSS-CLIENTE\server.key") { throw "la chiave del centralino non deve finire sulla chiavetta del cliente" }
           $cert1 = [IO.File]::ReadAllBytes("$env:USERPROFILE\IRSS-due-pc\server.der")
           powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\due-pc.ps1 -Azione chiudi
-          powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\due-pc.ps1 -Azione server -SenzaFirewall -SenzaElevazione -CartellaCliente $cli -CartellaTecnico $tec
+          powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\due-pc.ps1 -Azione server -SenzaFirewall -SenzaElevazione -SenzaTelefono -CartellaCliente $cli -CartellaTecnico $tec
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $cert2 = [IO.File]::ReadAllBytes("$env:USERPROFILE\IRSS-due-pc\server.der")
           if ([Convert]::ToBase64String($cert1) -ne [Convert]::ToBase64String($cert2)) { throw "il certificato del centralino e' cambiato al riavvio" }

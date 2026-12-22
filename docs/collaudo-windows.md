@@ -192,8 +192,9 @@ Procedura completa: [due-pc.md](due-pc.md) (nel pacchetto: `LEGGIMI-due-pc.md`).
 - [ ] **P9.5** PC tecnico, chiavetta tecnico: `IRSS-TECNICO\AVVIA-TECNICO.bat`. PIN `222222`, codice, **Connect to the machine**. Cliente: **ACCEPT**.
 - [ ] **P9.6** Atteso: il tecnico vede lo schermo **vero** del PC cliente (non l'effetto specchio). Chat nei due sensi.
 - [ ] **P9.7** Cliente: **ENABLE MOUSE AND KEYBOARD**. Il tecnico muove il mouse sul PC cliente.
-- [ ] **P9.8** Togliere la chiavetta del cliente. Atteso: sessione chiusa entro un secondo su entrambi i PC.
-- [ ] **P9.9** `CHIUDI-DUE-PC.bat` sul PC del tecnico. Riavviare `AVVIA-SERVER.bat`: le chiavette già aggiornate devono collegarsi ancora (certificato stabile).
+- [ ] **P9.8** Cellulare sullo stesso Wi-Fi: cliente **Connect phone**, oppure tecnico **Show the QR to the customer**. Atteso: il QR compare sul PC del cliente. Il telefono apre la pagina e il tecnico vede il video.
+- [ ] **P9.9** Togliere la chiavetta del cliente. Atteso: sessione chiusa entro un secondo su entrambi i PC.
+- [ ] **P9.10** `CHIUDI-DUE-PC.bat` sul PC del tecnico. Riavviare `AVVIA-SERVER.bat`: le chiavette già aggiornate devono collegarsi ancora (certificato stabile).
 
 ---
 
