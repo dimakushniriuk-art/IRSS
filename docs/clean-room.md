@@ -18,3 +18,4 @@ Chi scrive codice IRSS non legge codice con licenza copyleft (GPL, AGPL, LGPL). 
 | 2026-12-22 | Claude | Norma ITU-T G.711 (legge µ), MDN per WebRTC/getUserMedia/SubtleCrypto, articolo webrtc.ventures su WebTransport | Pubblici | Codifica G.711 e pagina web scritte da zero |
 | 2026-12-22 | Claude | Elenco dei modelli Helsinki-NLP su Hugging Face (API pubblica) e schede di opus-mt-en-zh, en-ar, en-zlw, tc-big-en-pt | CC-BY-4.0 / Apache-2.0 | Solo nomi dei modelli e simboli di lingua; nessun codice |
 | 2026-12-22 | Claude | Sorgente di `epaint` 0.38.1 (uso di `harfrust` per la forma del testo) | MIT OR Apache-2.0 | Solo per capire come mostra arabo e hindi; nessun codice copiato |
+| 2026-12-22 | Claude | Documentazione e API pubbliche di `krilla` 0.8.2, `skrifa` 0.42, `jiff` 1.1, `windows-registry` 0.101 | MIT OR Apache-2.0 (jiff: Unlicense OR MIT) | Rapporto PDF: solo uso delle API; impaginazione e a capo scritti da zero |

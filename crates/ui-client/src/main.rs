@@ -441,7 +441,11 @@ async fn session_window(
             mode,
             files_dir,
             lang,
-            Front { cmds, show },
+            Front {
+                cmds,
+                show,
+                report: None,
+            },
         )
         .await;
         if let Ok(mut s) = sh.lock() {

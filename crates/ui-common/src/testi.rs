@@ -140,6 +140,8 @@ pub struct Testi {
     pub lingua_ora: &'static str,
     pub trad_auto: &'static str,
     pub trad_incerta: &'static str,
+    pub rapporto_salvato: &'static str,
+    pub rapporto_ko: &'static str,
 }
 
 /// Testi in `it`.
@@ -273,6 +275,8 @@ pub static IT: Testi = Testi {
     lingua_ora: "Lingua della chat: {}. I messaggi del tecnico arrivano tradotti in questa lingua.",
     trad_auto: "Traduzione automatica. Originale: {}",
     trad_incerta: "Traduzione automatica incerta: chiedi conferma al tecnico. Originale: {}",
+    rapporto_salvato: "Il tecnico ha scritto il rapporto dell'assistenza: salvato in {}",
+    rapporto_ko: "Rapporto dell'assistenza non salvato: {}",
 };
 
 /// Testi in `en`.
@@ -406,6 +410,8 @@ pub static EN: Testi = Testi {
     lingua_ora: "Chat language: {}. The technician's messages arrive translated into this language.",
     trad_auto: "Automatic translation. Original: {}",
     trad_incerta: "Uncertain automatic translation: ask the technician to confirm. Original: {}",
+    rapporto_salvato: "The technician wrote the support report: saved in {}",
+    rapporto_ko: "Support report not saved: {}",
 };
 
 /// Testi in `de`.
@@ -539,6 +545,8 @@ pub static DE: Testi = Testi {
     lingua_ora: "Chat-Sprache: {}. Die Nachrichten des Technikers kommen in dieser Sprache übersetzt an.",
     trad_auto: "Automatische Übersetzung. Original: {}",
     trad_incerta: "Unsichere automatische Übersetzung: Bitten Sie den Techniker um Bestätigung. Original: {}",
+    rapporto_salvato: "Der Techniker hat den Servicebericht geschrieben: gespeichert in {}",
+    rapporto_ko: "Servicebericht nicht gespeichert: {}",
 };
 
 /// Testi in `fr`.
@@ -672,6 +680,8 @@ pub static FR: Testi = Testi {
     lingua_ora: "Langue du chat : {}. Les messages du technicien arrivent traduits dans cette langue.",
     trad_auto: "Traduction automatique. Original : {}",
     trad_incerta: "Traduction automatique incertaine : demandez confirmation au technicien. Original : {}",
+    rapporto_salvato: "Le technicien a rédigé le rapport d'assistance : enregistré dans {}",
+    rapporto_ko: "Rapport d'assistance non enregistré : {}",
 };
 
 /// Testi in `es`.
@@ -805,6 +815,8 @@ pub static ES: Testi = Testi {
     lingua_ora: "Idioma del chat: {}. Los mensajes del técnico llegan traducidos a este idioma.",
     trad_auto: "Traducción automática. Original: {}",
     trad_incerta: "Traducción automática dudosa: pida confirmación al técnico. Original: {}",
+    rapporto_salvato: "El técnico ha escrito el informe de asistencia: guardado en {}",
+    rapporto_ko: "Informe de asistencia no guardado: {}",
 };
 
 /// Testi per la lingua indicata (inglese se non c'è).

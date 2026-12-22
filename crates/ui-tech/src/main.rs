@@ -16,6 +16,8 @@ mod config;
 #[cfg_attr(not(feature = "sim-usb"), allow(dead_code))]
 mod cronologia;
 #[cfg(feature = "sim-usb")]
+mod rapporto;
+#[cfg(feature = "sim-usb")]
 mod rete;
 #[cfg(feature = "sim-usb")]
 mod viewer;

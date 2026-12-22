@@ -356,6 +356,7 @@ fn avvia_macchina(
         Front {
             cmds,
             show: Arc::new(|_| {}),
+            report: None,
         },
     ));
     (cmd_tx, task, client)

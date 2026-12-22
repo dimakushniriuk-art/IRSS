@@ -16,6 +16,9 @@ irss-proto = { version = "0.0.0", path = "../proto" }
 irss-screen = { version = "0.0.0", path = "../screen" }
 irss-translate = { version = "0.0.0", path = "../translate" }
 irss-transport = { version = "0.0.0", path = "../transport" }
+jiff = "1"
+krilla = "0.8"
+skrifa = "0.42.1"
 tokio = { version = "1.55.0", features = ["sync"] }
 
 [lints]
@@ -24,3 +27,6 @@ workspace = true
 [dev-dependencies]
 sha2 = "0.11.3"
 tempfile = "3.27.0"
+
+[target."cfg(windows)".dependencies]
+windows-registry = "0.101"

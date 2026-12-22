@@ -306,6 +306,21 @@ impl ClientApp {
             profile,
             ..
         } = s;
+        // Rapporto PDF del tecnico: Documenti\Assistenza (o la cartella scelta).
+        let report = irss_ui_common::report::ReportContext {
+            dir: cfg.reports_dir(),
+            lang: lang.clone(),
+            customer: id.body.organization.clone(),
+            machine: id.body.subject.clone(),
+            technician: format!("{} ({})", s.technician, s.technician_org),
+            perms: irss_ui_common::report::perms_text(
+                &lang,
+                profile.view,
+                profile.control,
+                profile.files,
+            ),
+            started: unix_now(),
+        };
         self.rt.spawn(async move {
             let reason = machine_session(
                 channel,
@@ -314,7 +329,11 @@ impl ClientApp {
                 mode,
                 files_dir,
                 lang,
-                Front { cmds, show },
+                Front {
+                    cmds,
+                    show,
+                    report: Some(report),
+                },
             )
             .await;
             if let Ok(mut s) = sh.lock() {
@@ -797,6 +816,13 @@ impl eframe::App for ClientApp {
                 Phase::Session(_) => {}
             });
     }
+}
+
+/// Ora attuale (secondi Unix).
+fn unix_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0))
 }
 
 #[cfg(test)]
