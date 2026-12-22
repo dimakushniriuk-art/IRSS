@@ -29,12 +29,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let web = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let web_addr = web.local_addr()?;
     tokio::spawn(irss_server::web::serve(web, None, hub.clone()));
+    hub.imposta_pagina(&format!("http://{web_addr}"));
 
     let client = RelayClient::new(relay_addr, &cert)?;
     let mut cel = tecnico::avvia(&client, [1; 16], [2; 16]).await?;
     println!(
         "INDIRIZZO {}",
-        cel.invito.indirizzo(&format!("http://{web_addr}"))
+        cel.indirizzo()
+            .ok_or("il centralino non dichiara la pagina")?
     );
 
     let fine = Instant::now() + Duration::from_secs(secondi);

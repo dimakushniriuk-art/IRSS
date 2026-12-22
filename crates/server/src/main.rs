@@ -18,6 +18,7 @@ Comandi:
       Cellulare del cliente (facoltativo):
         --web IP:PORTA --web-cert FILE.pem --web-chiave FILE.pem   pagina HTTPS per il telefono
         --media IP:PORTA [--media-pubblico IP:PORTA]               porta UDP per video e audio
+        --web-indirizzo https://dominio   indirizzo pubblico della pagina (per il QR)
       Senza --web-cert la pagina va in HTTP solo su un indirizzo locale (prove).
   verifica-registro --dati DIR
       controlla che il registro eventi non sia stato alterato
@@ -175,6 +176,19 @@ fn start(args: &[String]) -> Result<(), String> {
                     listener.local_addr().map_err(|e| e.to_string())?,
                     hub.indirizzo_media()
                 );
+                let pagina = match opt(args, "--web-indirizzo") {
+                    Some(p) => p,
+                    None => format!(
+                        "{}://{}",
+                        if tls.is_some() { "https" } else { "http" },
+                        listener.local_addr().map_err(|e| e.to_string())?
+                    ),
+                };
+                if !pagina.starts_with("https://") && tls.is_some() {
+                    return Err("--web-indirizzo: serve https://".into());
+                }
+                hub.imposta_pagina(&pagina);
+                println!("Indirizzo della pagina nel QR: {pagina}/t");
                 let h = hub.clone();
                 let web_task = irss_server::web::serve(listener, tls, h);
                 tokio::spawn(async move {

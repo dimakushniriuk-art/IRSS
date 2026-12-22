@@ -436,9 +436,8 @@ impl SessionView {
             ui.label(RichText::new(t.tel_spiega).color(theme::MUTED));
             ui.add_space(8.0);
             if let Some(url) = &st.url {
-                if self.phone_qr.as_ref().is_none_or(|(u, _)| u != url)
-                    && let Ok(m) = crate::qr::QrMatrix::encode(url)
-                {
+                let new_code = self.phone_qr.as_ref().is_none_or(|(u, _)| u != url);
+                if new_code && let Ok(m) = crate::qr::QrMatrix::encode(url) {
                     let img = m.image(6);
                     let tex =
                         ui.ctx()
@@ -448,7 +447,11 @@ impl SessionView {
                 ui.label(bold(t.tel_scansiona, 16.0));
                 if let Some((_, tex)) = &self.phone_qr {
                     let side = 260.0f32.min(ui.available_width());
-                    ui.add(egui::Image::new(tex).fit_to_exact_size(egui::vec2(side, side)));
+                    let r = ui.add(egui::Image::new(tex).fit_to_exact_size(egui::vec2(side, side)));
+                    // Codice nuovo (anche chiesto dal tecnico): si porta in vista.
+                    if new_code {
+                        r.scroll_to_me(Some(egui::Align::Center));
+                    }
                 }
                 let host = url
                     .split("://")
