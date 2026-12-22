@@ -14,6 +14,7 @@ Codice 100% proprietario in Rust, sviluppato per la certificazione IEC 62443-4-1
 - [Passo 1: decisioni legali e organizzative](docs/passo-01-decisioni.md)
 - [Registro delle decisioni](docs/decisioni.md)
 - [Registro clean room](docs/clean-room.md)
+- [Documentazione delle funzioni, con schermate](documentazione/README.md)
 
 ## Struttura
 
@@ -30,6 +31,7 @@ Codice 100% proprietario in Rust, sviluppato per la certificazione IEC 62443-4-1
 | `crates/ui-client`, `crates/ui-tech` | Programmi del cliente e del tecnico |
 | `crates/server` | Centralino e relay |
 | `crates/ca-tool` | Strumento offline della CA IRSS |
+| `documentazione/` | Una cartella per ogni funzione completa, con schermate |
 
 ## Regole
 
