@@ -71,6 +71,8 @@ fn transport_config() -> Result<Arc<quinn::TransportConfig>, TransportError> {
     // su una rete con perdite casuali (4G, radio) crolla a una frazione della
     // banda; BBR misura banda e ritardo e resta veloce (misura in rete-scarsa).
     t.congestion_controller_factory(Arc::new(quinn::congestion::BbrConfig::default()));
+    t.datagram_receive_buffer_size(Some(2 * 1024 * 1024));
+    t.datagram_send_buffer_size(2 * 1024 * 1024);
     Ok(Arc::new(t))
 }
 
@@ -453,10 +455,28 @@ async fn bridge(a: Waiting, b: Waiting) {
         let _ = tokio::io::copy(&mut b_recv, &mut a_send).await;
         let _ = a_send.shutdown().await;
     };
+    let a_d = a_conn.clone();
+    let b_d = b_conn.clone();
+    let a_d2 = a_conn.clone();
+    let b_d2 = b_conn.clone();
+    let ad = async move {
+        while let Ok(d) = a_d.read_datagram().await {
+            let _ = b_d.send_datagram(d);
+        }
+    };
+    let bd = async move {
+        while let Ok(d) = b_d2.read_datagram().await {
+            let _ = a_d2.send_datagram(d);
+        }
+    };
+    let a_closed = a_conn.clone();
+    let b_closed = b_conn.clone();
     tokio::select! {
         _ = async { tokio::join!(ab, ba) } => {}
-        _ = a_conn.closed() => {}
-        _ = b_conn.closed() => {}
+        _ = ad => {}
+        _ = bd => {}
+        _ = a_closed.closed() => {}
+        _ = b_closed.closed() => {}
     }
     // Breve attesa perché i dati già inviati vengano confermati, poi chiusura.
     tokio::time::sleep(Duration::from_millis(200)).await;
@@ -465,6 +485,7 @@ async fn bridge(a: Waiting, b: Waiting) {
 }
 
 /// Client del relay (cliente o tecnico).
+#[derive(Clone)]
 pub struct RelayClient {
     endpoint: Endpoint,
     relay: SocketAddr,
@@ -600,6 +621,13 @@ pub struct RelayStream {
     io: Join<RecvStream, SendStream>,
     _conn: Connection,
     _endpoint: Endpoint,
+}
+
+impl RelayStream {
+    /// Connessione QUIC verso il relay (datagrammi dello schermo).
+    pub fn connection(&self) -> Connection {
+        self._conn.clone()
+    }
 }
 
 impl Drop for RelayStream {

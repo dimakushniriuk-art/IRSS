@@ -9,8 +9,12 @@
 
 use serde::{Deserialize, Serialize};
 
+mod monitors;
+mod pointer;
 mod source;
 pub mod video;
+pub use monitors::{MonitorInfo, ScreenCtrl, synthetic_monitors};
+pub use pointer::draw_pointer;
 #[cfg(windows)]
 pub use source::WindowsSource;
 pub use source::{FrameSource, SyntheticSource};
@@ -207,6 +211,16 @@ impl Encoder {
                 s.set_bitrate(bitrate);
             }
         }
+    }
+
+    /// Dopo un cambio di schermo o una riconnessione: la prossima immagine
+    /// parte di nuovo per intero.
+    pub fn reset(&mut self) {
+        let video = self.video;
+        *self = Encoder {
+            video,
+            ..Self::default()
+        };
     }
 
     /// Restituisce i messaggi da inviare (vuoto se nulla è cambiato).
@@ -417,6 +431,11 @@ impl Decoder {
     /// Immagine attuale, se ne è arrivata almeno una.
     pub fn frame(&self) -> Option<&Frame> {
         self.frame.as_ref()
+    }
+
+    /// Dopo un pezzo perso o un cambio di schermo: si riparte da zero.
+    pub fn reset(&mut self) {
+        *self = Self::default();
     }
 
     /// Applica un messaggio. Restituisce `true` se l'immagine è cambiata.

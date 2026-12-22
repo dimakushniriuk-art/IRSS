@@ -262,6 +262,8 @@ impl InputGate {
 pub trait Injector {
     /// Invia un evento già filtrato.
     fn inject(&mut self, ev: &InputEvent) -> Result<(), InputError>;
+    /// Schermo su cui mappare il mouse (origine e dimensione nel desktop virtuale).
+    fn set_monitor(&mut self, _x: i32, _y: i32, _w: u32, _h: u32) {}
 }
 
 /// Iniettore di prova: scrive gli eventi nel terminale invece di inviarli.

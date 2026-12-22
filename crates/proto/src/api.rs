@@ -77,6 +77,20 @@ pub enum ApiRequest {
         #[serde(with = "serde_bytes")]
         decision: Vec<u8>,
     },
+    /// Il tecnico annulla la propria richiesta ancora in attesa.
+    CancelRequest {
+        /// Token di login del tecnico.
+        token: [u8; 16],
+        /// Richiesta da annullare.
+        id: [u8; 16],
+    },
+    /// Un capo dichiara chiusa la sessione già accettata: niente riconnessione.
+    SessionClosed {
+        /// Token di login.
+        token: [u8; 16],
+        /// Sessione.
+        session_id: [u8; 16],
+    },
 }
 
 /// Richiesta in attesa vista dal cliente.
@@ -116,6 +130,8 @@ pub enum ApiState {
     Rejected,
     /// Nessuna risposta in tempo.
     TimedOut,
+    /// Annullata dal tecnico prima della risposta del cliente.
+    Cancelled,
 }
 
 /// Risposta del centralino.
@@ -152,6 +168,8 @@ pub enum ApiResponse {
     LogPart(u64),
     /// Errore, con il motivo.
     Error(String),
+    /// Richiesta annullata o sessione chiusa.
+    Done,
 }
 
 impl ApiRequest {

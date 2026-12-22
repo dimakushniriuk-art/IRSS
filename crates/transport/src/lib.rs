@@ -14,6 +14,7 @@
 pub mod channel;
 pub mod client_api;
 pub mod console;
+mod dgram;
 pub mod flow;
 pub mod relay;
 pub mod telefono;
@@ -21,7 +22,8 @@ mod tls;
 mod wire;
 
 pub use channel::{
-    CloseReason, Event, Outgoing, PeerIdentity, Role, SecureChannel, establish, run_session,
+    CloseReason, Event, Outgoing, PeerIdentity, Role, SecureChannel, establish, establish_on_relay,
+    run_session,
 };
 pub use flow::{Flow, FlowStats};
 pub use relay::{

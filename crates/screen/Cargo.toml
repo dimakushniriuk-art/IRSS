@@ -20,4 +20,5 @@ vp8-decoder = "=0.1.3"
 vp8-encoder = "=0.1.3"
 
 [target.'cfg(windows)'.dependencies]
-xcap = "0.10.2"
+enigo = "0.6.1"
+xcap = { version = "0.10.2", features = ["wgc"] }

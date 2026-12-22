@@ -419,6 +419,7 @@ mod demo {
             RequestState::Rejected => println!("== Tecnico: il cliente ha RIFIUTATO"),
             RequestState::TimedOut => println!("== Tecnico: nessuna risposta, richiesta SCADUTA"),
             RequestState::Pending => println!("== Tecnico: ancora in attesa"),
+            RequestState::Cancelled => println!("== Tecnico: richiesta ANNULLATA"),
         }
         if cliente.is_simulated() || tecnico.is_simulated() {
             println!("ATTENZIONE: chiavi simulate, solo per sviluppo.");

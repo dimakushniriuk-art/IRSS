@@ -11,7 +11,7 @@ use irss_proto::{
 };
 use irss_transport::client_api::{call, login, send_pending_logs, server_now};
 use irss_transport::{
-    CloseReason, Event, Outgoing, PeerIdentity, RelayClient, Role, establish, run_session,
+    CloseReason, Event, Outgoing, PeerIdentity, RelayClient, Role, establish_on_relay, run_session,
 };
 use irss_ui_common::{ChatLink, LinkConfig, Recorder};
 use std::path::{Path, PathBuf};
@@ -191,6 +191,7 @@ pub async fn request(
         for _ in 0..4 {
             tokio::time::sleep(Duration::from_millis(250)).await;
             if cancel.load(Ordering::Relaxed) {
+                let _ = call(&mut api, &ApiRequest::CancelRequest { token, id: req }).await;
                 return Err("Request cancelled.".into());
             }
         }
@@ -208,6 +209,9 @@ pub async fn request(
             ApiResponse::State(ApiState::TimedOut) => {
                 return Err("No answer from the customer: request expired.".into());
             }
+            ApiResponse::State(ApiState::Cancelled) => {
+                return Err("Request cancelled.".into());
+            }
             _ => return Err("unexpected answer from the broker".into()),
         }
     };
@@ -223,7 +227,7 @@ pub async fn request(
         signer: &id.key,
         expect_subject: &machine,
     };
-    let channel = establish(io, Role::Technician, session_id, &me_id, server_now(offset))
+    let channel = establish_on_relay(io, Role::Technician, session_id, &me_id, server_now(offset))
         .await
         .map_err(|e| e.to_string())?;
     Ok(Accepted {
@@ -298,16 +302,83 @@ pub struct Running {
     pub task: tokio::task::JoinHandle<CloseReason>,
 }
 
+/// Dati per rientrare nella sessione già accettata se cade la rete.
+#[derive(Clone)]
+pub struct TechRejoin {
+    /// Collegamento al centralino.
+    pub client: RelayClient,
+    /// Login del tecnico.
+    pub token: [u8; 16],
+    /// Sessione.
+    pub session_id: [u8; 16],
+    /// Centralino e fiducia.
+    pub net: Net,
+    /// Identità del tecnico.
+    pub id: Arc<TechIdentity>,
+    /// Macchina attesa.
+    pub machine: String,
+}
+
+pub(crate) fn reconnectable(r: &CloseReason) -> bool {
+    matches!(r, CloseReason::Timeout | CloseReason::Error(_))
+}
+
+pub(crate) async fn try_rejoin(r: &TechRejoin) -> Result<Channel, String> {
+    let start = std::time::Instant::now();
+    loop {
+        let attempt = async {
+            let io = r
+                .client
+                .open(r.session_id, Role::Technician.code(), r.token)
+                .await
+                .map_err(|e| e.to_string())?;
+            let me = PeerIdentity {
+                anchor: &r.net.anchor,
+                crl: &r.net.crl,
+                my_cert: &r.id.cert,
+                signer: &r.id.key,
+                expect_subject: &r.machine,
+            };
+            establish_on_relay(io, Role::Technician, r.session_id, &me, server_now(0))
+                .await
+                .map_err(|e| e.to_string())
+        }
+        .await;
+        if let Ok(ch) = attempt {
+            return Ok(ch);
+        }
+        if start.elapsed() > Duration::from_secs(60) {
+            return Err("reconnect failed".into());
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+}
+
+pub(crate) async fn close_on_broker(r: &TechRejoin) {
+    if let Ok(mut api) = r.client.api().await {
+        let _ = call(
+            &mut api,
+            &ApiRequest::SessionClosed {
+                token: r.token,
+                session_id: r.session_id,
+            },
+        )
+        .await;
+    }
+}
+
 /// Avvia la sessione nel runtime: la rete in un'attività, lo schermo e la chat
-/// nello stato condiviso.
+/// nello stato condiviso. Se `rejoin` è presente, una caduta di rete riprova
+/// per 60 secondi sulla sessione già accettata.
 pub fn start_session(
     rt: &tokio::runtime::Handle,
     channel: Channel,
     link_cfg: LinkConfig,
     rec: &Recorder,
     shared: Arc<Mutex<Shared>>,
+    rejoin: Option<TechRejoin>,
 ) -> Running {
-    let (out_tx, out_rx) = mpsc::channel(256);
+    let (out_tx, mut out_rx) = mpsc::channel(256);
     let (ev_tx, mut ev_rx) = mpsc::channel(64);
     let flow = link_cfg.flow.clone().unwrap_or_default();
     let link = {
@@ -345,12 +416,53 @@ pub fn start_session(
                             }
                             s.repaint();
                         }
+                        Event::Ctrl(b) => {
+                            let Ok(mut s) = sh.lock() else { break };
+                            if b == b"need-full" {
+                                s.decoder.reset();
+                            } else if let Some(irss_screen::ScreenCtrl::Monitors(list)) =
+                                irss_screen::ScreenCtrl::from_bytes(&b)
+                            {
+                                s.monitors = list;
+                            }
+                            s.repaint();
+                        }
                         Event::Input(_) => {}
                     }
                 }
             }
         });
-        let reason = run_session(channel, None, out_rx, ev_tx, flow).await;
+        let mut channel = channel;
+        let reason = loop {
+            let reason = run_session(channel, None, &mut out_rx, ev_tx.clone(), flow.clone()).await;
+            if !reconnectable(&reason) {
+                break reason;
+            }
+            let Some(r) = rejoin.as_ref() else {
+                break reason;
+            };
+            flow.resume();
+            if let Ok(mut s) = sh.lock() {
+                s.decoder.reset();
+                s.push_chat("Network lost: reconnecting to the same session…".into());
+                s.repaint();
+            }
+            match try_rejoin(r).await {
+                Ok(ch) => {
+                    if let Ok(mut s) = sh.lock() {
+                        s.push_chat("Reconnected.".into());
+                        s.repaint();
+                    }
+                    channel = ch;
+                }
+                Err(_) => break reason,
+            }
+        };
+        drop(ev_tx);
+        if let Some(r) = &rejoin {
+            close_on_broker(r).await;
+        }
+        flow.close();
         let _ = events.await;
         if let Ok(mut s) = sh.lock() {
             s.closed = Some(reason.to_string());

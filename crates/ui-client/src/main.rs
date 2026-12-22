@@ -134,8 +134,8 @@ async fn run(args: &[String]) -> Result<(), String> {
         RevocationList, SignedDecision, SignedQr, TrustAnchor,
     };
     use irss_transport::client_api::{call, login, server_now};
-    use irss_transport::{PeerIdentity, RelayClient, Role, establish};
-    use session::{ScreenMode, machine_session};
+    use irss_transport::{PeerIdentity, RelayClient, Role};
+    use session::ScreenMode;
     use std::time::Duration;
 
     let opt = |n: &str| {
@@ -317,9 +317,10 @@ async fn run(args: &[String]) -> Result<(), String> {
         signer: &key,
         expect_subject: &technician,
     };
-    let channel = establish(io, Role::Machine, session_id, &me, server_now(offset))
-        .await
-        .map_err(|e| e.to_string())?;
+    let channel =
+        irss_transport::establish_on_relay(io, Role::Machine, session_id, &me, server_now(offset))
+            .await
+            .map_err(|e| e.to_string())?;
     println!("==============================================================");
     println!(
         " Session active with {} ({})",
@@ -352,10 +353,20 @@ async fn run(args: &[String]) -> Result<(), String> {
     };
     let rec = irss_ui_common::Recorder::new(session_id, "cliente", &machine, &technician);
     rec.event(&format!("accepted {technician}: {}", profile.describe()));
+    let rejoin = session::Rejoin {
+        client: client.clone(),
+        token,
+        session_id,
+        anchor: anchor.clone(),
+        crl: crl.clone(),
+        cert: cert.clone(),
+        signer: key.clone() as std::sync::Arc<dyn irss_core_crypto::Signer + Send + Sync>,
+        expect_subject: technician.clone(),
+    };
     let reason = if args.iter().any(|a| a == "--senza-finestra") {
         let mut front = session::console_front(&technician);
         front.show = rec.wrap(front.show);
-        machine_session(
+        session::machine_session_rejoin(
             channel,
             presence,
             profile,
@@ -363,6 +374,7 @@ async fn run(args: &[String]) -> Result<(), String> {
             files_dir.clone(),
             lang,
             front,
+            rejoin,
         )
         .await
     } else {
@@ -374,6 +386,7 @@ async fn run(args: &[String]) -> Result<(), String> {
             profile,
             (mode, files_dir.clone(), lang),
             rec.clone(),
+            rejoin,
         )
         .await?
     };
@@ -413,8 +426,9 @@ async fn session_window(
     profile: irss_proto::Profile,
     (mode, files_dir, lang): (session::ScreenMode, std::path::PathBuf, String),
     rec: irss_ui_common::Recorder,
+    rejoin: session::Rejoin,
 ) -> Result<irss_transport::CloseReason, String> {
-    use session::{Front, UserCmd, machine_session};
+    use session::{Front, UserCmd, machine_session_rejoin};
     use std::sync::{Arc, Mutex};
     use window::{ClientShared, SessionApp, SessionView};
 
@@ -434,7 +448,7 @@ async fn session_window(
     let lang_ui = lang.clone();
     let tl = &irss_ui_common::testi::EN;
     let session = tokio::spawn(async move {
-        let reason = machine_session(
+        let reason = machine_session_rejoin(
             channel,
             presence,
             profile,
@@ -446,6 +460,7 @@ async fn session_window(
                 show,
                 report: None,
             },
+            rejoin,
         )
         .await;
         if let Ok(mut s) = sh.lock() {

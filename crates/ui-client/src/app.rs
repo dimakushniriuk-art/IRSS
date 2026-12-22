@@ -32,6 +32,8 @@ struct Request {
     view: PendingView,
     offset: i64,
     files: bool,
+    /// Mouse e tastiera: predefinito spento (solo visualizzazione).
+    control: bool,
     /// Risposta data: si attende l'apertura del canale.
     answered: bool,
 }
@@ -222,6 +224,7 @@ impl ClientApp {
                                 view,
                                 offset,
                                 files: false,
+                                control: false,
                                 answered: false,
                             });
                             self.ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
@@ -304,6 +307,9 @@ impl ClientApp {
             channel,
             client,
             profile,
+            session_id,
+            token,
+            technician,
             ..
         } = s;
         // Rapporto PDF del tecnico: Documenti\Assistenza (o la cartella scelta).
@@ -312,7 +318,7 @@ impl ClientApp {
             lang: lang.clone(),
             customer: id.body.organization.clone(),
             machine: id.body.subject.clone(),
-            technician: format!("{} ({})", s.technician, s.technician_org),
+            technician: format!("{} ({})", technician, s.technician_org),
             perms: irss_ui_common::report::perms_text(
                 &lang,
                 profile.view,
@@ -321,21 +327,31 @@ impl ClientApp {
             ),
             started: unix_now(),
         };
+        let net = self.net.clone();
         self.rt.spawn(async move {
-            let reason = machine_session(
-                channel,
-                presence,
-                profile,
-                mode,
-                files_dir,
-                lang,
-                Front {
-                    cmds,
-                    show,
-                    report: Some(report),
-                },
-            )
-            .await;
+            let rejoin = net.map(|n| crate::session::Rejoin {
+                client: client.clone(),
+                token,
+                session_id,
+                anchor: n.anchor,
+                crl: n.crl,
+                cert: id.cert.clone(),
+                signer: id.clone() as Arc<dyn irss_core_crypto::Signer + Send + Sync>,
+                expect_subject: technician.clone(),
+            });
+            let front = Front {
+                cmds,
+                show,
+                report: Some(report),
+            };
+            let reason = if let Some(rejoin) = rejoin {
+                crate::session::machine_session_rejoin(
+                    channel, presence, profile, mode, files_dir, lang, front, rejoin,
+                )
+                .await
+            } else {
+                machine_session(channel, presence, profile, mode, files_dir, lang, front).await
+            };
             if let Ok(mut s) = sh.lock() {
                 s.closed = Some(close_text(t, &reason));
                 s.repaint();
@@ -663,7 +679,11 @@ impl ClientApp {
                 };
                 item(ui, theme::OK, t.vedere_schermo, t.per_tutta);
                 if r.view.requested.control {
-                    item(ui, theme::ACCENT, t.mouse_tastiera, t.dopo_consenso);
+                    ui.horizontal(|ui| {
+                        theme::dot(ui, theme::ACCENT, 5.0);
+                        ui.checkbox(&mut r.control, bold(t.mouse_tastiera, 15.0));
+                        ui.label(RichText::new(t.dopo_consenso).small().color(theme::MUTED));
+                    });
                 }
                 if r.view.requested.files {
                     ui.horizontal(|ui| {
@@ -711,7 +731,7 @@ impl ClientApp {
                     {
                         answer = Some(Answer::Accept(Profile {
                             view: true,
-                            control: r.view.requested.control,
+                            control: r.control && r.view.requested.control,
                             files: r.files,
                         }));
                     }

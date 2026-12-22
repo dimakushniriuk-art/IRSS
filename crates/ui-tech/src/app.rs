@@ -317,8 +317,16 @@ impl TechApp {
             token,
             ..
         } = acc;
+        let rejoin = self.net.clone().map(|net| rete::TechRejoin {
+            client: client.clone(),
+            token,
+            session_id,
+            net,
+            id: id.clone(),
+            machine: acc.machine.clone(),
+        });
         let client = Arc::new(client);
-        let running = rete::start_session(&self.rt, channel, link_cfg, &rec, shared);
+        let running = rete::start_session(&self.rt, channel, link_cfg, &rec, shared, rejoin);
         let mut viewer = Viewer::new(running.shared, running.out, info.clone(), running.link)
             .with_phone(crate::cellulare::PhoneLink {
                 rt: self.rt.clone(),
@@ -1035,6 +1043,17 @@ impl TechApp {
                 ))
                 .color(theme::ACCENT),
             );
+        }
+        ui.add_space(8.0);
+        if ui.button("Read QR from image").clicked() {
+            match crate::qrimg::pick_and_decode() {
+                Ok(text) => {
+                    *code = text;
+                    *error = None;
+                }
+                Err(e) if e != "no image selected" => *error = Some(e),
+                Err(_) => {}
+            }
         }
         ui.add_space(14.0);
         ui.label(bold("2 · What do you need?", 16.5));

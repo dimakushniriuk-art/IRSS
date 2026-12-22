@@ -32,6 +32,8 @@ pub(crate) enum Wire {
     Ack(u64),
     /// Evento di mouse o tastiera (solo tecnico → macchina).
     Input(#[serde(with = "serde_bytes")] Vec<u8>),
+    /// Controllo dello schermo: elenco monitor, scelta, richiesta di immagine intera.
+    Ctrl(#[serde(with = "serde_bytes")] Vec<u8>),
     Close(String),
 }
 

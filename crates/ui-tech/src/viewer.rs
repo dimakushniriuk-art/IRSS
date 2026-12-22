@@ -33,6 +33,10 @@ pub struct Shared {
     pub ctx: Option<egui::Context>,
     /// Byte dello schermo ricevuti dall'ultima misura.
     pub rx_bytes: u64,
+    /// Schermi della macchina.
+    pub monitors: Vec<irss_screen::MonitorInfo>,
+    /// Schermo scelto.
+    pub monitor: u32,
     rx_since: Option<Instant>,
     rx_bps: u64,
 }
@@ -192,6 +196,30 @@ impl Viewer {
         self.phone.open = true;
         let a = self.phone.start();
         self.phone_out.extend(a);
+    }
+
+    fn save_screenshot(&mut self) {
+        let Some(frame) = self
+            .shared
+            .lock()
+            .ok()
+            .and_then(|s| s.decoder.frame().cloned())
+        else {
+            return;
+        };
+        let Some(path) = rfd::FileDialog::new()
+            .set_file_name("irss-screenshot.png")
+            .add_filter("PNG", &["png"])
+            .save_file()
+        else {
+            return;
+        };
+        if let Some(img) = image::RgbaImage::from_raw(frame.width, frame.height, frame.rgba)
+            && img.save(&path).is_ok()
+            && let Ok(mut s) = self.shared.lock()
+        {
+            s.push_chat(format!("Screenshot saved: {}", path.display()));
+        }
     }
 
     fn send_input(&self, ev: InputEvent) {
@@ -1105,6 +1133,50 @@ impl Viewer {
                                 if g.files { "Files: granted" } else { "Files: not granted" },
                             );
                             ui.separator();
+                            let monitors = self
+                                .shared
+                                .lock()
+                                .ok()
+                                .map(|s| s.monitors.clone())
+                                .unwrap_or_default();
+                            if monitors.len() > 1 {
+                                let current = self
+                                    .shared
+                                    .lock()
+                                    .ok()
+                                    .map(|s| s.monitor)
+                                    .unwrap_or(0);
+                                let label = monitors
+                                    .iter()
+                                    .find(|m| m.id == current)
+                                    .map(|m| m.name.clone())
+                                    .unwrap_or_else(|| "Screen".into());
+                                egui::ComboBox::from_id_salt("monitor")
+                                    .selected_text(label)
+                                    .show_ui(ui, |ui| {
+                                        for m in &monitors {
+                                            if ui
+                                                .selectable_label(m.id == current, &m.name)
+                                                .clicked()
+                                            {
+                                                if let Ok(mut s) = self.shared.lock() {
+                                                    s.monitor = m.id;
+                                                }
+                                                let _ = self.out.try_send(
+                                                    irss_transport::Outgoing::Ctrl(
+                                                        irss_screen::ScreenCtrl::Select(m.id)
+                                                            .to_bytes(),
+                                                    ),
+                                                );
+                                            }
+                                        }
+                                    });
+                            }
+                            if self.tex.is_some()
+                                && ui.button("Screenshot").clicked()
+                            {
+                                self.save_screenshot();
+                            }
                             if self.tex.is_some()
                                 && art::icon_button(
                                     ui,

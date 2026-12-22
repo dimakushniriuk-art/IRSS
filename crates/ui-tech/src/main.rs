@@ -20,6 +20,8 @@ mod config;
 #[cfg_attr(not(feature = "sim-usb"), allow(dead_code))]
 mod cronologia;
 #[cfg(feature = "sim-usb")]
+mod qrimg;
+#[cfg(feature = "sim-usb")]
 mod rapporto;
 #[cfg(feature = "sim-usb")]
 mod rete;
@@ -118,7 +120,7 @@ fn assisti(args: &[String]) -> Result<(), String> {
             .cloned()
     };
     let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
-    let (acc, requested, id) = rt.block_on(connect(args))?;
+    let (acc, requested, id, net) = rt.block_on(connect(args))?;
     let rete::Accepted {
         channel,
         client,
@@ -151,8 +153,16 @@ fn assisti(args: &[String]) -> Result<(), String> {
         &granted,
         files_dir.clone(),
     );
+    let rejoin = Some(rete::TechRejoin {
+        client: (*client).clone(),
+        token,
+        session_id,
+        net,
+        id: id.clone(),
+        machine: machine.clone(),
+    });
     let reason = if args.iter().any(|a| a == "--senza-finestra") {
-        rt.block_on(headless(channel, &machine, link_cfg, &rec))
+        rt.block_on(headless(channel, &machine, link_cfg, &rec, rejoin.clone()))
     } else {
         let info = viewer::SessionInfo {
             machine: channel.peer.subject.clone(),
@@ -167,7 +177,7 @@ fn assisti(args: &[String]) -> Result<(), String> {
             session: session_id,
             token,
         };
-        windowed(&rt, channel, info, link_cfg, &rec, phone)?
+        windowed(&rt, channel, info, link_cfg, &rec, phone, rejoin)?
     };
     println!("Session closed: {reason}");
     let audit = opt("--chiave-registri").map(std::path::PathBuf::from);
@@ -192,6 +202,7 @@ async fn headless(
     machine: &str,
     link_cfg: irss_ui_common::LinkConfig,
     rec: &irss_ui_common::Recorder,
+    rejoin: Option<rete::TechRejoin>,
 ) -> irss_transport::CloseReason {
     use irss_transport::console::console_lines;
     use irss_transport::{Event, Outgoing, run_session};
@@ -201,7 +212,7 @@ async fn headless(
     println!(
         "Commands: text = chat · /critico TEXT · /sicurezza CODE · /codici · /lingua CODE · /invia PATH · /fine"
     );
-    let (out_tx, out_rx) = mpsc::channel(32);
+    let (out_tx, mut out_rx) = mpsc::channel(32);
     let (ev_tx, mut ev_rx) = mpsc::channel(64);
     let peer = machine.to_owned();
     let flow = link_cfg.flow.clone().unwrap_or_default();
@@ -259,12 +270,36 @@ async fn headless(
                         }
                         Err(e) => println!("[screen] {e}"),
                     },
+                    Event::Ctrl(_) => {}
                     Event::Input(_) => {}
                 }
             }
         })
     };
-    let reason = run_session(channel, None, out_rx, ev_tx, flow).await;
+    let mut channel = channel;
+    let reason = loop {
+        let reason = run_session(channel, None, &mut out_rx, ev_tx.clone(), flow.clone()).await;
+        if !rete::reconnectable(&reason) {
+            break reason;
+        }
+        let Some(r) = rejoin.as_ref() else {
+            break reason;
+        };
+        flow.resume();
+        println!("Network lost: reconnecting to the same session…");
+        match rete::try_rejoin(r).await {
+            Ok(ch) => {
+                println!("Reconnected.");
+                channel = ch;
+            }
+            Err(_) => break reason,
+        }
+    };
+    drop(ev_tx);
+    if let Some(r) = &rejoin {
+        rete::close_on_broker(r).await;
+    }
+    flow.close();
     commands.abort();
     let _ = printer.await;
     let _ = tokio::task::spawn_blocking(move || link.finish()).await;
@@ -281,6 +316,7 @@ fn windowed(
     link_cfg: irss_ui_common::LinkConfig,
     rec: &irss_ui_common::Recorder,
     phone: cellulare::PhoneLink,
+    rejoin: Option<rete::TechRejoin>,
 ) -> Result<irss_transport::CloseReason, String> {
     use irss_transport::Outgoing;
     use irss_ui_common::system_fonts;
@@ -300,7 +336,7 @@ fn windowed(
 
     let fonts = system_fonts().ok_or("no system font found for the window")?;
     let shared = Arc::new(Mutex::new(Shared::default()));
-    let running = rete::start_session(rt.handle(), channel, link_cfg, rec, shared.clone());
+    let running = rete::start_session(rt.handle(), channel, link_cfg, rec, shared.clone(), rejoin);
     let out_tx = running.out.clone();
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
@@ -338,7 +374,15 @@ fn windowed(
 #[cfg(feature = "sim-usb")]
 async fn connect(
     args: &[String],
-) -> Result<(rete::Accepted, irss_proto::Profile, rete::TechIdentity), String> {
+) -> Result<
+    (
+        rete::Accepted,
+        irss_proto::Profile,
+        std::sync::Arc<rete::TechIdentity>,
+        rete::Net,
+    ),
+    String,
+> {
     use irss_proto::Profile;
     use std::path::PathBuf;
 
@@ -382,5 +426,5 @@ async fn connect(
         "Encrypted channel verified with machine {} ({}).",
         acc.channel.peer.subject, acc.channel.peer.organization
     );
-    Ok((acc, profile, id))
+    Ok((acc, profile, std::sync::Arc::new(id), net))
 }
