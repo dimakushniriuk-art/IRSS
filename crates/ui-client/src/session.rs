@@ -14,6 +14,7 @@ use irss_screen::{Encoder, FrameSource, ScreenCtrl, SyntheticSource};
 use irss_transport::console::console_lines;
 use irss_transport::{CloseReason, Event, Outgoing, SecureChannel, run_session};
 use irss_ui_common::{ChatAction, ChatLink, LinkConfig, Show, parse_console};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -23,6 +24,139 @@ use tokio::sync::mpsc;
 /// Schermo solo senza perdita (`--senza-perdita`): più banda, mai sfocato.
 /// Predefinito: video VP8 in movimento, nitido appena lo schermo è fermo.
 pub static LOSSLESS: AtomicBool = AtomicBool::new(false);
+
+/// Canali verso i tecnici invitati di **questa** sessione.
+/// Lo schermo si codifica una volta e si copia; la chat è di gruppo.
+#[derive(Clone, Default)]
+pub struct GuestHub {
+    inner: Arc<GuestInner>,
+}
+
+impl std::fmt::Debug for GuestHub {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("GuestHub")
+    }
+}
+
+#[derive(Default)]
+struct GuestInner {
+    outs: Mutex<Vec<([u8; 16], mpsc::Sender<Outgoing>)>>,
+    input: Mutex<Option<std::sync::mpsc::Sender<InputMsg>>>,
+    allow: Mutex<HashMap<[u8; 16], Arc<AtomicBool>>>,
+    link: Mutex<Option<Arc<ChatLink>>>,
+}
+
+impl GuestHub {
+    /// Hub vuoto per una sessione.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Registra il canale di un tecnico invitato.
+    pub fn add_out(&self, session: [u8; 16], tx: mpsc::Sender<Outgoing>) {
+        if let Ok(mut g) = self.inner.outs.lock() {
+            g.push((session, tx));
+        }
+    }
+
+    /// Coda mouse/tastiera della sessione principale.
+    pub fn set_input(&self, tx: std::sync::mpsc::Sender<InputMsg>) {
+        if let Ok(mut slot) = self.inner.input.lock() {
+            *slot = Some(tx);
+        }
+    }
+
+    /// Chat della macchina, per i messaggi dei colleghi.
+    pub fn set_link(&self, link: Arc<ChatLink>) {
+        if let Ok(mut slot) = self.inner.link.lock() {
+            *slot = Some(link);
+        }
+    }
+
+    /// Gettone di questo ospite: aggiornato a ogni elenco partecipanti.
+    pub fn allow_flag(&self, session: [u8; 16], on: bool) -> Arc<AtomicBool> {
+        let mut map = self.inner.allow.lock().unwrap_or_else(|e| e.into_inner());
+        let flag = map
+            .entry(session)
+            .or_insert_with(|| Arc::new(AtomicBool::new(on)))
+            .clone();
+        flag.store(on, Ordering::Relaxed);
+        flag
+    }
+
+    /// Copia schermo, controlli, chat e file verso ogni ospite.
+    pub fn fanout(&self, msg: &Outgoing) {
+        self.fanout_except(None, msg);
+    }
+
+    /// Come [`Self::fanout`], senza rimandare il messaggio a chi l'ha scritto.
+    pub fn fanout_except(&self, skip: Option<[u8; 16]>, msg: &Outgoing) {
+        let copy = match msg {
+            Outgoing::Screen(b) => Outgoing::Screen(b.clone()),
+            Outgoing::Ctrl(b) => Outgoing::Ctrl(b.clone()),
+            Outgoing::Chat(b) => Outgoing::Chat(b.clone()),
+            Outgoing::File(b) => Outgoing::File(b.clone()),
+            _ => return,
+        };
+        if let Ok(mut g) = self.inner.outs.lock() {
+            g.retain(|(id, tx)| {
+                if skip == Some(*id) {
+                    return true;
+                }
+                tx.try_send(clone_outgoing(&copy)).is_ok()
+            });
+        }
+    }
+
+    /// Messaggio di chat arrivato da un ospite: lo vede la macchina.
+    pub fn chat_in(&self, bytes: &[u8]) {
+        if let Ok(slot) = self.inner.link.lock()
+            && let Some(link) = slot.as_ref()
+        {
+            link.chat_in(bytes);
+        }
+    }
+
+    /// Mouse/tastiera di un ospite, solo se ha il gettone.
+    pub fn input_event(&self, bytes: Vec<u8>, allow: bool) {
+        if !allow {
+            return;
+        }
+        if let Ok(slot) = self.inner.input.lock()
+            && let Some(tx) = slot.as_ref()
+        {
+            let _ = tx.send(InputMsg::Event(bytes));
+        }
+    }
+
+    /// Fine sessione: chiude gli ospiti e libera la coda input.
+    pub fn close(&self) {
+        if let Ok(mut g) = self.inner.outs.lock() {
+            g.clear();
+        }
+        if let Ok(mut slot) = self.inner.input.lock() {
+            *slot = None;
+        }
+        if let Ok(mut slot) = self.inner.link.lock() {
+            *slot = None;
+        }
+        if let Ok(mut map) = self.inner.allow.lock() {
+            map.clear();
+        }
+    }
+}
+
+fn clone_outgoing(msg: &Outgoing) -> Outgoing {
+    match msg {
+        Outgoing::Screen(b) => Outgoing::Screen(b.clone()),
+        Outgoing::Ctrl(b) => Outgoing::Ctrl(b.clone()),
+        Outgoing::Chat(b) => Outgoing::Chat(b.clone()),
+        Outgoing::File(b) => Outgoing::File(b.clone()),
+        Outgoing::Input(b) => Outgoing::Input(b.clone()),
+        Outgoing::End => Outgoing::End,
+        Outgoing::BrokerClosed(s) => Outgoing::BrokerClosed(s.clone()),
+    }
+}
 
 /// Inizio del programma: base per [`LAST_TECH_INPUT`].
 static EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
@@ -90,7 +224,7 @@ pub enum UserCmd {
 }
 
 /// Verso il thread di mouse e tastiera.
-enum InputMsg {
+pub(crate) enum InputMsg {
     /// Evento dal tecnico (ancora da controllare).
     Event(Vec<u8>),
     /// Consenso del cliente cambiato.
@@ -133,6 +267,8 @@ pub struct Front {
     pub report: Option<irss_ui_common::report::ReportContext>,
     /// Stato dei file per la finestra (`None`: terminale).
     pub files_ui: Option<std::sync::Arc<std::sync::Mutex<irss_ui_common::FilesUi>>>,
+    /// Tecnici invitati (`None`: sessione 1 a 1, hub interno).
+    pub hub: Option<GuestHub>,
 }
 
 /// Interfaccia da terminale.
@@ -165,6 +301,7 @@ pub fn console_front(peer: &str) -> Front {
         show: Arc::new(move |l| println!("{}", l.console_text(&peer))),
         report: None,
         files_ui: None,
+        hub: None,
     }
 }
 
@@ -220,7 +357,9 @@ async fn machine_session_inner(
     front: Front,
     rejoin: Option<Rejoin>,
 ) -> CloseReason {
-    let (out_tx, out_rx) = mpsc::channel(8);
+    let hub = front.hub.clone().unwrap_or_default();
+    let (wire_tx, out_rx) = mpsc::channel(8);
+    let (out_tx, mut fan_rx) = mpsc::channel(8);
     let (ev_tx, mut ev_rx) = mpsc::channel(64);
     let flow = irss_transport::Flow::new();
     // File: consentiti solo se il cliente li ha concessi.
@@ -238,9 +377,20 @@ async fn machine_session_inner(
         out_tx.clone(),
         front.show.clone(),
     );
+    hub.set_link(link.clone());
+    let fan_hub = hub.clone();
+    let fan = tokio::spawn(async move {
+        while let Some(m) = fan_rx.recv().await {
+            fan_hub.fanout(&m);
+            if wire_tx.send(m).await.is_err() {
+                break;
+            }
+        }
+    });
 
     // Input: un thread dedicato che possiede filtro e iniettore.
     let (in_tx, in_rx) = std::sync::mpsc::channel::<InputMsg>();
+    hub.set_input(in_tx.clone());
     let ctl_tx = in_tx.clone();
     let commands = {
         let out = out_tx.clone();
@@ -393,14 +543,21 @@ async fn machine_session_inner(
 
     let events = {
         let link = link.clone();
+        let hub = hub.clone();
         let reset_enc = reset_enc.clone();
         let in_tx = in_tx.clone();
         let show = front.show.clone();
         tokio::spawn(async move {
             while let Some(ev) = ev_rx.recv().await {
                 match ev {
-                    Event::Chat(b) => link.chat_in(&b),
-                    Event::File(b) => link.file_in(b),
+                    Event::Chat(b) => {
+                        link.chat_in(&b);
+                        hub.fanout(&Outgoing::Chat(b));
+                    }
+                    Event::File(b) => {
+                        hub.fanout(&Outgoing::File(b.clone()));
+                        link.file_in(b);
+                    }
                     Event::Input(b) => {
                         if in_tx.send(InputMsg::Event(b)).is_err() {
                             break;
@@ -464,9 +621,11 @@ async fn machine_session_inner(
     flow.close();
     stop.store(true, Ordering::Relaxed);
     commands.abort();
+    hub.close();
     drop(out_rx);
     drop(ev_tx);
     drop(in_tx);
+    fan.abort();
     let _ = events.await;
     let _ = tokio::task::spawn_blocking(move || {
         // Prima la cattura: tiene un mittente verso il thread dell'input.
@@ -513,6 +672,39 @@ async fn try_rejoin(r: &Rejoin) -> Result<SecureChannel<irss_transport::RelayStr
         }
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     }
+}
+
+/// Sessione di un tecnico invitato: stesso schermo, niente comando se non ha il gettone.
+pub async fn guest_session(
+    channel: SecureChannel<irss_transport::RelayStream>,
+    hub: GuestHub,
+    session_id: [u8; 16],
+    allow_input: Arc<AtomicBool>,
+) -> CloseReason {
+    let (out_tx, mut out_rx) = mpsc::channel(8);
+    hub.add_out(session_id, out_tx);
+    let (ev_tx, mut ev_rx) = mpsc::channel(32);
+    let flow = irss_transport::Flow::new();
+    let input = allow_input.clone();
+    let hub_ev = hub.clone();
+    tokio::spawn(async move {
+        while let Some(ev) = ev_rx.recv().await {
+            match ev {
+                Event::Input(b) => {
+                    hub_ev.input_event(b, input.load(Ordering::Relaxed));
+                }
+                Event::Chat(b) => {
+                    hub_ev.chat_in(&b);
+                    hub_ev.fanout_except(Some(session_id), &Outgoing::Chat(b));
+                }
+                Event::File(b) => {
+                    hub_ev.fanout_except(Some(session_id), &Outgoing::File(b));
+                }
+                Event::Ctrl(_) | Event::Screen(_) => {}
+            }
+        }
+    });
+    run_session(channel, None, &mut out_rx, ev_tx, flow).await
 }
 
 async fn close_on_broker(r: &Rejoin) -> Result<(), String> {

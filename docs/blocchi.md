@@ -55,33 +55,33 @@ Ogni blocco si chiude con piano, stato, decisioni, commit, push e pull request. 
 - PIV e FIDO2 dietro l’interfaccia già esistente; YubiKey vere dopo.
 - CA di sviluppo solo per laboratorio.
 
-## 8. Fino a 10 tecnici sulla stessa macchina `[ ]`
+## 8. Fino a 10 tecnici sulla stessa macchina `[x]`
 - Invito, «Accetta», sola visione, gettone di comando.
 - Elenco partecipanti, togliere comando, cacciare, passaggio a un collega.
 - Chat di gruppo, registro con i nomi, video inviato una volta.
 
-## 9. Fino a 100 sessioni `[ ]`
+## 9. Fino a 100 sessioni `[x]`
 - Centralino e relay capaci di 100 sessioni.
 - Più macchine in schede, console live, revoca che chiude le sessioni.
 - Limiti di banda e connessioni; simulatore di carico in laboratorio.
 
-## 10. Interfacce tecnico e cliente `[ ]`
+## 10. Interfacce tecnico e cliente `[x]`
 - Schede per più sessioni, barra partecipanti, indicatori.
 - Errori dei livelli bassi in inglese.
 - Lettura QR da immagine nella finestra del tecnico (già nel blocco 1; qui il resto dell’interfaccia).
 
-## 11. Pacchetto e aggiornamenti `[ ]`
+## 11. Pacchetto e aggiornamenti `[x]`
 - Installatore Windows per il pilota, anche senza firma.
 - Aggiornamenti dal centralino con manifesto firmato.
 - Modelli di traduzione nel pacchetto, con manifesto.
 - Misura automatica di dimensione e memoria in CI.
 
-## 12. Cellulare e traduzione, lato codice `[ ]`
-- Opus, dopo prove automatiche sul codec.
+## 12. Cellulare e traduzione, lato codice `[~]`
+- Opus: prove automatiche sul codec fatte; il telefono resta su G.711 finché `opus-rs` ha `unsafe`.
 - Prova automatica delle 15 lingue con frasi tecniche.
-- Arabo solo quando il testo misto si legge dritto.
+- Arabo solo quando il testo misto si legge dritto (ancora fuori).
 
-## 13. Qualità e documenti, senza prove sul PC `[ ]`
+## 13. Qualità e documenti, senza prove sul PC `[x]`
 - Procedura di confronto con TeamViewer/AnyDesk.
 - Procedura CRA per difetti e vulnerabilità.
 - Build riproducibili su Windows in CI.

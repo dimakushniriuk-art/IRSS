@@ -19,7 +19,7 @@ pub use glossary::Glossary;
 pub use marian::MarianEngine;
 pub use protect::{Protected, protect, restore};
 pub use spm::Vocab;
-pub use store::{ModelInfo, ModelStore, verify_manifest};
+pub use store::{ModelInfo, ModelStore, verify_manifest, verify_package};
 
 use std::collections::HashMap;
 
@@ -64,16 +64,16 @@ pub fn is_supported(code: &str) -> bool {
 #[derive(Debug, thiserror::Error)]
 pub enum TranslateError {
     /// Nessun modello per la coppia di lingue.
-    #[error("modello di traduzione {0}→{1} non installato")]
+    #[error("translation model {0}→{1} not installed")]
     Missing(String, String),
     /// File del modello mancante o alterato.
-    #[error("modello {0} non valido: {1}")]
+    #[error("model {0} not valid: {1}")]
     BadModel(String, String),
     /// Errore del motore.
-    #[error("errore del motore di traduzione: {0}")]
+    #[error("translation engine error: {0}")]
     Engine(String),
     /// Testo troppo lungo per il modello.
-    #[error("frase troppo lunga da tradurre")]
+    #[error("sentence too long to translate")]
     TooLong,
 }
 

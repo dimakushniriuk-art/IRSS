@@ -12,6 +12,7 @@ pub mod art;
 mod capture;
 mod files_panel;
 mod link;
+pub mod party;
 mod record;
 pub mod report;
 pub mod testi;

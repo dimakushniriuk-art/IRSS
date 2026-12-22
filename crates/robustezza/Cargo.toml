@@ -23,6 +23,7 @@ tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "net", "t
 
 [dev-dependencies]
 irss-chat = { version = "0.0.0", path = "../chat" }
+irss-core-crypto = { version = "0.0.0", path = "../core-crypto" }
 irss-server = { version = "0.0.0", path = "../server" }
 irss-translate = { version = "0.0.0", path = "../translate" }
 irss-updater = { version = "0.0.0", path = "../updater" }

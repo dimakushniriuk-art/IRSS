@@ -187,9 +187,79 @@ jobs:
         run: |
           pip install --quiet numpy sentencepiece safetensors huggingface_hub
           python scripts/prepara-modelli-traduzione.py --controlla
-      - name: Prepara alcuni modelli (anche con simbolo di lingua e tc-big)
-        run: python scripts/prepara-modelli-traduzione.py modelli-traduzione it-en en-it en-pl pl-en en-zh en-pt
+      - name: Prepara i modelli delle 15 lingue
+        run: python scripts/prepara-modelli-traduzione.py modelli-traduzione it-en en-it de-en en-de fr-en en-fr es-en en-es pt-en en-pt pl-en en-pl ro-en en-ro nl-en en-nl ru-en en-ru uk-en en-uk tr-en en-tr zh-en en-zh hi-en en-hi sw-en en-sw
       - name: Traduzione con i modelli veri
         env:
           IRSS_MODELLI: ${{ github.workspace }}/modelli-traduzione
         run: cargo test --release --locked -p irss-translate -- --ignored --nocapture
+  riproducibile-windows:
+    # Due compilazioni in cartelle diverse devono dare programmi identici.
+    if: github.event_name == 'push'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: a
+      - uses: actions/checkout@v4
+        with:
+          path: b
+      - name: Due compilazioni di rilascio
+        shell: bash
+        run: |
+          for d in a b; do
+            (cd "$d" && RUSTFLAGS="--remap-path-prefix=$PWD=/irss --remap-path-prefix=$HOME/.cargo=/cargo" \
+              cargo build --workspace --release --locked)
+          done
+      - name: Confronto delle impronte
+        shell: bash
+        run: |
+          cd a/target/release && sha256sum irss-*.exe | tee ../../../impronte-win.txt
+          cd ../../../b/target/release && sha256sum -c ../../../impronte-win.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: impronte-rilascio-windows
+          path: impronte-win.txt
+  misure:
+    # Dimensione dei programmi e memoria di un avvio, senza hardware.
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --workspace --release --locked
+      - name: Dimensione e memoria
+        run: |
+          mkdir -p misure
+          for f in target/release/irss-*; do
+            [ -f "$f" ] || continue
+            case "$f" in *.d) continue ;; esac
+            sz=$(stat -c%s "$f")
+            echo "$(basename "$f") $sz" | tee -a misure/dimensioni.txt
+            if [ "$sz" -gt 80000000 ]; then echo "troppo grande: $f"; exit 1; fi
+          done
+          /usr/bin/time -f "rss_kb %M" -o misure/memoria.txt target/release/irss-server --help >/dev/null || true
+          cat misure/memoria.txt || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: misure-dimensione-memoria
+          path: misure
+  robustezza:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Audio di sistema
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - name: Prove casuali più lunghe e carico in laboratorio
+        env:
+          PROPTEST_CASES: "256"
+        run: |
+          cargo test --locked -p irss-robustezza
+          cargo test --locked -p irss-phone
+          cargo run --locked --release -p irss-robustezza --example carico
+  codec-opus:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --locked -p irss-phone opus

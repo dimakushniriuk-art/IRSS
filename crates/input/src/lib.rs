@@ -21,13 +21,13 @@ pub const MAX_TEXT: usize = 64;
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum InputError {
     /// Evento rifiutato dal filtro.
-    #[error("evento rifiutato: {0}")]
+    #[error("event rejected: {0}")]
     Rejected(&'static str),
     /// Messaggio non valido.
-    #[error("evento non valido")]
+    #[error("invalid event")]
     Invalid,
     /// Il sistema non ha accettato l'evento.
-    #[error("invio dell'evento non riuscito: {0}")]
+    #[error("event inject failed: {0}")]
     Inject(String),
 }
 

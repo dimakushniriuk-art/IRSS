@@ -331,6 +331,20 @@ impl ClientApp {
             started: unix_now(),
         };
         let net = self.net.clone();
+        let hub = crate::session::GuestHub::new();
+        if let Ok(mut s) = shared.lock() {
+            s.hub = Some(hub.clone());
+        }
+        if let Some(n) = net.clone() {
+            let sh = shared.clone();
+            let idw = id.clone();
+            let client_w = client.clone();
+            let lang_w = lang.clone();
+            let rec_w = rec.clone();
+            self.rt.spawn(rete::watch_party(
+                n, idw, client_w, token, session_id, lang_w, sh, rec_w,
+            ));
+        }
         self.rt.spawn(async move {
             let rejoin = net.map(|n| crate::session::Rejoin {
                 client: client.clone(),
@@ -342,11 +356,15 @@ impl ClientApp {
                 signer: id.clone() as Arc<dyn irss_core_crypto::Signer + Send + Sync>,
                 expect_subject: technician.clone(),
             });
+            if let Ok(mut s) = sh.lock() {
+                s.hub = Some(hub.clone());
+            }
             let front = Front {
                 cmds,
                 show,
                 report: Some(report),
                 files_ui,
+                hub: Some(hub),
             };
             let reason = if let Some(rejoin) = rejoin {
                 crate::session::machine_session_rejoin(

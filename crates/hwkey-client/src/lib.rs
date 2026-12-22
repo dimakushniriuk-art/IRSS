@@ -22,16 +22,16 @@ pub mod sim;
 #[derive(Debug, thiserror::Error)]
 pub enum HwKeyError {
     /// Nessuna chiave inserita.
-    #[error("inserire la chiave di assistenza")]
+    #[error("insert the support key")]
     NotPresent,
     /// PIN errato.
-    #[error("PIN errato")]
+    #[error("wrong PIN")]
     WrongPin,
     /// Dati della chiave illeggibili.
-    #[error("chiave non leggibile: {0}")]
+    #[error("key not readable: {0}")]
     Corrupt(String),
     /// Errore di lettura o scrittura.
-    #[error("errore di accesso alla chiave: {0}")]
+    #[error("key access error: {0}")]
     Io(#[from] std::io::Error),
     /// Errore crittografico.
     #[error(transparent)]

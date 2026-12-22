@@ -441,11 +441,16 @@ fn sessioni(c: &Console, who: &str) -> String {
             ]
         })
         .collect();
-    pagina(
+    let mut html = pagina(
         "Sessioni attive",
         &tabella(&["Sessione", "Macchina", "Tecnico", "Accettata", ""], &rows),
         Some(who),
-    )
+    );
+    html = html.replace(
+        "<title>IRSS · Sessioni attive</title>",
+        "<title>IRSS · Sessioni attive</title><meta http-equiv=\"refresh\" content=\"5\">",
+    );
+    html
 }
 
 fn richieste(c: &Console, who: &str) -> String {

@@ -16,6 +16,7 @@ pub mod collegamento;
 pub mod cripto;
 pub mod g711;
 pub mod invito;
+pub mod opus;
 pub mod tecnico;
 
 pub use collegamento::{Collegamento, Evento};
@@ -29,15 +30,15 @@ pub const PAGINA: &str = include_str!("../web/telefono.html");
 #[derive(Debug, thiserror::Error)]
 pub enum PhoneError {
     /// Errore di crittografia.
-    #[error("crittografia: {0}")]
+    #[error("cryptography: {0}")]
     Crypto(&'static str),
     /// Invito non valido.
-    #[error("invito non valido: {0}")]
+    #[error("invalid invite: {0}")]
     Invito(&'static str),
     /// SDP non valido.
-    #[error("SDP non valido: {0}")]
+    #[error("invalid SDP: {0}")]
     Sdp(&'static str),
     /// Richiesta rifiutata.
-    #[error("rifiutato: {0}")]
+    #[error("rejected: {0}")]
     Rifiutato(&'static str),
 }

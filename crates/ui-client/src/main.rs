@@ -463,6 +463,7 @@ async fn session_window(
                 show,
                 report: None,
                 files_ui,
+                hub: None,
             },
             rejoin,
         )

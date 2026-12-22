@@ -8,6 +8,7 @@
 
 pub mod audit;
 pub mod console;
+pub mod party;
 pub mod store;
 pub mod web;
 
@@ -38,6 +39,8 @@ pub const JOIN_WINDOW: u64 = 2 * 60;
 pub const SESSION_LIVE: u64 = 8 * 3600;
 /// Senza battito da nessuno dei due capi la sessione si chiude (secondi).
 pub const SESSION_IDLE: u64 = 30 * 60;
+/// Massimo di sessioni accettate e ancora aperte sul centralino.
+pub const MAX_SESSIONS: usize = 100;
 
 /// Identificativo casuale.
 pub type Id = [u8; NONCE_LEN];
@@ -52,50 +55,65 @@ pub enum BrokerError {
     #[error(transparent)]
     Crypto(#[from] irss_core_crypto::CryptoError),
     /// Sfida di login sconosciuta, già usata o scaduta.
-    #[error("sfida di login non valida o scaduta")]
+    #[error("login challenge invalid or expired")]
     BadChallenge,
     /// Troppe sfide di login aperte: riprovare tra poco.
-    #[error("centralino occupato, riprovare tra poco")]
+    #[error("broker busy, try again shortly")]
     Busy,
     /// Login del tecnico mancante o scaduto.
-    #[error("tecnico non autenticato")]
+    #[error("technician not authenticated")]
     NotLoggedIn,
     /// Macchina non registrata.
-    #[error("macchina non registrata")]
+    #[error("machine not registered")]
     UnknownMachine,
     /// Il tecnico non è abilitato per il cliente della macchina.
-    #[error("tecnico non abilitato per questo cliente")]
+    #[error("technician not enabled for this customer")]
     NotAuthorized,
     /// Richiesta sconosciuta, chiusa o scaduta.
-    #[error("richiesta di sessione inesistente o scaduta")]
+    #[error("session request missing or expired")]
     UnknownRequest,
     /// Il cliente ha concesso più di quanto richiesto.
-    #[error("il profilo concesso supera quello richiesto")]
+    #[error("granted profile exceeds the requested profile")]
     ProfileEscalation,
     /// Risposta firmata da un'altra macchina.
-    #[error("risposta non corrispondente alla richiesta")]
+    #[error("answer does not match the request")]
     DecisionMismatch,
     /// Login di tipo sbagliato per questa azione.
-    #[error("azione non permessa a questo tipo di utente")]
+    #[error("action not allowed for this user type")]
     WrongRole,
     /// Ingresso nel relay non autorizzato.
-    #[error("ingresso nella sessione non autorizzato")]
+    #[error("not authorized to join the session")]
     JoinDenied,
     /// Registro della sessione già consegnato da questo capo.
-    #[error("registro di questa sessione già consegnato")]
+    #[error("session log already stored")]
     LogAlreadyStored,
     /// Registro della sessione non salvabile.
-    #[error("registro di sessione non salvato: {0}")]
+    #[error("session log not saved: {0}")]
     LogStorage(String),
     /// Il registro non si può scrivere: per sicurezza non si aprono sessioni.
-    #[error("registro eventi non scrivibile: nessuna nuova sessione")]
+    #[error("event log not writable: no new sessions")]
     AuditUnavailable,
     /// Macchina o tecnico bloccato dall'amministratore.
-    #[error("soggetto bloccato")]
+    #[error("subject blocked")]
     Blocked,
     /// Archivio del centralino non scrivibile.
-    #[error("archivio non scrivibile: nessuna nuova sessione")]
+    #[error("store not writable: no new sessions")]
     StoreUnavailable,
+    /// Invito sconosciuto o scaduto.
+    #[error("invite missing or expired")]
+    BadInvite,
+    /// Già 10 tecnici nella stanza.
+    #[error("the session already has 10 technicians")]
+    RoomFull,
+    /// Chi chiama non è nella stanza.
+    #[error("you are not in this session")]
+    NotInRoom,
+    /// Azione sul gettone non permessa.
+    #[error("command action not allowed")]
+    CommandDenied,
+    /// Già 100 sessioni aperte.
+    #[error("broker already has 100 open sessions")]
+    TooManySessions,
 }
 
 /// Login riuscito (tecnico o macchina).
@@ -160,6 +178,8 @@ pub(crate) struct Request {
     pub(crate) tech_until: u64,
     /// Ultimo battito di un capo (secondi Unix).
     pub(crate) last_pulse: Option<u64>,
+    /// Stanza se questa richiesta è l'ingresso di un collega invitato.
+    pub(crate) room: Option<Id>,
 }
 
 /// Evento del registro.
@@ -192,6 +212,12 @@ pub struct Broker {
     store: Option<store::Store>,
     /// Soggetti bloccati (macchina o tecnico).
     pub(crate) blocks: HashMap<String, String>,
+    /// Stanze con più tecnici (chiave = sessione del primo).
+    pub(crate) rooms: HashMap<Id, party::Room>,
+    /// Inviti aperti.
+    pub(crate) invites: HashMap<Id, party::Invite>,
+    /// Cartella degli aggiornamenti firmati (`DIR/aggiornamenti`), se c'è.
+    pub(crate) updates_dir: Option<std::path::PathBuf>,
     /// Ultimi certificati dei tecnici visti al login.
     pub(crate) technicians: HashMap<String, Certificate>,
     store_ok: bool,
@@ -229,6 +255,9 @@ impl Broker {
             logs_dir: None,
             store: None,
             blocks: HashMap::new(),
+            rooms: HashMap::new(),
+            invites: HashMap::new(),
+            updates_dir: None,
             technicians: HashMap::new(),
             store_ok: true,
         }
@@ -260,6 +289,7 @@ impl Broker {
             audit::verify_with_seals(&dir.join("registro.log"), &seals, public.as_ref())?;
         }
         b.logs_dir = Some(dir.join("registri-sessione"));
+        b.updates_dir = Some(dir.join("aggiornamenti"));
         store.load_into(&mut b, now)?;
         b.store = Some(store);
         b.update_revocations(crl);
@@ -284,7 +314,7 @@ impl Broker {
         Ok(())
     }
 
-    fn persist_or_flag(&mut self) {
+    pub(crate) fn persist_or_flag(&mut self) {
         if self.persist().is_err() {
             self.store_ok = false;
         }
@@ -347,7 +377,7 @@ impl Broker {
         self.persist()
     }
 
-    fn blocked(&self, subject: &str) -> bool {
+    pub(crate) fn blocked(&self, subject: &str) -> bool {
         self.blocks.contains_key(subject)
     }
 
@@ -356,7 +386,7 @@ impl Broker {
         &self.log
     }
 
-    fn record(&mut self, at: u64, what: impl Into<String>) {
+    pub(crate) fn record(&mut self, at: u64, what: impl Into<String>) {
         let what = what.into();
         if self.audit.append(at, &what).is_err() {
             // Senza registro non si aprono nuove sessioni (vedi `request_session`).
@@ -365,7 +395,7 @@ impl Broker {
         self.log.push(Event { at, what });
     }
 
-    fn fail<T>(&mut self, at: u64, ctx: &str, e: BrokerError) -> Result<T, BrokerError> {
+    pub(crate) fn fail<T>(&mut self, at: u64, ctx: &str, e: BrokerError) -> Result<T, BrokerError> {
         self.record(at, format!("RIFIUTO {ctx}: {e}"));
         Err(e)
     }
@@ -459,7 +489,12 @@ impl Broker {
         Ok(token)
     }
 
-    fn who(&self, token: &Id, kind: CertKind, now: u64) -> Result<CertBody, BrokerError> {
+    pub(crate) fn who(
+        &self,
+        token: &Id,
+        kind: CertKind,
+        now: u64,
+    ) -> Result<CertBody, BrokerError> {
         let s = self
             .logins
             .get(token)
@@ -471,7 +506,7 @@ impl Broker {
         Ok(s.cert.clone())
     }
 
-    fn tech(&self, token: &Id, now: u64) -> Result<CertBody, BrokerError> {
+    pub(crate) fn tech(&self, token: &Id, now: u64) -> Result<CertBody, BrokerError> {
         // Il certificato viene ricontrollato a ogni azione: una revoca vale subito.
         self.who(token, CertKind::Technician, now)
     }
@@ -496,6 +531,14 @@ impl Broker {
         }
         if !self.store_ok {
             return self.fail(now, "richiesta di sessione", BrokerError::StoreUnavailable);
+        }
+        let open = self
+            .requests
+            .values()
+            .filter(|r| matches!(r.state, RequestState::Accepted { .. }) && !r.closed)
+            .count();
+        if open >= MAX_SESSIONS {
+            return self.fail(now, "richiesta di sessione", BrokerError::TooManySessions);
         }
         if self.blocked(&tech.subject) {
             return self.fail(
@@ -570,6 +613,7 @@ impl Broker {
                 tech_serial: tech.serial,
                 tech_until: tech.not_after,
                 last_pulse: None,
+                room: None,
             },
         );
         self.record(
@@ -585,7 +629,7 @@ impl Broker {
         Ok(id)
     }
 
-    fn recheck(&self, tech: &CertBody, now: u64) -> Result<(), BrokerError> {
+    pub(crate) fn recheck(&self, tech: &CertBody, now: u64) -> Result<(), BrokerError> {
         let crl = self.crl.verify(&self.anchor, now)?;
         if crl.revoked.contains(&tech.serial) {
             return Err(ProtoError::Revoked.into());
@@ -813,6 +857,9 @@ impl Broker {
             }
         }
         self.persist_or_flag();
+        if matches!(state, RequestState::Accepted { .. }) {
+            self.on_accepted(&body.request_id, now);
+        }
         Ok(state)
     }
 
@@ -935,7 +982,7 @@ impl Broker {
                 return Err(BrokerError::JoinDenied);
             }
             if r.closed {
-                return Ok((false, "sessione chiusa".into()));
+                return Ok((false, "session closed".into()));
             }
             let revoked = revoked_serials.contains(&r.machine_serial)
                 || revoked_serials.contains(&r.tech_serial);
@@ -947,15 +994,15 @@ impl Broker {
                 r.closed = true;
                 Some(
                     if blocked {
-                        "soggetto bloccato"
+                        "subject blocked"
                     } else if revoked {
-                        "certificato revocato"
+                        "certificate revoked"
                     } else if expired {
-                        "certificato scaduto"
+                        "certificate expired"
                     } else if too_long {
-                        "durata massima della sessione"
+                        "maximum session duration"
                     } else {
-                        "sessione inattiva"
+                        "session idle"
                     }
                     .to_string(),
                 )
@@ -1010,6 +1057,34 @@ impl Broker {
             }
             r.closed = true;
         }
+        // La macchina o il primo tecnico chiudono tutta la stanza.
+        let room = self
+            .requests
+            .get(session)
+            .and_then(|r| r.room)
+            .unwrap_or(*session);
+        let close_room = who.kind == irss_proto::CertKind::Machine || room == *session;
+        if close_room {
+            let ids: Vec<Id> = self
+                .requests
+                .iter()
+                .filter(|(id, r)| **id == room || r.room == Some(room))
+                .map(|(id, _)| *id)
+                .collect();
+            for id in ids {
+                if let Some(r) = self.requests.get_mut(&id) {
+                    r.closed = true;
+                }
+            }
+            self.rooms.remove(&room);
+        } else if let Some(room_id) = self.requests.get(session).and_then(|r| r.room)
+            && let Some(room) = self.rooms.get_mut(&room_id)
+        {
+            room.members.retain(|m| m.session_id != *session);
+            if room.commander.as_deref() == Some(who.subject.as_str()) {
+                room.commander = None;
+            }
+        }
         self.record(
             now,
             format!("sessione {} chiusa da {}", hex(session), who.subject),
@@ -1018,7 +1093,7 @@ impl Broker {
         Ok(())
     }
 
-    fn who_any(&self, token: &Id, now: u64) -> Result<CertBody, BrokerError> {
+    pub(crate) fn who_any(&self, token: &Id, now: u64) -> Result<CertBody, BrokerError> {
         let s = self.logins.get(token).ok_or(BrokerError::NotLoggedIn)?;
         if s.expires < now {
             return Err(BrokerError::NotLoggedIn);
@@ -1172,6 +1247,51 @@ impl Broker {
                     Err(e) => err(e),
                 }
             }
+            ApiRequest::CreateInvite { token, session_id } => {
+                match self.create_invite(&token, &session_id, now) {
+                    Ok((invite, expires)) => ApiResponse::InviteCreated { invite, expires },
+                    Err(e) => err(e),
+                }
+            }
+            ApiRequest::JoinInvite { token, invite } => {
+                match self.join_invite(&token, &invite, now) {
+                    Ok(id) => ApiResponse::RequestCreated {
+                        id,
+                        machine: self
+                            .requests
+                            .get(&id)
+                            .map(|r| r.machine.clone())
+                            .unwrap_or_default(),
+                    },
+                    Err(e) => err(e),
+                }
+            }
+            ApiRequest::ListParty { token, session_id } => {
+                match self.list_party(&token, &session_id, now) {
+                    Ok(p) => ApiResponse::Party(p),
+                    Err(e) => err(e),
+                }
+            }
+            ApiRequest::PartyAction {
+                token,
+                session_id,
+                op,
+            } => match self.party_action(&token, &session_id, op, now) {
+                Ok(p) => ApiResponse::Party(p),
+                Err(e) => err(e),
+            },
+            ApiRequest::FetchUpdate { component } => match self.fetch_update_manifest(&component) {
+                Ok(m) => ApiResponse::UpdateManifest(m),
+                Err(e) => err(e),
+            },
+            ApiRequest::FetchUpdateFile {
+                component,
+                name,
+                offset,
+            } => match self.fetch_update_file(&component, &name, offset) {
+                Ok((data, last)) => ApiResponse::UpdateChunk { data, last },
+                Err(e) => err(e),
+            },
         }
     }
 

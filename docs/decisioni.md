@@ -225,3 +225,9 @@ Una chiavetta USB normale si copia: la chiave privata è un file. Serve solo a s
 | 2026-12-22 | Un blocco chiude subito le sessioni aperte di quel soggetto; il battito le chiude di nuovo se restano | Bloccare senza chiudere lascerebbe il tecnico o la macchina dentro |
 | 2026-12-22 | Postazione CA: `irss-ca-tool postazione --dev`, separata dal centralino. Sul server si caricano solo certificati e revoche già firmati | La chiave della CA non deve stare sul centralino |
 | 2026-12-22 | Certificato `Administrator` distinto da macchina e tecnico. PIV e FIDO2 restano dietro `HwKey`/`TechKey`; senza hardware `open()` rifiuta | Si sviluppa il flusso ora; la YubiKey vera si collega dopo. La CA di sviluppo resta solo laboratorio |
+| 2026-12-22 | Fino a 10 tecnici: stella di sessioni TLS a coppie; ogni invitato ha un nuovo «Accetta» e parte in sola visione; un solo gettone | Il relay resta cieco e 1 a 1; l’operatore vede chi guarda e chi comanda |
+| 2026-12-22 | Massimo 100 sessioni aperte sul centralino; il blocco chiude le sessioni di quel soggetto | Il laboratorio deve poter caricare senza clienti veri; un tecnico revocato non resta dentro |
+| 2026-12-22 | Relay: oltre ai limiti di connessione, 50 MB/s per senso e per sessione | Una sessione non deve saturare da sola il centralino |
+| 2026-12-22 | Installatore del pilota senza firma (`irss-installer`); aggiornamenti scaricati dal centralino solo con manifesto firmato | Dima ha detto di aspettare il certificato Authenticode; la firma del manifesto resta obbligatoria |
+| 2026-12-22 | Opus provato in automatico; il telefono resta su G.711 | Le prove del codec passano, ma `opus-rs` 0.1.42 ha ancora molto `unsafe` |
+| 2026-12-22 | Arabo ancora fuori dalla chat | Il testo misto deve leggersi dritto; oggi un codice come «M2» rischia di comparire al contrario |

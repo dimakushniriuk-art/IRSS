@@ -120,6 +120,8 @@ pub struct RelayLimits {
     pub new_per_ip_10s: usize,
     /// Richieste API al secondo su una connessione.
     pub api_per_sec: u32,
+    /// Byte al secondo per senso su una sessione (0 = nessun limite).
+    pub bytes_per_sec: u64,
 }
 
 impl Default for RelayLimits {
@@ -129,8 +131,38 @@ impl Default for RelayLimits {
             total: 10_000,
             new_per_ip_10s: 60,
             api_per_sec: 20,
+            bytes_per_sec: 50_000_000,
         }
     }
+}
+
+static BANDWIDTH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(50_000_000);
+
+async fn copy_limited<R, W>(reader: &mut R, writer: &mut W) -> std::io::Result<u64>
+where
+    R: AsyncRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    let bps = BANDWIDTH.load(Ordering::Relaxed);
+    let mut buf = vec![0u8; 16 * 1024];
+    let start = std::time::Instant::now();
+    let mut sent = 0u64;
+    loop {
+        let n = reader.read(&mut buf).await?;
+        if n == 0 {
+            break;
+        }
+        writer.write_all(&buf[..n]).await?;
+        sent += n as u64;
+        if bps > 0 {
+            let need = std::time::Duration::from_secs_f64(sent as f64 / bps as f64);
+            let elapsed = start.elapsed();
+            if need > elapsed {
+                tokio::time::sleep(need - elapsed).await;
+            }
+        }
+    }
+    Ok(sent)
 }
 
 #[derive(Default)]
@@ -313,6 +345,7 @@ impl RelayServer {
         let pending: Pending = Arc::new(Mutex::new(HashMap::new()));
         let counts: Arc<std::sync::Mutex<Counts>> = Arc::default();
         let limits = self.limits;
+        BANDWIDTH.store(limits.bytes_per_sec, Ordering::Relaxed);
         let phone = self.phone.clone();
         let health = self.health.clone();
         if let Ok(tcp) = TcpListener::from_std(self.tcp) {
@@ -694,11 +727,11 @@ async fn bridge_quic(
     // Ogni senso, finito il flusso, chiude in modo ordinato il lato opposto così
     // gli ultimi messaggi (per esempio «chiave rimossa») arrivano sempre.
     let ab = async {
-        let _ = tokio::io::copy(&mut a_recv, &mut b_send).await;
+        let _ = copy_limited(&mut a_recv, &mut b_send).await;
         let _ = b_send.shutdown().await;
     };
     let ba = async {
-        let _ = tokio::io::copy(&mut b_recv, &mut a_send).await;
+        let _ = copy_limited(&mut b_recv, &mut a_send).await;
         let _ = a_send.shutdown().await;
     };
     let a_d = a_conn.clone();
@@ -747,11 +780,11 @@ async fn bridge_mixed(a: Pipe, b: Pipe) {
     let (mut a_recv, mut a_send, a_conn) = split_pipe(a);
     let (mut b_recv, mut b_send, b_conn) = split_pipe(b);
     let ab = async {
-        let _ = tokio::io::copy(&mut a_recv, &mut b_send).await;
+        let _ = copy_limited(&mut a_recv, &mut b_send).await;
         let _ = b_send.shutdown().await;
     };
     let ba = async {
-        let _ = tokio::io::copy(&mut b_recv, &mut a_send).await;
+        let _ = copy_limited(&mut b_recv, &mut a_send).await;
         let _ = a_send.shutdown().await;
     };
     tokio::join!(ab, ba);

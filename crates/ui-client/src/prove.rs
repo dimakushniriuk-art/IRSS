@@ -377,6 +377,7 @@ fn avvia_macchina_con(
             show,
             report: None,
             files_ui: None,
+            hub: None,
         },
     ));
     (cmd_tx, task, client)
@@ -529,7 +530,7 @@ async fn rifiuto_poi_codice_riusato_rifiutato_e_codice_nuovo() {
             .await
             .err()
             .expect("codice riusato accettato");
-        assert!(e.contains("già usato"), "{e}");
+        assert!(e.contains("already used"), "{e}");
     }
     assert!(
         cliente.next(2).await.is_none(),
@@ -550,7 +551,7 @@ async fn codice_scaduto_rifiutato_dal_centralino() {
         .await
         .err()
         .expect("codice scaduto accettato");
-    assert!(e.contains("scaduto"), "{e}");
+    assert!(e.contains("expired"), "{e}");
     assert!(
         cliente.next(2).await.is_none(),
         "richiesta arrivata con un codice scaduto"

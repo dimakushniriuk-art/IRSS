@@ -28,6 +28,14 @@ pub enum CodeCheck {
 /// La forma QR (base45) contiene spazi validi: si tolgono solo quelli ai bordi.
 pub fn normalize(input: &str) -> String {
     let upper = input.to_ascii_uppercase();
+    if let Some(i) = upper.find(irss_proto::INVITE_PREFIX) {
+        let rest: String = upper[i + irss_proto::INVITE_PREFIX.len()..]
+            .chars()
+            .filter(|c| !c.is_whitespace() && *c != '>')
+            .collect();
+        let rest = rest.trim_end_matches(['.', ',', ';', ':', ')', '"', '»']);
+        return format!("{}{rest}", irss_proto::INVITE_PREFIX);
+    }
     match upper.find(TEXT_PREFIX) {
         Some(i) => {
             let rest: String = upper[i + TEXT_PREFIX.len()..]
@@ -47,6 +55,12 @@ pub fn check(input: &str, now: u64) -> CodeCheck {
     let code = normalize(input);
     if code.is_empty() {
         return CodeCheck::Empty;
+    }
+    if irss_proto::invite_from_text(&code).is_some() {
+        return CodeCheck::Readable {
+            machine: "invite".into(),
+            remaining: 600,
+        };
     }
     let Ok(p) = SignedQr::parse(&code).and_then(|q| q.payload_unverified()) else {
         return CodeCheck::Invalid;

@@ -12,9 +12,12 @@ workspace = true
 [dependencies]
 ciborium = "0.2.2"
 irss-core-crypto = { version = "0.0.0", path = "../core-crypto" }
+irss-proto = { version = "0.0.0", path = "../proto" }
+irss-transport = { version = "0.0.0", path = "../transport" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_bytes = "0.11.19"
 thiserror = "2.0.21"
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "net", "time"] }
 
 [dev-dependencies]
 tempfile = "3.27.0"

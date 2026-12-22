@@ -726,7 +726,7 @@ fn battito_chiude_per_durata_inattivita_e_revoca() {
         m.broker
             .session_pulse(&mt, &id, NOW + 2 + SESSION_LIVE + 1)
             .unwrap(),
-        (false, "durata massima della sessione".into())
+        (false, "maximum session duration".into())
     );
 
     let mut m = mondo();
@@ -736,7 +736,7 @@ fn battito_chiude_per_durata_inattivita_e_revoca() {
     m.broker.update_revocations(crl(&m.ca, vec![[1; 16]]));
     assert_eq!(
         m.broker.session_pulse(&t, &id, NOW + 5).unwrap(),
-        (false, "certificato revocato".into())
+        (false, "certificate revoked".into())
     );
 }
 
@@ -809,6 +809,113 @@ fn backup_e_ripristino_dell_archivio() {
     assert_eq!(
         b.request_session(&t, &q, Profile::FULL, NOW + 6),
         Err(BrokerError::Proto(ProtoError::Replay))
+    );
+}
+
+#[test]
+fn cento_sessioni_e_la_centunesima_rifiutata() {
+    let ca = SoftKey::generate().unwrap();
+    let anchor = TrustAnchor::new(Env::Dev, &ca.public_key());
+    let mut broker = Broker::new(anchor, crl(&ca, vec![]));
+    let tecnico = SoftKey::generate().unwrap();
+    let cert_t = cert(
+        &ca,
+        CertKind::Technician,
+        &tecnico,
+        "Mario Rossi",
+        "Tecnico IRSS",
+        &["Cliente Srl"],
+        2,
+    );
+    let t = login(&mut broker, &tecnico, &cert_t).unwrap();
+    let mut last = None;
+    for i in 0..100u8 {
+        let machine_key = SoftKey::generate().unwrap();
+        let name = format!("MAC-{i:04}");
+        broker
+            .register_machine(
+                cert(
+                    &ca,
+                    CertKind::Machine,
+                    &machine_key,
+                    &name,
+                    "Cliente Srl",
+                    &[],
+                    10 + i,
+                ),
+                NOW,
+            )
+            .unwrap();
+        let qr = SignedQr::create(&name, NOW, 600, &machine_key).unwrap();
+        let id = broker
+            .request_session(&t, &qr, Profile::VIEW_ONLY, NOW)
+            .unwrap();
+        let mt = login(
+            &mut broker,
+            &machine_key,
+            &cert(
+                &ca,
+                CertKind::Machine,
+                &machine_key,
+                &name,
+                "Cliente Srl",
+                &[],
+                10 + i,
+            ),
+        )
+        .unwrap();
+        let decision = SignedDecision::sign(
+            &DecisionBody {
+                v: FORMAT_VERSION,
+                request_id: id,
+                machine: name,
+                accept: true,
+                profile: Profile::VIEW_ONLY,
+                language: "en".into(),
+                at: NOW + 1,
+            },
+            &machine_key,
+        )
+        .unwrap();
+        broker.decide_with_login(&mt, &decision, NOW + 1).unwrap();
+        last = Some((machine_key, i));
+    }
+    assert_eq!(broker.sessions_view().len(), 100);
+    let extra_key = SoftKey::generate().unwrap();
+    broker
+        .register_machine(
+            cert(
+                &ca,
+                CertKind::Machine,
+                &extra_key,
+                "MAC-EXTRA",
+                "Cliente Srl",
+                &[],
+                200,
+            ),
+            NOW,
+        )
+        .unwrap();
+    let qr = SignedQr::create("MAC-EXTRA", NOW, 600, &extra_key).unwrap();
+    assert_eq!(
+        broker.request_session(&t, &qr, Profile::VIEW_ONLY, NOW),
+        Err(BrokerError::TooManySessions)
+    );
+    let _ = last;
+}
+
+#[test]
+fn blocco_chiude_le_sessioni_aperte() {
+    let mut m = mondo();
+    let (t, mt, id) = accettata(&mut m);
+    m.broker.authorize_join(&id, 2, &t, NOW + 3).unwrap();
+    m.broker.authorize_join(&id, 1, &mt, NOW + 3).unwrap();
+    assert_eq!(m.broker.sessions_view().len(), 1);
+    m.broker.block("Mario Rossi", "prova", NOW + 4).unwrap();
+    assert!(m.broker.sessions_view().is_empty());
+    assert_eq!(
+        m.broker.session_pulse(&t, &id, NOW + 5).unwrap(),
+        (false, "session closed".into())
     );
 }
 

@@ -355,7 +355,7 @@ async fn tecnico_revocato() {
     p.crl = RevocationList::issue(Env::Dev, vec![[2; 16]], now() - 60, now() + DAY, &p.ca).unwrap();
     let (m_io, t_io) = tokio::io::duplex(1 << 16);
     let (m, _t) = both(&p, m_io, t_io).await;
-    assert!(matches!(m, Err(TransportError::PeerRejected(ref e)) if e.contains("revocato")));
+    assert!(matches!(m, Err(TransportError::PeerRejected(ref e)) if e.contains("revoked")));
 }
 
 #[tokio::test]
@@ -376,6 +376,7 @@ async fn relay_limita_le_connessioni_per_indirizzo() {
             total: 100,
             new_per_ip_10s: 100,
             api_per_sec: 20,
+            ..Default::default()
         });
     let addr = r.local_addr().unwrap();
     let cert = r.certificate_der();

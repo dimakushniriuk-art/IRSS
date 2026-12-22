@@ -119,6 +119,7 @@ impl Store {
         .map_err(|e| format!("archivio: {e}"))?;
         conn.execute_batch(SCHEMA)
             .map_err(|e| format!("schema: {e}"))?;
+        let _ = conn.execute("ALTER TABLE richieste ADD COLUMN stanza BLOB", []);
         Ok(Store { conn, dir })
     }
 
@@ -268,7 +269,7 @@ impl Store {
                             stato, profilo_vista, profilo_controllo, profilo_file, lingua,
                             scade, accettata_a, entrato_macchina, entrato_tecnico, chiusa,
                             seriale_macchina, scade_macchina, seriale_tecnico, scade_tecnico,
-                            ultimo_battito
+                            ultimo_battito, stanza
                      FROM richieste WHERE scade >= ?1",
                 )
                 .map_err(|e| format!("lettura richieste: {e}"))?;
@@ -318,6 +319,7 @@ impl Store {
                 );
             }
         }
+        broker.rebuild_rooms();
         Ok(())
     }
 
@@ -443,10 +445,10 @@ impl Store {
                         stato, profilo_vista, profilo_controllo, profilo_file, lingua,
                         scade, accettata_a, entrato_macchina, entrato_tecnico, chiusa,
                         seriale_macchina, scade_macchina, seriale_tecnico, scade_tecnico,
-                        ultimo_battito
+                        ultimo_battito, stanza
                      ) VALUES (
                         ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
-                        ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23
+                        ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24
                      )",
                 )
                 .map_err(|e| format!("salvataggio: {e}"))?;
@@ -476,6 +478,7 @@ impl Store {
                     req.tech_serial.as_slice(),
                     req.tech_until as i64,
                     req.last_pulse.map(|t| t as i64),
+                    req.room.as_ref().map(|r| r.as_slice()),
                 ])
                 .map_err(|e| format!("salvataggio richieste: {e}"))?;
             }
@@ -771,6 +774,10 @@ fn read_request(row: &rusqlite::Row<'_>) -> Result<([u8; 16], Request), rusqlite
         tech_serial: blob16(row.get(20)?)?,
         tech_until: row.get::<_, i64>(21)? as u64,
         last_pulse: row.get::<_, Option<i64>>(22)?.map(|t| t as u64),
+        room: match row.get::<_, Option<Vec<u8>>>(23)? {
+            Some(b) => Some(blob16(b)?),
+            None => None,
+        },
     };
     Ok((id, req))
 }

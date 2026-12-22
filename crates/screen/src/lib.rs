@@ -30,10 +30,10 @@ pub const MAX_MESSAGE: usize = 512 * 1024;
 #[derive(Debug, thiserror::Error)]
 pub enum ScreenError {
     /// Messaggio non valido o fuori dai limiti.
-    #[error("aggiornamento dello schermo non valido: {0}")]
+    #[error("invalid screen update: {0}")]
     Invalid(&'static str),
     /// Cattura non riuscita.
-    #[error("cattura dello schermo non riuscita: {0}")]
+    #[error("screen capture failed: {0}")]
     Capture(String),
 }
 
