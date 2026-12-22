@@ -16,3 +16,5 @@ Chi scrive codice IRSS non legge codice con licenza copyleft (GPL, AGPL, LGPL). 
 | 2026-12-22 | Claude | Codice e documentazione di `str0m` 0.26, `str0m-proto` 0.8, `str0m-rust-crypto` 0.7, `dimpl` 0.9 | MIT OR Apache-2.0 | Fornitore di crittografia adattato da `str0m-rust-crypto` (vedi attribuzioni.md); resto solo uso delle API |
 | 2026-12-22 | Claude | README e API pubbliche di `opus-rs` 0.1.42 (conteggio dei blocchi `unsafe`) | BSD-3-Clause | Solo valutazione, non usato |
 | 2026-12-22 | Claude | Norma ITU-T G.711 (legge µ), MDN per WebRTC/getUserMedia/SubtleCrypto, articolo webrtc.ventures su WebTransport | Pubblici | Codifica G.711 e pagina web scritte da zero |
+| 2026-12-22 | Claude | Elenco dei modelli Helsinki-NLP su Hugging Face (API pubblica) e schede di opus-mt-en-zh, en-ar, en-zlw, tc-big-en-pt | CC-BY-4.0 / Apache-2.0 | Solo nomi dei modelli e simboli di lingua; nessun codice |
+| 2026-12-22 | Claude | Sorgente di `epaint` 0.38.1 (uso di `harfrust` per la forma del testo) | MIT OR Apache-2.0 | Solo per capire come mostra arabo e hindi; nessun codice copiato |
