@@ -5,11 +5,15 @@
 set -euo pipefail
 cargo build --locked -p irss-server --example prova-telefono-centralino
 LOG=$(mktemp)
+# Firefox non usa 127.0.0.1 per ICE: la porta media va su un'interfaccia vera.
+if [ "${BROWSER:-chromium}" = firefox ] && [ -z "${MEDIA_IP:-}" ]; then
+  export MEDIA_IP=$(hostname -I | awk '{print $1}')
+fi
 ./target/debug/examples/prova-telefono-centralino 30 > "$LOG" 2>&1 &
 TEC=$!
 for _ in $(seq 50); do grep -q INDIRIZZO "$LOG" && break; sleep 0.2; done
 URL=$(grep INDIRIZZO "$LOG" | cut -d' ' -f2)
-node scripts/prova-telefono.mjs "$URL" 6
+node scripts/prova-telefono.mjs "$URL" 6 || { cat "$LOG"; exit 1; }
 wait "$TEC"
 cat "$LOG" | grep -v INDIRIZZO
 RIS=$(grep RISULTATO "$LOG")
