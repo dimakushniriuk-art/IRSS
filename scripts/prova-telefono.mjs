@@ -1,15 +1,34 @@
-// Prova del telefono con Chromium e fotocamera/microfono finti.
-// Uso: node scripts/prova-telefono.mjs <indirizzo stampato da prova-telefono> [secondi]
+// Prova del telefono con un browser vero e fotocamera/microfono finti.
+// Uso: BROWSER=chromium|firefox|webkit node scripts/prova-telefono.mjs <indirizzo> [secondi]
 import { createRequire } from "module";
 const require = createRequire(import.meta.url);
-const { chromium } = require("playwright");
+const pw = require("playwright");
 
 const url = process.argv[2];
 const secondi = Number(process.argv[3] || 8);
-const browser = await chromium.launch({
-  args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"],
+const nome = process.env.BROWSER || "chromium";
+const avvio = {
+  chromium: {
+    args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"],
+  },
+  firefox: {
+    firefoxUserPrefs: {
+      "media.navigator.streams.fake": true,
+      "media.navigator.permission.disabled": true,
+      "media.autoplay.default": 0,
+    },
+  },
+  // WebKit di Playwright usa dispositivi di cattura finti da sé.
+  webkit: {},
+}[nome];
+if (!avvio) throw new Error("browser sconosciuto: " + nome);
+console.log("BROWSER " + nome);
+const browser = await pw[nome].launch(avvio);
+const contesto = await browser.newContext({
+  viewport: { width: 390, height: 844 },
+  ...(nome === "chromium" ? {} : { permissions: nome === "firefox" ? [] : ["camera", "microphone"] }),
 });
-const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+const page = await contesto.newPage();
 page.on("console", (m) => console.log("console:", m.text()));
 await page.goto(url);
 if (page.url().includes("#")) throw new Error("il segreto è rimasto nell'indirizzo");
