@@ -20,7 +20,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 
 ### Può farlo Claude senza Dima
 - [ ] Procedura scritta per il confronto con TeamViewer/AnyDesk (passo 9)
-- [ ] Video dal telefono: Firefox e WebKit in CI, Opus (passo 9.2)
+- [ ] Video dal telefono: Opus (passo 9.2)
 - [ ] Centralino: certificato stabile, revoca e durata comunicate durante la sessione, firma periodica del registro, «Annulla» del tecnico (passi 6-8)
 - [ ] Ripiego su TCP/443 per le reti che bloccano UDP (passo 8)
 - [ ] Schermo: datagrammi QUIC, cattura più veloce (DXGI), più schermi, puntatore (passo 9)
@@ -180,7 +180,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Fine sessione, «Termina» o chiave tolta chiudono anche il telefono; eventi nel registro di sessione (senza l'indirizzo segreto)
 - [x] Prova a tre processi con finestre vere (Xvfb) e Chromium: QR chiesto dal cliente e dal tecnico, video nel tecnico per 45 s, «Stacca» dai due lati
 - [x] Corretto: il tunnel del centralino perdeva l'allineamento con traffico nei due sensi (lettura in un compito a parte; prova con 3000 pacchetti per senso)
-- [~] Prova automatica con browser in CI: Chromium sì (job `telefono`); Firefox e WebKit da aggiungere
+- [x] Prova automatica con browser in CI (job `telefono`): Chromium, Firefox e WebKit (motore di Safari), attraverso il centralino vero
 - [ ] Audio del tecnico provato con microfono e cuffia veri (nel contenitore di prova non ci sono schede audio)
 - [ ] Prova su telefoni veri: iPhone (Safari), Android (Chrome, Samsung Internet, Firefox)
 - [ ] Audio migliore con Opus dopo prove a dati casuali su `opus-rs`
