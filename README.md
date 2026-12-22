@@ -14,6 +14,7 @@ Codice 100% proprietario in Rust, sviluppato per la certificazione IEC 62443-4-1
 - [Passo 1: decisioni legali e organizzative](docs/passo-01-decisioni.md)
 - [Registro delle decisioni](docs/decisioni.md)
 - [Registro clean room](docs/clean-room.md)
+- [Documentazione delle funzioni, con schermate](documentazione/README.md)
 
 ## Struttura
 
@@ -30,12 +31,14 @@ Codice 100% proprietario in Rust, sviluppato per la certificazione IEC 62443-4-1
 | `crates/ui-client`, `crates/ui-tech` | Programmi del cliente e del tecnico |
 | `crates/server` | Centralino e relay |
 | `crates/ca-tool` | Strumento offline della CA IRSS |
+| `documentazione/` | Una cartella per ogni funzione completa, con schermate |
 
 ## Regole
 
 - `unsafe` vietato (`#![forbid(unsafe_code)]` in ogni crate).
 - Solo dipendenze con licenza permissiva, controllate da `cargo deny check`.
 - Ogni modifica passa da `cargo fmt`, `cargo clippy -D warnings`, `cargo test` e la CI su Linux e Windows.
+- Se cambia una funzione, si aggiorna `documentazione/` (`python scripts/documentazione.py --aggiorna`). La CI controlla che resti allineata.
 
 ## Comandi
 
@@ -44,6 +47,8 @@ cargo build --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo deny check
+python scripts/documentazione.py --aggiorna
+python scripts/documentazione.py --controlla
 ```
 
 ## Licenza

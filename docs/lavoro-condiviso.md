@@ -11,6 +11,7 @@ Ramo ufficiale: `main`
 |---|---|---|
 | Codice | repository, dopo commit e push | sì, dopo pull |
 | Stato, piano, decisioni | `docs/stato.md`, `docs/piano.md`, `docs/decisioni.md` | sì, dopo pull |
+| Documentazione delle funzioni | `documentazione/` (catalogo `funzioni.toml`, script `scripts/documentazione.py`) | sì, dopo pull |
 | Istruzioni per gli assistenti | `CLAUDE.md` (Claude Code) e `AGENTS.md` (Cursor), testo identico | sì |
 | Pull request e CI | GitHub | sì |
 | Chat di una sessione | nello strumento in cui è avvenuta | no |
@@ -31,6 +32,7 @@ Regola: se una cosa deve sopravvivere e essere vista dall'altro strumento, va sc
 - Un ramo per lavoro. Claude Code usa rami `claude/…`. Cursor usa rami `cursor/…`.
 - Non lavorare in due sessioni contemporanee sulla stessa modifica.
 - Ogni decisione nuova va in `docs/decisioni.md` con il perché.
+- Se cambia una funzione, aggiornare la sua cartella in `documentazione/` (`python scripts/documentazione.py --aggiorna`, poi testo e schermate se serve).
 
 ## A fine lavoro
 

@@ -701,10 +701,9 @@ impl Viewer {
         let g = self.info.granted;
         // Mouse e tastiera: gettone della sessione condivisa, altrimenti il
         // profilo accettato. Il cliente deve comunque averli abilitati.
-        let may_command = self.shared.lock().ok().is_some_and(|s| {
-            s.party
-                .as_ref()
-                .map_or(g.control, |p| p.commander.as_deref() == Some(s.me.as_str()))
+        // Il lucchetto è già tenuto: un secondo `lock` sulla stessa Mutex blocca la finestra.
+        let may_command = shared.party.as_ref().map_or(g.control, |p| {
+            p.commander.as_deref() == Some(shared.me.as_str())
         });
         let ctl = may_command && shared.log.control_enabled();
         if active {

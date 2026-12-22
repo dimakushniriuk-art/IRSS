@@ -1,0 +1,90 @@
+# Installatore e aggiornamenti firmati
+
+`irss-installer` copia i programmi del pilota, gli script e i modelli di traduzione se presenti. Non chiede privilegi di amministratore se la destinazione è scrivibile. Per ora l’installatore del pilota può stare senza firma Authenticode: Dima ha detto di aspettare il certificato.
+
+Gli aggiornamenti passano da un manifesto firmato offline. `irss-updater` verifica firma, scadenza, versione (niente downgrade) e SHA-256 di ogni file. `scarica` prende manifesto e file dal centralino. I file vanno in `versioni/` e la nuova versione diventa attiva.
+
+La chiave degli aggiornamenti in sviluppo è un file. In produzione deve stare offline, su hardware.
+
+## Schermate
+
+Comandi di `irss-installer` e `irss-updater`:
+
+![Comandi installatore e aggiornamenti](comandi.png)
+
+L’installazione sul PC Windows di Dima resta da collaudare. L’obiettivo client sotto 15 MB non è ancora raggiunto (finestra di laboratorio circa 26 MB cliente e 36 MB tecnico, dopo strip).
+
+<!-- inizio-auto -->
+## Aggiornamento automatico
+
+Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
+Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
+
+- Impronta dei sorgenti: `4f74da92d2290427da117c82cc5d0e56ec9684412702ea2e2b75f9d7cdd49cd0`
+- Sorgenti: `crates/installer`, `crates/updater`, `crates/ca-tool`
+- Programmi: `irss-installer`, `irss-updater`, `irss-ca-tool`
+
+### Comandi di `irss-installer`
+
+```
+irss-installer: installatore del pilota IRSS (anche senza firma)
+
+Uso:
+  irss-installer --origine DIR --destinazione DIR
+      copia irss-*.exe (o i programmi senza estensione), gli script e
+      modelli-traduzione se presenti. Non chiede privilegi di amministratore
+      se la destinazione è scrivibile.
+```
+
+### Comandi di `irss-updater`
+
+```
+irss-updater: aggiornamenti firmati
+
+Comandi:
+  installa --chiave-pubblica FILE --componente tecnico|cliente|centralino [--canale dev|prod]
+           --manifesto FILE --cartella FILE_DIR --installazione DIR
+      verifica firma, scadenza, versione (niente downgrade) e SHA-256 di ogni file,
+      copia in DIR/versioni/<versione>/ e rende attiva la nuova versione
+  stato --installazione DIR
+      mostra la versione attiva e la più alta mai installata
+  scarica --server HOST:PORTA --cert-server FILE --chiave-pubblica FILE
+          --componente tecnico|cliente|centralino [--canale dev|prod] --cartella DIR
+      scarica manifesto e file dal centralino, verifica la firma e li salva in DIR
+```
+
+### Comandi di `irss-ca-tool`
+
+```
+irss-ca-tool: CA IRSS di sviluppo
+
+Comandi:
+  init --ca DIR --dev                     crea la CA di sviluppo
+  prepara-chiavetta --usb DIR --seriale S --pin P
+                                          crea una chiave simulata sulla chiavetta (feature sim-usb)
+  emetti-macchina --ca DIR --usb DIR --pin P --macchina ID --cliente NOME [--giorni N]
+                                          firma il certificato della macchina e lo scrive sulla chiavetta
+  emetti-tecnico --ca DIR --usb DIR --pin P --nome NOME --ruolo RUOLO --clienti "A,B" [--giorni N]
+                                          firma il certificato del tecnico (chiave simulata al posto di FIDO2)
+  emetti-amministratore --ca DIR --usb DIR --pin P --nome NOME [--giorni N]
+                                          firma il certificato dell'amministratore della console
+  rinnova --ca DIR --usb DIR --pin P [--giorni N]
+                                          riemette il certificato della stessa chiave
+  riserva --ca DIR --usb DIR --pin P --usb-riserva DIR --pin-riserva P [--giorni N]
+                                          emette un secondo certificato per lo stesso soggetto, su un'altra chiave
+  postazione --ca DIR --dev [--elenco]    menu della postazione CA (separata dal centralino)
+  revoca --ca DIR [--seriale HEX]         aggiunge un seriale revocato (opzionale) e riemette l'elenco di revoca
+  chiave-firme-registro --dir DIR --dev   crea la chiave (di sviluppo) che firma la catena del registro
+  chiave-aggiornamenti --dir DIR --dev    crea la chiave (di sviluppo) che firma gli aggiornamenti;
+                                          la chiave pubblica va in aggiornamenti.pub
+  firma-aggiornamento --dir DIR --cartella FILE_DIR --componente tecnico|cliente|centralino
+                      --versione X.Y.Z [--giorni N] [--note TESTO] --uscita FILE
+                                          firma il manifesto dei file di FILE_DIR (canale dev)
+  firma-modelli --dir DIR --pacchetto DIR  firma PACCHETTO.sha256 dei modelli (stessa chiave degli aggiornamenti)
+  chiave-registri --dir DIR --dev         crea la chiave (di sviluppo) che apre i registri di sessione;
+                                          la chiave pubblica (registri.pub) va ai programmi
+  leggi-registro --dir DIR --radice FILE --file REGISTRO.irsslog
+                                          apre un registro di sessione e ne verifica la firma
+```
+
+<!-- fine-auto -->

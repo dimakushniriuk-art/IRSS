@@ -1,0 +1,88 @@
+# Trasferimento file
+
+Se il cliente concede i file, tecnico e cliente possono scambiarsi file e cartelle nei due sensi. Ogni file viaggia a blocchi da 1 MiB, con SHA-256 calcolato durante il passaggio e ripresa se il trasferimento si interrompe.
+
+I nomi restano dentro la cartella di arrivo. I collegamenti simbolici si saltano. Una cartella arriva file per file, con la stessa struttura.
+
+Nella finestra: scelta del file o della cartella, coda, avanzamento, annulla, gestore a due colonne (questo PC e cartella di arrivo dell’altro capo). Si può anche trascinare un file nella finestra.
+
+Il permesso file si chiede all’inizio e il cliente lo conferma nella finestra «Accetta». Senza quel permesso i file non passano.
+
+## Schermate
+
+Il tecnico chiede anche i file:
+
+![Permesso file](permesso-file.png)
+
+Il cliente vede il permesso file nella richiesta:
+
+![Cliente consente i file](cliente-consente-file.png)
+
+Barra file nella sessione del tecnico (percorso, Invia file, Scegli file, cartella, File):
+
+![Barra file del tecnico](barra-file-tecnico.png)
+
+Chat del cliente con i comandi file in basso (Invia file, Scegli file, cartella):
+
+![Chat e file del cliente](cliente-chat-e-file.png)
+
+In laboratorio il trascinamento e i dialoghi di Windows restano da provare sul PC di Dima.
+
+<!-- inizio-auto -->
+## Aggiornamento automatico
+
+Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
+Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
+
+- Impronta dei sorgenti: `82af01cd6d0726780c3741d44c38ee9854e1114c16d6dc0667bf2906a270b8b2`
+- Sorgenti: `crates/files`, `crates/ui-common`
+- Programmi: `irss-ui-client`, `irss-ui-tech`
+
+### Comandi di `irss-ui-client`
+
+```
+irss-ui-client: customer program
+
+Commands:
+  (none) | finestra [--config FILE]
+      full window: insert the key and the PIN, give the technician the code (QR or text),
+      accept or reject their request, enable mouse and keyboard only when needed.
+      Settings in irss-cliente.cfg next to the program (or --config FILE).
+  qr --usb DIR --pin P [--server IP:PORT --cert-server FILE]
+      creates the support code signed by the key (with --server it uses the broker clock)
+  attendi --server IP:PORT --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE [--schermo-finto] [--senza-perdita] [--cartella-file DIR] [--senza-finestra] [--lingua CODE] [--chiave-registri FILE]
+      waits for requests, shows the «Accept» window and opens the encrypted session;
+      sends the screen and receives mouse and keyboard (only if the customer grants control);
+      removing the key closes everything at once. --schermo-finto: test image and input
+      only printed (automatic outside Windows). Screen: VP8 video while moving, sharp
+      as soon as it stops; --senza-perdita: always sharp (more bandwidth). Received files and file
+      log in --cartella-file (default: IRSS-ricevuti in the user's folder).
+      During the session a window opens with chat and «End»
+      (--senza-finestra: everything in the terminal). --lingua: customer's chat language
+      (default en): the technician translates their messages into it; safety texts arrive
+      in it when approved, otherwise in English.
+      --chiave-registri: public log key; the session log is signed, encrypted and
+      delivered to the broker (without it: readable copy only on this PC)
+```
+
+### Comandi di `irss-ui-tech`
+
+```
+irss-ui-tech: technician program (phase 0)
+
+Commands:
+  (none) | finestra [--config FILE]
+      full window: insert the key and the PIN, paste the customer's code,
+      choose the permissions, wait for «Accept» and work on the customer's screen.
+      Settings in irss-tecnico.cfg next to the program (see docs/interfaccia-tecnico.md).
+  assisti --server IP:PORT --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE --codice CODE [--profilo vista|controllo|completo] [--senza-finestra] [--cartella-file DIR] [--lingua CODE] [--modelli DIR] [--chiave-registri FILE]
+      like the window, but all from the command line (automatic tests).
+      --senza-finestra: chat and files only in the terminal. Received files and file
+      log in --cartella-file (default: IRSS-ricevuti in the user's folder).
+      --lingua: technician's chat language (default it). --modelli: folder of the OPUS-MT
+      translation models (default: modelli-traduzione next to the program).
+      --chiave-registri: public log key; at the end of the session the log is signed,
+      encrypted and delivered to the broker (without it: readable copy only on this PC)
+```
+
+<!-- fine-auto -->

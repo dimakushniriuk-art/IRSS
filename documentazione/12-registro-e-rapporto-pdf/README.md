@@ -1,0 +1,116 @@
+# Registro di sessione e rapporto PDF
+
+Ogni capo scrive un registro di sessione firmato e cifrato. Il centralino lo conserva senza leggerlo: in console si vedono solo nome, dimensione e SHA-256. `irss-ca-tool leggi-registro` apre un registro con la chiave dei registri.
+
+Il registro contiene gli eventi e il testo dei messaggi, i file con dimensione, durata e SHA-256, la durata della sessione.
+
+A fine sessione «Termina» sul tecnico apre il modulo del rapporto: problema, causa, soluzione, esito. «Salva rapporto» crea il PDF in `Documenti\Assistenza` sul PC del tecnico e invia i testi al cliente, che crea il suo PDF nella sua lingua, con le immagini della chat. Se la sessione è già chiusa, il modulo resta nel riepilogo, solo sul PC del tecnico.
+
+Il registro eventi del centralino (chi ha fatto login, Accetta, console) è distinto: catena di hash, firme periodiche, consultabile dalla console.
+
+## Schermate
+
+Modulo del rapporto a fine sessione:
+
+![Modulo rapporto](modulo-rapporto.png)
+
+Modulo con alcuni campi compilati in laboratorio:
+
+![Modulo parziale](modulo-parziale.png)
+
+Riepilogo sul cliente:
+
+![Riepilogo cliente](riepilogo-cliente.png)
+
+Registro del centralino in console:
+
+![Registro centralino](registro-centralino.png)
+
+La prova a vista del PDF su Windows resta a Dima.
+
+<!-- inizio-auto -->
+## Aggiornamento automatico
+
+Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
+Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
+
+- Impronta dei sorgenti: `ff9faffe7735efa1c7b979b7ab81eaf801b54056cfe4891a11db51bdde610d93`
+- Sorgenti: `crates/ui-common/src/report.rs`, `crates/ca-tool`, `crates/server`
+- Programmi: `irss-ca-tool`, `irss-server`
+
+### Comandi di `irss-ca-tool`
+
+```
+irss-ca-tool: CA IRSS di sviluppo
+
+Comandi:
+  init --ca DIR --dev                     crea la CA di sviluppo
+  prepara-chiavetta --usb DIR --seriale S --pin P
+                                          crea una chiave simulata sulla chiavetta (feature sim-usb)
+  emetti-macchina --ca DIR --usb DIR --pin P --macchina ID --cliente NOME [--giorni N]
+                                          firma il certificato della macchina e lo scrive sulla chiavetta
+  emetti-tecnico --ca DIR --usb DIR --pin P --nome NOME --ruolo RUOLO --clienti "A,B" [--giorni N]
+                                          firma il certificato del tecnico (chiave simulata al posto di FIDO2)
+  emetti-amministratore --ca DIR --usb DIR --pin P --nome NOME [--giorni N]
+                                          firma il certificato dell'amministratore della console
+  rinnova --ca DIR --usb DIR --pin P [--giorni N]
+                                          riemette il certificato della stessa chiave
+  riserva --ca DIR --usb DIR --pin P --usb-riserva DIR --pin-riserva P [--giorni N]
+                                          emette un secondo certificato per lo stesso soggetto, su un'altra chiave
+  postazione --ca DIR --dev [--elenco]    menu della postazione CA (separata dal centralino)
+  revoca --ca DIR [--seriale HEX]         aggiunge un seriale revocato (opzionale) e riemette l'elenco di revoca
+  chiave-firme-registro --dir DIR --dev   crea la chiave (di sviluppo) che firma la catena del registro
+  chiave-aggiornamenti --dir DIR --dev    crea la chiave (di sviluppo) che firma gli aggiornamenti;
+                                          la chiave pubblica va in aggiornamenti.pub
+  firma-aggiornamento --dir DIR --cartella FILE_DIR --componente tecnico|cliente|centralino
+                      --versione X.Y.Z [--giorni N] [--note TESTO] --uscita FILE
+                                          firma il manifesto dei file di FILE_DIR (canale dev)
+  firma-modelli --dir DIR --pacchetto DIR  firma PACCHETTO.sha256 dei modelli (stessa chiave degli aggiornamenti)
+  chiave-registri --dir DIR --dev         crea la chiave (di sviluppo) che apre i registri di sessione;
+                                          la chiave pubblica (registri.pub) va ai programmi
+  leggi-registro --dir DIR --radice FILE --file REGISTRO.irsslog
+                                          apre un registro di sessione e ne verifica la firma
+```
+
+### Comandi di `irss-server`
+
+```
+irss-server: centralino (fase 0)
+
+Comandi:
+  verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
+      verifica un codice di assistenza (testo IRSS1-... o base45)
+  avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR
+      avvia centralino + relay (QUIC e TCP sulla stessa porta). Il certificato e la
+      chiave restano gli stessi ai riavvii (chiave: FILE.key, oppure --chiave-server).
+      --nome DOMINIO aggiunge il nome al certificato (solo alla prima creazione).
+      In DIR: centralino.sqlite (archivio), registro.log (a catena di hash) e
+      backup/. I file della fase 0 (codici-usati.txt, registri-sessione) si migrano
+      al primo avvio. L'elenco di revoca viene ricaricato quando il file cambia.
+      Cellulare del cliente (facoltativo):
+        --web IP:PORTA --web-cert FILE.pem --web-chiave FILE.pem   pagina HTTPS per il telefono
+        --media IP:PORTA [--media-pubblico IP:PORTA]               porta UDP per video e audio
+        --web-indirizzo https://dominio   indirizzo pubblico della pagina (per il QR)
+      Senza --web-cert la pagina va in HTTP solo su un indirizzo locale (prove).
+      Console (facoltativa, solo HTTPS):
+        --console IP:PORTA --console-cert FILE.pem --console-chiave FILE.pem
+      Firma periodica del registro: --chiave-firme FILE (se manca, DIR/firme-registro.key).
+  backup --dati DIR
+      copia di sicurezza dell'archivio in DIR/backup
+  ripristina --dati DIR [--da FILE]
+      ripristina l'archivio dall'ultima copia o da FILE (centralino spento)
+  blocca --dati DIR --radice FILE --revoche FILE --soggetto NOME [--motivo TESTO]
+      blocca una macchina o un tecnico
+  sblocca --dati DIR --radice FILE --revoche FILE --soggetto NOME
+      toglie il blocco
+  verifica-registro --dati DIR
+      controlla catena di hash e firme periodiche
+  esporta-registro --dati DIR --uscita FILE
+      copia registro e firme per un controllo; il registro non si modifica
+  firma-console --usb DIR --pin P --sfida HEX
+      firma la sfida della console con la chiave dell'amministratore (feature sim-usb)
+  prova-sessione --ca DIR --usb-cliente DIR --pin-cliente P --usb-tecnico DIR --pin-tecnico P [--profilo vista|controllo|completo]
+      simula in un solo processo login del tecnico, richiesta e finestra «Accetta» (feature sim-usb)
+```
+
+<!-- fine-auto -->

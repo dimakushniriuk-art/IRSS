@@ -19,6 +19,7 @@ soltanto i file prodotti, senza rete.
 import hashlib
 import json
 import os
+import struct
 import sys
 
 # Lingue della chat (come irss_translate::LANGS). Ogni lingua ha un modello
@@ -171,6 +172,22 @@ def prepara(coppia, radice):
         for k, v in originali.items()
         if not k.endswith("embed_positions.weight") and k != "lm_head.weight"
     }
+    # Alcune conversioni Hugging Face non hanno model.shared.weight e tengono
+    # solo model.decoder.embed_tokens.weight. Candle (Marian) legge shared.
+    if "model.shared.weight" not in pesi:
+        sorgente = None
+        for chiave in (
+            "model.encoder.embed_tokens.weight",
+            "model.decoder.embed_tokens.weight",
+        ):
+            if chiave in originali:
+                sorgente = originali[chiave]
+                break
+        if sorgente is None:
+            sys.exit(f"{nome}: manca model.shared.weight e gli embedding")
+        pesi["model.shared.weight"] = np.ascontiguousarray(sorgente.astype(np.float16))
+    pesi.pop("model.encoder.embed_tokens.weight", None)
+    pesi.pop("model.decoder.embed_tokens.weight", None)
     save_file(pesi, os.path.join(dest, "model.safetensors"))
 
     # Vocabolario: pezzi SentencePiece della lingua di partenza + id comuni.
@@ -203,6 +220,24 @@ def prepara(coppia, radice):
     print(f"{coppia}: pronto ({nome} @ {rev[:10]}, licenza {licenza})")
 
 
+def tensori_safetensors(percorso):
+    """Nomi dei tensori, letti dall'intestazione (niente pickle)."""
+    with open(percorso, "rb") as f:
+        n = struct.unpack("<Q", f.read(8))[0]
+        intestazione = json.loads(f.read(n))
+    return {k for k in intestazione if k != "__metadata__"}
+
+
+def modello_completo(cartella):
+    manifesto = os.path.join(cartella, "MANIFEST.sha256")
+    pesi = os.path.join(cartella, "model.safetensors")
+    if not (os.path.isfile(manifesto) and os.path.isfile(pesi)):
+        return False
+    # Candle (Marian) legge solo model.shared.weight. Un modello già in cache
+    # senza quel tensore va rifatto, altrimenti la CI resta rossa.
+    return "model.shared.weight" in tensori_safetensors(pesi)
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
@@ -225,9 +260,12 @@ def main():
     for coppia in coppie:
         if coppia not in MODELLI:
             sys.exit(f"coppia non prevista: {coppia}")
-        if os.path.exists(os.path.join(radice, coppia, "MANIFEST.sha256")):
+        dest = os.path.join(radice, coppia)
+        if modello_completo(dest):
             print(f"{coppia}: già presente")
             continue
+        if os.path.isdir(dest):
+            print(f"{coppia}: incompleto, si rifà")
         prepara(coppia, radice)
     scrivi_pacchetto(radice)
 

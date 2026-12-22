@@ -1,0 +1,79 @@
+# CA e chiavette USB
+
+La CA IRSS firma i certificati delle macchine, dei tecnici e dell’amministratore della console. Ogni sessione parte solo se la chiave è presente e il certificato è valido, non revocato e firmato dalla CA attesa.
+
+In laboratorio si usa la CA di sviluppo (`irss-ca-tool init --ca DIR --dev`) e chiavette simulate (`sim-usb`). La simulazione non entra nei rilasci. In produzione le chiavi vere restano dietro `HwKey` / `TechKey`; senza YubiKey `open()` rifiuta.
+
+## Cosa fa
+
+- Crea la CA di sviluppo e l’elenco di revoca.
+- Prepara una chiavetta: chiave, PIN, certificato.
+- Emette certificati macchina, tecnico e amministratore.
+- Rinnova, emette una chiave di riserva, revoca.
+- Apre i registri di sessione cifrati (`leggi-registro`).
+
+Togliere la chiavetta del cliente chiude la sessione in circa un secondo.
+
+## Schermate
+
+Comandi di `irss-ca-tool`:
+
+![Comandi della CA](comandi-ca-tool.png)
+
+Il programma del tecnico trova la chiave e chiede il PIN:
+
+![Tecnico: chiave trovata](tecnico-chiave-trovata.png)
+
+Il programma del cliente chiede il PIN della chiave della macchina:
+
+![Cliente: PIN](cliente-pin.png)
+
+## Limiti di laboratorio
+
+La chiave simulata è un file copiabile; il PIN non la cifra. La CA di sviluppo ha la chiave in un file. Le YubiKey vere restano da provare con Dima.
+
+<!-- inizio-auto -->
+## Aggiornamento automatico
+
+Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
+Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
+
+- Impronta dei sorgenti: `e3821177a42886b94b998f943169efb0889ab9e520c22650e072d613b2a49c74`
+- Sorgenti: `crates/ca-tool`, `crates/hwkey-client`, `crates/hwkey-tech`, `crates/core-crypto`, `crates/proto`
+- Programmi: `irss-ca-tool`
+
+### Comandi di `irss-ca-tool`
+
+```
+irss-ca-tool: CA IRSS di sviluppo
+
+Comandi:
+  init --ca DIR --dev                     crea la CA di sviluppo
+  prepara-chiavetta --usb DIR --seriale S --pin P
+                                          crea una chiave simulata sulla chiavetta (feature sim-usb)
+  emetti-macchina --ca DIR --usb DIR --pin P --macchina ID --cliente NOME [--giorni N]
+                                          firma il certificato della macchina e lo scrive sulla chiavetta
+  emetti-tecnico --ca DIR --usb DIR --pin P --nome NOME --ruolo RUOLO --clienti "A,B" [--giorni N]
+                                          firma il certificato del tecnico (chiave simulata al posto di FIDO2)
+  emetti-amministratore --ca DIR --usb DIR --pin P --nome NOME [--giorni N]
+                                          firma il certificato dell'amministratore della console
+  rinnova --ca DIR --usb DIR --pin P [--giorni N]
+                                          riemette il certificato della stessa chiave
+  riserva --ca DIR --usb DIR --pin P --usb-riserva DIR --pin-riserva P [--giorni N]
+                                          emette un secondo certificato per lo stesso soggetto, su un'altra chiave
+  postazione --ca DIR --dev [--elenco]    menu della postazione CA (separata dal centralino)
+  revoca --ca DIR [--seriale HEX]         aggiunge un seriale revocato (opzionale) e riemette l'elenco di revoca
+  chiave-firme-registro --dir DIR --dev   crea la chiave (di sviluppo) che firma la catena del registro
+  chiave-aggiornamenti --dir DIR --dev    crea la chiave (di sviluppo) che firma gli aggiornamenti;
+                                          la chiave pubblica va in aggiornamenti.pub
+  firma-aggiornamento --dir DIR --cartella FILE_DIR --componente tecnico|cliente|centralino
+                      --versione X.Y.Z [--giorni N] [--note TESTO] --uscita FILE
+                                          firma il manifesto dei file di FILE_DIR (canale dev)
+  firma-modelli --dir DIR --pacchetto DIR  firma PACCHETTO.sha256 dei modelli (stessa chiave degli aggiornamenti)
+  chiave-registri --dir DIR --dev         crea la chiave (di sviluppo) che apre i registri di sessione;
+                                          la chiave pubblica (registri.pub) va ai programmi
+  leggi-registro --dir DIR --radice FILE --file REGISTRO.irsslog
+                                          apre un registro di sessione e ne verifica la firma
+```
+
+<!-- fine-auto -->
