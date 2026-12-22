@@ -6,6 +6,9 @@ use crate::session::Profile;
 use crate::signed::{from_cbor, to_cbor};
 use serde::{Deserialize, Serialize};
 
+/// Dimensione massima di un pezzo di registro (sta in un messaggio API da 64 KiB).
+pub const LOG_PART: usize = 48 * 1024;
+
 /// Richiesta al centralino.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ApiRequest {
@@ -51,6 +54,20 @@ pub enum ApiRequest {
         /// Registro chiuso ([`crate::SealedLog`] in CBOR).
         #[serde(with = "serde_bytes")]
         log: Vec<u8>,
+    },
+    /// Come `UploadLog`, a pezzi, per i registri più grandi di un messaggio
+    /// (sessioni lunghe con molta chat). I pezzi vanno inviati in ordine;
+    /// all'ultimo il centralino controlla e conserva il registro intero.
+    UploadLogPart {
+        /// Token di login.
+        token: [u8; 16],
+        /// Posizione del pezzo nel registro.
+        offset: u64,
+        /// Dimensione totale del registro.
+        total: u64,
+        /// Pezzo (al massimo [`LOG_PART`] byte).
+        #[serde(with = "serde_bytes")]
+        data: Vec<u8>,
     },
     /// La macchina risponde «Accetta» / «Rifiuta» (risposta firmata).
     Decide {
@@ -131,6 +148,8 @@ pub enum ApiResponse {
     Pending(Option<PendingView>),
     /// Registro conservato; SHA-256 del registro cifrato.
     LogStored([u8; 32]),
+    /// Pezzo di registro ricevuto: inviare il successivo da questa posizione.
+    LogPart(u64),
     /// Errore, con il motivo.
     Error(String),
 }

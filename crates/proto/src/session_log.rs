@@ -11,9 +11,10 @@ use irss_core_crypto::{Domain, PublicKey, Signer, SoftKey, open_sealed, seal_to}
 use serde::{Deserialize, Serialize};
 
 /// Massimo numero di eventi.
-pub const MAX_EVENTS: usize = 20_000;
-/// Massima lunghezza di un evento (caratteri).
-pub const MAX_EVENT_TEXT: usize = 2_000;
+pub const MAX_EVENTS: usize = 100_000;
+/// Massima lunghezza di un evento (caratteri): un messaggio di chat intero
+/// (10 000 caratteri) con il nome di chi l'ha scritto.
+pub const MAX_EVENT_TEXT: usize = 10_300;
 /// Massima dimensione del registro cifrato.
 pub const MAX_SEALED: usize = 8 << 20;
 

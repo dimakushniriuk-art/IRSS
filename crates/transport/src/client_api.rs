@@ -62,6 +62,38 @@ pub fn server_now(offset: i64) -> u64 {
     u64::try_from(i64::try_from(local).unwrap_or(0) + offset).unwrap_or(local)
 }
 
+/// Consegna un registro chiuso: in un messaggio solo se è piccolo, altrimenti
+/// a pezzi di [`irss_proto::api::LOG_PART`] byte.
+pub async fn upload_log(
+    api: &mut ApiClient,
+    token: [u8; 16],
+    bytes: Vec<u8>,
+) -> Result<ApiResponse, String> {
+    let part = irss_proto::api::LOG_PART;
+    if bytes.len() <= part {
+        return call(api, &ApiRequest::UploadLog { token, log: bytes }).await;
+    }
+    let total = bytes.len() as u64;
+    let mut offset = 0usize;
+    loop {
+        let end = (offset + part).min(bytes.len());
+        let r = call(
+            api,
+            &ApiRequest::UploadLogPart {
+                token,
+                offset: offset as u64,
+                total,
+                data: bytes[offset..end].to_vec(),
+            },
+        )
+        .await?;
+        match r {
+            ApiResponse::LogPart(next) if next == end as u64 && end < bytes.len() => offset = end,
+            other => return Ok(other),
+        }
+    }
+}
+
 /// Consegna al centralino i registri di sessione chiusi che aspettano in
 /// `dir` (`*.irsslog`). Quelli consegnati, o che il centralino ha già,
 /// passano in `dir/consegnati/`. Restituisce un messaggio per ciascuno.
@@ -88,7 +120,7 @@ pub async fn send_pending_logs(
         let Ok(bytes) = std::fs::read(&p) else {
             continue;
         };
-        let done = match call(api, &ApiRequest::UploadLog { token, log: bytes }).await {
+        let done = match upload_log(api, token, bytes).await {
             Ok(ApiResponse::LogStored(h)) => {
                 out.push(format!(
                     "Registro di sessione consegnato al centralino: {name} (SHA-256 {})",

@@ -20,27 +20,51 @@ fn transfer(
         id,
         name,
         size,
-        sha256,
+        key,
     } = o.offer()
     else {
         panic!()
     };
-    let FileMsg::Accept { from_chunk, .. } = rx.offer(id, &name, size, &sha256).unwrap() else {
+    let FileMsg::Accept { from_chunk, .. } = rx.offer(id, &name, size, &key).unwrap() else {
         panic!()
     };
     o.start(from_chunk).unwrap();
     let mut sent = 0;
-    while let Some(FileMsg::Chunk { id, index, data }) = o.next_chunk().unwrap() {
-        if stop_after == Some(sent) {
-            rx.abort();
-            return None;
-        }
-        sent += 1;
-        if let Some(done) = rx.chunk(id, index, &data).unwrap() {
-            return Some(done);
+    while let Some(m) = o.next_chunk().unwrap() {
+        match m {
+            FileMsg::Chunk {
+                id,
+                index,
+                lz4,
+                data,
+            } => {
+                if stop_after == Some(sent) {
+                    rx.abort();
+                    return None;
+                }
+                sent += 1;
+                rx.chunk(id, index, lz4, &data).unwrap();
+            }
+            FileMsg::End { id, sha256 } => return Some(rx.end(id, &sha256).unwrap()),
+            _ => panic!(),
         }
     }
     None
+}
+
+/// Dati misti: metà testo ripetuto (comprimibile), metà pseudo-casuali.
+fn mixed(len: usize) -> Vec<u8> {
+    let mut x: u32 = 12345;
+    (0..len)
+        .map(|i| {
+            if (i / 300_000) % 2 == 0 {
+                b"AXIS_X=12.5;\n"[i % 13]
+            } else {
+                x = x.wrapping_mul(1_103_515_245).wrapping_add(12345);
+                (x >> 16) as u8
+            }
+        })
+        .collect()
 }
 
 #[test]
@@ -59,53 +83,126 @@ fn file_arriva_identico_e_registrato() {
 }
 
 #[test]
+fn compressione_solo_quando_conviene() {
+    let src = tempfile::tempdir().unwrap();
+    let dst = tempfile::tempdir().unwrap();
+    let data = mixed(CHUNK as usize * 4 + 999);
+    let p = src.path().join("progetto.plc");
+    std::fs::write(&p, &data).unwrap();
+    let mut o = OutgoingFile::open(1, &p).unwrap();
+    o.start(0).unwrap();
+    let mut compressed = 0;
+    while let Some(m) = o.next_chunk().unwrap() {
+        if let FileMsg::Chunk { lz4: true, .. } = m {
+            compressed += 1;
+        }
+    }
+    assert!(compressed >= 1);
+    assert!(o.sent_bytes() < data.len() as u64);
+    // Arriva identico.
+    let mut rx = Receiver::new(dst.path()).unwrap();
+    let (path, _) = transfer(&p, &mut rx, None).unwrap();
+    assert_eq!(std::fs::read(path).unwrap(), data);
+    // Un file già compresso non si prova nemmeno a comprimere.
+    let z = src.path().join("archivio.zip");
+    std::fs::write(&z, vec![b'a'; CHUNK as usize]).unwrap();
+    let mut o = OutgoingFile::open(2, &z).unwrap();
+    o.start(0).unwrap();
+    assert!(matches!(
+        o.next_chunk().unwrap(),
+        Some(FileMsg::Chunk { lz4: false, .. })
+    ));
+}
+
+#[test]
 fn ripresa_dopo_interruzione() {
     let src = tempfile::tempdir().unwrap();
     let dst = tempfile::tempdir().unwrap();
-    let p = write(src.path(), "grande.bin", CHUNK as usize * 5 + 100);
+    let p = src.path().join("grande.bin");
+    std::fs::write(&p, mixed(CHUNK as usize * 5 + 100)).unwrap();
     let mut rx = Receiver::new(dst.path()).unwrap();
     assert!(transfer(&p, &mut rx, Some(3)).is_none());
     // Nuova sessione: lo stesso file riparte dal blocco 3.
     let mut rx = Receiver::new(dst.path()).unwrap();
     let o = OutgoingFile::open(1, &p).unwrap();
     let FileMsg::Offer {
-        name, size, sha256, ..
+        name, size, key, ..
     } = o.offer()
     else {
         panic!()
     };
     assert_eq!(
-        rx.offer(1, &name, size, &sha256).unwrap(),
+        rx.offer(1, &name, size, &key).unwrap(),
         FileMsg::Accept {
             id: 1,
             from_chunk: 3
         }
     );
     rx.abort();
-    let (path, _) = transfer(&p, &mut rx, None).unwrap();
+    let (path, rec) = transfer(&p, &mut rx, None).unwrap();
     assert_eq!(std::fs::read(path).unwrap(), std::fs::read(&p).unwrap());
+    // L'impronta copre anche i blocchi arrivati nella sessione precedente.
+    assert_eq!(rec.sha256, hex(&sha256_file(&p).unwrap()));
+}
+
+#[test]
+fn file_cambiato_riparte_da_capo() {
+    let src = tempfile::tempdir().unwrap();
+    let dst = tempfile::tempdir().unwrap();
+    let p = write(src.path(), "a.bin", CHUNK as usize * 3);
+    let mut rx = Receiver::new(dst.path()).unwrap();
+    assert!(transfer(&p, &mut rx, Some(2)).is_none());
+    // Il file cambia (ultimo blocco): nuova chiave, si riparte da zero.
+    let mut d = std::fs::read(&p).unwrap();
+    let n = d.len();
+    d[n - 1] ^= 1;
+    std::fs::write(&p, &d).unwrap();
+    let o = OutgoingFile::open(1, &p).unwrap();
+    let FileMsg::Offer {
+        name, size, key, ..
+    } = o.offer()
+    else {
+        panic!()
+    };
+    assert!(matches!(
+        rx.offer(1, &name, size, &key).unwrap(),
+        FileMsg::Accept { from_chunk: 0, .. }
+    ));
+    rx.abort();
+    let (path, _) = transfer(&p, &mut rx, None).unwrap();
+    assert_eq!(std::fs::read(path).unwrap(), d);
 }
 
 #[test]
 fn contenuto_alterato_rifiutato_e_scartato() {
     let src = tempfile::tempdir().unwrap();
     let dst = tempfile::tempdir().unwrap();
-    let p = write(src.path(), "a.bin", 1000);
+    // Nome di file già compresso: il blocco viaggia così com'è.
+    let p = write(src.path(), "a.zip", 1000);
     let mut o = OutgoingFile::open(1, &p).unwrap();
     let FileMsg::Offer {
-        name, size, sha256, ..
+        name, size, key, ..
     } = o.offer()
     else {
         panic!()
     };
     let mut rx = Receiver::new(dst.path()).unwrap();
-    rx.offer(1, &name, size, &sha256).unwrap();
+    rx.offer(1, &name, size, &key).unwrap();
     o.start(0).unwrap();
-    let Some(FileMsg::Chunk { mut data, .. }) = o.next_chunk().unwrap() else {
+    let Some(FileMsg::Chunk {
+        mut data,
+        lz4: false,
+        ..
+    }) = o.next_chunk().unwrap()
+    else {
         panic!()
     };
     data[10] ^= 1;
-    let err = rx.chunk(1, 0, &data).unwrap_err();
+    rx.chunk(1, 0, false, &data).unwrap();
+    let Some(FileMsg::End { sha256, .. }) = o.next_chunk().unwrap() else {
+        panic!()
+    };
+    let err = rx.end(1, &sha256).unwrap_err();
     assert!(matches!(err, FileError::HashMismatch));
     // Nessun file visibile, nessun parziale.
     let visible: Vec<_> = std::fs::read_dir(dst.path())
@@ -127,9 +224,15 @@ fn blocchi_fuori_ordine_o_lunghezza_sbagliata() {
     let dst = tempfile::tempdir().unwrap();
     let mut rx = Receiver::new(dst.path()).unwrap();
     rx.offer(1, "x.bin", CHUNK * 2, &[0u8; 32]).unwrap();
-    assert!(rx.chunk(1, 1, &vec![0; CHUNK as usize]).is_err());
-    assert!(rx.chunk(1, 0, &[0; 10]).is_err());
-    assert!(rx.chunk(2, 0, &vec![0; CHUNK as usize]).is_err());
+    assert!(rx.chunk(1, 1, false, &vec![0; CHUNK as usize]).is_err());
+    assert!(rx.chunk(1, 0, false, &[0; 10]).is_err());
+    assert!(rx.chunk(2, 0, false, &vec![0; CHUNK as usize]).is_err());
+    // Dati compressi falsi o che si espandono oltre il blocco.
+    assert!(rx.chunk(1, 0, true, &[0xff; 64]).is_err());
+    let big = lz4_flex::block::compress(&vec![0u8; CHUNK as usize * 2]);
+    assert!(rx.chunk(1, 0, true, &big).is_err());
+    // Fine prima dell'ultimo blocco.
+    assert!(rx.end(1, &[0u8; 32]).is_err());
     // Un solo file alla volta.
     assert!(rx.offer(2, "y.bin", 1, &[0u8; 32]).is_err());
 }

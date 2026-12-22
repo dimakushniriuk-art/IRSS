@@ -6,4 +6,5 @@
 #![forbid(unsafe_code)]
 
 pub mod misura;
+pub mod misura_file;
 pub mod rete;

@@ -204,6 +204,18 @@ fn richiesta() -> impl Strategy<Value = ApiRequest> {
         tok.prop_map(|token| ApiRequest::Pending { token }),
         (tok, prop::collection::vec(any::<u8>(), 0..600))
             .prop_map(|(token, log)| ApiRequest::UploadLog { token, log }),
+        (
+            tok,
+            0u64..2000,
+            0u64..3000,
+            prop::collection::vec(any::<u8>(), 0..600)
+        )
+            .prop_map(|(token, offset, total, data)| ApiRequest::UploadLogPart {
+                token,
+                offset,
+                total,
+                data
+            }),
         (tok, prop::collection::vec(any::<u8>(), 0..300))
             .prop_map(|(token, decision)| ApiRequest::Decide { token, decision }),
     ]
@@ -233,7 +245,7 @@ proptest! {
                 ApiResponse::Challenge { challenge, .. } => ultima_sfida = Some(challenge),
                 ApiResponse::LoggedIn { .. } => prop_assert!(false, "login senza chiave"),
                 ApiResponse::RequestCreated { .. } => prop_assert!(false, "richiesta senza login"),
-                ApiResponse::LogStored(_) => prop_assert!(false, "registro senza login"),
+                ApiResponse::LogStored(_) | ApiResponse::LogPart(_) => prop_assert!(false, "registro senza login"),
                 ApiResponse::State(ApiState::Accepted { .. }) => prop_assert!(false, "sessione accettata"),
                 _ => {}
             }
@@ -254,7 +266,8 @@ proptest! {
                     ".", "..", "x:y", "file\u{0}.txt", "Lungo.txt",
                 ]), 0u64..600_000, any::<bool>())
                     .prop_map(|(n, s, buono)| (0u8, n.to_string(), s, buono, 0u64)),
-                (any::<u64>(), 0u64..3).prop_map(|(_, i)| (1u8, String::new(), 0, true, i)),
+                (any::<bool>(), 0u64..3).prop_map(|(z, i)| (1u8, String::new(), 0, z, i)),
+                any::<bool>().prop_map(|buono| (3u8, String::new(), 0, buono, 0)),
                 Just((2u8, String::new(), 0, true, 0)),
             ],
             1..30,
@@ -264,29 +277,44 @@ proptest! {
         let root = tempfile::tempdir().unwrap();
         let dir = root.path().join("ricevuti");
         let mut r = irss_files::Receiver::new(&dir).unwrap();
-        let mut corrente: Option<(Vec<u8>, bool)> = None;
-        for (tipo, nome, size, buono, idx) in ops {
+        let mut corrente: Option<Vec<u8>> = None;
+        for (tipo, nome, size, flag, idx) in ops {
             match tipo {
                 0 => {
                     let data: Vec<u8> = (0..size).map(|i| (i % 251) as u8).collect();
-                    let mut h: [u8; 32] = Sha256::digest(&data).into();
-                    if !buono { h[0] ^= 1; }
-                    if r.offer(1, &nome, size, &h).is_ok() {
-                        corrente = Some((data, buono));
+                    let key: [u8; 32] = Sha256::digest(nome.as_bytes()).into();
+                    if r.offer(1, &nome, size, &key).is_ok() {
+                        corrente = Some(data);
                     }
                 }
                 1 => {
-                    if let Some((data, _)) = &corrente {
+                    if let Some(data) = &corrente {
                         let c = irss_files::CHUNK as usize;
                         let s = (idx as usize * c).min(data.len());
                         let e = (s + c).min(data.len());
-                        match r.chunk(1, idx, &data[s..e]) {
-                            Ok(Some((p, _))) => {
+                        // A volte dati compressi (veri o falsi).
+                        let (lz4, d) = if flag {
+                            (true, lz4_flex::block::compress(&data[s..e]))
+                        } else {
+                            (false, data[s..e].to_vec())
+                        };
+                        if let Err(e) = r.chunk(1, idx, lz4, &d) {
+                            r.fail(&e);
+                            corrente = None;
+                        }
+                    }
+                }
+                3 => {
+                    if let Some(data) = &corrente {
+                        let mut h: [u8; 32] = Sha256::digest(data).into();
+                        if !flag { h[0] ^= 1; }
+                        match r.end(1, &h) {
+                            Ok((p, _)) => {
                                 prop_assert!(p.starts_with(&dir));
-                                let (_, buono) = corrente.take().unwrap();
-                                prop_assert!(buono, "file con impronta falsa salvato");
+                                prop_assert!(flag, "file con impronta falsa salvato");
+                                prop_assert_eq!(&std::fs::read(&p).unwrap(), data);
+                                corrente = None;
                             }
-                            Ok(None) => {}
                             Err(e) => { r.fail(&e); corrente = None; }
                         }
                     }

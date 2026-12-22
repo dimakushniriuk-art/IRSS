@@ -24,7 +24,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [ ] Centralino: certificato stabile, revoca e durata comunicate durante la sessione, firma periodica del registro, «Annulla» del tecnico (passi 6-8)
 - [ ] Ripiego su TCP/443 per le reti che bloccano UDP (passo 8)
 - [ ] Schermo: datagrammi QUIC, cattura più veloce (DXGI), più schermi, puntatore (passo 9)
-- [ ] File: registro anche al centralino, scelta del file con finestra di dialogo (passo 10)
+- [ ] File: scelta del file e di intere cartelle con finestra di dialogo; più file insieme invece che uno alla volta (passo 10)
 - [ ] Traduzione: prova di tutte le 15 lingue della chat con frasi tecniche vere, modelli nel pacchetto con manifesto firmato, arabo con testo da destra a sinistra (passo 11)
 - [ ] Installatore Windows senza firma per il pilota, aggiornamenti scaricati dal centralino (passo 12)
 - [ ] Build riproducibili su Windows; procedura scritta per difetti e vulnerabilità (CRA) (passo 3)
@@ -179,9 +179,10 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [ ] Dominio e certificato HTTPS pubblico (serve da Dima)
 
 ### 10. File e chat `[~]`
-- [x] File a blocchi di 256 KiB, SHA-256 del file intero ricalcolato dal disco prima di renderlo visibile; contenuto alterato → scartato
-- [x] Ripresa: il parziale resta (`.irss-parziali`, nome = SHA-256) e lo stesso file riparte dal blocco a cui era arrivato
-- [x] Nomi resi sicuri (niente cartelle, caratteri vietati, nomi riservati di Windows), nessuna sovrascrittura («nome (1).ext»), avviso per i file eseguibili, massimo 4 GiB
+- [x] File a blocchi, SHA-256 del file intero confrontato prima di renderlo visibile; contenuto alterato → scartato
+- [x] Ripresa: il parziale resta (`.irss-parziali`) e lo stesso file riparte dal blocco a cui era arrivato
+- [x] Nomi resi sicuri (niente cartelle, caratteri vietati, nomi riservati di Windows), nessuna sovrascrittura («nome (1).ext»), avviso per i file eseguibili
+- [x] **File veloci di ogni dimensione (22/12, richiesta di Dima):** si parte subito senza leggere prima tutto il file (chiave di ripresa da nome, dimensione, data, primo e ultimo blocco), SHA-256 calcolato mentre i dati passano su entrambi i capi, blocchi da 1 MiB, compressione LZ4 di ogni blocco solo se risparmia almeno il 10% (mai per zip, video, foto), limite da 4 GiB a 16 TiB, coda dei file da 4 MiB. Misura `cargo run --release -p irss-robustezza --example misura-file [MB] [casuale]`: file misto 100 MB a 100 Mbit/s da 9,1 s a 4,8 s, su 4G da 28,9 s a 15,2 s; file non comprimibile invariato (88 Mbit/s su 100). Nella chat sotto ogni file: dimensione, tempo, MB/s e SHA-256
 - [x] File in entrambe le direzioni solo se il cliente ha concesso «file»; controllo su entrambi i capi
 - [x] Registro dei file su entrambi i capi (`registro-file.log`: ora, direzione, nome, dimensione, SHA-256, esito)
 - [x] Chat cifrata nel canale, con lingua di chi scrive (per il passo 11)
@@ -190,7 +191,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Finestra del tecnico: chat, «Istruzione critica», menu dei testi di sicurezza, invio file; terminale: `/critico`, `/sicurezza`, `/codici`, `/invia`
 - [x] Prova a tre processi: chat, critica + conferma, sicurezza + conferma, file nei due sensi (900 KB, eseguibile con avviso), file rifiutati con «solo visualizzazione»
 - [ ] Traduzioni dei testi di sicurezza da far approvare (traduttore + responsabile sicurezza) ← bozza
-- [ ] Registro dei file anche nel registro del centralino (oggi solo sui due PC)
+- [x] Nomi dei file, dimensione, durata e SHA-256 anche nel registro di sessione consegnato al centralino (22/12)
 - [ ] Scelta del file con finestra di dialogo e cartella di arrivo configurabile dalla finestra
 - [x] Finestra grafica sul PC del cliente (sessione attiva, permessi, chat, conferme, Termina); `--senza-finestra` per il terminale
 - [ ] Prova su Windows vero
@@ -234,7 +235,10 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [ ] Attribuzione CC-BY visibile anche in «Informazioni» dell'installatore (oggi nella chat e in `ATTRIBUZIONE.txt`)
 
 ### 12. Registri, installazione, aggiornamenti **(c)** `[~]`
-- [x] Registro di sessione su ciascun capo: eventi (accettazione, permessi, istruzioni critiche e conferme, file, avvisi, chiusura) e numero di messaggi, **senza il testo della chat**
+- [x] Registro di sessione su ciascun capo: eventi (accettazione, permessi, istruzioni critiche e conferme, file, avvisi, chiusura) con l'ora di ciascuno
+- [x] **Cronologia completa per i controlli (22/12, scelta di Dima):** testo di ogni messaggio della chat con chi l'ha scritto (e note di traduzione), file con dimensione, durata e SHA-256, riepilogo finale con durata della sessione, numero di messaggi e di file. Limite 6 MiB di testo per sessione, poi «registro pieno» ma il riepilogo entra sempre
+- [x] Registri più grandi di un messaggio API (64 KiB) consegnati a pezzi da 48 KiB (`UploadLogPart`); prima un registro così grande non arrivava al centralino
+- [ ] Informativa privacy per cliente e tecnico: la chat viene registrata (cifrata) per i controlli
 - [x] Firmato dalla chiave di chi lo scrive e cifrato (ECDH P-256 + HKDF + AES-256-GCM) per la chiave dei registri; il centralino lo conserva senza poterlo leggere e ne scrive lo SHA-256 nel suo registro a catena
 - [x] Il centralino accetta il registro solo dal tecnico o dalla macchina di quella sessione, una volta per capo, entro 7 giorni
 - [x] Registri non consegnati restano in `registri-sessione/` e partono alla sessione successiva; senza chiave dei registri resta una copia leggibile solo sul PC
