@@ -7,7 +7,9 @@ use eframe::egui;
 use egui::RichText;
 use irss_proto::Profile;
 use irss_ui_common::testi::{Testi, f1, f2, testi};
-use irss_ui_common::{ChatAction, ChatLog, ChatWindow, Role, bold, save_pasted_image, theme};
+use irss_ui_common::{
+    ChatAction, ChatLog, ChatWindow, PhoneStatus, Role, bold, save_pasted_image, theme,
+};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
@@ -78,6 +80,16 @@ pub struct SessionView {
     pub offer_new: bool,
     /// Testi nella lingua del cliente.
     t: &'static Testi,
+    /// QR del cellulare già disegnato (indirizzo, immagine).
+    phone_qr: Option<(String, egui::TextureHandle)>,
+}
+
+/// Scelta nella scheda del cellulare.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PhoneUi {
+    Ask,
+    Hide,
+    Stop,
 }
 
 fn clock(d: Duration) -> String {
@@ -115,6 +127,7 @@ impl SessionView {
             notes: None,
             offer_new: false,
             t: testi(lang),
+            phone_qr: None,
         }
     }
 
@@ -175,6 +188,8 @@ impl SessionView {
         self.chat.lock_confirm = locked;
         let pending = shared.log.pending_confirmations().len();
         let unread = self.chat.unread(&shared.log);
+        let phone = shared.log.phone().clone();
+        let mut phone_ui = None;
 
         egui::Panel::top("barra-cliente")
             .frame(
@@ -256,6 +271,8 @@ impl SessionView {
                         self.control_card(ui, control_on, locked);
                         ui.add_space(12.0);
                         self.permissions(ui, control_on);
+                        ui.add_space(12.0);
+                        phone_ui = self.phone_card(ui, &phone, locked);
                         if pending > 0 {
                             ui.add_space(12.0);
                             theme::card(theme::DANGER_SOFT, theme::DANGER).show(ui, |ui| {
@@ -280,6 +297,12 @@ impl SessionView {
                         ui.label(RichText::new(t.piede_sessione).small().color(theme::MUTED));
                     });
             });
+        match phone_ui {
+            Some(PhoneUi::Ask) => actions.push(ChatAction::PhoneAsk),
+            Some(PhoneUi::Stop) => actions.push(ChatAction::PhoneStop),
+            Some(PhoneUi::Hide) => shared.log.hide_phone_code(),
+            None => {}
+        }
         drop(shared);
 
         if self.prompt && active {
@@ -382,6 +405,80 @@ impl SessionView {
                     }
                 }
             });
+    }
+
+    /// Scheda del cellulare: chiedere il codice, mostrarlo come QR, staccare.
+    fn phone_card(&mut self, ui: &mut egui::Ui, st: &PhoneStatus, locked: bool) -> Option<PhoneUi> {
+        let t = self.t;
+        let mut out = None;
+        let (fill, stroke) = if st.connected {
+            (theme::OK_SOFT, theme::OK)
+        } else {
+            (theme::PANEL, theme::LINE)
+        };
+        theme::card(fill, stroke).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(theme::kicker(t.tel_titolo, theme::INFO));
+            if st.connected {
+                ui.horizontal(|ui| {
+                    theme::dot(ui, theme::OK, 5.0);
+                    ui.label(bold(t.tel_collegato, 17.0).color(theme::OK));
+                });
+                ui.add_space(6.0);
+                if ui
+                    .add_enabled(!locked, theme::danger(t.tel_stacca))
+                    .clicked()
+                {
+                    out = Some(PhoneUi::Stop);
+                }
+                return;
+            }
+            ui.label(RichText::new(t.tel_spiega).color(theme::MUTED));
+            ui.add_space(8.0);
+            if let Some(url) = &st.url {
+                let new_code = self.phone_qr.as_ref().is_none_or(|(u, _)| u != url);
+                if new_code && let Ok(m) = crate::qr::QrMatrix::encode(url) {
+                    let img = m.image(6);
+                    let tex =
+                        ui.ctx()
+                            .load_texture("qr-cellulare", img, egui::TextureOptions::NEAREST);
+                    self.phone_qr = Some((url.clone(), tex));
+                }
+                ui.label(bold(t.tel_scansiona, 16.0));
+                if let Some((_, tex)) = &self.phone_qr {
+                    let side = 260.0f32.min(ui.available_width());
+                    let r = ui.add(egui::Image::new(tex).fit_to_exact_size(egui::vec2(side, side)));
+                    // Codice nuovo (anche chiesto dal tecnico): si porta in vista.
+                    if new_code {
+                        r.scroll_to_me(Some(egui::Align::Center));
+                    }
+                }
+                let host = url
+                    .split("://")
+                    .nth(1)
+                    .and_then(|r| r.split('/').next())
+                    .unwrap_or("");
+                ui.label(
+                    RichText::new(f1(t.tel_pagina, host))
+                        .small()
+                        .color(theme::MUTED),
+                );
+                if ui.button(t.tel_nascondi).clicked() {
+                    out = Some(PhoneUi::Hide);
+                }
+            } else if st.waiting {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(t.tel_attesa);
+                });
+            } else if ui
+                .add_enabled(!locked, theme::primary(t.tel_collega, 16.0))
+                .clicked()
+            {
+                out = Some(PhoneUi::Ask);
+            }
+        });
+        out
     }
 
     fn permissions(&self, ui: &mut egui::Ui, control_on: bool) {

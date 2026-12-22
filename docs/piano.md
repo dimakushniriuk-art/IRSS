@@ -20,7 +20,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 
 ### Può farlo Claude senza Dima
 - [ ] Procedura scritta per il confronto con TeamViewer/AnyDesk (passo 9)
-- [ ] Video dal telefono: centralino (pagina HTTPS, relay media), QR nel programma del cliente, finestra video e audio nel tecnico, chiusura insieme alla sessione, prova con browser in CI (passo 9.2)
+- [ ] Video dal telefono: Firefox e WebKit in CI, Opus (passo 9.2)
 - [ ] Centralino: certificato stabile, revoca e durata comunicate durante la sessione, firma periodica del registro, «Annulla» del tecnico (passi 6-8)
 - [ ] Ripiego su TCP/443 per le reti che bloccano UDP (passo 8)
 - [ ] Schermo: datagrammi QUIC, cattura più veloce (DXGI), più schermi, puntatore (passo 9)
@@ -169,11 +169,19 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Pagina web del telefono in it/en/de/fr/es: avviso privacy, camera posteriore/anteriore, luce (dove c'è), microfono, chiudi; segreto tolto dalla cronologia
 - [x] Prova con Chromium vero e fotocamera finta (`prova-telefono` + `scripts/prova-telefono.mjs`): video decodificato dal tecnico, audio nei due sensi
 - [x] Prova automatica in Rust (telefono simulato con `str0m`): video, audio, firme sbagliate rifiutate, chiusura per silenzio
-- [ ] Centralino: pagina HTTPS (CSP stretta), offerta/risposta verso il tecnico via QUIC, relay media UDP cieco, invito monouso 5 min legato alla sessione
-- [ ] Programma del cliente: pulsante «Collega il cellulare» e QR; il tecnico può farlo comparire da remoto
-- [ ] Programma del tecnico: finestra video spostabile/ingrandibile, microfono e altoparlante (`cpal`), «Stacca cellulare»
-- [ ] Fine sessione, «Termina» o chiave tolta chiudono anche il telefono; eventi nel registro di sessione
-- [ ] Prova automatica con browser in CI (Chromium; Firefox e WebKit di Playwright se possibile)
+- [x] Centralino: pagina HTTPS (`--web`, CSP con impronte, limiti per IP e sul corpo), offerta/risposta verso il tecnico in un tunnel QUIC (tipo `T`), porta media UDP (`--media`) inoltrata «cieca», invito monouso 5 min; tunnel solo per il tecnico già entrato nella sessione (`Broker::authorize_phone`)
+- [x] Lato tecnico in rete (`irss_phone::tecnico::avvia`): certificato, invito, tunnel e guida del collegamento
+- [x] Prova a browser vero attraverso il centralino (`prova-telefono-centralino`, job CI `telefono`) e prove Rust dell'inoltro: invito monouso, pacchetti solo da/verso l'indirizzo che si è presentato con il nome ICE del tecnico, CSP
+- [ ] Certificato HTTPS pubblico: con Let's Encrypt fuori da IRSS (file PEM in `--web-cert`/`--web-chiave`); rinnovo automatico da valutare
+- [x] Messaggi nel canale cifrato: `PhoneAsk`/`PhoneStop` (cliente → tecnico), `PhoneInvite`/`PhoneState` (tecnico → cliente); indirizzo controllato da entrambi i lati (HTTPS, pagina `/t`, invito nel frammento; HTTP solo verso questo PC)
+- [x] Programma del cliente: scheda «Mostra la macchina con il cellulare» con «Collega il cellulare», QR, pagina mostrata sotto il QR, «Stacca il cellulare»; testi in 5 lingue (bozza); l'indirizzo con il segreto non va mai nella chat né nel registro
+- [x] Il tecnico fa comparire il QR da remoto (pulsante cellulare nella barra e Ctrl+K) e risponde da solo alla richiesta del cliente; il centralino dichiara l'indirizzo della pagina (`--web-indirizzo`)
+- [x] Programma del tecnico: finestra video spostabile/ridimensionabile, microfono (con «spegni») e altoparlante (`cpal`, ricampionamento a 8 kHz), «Stacca»
+- [x] Fine sessione, «Termina» o chiave tolta chiudono anche il telefono; eventi nel registro di sessione (senza l'indirizzo segreto)
+- [x] Prova a tre processi con finestre vere (Xvfb) e Chromium: QR chiesto dal cliente e dal tecnico, video nel tecnico per 45 s, «Stacca» dai due lati
+- [x] Corretto: il tunnel del centralino perdeva l'allineamento con traffico nei due sensi (lettura in un compito a parte; prova con 3000 pacchetti per senso)
+- [~] Prova automatica con browser in CI: Chromium sì (job `telefono`); Firefox e WebKit da aggiungere
+- [ ] Audio del tecnico provato con microfono e cuffia veri (nel contenitore di prova non ci sono schede audio)
 - [ ] Prova su telefoni veri: iPhone (Safari), Android (Chrome, Samsung Internet, Firefox)
 - [ ] Audio migliore con Opus dopo prove a dati casuali su `opus-rs`
 - [ ] Dominio e certificato HTTPS pubblico (serve da Dima)

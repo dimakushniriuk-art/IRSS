@@ -15,6 +15,11 @@ Comandi:
       avvia centralino + relay (QUIC). Scrive il certificato da dare a cliente e tecnico.
       In DIR: codici-usati.txt e registro.log (a catena di hash). L'elenco di revoca
       viene ricaricato quando il file cambia.
+      Cellulare del cliente (facoltativo):
+        --web IP:PORTA --web-cert FILE.pem --web-chiave FILE.pem   pagina HTTPS per il telefono
+        --media IP:PORTA [--media-pubblico IP:PORTA]               porta UDP per video e audio
+        --web-indirizzo https://dominio   indirizzo pubblico della pagina (per il QR)
+      Senza --web-cert la pagina va in HTTP solo su un indirizzo locale (prove).
   verifica-registro --dati DIR
       controlla che il registro eventi non sia stato alterato
   prova-sessione --ca DIR --usb-cliente DIR --pin-cliente P --usb-tecnico DIR --pin-tecnico P [--profilo vista|controllo|completo]
@@ -93,6 +98,13 @@ impl irss_transport::ServerHandler for Central {
             .map_err(|e| e.to_string())
     }
 
+    fn authorize_phone(&self, session: [u8; 16], token: [u8; 16]) -> Result<(), String> {
+        let now = now()?;
+        self.broker()
+            .authorize_phone(&session, &token, now)
+            .map_err(|e| e.to_string())
+    }
+
     fn api(&self, request: &[u8]) -> Vec<u8> {
         let resp = match (irss_proto::ApiRequest::from_bytes(request), now()) {
             (Ok(req), Ok(now)) => self.broker().handle_api(req, now),
@@ -133,6 +145,60 @@ fn start(args: &[String]) -> Result<(), String> {
             server.local_addr().map_err(|e| e.to_string())?
         );
         println!("Dati: {}", dati.display());
+        let server = match opt(args, "--web") {
+            None => server,
+            Some(web) => {
+                let media: std::net::SocketAddr = opt(args, "--media")
+                    .ok_or("con --web serve anche --media")?
+                    .parse()
+                    .map_err(|_| "--media: indirizzo non valido")?;
+                let pubblico = match opt(args, "--media-pubblico") {
+                    Some(p) => Some(
+                        p.parse()
+                            .map_err(|_| "--media-pubblico: indirizzo non valido")?,
+                    ),
+                    None => None,
+                };
+                let tls = match (opt(args, "--web-cert"), opt(args, "--web-chiave")) {
+                    (Some(c), Some(k)) => Some(irss_server::web::tls_da_file(&c, &k)?),
+                    (None, None) => None,
+                    _ => return Err("--web-cert e --web-chiave vanno insieme".into()),
+                };
+                let hub = irss_transport::PhoneHub::bind(media, pubblico)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                let listener = tokio::net::TcpListener::bind(&web)
+                    .await
+                    .map_err(|e| format!("--web {web}: {e}"))?;
+                println!(
+                    "Cellulare: pagina su {}://{} , media UDP {}",
+                    if tls.is_some() { "https" } else { "http" },
+                    listener.local_addr().map_err(|e| e.to_string())?,
+                    hub.indirizzo_media()
+                );
+                let pagina = match opt(args, "--web-indirizzo") {
+                    Some(p) => p,
+                    None => format!(
+                        "{}://{}",
+                        if tls.is_some() { "https" } else { "http" },
+                        listener.local_addr().map_err(|e| e.to_string())?
+                    ),
+                };
+                if !pagina.starts_with("https://") && tls.is_some() {
+                    return Err("--web-indirizzo: serve https://".into());
+                }
+                hub.imposta_pagina(&pagina);
+                println!("Indirizzo della pagina nel QR: {pagina}/t");
+                let h = hub.clone();
+                let web_task = irss_server::web::serve(listener, tls, h);
+                tokio::spawn(async move {
+                    if let Err(e) = web_task.await {
+                        eprintln!("pagina del cellulare: {e}");
+                    }
+                });
+                server.with_phone(hub)
+            }
+        };
         server.serve(central).await;
         Ok::<(), String>(())
     })

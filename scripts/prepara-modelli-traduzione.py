@@ -35,7 +35,7 @@ MODELLI = {
     "it-de": ("Helsinki-NLP/opus-mt-it-de", None),
     "de-it": ("Helsinki-NLP/opus-mt-de-it", None),
     "it-fr": ("Helsinki-NLP/opus-mt-it-fr", None),
-    "fr-it": ("Helsinki-NLP/opus-mt-fr-it", None),
+    # fr-it non esiste: si passa dall'inglese.
     "it-es": ("Helsinki-NLP/opus-mt-it-es", None),
     "es-it": ("Helsinki-NLP/opus-mt-es-it", None),
     # Dall'inglese.
@@ -208,10 +208,17 @@ def main():
         print(__doc__)
         sys.exit(2)
     if sys.argv[1] == "--controlla":
+        errori = []
         for coppia in sys.argv[2:] or COPPIE:
             if coppia not in MODELLI:
                 sys.exit(f"coppia non prevista: {coppia}")
-            controlla(coppia)
+            try:
+                controlla(coppia)
+            except (Exception, SystemExit) as e:  # noqa: BLE001 - si elencano tutti
+                print(f"{coppia}: ERRORE {MODELLI[coppia][0]}: {str(e)[:200]}")
+                errori.append(coppia)
+        if errori:
+            sys.exit(f"coppie con errori: {' '.join(errori)}")
         return
     radice = sys.argv[1]
     coppie = sys.argv[2:] or COPPIE

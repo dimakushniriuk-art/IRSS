@@ -637,3 +637,45 @@ fn registro_grande_consegnato_a_pezzi() {
     assert_eq!(aperto.events.len(), 400);
     let _ = t;
 }
+
+#[test]
+fn cellulare_solo_per_il_tecnico_entrato_nella_sessione() {
+    let mut m = mondo();
+    let (t, mt, id) = accettata(&mut m);
+    // Prima di entrare nel relay: rifiutato.
+    assert_eq!(
+        m.broker.authorize_phone(&id, &t, NOW + 3),
+        Err(BrokerError::JoinDenied)
+    );
+    m.broker.authorize_join(&id, 2, &t, NOW + 3).unwrap();
+    m.broker.authorize_join(&id, 1, &mt, NOW + 3).unwrap();
+    // La macchina non può chiederlo, un altro tecnico nemmeno.
+    assert_eq!(
+        m.broker.authorize_phone(&id, &mt, NOW + 4),
+        Err(BrokerError::WrongRole)
+    );
+    let altro = SoftKey::generate().unwrap();
+    let c = cert(
+        &m.ca,
+        CertKind::Technician,
+        &altro,
+        "Luca Bianchi",
+        "T",
+        &["Cliente Srl"],
+        9,
+    );
+    let t2 = login(&mut m.broker, &altro, &c).unwrap();
+    assert_eq!(
+        m.broker.authorize_phone(&id, &t2, NOW + 4),
+        Err(BrokerError::JoinDenied)
+    );
+    // Sessione sconosciuta: rifiutato.
+    assert_eq!(
+        m.broker.authorize_phone(&[9; 16], &t, NOW + 4),
+        Err(BrokerError::JoinDenied)
+    );
+    // Il tecnico giusto, anche più volte (un invito nuovo per ogni QR).
+    m.broker.authorize_phone(&id, &t, NOW + 4).unwrap();
+    m.broker.authorize_phone(&id, &t, NOW + 60).unwrap();
+    assert!(m.broker.log().iter().any(|e| e.what.contains("cellulare")));
+}

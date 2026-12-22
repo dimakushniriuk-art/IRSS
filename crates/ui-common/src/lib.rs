@@ -149,8 +149,29 @@ pub enum ChatAction {
     Control(bool),
     /// Il tecnico chiede al cliente mouse e tastiera.
     RequestControl,
+    /// Il cliente chiede il codice per collegare il cellulare.
+    PhoneAsk,
+    /// Il tecnico manda l'indirizzo per il QR del cellulare.
+    PhoneInvite(String),
+    /// Il tecnico avvisa che il cellulare si è collegato o staccato.
+    PhoneState(bool),
+    /// Il cliente stacca il cellulare.
+    PhoneStop,
     /// Chi usa questo capo sceglie la propria lingua (anche a sessione aperta).
     Lang(String),
+}
+
+/// Eventi del cellulare del cliente nella chat.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PhoneLine {
+    /// Il cliente chiede il codice.
+    Ask,
+    /// Indirizzo da mostrare come QR (contiene il segreto: mai nel registro).
+    Invite(String),
+    /// Collegato o staccato.
+    State(bool),
+    /// Il cliente ha staccato il cellulare.
+    Stop,
 }
 
 /// Lingue della chat, con il nome nella lingua stessa (stesso ordine di
@@ -213,6 +234,8 @@ pub enum Line {
     Control(bool),
     /// Il tecnico chiede mouse e tastiera.
     ControlRequest,
+    /// Cellulare del cliente.
+    Phone(PhoneLine),
     /// Lingua della chat scelta da questo capo (`mine`) o comunicata
     /// dall'altro capo.
     Lang {
@@ -264,6 +287,17 @@ impl Line {
             Line::ControlRequest => format!(
                 "[comando] {peer} chiede di usare mouse e tastiera. Per abilitarli scrivi /comando si"
             ),
+            Line::Phone(PhoneLine::Ask) => {
+                "[cellulare] Il cliente chiede di collegare il cellulare.".into()
+            }
+            Line::Phone(PhoneLine::Invite(_)) => {
+                "[cellulare] Codice per il cellulare pronto (QR nella finestra).".into()
+            }
+            Line::Phone(PhoneLine::State(true)) => "[cellulare] Cellulare collegato.".into(),
+            Line::Phone(PhoneLine::State(false)) => "[cellulare] Cellulare staccato.".into(),
+            Line::Phone(PhoneLine::Stop) => {
+                "[cellulare] Il cliente ha staccato il cellulare.".into()
+            }
             Line::Lang { mine: true, code } => {
                 format!("[chat] Lingua della chat: {}", lang_native(code))
             }
@@ -373,7 +407,23 @@ pub struct ChatLog {
     unread: usize,
     control: bool,
     control_asks: u32,
+    phone: PhoneStatus,
     peer_lang: Option<String>,
+}
+
+/// Stato del cellulare del cliente, ricavato dalla chat.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PhoneStatus {
+    /// Il cliente ha chiesto il codice e lo sta aspettando.
+    pub waiting: bool,
+    /// Indirizzo da mostrare come QR (finché il telefono non si collega).
+    pub url: Option<String>,
+    /// Cellulare collegato.
+    pub connected: bool,
+    /// Richieste del cliente ricevute (lato tecnico).
+    pub asks: u32,
+    /// Il cliente ha staccato il cellulare (lato tecnico).
+    pub stops: u32,
 }
 
 impl std::fmt::Debug for ChatLog {
@@ -388,13 +438,38 @@ impl std::fmt::Debug for ChatLog {
 impl ChatLog {
     /// Aggiunge una riga.
     pub fn push(&mut self, line: Line) {
-        match line {
-            Line::Control(on) => self.control = on,
+        match &line {
+            Line::Control(on) => self.control = *on,
             Line::ControlRequest => self.control_asks += 1,
             Line::Lang { mine: false, code } => {
                 // Solo memorizzata (la mostra l'intestazione della chat).
-                self.peer_lang = Some(code);
+                self.peer_lang = Some(code.clone());
                 return;
+            }
+            Line::Phone(p) => {
+                let st = &mut self.phone;
+                match p {
+                    PhoneLine::Ask => {
+                        st.waiting = true;
+                        st.asks += 1;
+                    }
+                    PhoneLine::Invite(url) => {
+                        st.waiting = false;
+                        st.url = Some(url.clone());
+                        // L'indirizzo contiene il segreto: non va in cronologia.
+                        return;
+                    }
+                    PhoneLine::State(on) => {
+                        st.connected = *on;
+                        st.url = None;
+                        st.waiting = false;
+                    }
+                    PhoneLine::Stop => {
+                        st.stops += 1;
+                        st.connected = false;
+                        st.url = None;
+                    }
+                }
             }
             _ => {}
         }
@@ -452,6 +527,16 @@ impl ChatLog {
     /// stato comunicato nella sessione).
     pub fn control_enabled(&self) -> bool {
         self.control
+    }
+
+    /// Stato del cellulare del cliente.
+    pub fn phone(&self) -> &PhoneStatus {
+        &self.phone
+    }
+
+    /// Nasconde il QR del cellulare (il codice resta valido finché scade).
+    pub fn hide_phone_code(&mut self) {
+        self.phone.url = None;
     }
 
     /// Lingua comunicata dall'altro capo (l'ultima, se l'ha cambiata).
@@ -1049,6 +1134,21 @@ fn entry_ui(
             };
             ui.vertical_centered(|ui| {
                 ui.label(RichText::new(t).small().strong().color(theme::ACCENT));
+            });
+        }
+        Line::Phone(p) => {
+            let t = match (role, p) {
+                (_, PhoneLine::Invite(_)) => return,
+                (Role::Customer, PhoneLine::Ask) => tx.tel_chiesto,
+                (Role::Customer, PhoneLine::State(true)) => tx.tel_collegato,
+                (Role::Customer, PhoneLine::State(false) | PhoneLine::Stop) => tx.tel_staccato,
+                (Role::Technician, PhoneLine::Ask) => "Il cliente vuole collegare il cellulare",
+                (Role::Technician, PhoneLine::State(true)) => "Cellulare del cliente collegato",
+                (Role::Technician, PhoneLine::State(false)) => "Cellulare del cliente staccato",
+                (Role::Technician, PhoneLine::Stop) => "Il cliente ha staccato il cellulare",
+            };
+            ui.vertical_centered(|ui| {
+                ui.label(RichText::new(t).small().strong().color(theme::INFO));
             });
         }
         Line::FileIn(p) | Line::FileOut(p) => {
