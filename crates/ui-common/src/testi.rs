@@ -135,6 +135,11 @@ pub struct Testi {
     pub immagine_ko: &'static str,
     pub dimensione_reale: &'static str,
     pub chat_nuovi: &'static str,
+    pub lingua: &'static str,
+    pub lingua_aiuto: &'static str,
+    pub lingua_ora: &'static str,
+    pub trad_auto: &'static str,
+    pub trad_incerta: &'static str,
 }
 
 /// Testi in `it`.
@@ -263,6 +268,11 @@ pub static IT: Testi = Testi {
     immagine_ko: "Impossibile aprire l'immagine.",
     dimensione_reale: "Dimensione reale",
     chat_nuovi: "Chat ({} nuovi)",
+    lingua: "Lingua",
+    lingua_aiuto: "La lingua in cui scrivi e leggi la chat. I messaggi del tecnico arrivano tradotti in questa lingua.",
+    lingua_ora: "Lingua della chat: {}. I messaggi del tecnico arrivano tradotti in questa lingua.",
+    trad_auto: "Traduzione automatica. Originale: {}",
+    trad_incerta: "Traduzione automatica incerta: chiedi conferma al tecnico. Originale: {}",
 };
 
 /// Testi in `en`.
@@ -391,6 +401,11 @@ pub static EN: Testi = Testi {
     immagine_ko: "Cannot open the image.",
     dimensione_reale: "Actual size",
     chat_nuovi: "Chat ({} new)",
+    lingua: "Language",
+    lingua_aiuto: "The language in which you write and read the chat. The technician's messages arrive translated into this language.",
+    lingua_ora: "Chat language: {}. The technician's messages arrive translated into this language.",
+    trad_auto: "Automatic translation. Original: {}",
+    trad_incerta: "Uncertain automatic translation: ask the technician to confirm. Original: {}",
 };
 
 /// Testi in `de`.
@@ -519,6 +534,11 @@ pub static DE: Testi = Testi {
     immagine_ko: "Bild kann nicht geöffnet werden.",
     dimensione_reale: "Originalgröße",
     chat_nuovi: "Chat ({} neu)",
+    lingua: "Sprache",
+    lingua_aiuto: "Die Sprache, in der Sie im Chat schreiben und lesen. Die Nachrichten des Technikers kommen in dieser Sprache übersetzt an.",
+    lingua_ora: "Chat-Sprache: {}. Die Nachrichten des Technikers kommen in dieser Sprache übersetzt an.",
+    trad_auto: "Automatische Übersetzung. Original: {}",
+    trad_incerta: "Unsichere automatische Übersetzung: Bitten Sie den Techniker um Bestätigung. Original: {}",
 };
 
 /// Testi in `fr`.
@@ -647,6 +667,11 @@ pub static FR: Testi = Testi {
     immagine_ko: "Impossible d'ouvrir l'image.",
     dimensione_reale: "Taille réelle",
     chat_nuovi: "Discussion ({} nouveaux)",
+    lingua: "Langue",
+    lingua_aiuto: "La langue dans laquelle vous écrivez et lisez le chat. Les messages du technicien arrivent traduits dans cette langue.",
+    lingua_ora: "Langue du chat : {}. Les messages du technicien arrivent traduits dans cette langue.",
+    trad_auto: "Traduction automatique. Original : {}",
+    trad_incerta: "Traduction automatique incertaine : demandez confirmation au technicien. Original : {}",
 };
 
 /// Testi in `es`.
@@ -775,16 +800,21 @@ pub static ES: Testi = Testi {
     immagine_ko: "No se puede abrir la imagen.",
     dimensione_reale: "Tamaño real",
     chat_nuovi: "Chat ({} nuevos)",
+    lingua: "Idioma",
+    lingua_aiuto: "El idioma en el que escribe y lee el chat. Los mensajes del técnico llegan traducidos a este idioma.",
+    lingua_ora: "Idioma del chat: {}. Los mensajes del técnico llegan traducidos a este idioma.",
+    trad_auto: "Traducción automática. Original: {}",
+    trad_incerta: "Traducción automática dudosa: pida confirmación al técnico. Original: {}",
 };
 
-/// Testi per la lingua indicata (italiano se non supportata).
+/// Testi per la lingua indicata (inglese se non c'è).
 pub fn testi(lang: &str) -> &'static Testi {
     match lang {
-        "en" => &EN,
+        "it" => &IT,
         "de" => &DE,
         "fr" => &FR,
         "es" => &ES,
-        _ => &IT,
+        _ => &EN,
     }
 }
 
@@ -819,7 +849,7 @@ mod tests {
                 t.lang
             );
         }
-        assert_eq!(testi("ru").lang, "it");
+        assert_eq!(testi("ru").lang, "en");
         assert_eq!(f2(DE.file_conti, 2, 3), "2 empfangen, 3 gesendet");
     }
 }

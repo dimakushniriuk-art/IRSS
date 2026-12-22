@@ -241,6 +241,26 @@ fn vocabolario_viterbi() {
     assert_eq!(v.decode(&[2, 8, 0, 9]), "ciao mondo");
 }
 
+#[test]
+fn simbolo_della_lingua_di_arrivo() {
+    let json = r#"{"source": [["▁ciao",-1.0]], "prefix": ">>pol<<",
+        "vocab": {"<unk>":1,"</s>":0,"<pad>":9,"▁ciao":2,">>pol<<":3}}"#;
+    let v = Vocab::from_json(json.as_bytes()).unwrap();
+    assert_eq!(v.prefix, Some(3));
+    // Il simbolo non finisce mai nel testo tradotto.
+    assert_eq!(v.decode(&[3, 2]), "ciao");
+    // Simbolo assente dal vocabolario o scritto male: modello rifiutato.
+    for bad in [">>ces<<", "pol", "<pad>"] {
+        let j = json.replace(">>pol<<\",", &format!("{bad}\","));
+        assert!(Vocab::from_json(j.as_bytes()).is_err(), "{bad}");
+    }
+    assert_eq!(tiny_vocab().prefix, None);
+    assert_eq!(LANGS.len(), 15);
+    for l in LANGS {
+        assert_ne!(lang_name(l), "lingua sconosciuta", "{l}");
+    }
+}
+
 /// Modello Marian minuscolo con pesi casuali: prova caricamento, nomi dei
 /// pesi e ciclo di decodifica (l'uscita non ha senso).
 #[test]
@@ -305,6 +325,29 @@ fn modelli_veri() {
             "Please press the green button and wait for the motor M2 to stop.",
         ),
         ("en", "it", "The machine shows alarm E-4021 on the HMI."),
+        // Lingue aggiunte il 22/12 (modelli con simbolo della lingua di
+        // arrivo e modelli «tc-big»), anche passando dall'inglese.
+        (
+            "en",
+            "pl",
+            "Please press the green button and wait for the motor M2 to stop.",
+        ),
+        (
+            "pl",
+            "en",
+            "Maszyna jest zatrzymana. Sprawdź ciśnienie 6 bar.",
+        ),
+        ("en", "zh", "The machine shows alarm E-4021 on the HMI."),
+        (
+            "en",
+            "pt",
+            "Please press the green button and wait for the motor M2 to stop.",
+        ),
+        (
+            "it",
+            "pl",
+            "Premi il pulsante S3 sul quadro elettrico e aspetta 10 secondi.",
+        ),
     ];
     for (from, to, text) in casi {
         if !t.store().has(from, to) {
@@ -334,8 +377,20 @@ fn modelli_veri() {
                 assert!(r.text.contains(term), "{term} perso in: {}", r.text);
             }
         }
-        if text.contains("quadro elettrico") {
+        if text.contains("quadro elettrico") && to == "en" {
             assert!(r.text.contains("electrical cabinet"));
+        }
+        if to == "zh" {
+            assert!(
+                r.text
+                    .chars()
+                    .any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)),
+                "niente caratteri cinesi: {}",
+                r.text
+            );
+        }
+        if to == "pl" {
+            assert!(r.text.contains("M2") || r.text.contains("S3"));
         }
     }
 }

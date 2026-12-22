@@ -49,6 +49,29 @@ pub fn system_fonts() -> Option<egui::FontDefinitions> {
         "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
         "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf",
     ];
+    // Di riserva per le lingue della chat che il carattere normale non copre
+    // (cinese, hindi, arabo): uno per scrittura, se c'è sul PC.
+    const EXTRA: &[&[&str]] = &[
+        &[
+            "C:\\Windows\\Fonts\\msyh.ttc",
+            "C:\\Windows\\Fonts\\simsun.ttc",
+            "/System/Library/Fonts/PingFang.ttc",
+            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+            "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+        ],
+        &[
+            "C:\\Windows\\Fonts\\Nirmala.ttf",
+            "/System/Library/Fonts/Kohinoor.ttc",
+            "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf",
+            "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
+        ],
+        &[
+            "C:\\Windows\\Fonts\\segoeui.ttf",
+            "/System/Library/Fonts/GeezaPro.ttc",
+            "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        ],
+    ];
     let load = |list: &[&str]| list.iter().find_map(|p| std::fs::read(p).ok());
     let regular = load(REGULAR)?;
     let mut fonts = egui::FontDefinitions::empty();
@@ -62,16 +85,26 @@ pub fn system_fonts() -> Option<egui::FontDefinitions> {
         .map(|d| add("sistema-grassetto", d))
         .is_some();
     let mono = load(MONO).map(|d| add("sistema-fisso", d)).is_some();
+    let mut extra = Vec::new();
+    for (i, list) in EXTRA.iter().enumerate() {
+        if let Some(d) = load(list) {
+            let name = format!("sistema-riserva-{i}");
+            add(&name, d);
+            extra.push(name);
+        }
+    }
     let pick = |yes: bool, name: &str| {
-        if yes {
+        let mut v = if yes {
             vec![name.to_string(), "sistema".into()]
         } else {
             vec!["sistema".into()]
-        }
+        };
+        v.extend(extra.iter().cloned());
+        v
     };
     fonts
         .families
-        .insert(egui::FontFamily::Proportional, vec!["sistema".into()]);
+        .insert(egui::FontFamily::Proportional, pick(false, ""));
     fonts
         .families
         .insert(egui::FontFamily::Monospace, pick(mono, "sistema-fisso"));
@@ -116,6 +149,36 @@ pub enum ChatAction {
     Control(bool),
     /// Il tecnico chiede al cliente mouse e tastiera.
     RequestControl,
+    /// Chi usa questo capo sceglie la propria lingua (anche a sessione aperta).
+    Lang(String),
+}
+
+/// Lingue della chat, con il nome nella lingua stessa (stesso ordine di
+/// `irss_chat::CHAT_LANGUAGES`).
+pub const LANG_CHOICES: [(&str, &str); 15] = [
+    ("en", "English"),
+    ("it", "Italiano"),
+    ("de", "Deutsch"),
+    ("fr", "Français"),
+    ("es", "Español"),
+    ("pt", "Português"),
+    ("pl", "Polski"),
+    ("ro", "Română"),
+    ("nl", "Nederlands"),
+    ("ru", "Русский"),
+    ("uk", "Українська"),
+    ("tr", "Türkçe"),
+    ("zh", "中文"),
+    ("hi", "हिन्दी"),
+    ("sw", "Kiswahili"),
+];
+
+/// Nome di una lingua nella lingua stessa («Deutsch»); il codice se sconosciuta.
+pub fn lang_native(code: &str) -> &str {
+    LANG_CHOICES
+        .iter()
+        .find(|(c, _)| *c == code)
+        .map_or(code, |(_, n)| n)
 }
 
 /// Una riga della chat.
@@ -150,6 +213,14 @@ pub enum Line {
     Control(bool),
     /// Il tecnico chiede mouse e tastiera.
     ControlRequest,
+    /// Lingua della chat scelta da questo capo (`mine`) o comunicata
+    /// dall'altro capo.
+    Lang {
+        /// Scelta da chi usa questo capo.
+        mine: bool,
+        /// Codice della lingua.
+        code: String,
+    },
 }
 
 impl Line {
@@ -193,6 +264,12 @@ impl Line {
             Line::ControlRequest => format!(
                 "[comando] {peer} chiede di usare mouse e tastiera. Per abilitarli scrivi /comando si"
             ),
+            Line::Lang { mine: true, code } => {
+                format!("[chat] Lingua della chat: {}", lang_native(code))
+            }
+            Line::Lang { mine: false, code } => {
+                format!("[chat] {peer} scrive in {}", lang_native(code))
+            }
         }
     }
 }
@@ -296,6 +373,7 @@ pub struct ChatLog {
     unread: usize,
     control: bool,
     control_asks: u32,
+    peer_lang: Option<String>,
 }
 
 impl std::fmt::Debug for ChatLog {
@@ -313,6 +391,11 @@ impl ChatLog {
         match line {
             Line::Control(on) => self.control = on,
             Line::ControlRequest => self.control_asks += 1,
+            Line::Lang { mine: false, code } => {
+                // Solo memorizzata (la mostra l'intestazione della chat).
+                self.peer_lang = Some(code);
+                return;
+            }
             _ => {}
         }
         if let Line::Confirmed(id) = line {
@@ -322,7 +405,10 @@ impl ChatLog {
                 }
             }
         }
-        if !matches!(line, Line::Me(_) | Line::FileOut(_) | Line::Note(_)) {
+        if !matches!(
+            line,
+            Line::Me(_) | Line::FileOut(_) | Line::Note(_) | Line::Lang { .. }
+        ) {
             self.unread += 1;
         }
         self.entries.push(Entry {
@@ -366,6 +452,11 @@ impl ChatLog {
     /// stato comunicato nella sessione).
     pub fn control_enabled(&self) -> bool {
         self.control
+    }
+
+    /// Lingua comunicata dall'altro capo (l'ultima, se l'ha cambiata).
+    pub fn peer_lang(&self) -> Option<&str> {
+        self.peer_lang.as_deref()
     }
 
     /// Quante volte il tecnico ha chiesto mouse e tastiera.
@@ -415,6 +506,8 @@ pub struct ChatWindow {
     pub lock_confirm: bool,
     /// Testi nella lingua di chi usa la finestra.
     tx: &'static testi::Testi,
+    /// Lingua della chat di chi usa la finestra.
+    lang: String,
 }
 
 /// Immagine aperta a grandezza piena (clic sull'anteprima).
@@ -446,13 +539,25 @@ impl ChatWindow {
             focus_input: false,
             lock_confirm: false,
             tx: &testi::IT,
+            lang: "it".into(),
         }
     }
 
-    /// Testi della finestra nella lingua indicata (it, en, de, fr, es).
+    /// Lingua iniziale della chat. Per il cliente anche i testi della
+    /// finestra (lingua della configurazione); il programma del tecnico ha i
+    /// suoi testi. Cambiare la lingua della chat non cambia quella del
+    /// programma.
     pub fn with_lang(mut self, lang: &str) -> Self {
-        self.tx = testi::testi(lang);
+        self.lang = lang.into();
+        if self.role == Role::Customer {
+            self.tx = testi::testi(lang);
+        }
         self
+    }
+
+    /// Lingua della chat scelta da chi usa la finestra.
+    pub fn lang(&self) -> &str {
+        &self.lang
     }
 
     /// Pulsante per aprire/chiudere la chat, con i messaggi non letti.
@@ -609,6 +714,7 @@ impl ChatWindow {
         enabled: bool,
         actions: &mut Vec<ChatAction>,
     ) {
+        self.lang_row(ui, log, enabled && !self.lock_confirm, actions);
         let bottom_height = if self.role == Role::Technician {
             136.0
         } else {
@@ -726,6 +832,49 @@ impl ChatWindow {
     }
 }
 
+impl ChatWindow {
+    /// Riga «Lingua»: ognuno sceglie solo la propria. Il tecnico vede anche
+    /// quella del cliente. Sospesa mentre il tecnico usa mouse e tastiera del
+    /// cliente, perché non possa cambiare la lingua al posto suo.
+    fn lang_row(
+        &mut self,
+        ui: &mut egui::Ui,
+        log: &ChatLog,
+        enabled: bool,
+        actions: &mut Vec<ChatAction>,
+    ) {
+        let mut chosen = self.lang.clone();
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(self.tx.lingua).small().color(theme::MUTED));
+            ui.add_enabled_ui(enabled, |ui| {
+                egui::ComboBox::from_id_salt("lingua-chat")
+                    .selected_text(lang_native(&self.lang))
+                    .height(320.0)
+                    .show_ui(ui, |ui| {
+                        for (code, name) in LANG_CHOICES {
+                            ui.selectable_value(&mut chosen, code.to_string(), name);
+                        }
+                    })
+                    .response
+                    .on_hover_text(self.tx.lingua_aiuto);
+            });
+            if self.role == Role::Technician
+                && let Some(p) = log.peer_lang()
+            {
+                ui.label(
+                    RichText::new(format!("cliente: {}", lang_native(p)))
+                        .small()
+                        .color(theme::MUTED),
+                );
+            }
+        });
+        if chosen != self.lang {
+            self.lang.clone_from(&chosen);
+            actions.push(ChatAction::Lang(chosen));
+        }
+    }
+}
+
 /// Fumetto della chat, a destra (miei) o a sinistra (dell'altro capo).
 fn bubble(ui: &mut egui::Ui, mine: bool, add: impl FnOnce(&mut egui::Ui)) {
     let layout = if mine {
@@ -781,6 +930,15 @@ fn entry_ui(
             ui.label(t);
         }),
         Line::System(t) => {
+            ui.vertical_centered(|ui| {
+                ui.label(RichText::new(t).small().italics().color(theme::MUTED));
+            });
+        }
+        Line::Lang { code, .. } => {
+            let t = match role {
+                Role::Customer => testi::f1(tx.lingua_ora, lang_native(code)),
+                Role::Technician => format!("Ora scrivi in {}.", lang_native(code)),
+            };
             ui.vertical_centered(|ui| {
                 ui.label(RichText::new(t).small().italics().color(theme::MUTED));
             });
@@ -954,6 +1112,34 @@ fn entry_ui(
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lingua_dell_altro_capo() {
+        let mut log = ChatLog::default();
+        assert_eq!(log.peer_lang(), None);
+        log.push(Line::Lang {
+            mine: false,
+            code: "de".into(),
+        });
+        log.push(Line::Lang {
+            mine: false,
+            code: "fr".into(),
+        });
+        assert_eq!(log.peer_lang(), Some("fr"));
+        // Quella dell'altro capo non è una riga; la mia sì, ma non «non letta».
+        assert!(log.is_empty());
+        log.push(Line::Lang {
+            mine: true,
+            code: "en".into(),
+        });
+        assert_eq!(log.len(), 1);
+        assert_eq!(log.unread, 0);
+        assert_eq!(lang_native("de"), "Deutsch");
+        assert_eq!(lang_native("xx"), "xx");
+        let codes: Vec<&str> = LANG_CHOICES.iter().map(|(c, _)| *c).collect();
+        assert_eq!(codes, irss_chat::CHAT_LANGUAGES);
+        assert_eq!(codes, irss_translate::LANGS);
+    }
 
     #[test]
     fn conferme_e_non_letti() {
