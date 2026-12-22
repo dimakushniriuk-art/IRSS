@@ -16,6 +16,9 @@ const avvio = {
       "media.navigator.streams.fake": true,
       "media.navigator.permission.disabled": true,
       "media.autoplay.default": 0,
+      // Solo per la prova: il centralino è su 127.0.0.1 e Firefox di norma
+      // non usa l'interfaccia locale per ICE (in rete vera non serve).
+      "media.peerconnection.ice.loopback": true,
     },
   },
   // WebKit di Playwright usa dispositivi di cattura finti da sé.
