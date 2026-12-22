@@ -29,15 +29,19 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 - **Rapporto PDF di fine sessione (22/12, richiesta di Dima) fatto in sviluppo:** «Termina» apre un modulo con problema (proposto dal primo messaggio del cliente), causa, soluzione ed esito; «Salva rapporto e termina» crea il PDF sul PC del tecnico (`Documenti\Assistenza\<Cliente>\AAAA-MM-GG HHMM Macchina.pdf`) e invia i testi al cliente, che crea il suo PDF in `Documenti\Assistenza` nella sua lingua, con le immagini della chat. Se la sessione cade, il modulo è nel riepilogo (solo PC del tecnico). Prove automatiche: PDF con testi, immagini e più pagine, rapporto che arriva al cliente prima della fine. Esempi in `irss/rapporto-pdf/` nei file del progetto. Da provare a vista con le finestre vere e su Windows.
 - **File veloci e cronologia della sessione (22/12, richiesta di Dima):** file nei due sensi più veloci e di ogni dimensione (fino a 16 TiB): partenza immediata senza rileggere il file, SHA-256 calcolato durante il passaggio, blocchi da 1 MiB, LZ4 solo quando conviene. Misura con `cargo run --release -p irss-robustezza --example misura-file [MB] [casuale]` (relay, canale cifrato e controllo del flusso veri): file misto 100 MB a 100 Mbit/s 4,8 s (prima 9,1 s), su 4G 20 Mbit/s 15,2 s (prima 28,9 s), sullo stesso PC 230-380 MB/s; file non comprimibile alla velocità della rete (88 Mbit/s su 100). Il registro di sessione ora contiene **il testo di ogni messaggio** (scelta di Dima), i file con dimensione, durata e SHA-256 e un riepilogo con la durata; i registri grandi arrivano al centralino a pezzi da 48 KiB (prima oltre 64 KiB non arrivavano). Manca: informativa privacy, prova su Windows.
 - **Programmi solo in inglese (22/12, decisione di Dima):** finestre del tecnico e del cliente, chat comune, registro di sessione, motivi di chiusura e permessi in inglese; la lingua scelta vale solo per i messaggi della chat. Testi di sicurezza scelti dal tecnico mostrati in inglese. Provato con le prove automatiche e a vista (schermate iniziali del tecnico).
-- **Blocchi di lavoro (22/12):** il resto del codice è in [blocchi.md](blocchi.md), 13 blocchi. Il **blocco 1/13** (sessione 1 a 1) è fatto in sviluppo e mergiato su `main`. Il **blocco 2/13** (file) è fatto in sviluppo e mergiato su `main`. Il **blocco 3/13** (rete e centralino) è fatto in sviluppo e mergiato su `main`. Il **blocco 4/13** (dati del centralino) è fatto in sviluppo: archivio SQLite, migrazione dai file della fase 0, backup e ripristino. Il blocco 5 (console del server) parte solo dopo conferma di Dima.
+- **Blocchi di lavoro (22/12):** il resto del codice è in [blocchi.md](blocchi.md), 13 blocchi. I blocchi **1–4** sono mergiati su `main`. I blocchi **5/13** (console HTTPS), **6/13** (log automatico) e **7/13** (chiavi senza hardware vero) sono fatti in sviluppo su questo ramo, in attesa di merge. Dima ha chiesto di proseguire con 5, 6 e 7 nella stessa sessione.
+- **Blocco 5:** console solo HTTPS (`--console`, `--console-cert`, `--console-chiave`). Login con certificato amministratore e firma della sfida (`Domain::AdminLogin`), non con password. Pagine: salute, macchine, tecnici, sessioni, richieste, revoche, registro. Azioni: chiudi sessione, blocca/sblocca, carica certificati e revoche già firmati. La console non legge schermo, chat, file né i registri di sessione cifrati (solo nome, dimensione, SHA-256).
+- **Blocco 6:** buchi del registro di sessione chiusi (riconnessione, schermo scelto, screenshot). Ogni azione della console va in `registro.log` con chi, cosa, quando. Firma periodica in `registro.firme` (ogni 15 minuti, chiave `firme-registro.key`); `verifica-registro` scopre anche la coda tagliata. Consultazione, verifica ed esportazione (`esporta-registro` e pagina registro). Il registro non si modifica.
+- **Blocco 7:** postazione CA `irss-ca-tool postazione --ca DIR --dev`, separata dal centralino. Emissione macchina/tecnico/amministratore, rinnovo, revoca, chiave di riserva. Sul centralino solo file già firmati. PIV e FIDO2 dietro `HwKey`/`TechKey`; `open()` rifiuta finché manca la YubiKey. CA di sviluppo solo con `--dev`.
 - **Tutto ciò che resta da fare** è nel riepilogo in cima a [piano.md](piano.md) e in [blocchi.md](blocchi.md).
-- **Prossimo lavoro senza Dima:** blocco 5/13 (console del server), dopo conferma. Fuori dai blocchi restano anche procedura TeamViewer/AnyDesk, procedura CRA e build riproducibili su Windows.
+- **Prossimo lavoro senza Dima:** blocco 8/13 (fino a 10 tecnici sulla stessa macchina), dopo conferma. Fuori dai blocchi restano anche procedura TeamViewer/AnyDesk, procedura CRA e build riproducibili su Windows.
 - **Serve da Dima:** secondo revisore, secondo custode della CA, dominio; YubiKey vere prima di chiudere il passo 6.
 
 ## Cosa è stato fatto e perché
 
 | Data | Fatto | Perché |
 |---|---|---|
+| 2026-12-22 | Blocchi 5–7/13: console HTTPS, registro firmato, postazione CA senza YubiKey | Il centralino si governa senza leggere i contenuti di sessione; la coda del registro tagliata si scopre; le chiavi vere restano dietro l’interfaccia |
 | 2026-12-22 | Blocco 4/13: dati del centralino (SQLite, migrazione, backup e ripristino) | Macchine, sessioni e codici usati devono sopravvivere al riavvio senza restare solo in memoria |
 | 2026-12-22 | Blocco 3/13: rete e centralino (certificato stabile, battito di sessione, TCP, proxy, riconnessione, dominio) | Le reti industriali bloccano spesso UDP; il certificato non deve cambiare a ogni avvio |
 | 2026-12-22 | Blocco 2/13: file (dialoghi, cartelle, coda, gestore locale/remoto) | Si chiude il trasferimento file prima della rete; le prove su Windows vero restano a Dima |
@@ -93,6 +97,19 @@ $B/irss-ui-tech assisti --server 127.0.0.1:4433 --cert-server server.der --usb /
 # Fuori da Windows il cliente invia uno schermo sintetico e stampa gli eventi invece di eseguirli.
 # Il cliente risponde a/v/c/r. Nella chat: /invia PERCORSO, /ok N (cliente), /critico, /sicurezza, /codici (tecnico). Togliere la chiavetta del cliente: la sessione si chiude su entrambi i lati.
 $B/irss-server verifica-registro --dati ./dati
+$B/irss-server esporta-registro --dati ./dati --uscita registro-export.txt
+
+# Console HTTPS (serve un certificato PEM; in laboratorio va bene quello del centralino se è PEM,
+# altrimenti un certificato di prova). Login con chiave amministratore, non con password.
+$B/irss-ca-tool prepara-chiavetta --usb /percorso/chiavetta-admin --seriale SIM-A1 --pin 333333
+$B/irss-ca-tool emetti-amministratore --ca ./ca --usb /percorso/chiavetta-admin --pin 333333 --nome "Dima"
+$B/irss-server avvia --ascolta 127.0.0.1:4433 --cert-server server.der --radice ca/radice.anchor --revoche ca/revoche.crl --dati ./dati --console 127.0.0.1:8443 --console-cert console.pem --console-chiave console.key
+# Aprire https://127.0.0.1:8443/console , copiare la sfida, poi:
+$B/irss-server firma-console --usb /percorso/chiavetta-admin --pin 333333 --sfida HEX
+# Incollare certificato e firma nella pagina.
+
+# Postazione CA, separata dal centralino:
+$B/irss-ca-tool postazione --ca ./ca --dev
 
 # Finestra completa del cliente (al posto di «attendi»): file irss-cliente.cfg con
 # server, cert-server, radice, revoche (ed eventualmente chiave = /percorso/chiavetta)
@@ -116,7 +133,9 @@ Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 - `verifica-qr` e `prova-sessione` (comandi di prova) usano ancora l'anti-riuso in memoria; il centralino `avvia` lo salva su disco.
 - Il login del tecnico usa una chiave simulata al posto di FIDO2.
 - Un solo centralino. L'archivio è SQLite locale; PostgreSQL solo se servirà.
-- Il registro a catena di hash scopre le modifiche ma non la cancellazione della coda: serve una firma periodica con chiave separata (passo 12).
+- La firma periodica scopre la coda tagliata solo se restano `registro.firme` e la chiave pubblica. In sviluppo la chiave delle firme può stare in `dati/firme-registro.key`; in produzione deve stare fuori dal centralino.
+- La console HTTPS in laboratorio usa un certificato PEM di prova; il dominio pubblico resta a Dima.
+- PIV e FIDO2: interfaccia pronta, `open()` rifiuta senza YubiKey.
 - Con `attendi` (comando di prova) la domanda «Accetta» è ancora nel terminale; la finestra completa la mostra in grafica.
 - Il cliente usa una porta UDP temporanea in uscita per QUIC (non accetta connessioni nuove). Se UDP è bloccato passa a TLS/TCP sulla stessa porta; il cellulare resta su QUIC/UDP.
 - TLS usa il provider `ring`, senza scambio di chiavi post-quantistico.
@@ -129,10 +148,11 @@ Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 |---|---|
 | `core-crypto` | Fatto per la tappa 1 |
 | `proto` | Certificati, revoca, QR, anti-riuso (memoria o file; il centralino lo tiene in SQLite), base45, messaggi API |
-| `hwkey-client` | Interfaccia `HwKey`, simulazione USB; manca PIV |
-| `ca-tool` | CA di sviluppo: macchine, tecnici, revoche |
+| `hwkey-client` | Interfaccia `HwKey`, simulazione USB, stub PIV (`piv.rs`) che rifiuta senza hardware |
+| `hwkey-tech` | Interfaccia `TechKey`, simulazione USB, stub FIDO2 che rifiuta senza hardware |
+| `ca-tool` | CA di sviluppo: macchine, tecnici, amministratore, rinnovo, riserva, revoche, postazione |
 | `ui-client` | Finestra completa (`app.rs`), configurazione (`config.rs`), immagine QR (`qr.rs`), chiave/codice/attesa/«Accetta» (`rete.rs`), vista della sessione con consenso a mouse e tastiera (`window.rs`), sessione (`session.rs`); comandi `qr` e `attendi` per le prove |
-| `server` | `Broker` + archivio SQLite (`store.rs`) + registro a catena di hash + comandi `avvia`, `backup`, `ripristina`, `blocca`, `sblocca`, `verifica-registro`, `verifica-qr`, `prova-sessione` |
+| `server` | `Broker` + archivio SQLite (`store.rs`) + registro a catena e firme (`audit.rs`) + console HTTPS (`console.rs`) + comandi `avvia`, `backup`, `ripristina`, `blocca`, `sblocca`, `verifica-registro`, `esporta-registro`, `firma-console`, `verifica-qr`, `prova-sessione` |
 | `screen` | Cattura (Windows), sorgente sintetica, riquadri LZ4, video VP8 con ritocco senza perdita (`video.rs`), decodifica controllata, esempio `misura-schermo` |
 | `input` | Eventi mouse/tastiera, filtro `InputGate`, invio su Windows |
 | `transport` | Relay QUIC + TCP + API, canale TLS 1.3 legato alle chiavi, sessione con battito e controllo della chiave |
@@ -144,4 +164,4 @@ Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 | `updater` | Manifesto firmato degli aggiornamenti, installazione in `versioni/`, niente downgrade; `irss-updater` |
 | `phone` | Video/audio dal cellulare: invito del QR, WebRTC lato tecnico (`collegamento.rs`), DTLS/SRTP in Rust (`cripto.rs`), G.711, pagina web `web/telefono.html`; esempio `prova-telefono` |
 | `robustezza` | Solo prove: dati casuali su ogni formato (`dati_casuali.rs`) e prove di abuso (`abusi.rs`); `PROPTEST_CASES` per allungarle; misure `rete-scarsa` e `misura-file` |
-| Altri | Vuoti (`hwkey-tech`) |
+| Altri | Nessun crate vuoto |

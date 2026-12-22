@@ -62,6 +62,10 @@ pub enum Domain {
     UpdateManifest,
     /// Chiusura di un registro di sessione (chiave di chi l'ha scritto).
     SessionLog,
+    /// Login dell'amministratore sulla console del centralino.
+    AdminLogin,
+    /// Firma periodica della catena del registro eventi.
+    AuditSeal,
 }
 
 impl Domain {
@@ -76,6 +80,8 @@ impl Domain {
             Domain::ChannelBinding => b"IRSS/v1/channel-binding",
             Domain::UpdateManifest => b"IRSS/v1/update-manifest",
             Domain::SessionLog => b"IRSS/v1/session-log",
+            Domain::AdminLogin => b"IRSS/v1/admin-login",
+            Domain::AuditSeal => b"IRSS/v1/audit-seal",
         }
     }
 }

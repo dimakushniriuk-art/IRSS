@@ -3,11 +3,17 @@
 //! Ogni riga contiene l'hash della riga precedente: cancellare o modificare una
 //! riga rompe la catena e la verifica lo segnala. Formato (una riga per evento):
 //! `momento<TAB>evento<TAB>hash precedente<TAB>hash`.
+//!
+//! Una firma periodica (`registro.firme`) copre numero di eventi e ultimo hash:
+//! se qualcuno taglia la coda, l'ultima firma non torna più.
 
-use irss_core_crypto::{hex, sha256};
+use irss_core_crypto::{Domain, PublicKey, Signer, SoftKey, hex, sha256};
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
+
+/// Intervallo predefinito tra due firme della catena (secondi).
+pub const SEAL_EVERY: u64 = 15 * 60;
 
 /// Hash iniziale della catena.
 const GENESIS: [u8; 32] = [0; 32];
@@ -69,6 +75,256 @@ impl AuditLog {
         self.last = h;
         Ok(())
     }
+
+    /// Ultimo hash della catena.
+    pub fn last_hash(&self) -> [u8; 32] {
+        self.last
+    }
+}
+
+/// Una riga del registro, già verificata nella catena.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuditEntry {
+    /// Momento (secondi Unix).
+    pub at: u64,
+    /// Testo dell'evento.
+    pub what: String,
+    /// Hash di questa riga.
+    pub hash: [u8; 32],
+}
+
+/// Firma periodica della catena.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuditSeal {
+    /// Momento della firma.
+    pub at: u64,
+    /// Numero di eventi coperti.
+    pub count: usize,
+    /// Ultimo hash coperto.
+    pub last: [u8; 32],
+}
+
+fn seal_message(count: usize, last: &[u8; 32], at: u64) -> Vec<u8> {
+    let mut m = Vec::with_capacity(8 + 8 + 32);
+    m.extend_from_slice(&(count as u64).to_be_bytes());
+    m.extend_from_slice(&at.to_be_bytes());
+    m.extend_from_slice(last);
+    m
+}
+
+/// Legge tutte le righe dopo aver verificato la catena.
+pub fn entries(path: &Path) -> Result<Vec<AuditEntry>, String> {
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let f = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut prev = GENESIS;
+    let mut out = Vec::new();
+    for (i, line) in BufReader::new(f).lines().enumerate() {
+        let line = line.map_err(|e| e.to_string())?;
+        let parts: Vec<&str> = line.split('\t').collect();
+        let [at, what, p, h] = parts[..] else {
+            return Err(format!("riga {}: formato non valido", i + 1));
+        };
+        let at: u64 = at
+            .parse()
+            .map_err(|_| format!("riga {}: momento non valido", i + 1))?;
+        if p != hex(&prev) {
+            return Err(format!(
+                "riga {}: catena interrotta (riga mancante o spostata)",
+                i + 1
+            ));
+        }
+        let expected = link(&prev, at, what);
+        if h != hex(&expected) {
+            return Err(format!("riga {}: contenuto modificato", i + 1));
+        }
+        prev = expected;
+        out.push(AuditEntry {
+            at,
+            what: what.to_owned(),
+            hash: expected,
+        });
+    }
+    Ok(out)
+}
+
+/// Firma lo stato attuale della catena e lo aggiunge a `registro.firme`.
+pub fn seal(
+    log_path: &Path,
+    seals_path: &Path,
+    key: &dyn Signer,
+    at: u64,
+) -> Result<AuditSeal, String> {
+    let rows = entries(log_path)?;
+    let last = rows.last().map(|e| e.hash).unwrap_or(GENESIS);
+    let seal = AuditSeal {
+        at,
+        count: rows.len(),
+        last,
+    };
+    let sig = key
+        .sign(
+            Domain::AuditSeal,
+            &seal_message(seal.count, &seal.last, seal.at),
+        )
+        .map_err(|e| e.to_string())?;
+    let mut f = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(seals_path)
+        .map_err(|e| format!("{}: {e}", seals_path.display()))?;
+    writeln!(
+        f,
+        "{}\t{}\t{}\t{}",
+        seal.at,
+        seal.count,
+        hex(&seal.last),
+        hex(&sig)
+    )
+    .map_err(|e| e.to_string())?;
+    f.sync_data().map_err(|e| e.to_string())?;
+    Ok(seal)
+}
+
+fn parse_seals(path: &Path) -> Result<Vec<(AuditSeal, Vec<u8>)>, String> {
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut out = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let parts: Vec<&str> = line.split('\t').collect();
+        let [at, count, last, sig] = parts[..] else {
+            return Err(format!("firma {}: formato non valido", i + 1));
+        };
+        let at: u64 = at
+            .parse()
+            .map_err(|_| format!("firma {}: momento non valido", i + 1))?;
+        let count: usize = count
+            .parse()
+            .map_err(|_| format!("firma {}: conteggio non valido", i + 1))?;
+        let last = parse_hash(last).map_err(|e| format!("firma {}: {e}", i + 1))?;
+        let sig = parse_hex(sig).map_err(|e| format!("firma {}: {e}", i + 1))?;
+        out.push((AuditSeal { at, count, last }, sig));
+    }
+    Ok(out)
+}
+
+fn parse_hex(s: &str) -> Result<Vec<u8>, String> {
+    if !s.len().is_multiple_of(2) {
+        return Err("esadecimale dispari".into());
+    }
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(s.get(i..i + 2).unwrap_or("zz"), 16).map_err(|e| e.to_string()))
+        .collect()
+}
+
+fn parse_hash(s: &str) -> Result<[u8; 32], String> {
+    parse_hex(s)?
+        .try_into()
+        .map_err(|_| "hash di lunghezza errata".into())
+}
+
+/// Verifica catena e firme. Se manca la chiave pubblica, controlla solo la catena.
+pub fn verify_with_seals(
+    log_path: &Path,
+    seals_path: &Path,
+    public: Option<&PublicKey>,
+) -> Result<(usize, [u8; 32], usize), String> {
+    let rows = entries(log_path)?;
+    let last = rows.last().map(|e| e.hash).unwrap_or(GENESIS);
+    let seals = parse_seals(seals_path)?;
+    if let Some(pk) = public {
+        for (i, (s, sig)) in seals.iter().enumerate() {
+            pk.verify(
+                Domain::AuditSeal,
+                &seal_message(s.count, &s.last, s.at),
+                sig,
+            )
+            .map_err(|_| format!("firma {}: non valida", i + 1))?;
+            if s.count > rows.len() {
+                return Err(format!(
+                    "firma {}: copre {} eventi, il registro ne ha {}: coda tagliata",
+                    i + 1,
+                    s.count,
+                    rows.len()
+                ));
+            }
+            let expected = if s.count == 0 {
+                GENESIS
+            } else {
+                rows[s.count - 1].hash
+            };
+            if expected != s.last {
+                return Err(format!(
+                    "firma {}: l'hash non corrisponde al registro (coda tagliata o riscritta)",
+                    i + 1
+                ));
+            }
+        }
+    } else if !seals.is_empty() {
+        return Err("firme presenti ma manca la chiave pubblica".into());
+    }
+    Ok((rows.len(), last, seals.len()))
+}
+
+/// Esporta registro e firme in un unico file di sola lettura per un controllo.
+pub fn export(log_path: &Path, seals_path: &Path, out: &Path) -> Result<(), String> {
+    let log = if log_path.exists() {
+        std::fs::read(log_path).map_err(|e| format!("{}: {e}", log_path.display()))?
+    } else {
+        Vec::new()
+    };
+    let seals = if seals_path.exists() {
+        std::fs::read(seals_path).map_err(|e| format!("{}: {e}", seals_path.display()))?
+    } else {
+        Vec::new()
+    };
+    let mut body = Vec::new();
+    body.extend_from_slice(b"IRSS-REGISTRO-EXPORT\n");
+    body.extend_from_slice(
+        format!("eventi {}\n", log.iter().filter(|b| **b == b'\n').count()).as_bytes(),
+    );
+    body.extend_from_slice(b"--- registro.log ---\n");
+    body.extend_from_slice(&log);
+    if !log.ends_with(b"\n") && !log.is_empty() {
+        body.push(b'\n');
+    }
+    body.extend_from_slice(b"--- registro.firme ---\n");
+    body.extend_from_slice(&seals);
+    std::fs::write(out, body).map_err(|e| format!("{}: {e}", out.display()))
+}
+
+/// Carica la chiave privata delle firme (file di sviluppo).
+pub fn load_seal_key(path: &Path) -> Result<SoftKey, String> {
+    let secret = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    SoftKey::from_secret(&secret).map_err(|e| e.to_string())
+}
+
+/// Carica la chiave pubblica delle firme.
+pub fn load_seal_public(path: &Path) -> Result<PublicKey, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    PublicKey::from_sec1(&bytes).map_err(|e| e.to_string())
+}
+
+/// Crea la coppia di sviluppo se manca. Restituisce i percorsi (privata, pubblica).
+pub fn ensure_dev_seal_key(dir: &Path) -> Result<(std::path::PathBuf, std::path::PathBuf), String> {
+    let key_path = dir.join("firme-registro.key");
+    let pub_path = dir.join("firme-registro.pub");
+    if !key_path.exists() {
+        let key = SoftKey::generate().map_err(|e| e.to_string())?;
+        std::fs::write(&key_path, &*key.secret()).map_err(|e| e.to_string())?;
+        std::fs::write(&pub_path, key.public_key().to_sec1()).map_err(|e| e.to_string())?;
+    } else if !pub_path.exists() {
+        let key = load_seal_key(&key_path)?;
+        std::fs::write(&pub_path, key.public_key().to_sec1()).map_err(|e| e.to_string())?;
+    }
+    Ok((key_path, pub_path))
 }
 
 /// Verifica la catena. Restituisce il numero di eventi e l'ultimo hash.
@@ -160,5 +416,25 @@ mod tests {
             .collect();
         std::fs::write(&p, kept.join("\n") + "\n").unwrap();
         assert!(verify(&p).unwrap_err().contains("interrotta"));
+    }
+
+    #[test]
+    fn firma_scopre_coda_tagliata() {
+        let p = tmp();
+        let dir = p.parent().unwrap();
+        let seals = dir.join("registro.firme");
+        let mut a = AuditLog::open(&p).unwrap();
+        a.append(1, "uno").unwrap();
+        a.append(2, "due").unwrap();
+        a.append(3, "tre").unwrap();
+        drop(a);
+        let key = SoftKey::generate().unwrap();
+        seal(&p, &seals, &key, 10).unwrap();
+        verify_with_seals(&p, &seals, Some(&key.public_key())).unwrap();
+        let text = std::fs::read_to_string(&p).unwrap();
+        let kept: Vec<&str> = text.lines().take(2).collect();
+        std::fs::write(&p, kept.join("\n") + "\n").unwrap();
+        let err = verify_with_seals(&p, &seals, Some(&key.public_key())).unwrap_err();
+        assert!(err.contains("coda tagliata"), "{err}");
     }
 }

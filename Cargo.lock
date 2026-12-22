@@ -1872,6 +1872,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fs4"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c29c30684418547d476f0b48e84f4821639119c483b1eccd566c8cd0cd05f521"
+dependencies = [
+ "rustix 0.38.44",
+ "windows-sys 0.52.0",
+]
+
+[[package]]
 name = "futures-channel"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2704,6 +2714,11 @@ dependencies = [
 [[package]]
 name = "irss-hwkey-tech"
 version = "0.0.0"
+dependencies = [
+ "irss-core-crypto",
+ "irss-hwkey-client",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "irss-input"
@@ -2794,6 +2809,7 @@ name = "irss-server"
 version = "0.0.0"
 dependencies = [
  "bytes",
+ "fs4",
  "http-body-util",
  "hyper",
  "hyper-util",
@@ -2802,6 +2818,7 @@ dependencies = [
  "irss-phone",
  "irss-proto",
  "irss-transport",
+ "rcgen",
  "rusqlite",
  "rustls",
  "serde_json",

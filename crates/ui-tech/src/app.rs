@@ -328,6 +328,7 @@ impl TechApp {
         let client = Arc::new(client);
         let running = rete::start_session(&self.rt, channel, link_cfg, &rec, shared, rejoin);
         let mut viewer = Viewer::new(running.shared, running.out, info.clone(), running.link)
+            .with_recorder(rec.clone())
             .with_phone(crate::cellulare::PhoneLink {
                 rt: self.rt.clone(),
                 client: client.clone(),

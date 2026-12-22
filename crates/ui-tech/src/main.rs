@@ -352,8 +352,9 @@ fn windowed(
             if let Ok(mut s) = shared.lock() {
                 s.ctx = Some(cc.egui_ctx.clone());
             }
-            let mut v =
-                Viewer::new(running.shared, running.out, info, running.link).with_phone(phone);
+            let mut v = Viewer::new(running.shared, running.out, info, running.link)
+                .with_recorder(rec.clone())
+                .with_phone(phone);
             v.notes = Some(vec![
                 "The session log is saved when the window closes.".into(),
             ]);

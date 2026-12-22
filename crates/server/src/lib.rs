@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 pub mod audit;
+pub mod console;
 pub mod store;
 pub mod web;
 
@@ -248,6 +249,16 @@ impl Broker {
         store.migrate_legacy(dir, now)?;
         let mut b = Broker::new(anchor, crl.clone());
         b.audit = AuditLog::open(&dir.join("registro.log"))?;
+        let seals = dir.join("registro.firme");
+        let pub_path = dir.join("firme-registro.pub");
+        if seals.exists() || pub_path.exists() {
+            let public = if pub_path.exists() {
+                Some(audit::load_seal_public(&pub_path)?)
+            } else {
+                None
+            };
+            audit::verify_with_seals(&dir.join("registro.log"), &seals, public.as_ref())?;
+        }
         b.logs_dir = Some(dir.join("registri-sessione"));
         store.load_into(&mut b, now)?;
         b.store = Some(store);
@@ -298,10 +309,35 @@ impl Broker {
     }
 
     /// Blocca una macchina o un tecnico: niente login né nuove sessioni.
+    /// Le sessioni già aperte di quel soggetto si chiudono.
     pub fn block(&mut self, subject: &str, reason: &str, now: u64) -> Result<(), String> {
         self.blocks.insert(subject.to_owned(), reason.to_owned());
         self.record(now, format!("blocco: {subject} ({reason})"));
+        self.close_sessions_of(subject, now, "soggetto bloccato");
         self.persist()
+    }
+
+    fn close_sessions_of(&mut self, subject: &str, now: u64, why: &str) {
+        let ids: Vec<Id> = self
+            .requests
+            .iter()
+            .filter(|(_, r)| {
+                matches!(r.state, RequestState::Accepted { .. })
+                    && !r.closed
+                    && (r.machine == subject || r.view.technician == subject)
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        for id in ids {
+            if let Some(r) = self.requests.get_mut(&id) {
+                r.closed = true;
+            }
+            self.record(
+                now,
+                format!("sessione {} chiusa dal centralino: {why}", hex(&id)),
+            );
+        }
+        self.persist_or_flag();
     }
 
     /// Toglie un blocco.
@@ -406,6 +442,9 @@ impl Broker {
             CertKind::Machine => {
                 self.machines.insert(body.subject.clone(), cert.clone());
                 "macchina"
+            }
+            CertKind::Administrator => {
+                return self.fail(now, "login", BrokerError::WrongRole);
             }
         };
         self.record(now, format!("login {who}: {}", body.subject));
@@ -851,6 +890,7 @@ impl Broker {
             let right_person = match kind {
                 CertKind::Machine => r.machine == who.subject,
                 CertKind::Technician => r.view.technician == who.subject,
+                CertKind::Administrator => false,
             };
             let slot = usize::from(role - 1);
             // Prima ingresso: una sola volta, entro 2 minuti. Poi, sulla stessa
@@ -883,6 +923,9 @@ impl Broker {
             .ok_or(BrokerError::NotLoggedIn)?;
         self.recheck(&who, now)?;
         let revoked_serials = self.crl.verify(&self.anchor, now)?.revoked;
+        let blocked = self.requests.get(session).is_some_and(|r| {
+            self.blocks.contains_key(&r.machine) || self.blocks.contains_key(&r.view.technician)
+        });
         let close = {
             let Some(r) = self.requests.get_mut(session) else {
                 return Err(BrokerError::UnknownRequest);
@@ -900,10 +943,12 @@ impl Broker {
             let too_long = r.accepted_at.is_some_and(|t| now > t + SESSION_LIVE);
             let idle_from = r.last_pulse.or(r.accepted_at).unwrap_or(now);
             let idle = now > idle_from + SESSION_IDLE;
-            if revoked || expired || too_long || idle {
+            if blocked || revoked || expired || too_long || idle {
                 r.closed = true;
                 Some(
-                    if revoked {
+                    if blocked {
+                        "soggetto bloccato"
+                    } else if revoked {
                         "certificato revocato"
                     } else if expired {
                         "certificato scaduto"
@@ -1178,6 +1223,297 @@ impl Broker {
             return Err(BrokerError::UnknownRequest);
         }
         Ok(r.state.clone())
+    }
+
+    /// Registra un'azione della console: chi, cosa, quando.
+    pub fn record_console(&mut self, now: u64, who: &str, what: &str) {
+        self.record(now, format!("console: {who}: {what}"));
+        self.persist_or_flag();
+    }
+
+    /// Login dell'amministratore: certificato CA di tipo amministratore e firma
+    /// della sfida con [`Domain::AdminLogin`]. Non apre sessioni di assistenza.
+    pub fn admin_login(
+        &mut self,
+        cert: &Certificate,
+        challenge: Id,
+        signature: &[u8],
+        now: u64,
+    ) -> Result<String, BrokerError> {
+        match self.challenges.remove(&challenge) {
+            Some(exp) if exp >= now => {}
+            _ => return self.fail(now, "login console", BrokerError::BadChallenge),
+        }
+        let body = match cert.verify(&self.anchor, CertKind::Administrator, &self.crl, now) {
+            Ok(b) => b,
+            Err(e) => return self.fail(now, "login console", e.into()),
+        };
+        let key = Certificate::subject_key(&body)?;
+        if let Err(e) = key.verify(Domain::AdminLogin, &challenge, signature) {
+            return self.fail(now, &format!("login console di {}", body.subject), e.into());
+        }
+        if self.blocked(&body.subject) {
+            return self.fail(
+                now,
+                &format!("login console di {}", body.subject),
+                BrokerError::Blocked,
+            );
+        }
+        self.record(now, format!("console: {}: accesso", body.subject));
+        Ok(body.subject)
+    }
+
+    /// Carica un certificato già firmato dalla CA (macchina o tecnico).
+    pub fn load_signed_cert(&mut self, cert: Certificate, now: u64) -> Result<String, BrokerError> {
+        let kind = cert.peek()?.kind;
+        match kind {
+            CertKind::Machine => self.register_machine(cert, now),
+            CertKind::Technician => {
+                match cert.verify(&self.anchor, CertKind::Technician, &self.crl, now) {
+                    Ok(body) => {
+                        self.record(now, format!("tecnico caricato: {}", body.subject));
+                        self.technicians.insert(body.subject.clone(), cert);
+                        self.persist_or_flag();
+                        Ok(body.subject)
+                    }
+                    Err(e) => self.fail(now, "carico tecnico", e.into()),
+                }
+            }
+            CertKind::Administrator => self.fail(now, "carico certificato", BrokerError::WrongRole),
+        }
+    }
+
+    /// Sostituisce l'elenco di revoca solo se è firmato, fresco e non più vecchio
+    /// di quello già in uso.
+    pub fn load_signed_crl(&mut self, crl: RevocationList, now: u64) -> Result<(), BrokerError> {
+        let incoming = crl.verify(&self.anchor, now)?;
+        if let Ok(current) = self.crl.peek()
+            && incoming.issued_at < current.issued_at
+        {
+            return self.fail(
+                now,
+                "carico revoche",
+                BrokerError::Proto(ProtoError::Decode(
+                    "elenco di revoca più vecchio di quello in uso".into(),
+                )),
+            );
+        }
+        self.update_revocations(crl);
+        self.record(
+            now,
+            format!(
+                "elenco di revoca caricato: {} seriali, emesso {}",
+                incoming.revoked.len(),
+                incoming.issued_at
+            ),
+        );
+        Ok(())
+    }
+
+    /// Chiude una sessione dalla console. I due capi non possono più rientrare.
+    pub fn admin_close_session(&mut self, session: &Id, now: u64) -> Result<(), BrokerError> {
+        {
+            let Some(r) = self.requests.get_mut(session) else {
+                return Err(BrokerError::UnknownRequest);
+            };
+            if !matches!(r.state, RequestState::Accepted { .. }) {
+                return Err(BrokerError::UnknownRequest);
+            }
+            r.closed = true;
+        }
+        self.record(
+            now,
+            format!("sessione {} chiusa dalla console", hex(session)),
+        );
+        self.persist_or_flag();
+        Ok(())
+    }
+
+    /// Macchine note al centralino.
+    pub fn machines_view(&self) -> Vec<(String, String, bool)> {
+        let mut v: Vec<_> = self
+            .machines
+            .iter()
+            .filter_map(|(id, cert)| {
+                let body = cert.peek().ok()?;
+                Some((id.clone(), body.organization, self.blocked(id)))
+            })
+            .collect();
+        v.sort_by(|a, b| a.0.cmp(&b.0));
+        v
+    }
+
+    /// Tecnici visti almeno una volta o caricati da certificato firmato.
+    pub fn technicians_view(&self) -> Vec<(String, String, bool)> {
+        let mut v: Vec<_> = self
+            .technicians
+            .iter()
+            .filter_map(|(id, cert)| {
+                let body = cert.peek().ok()?;
+                Some((id.clone(), body.organization, self.blocked(id)))
+            })
+            .collect();
+        v.sort_by(|a, b| a.0.cmp(&b.0));
+        v
+    }
+
+    /// Sessioni accettate ancora aperte.
+    pub fn sessions_view(&self) -> Vec<(Id, String, String, u64)> {
+        let mut v: Vec<_> = self
+            .requests
+            .iter()
+            .filter(|(_, r)| matches!(r.state, RequestState::Accepted { .. }) && !r.closed)
+            .map(|(id, r)| {
+                (
+                    *id,
+                    r.machine.clone(),
+                    r.view.technician.clone(),
+                    r.accepted_at.unwrap_or(0),
+                )
+            })
+            .collect();
+        v.sort_by_key(|b| std::cmp::Reverse(b.3));
+        v
+    }
+
+    /// Richieste ancora in archivio.
+    pub fn requests_view(&self) -> Vec<(Id, String, String, String)> {
+        let mut v: Vec<_> = self
+            .requests
+            .iter()
+            .map(|(id, r)| {
+                let state = match &r.state {
+                    RequestState::Pending => "in attesa",
+                    RequestState::Accepted { .. } => "accettata",
+                    RequestState::Rejected => "rifiutata",
+                    RequestState::TimedOut => "scaduta",
+                    RequestState::Cancelled => "annullata",
+                };
+                (
+                    *id,
+                    r.machine.clone(),
+                    r.view.technician.clone(),
+                    state.into(),
+                )
+            })
+            .collect();
+        v.sort_by(|a, b| a.2.cmp(&b.2));
+        v
+    }
+
+    /// Soggetti bloccati.
+    pub fn blocks_view(&self) -> Vec<(String, String)> {
+        let mut v: Vec<_> = self
+            .blocks
+            .iter()
+            .map(|(s, r)| (s.clone(), r.clone()))
+            .collect();
+        v.sort_by(|a, b| a.0.cmp(&b.0));
+        v
+    }
+
+    /// Seriali revocati nell'elenco attuale (solo dopo verifica).
+    pub fn revocations_view(&self, now: u64) -> Result<Vec<[u8; 16]>, BrokerError> {
+        Ok(self.crl.verify(&self.anchor, now)?.revoked)
+    }
+
+    /// Indice dei registri di sessione conservati: solo metadati, mai il contenuto.
+    pub fn session_logs_index(&self) -> Vec<(String, String, String)> {
+        let Some(dir) = &self.logs_dir else {
+            return Vec::new();
+        };
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return Vec::new();
+        };
+        let mut v = Vec::new();
+        for e in rd.flatten() {
+            let name = e.file_name();
+            let Some(name) = name.to_str() else {
+                continue;
+            };
+            if !name.ends_with(".irsslog") {
+                continue;
+            }
+            let Ok(bytes) = std::fs::read(e.path()) else {
+                continue;
+            };
+            v.push((
+                name.to_owned(),
+                hex(&irss_core_crypto::sha256(&bytes)),
+                format!("{} byte", bytes.len()),
+            ));
+        }
+        v.sort();
+        v
+    }
+
+    /// Salute interna del centralino (il relay si aggiunge fuori).
+    pub fn health_view(&self, now: u64) -> Vec<(String, String)> {
+        let crl = match self.crl.verify(&self.anchor, now) {
+            Ok(b) => format!(
+                "valido, {} revoche, scade {}",
+                b.revoked.len(),
+                b.next_update
+            ),
+            Err(e) => format!("non valido: {e}"),
+        };
+        vec![
+            (
+                "registro".into(),
+                if self.audit_ok {
+                    "scrivibile".into()
+                } else {
+                    "non scrivibile: nessuna nuova sessione".into()
+                },
+            ),
+            (
+                "archivio".into(),
+                if self.store_ok {
+                    "scrivibile".into()
+                } else {
+                    "non scrivibile: nessuna nuova sessione".into()
+                },
+            ),
+            ("elenco di revoca".into(), crl),
+            ("macchine".into(), self.machines.len().to_string()),
+            ("tecnici".into(), self.technicians.len().to_string()),
+            (
+                "sessioni aperte".into(),
+                self.sessions_view().len().to_string(),
+            ),
+            ("codici usati".into(), self.nonces.len().to_string()),
+            ("blocchi".into(), self.blocks.len().to_string()),
+            (
+                "errori".into(),
+                self.log
+                    .iter()
+                    .rev()
+                    .find(|e| e.what.starts_with("RIFIUTO"))
+                    .map(|e| e.what.clone())
+                    .unwrap_or_else(|| "nessuno".into()),
+            ),
+        ]
+    }
+
+    /// Cartella dei dati, se il centralino ha un archivio.
+    pub fn logs_dir(&self) -> Option<&Path> {
+        self.logs_dir.as_deref()
+    }
+
+    /// Firma periodica della catena, se il registro è su disco.
+    pub fn seal_audit(
+        &mut self,
+        key: &dyn irss_core_crypto::Signer,
+        now: u64,
+    ) -> Result<(), String> {
+        let Some(dir) = self.logs_dir.as_ref().and_then(|p| p.parent()) else {
+            return Ok(());
+        };
+        let log_path = dir.join("registro.log");
+        let seals_path = dir.join("registro.firme");
+        audit::seal(&log_path, &seals_path, key, now)?;
+        self.record(now, "firma periodica del registro");
+        Ok(())
     }
 }
 

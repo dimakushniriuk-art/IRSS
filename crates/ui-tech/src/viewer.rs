@@ -130,6 +130,8 @@ pub struct Viewer {
     pub offer_new: bool,
     /// Rapporto PDF di fine sessione.
     report: ReportForm,
+    /// Registro della sessione, per gli eventi della finestra.
+    rec: Option<irss_ui_common::Recorder>,
 }
 
 impl Viewer {
@@ -177,6 +179,19 @@ impl Viewer {
             notes: None,
             offer_new: false,
             report: ReportForm::default(),
+            rec: None,
+        }
+    }
+
+    /// Collega il registro di sessione agli eventi della finestra.
+    pub fn with_recorder(mut self, rec: irss_ui_common::Recorder) -> Self {
+        self.rec = Some(rec);
+        self
+    }
+
+    fn note(&self, text: &str) {
+        if let Some(r) = &self.rec {
+            r.event(text);
         }
     }
 
@@ -219,6 +234,7 @@ impl Viewer {
             && let Ok(mut s) = self.shared.lock()
         {
             s.push_chat(format!("Screenshot saved: {}", path.display()));
+            self.note(&format!("screenshot saved: {}", path.display()));
         }
     }
 
@@ -1165,6 +1181,7 @@ impl Viewer {
                                                 if let Ok(mut s) = self.shared.lock() {
                                                     s.monitor = m.id;
                                                 }
+                                                self.note(&format!("screen selected: {}", m.name));
                                                 let _ = self.out.try_send(
                                                     irss_transport::Outgoing::Ctrl(
                                                         irss_screen::ScreenCtrl::Select(m.id)
