@@ -19,3 +19,9 @@ Queste istruzioni valgono per Claude Code, Cursor e qualsiasi altro strumento. `
 - Regole: niente `unsafe`; solo licenze permissive (`cargo deny check`); `cargo fmt`, `cargo clippy -D warnings` e test con e senza `--features irss-ca-tool/sim-usb,irss-ui-client/sim-usb,irss-server/sim-usb,irss-ui-tech/sim-usb`.
 - La feature `sim-usb` è solo per sviluppo: non deve mai compilare in rilascio.
 - Clean room: non leggere né copiare codice GPL/AGPL (per esempio RustDesk); registrare le fonti consultate in `docs/clean-room.md`.
+
+## Documentazione delle funzioni
+
+- Ogni funzione completa sta in `documentazione/<cartella>/`, con testo e schermate. Il catalogo è `documentazione/funzioni.toml`. `docs/` resta la memoria di progetto.
+- Se cambia il codice di una funzione, aggiornare quella cartella: compilare, `python scripts/documentazione.py --aggiorna`, poi rivedere testo e schermate se il comportamento o l’interfaccia sono cambiati. Una funzione nuova si aggiunge al catalogo, con la sua cartella.
+- Prima del commit: `python scripts/documentazione.py --controlla`. La CI lo rifà e, sulle pull request, rifiuta un cambio di sorgenti senza aggiornare la cartella della funzione.

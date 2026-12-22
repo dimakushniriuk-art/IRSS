@@ -148,6 +148,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: EmbarkStudios/cargo-deny-action@v2
+  documentazione:
+    # Cartelle, schermate e impronte dei sorgenti devono restare allineate.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Controlla la documentazione delle funzioni
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git fetch origin "${{ github.base_ref }}"
+            python scripts/documentazione.py --controlla --base "origin/${{ github.base_ref }}"
+          else
+            python scripts/documentazione.py --controlla
+          fi
   telefono:
     # Video e audio dal cellulare: browser veri (Chromium, Firefox, WebKit)
     # con fotocamera e microfono finti, attraverso il centralino.

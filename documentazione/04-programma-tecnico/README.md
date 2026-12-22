@@ -33,3 +33,35 @@ Non c’è una rubrica di macchine da aprire con un clic: ogni sessione parte da
 ![Ctrl+K](07-ctrlk.png)
 
 ![Fine sessione](08-fine.png)
+
+<!-- inizio-auto -->
+## Aggiornamento automatico
+
+Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
+Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
+
+- Impronta dei sorgenti: `d0d4f82d540980f9298d3adc176062c2f036c3fb9abfda32662fbd1022479e6f`
+- Sorgenti: `crates/ui-tech`
+- Programmi: `irss-ui-tech`
+
+### Comandi di `irss-ui-tech`
+
+```
+irss-ui-tech: technician program (phase 0)
+
+Commands:
+  (none) | finestra [--config FILE]
+      full window: insert the key and the PIN, paste the customer's code,
+      choose the permissions, wait for «Accept» and work on the customer's screen.
+      Settings in irss-tecnico.cfg next to the program (see docs/interfaccia-tecnico.md).
+  assisti --server IP:PORT --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE --codice CODE [--profilo vista|controllo|completo] [--senza-finestra] [--cartella-file DIR] [--lingua CODE] [--modelli DIR] [--chiave-registri FILE]
+      like the window, but all from the command line (automatic tests).
+      --senza-finestra: chat and files only in the terminal. Received files and file
+      log in --cartella-file (default: IRSS-ricevuti in the user's folder).
+      --lingua: technician's chat language (default it). --modelli: folder of the OPUS-MT
+      translation models (default: modelli-traduzione next to the program).
+      --chiave-registri: public log key; at the end of the session the log is signed,
+      encrypted and delivered to the broker (without it: readable copy only on this PC)
+```
+
+<!-- fine-auto -->
