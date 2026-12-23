@@ -8,6 +8,7 @@ In laboratorio si usa la CA di sviluppo (`irss-ca-tool init --ca DIR --dev`) e c
 
 - Crea la CA di sviluppo e l’elenco di revoca.
 - Prepara una chiavetta: chiave, PIN, certificato.
+- Configura una chiavetta completa da Windows: `configura-chiavetta-cliente.bat` e `configura-chiavetta-tecnico.bat` scrivono la licenza, copiano i programmi e lo script di avvio. Sulla chiavetta del tecnico, `AVVIA-TECNICO.bat` avvia insieme centralino e programma del tecnico.
 - Emette certificati macchina, tecnico e amministratore.
 - Rinnova, emette una chiave di riserva, revoca.
 - Apre i registri di sessione cifrati (`leggi-registro`).

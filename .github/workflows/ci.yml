@@ -46,7 +46,7 @@ jobs:
         shell: powershell
         run: |
           $err = $null
-          foreach ($f in "prova-windows.ps1", "programma-chiavetta.ps1") {
+          foreach ($f in "prova-windows.ps1", "programma-chiavetta.ps1", "configura-chiavetta.ps1") {
             [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\$f", [ref]$null, [ref]$err) | Out-Null
             if ($err) { $err | Out-String | Write-Host; exit 1 }
           }
@@ -55,7 +55,7 @@ jobs:
         run: |
           New-Item -ItemType Directory pacchetto | Out-Null
           Copy-Item target\prova\irss-*.exe pacchetto\
-          Copy-Item scripts\prova-windows.ps1, scripts\programma-chiavetta.ps1, scripts\*.bat, scripts\prepara-modelli-traduzione.py pacchetto\
+          Copy-Item scripts\prova-windows.ps1, scripts\programma-chiavetta.ps1, scripts\configura-chiavetta.ps1, scripts\*.bat, scripts\prepara-modelli-traduzione.py pacchetto\
           Copy-Item docs\collaudo-windows.md pacchetto\LEGGIMI-collaudo.md
           Copy-Item scripts\LEGGIMI-prove.txt pacchetto\LEGGIMI.txt
           Copy-Item scripts\irss-cliente.cfg, scripts\irss-tecnico.cfg pacchetto\
@@ -71,6 +71,20 @@ jobs:
           }
           if (-not (Test-Path "$env:RUNNER_TEMP\chiave-cliente\IRSS-SIM\machine.cert")) { exit 1 }
           if (-not (Test-Path "$env:RUNNER_TEMP\chiave-tecnico\IRSS-SIM\technician.cert")) { exit 1 }
+          powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\configura-chiavetta.ps1 -SoloElenco
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\configura-chiavetta.ps1 -CartellaProva "$env:RUNNER_TEMP\completa-cliente" -Ruolo cliente
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\configura-chiavetta.ps1 -CartellaProva "$env:RUNNER_TEMP\completa-tecnico" -Ruolo tecnico
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          foreach ($f in "IRSS-SIM\machine.cert", "IRSS\irss-ui-client.exe", "IRSS\AVVIA-CLIENTE.bat", "IRSS\licenza\server.der", "IRSS\licenza\radice.anchor") {
+            if (-not (Test-Path "$env:RUNNER_TEMP\completa-cliente\$f")) { throw "manca $f sulla chiavetta cliente completa" }
+          }
+          foreach ($f in "IRSS-SIM\technician.cert", "IRSS\irss-server.exe", "IRSS\irss-ui-tech.exe", "IRSS\AVVIA-TECNICO.bat", "IRSS\licenza\server.der", "IRSS\licenza\server.key") {
+            if (-not (Test-Path "$env:RUNNER_TEMP\completa-tecnico\$f")) { throw "manca $f sulla chiavetta tecnico completa" }
+          }
+          $avvia = Get-Content "$env:RUNNER_TEMP\completa-tecnico\IRSS\AVVIA-TECNICO.bat" -Raw
+          if ($avvia -notmatch "irss-server.exe" -or $avvia -notmatch "irss-ui-tech.exe") { throw "AVVIA-TECNICO.bat non avvia centralino e tecnico" }
           Get-Content "$env:USERPROFILE\IRSS-prova\registro-chiavette.log"
       - uses: actions/upload-artifact@v4
         with:
@@ -88,6 +102,9 @@ jobs:
           $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory prova-bat | Out-Null
           Copy-Item scripts\*.bat, scripts\*.ps1 prova-bat\
+          $err = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\configura-chiavetta.ps1", [ref]$null, [ref]$err) | Out-Null
+          if ($err) { $err | Out-String | Write-Host; throw "configura-chiavetta.ps1 non e' PowerShell valido" }
           foreach ($f in "irss-server", "irss-ui-client", "irss-ui-tech", "irss-ca-tool") { Set-Content "prova-bat\$f.exe" "" }
           Set-Content invio.txt "" -Encoding ascii
           Set-Content risposte.txt "Q", "", "" -Encoding ascii
