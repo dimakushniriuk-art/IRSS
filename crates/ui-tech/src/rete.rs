@@ -557,10 +557,12 @@ pub fn start_session(
             }
         });
     }
+    let out_events = out_tx.clone();
     let task = rt.spawn(async move {
         let events = tokio::spawn({
             let sh = sh.clone();
             let lk = lk.clone();
+            let out = out_events;
             async move {
                 while let Some(ev) = ev_rx.recv().await {
                     match ev {
@@ -572,7 +574,11 @@ pub fn start_session(
                             match s.decoder.apply(&b) {
                                 Ok(true) => s.version += 1,
                                 Ok(false) => {}
-                                Err(e) => s.push_chat(format!("Screen: {e}")),
+                                Err(e) => {
+                                    s.decoder.reset();
+                                    s.push_chat(format!("Screen: {e}"));
+                                    let _ = out.try_send(Outgoing::Ctrl(b"need-full".to_vec()));
+                                }
                             }
                             s.repaint();
                         }

@@ -20,6 +20,18 @@ pub const HEARTBEAT: Duration = Duration::from_secs(1);
 pub const PEER_TIMEOUT: Duration = Duration::from_secs(3);
 /// Controllo della chiave del cliente ogni 500 ms.
 pub const PRESENCE_INTERVAL: Duration = Duration::from_millis(500);
+/// Tra due richieste di fotogramma intero: una raffica di pezzi persi
+/// non deve far ripartire il video a ogni datagramma.
+const NEED_FULL_GAP: Duration = Duration::from_millis(250);
+
+fn need_full_due(last: &mut Option<tokio::time::Instant>) -> bool {
+    let now = tokio::time::Instant::now();
+    if last.is_some_and(|t| now.duration_since(t) < NEED_FULL_GAP) {
+        return false;
+    }
+    *last = Some(now);
+    true
+}
 
 /// Ruolo di questo capo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -369,6 +381,7 @@ where
     let mut dgram_seq = 0u32;
     let mut dgram_ctr = 0u64;
     let mut assemble = crate::dgram::ScreenAssemble::default();
+    let mut last_need_full: Option<tokio::time::Instant> = None;
     let (mut rd, mut wr) = tokio::io::split(channel.stream);
     let (in_tx, mut in_rx) = mpsc::channel::<Result<Wire, String>>(64);
     let reader = tokio::spawn(async move {
@@ -424,7 +437,15 @@ where
                         }
                         if let Some(m) = done {
                             if screen {
-                                let _ = events.try_send(Event::Screen(m));
+                                if events.try_send(Event::Screen(m)).is_err()
+                                    && need_full_due(&mut last_need_full)
+                                {
+                                    let need = b"need-full".to_vec();
+                                    let _ = events.try_send(Event::Ctrl(need.clone()));
+                                    if wire::write(&mut wr, &Wire::Ctrl(need)).await.is_err() {
+                                        break CloseReason::Error("channel closed".into());
+                                    }
+                                }
                             } else {
                                 let _ = events.send(Event::File(m)).await;
                             }
@@ -549,14 +570,25 @@ where
                             match assemble.push(seq, frag, nfrag, part) {
                                 Ok(Some(m)) => {
                                     // Lo schermo non deve bloccare la sessione:
-                                    // se la finestra è indietro, si tiene l'ultimo.
-                                    let _ = events.try_send(Event::Screen(m));
+                                    // se la finestra è indietro, si chiede un
+                                    // fotogramma intero invece di saltare un delta.
+                                    if events.try_send(Event::Screen(m)).is_err()
+                                        && need_full_due(&mut last_need_full)
+                                    {
+                                        let need = b"need-full".to_vec();
+                                        let _ = events.try_send(Event::Ctrl(need.clone()));
+                                        if wire::write(&mut wr, &Wire::Ctrl(need)).await.is_err() {
+                                            break CloseReason::Error("channel closed".into());
+                                        }
+                                    }
                                 }
                                 Ok(None) => {}
                                 Err(()) => {
-                                    let need = b"need-full".to_vec();
-                                    let _ = events.send(Event::Ctrl(need.clone())).await;
-                                    let _ = wire::write(&mut wr, &Wire::Ctrl(need)).await;
+                                    if need_full_due(&mut last_need_full) {
+                                        let need = b"need-full".to_vec();
+                                        let _ = events.send(Event::Ctrl(need.clone())).await;
+                                        let _ = wire::write(&mut wr, &Wire::Ctrl(need)).await;
+                                    }
                                 }
                             }
                         }

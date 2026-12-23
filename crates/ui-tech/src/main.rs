@@ -246,9 +246,9 @@ async fn headless(
             }
         })
     };
-    drop(out_tx);
     let printer = {
         let link = link.clone();
+        let out = out_tx.clone();
         tokio::spawn(async move {
             let mut dec = irss_screen::Decoder::new();
             let mut updates = 0u64;
@@ -268,14 +268,20 @@ async fn headless(
                                 );
                             }
                         }
-                        Err(e) => println!("[screen] {e}"),
+                        Err(e) => {
+                            println!("[screen] {e}");
+                            dec.reset();
+                            let _ = out.try_send(Outgoing::Ctrl(b"need-full".to_vec()));
+                        }
                     },
+                    Event::Ctrl(b) if b == b"need-full" => dec.reset(),
                     Event::Ctrl(_) => {}
                     Event::Input(_) => {}
                 }
             }
         })
     };
+    drop(out_tx);
     let mut channel = channel;
     let reason = loop {
         let reason = run_session(channel, None, &mut out_rx, ev_tx.clone(), flow.clone()).await;

@@ -187,26 +187,40 @@ pub async fn prova(w: u32, h: u32, link: Link, secondi: u64, moving: bool) -> Ri
         run_session(t, None, &mut rx, t_ev_tx, Flow::new()).await
     });
 
-    // Macchina: il mouse sposta il cursore disegnato.
+    // Macchina: il mouse sposta il cursore disegnato; un pezzo perso
+    // chiede di nuovo un fotogramma intero.
     let cursor = Arc::new((AtomicU32::new(100), AtomicU32::new(100)));
+    let stop = Arc::new(AtomicBool::new(false));
+    let reset = Arc::new(AtomicBool::new(false));
     {
-        let cursor = cursor.clone();
+        let (cursor, reset) = (cursor.clone(), reset.clone());
         tokio::spawn(async move {
             while let Some(ev) = m_ev.recv().await {
-                if let Event::Input(b) = ev
-                    && let Ok(irss_input::InputEvent::MouseMove { x, y }) =
-                        irss_input::InputEvent::from_bytes(&b)
-                {
-                    cursor.0.store(x as u32, Ordering::SeqCst);
-                    cursor.1.store(y as u32, Ordering::SeqCst);
+                match ev {
+                    Event::Input(b) => {
+                        if let Ok(irss_input::InputEvent::MouseMove { x, y }) =
+                            irss_input::InputEvent::from_bytes(&b)
+                        {
+                            cursor.0.store(x as u32, Ordering::SeqCst);
+                            cursor.1.store(y as u32, Ordering::SeqCst);
+                        }
+                    }
+                    Event::Ctrl(b) if b == b"need-full" => {
+                        reset.store(true, Ordering::Relaxed);
+                    }
+                    _ => {}
                 }
             }
         });
     }
-    let stop = Arc::new(AtomicBool::new(false));
     let capture = {
-        let (stop, cursor, out, flow) =
-            (stop.clone(), cursor.clone(), m_out.clone(), m_flow.clone());
+        let (stop, reset, cursor, out, flow) = (
+            stop.clone(),
+            reset.clone(),
+            cursor.clone(),
+            m_out.clone(),
+            m_flow.clone(),
+        );
         std::thread::spawn(move || {
             let mut src = Scena {
                 w,
@@ -216,7 +230,6 @@ pub async fn prova(w: u32, h: u32, link: Link, secondi: u64, moving: bool) -> Ri
                 moving,
             };
             let mut enc = Encoder::video(irss_ui_common::MAX_FPS, flow.bitrate());
-            let reset = AtomicBool::new(false);
             let (_sel_tx, sel_rx) = std::sync::mpsc::channel();
             irss_ui_common::send_screen(
                 &mut src,
@@ -237,15 +250,24 @@ pub async fn prova(w: u32, h: u32, link: Link, secondi: u64, moving: bool) -> Ri
     let frame = Arc::new(Mutex::new(None::<Frame>));
     let decoded = Arc::new(AtomicU32::new(0));
     {
-        let (frame, decoded) = (frame.clone(), decoded.clone());
+        let (frame, decoded, t_out) = (frame.clone(), decoded.clone(), t_out.clone());
         tokio::spawn(async move {
             let mut dec = Decoder::new();
             while let Some(ev) = t_ev.recv().await {
-                if let Event::Screen(b) = ev
-                    && let Ok(true) = dec.apply(&b)
-                {
-                    decoded.fetch_add(1, Ordering::Relaxed);
-                    *frame.lock().unwrap() = dec.frame().cloned();
+                match ev {
+                    Event::Screen(b) => match dec.apply(&b) {
+                        Ok(true) => {
+                            decoded.fetch_add(1, Ordering::Relaxed);
+                            *frame.lock().unwrap() = dec.frame().cloned();
+                        }
+                        Ok(false) => {}
+                        Err(_) => {
+                            dec.reset();
+                            let _ = t_out.try_send(Outgoing::Ctrl(b"need-full".to_vec()));
+                        }
+                    },
+                    Event::Ctrl(b) if b == b"need-full" => dec.reset(),
+                    _ => {}
                 }
             }
         });

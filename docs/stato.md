@@ -52,9 +52,11 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 - **Schermata `riproducibile-windows` di Dima (23/12):** è il re-run del run `51180696508` sul commit `efe7ff3`, job `158144467465`. Le sei impronte non coincidono perché quel commit non passa `/Brepro` al linker. Su `main` attuale il job è verde.
 - **PR #29 mergiata (23/12, 01:45 ora di Roma):** `main` è a `d18fdeb`. Prova automatica e job `misure` richiedono che `--help` esca con 0. La CI della PR era verde.
 - **CI di `main` dopo la PR #29:** `check` Linux è caduto di nuovo su `rete_scarsa_sessione_reattiva` (`movimenti visti: 4`); `check` Windows è stato annullato; `traduzione` e `misure` sono stati saltati.
-- **Patch solo traduzione (23/12):** ramo `cursor/fix-traduzione-shared-714b`, PR #30. Il motore, se manca `model.shared.weight`, carica gli embedding `embed_tokens`. Lo script dei modelli resta com’è. Dopo la PR #29 il ramo è riallineato su `main`: restano entrambe le decisioni, misure e traduzione.
-- **Prossimo lavoro senza Dima:** sistemare `rete_scarsa_sessione_reattiva`, poi far passare la CI della PR #30, compreso il job `traduzione`. Fuori dai blocchi restano collaudo Windows, chiavette vere, dominio, telefoni veri.
-- **Serve da Dima:** secondo revisore, secondo custode della CA, dominio; YubiKey vere prima di chiudere il passo 6; merge della PR #30 quando la CI è verde; prove insieme sul PC, sulle chiavette e sui telefoni.
+- **PR #30 mergiata (23/12, 01:51 ora di Roma):** `main` è a `3f481b4`. Il motore di traduzione carica anche i modelli senza `model.shared.weight`.
+- **CI di `main` dopo la PR #30:** `check` Linux è caduto di nuovo su `rete_scarsa_sessione_reattiva` (`movimenti visti: 4`); `traduzione` e `misure` sono stati saltati. Causa: dopo circa 4 s il video passa a piena risoluzione; un delta del flusso precedente, o un pezzo perso, lasciava il decoder sul flusso vecchio e il cursore spariva dallo schermo del tecnico. La sessione restava aperta (prima immagine ~430 ms).
+- **Correzione (23/12):** ramo `cursor/fix-rete-scarsa-714b`. Ogni immagine chiave riapre il decoder; i datagrammi vecchi o saltati si scartano e si chiede un fotogramma intero; dopo un `reset` il video resta alla scala già in uso. La prova `rete_scarsa` onora `need-full` come il programma vero. Prove locali: `rete_scarsa` 10 giri su 10; `cargo fmt`, clippy con e senza `sim-usb`, test del workspace, build di rilascio, `sim-usb` rifiutato in rilascio, `irss-server --help` esce con 0.
+- **Prossimo lavoro senza Dima:** far passare la CI di questa correzione, compreso `traduzione` e `misure`. Fuori dai blocchi restano collaudo Windows, chiavette vere, dominio, telefoni veri.
+- **Serve da Dima:** secondo revisore, secondo custode della CA, dominio; YubiKey vere prima di chiudere il passo 6; merge della correzione `rete_scarsa` quando la CI è verde; prove insieme sul PC, sulle chiavette e sui telefoni.
 
 ## Cosa è stato fatto e perché
 
@@ -68,6 +70,7 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 | 2026-12-22 | Correzione CI di `main`: `--help`, modelli di traduzione, `/Brepro` su Windows | Dopo la PR #27 i job misure, traduzione e riproducibile-windows erano rossi |
 | 2026-12-22 | Un solo ramo per CI e documentazione; cache dei modelli incompleti rifatta | I due rami precedenti non avevano PR; un modello già in cache senza `shared.weight` avrebbe lasciato la traduzione rossa |
 | 2026-12-23 | Il motore di traduzione accetta anche i modelli senza `model.shared.weight` | Il job `traduzione` cadeva con `tensor model.shared.weight not found`; alcuni OPUS-MT tengono gli stessi pesi in `embed_tokens` |
+| 2026-12-23 | Dopo un cambio di scala o un pezzo perso lo schermo riparte da un’immagine chiave | La CI cadeva su `rete_scarsa_sessione_reattiva`: il cursore spariva e restavano meno di 5 movimenti visti |
 | 2026-12-22 | Blocchi 5–7/13: console HTTPS, registro firmato, postazione CA senza YubiKey | Il centralino si governa senza leggere i contenuti di sessione; la coda del registro tagliata si scopre; le chiavi vere restano dietro l’interfaccia |
 | 2026-12-22 | Blocco 4/13: dati del centralino (SQLite, migrazione, backup e ripristino) | Macchine, sessioni e codici usati devono sopravvivere al riavvio senza restare solo in memoria |
 | 2026-12-22 | Blocco 3/13: rete e centralino (certificato stabile, battito di sessione, TCP, proxy, riconnessione, dominio) | Le reti industriali bloccano spesso UDP; il certificato non deve cambiare a ogni avvio |

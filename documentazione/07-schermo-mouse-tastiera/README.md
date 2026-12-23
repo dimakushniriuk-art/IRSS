@@ -2,6 +2,8 @@
 
 Il cliente invia lo schermo al tecnico. In movimento usa VP8; a schermo fermo l’immagine torna nitida. Il tecnico vede lo schermo nella sua finestra.
 
+Se cambia la risoluzione del video, o se manca un pezzo, il decoder riparte da un’immagine chiave. Un datagramma arrivato in ritardo non si applica: altrimenti il cursore può sparire dallo schermo del tecnico.
+
 Mouse e tastiera del tecnico arrivano alla macchina solo se:
 
 - il cliente ha accettato il permesso di comando;
@@ -42,7 +44,7 @@ La cattura e l’input veri su Windows restano da collaudare con Dima.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `e7aaabe5ea40e418ed617d8de650ec291b3414f643532c17694602e821759508`
+- Impronta dei sorgenti: `45d5c89348800869671073c47a859ae7be21c7bbf774b7addee382d3a414db8e`
 - Sorgenti: `crates/screen`, `crates/input`, `crates/ui-tech/src/viewer.rs`, `crates/ui-client/src/window.rs`
 - Programmi: `irss-ui-client`, `irss-ui-tech`
 

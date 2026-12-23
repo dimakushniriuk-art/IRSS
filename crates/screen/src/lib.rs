@@ -175,6 +175,8 @@ pub struct Encoder {
     mirror: Decoder,
     /// Da quando la banda chiede un'altra risoluzione.
     rescale_since: Option<(u32, std::time::Instant)>,
+    /// Scala dell'ultimo flusso, da riusare dopo un `reset`.
+    last_scale: Option<u32>,
 }
 
 impl std::fmt::Debug for Encoder {
@@ -217,8 +219,10 @@ impl Encoder {
     /// parte di nuovo per intero.
     pub fn reset(&mut self) {
         let video = self.video;
+        let last_scale = self.state.as_ref().map(|s| s.scale).or(self.last_scale);
         *self = Encoder {
             video,
+            last_scale,
             ..Self::default()
         };
     }
@@ -282,7 +286,12 @@ impl Encoder {
             slot => {
                 // Partenza prudente: mai la piena risoluzione alla prima immagine
                 // (arriva subito; il ritocco la rende nitida appena è ferma).
-                let scale = if slot.is_none() { want.max(2) } else { want };
+                // Dopo un `reset` a sessione aperta si riparte dalla scala già in uso.
+                let scale = if slot.is_none() {
+                    self.last_scale.unwrap_or(want.max(2))
+                } else {
+                    want
+                };
                 self.rescale_since = None;
                 slot.insert(video::VideoState::new(
                     frame.width,
@@ -293,6 +302,7 @@ impl Encoder {
                 )?)
             }
         };
+        self.last_scale = Some(st.scale);
         if changed {
             self.still = 0;
             let out = st.encode(&frame)?;
@@ -305,6 +315,7 @@ impl Encoder {
                 height: st.height,
                 data,
             })?;
+            self.last_scale = Some(st.scale);
             self.mirror.apply(&msg)?;
             return Ok(vec![msg]);
         }
@@ -704,6 +715,63 @@ mod tests {
             }
             assert_eq!(dec.frame().unwrap(), &f);
         }
+    }
+
+    fn video_msg(width: u32, height: u32, data: Vec<u8>) -> Vec<u8> {
+        to_msg(&Msg::Video {
+            width,
+            height,
+            data,
+        })
+        .unwrap()
+    }
+
+    fn con_cursore(mut f: Frame, x: u32, y: u32) -> Frame {
+        for yy in y..(y + 24).min(f.height) {
+            for xx in x..(x + 24).min(f.width) {
+                let i = ((yy * f.width + xx) * 4) as usize;
+                f.rgba[i..i + 3].copy_from_slice(&[255, 0, 255]);
+            }
+        }
+        f
+    }
+
+    fn cursore_visibile(f: &Frame, x: u32, y: u32) -> bool {
+        let i = (((y + 12) * f.width + x + 12) * 4) as usize;
+        f.rgba[i] > 190 && f.rgba[i + 1] < 90 && f.rgba[i + 2] > 190
+    }
+
+    #[test]
+    fn video_cambio_scala_tiene_il_cursore() {
+        // Stesso schermo, prima a metà risoluzione e poi a piena: l'immagine
+        // chiave del flusso nuovo deve far ripartire il decoder, altrimenti
+        // il cursore sparisce. I delta vecchi si scartano nel trasporto.
+        let mut low = video::VideoState::new(640, 360, 2, 15, 300_000).unwrap();
+        let mut high = video::VideoState::new(640, 360, 1, 15, 300_000).unwrap();
+        let mut dec = Decoder::new();
+        for t in 0..4 {
+            let f = con_cursore(moving(640, 360, t), 80 + t * 10, 60);
+            let data = low.encode(&f).unwrap().unwrap();
+            dec.apply(&video_msg(640, 360, data)).unwrap();
+        }
+        for t in 4..8 {
+            let f = con_cursore(moving(640, 360, t), 200, 140);
+            let data = high.encode(&f).unwrap().unwrap();
+            dec.apply(&video_msg(640, 360, data)).unwrap();
+        }
+        assert!(
+            cursore_visibile(dec.frame().unwrap(), 200, 140),
+            "cursore perso dopo il cambio di scala"
+        );
+        dec.reset();
+        let mut recover = video::VideoState::new(640, 360, 1, 15, 300_000).unwrap();
+        let later = con_cursore(moving(640, 360, 9), 220, 150);
+        let data = recover.encode(&later).unwrap().unwrap();
+        dec.apply(&video_msg(640, 360, data)).unwrap();
+        assert!(
+            cursore_visibile(dec.frame().unwrap(), 220, 150),
+            "cursore perso dopo la chiave di ripresa"
+        );
     }
 
     #[test]

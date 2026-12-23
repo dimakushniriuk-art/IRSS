@@ -116,7 +116,14 @@ struct Partial {
     bytes: usize,
 }
 
+/// `seq` è più recente di `last`, con il contatore che riparte da zero.
+fn seq_newer(seq: u32, last: u32) -> bool {
+    seq != last && seq.wrapping_sub(last) < 1 << 31
+}
+
 /// Ricompone i pezzi. Un buco (pezzo perso) scarta il messaggio incompleto.
+/// Un messaggio più vecchio dell'ultimo consegnato si ignora: i datagrammi
+/// possono arrivare fuori ordine, e un delta VP8 vecchio rovina il flusso nuovo.
 #[derive(Default)]
 pub struct ScreenAssemble {
     cur: Option<(u32, Partial)>,
@@ -125,7 +132,7 @@ pub struct ScreenAssemble {
 
 impl ScreenAssemble {
     /// Aggiunge un pezzo. `Some(msg)` se il messaggio è completo.
-    /// `Err(())` se manca un pezzo del messaggio precedente: serve un'immagine intera.
+    /// `Err(())` se manca un pezzo o un numero di sequenza: serve un'immagine intera.
     pub fn push(
         &mut self,
         seq: u32,
@@ -133,12 +140,25 @@ impl ScreenAssemble {
         nfrag: u16,
         data: Vec<u8>,
     ) -> Result<Option<Vec<u8>>, ()> {
-        if self.last_done == Some(seq) {
+        if let Some(done) = self.last_done
+            && !seq_newer(seq, done)
+        {
             return Ok(None);
+        }
+        if self.cur.is_none()
+            && let Some(done) = self.last_done
+            && seq != done.wrapping_add(1)
+        {
+            // Salto di sequenza: questo messaggio non si applica.
+            self.last_done = Some(seq);
+            return Err(());
         }
         let mut lost = false;
         match &self.cur {
             Some((s, _)) if *s != seq => {
+                if !seq_newer(seq, *s) {
+                    return Ok(None);
+                }
                 lost = true;
                 self.cur = None;
             }
@@ -222,5 +242,23 @@ mod tests {
         let mut asm = ScreenAssemble::default();
         assert!(asm.push(1, 0, 2, b"aa".to_vec()).unwrap().is_none());
         assert!(asm.push(2, 0, 1, b"bb".to_vec()).is_err());
+    }
+
+    #[test]
+    fn messaggio_in_ritardo_ignorato() {
+        let mut asm = ScreenAssemble::default();
+        assert_eq!(asm.push(1, 0, 1, b"uno".to_vec()).unwrap().unwrap(), b"uno");
+        assert_eq!(asm.push(2, 0, 1, b"due".to_vec()).unwrap().unwrap(), b"due");
+        // Il primo messaggio, arrivato dopo, non deve tornare in coda.
+        assert!(asm.push(1, 0, 1, b"uno".to_vec()).unwrap().is_none());
+        assert_eq!(asm.push(3, 0, 1, b"tre".to_vec()).unwrap().unwrap(), b"tre");
+    }
+
+    #[test]
+    fn salto_di_sequenza_chiede_immagine_intera() {
+        let mut asm = ScreenAssemble::default();
+        assert_eq!(asm.push(1, 0, 1, b"uno".to_vec()).unwrap().unwrap(), b"uno");
+        assert!(asm.push(3, 0, 1, b"tre".to_vec()).is_err());
+        assert_eq!(asm.push(4, 0, 1, b"qua".to_vec()).unwrap().unwrap(), b"qua");
     }
 }
