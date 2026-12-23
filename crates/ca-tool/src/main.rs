@@ -152,9 +152,35 @@ fn load_ca(dir: &Path) -> Result<SoftKey, String> {
     SoftKey::from_secret(&secret).map_err(|e| e.to_string())
 }
 
+/// Solo un file che non c'è vale «nessun revocato». Un errore di lettura
+/// preso per elenco vuoto firmerebbe una lista che riabilita tutti.
+fn revoked_text(dir: &Path) -> Result<String, String> {
+    match std::fs::read_to_string(dir.join(REVOKED)) {
+        Ok(t) => Ok(t),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(e) => Err(format!("{REVOKED} non leggibile: {e}")),
+    }
+}
+
+/// Scrive accanto e poi rinomina: un'interruzione non lascia un file a metà.
+fn write_whole(path: &Path, data: &[u8]) -> Result<(), String> {
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, data)
+        .and_then(|()| std::fs::rename(&tmp, path))
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Fine validità a `days` giorni da `now`.
+fn valid_until(now: u64, days: u64) -> Result<u64, String> {
+    days.checked_mul(DAY)
+        .and_then(|d| now.checked_add(d))
+        .filter(|_| days > 0)
+        .ok_or_else(|| "--giorni non valido".into())
+}
+
 fn read_revoked(dir: &Path) -> Result<Vec<[u8; 16]>, String> {
-    let text = std::fs::read_to_string(dir.join(REVOKED)).unwrap_or_default();
-    text.lines()
+    revoked_text(dir)?
+        .lines()
         .filter(|l| !l.trim().is_empty())
         .map(|l| parse_serial(l.trim()))
         .collect()
@@ -175,8 +201,7 @@ fn write_crl(dir: &Path, ca: &SoftKey) -> Result<(), String> {
     let now = now()?;
     let crl = RevocationList::issue(Env::Dev, read_revoked(dir)?, now, now + CRL_DAYS * DAY, ca)
         .map_err(|e| e.to_string())?;
-    std::fs::write(dir.join(CRL), crl.to_bytes().map_err(|e| e.to_string())?)
-        .map_err(|e| e.to_string())
+    write_whole(&dir.join(CRL), &crl.to_bytes().map_err(|e| e.to_string())?)
 }
 
 fn revoke(args: &[String]) -> Result<(), String> {
@@ -184,10 +209,13 @@ fn revoke(args: &[String]) -> Result<(), String> {
     let ca = load_ca(&dir)?;
     if let Some(s) = opt(args, "--seriale") {
         parse_serial(&s)?;
-        let mut text = std::fs::read_to_string(dir.join(REVOKED)).unwrap_or_default();
+        let mut text = revoked_text(&dir)?;
+        if !text.is_empty() && !text.ends_with('\n') {
+            text.push('\n');
+        }
         text.push_str(&s);
         text.push('\n');
-        std::fs::write(dir.join(REVOKED), text).map_err(|e| e.to_string())?;
+        write_whole(&dir.join(REVOKED), text.as_bytes())?;
         println!("Seriale {s} revocato.");
     }
     write_crl(&dir, &ca)?;
@@ -288,7 +316,7 @@ mod sim {
             key_serial: key.serial().to_owned(),
             public_key: key.public_key().to_sec1(),
             not_before: now - 60,
-            not_after: now + days * DAY,
+            not_after: valid_until(now, days)?,
             issuer: [0; 8],
         };
         let serial = body.serial;
@@ -308,7 +336,32 @@ mod sim {
         Ok(())
     }
 
-    fn read_any_cert(key: &SimUsbKey) -> Result<(CertKind, irss_proto::CertBody), String> {
+    /// Il certificato da rinnovare. La chiavetta è in mano al titolare, che può
+    /// scriverci quello che vuole: nome, clienti e tipo si riprendono solo da un
+    /// certificato firmato da questa CA, di questa chiave e non revocato. Uno
+    /// scaduto si può rinnovare.
+    fn read_any_cert(
+        dir: &Path,
+        ca: &SoftKey,
+        key: &SimUsbKey,
+    ) -> Result<(CertKind, irss_proto::CertBody), String> {
+        let (kind, cert) = stored_cert(key)?;
+        let body = cert
+            .verify_issued(&TrustAnchor::new(Env::Dev, &ca.public_key()))
+            .map_err(|e| format!("il certificato sulla chiavetta non è di questa CA: {e}"))?;
+        if body.kind != kind {
+            return Err("il certificato sulla chiavetta è di un altro tipo".into());
+        }
+        if body.public_key != key.public_key().to_sec1() {
+            return Err("il certificato non appartiene a questa chiave".into());
+        }
+        if read_revoked(dir)?.contains(&body.serial) {
+            return Err("il certificato è revocato: va emesso da capo, non rinnovato".into());
+        }
+        Ok((kind, body))
+    }
+
+    fn stored_cert(key: &SimUsbKey) -> Result<(CertKind, Certificate), String> {
         for (path, kind) in [
             (key.cert_path(), CertKind::Machine),
             (key.tech_cert_path(), CertKind::Technician),
@@ -318,8 +371,7 @@ mod sim {
                 let cert =
                     Certificate::from_bytes(&std::fs::read(&path).map_err(|e| e.to_string())?)
                         .map_err(|e| e.to_string())?;
-                let body = cert.peek().map_err(|e| e.to_string())?;
-                return Ok((kind, body));
+                return Ok((kind, cert));
             }
         }
         Err("sulla chiavetta non c'è un certificato da rinnovare".into())
@@ -328,10 +380,8 @@ mod sim {
     pub fn renew(args: &[String]) -> Result<(), String> {
         let usb = PathBuf::from(req(args, "--usb")?);
         let key = SimUsbKey::open(&usb, &req(args, "--pin")?).map_err(|e| e.to_string())?;
-        let (kind, body) = read_any_cert(&key)?;
-        if body.public_key != key.public_key().to_sec1() {
-            return Err("il certificato non appartiene a questa chiave".into());
-        }
+        let dir = PathBuf::from(req(args, "--ca")?);
+        let (kind, body) = read_any_cert(&dir, &load_ca(&dir)?, &key)?;
         let days = opt(args, "--giorni").unwrap_or_else(|| {
             if kind == CertKind::Machine {
                 "365".into()
@@ -372,7 +422,8 @@ mod sim {
     pub fn spare(args: &[String]) -> Result<(), String> {
         let usb = PathBuf::from(req(args, "--usb")?);
         let key = SimUsbKey::open(&usb, &req(args, "--pin")?).map_err(|e| e.to_string())?;
-        let (kind, body) = read_any_cert(&key)?;
+        let dir = PathBuf::from(req(args, "--ca")?);
+        let (kind, body) = read_any_cert(&dir, &load_ca(&dir)?, &key)?;
         let spare_usb = req(args, "--usb-riserva")?;
         let spare_pin = req(args, "--pin-riserva")?;
         let mut forwarded = vec![
@@ -626,6 +677,7 @@ fn sign_update(args: &[String]) -> Result<(), String> {
         })
         .transpose()?
         .unwrap_or(30);
+    valid_until(now()?, days)?;
     let m = irss_updater::Manifest::for_dir(
         Path::new(&req(args, "--cartella")?),
         &req(args, "--componente")?,
@@ -696,6 +748,17 @@ fn audit_key(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// Nomi e testi li ha scritti chi era in sessione: un «a capo» o una sequenza
+/// di controllo del terminale farebbe apparire righe mai registrate.
+fn plain(s: &str) -> String {
+    s.chars()
+        .map(|c| {
+            let hidden = matches!(c, '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+            if c.is_control() || hidden { '\u{fffd}' } else { c }
+        })
+        .collect()
+}
+
 fn read_log(args: &[String]) -> Result<(), String> {
     let dir = PathBuf::from(req(args, "--dir")?);
     let key = SoftKey::from_secret(&std::fs::read(dir.join(AUDIT_KEY)).map_err(|e| e.to_string())?)
@@ -711,15 +774,160 @@ fn read_log(args: &[String]) -> Result<(), String> {
     println!(
         "Registro della sessione {} - firma valida di {} ({}, {})",
         hex(&log.session),
-        cert.subject,
-        log.role,
-        cert.organization
+        plain(&cert.subject),
+        plain(&log.role),
+        plain(&cert.organization)
     );
-    println!("Con: {}", log.peer);
+    println!("Con: {}", plain(&log.peer));
     println!("Dalle {} alle {} (secondi Unix)", log.started, log.ended);
     for e in &log.events {
-        println!("  {}  {}", e.at, e.text);
+        println!("  {}  {}", e.at, plain(&e.text));
     }
-    println!("Chiusura: {}", log.reason);
+    println!("Chiusura: {}", plain(&log.reason));
     Ok(())
+}
+
+#[cfg(all(test, feature = "sim-usb"))]
+#[allow(clippy::unwrap_used)]
+mod prove {
+    use super::*;
+    use irss_hwkey_client::sim::SimUsbKey;
+    use irss_proto::Certificate;
+
+    struct Banco(PathBuf);
+
+    impl Banco {
+        fn new(nome: &str) -> Self {
+            let d = std::env::temp_dir().join(format!("irss-ca-{nome}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&d);
+            let b = Banco(d);
+            b.run("init --ca CA --dev").unwrap();
+            b
+        }
+
+        /// `CA`, `USB` e `USB2` diventano cartelle del banco.
+        fn run(&self, riga: &str) -> Result<(), String> {
+            let args: Vec<String> = riga
+                .split(' ')
+                .map(|a| match a {
+                    "CA" | "USB" | "USB2" | "ALTRA" => self.0.join(a).display().to_string(),
+                    a => a.replace('_', " "),
+                })
+                .collect();
+            run(&args)
+        }
+
+        fn chiavetta(&self, usb: &str) {
+            std::fs::create_dir_all(self.0.join(usb)).unwrap();
+            self.run(&format!(
+                "prepara-chiavetta --usb {usb} --seriale {usb} --pin 123456"
+            ))
+            .unwrap();
+        }
+
+        fn chiave(&self, usb: &str) -> SimUsbKey {
+            SimUsbKey::open(&self.0.join(usb), "123456").unwrap()
+        }
+
+        fn tecnico(&self) -> irss_proto::CertBody {
+            Certificate::from_bytes(&std::fs::read(self.chiave("USB").tech_cert_path()).unwrap())
+                .unwrap()
+                .peek()
+                .unwrap()
+        }
+    }
+
+    impl Drop for Banco {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    const EMETTI: &str =
+        "emetti-tecnico --ca CA --usb USB --pin 123456 --nome Mario --ruolo t --clienti Alfa";
+    const RINNOVA: &str = "rinnova --ca CA --usb USB --pin 123456";
+    const RISERVA: &str =
+        "riserva --ca CA --usb USB --pin 123456 --usb-riserva USB2 --pin-riserva 123456";
+
+    #[test]
+    fn rinnovo_e_riserva_di_un_certificato_buono() {
+        let b = Banco::new("buono");
+        b.chiavetta("USB");
+        b.chiavetta("USB2");
+        b.run(EMETTI).unwrap();
+        let prima = b.tecnico();
+        b.run(RINNOVA).unwrap();
+        let dopo = b.tecnico();
+        assert_ne!(prima.serial, dopo.serial);
+        assert_eq!(prima.customers, dopo.customers);
+        b.run(RISERVA).unwrap();
+        assert!(b.chiave("USB2").tech_cert_path().exists());
+    }
+
+    /// Il titolare scrive sulla chiavetta un certificato con più clienti, firmato
+    /// da una CA qualsiasi: il rinnovo non deve trasformarlo in uno vero.
+    #[test]
+    fn un_certificato_falso_non_si_rinnova() {
+        let b = Banco::new("falso");
+        b.chiavetta("USB");
+        b.chiavetta("USB2");
+        b.run(EMETTI).unwrap();
+        let mut body = b.tecnico();
+        body.customers = vec!["Alfa".into(), "Beta".into()];
+        let falsa = SoftKey::generate().unwrap();
+        let cert = Certificate::issue(body, &falsa).unwrap();
+        std::fs::write(b.chiave("USB").tech_cert_path(), cert.to_bytes().unwrap()).unwrap();
+        assert!(b.run(RINNOVA).is_err());
+        assert!(b.run(RISERVA).is_err());
+        assert!(!b.chiave("USB2").tech_cert_path().exists());
+    }
+
+    #[test]
+    fn un_certificato_revocato_non_si_rinnova() {
+        let b = Banco::new("revocato");
+        b.chiavetta("USB");
+        b.run(EMETTI).unwrap();
+        let s = hex(&b.tecnico().serial);
+        b.run(&format!("revoca --ca CA --seriale {s}")).unwrap();
+        assert!(b.run(RINNOVA).is_err());
+    }
+
+    /// Elenco illeggibile: nessuna lista nuova, che riabiliterebbe i revocati.
+    #[test]
+    fn elenco_illeggibile_ferma_la_revoca() {
+        let b = Banco::new("elenco");
+        let ca = b.0.join("CA");
+        let prima = std::fs::read(ca.join(CRL)).unwrap();
+        std::fs::write(ca.join(REVOKED), [0xff, 0xfe, 0x00]).unwrap();
+        assert!(b.run("revoca --ca CA").is_err());
+        assert_eq!(std::fs::read(ca.join(CRL)).unwrap(), prima);
+    }
+
+    /// Un elenco modificato a mano senza l'ultimo «a capo».
+    #[test]
+    fn i_seriali_non_si_attaccano() {
+        let b = Banco::new("seriali");
+        let ca = b.0.join("CA");
+        std::fs::write(ca.join(REVOKED), "11".repeat(16)).unwrap();
+        b.run(&format!("revoca --ca CA --seriale {}", "22".repeat(16)))
+            .unwrap();
+        assert_eq!(read_revoked(&ca).unwrap(), vec![[0x11; 16], [0x22; 16]]);
+    }
+
+    #[test]
+    fn giorni_fuori_misura_rifiutati() {
+        let b = Banco::new("giorni");
+        b.chiavetta("USB");
+        assert!(b.run(&format!("{EMETTI} --giorni {}", u64::MAX)).is_err());
+        assert!(b.run(&format!("{EMETTI} --giorni 0")).is_err());
+    }
+
+    #[test]
+    fn il_registro_stampato_resta_su_una_riga() {
+        assert_eq!(
+            plain("a\nb\u{1b}[2Jc\u{202e}d"),
+            "a\u{fffd}b\u{fffd}[2Jc\u{fffd}d"
+        );
+        assert_eq!(plain("perché 中文 è"), "perché 中文 è");
+    }
 }
