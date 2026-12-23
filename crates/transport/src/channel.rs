@@ -24,10 +24,11 @@ pub const PRESENCE_INTERVAL: Duration = Duration::from_millis(500);
 /// non deve far ripartire il video a ogni datagramma.
 const NEED_FULL_GAP: Duration = Duration::from_millis(250);
 
-/// Un datagramma di questa misura passa su ogni percorso QUIC (MTU minima
-/// 1200): il tratto dal relay al tecnico può essere più stretto del nostro, e
-/// il relay non può spezzare un datagramma cifrato.
-const MAX_DATAGRAM: usize = 1150;
+/// Immagini perse di fila, senza una completa in mezzo, prima di passare al
+/// flusso: il tratto dal relay al tecnico può essere più stretto del nostro e il
+/// relay non può spezzare un datagramma cifrato. Datagrammi sempre piccoli
+/// costerebbero di più: con l'1% di perdite la risposta al mouse raddoppia.
+const MAX_MISSES: u8 = 4;
 /// Un messaggio di schermo che manca da tanto non è un riordino: è perso.
 const SCREEN_GAP: Duration = Duration::from_millis(300);
 /// Schermo fermo da tanto: chi invia annuncia l'ultimo messaggio.
@@ -416,6 +417,57 @@ impl Reassembly {
     }
 }
 
+/// Aspetta `again` (la riconnessione) svuotando intanto la coda in uscita.
+///
+/// Mouse, tastiera, schermo e file si buttano: un clic dato a rete caduta
+/// arriverebbe secondi dopo, su una macchina che nel frattempo è cambiata.
+/// Chat e controllo si restituiscono, da rimandare. «Termina» e la chiusura del
+/// centralino valgono subito.
+pub async fn while_disconnected<T>(
+    outgoing: &mut mpsc::Receiver<Outgoing>,
+    flow: &crate::Flow,
+    again: impl Future<Output = T>,
+) -> Result<(T, Vec<Outgoing>), CloseReason> {
+    fn sort(m: Outgoing, held: &mut Vec<Outgoing>) -> Option<CloseReason> {
+        match m {
+            Outgoing::Input(_) | Outgoing::Screen(_) | Outgoing::File(_) => None,
+            Outgoing::End => Some(CloseReason::LocalEnd),
+            Outgoing::BrokerClosed(r) => Some(CloseReason::BrokerClosed(r)),
+            m => {
+                held.push(m);
+                None
+            }
+        }
+    }
+    let mut held = Vec::new();
+    let mut open = true;
+    flow.resume();
+    tokio::pin!(again);
+    let done = loop {
+        tokio::select! {
+            r = &mut again => break r,
+            m = outgoing.recv(), if open => match m {
+                Some(m) => {
+                    // Libera chi cattura lo schermo per gli altri tecnici.
+                    if matches!(m, Outgoing::Screen(_)) {
+                        flow.resume();
+                    }
+                    if let Some(why) = sort(m, &mut held) {
+                        return Err(why);
+                    }
+                }
+                None => open = false,
+            },
+        }
+    };
+    while let Ok(m) = outgoing.try_recv() {
+        if let Some(why) = sort(m, &mut held) {
+            return Err(why);
+        }
+    }
+    Ok((done, held))
+}
+
 /// Fa girare la sessione finché uno dei due capi chiude.
 ///
 /// `presence` (solo lato macchina) viene chiamato ogni 500 ms: se risponde
@@ -455,7 +507,7 @@ where
     let mut peer_seq: Option<u32> = None;
     let mut gap: Option<tokio::time::Instant> = None;
     let mut any_datagram = false;
-    let mut asked_blind = false;
+    let mut misses = 0u8;
     let mut dgram_seq = 0u32;
     let mut dgram_ctr = 0u64;
     let mut assemble = crate::dgram::ScreenAssemble::default();
@@ -580,7 +632,7 @@ where
                             &mut dgram_ctr,
                             seq,
                             &b,
-                            max.min(MAX_DATAGRAM),
+                            max,
                         );
                         let sent = sealed.is_ok_and(|parts| {
                             parts
@@ -657,11 +709,15 @@ where
                     if quiet >= SCREEN_GAP && need_full_due(&mut last_need_full) {
                         assemble.give_up(peer_seq);
                         gap = None;
-                        // Se non è mai arrivato nulla, e chiedere di nuovo non è
-                        // servito, il percorso non porta datagrammi (l'altro
-                        // capo è su QUIC, questo su TCP).
-                        let ask = if any_datagram || (datagrams.is_some() && !asked_blind) {
-                            asked_blind = !any_datagram;
+                        misses = misses.saturating_add(1);
+                        // Se non è mai arrivato nulla il percorso non porta
+                        // datagrammi (l'altro capo è su QUIC, questo su TCP).
+                        let limit = match (any_datagram, datagrams.is_some()) {
+                            (true, _) => MAX_MISSES,
+                            (false, true) => 2,
+                            (false, false) => 1,
+                        };
+                        let ask = if misses < limit {
                             let _ = events.try_send(Event::Ctrl(b"need-full".to_vec()));
                             b"need-full".to_vec()
                         } else {
@@ -714,6 +770,9 @@ where
                             gap = None;
                             match assemble.push(seq, frag, nfrag, part) {
                                 Ok(msgs) => {
+                                    if !msgs.is_empty() {
+                                        misses = 0;
+                                    }
                                     let mut closed = None;
                                     for m in msgs {
                                         // Lo schermo non deve bloccare la sessione:
@@ -739,9 +798,15 @@ where
                                 }
                                 Err(()) => {
                                     if need_full_due(&mut last_need_full) {
+                                        misses = misses.saturating_add(1);
                                         let need = b"need-full".to_vec();
                                         let _ = events.send(Event::Ctrl(need.clone())).await;
-                                        let _ = put(&mut wr, &Wire::Ctrl(need)).await;
+                                        let ask = if misses < MAX_MISSES {
+                                            need
+                                        } else {
+                                            CTRL_USE_STREAM.to_vec()
+                                        };
+                                        let _ = put(&mut wr, &Wire::Ctrl(ask)).await;
                                     }
                                 }
                             }

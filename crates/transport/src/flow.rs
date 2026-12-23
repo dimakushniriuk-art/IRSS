@@ -207,6 +207,7 @@ impl Flow {
 
     /// Dopo una caduta di rete: la stessa sessione può riprendere.
     pub fn resume(&self) {
+        self.start_channel(false);
         self.lock().closed = false;
     }
 
