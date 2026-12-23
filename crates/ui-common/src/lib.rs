@@ -227,6 +227,13 @@ pub enum Line {
     Me(String),
     /// Scritto dall'altro capo.
     Peer(String),
+    /// Scritto da un tecnico invitato (nome dal suo certificato).
+    Guest {
+        /// Chi scrive.
+        name: String,
+        /// Testo.
+        text: String,
+    },
     /// Avviso del programma.
     System(String),
     /// Nota sotto il messaggio precedente (originale, traduzione...).
@@ -270,6 +277,7 @@ impl Line {
         match self {
             Line::Me(t) => format!("[io] {t}"),
             Line::Peer(t) => format!("[{peer}] {t}"),
+            Line::Guest { name, text } => format!("[{name}] {text}"),
             Line::System(t) => t.clone(),
             Line::Note(t) => format!("    ({t})"),
             Line::Critical {
@@ -1102,6 +1110,10 @@ fn entry_ui(
         Line::Peer(t) => bubble(ui, false, |ui| {
             ui.label(RichText::new(peer).small().color(theme::MUTED));
             ui.label(t);
+        }),
+        Line::Guest { name, text } => bubble(ui, false, |ui| {
+            ui.label(RichText::new(name).small().color(theme::ACCENT));
+            ui.label(text);
         }),
         Line::System(t) => {
             ui.vertical_centered(|ui| {
