@@ -2,7 +2,7 @@
 
 Il cliente invia lo schermo al tecnico. In movimento usa VP8; a schermo fermo l’immagine torna nitida. Il tecnico vede lo schermo nella sua finestra.
 
-Se cambia la risoluzione del video, o se manca un pezzo, il decoder riparte da un’immagine chiave. Un datagramma arrivato in ritardo non si applica: altrimenti il cursore può sparire dallo schermo del tecnico.
+Se cambia la risoluzione del video, o se manca un pezzo, il decoder riparte da un’immagine chiave. I datagrammi fuori ordine si rimettono in sequenza; uno arrivato in ritardo, dopo che il messaggio è già stato consegnato, non si applica: altrimenti il cursore può sparire dallo schermo del tecnico.
 
 Mouse e tastiera del tecnico arrivano alla macchina solo se:
 

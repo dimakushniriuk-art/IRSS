@@ -7,6 +7,7 @@
 use crate::TransportError;
 use aes_gcm::aead::{Aead, Payload};
 use aes_gcm::{Aes256Gcm, KeyInit, Nonce};
+use std::collections::BTreeMap;
 
 /// Etichetta dell'exporter TLS per la chiave dei datagrammi.
 pub const DATAGRAM_LABEL: &[u8] = b"EXPORTER-IRSS-datagram";
@@ -121,88 +122,126 @@ fn seq_newer(seq: u32, last: u32) -> bool {
     seq != last && seq.wrapping_sub(last) < 1 << 31
 }
 
-/// Ricompone i pezzi. Un buco (pezzo perso) scarta il messaggio incompleto.
-/// Un messaggio più vecchio dell'ultimo consegnato si ignora: i datagrammi
-/// possono arrivare fuori ordine, e un delta VP8 vecchio rovina il flusso nuovo.
+/// Quanti numeri di sequenza si tengono da parte se un pezzo arriva prima
+/// del messaggio precedente. I datagrammi QUIC non sono ordinati: un salto
+/// breve è un riordino, non una perdita.
+const REORDER_WINDOW: u32 = 8;
+
+/// Ricompone i pezzi. I datagrammi possono arrivare fuori ordine: si
+/// consegnano solo in sequenza. Un messaggio più vecchio dell'ultimo
+/// consegnato si ignora. Un buco oltre la finestra di riordino chiede
+/// un'immagine intera.
 #[derive(Default)]
 pub struct ScreenAssemble {
-    cur: Option<(u32, Partial)>,
+    pending: BTreeMap<u32, Partial>,
+    complete: BTreeMap<u32, Vec<u8>>,
     last_done: Option<u32>,
+    /// Prima sequenza ancora da consegnare, finché non ne è uscita nessuna.
+    anchor: Option<u32>,
 }
 
 impl ScreenAssemble {
-    /// Aggiunge un pezzo. `Some(msg)` se il messaggio è completo.
-    /// `Err(())` se manca un pezzo o un numero di sequenza: serve un'immagine intera.
+    /// Aggiunge un pezzo. I messaggi completi escono in ordine.
+    /// `Err(())` se un pezzo manca oltre la finestra di riordino: serve un'immagine intera.
     pub fn push(
         &mut self,
         seq: u32,
         frag: u16,
         nfrag: u16,
         data: Vec<u8>,
-    ) -> Result<Option<Vec<u8>>, ()> {
+    ) -> Result<Vec<Vec<u8>>, ()> {
         if let Some(done) = self.last_done
             && !seq_newer(seq, done)
         {
-            return Ok(None);
+            return Ok(Vec::new());
         }
-        if self.cur.is_none()
-            && let Some(done) = self.last_done
-            && seq != done.wrapping_add(1)
-        {
-            // Salto di sequenza: questo messaggio non si applica.
+        self.note_seq(seq);
+        if self.too_far(seq) {
+            self.pending.clear();
+            self.complete.clear();
             self.last_done = Some(seq);
+            self.anchor = None;
             return Err(());
         }
-        let mut lost = false;
-        match &self.cur {
-            Some((s, _)) if *s != seq => {
-                if !seq_newer(seq, *s) {
-                    return Ok(None);
+        if self.complete.contains_key(&seq) {
+            return Ok(self.take_ready());
+        }
+        let finished = {
+            let slot = self.pending.entry(seq).or_insert_with(|| Partial {
+                nfrag,
+                parts: vec![None; nfrag as usize],
+                got: 0,
+                bytes: 0,
+            });
+            if slot.nfrag != nfrag {
+                None
+            } else {
+                let i = frag as usize;
+                if slot.parts[i].is_none() {
+                    slot.bytes = slot.bytes.saturating_add(data.len());
+                    if slot.bytes > MAX_MSG {
+                        None
+                    } else {
+                        slot.parts[i] = Some(data);
+                        slot.got += 1;
+                        Some(slot.got == slot.nfrag)
+                    }
+                } else {
+                    Some(slot.got == slot.nfrag)
                 }
-                lost = true;
-                self.cur = None;
             }
-            _ => {}
-        }
-        let slot = self.cur.get_or_insert_with(|| {
-            (
-                seq,
-                Partial {
-                    nfrag,
-                    parts: vec![None; nfrag as usize],
-                    got: 0,
-                    bytes: 0,
-                },
-            )
-        });
-        if slot.1.nfrag != nfrag {
-            self.cur = None;
+        };
+        let Some(done) = finished else {
+            self.pending.clear();
+            self.complete.clear();
             return Err(());
-        }
-        let p = &mut slot.1;
-        let i = frag as usize;
-        if p.parts[i].is_none() {
-            p.bytes = p.bytes.saturating_add(data.len());
-            if p.bytes > MAX_MSG {
-                self.cur = None;
-                return Err(());
-            }
-            p.parts[i] = Some(data);
-            p.got += 1;
-        }
-        if p.got == p.nfrag {
-            let mut msg = Vec::with_capacity(p.bytes);
-            for part in p.parts.drain(..) {
+        };
+        if done {
+            let mut partial = self.pending.remove(&seq).ok_or(())?;
+            let mut msg = Vec::with_capacity(partial.bytes);
+            for part in partial.parts.drain(..) {
                 msg.extend(part.unwrap_or_default());
             }
-            self.last_done = Some(seq);
-            self.cur = None;
-            if lost {
-                return Err(());
-            }
-            return Ok(Some(msg));
+            self.complete.insert(seq, msg);
         }
-        if lost { Err(()) } else { Ok(None) }
+        Ok(self.take_ready())
+    }
+
+    fn note_seq(&mut self, seq: u32) {
+        if self.last_done.is_some() {
+            return;
+        }
+        match self.anchor {
+            None => self.anchor = Some(seq),
+            Some(anchor) if seq_newer(anchor, seq) => self.anchor = Some(seq),
+            _ => {}
+        }
+    }
+
+    fn expected(&self) -> Option<u32> {
+        self.last_done
+            .map(|done| done.wrapping_add(1))
+            .or(self.anchor)
+    }
+
+    fn too_far(&self, seq: u32) -> bool {
+        let Some(expected) = self.expected() else {
+            return false;
+        };
+        seq_newer(seq, expected) && seq.wrapping_sub(expected) > REORDER_WINDOW
+    }
+
+    fn take_ready(&mut self) -> Vec<Vec<u8>> {
+        let mut out = Vec::new();
+        while let Some(expected) = self.expected() {
+            let Some(msg) = self.complete.remove(&expected) else {
+                break;
+            };
+            out.push(msg);
+            self.last_done = Some(expected);
+            self.anchor = None;
+        }
+        out
     }
 }
 
@@ -222,7 +261,7 @@ mod tests {
         let mut got = None;
         for d in sealed {
             let (seq, frag, nfrag, part) = open_datagram(&key, 1, &d).unwrap();
-            if let Some(m) = asm.push(seq, frag, nfrag, part).unwrap() {
+            for m in asm.push(seq, frag, nfrag, part).unwrap() {
                 got = Some(m);
             }
         }
@@ -238,27 +277,62 @@ mod tests {
     }
 
     #[test]
-    fn pezzo_perso_chiede_immagine_intera() {
+    fn pezzo_in_ritardo_si_ricompone() {
         let mut asm = ScreenAssemble::default();
-        assert!(asm.push(1, 0, 2, b"aa".to_vec()).unwrap().is_none());
-        assert!(asm.push(2, 0, 1, b"bb".to_vec()).is_err());
+        assert!(asm.push(1, 0, 2, b"aa".to_vec()).unwrap().is_empty());
+        // Il messaggio successivo può arrivare prima dell'ultimo pezzo.
+        assert!(asm.push(2, 0, 1, b"bb".to_vec()).unwrap().is_empty());
+        let got = asm.push(1, 1, 2, b"cc".to_vec()).unwrap();
+        assert_eq!(got, vec![b"aacc".to_vec(), b"bb".to_vec()]);
     }
 
     #[test]
     fn messaggio_in_ritardo_ignorato() {
         let mut asm = ScreenAssemble::default();
-        assert_eq!(asm.push(1, 0, 1, b"uno".to_vec()).unwrap().unwrap(), b"uno");
-        assert_eq!(asm.push(2, 0, 1, b"due".to_vec()).unwrap().unwrap(), b"due");
+        assert_eq!(
+            asm.push(1, 0, 1, b"uno".to_vec()).unwrap(),
+            vec![b"uno".to_vec()]
+        );
+        assert_eq!(
+            asm.push(2, 0, 1, b"due".to_vec()).unwrap(),
+            vec![b"due".to_vec()]
+        );
         // Il primo messaggio, arrivato dopo, non deve tornare in coda.
-        assert!(asm.push(1, 0, 1, b"uno".to_vec()).unwrap().is_none());
-        assert_eq!(asm.push(3, 0, 1, b"tre".to_vec()).unwrap().unwrap(), b"tre");
+        assert!(asm.push(1, 0, 1, b"uno".to_vec()).unwrap().is_empty());
+        assert_eq!(
+            asm.push(3, 0, 1, b"tre".to_vec()).unwrap(),
+            vec![b"tre".to_vec()]
+        );
     }
 
     #[test]
-    fn salto_di_sequenza_chiede_immagine_intera() {
+    fn messaggi_fuori_ordine_escono_in_sequenza() {
         let mut asm = ScreenAssemble::default();
-        assert_eq!(asm.push(1, 0, 1, b"uno".to_vec()).unwrap().unwrap(), b"uno");
-        assert!(asm.push(3, 0, 1, b"tre".to_vec()).is_err());
-        assert_eq!(asm.push(4, 0, 1, b"qua".to_vec()).unwrap().unwrap(), b"qua");
+        assert_eq!(
+            asm.push(1, 0, 1, b"uno".to_vec()).unwrap(),
+            vec![b"uno".to_vec()]
+        );
+        assert!(asm.push(3, 0, 1, b"tre".to_vec()).unwrap().is_empty());
+        assert_eq!(
+            asm.push(2, 0, 1, b"due".to_vec()).unwrap(),
+            vec![b"due".to_vec(), b"tre".to_vec()]
+        );
+    }
+
+    #[test]
+    fn salto_oltre_la_finestra_chiede_immagine_intera() {
+        let mut asm = ScreenAssemble::default();
+        assert_eq!(
+            asm.push(1, 0, 1, b"uno".to_vec()).unwrap(),
+            vec![b"uno".to_vec()]
+        );
+        assert!(asm.push(3, 0, 1, b"tre".to_vec()).unwrap().is_empty());
+        // 2 manca ancora; 2 + finestra + 1 è troppo avanti: il buco è una perdita.
+        let far = 2 + REORDER_WINDOW + 1;
+        assert!(asm.push(far, 0, 1, b"oltre".to_vec()).is_err());
+        assert_eq!(
+            asm.push(far + 1, 0, 1, b"dopo".to_vec()).unwrap(),
+            vec![b"dopo".to_vec()]
+        );
     }
 }

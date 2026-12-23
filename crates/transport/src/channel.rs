@@ -568,21 +568,30 @@ where
                             crate::dgram::open_datagram(&dgram_key, peer_dir, &raw)
                         {
                             match assemble.push(seq, frag, nfrag, part) {
-                                Ok(Some(m)) => {
-                                    // Lo schermo non deve bloccare la sessione:
-                                    // se la finestra è indietro, si chiede un
-                                    // fotogramma intero invece di saltare un delta.
-                                    if events.try_send(Event::Screen(m)).is_err()
-                                        && need_full_due(&mut last_need_full)
-                                    {
-                                        let need = b"need-full".to_vec();
-                                        let _ = events.try_send(Event::Ctrl(need.clone()));
-                                        if wire::write(&mut wr, &Wire::Ctrl(need)).await.is_err() {
-                                            break CloseReason::Error("channel closed".into());
+                                Ok(msgs) => {
+                                    let mut closed = None;
+                                    for m in msgs {
+                                        // Lo schermo non deve bloccare la sessione:
+                                        // se la finestra è indietro, si chiede un
+                                        // fotogramma intero invece di saltare un delta.
+                                        if events.try_send(Event::Screen(m)).is_err()
+                                            && need_full_due(&mut last_need_full)
+                                        {
+                                            let need = b"need-full".to_vec();
+                                            let _ = events.try_send(Event::Ctrl(need.clone()));
+                                            if wire::write(&mut wr, &Wire::Ctrl(need)).await.is_err()
+                                            {
+                                                closed = Some(CloseReason::Error(
+                                                    "channel closed".into(),
+                                                ));
+                                                break;
+                                            }
                                         }
                                     }
+                                    if let Some(reason) = closed {
+                                        break reason;
+                                    }
                                 }
-                                Ok(None) => {}
                                 Err(()) => {
                                     if need_full_due(&mut last_need_full) {
                                         let need = b"need-full".to_vec();
