@@ -2,7 +2,7 @@
 
 Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a ogni sessione di lavoro.
 
-## Dove siamo (22 dicembre 2026)
+## Dove siamo (23 dicembre 2026)
 
 - **Lavoro da due strumenti (22/12):** Dima può lavorare da Claude Code e da Cursor. La memoria condivisa è solo il repository GitHub, ramo `main`. Istruzioni identiche in `CLAUDE.md` e `AGENTS.md`; procedura in [lavoro-condiviso.md](lavoro-condiviso.md). Le chat dei due strumenti non si vedono: ogni avanzamento va scritto qui e pushato.
 - **Fase 0, tappa 1 completata:** CA di sviluppo, firme, certificati, elenco di revoca e codice di assistenza (QR) firmato da una chiavetta USB simulata.
@@ -45,9 +45,14 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 - **Tutto ciò che resta da fare** è nel riepilogo in cima a [piano.md](piano.md) e in [blocchi.md](blocchi.md).
 - **CI di `main` dopo la PR #27 (22/12 sera):** i job `check` Linux/Windows sono verdi. Rossi: `misure` (`irss-server --help` stampava l’aiuto e usciva con 1), `traduzione` (fr-en e nl-en senza `model.shared.weight`), `riproducibile-windows` (impronte diverse). I rami precedenti di correzione e di documentazione non avevano pull request. Questo ramo unisce le due correzioni: `--help` esce con 0; lo script dei modelli copia `model.shared.weight` e rifà un modello in cache incompleto; Windows usa `/Brepro`; il job Windows gira anche sulla PR; c’è la documentazione per funzione e lo sblocco della finestra di sessione.
 - **Prove locali di questo ramo (22/12 notte):** `irss-server --help` esce con 0; i 28 modelli della CI hanno `model.shared.weight`; `modelli_veri` passa, comprese le 15 lingue; `documentazione.py --controlla --base origin/main` è allineato. `/Brepro` si vede solo sulla CI GitHub della PR.
-- **Ramo pronto, PR non aperta (22/12 notte):** `cursor/fix-ci-documentazione-714b` è su GitHub. L’apertura della pull request è stata rifiutata: l’account GitHub collegato a Cursor non è collaboratore (`must be a collaborator`). Senza PR la CI di questo ramo non parte.
-- **Prossimo lavoro senza Dima:** aprire e poi mergiare la PR di questo ramo, dopo che Dima la indica. Fuori dai blocchi restano collaudo Windows, chiavette vere, dominio, telefoni veri.
-- **Serve da Dima:** aprire la PR da `cursor/fix-ci-documentazione-714b` verso `main` (oppure dare a Cursor i permessi di collaboratore); secondo revisore, secondo custode della CA, dominio; YubiKey vere prima di chiudere il passo 6; merge della PR quando la CI è verde; prove insieme sul PC, sulle chiavette e sui telefoni.
+- **PR #28 mergiata (23/12, 00:46 ora di Roma):** `main` è a `916deb9`. `--help` esce con 0. La CI della PR era verde, compreso `misure`.
+- **Log `misure` incollato da Dima (23/12, 00:58 ora di Roma):** re-run del run `51180696508` sul commit `efe7ff3` (dopo la PR #27), tentativo 2. `irss-server --help` stampa l’aiuto su stderr come `RIFIUTATO` ed esce con 1, perché su quel commit `--help` non era un comando. Su `main` attuale il comando esce con 0.
+- **CI di `main` dopo la PR #28:** `check` Linux è caduto su `rete_scarsa_sessione_reattiva`; `misure` è stato saltato perché dipende da `check`. `riproducibile-windows` è verde: le sei impronte coincidono.
+- **Schermata `riproducibile-windows` di Dima (23/12):** è il re-run del run `51180696508` sul commit `efe7ff3`, job `158144467465`. Le sei impronte non coincidono perché quel commit non passa `/Brepro` al linker. Su `main` attuale il job è verde.
+- **Patch solo misure (23/12):** ramo `cursor/fix-misure-help-714b`. Prova automatica che `--help` e `-h` escono con 0; il job `misure` controlla l’uscita prima di misurare la RAM. La correzione di `--help` resta quella della PR #28.
+- **Patch solo traduzione:** ramo `cursor/fix-traduzione-shared-714b`, lavoro separato.
+- **Prossimo lavoro senza Dima:** far passare la CI di questa patch. Fuori dai blocchi restano collaudo Windows, chiavette vere, dominio, telefoni veri. `rete_scarsa` su `main` è un lavoro a parte.
+- **Serve da Dima:** aprire le PR da `cursor/fix-misure-help-714b` e da `cursor/fix-traduzione-shared-714b` verso `main` se Cursor non può aprirle (account non collaboratore); secondo revisore, secondo custode della CA, dominio; YubiKey vere prima di chiudere il passo 6; merge delle PR quando la CI è verde; prove insieme sul PC, sulle chiavette e sui telefoni.
 
 ## Cosa è stato fatto e perché
 
@@ -57,6 +62,7 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 | 2026-12-22 | Buchi dei blocchi 4, 6, 8–13 chiusi: gettone, revoca immediata, Opus, manifesto firmato, CI | Restano solo le prove da fare insieme a Dima (Windows, chiavette, dominio, telefoni, approvazioni) |
 | 2026-12-22 | Blocchi 8–13/13: 10 tecnici, 100 sessioni, interfacce, pacchetto, documenti | Una macchina può essere vista da più tecnici con un solo comando; il centralino regge 100 sessioni; il pilota si installa e si aggiorna con manifesto firmato |
 | 2026-12-22 | Documentazione per funzione in `documentazione/`, con schermate; finestra di sessione non più bloccata dal secondo `lock` | Ogni funzione completa si legge da sola; `docs/` resta la memoria di progetto |
+| 2026-12-23 | Prova e controllo CI che `irss-server --help` esce con 0 | Il job `misure` misura la RAM con `--help`; se il comando torna a uscire con 1 il job cade di nuovo |
 | 2026-12-22 | Correzione CI di `main`: `--help`, modelli di traduzione, `/Brepro` su Windows | Dopo la PR #27 i job misure, traduzione e riproducibile-windows erano rossi |
 | 2026-12-22 | Un solo ramo per CI e documentazione; cache dei modelli incompleti rifatta | I due rami precedenti non avevano PR; un modello già in cache senza `shared.weight` avrebbe lasciato la traduzione rossa |
 | 2026-12-22 | Blocchi 5–7/13: console HTTPS, registro firmato, postazione CA senza YubiKey | Il centralino si governa senza leggere i contenuti di sessione; la coda del registro tagliata si scopre; le chiavi vere restano dietro l’interfaccia |
