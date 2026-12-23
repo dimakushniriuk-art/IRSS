@@ -326,7 +326,7 @@ impl SessionView {
         }
         if let Some(pending) = shared.pending.clone() {
             egui::Panel::top("invito-cliente").show(ui, |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(format!(
                         "{} ({}) asks to join. New technicians start view only.",
                         pending.technician, pending.technician_org

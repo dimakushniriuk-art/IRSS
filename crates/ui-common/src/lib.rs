@@ -616,6 +616,9 @@ pub struct ChatWindow {
     seen: usize,
     zoom: Option<Zoom>,
     focus_input: bool,
+    /// Altezza dei comandi sotto i messaggi, misurata al disegno precedente:
+    /// cambia con la larghezza, la coda dei file e la lingua.
+    bottom_h: f32,
     /// Conferme delle istruzioni critiche sospese (lato cliente: il tecnico
     /// sta usando mouse e tastiera e non deve poter confermare al suo posto).
     pub lock_confirm: bool,
@@ -656,6 +659,7 @@ impl ChatWindow {
             seen: 0,
             zoom: None,
             focus_input: false,
+            bottom_h: 230.0,
             lock_confirm: false,
             tx: &testi::EN,
             lang: "it".into(),
@@ -865,16 +869,6 @@ impl ChatWindow {
         short: bool,
     ) {
         self.lang_row(ui, log, enabled && !self.lock_confirm, actions);
-        let queue_h = if self.files.queue.is_empty() && self.files.incoming.is_none() {
-            0.0
-        } else {
-            72.0
-        };
-        let bottom_height = if self.role == Role::Technician {
-            230.0 + queue_h
-        } else {
-            168.0 + queue_h
-        };
         let mut zoom = None;
         if short {
             for e in &mut log.entries {
@@ -889,7 +883,7 @@ impl ChatWindow {
                 );
             }
         } else {
-            let msg_h = (ui.available_height() - bottom_height).max(60.0);
+            let msg_h = (ui.available_height() - self.bottom_h).max(60.0);
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .stick_to_bottom(true)
@@ -915,6 +909,7 @@ impl ChatWindow {
                 real_size: false,
             });
         }
+        let top = ui.cursor().top();
         ui.separator();
         ui.add_enabled_ui(enabled, |ui| {
             if self.role == Role::Technician {
@@ -1044,6 +1039,11 @@ impl ChatWindow {
                 self.queue_ui(ui, actions);
             });
         });
+        let used = ui.cursor().top() - top + ui.spacing().item_spacing.y;
+        if (used - self.bottom_h).abs() > 0.5 {
+            self.bottom_h = used;
+            ui.ctx().request_repaint();
+        }
     }
 
     fn queue_ui(&self, ui: &mut egui::Ui, actions: &mut Vec<ChatAction>) {

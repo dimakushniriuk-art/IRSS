@@ -450,7 +450,7 @@ impl TechApp {
         let m = egui::Modal::new(egui::Id::unique("conferma-uscita"))
             .frame(theme::sheet(24, 26))
             .show(ctx, |ui| {
-                ui.set_width(420.0);
+                ui.set_width(theme::modal_width(ctx, 420.0));
                 ui.label(bold("Other sessions are still open", 19.0));
                 for t in self.tabs.iter().filter(|t| t.viewer.is_open()) {
                     ui.label(&t.machine);

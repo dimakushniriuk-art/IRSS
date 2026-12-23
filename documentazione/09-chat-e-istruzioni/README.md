@@ -30,7 +30,7 @@ Ctrl+K: testi di sicurezza e istruzione critica:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `017e568ec691af98ea513975142f11ff47c09d48611c616763d9cfe98045b78d`
+- Impronta dei sorgenti: `f7f2449ce239465523fc8adecd892feb1271b86333305c43cfd1e12dace568e0`
 - Sorgenti: `crates/chat`, `crates/ui-common`
 - Programmi: `irss-ui-client`, `irss-ui-tech`
 

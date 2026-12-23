@@ -107,6 +107,9 @@ pub struct SessionInfo {
 /// Lo schermo del cliente con la barra della sessione.
 /// Larghezza della colonna della chat durante la sessione.
 const CHAT_WIDTH: f32 = 400.0;
+/// Spazio sotto lo schermo del cliente per i partecipanti e il suggerimento:
+/// sull'immagine coprirebbero la barra delle applicazioni della macchina.
+const FOOT: f32 = 68.0;
 
 pub struct Viewer {
     shared: Arc<Mutex<Shared>>,
@@ -853,12 +856,17 @@ impl Viewer {
         // (spazio diviso a mano: niente pannelli che si allargano da soli).
         let mut actions = Vec::new();
         let mut central = None;
+        // Bordo alto della pagina, e chat che copre tutto lo schermo del cliente.
+        let mut page_top = ctx.content_rect().top();
+        let mut chat_covers = false;
         let chat_open = self.chat.open;
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(theme::BG_DEEP))
             .show(ui, |ui| {
                 let full = ui.max_rect();
                 let narrow = full.width() < 820.0;
+                page_top = full.top();
+                chat_covers = chat_open && narrow;
                 let top_gap = (self.bar_h + 16.0).max(if narrow {
                     132.0
                 } else if full.width() < 1100.0 {
@@ -976,7 +984,7 @@ impl Viewer {
                         egui::pos2(full.left() + 10.0, full.top() + top_gap),
                         egui::pos2(
                             (full.right() - chat_w - 10.0).max(full.left() + 40.0),
-                            (full.bottom() - 10.0).max(full.top() + top_gap + 40.0),
+                            (full.bottom() - FOOT).max(full.top() + top_gap + 40.0),
                         ),
                     )
                 };
@@ -1052,18 +1060,18 @@ impl Viewer {
         drop(shared);
         let panel = central.map_or(ctx.content_rect(), |c| c.0);
 
-        self.bar_h = self.toolbar(&ctx, panel, active, may, elapsed, rate, unread);
-        let chat_covers = self.chat.open && panel.width() < 820.0;
+        // La barra sta nello spazio sopra lo schermo, non sull'immagine: lì
+        // nasconderebbe i titoli e i menu della macchina.
+        let bar_area = egui::Rect::from_min_max(egui::pos2(panel.left(), page_top), panel.max);
+        self.bar_h = self.toolbar(&ctx, bar_area, active, may, elapsed, rate, unread);
         if !chat_covers
             && let Ok(shared) = self.shared.lock()
             && let Some(party) = shared.party.clone()
         {
             egui::Area::new(egui::Id::unique("partecipanti-tecnico"))
-                .fixed_pos(egui::pos2(
-                    panel.left() + 12.0,
-                    (panel.bottom() - 78.0).max(panel.top() + self.bar_h + 12.0),
-                ))
+                .fixed_pos(egui::pos2(panel.left() + 12.0, panel.bottom() + 6.0))
                 .show(&ctx, |ui| {
+                    ui.set_max_width((panel.width() - 12.0).max(200.0));
                     if let Some(click) = irss_ui_common::party::bar(ui, &party, false, &shared.me) {
                         drop(shared);
                         if let Ok(mut s) = self.shared.lock() {
@@ -1094,7 +1102,7 @@ impl Viewer {
                 egui::Color32::WHITE,
             ),
             None if reconnecting => (
-                "Network lost: reconnecting. Mouse and keyboard are off until it is back".into(),
+                "Network lost: reconnecting · mouse and keyboard off".into(),
                 theme::DANGER,
                 egui::Color32::WHITE,
             ),
@@ -1128,7 +1136,7 @@ impl Viewer {
             egui::Area::new(egui::Id::unique("suggerimento"))
                 .order(egui::Order::Foreground)
                 .pivot(egui::Align2::CENTER_BOTTOM)
-                .fixed_pos(egui::pos2(panel.center().x, panel.bottom() - 22.0))
+                .fixed_pos(egui::pos2(panel.center().x, panel.bottom() + FOOT - 4.0))
                 .interactable(false)
                 .show(&ctx, |ui| {
                     egui::Frame::new()
@@ -1189,7 +1197,7 @@ impl Viewer {
                 self.take_back();
             }
             self.forward(&events, rect, &over, typing);
-        } else if modal_open {
+        } else if modal_open || chat_covers {
             self.take_back();
         }
 

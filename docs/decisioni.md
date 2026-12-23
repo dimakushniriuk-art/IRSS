@@ -259,3 +259,4 @@ Una chiavetta USB normale si copia: la chiave privata è un file. Serve solo a s
 | 2026-12-23 | In ricezione si lascia libero il 5% del disco | Un disco pieno può fermare la macchina del cliente |
 | 2026-12-23 | Chiudere la finestra del tecnico con altre sessioni aperte chiede conferma e le termina | Prima restavano appese dal cliente |
 | 2026-12-23 | L'installatore non sostituisce un `.cfg` già presente | Contiene gli indirizzi del posto |
+| 2026-12-23 | In sessione niente sta sopra lo schermo del cliente: barra sopra, partecipanti e suggerimento sotto. Quando la chat lo copre, mouse e tastiera tornano al tecnico | La barra nascondeva titoli e menu della macchina, i partecipanti la barra delle applicazioni. Con la chat davanti i tasti non arrivavano né alla chat né alla macchina |
