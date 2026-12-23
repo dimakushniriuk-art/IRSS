@@ -63,45 +63,66 @@ impl Glossary {
         self.entries.is_empty()
     }
 
-    /// Prima voce che compare in `text` (la più lunga a parità di inizio):
-    /// posizione di inizio e fine e testo da usare nella lingua `to`.
-    pub fn find(&self, text: &str, to: &str) -> Option<(usize, usize, String)> {
-        let lower = text.to_lowercase();
-        // `to_lowercase` può cambiare la lunghezza: si lavora solo se uguale.
-        if lower.len() != text.len() {
-            return None;
-        }
+    /// Prima voce che compare in `text`, scritto nella lingua `from` (la più
+    /// lunga a parità di inizio): posizione di inizio e fine e testo da usare
+    /// nella lingua `to`. Vale solo la forma di `from`: in un testo inglese
+    /// «fine» non è la «fine» italiana.
+    pub fn find(&self, text: &str, from: &str, to: &str) -> Option<(usize, usize, String)> {
+        let (low, map) = lower(text);
+        let edge = |i: usize| i == 0 || i >= low.len() || map[i] != map[i - 1];
         let mut best: Option<(usize, usize, String)> = None;
         for e in &self.entries {
-            for form in e.values() {
-                let f = form.to_lowercase();
-                if f.is_empty() {
-                    continue;
-                }
-                let mut from = 0;
-                while let Some(pos) = lower[from..].find(&f) {
-                    let s = from + pos;
-                    let end = s + f.len();
-                    if whole_word(&lower, s, end) {
-                        let better = match &best {
-                            None => true,
-                            Some((bs, be, _)) => s < *bs || (s == *bs && end > *be),
-                        };
-                        if better {
-                            let out = e
-                                .get(to)
-                                .cloned()
-                                .unwrap_or_else(|| text[s..end].to_owned());
-                            best = Some((s, end, out));
-                        }
-                        break;
+            let form = match e.get(from) {
+                Some(f) => f,
+                // Senza traduzioni il termine è uguale in tutte le lingue.
+                None if e.len() == 1 => match e.values().next() {
+                    Some(f) => f,
+                    None => continue,
+                },
+                None => continue,
+            };
+            let (f, _) = lower(form);
+            if f.is_empty() {
+                continue;
+            }
+            let mut at = 0;
+            while let Some(pos) = low[at..].find(&f) {
+                let (ls, le) = (at + pos, at + pos + f.len());
+                if whole_word(&low, ls, le) && edge(ls) && edge(le) {
+                    let (s, end) = (map[ls], map[le]);
+                    let better = match &best {
+                        None => true,
+                        Some((bs, be, _)) => s < *bs || (s == *bs && end > *be),
+                    };
+                    if better {
+                        let out = e
+                            .get(to)
+                            .cloned()
+                            .unwrap_or_else(|| text[s..end].to_owned());
+                        best = Some((s, end, out));
                     }
-                    from = s + f.chars().next().map_or(1, char::len_utf8);
+                    break;
                 }
+                at = ls + f.chars().next().map_or(1, char::len_utf8);
             }
         }
         best
     }
+}
+
+/// Testo in minuscolo e, per ogni suo byte, l'inizio della lettera originale:
+/// alcune lettere cambiano lunghezza (`İ`, `ẞ`) e le posizioni non coincidono.
+fn lower(text: &str) -> (String, Vec<usize>) {
+    let mut low = String::with_capacity(text.len());
+    let mut map = Vec::with_capacity(text.len() + 1);
+    for (i, c) in text.char_indices() {
+        for l in c.to_lowercase() {
+            low.push(l);
+            map.resize(low.len(), i);
+        }
+    }
+    map.push(text.len());
+    (low, map)
 }
 
 fn whole_word(t: &str, s: usize, e: usize) -> bool {
