@@ -6,7 +6,7 @@
 //! `registro.log`.
 
 use crate::{AcceptedSession, Broker, Request, RequestState};
-use irss_proto::{Certificate, NonceStore, Profile};
+use irss_proto::{Certificate, NonceStore, Profile, RevocationList};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::path::{Path, PathBuf};
 
@@ -415,6 +415,18 @@ impl Store {
         Ok(())
     }
 
+    /// Elenco di revoca conservato nell'archivio.
+    pub fn revocations(&self) -> Result<Option<RevocationList>, String> {
+        let bytes: Option<Vec<u8>> = self
+            .conn
+            .query_row("SELECT elenco FROM revoche WHERE id = 1", [], |row| {
+                row.get(0)
+            })
+            .optional()
+            .map_err(|e| format!("lettura revoche: {e}"))?;
+        Ok(bytes.and_then(|b| RevocationList::from_bytes(&b).ok()))
+    }
+
     /// Scrive lo stato durevole del centralino in una transazione.
     pub fn save(&mut self, broker: &Broker) -> Result<(), String> {
         let tx = self
@@ -684,12 +696,33 @@ impl Store {
     }
 }
 
+/// Prende la cartella dati per un solo centralino. Due processi insieme
+/// spezzerebbero la catena del registro e si cancellerebbero l'archivio a
+/// vicenda. Il blocco cade da solo quando il file si chiude.
+pub fn lock_dir(dir: &Path) -> Result<std::fs::File, String> {
+    let path = dir.join("centralino.lock");
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(&path)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(std::fs::TryLockError::WouldBlock) => Err(format!(
+            "{} è già in uso da un centralino acceso: usare la console, oppure spegnerlo prima",
+            dir.display()
+        )),
+        Err(std::fs::TryLockError::Error(e)) => Err(format!("{}: {e}", path.display())),
+    }
+}
+
 /// Se manca `centralino.sqlite`, o se il file c'è ma non è integro, ripristina
-/// l'ultima copia.
-pub fn restore_if_missing(dir: &Path) -> Result<(), String> {
+/// l'ultima copia e dice quale.
+pub fn restore_if_missing(dir: &Path) -> Result<Option<PathBuf>, String> {
     let db = dir.join("centralino.sqlite");
     if db.exists() && sqlite_ok(&db) {
-        return Ok(());
+        return Ok(None);
     }
     if let Some(src) = latest_backup(dir)? {
         if db.exists() {
@@ -700,8 +733,9 @@ pub fn restore_if_missing(dir: &Path) -> Result<(), String> {
             }
         }
         std::fs::copy(&src, &db).map_err(|e| format!("ripristino: {e}"))?;
+        return Ok(Some(src));
     }
-    Ok(())
+    Ok(None)
 }
 
 fn sqlite_ok(path: &Path) -> bool {
@@ -723,6 +757,7 @@ pub fn restore_from(dir: &Path, from: Option<&Path>) -> Result<PathBuf, String> 
         return Err(format!("{}: file assente", src.display()));
     }
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let _lock = lock_dir(dir)?;
     let db = dir.join("centralino.sqlite");
     for extra in ["centralino.sqlite-wal", "centralino.sqlite-shm"] {
         let p = dir.join(extra);

@@ -67,11 +67,19 @@ fn run(args: &[String]) -> Result<(), String> {
         }
         let keep = name_s.starts_with("irss-")
             || name_s.ends_with(".cfg")
+            // I `.bat` chiamano gli script accanto a loro.
             || name_s.ends_with(".bat")
+            || name_s.ends_with(".ps1")
+            || name_s.ends_with(".py")
             || name_s.ends_with(".md")
             || name_s == "aggiornamenti.pub"
             || name_s == "modelli.manifesto"
             || name_s == "PACCHETTO.sig";
+        // La configurazione già presente è quella del posto: non si sostituisce.
+        if name_s.ends_with(".cfg") && dst.join(&name).exists() {
+            println!("{name_s}: già presente, non sostituito");
+            continue;
+        }
         if path.is_file() && keep {
             copy_file(&path, &dst.join(&name))?;
             copied += 1;
@@ -112,6 +120,10 @@ mod tests {
         let dst = tempfile_dir("dst");
         std::fs::write(src.join("irss-ui-tech.exe"), b"tech").unwrap();
         std::fs::write(src.join("note.txt"), b"no").unwrap();
+        std::fs::write(src.join("prova-windows.ps1"), b"ps").unwrap();
+        std::fs::write(src.join("prepara-modelli-traduzione.py"), b"py").unwrap();
+        std::fs::write(src.join("irss-tecnico.cfg"), b"pacchetto").unwrap();
+        std::fs::write(dst.join("irss-tecnico.cfg"), b"del posto").unwrap();
         std::fs::create_dir_all(src.join("modelli-traduzione")).unwrap();
         std::fs::write(
             src.join("modelli-traduzione").join("PACCHETTO.sha256"),
@@ -127,6 +139,12 @@ mod tests {
         .unwrap();
         assert!(dst.join("irss-ui-tech.exe").is_file());
         assert!(!dst.join("note.txt").is_file());
+        assert!(dst.join("prova-windows.ps1").is_file());
+        assert!(dst.join("prepara-modelli-traduzione.py").is_file());
+        assert_eq!(
+            std::fs::read(dst.join("irss-tecnico.cfg")).unwrap(),
+            b"del posto"
+        );
         assert!(
             dst.join("modelli-traduzione")
                 .join("PACCHETTO.sha256")

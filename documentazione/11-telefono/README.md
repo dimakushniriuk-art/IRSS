@@ -4,7 +4,7 @@ Durante la sessione il cliente può mostrare la macchina con la fotocamera del t
 
 Il QR compare sul PC del cliente («Connect phone»). Il tecnico può anche chiedere il telefono dalla barra o da Ctrl+K. Il video va solo al tecnico collegato e non viene registrato. L’audio è nei due sensi.
 
-Il centralino inoltra la pagina e i pacchetti media; non legge il video. L’invito nel QR contiene id, segreto e impronta: telefono e tecnico si verificano a vicenda.
+Il centralino inoltra la pagina e i pacchetti media; non legge il video. L’invito nel QR contiene id, segreto e impronta: telefono e tecnico si verificano a vicenda. L’invito dura 5 minuti; se è scaduto, una nuova richiesta ne crea un altro. Se il telefono nega il microfono, anche la fotocamera si spegne.
 
 In laboratorio la pagina è HTTP solo su indirizzo locale. In produzione serve un dominio HTTPS (resta a Dima). I telefoni veri restano da provare.
 
@@ -32,7 +32,7 @@ Porte web e media del centralino di laboratorio:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `4cfebd905d7b2be29210fa03f4d4bc8bf93f21f407d46795ec91a3b219088619`
+- Impronta dei sorgenti: `39ecc710d19592827183330b84f0dae4554cafce9b936d00f3803d99c1843ce4`
 - Sorgenti: `crates/phone`, `crates/server/src/web.rs`
 - Programmi: `irss-server`, `irss-ui-client`, `irss-ui-tech`
 
@@ -64,9 +64,9 @@ Comandi:
   ripristina --dati DIR [--da FILE]
       ripristina l'archivio dall'ultima copia o da FILE (centralino spento)
   blocca --dati DIR --radice FILE --revoche FILE --soggetto NOME [--motivo TESTO]
-      blocca una macchina o un tecnico
+      blocca una macchina o un tecnico (centralino spento; se è acceso, dalla console)
   sblocca --dati DIR --radice FILE --revoche FILE --soggetto NOME
-      toglie il blocco
+      toglie il blocco (centralino spento; se è acceso, dalla console)
   verifica-registro --dati DIR
       controlla catena di hash e firme periodiche
   esporta-registro --dati DIR --uscita FILE

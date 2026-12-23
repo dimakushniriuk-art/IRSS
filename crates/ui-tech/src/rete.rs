@@ -12,6 +12,7 @@ use irss_proto::{
 use irss_transport::client_api::{call, login, send_pending_logs, server_now};
 use irss_transport::{
     CloseReason, Event, Outgoing, PeerIdentity, RelayClient, Role, establish_on_relay, run_session,
+    while_disconnected,
 };
 use irss_ui_common::{ChatLink, LinkConfig, Recorder};
 use std::path::{Path, PathBuf};
@@ -178,6 +179,8 @@ pub struct Accepted {
     pub session_id: [u8; 16],
     /// Accesso del tecnico al centralino (per il cellulare del cliente).
     pub token: [u8; 16],
+    /// Differenza tra l'ora del centralino e quella di questo PC (secondi).
+    pub offset: i64,
     /// Nome verificato del tecnico.
     pub me: String,
     /// Lingua del cliente.
@@ -272,6 +275,7 @@ pub async fn request(
         granted,
         session_id,
         token,
+        offset,
         me,
         language,
     })
@@ -361,7 +365,15 @@ pub struct TechRejoin {
     pub id: Arc<TechIdentity>,
     /// Macchina attesa.
     pub machine: String,
+    /// Differenza tra l'ora del centralino e quella di questo PC (secondi).
+    pub offset: i64,
 }
+
+/// Durata massima di un tentativo: l'altro capo può essere già rientrato e
+/// caduto di nuovo, e il relay lo aspetterebbe due minuti.
+const REJOIN_ATTEMPT: Duration = Duration::from_secs(15);
+/// Attesa massima del centralino a fine sessione.
+const BROKER_CLOSE: Duration = Duration::from_secs(3);
 
 pub(crate) fn reconnectable(r: &CloseReason) -> bool {
     matches!(r, CloseReason::Timeout | CloseReason::Error(_))
@@ -383,12 +395,17 @@ pub(crate) async fn try_rejoin(r: &TechRejoin) -> Result<Channel, String> {
                 signer: &r.id.key,
                 expect_subject: &r.machine,
             };
-            establish_on_relay(io, Role::Technician, r.session_id, &me, server_now(0))
-                .await
-                .map_err(|e| e.to_string())
-        }
-        .await;
-        if let Ok(ch) = attempt {
+            establish_on_relay(
+                io,
+                Role::Technician,
+                r.session_id,
+                &me,
+                server_now(r.offset),
+            )
+            .await
+            .map_err(|e| e.to_string())
+        };
+        if let Ok(Ok(ch)) = tokio::time::timeout(REJOIN_ATTEMPT, attempt).await {
             return Ok(ch);
         }
         if start.elapsed() > Duration::from_secs(60) {
@@ -399,16 +416,19 @@ pub(crate) async fn try_rejoin(r: &TechRejoin) -> Result<Channel, String> {
 }
 
 pub(crate) async fn close_on_broker(r: &TechRejoin) {
-    if let Ok(mut api) = r.client.api().await {
-        let _ = call(
-            &mut api,
-            &ApiRequest::SessionClosed {
-                token: r.token,
-                session_id: r.session_id,
-            },
-        )
-        .await;
-    }
+    let tell = async {
+        if let Ok(mut api) = r.client.api().await {
+            let _ = call(
+                &mut api,
+                &ApiRequest::SessionClosed {
+                    token: r.token,
+                    session_id: r.session_id,
+                },
+            )
+            .await;
+        }
+    };
+    let _ = tokio::time::timeout(BROKER_CLOSE, tell).await;
 }
 
 /// Avvia la sessione nel runtime: la rete in un'attività, lo schermo e la chat
@@ -442,6 +462,7 @@ pub fn start_session(
     let sh = shared.clone();
     let lk = link.clone();
     let rec = rec.clone();
+    let mut helpers = Vec::new();
     if let Some(r) = rejoin.as_ref() {
         let client = r.client.clone();
         let token = r.token;
@@ -449,10 +470,14 @@ pub fn start_session(
         let out = out_tx.clone();
         let sh_pulse = sh.clone();
         let rec_pulse = rec.clone();
-        rt.spawn(async move {
+        helpers.push(rt.spawn(async move {
+            let mut open = None;
             loop {
                 tokio::time::sleep(Duration::from_secs(2)).await;
-                let Ok(mut api) = client.api().await else {
+                if open.is_none() {
+                    open = client.api().await.ok();
+                }
+                let Some(mut api) = open.take() else {
                     continue;
                 };
                 match irss_transport::client_api::session_pulse(&mut api, token, session_id).await {
@@ -461,13 +486,15 @@ pub fn start_session(
                         let _ = out.send(Outgoing::BrokerClosed(reason)).await;
                         break;
                     }
-                    Err(_) => {}
+                    Err(_) => continue,
                 }
-                if let Ok(irss_proto::ApiResponse::Party(p)) = irss_transport::client_api::call(
+                let party = irss_transport::client_api::call(
                     &mut api,
                     &irss_proto::ApiRequest::ListParty { token, session_id },
                 )
-                .await
+                .await;
+                open = Some(api);
+                if let Ok(irss_proto::ApiResponse::Party(p)) = party
                     && let Ok(mut s) = sh_pulse.lock()
                 {
                     let names: Vec<String> =
@@ -494,12 +521,12 @@ pub fn start_session(
                     s.repaint();
                 }
             }
-        });
+        }));
         let client = r.client.clone();
         let token = r.token;
         let session_id = r.session_id;
         let sh_party = shared.clone();
-        rt.spawn(async move {
+        helpers.push(rt.spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_millis(500)).await;
                 let invite = sh_party.lock().ok().is_some_and(|s| s.invite_wanted);
@@ -555,8 +582,9 @@ pub fn start_session(
                     }
                 }
             }
-        });
+        }));
     }
+    let resend = out_tx.clone();
     let out_events = out_tx.clone();
     let task = rt.spawn(async move {
         let events = tokio::spawn({
@@ -576,7 +604,14 @@ pub fn start_session(
                                 Ok(false) => {}
                                 Err(e) => {
                                     s.decoder.reset();
-                                    s.push_chat(format!("Screen: {e}"));
+                                    // Atteso dopo un'immagine persa: quella
+                                    // intera è già chiesta, niente avviso.
+                                    if !matches!(
+                                        e,
+                                        irss_screen::ScreenError::Invalid("video without keyframe")
+                                    ) {
+                                        s.push_chat(format!("Screen: {e}"));
+                                    }
                                     let _ = out.try_send(Outgoing::Ctrl(b"need-full".to_vec()));
                                 }
                             }
@@ -607,21 +642,34 @@ pub fn start_session(
             let Some(r) = rejoin.as_ref() else {
                 break reason;
             };
-            flow.resume();
+            lk.lost();
             if let Ok(mut s) = sh.lock() {
                 s.decoder.reset();
+                s.reconnecting = true;
                 s.push_chat("Network lost: reconnecting to the same session…".into());
                 s.repaint();
             }
             rec.event("Network lost: reconnecting to the same session…");
-            match try_rejoin(r).await {
+            let (again, held) = match while_disconnected(&mut out_rx, &flow, try_rejoin(r)).await {
+                Ok(x) => x,
+                Err(why) => break why,
+            };
+            match again {
                 Ok(ch) => {
                     if let Ok(mut s) = sh.lock() {
+                        s.reconnecting = false;
                         s.push_chat("Reconnected.".into());
                         s.repaint();
                     }
                     rec.event("Reconnected.");
                     channel = ch;
+                    let lost = lk.resync();
+                    let out = resend.clone();
+                    tokio::spawn(async move {
+                        for m in held.into_iter().chain(lost) {
+                            let _ = out.send(m).await;
+                        }
+                    });
                 }
                 Err(_) => {
                     rec.event("Reconnect failed.");
@@ -630,6 +678,9 @@ pub fn start_session(
             }
         };
         drop(ev_tx);
+        for h in helpers {
+            h.abort();
+        }
         if let Some(r) = &rejoin {
             close_on_broker(r).await;
         }
@@ -647,6 +698,39 @@ pub fn start_session(
         out: out_tx,
         link,
         task,
+    }
+}
+
+/// Ogni quanto si mette al sicuro il registro della sessione in corso.
+const LOG_EVERY: Duration = Duration::from_secs(10);
+
+/// Durante la sessione salva copie firmate del registro: tolta la chiave non si
+/// firma più e il registro andrebbe perso.
+pub async fn keep_log(
+    rec: Recorder,
+    id: Arc<TechIdentity>,
+    audit_key: Option<PathBuf>,
+    files_dir: PathBuf,
+) {
+    let Some(audit) = audit_key
+        .and_then(|p| std::fs::read(p).ok())
+        .and_then(|b| irss_core_crypto::PublicKey::from_sec1(&b).ok())
+    else {
+        return;
+    };
+    let dir = files_dir.join("registri-sessione");
+    let mut saved = 0;
+    loop {
+        tokio::time::sleep(LOG_EVERY).await;
+        let events = rec.len();
+        if events == saved || !id.present() {
+            continue;
+        }
+        if let Some(log) = rec.snapshot("interrupted: last copy saved during the session")
+            && irss_ui_common::save_log(&log, &id.key, &id.cert, Some(&audit), &dir).is_ok()
+        {
+            saved = events;
+        }
     }
 }
 

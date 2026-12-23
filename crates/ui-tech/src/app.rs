@@ -27,14 +27,25 @@ const PING_EVERY: Duration = Duration::from_secs(30);
 enum Msg {
     Step(Step),
     Requested(Result<Box<Accepted>, String>),
-    Notes(Vec<String>, cronologia::Entry),
+    Notes([u8; 16], Vec<String>),
     Ping(Result<u64, String>),
 }
 
 /// Una sessione aperta in una scheda.
 struct LiveTab {
     machine: String,
+    session: [u8; 16],
     viewer: Viewer,
+}
+
+impl LiveTab {
+    fn label(&self) -> String {
+        if self.viewer.is_open() {
+            self.machine.clone()
+        } else {
+            format!("{} (closed)", self.machine)
+        }
+    }
 }
 
 /// Schermata attuale.
@@ -65,7 +76,7 @@ enum Phase {
         requested: Profile,
     },
     /// Sessione (anche chiusa, finché il tecnico non sceglie).
-    Session(Box<Viewer>),
+    Session(Box<Viewer>, [u8; 16]),
 }
 
 /// Il programma.
@@ -86,6 +97,10 @@ pub struct TechApp {
     last_ping: Option<Instant>,
     /// Sessioni aperte (più macchine in schede).
     tabs: Vec<LiveTab>,
+    /// Tenuto da chi sta ancora ritirando una richiesta o salvando un registro.
+    busy: Arc<()>,
+    /// Uscita chiesta con altre sessioni aperte.
+    confirm_exit: bool,
 }
 
 impl TechApp {
@@ -94,6 +109,7 @@ impl TechApp {
         rt: tokio::runtime::Handle,
         cfg: Result<Config, String>,
         ctx: egui::Context,
+        busy: Arc<()>,
     ) -> Self {
         theme::apply(&ctx);
         let (tx, rx) = channel();
@@ -120,6 +136,8 @@ impl TechApp {
             ping: None,
             last_ping: None,
             tabs: Vec::new(),
+            busy,
+            confirm_exit: false,
         };
         app.scan_keys();
         app
@@ -158,7 +176,7 @@ impl TechApp {
 
     /// Misura il centralino ogni 30 secondi fuori dalle sessioni.
     fn maybe_ping(&mut self) {
-        if matches!(self.phase, Phase::Session(_) | Phase::Waiting { .. })
+        if matches!(self.phase, Phase::Session(..) | Phase::Waiting { .. })
             || !self.tabs.is_empty()
             || self.last_ping.is_some_and(|t| t.elapsed() < PING_EVERY)
         {
@@ -229,12 +247,13 @@ impl TechApp {
                     }
                 }
                 Msg::Requested(r) => self.requested(r),
-                Msg::Notes(n, entry) => {
-                    self.remember(&entry);
-                    if let Phase::Session(v) = &mut self.phase {
-                        v.notes = Some(n.clone());
-                    }
-                    if let Some(tab) = self.tabs.iter_mut().find(|t| t.machine == entry.machine) {
+                Msg::Notes(session, n) => {
+                    self.reload_history();
+                    if let Phase::Session(v, id) = &mut self.phase
+                        && *id == session
+                    {
+                        v.notes = Some(n);
+                    } else if let Some(tab) = self.tabs.iter_mut().find(|t| t.session == session) {
                         tab.viewer.notes = Some(n);
                     }
                 }
@@ -331,6 +350,7 @@ impl TechApp {
             client,
             session_id,
             token,
+            offset,
             ..
         } = acc;
         let rejoin = self.net.clone().map(|net| rete::TechRejoin {
@@ -340,6 +360,7 @@ impl TechApp {
             net,
             id: id.clone(),
             machine: acc.machine.clone(),
+            offset,
         });
         let client = Arc::new(client);
         let running = rete::start_session(&self.rt, channel, link_cfg, &rec, shared, rejoin);
@@ -352,17 +373,19 @@ impl TechApp {
                 token,
             });
         viewer.offer_new = true;
-        self.ctx
-            .send_viewport_cmd(egui::ViewportCommand::Title(format!(
-                "IRSS - {} · {}",
-                info.customer, info.machine
-            )));
         let tx = self.tx.clone();
         let ctx = self.ctx.clone();
         let task = running.task;
         let audit = cfg.chiave_registri.clone();
         let started = rete_now();
         let t0 = Instant::now();
+        let copies = self.rt.spawn(rete::keep_log(
+            rec.clone(),
+            id.clone(),
+            audit.clone(),
+            files_dir.clone(),
+        ));
+        let busy = self.busy.clone();
         self.rt.spawn(async move {
             let (reason, outcome) = match task.await {
                 Ok(r) => {
@@ -376,6 +399,8 @@ impl TechApp {
                 Err(e) => (format!("internal error: {e}"), Outcome::Warning),
             };
             let seconds = t0.elapsed().as_secs();
+            copies.abort();
+            let _ = copies.await;
             let notes =
                 rete::finish_log(audit.as_deref(), &rec, &id, &client, &files_dir, &reason).await;
             client.shutdown().await;
@@ -388,20 +413,80 @@ impl TechApp {
                 result: reason,
                 outcome,
             };
-            let _ = tx.send(Msg::Notes(notes, entry));
+            // Qui e non nella finestra, che all'uscita è già chiusa.
+            cronologia::append(&files_dir, &entry);
+            drop(busy);
+            let _ = tx.send(Msg::Notes(session_id, notes));
             ctx.request_repaint();
         });
-        self.phase = Phase::Session(Box::new(viewer));
+        self.show_session(viewer, session_id);
+    }
+
+    /// Porta una sessione in primo piano, con il suo nome nel titolo.
+    fn show_session(&mut self, viewer: Viewer, session: [u8; 16]) {
+        self.ctx
+            .send_viewport_cmd(egui::ViewportCommand::Title(viewer.title()));
+        self.phase = Phase::Session(Box::new(viewer), session);
+    }
+
+    /// Sessioni aperte nelle schede non visibili.
+    fn parked_open(&self) -> usize {
+        self.tabs.iter().filter(|t| t.viewer.is_open()).count()
+    }
+
+    /// Chiudere la finestra con altre sessioni aperte: si chiede, e uscendo si
+    /// terminano davvero invece di lasciarle appese dal cliente.
+    fn exit_guard(&mut self, ctx: &egui::Context) {
+        // La sessione visibile, se aperta, chiede già da sé.
+        let visible_open = matches!(&self.phase, Phase::Session(v, _) if v.is_open());
+        let open = self.parked_open();
+        if ctx.input(|i| i.viewport().close_requested()) && open > 0 && !visible_open {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.confirm_exit = true;
+        }
+        if !self.confirm_exit {
+            return;
+        }
+        let m = egui::Modal::new(egui::Id::unique("conferma-uscita"))
+            .frame(theme::sheet(24, 26))
+            .show(ctx, |ui| {
+                ui.set_width(420.0);
+                ui.label(bold("Other sessions are still open", 19.0));
+                for t in self.tabs.iter().filter(|t| t.viewer.is_open()) {
+                    ui.label(&t.machine);
+                }
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    if ui.button("Go back").clicked() {
+                        self.confirm_exit = false;
+                    }
+                    if ui.button("End them and exit").clicked() {
+                        self.confirm_exit = false;
+                        for t in &mut self.tabs {
+                            t.viewer.end();
+                        }
+                        self.tabs.clear();
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                });
+            });
+        if m.should_close() {
+            self.confirm_exit = false;
+        }
     }
 
     /// Mette da parte la sessione visibile e torna al codice, per aprirne un'altra.
     fn park_session(&mut self) {
         let ready = self.ready_phase(None, String::new());
-        if let Phase::Session(v) = std::mem::replace(&mut self.phase, ready) {
+        if let Phase::Session(mut v, session) = std::mem::replace(&mut self.phase, ready) {
+            v.park();
             self.tabs.push(LiveTab {
                 machine: v.machine_name(),
+                session,
                 viewer: *v,
             });
+            self.ctx
+                .send_viewport_cmd(egui::ViewportCommand::Title("IRSS - Technician".into()));
         }
     }
 
@@ -436,6 +521,7 @@ impl TechApp {
         let tx = self.tx.clone();
         let ctx = self.ctx.clone();
         let normalized = codice::normalize(&code);
+        let busy = self.busy.clone();
         self.rt.spawn(async move {
             let step = {
                 let tx = tx.clone();
@@ -446,6 +532,7 @@ impl TechApp {
                 }
             };
             let r = rete::request(&net, &id, &normalized, profile, &cancel, &step).await;
+            drop(busy);
             let _ = tx.send(Msg::Requested(r.map(Box::new)));
             ctx.request_repaint();
         });
@@ -1341,7 +1428,7 @@ fn path_art(
         if labels.is_some() { 16.0 } else { 13.0 },
         egui::FontFamily::Name(irss_ui_common::BOLD.into()),
     );
-    let names = labels.map_or(["Tu", "IRSS broker", "Customer's machine"], |l| l.0);
+    let names = labels.map_or(["You", "IRSS broker", "Customer's machine"], |l| l.0);
     for (i, n) in names.iter().enumerate() {
         p.text(
             egui::pos2(xs[i], y + radius + 12.0),
@@ -1443,7 +1530,7 @@ fn tile(
 fn short_perms(p: &Profile) -> String {
     match (p.control, p.files) {
         (true, true) => "control, files".into(),
-        (true, false) => "comando".into(),
+        (true, false) => "control".into(),
         (false, true) => "view, files".into(),
         (false, false) => "view only".into(),
     }
@@ -1455,21 +1542,32 @@ fn rete_now() -> u64 {
 }
 
 impl eframe::App for TechApp {
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+        if let Phase::Session(v, _) = &mut self.phase {
+            v.take_keys(raw);
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.poll();
         self.scan_keys();
         self.maybe_ping();
-        if matches!(self.phase, Phase::Session(_)) {
+        let ctx = ui.ctx().clone();
+        for t in &mut self.tabs {
+            t.viewer.background(&ctx);
+        }
+        self.exit_guard(&ctx);
+        if matches!(self.phase, Phase::Session(..)) {
             let mut switch = None;
             let mut open_another = false;
             egui::Panel::top("schede-sessioni").show(ui, |ui| {
                 ui.horizontal(|ui| {
                     for (i, tab) in self.tabs.iter().enumerate() {
-                        if ui.selectable_label(false, &tab.machine).clicked() {
+                        if ui.selectable_label(false, tab.label()).clicked() {
                             switch = Some(i);
                         }
                     }
-                    if let Phase::Session(v) = &self.phase
+                    if let Phase::Session(v, _) = &self.phase
                         && ui.selectable_label(true, v.machine_name()).clicked()
                     {
                         // già visibile
@@ -1486,18 +1584,12 @@ impl eframe::App for TechApp {
             if let Some(i) = switch
                 && i < self.tabs.len()
             {
-                let ready = self.ready_phase(None, String::new());
-                if let Phase::Session(cur) = std::mem::replace(&mut self.phase, ready) {
-                    let next = self.tabs.remove(i);
-                    self.tabs.push(LiveTab {
-                        machine: cur.machine_name(),
-                        viewer: *cur,
-                    });
-                    self.phase = Phase::Session(Box::new(next.viewer));
-                }
+                let next = self.tabs.remove(i);
+                self.park_session();
+                self.show_session(next.viewer, next.session);
                 return;
             }
-            if let Phase::Session(v) = &mut self.phase {
+            if let Phase::Session(v, _) = &mut self.phase {
                 match v.draw(ui) {
                     Some(EndChoice::New) => {
                         self.ctx.send_viewport_cmd(egui::ViewportCommand::Title(
@@ -1505,7 +1597,7 @@ impl eframe::App for TechApp {
                         ));
                         self.last_ping = None;
                         if let Some(tab) = self.tabs.pop() {
-                            self.phase = Phase::Session(Box::new(tab.viewer));
+                            self.show_session(tab.viewer, tab.session);
                         } else {
                             self.phase = if self.identity.as_ref().is_some_and(|i| i.present()) {
                                 self.ready_phase(None, String::new())
@@ -1525,11 +1617,17 @@ impl eframe::App for TechApp {
         }
         if !self.tabs.is_empty() {
             let mut resume = None;
+            let waiting = matches!(self.phase, Phase::Waiting { .. });
             egui::Panel::top("schede-sessioni-parcheggio").show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label("Open sessions:");
                     for (i, tab) in self.tabs.iter().enumerate() {
-                        if ui.selectable_label(false, &tab.machine).clicked() {
+                        // Durante una richiesta si resta qui: la risposta del
+                        // cliente non saprebbe dove aprirsi.
+                        if ui
+                            .add_enabled(!waiting, egui::Button::selectable(false, tab.label()))
+                            .clicked()
+                        {
                             resume = Some(i);
                         }
                     }
@@ -1539,7 +1637,7 @@ impl eframe::App for TechApp {
                 && i < self.tabs.len()
             {
                 let tab = self.tabs.remove(i);
-                self.phase = Phase::Session(Box::new(tab.viewer));
+                self.show_session(tab.viewer, tab.session);
                 return;
             }
         }
@@ -1598,7 +1696,7 @@ impl eframe::App for TechApp {
                                     Phase::Key { .. } => self.draw_key(ui),
                                     Phase::Ready { .. } => self.draw_ready(ui),
                                     Phase::Waiting { .. } => self.draw_waiting(ui),
-                                    Phase::Session(_) => {}
+                                    Phase::Session(..) => {}
                                 }
                             });
                         });

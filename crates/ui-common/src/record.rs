@@ -103,6 +103,10 @@ impl Recorder {
                 s.received += 1;
                 s.push(t, &format!("message from {peer}: {x}"));
             }
+            Line::Guest { name, text } => {
+                s.received += 1;
+                s.push(t, &format!("message from {name} (invited): {text}"));
+            }
             Line::Note(x) => s.push(t, &format!("  note: {x}")),
             Line::Critical {
                 id,
@@ -163,24 +167,49 @@ impl Recorder {
         }
     }
 
-    /// Chiude il registro.
-    pub fn finish(&self, reason: &str) -> Option<SessionLog> {
-        let mut s = self.0.lock().ok()?;
-        let t = now();
+    /// Il registro com'è adesso, con il riepilogo. Serve per salvarne una copia
+    /// firmata mentre la chiave c'è ancora: tolta la chiave non si firma più.
+    pub fn snapshot(&self, reason: &str) -> Option<SessionLog> {
+        let s = self.0.lock().ok()?;
+        // Con l'orologio spostato indietro il registro non si potrebbe firmare.
+        let t = now().max(s.log.started);
+        let mut log = s.log.clone();
         // Il riepilogo entra sempre, anche a registro pieno.
         let summary = format!(
             "summary: duration {}, messages {} sent and {} received, files {} sent and {} received",
-            duration_text(t.saturating_sub(s.log.started)),
+            duration_text(t - log.started),
             s.sent,
             s.received,
             s.files_out,
             s.files_in
         );
-        s.log.push(t, &summary);
-        s.log.ended = t;
-        s.log.reason = reason.into();
-        Some(s.log.clone())
+        log.push(t, &summary);
+        log.ended = t;
+        log.reason = reason.into();
+        Some(log)
     }
+
+    /// Eventi raccolti finora.
+    pub fn len(&self) -> usize {
+        self.0.lock().map_or(0, |s| s.log.events.len())
+    }
+
+    /// Vero se non c'è ancora nessun evento.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// Chiude il registro.
+    pub fn finish(&self, reason: &str) -> Option<SessionLog> {
+        let log = self.snapshot(reason)?;
+        self.0.lock().ok()?.log = log.clone();
+        Some(log)
+    }
+}
+
+/// Un «a capo» dentro un messaggio non deve sembrare un'altra riga del registro.
+fn one_line(s: &str) -> String {
+    s.replace('\r', "").replace('\n', " ⏎ ")
 }
 
 /// Salva il registro chiuso in `dir`:
@@ -201,7 +230,10 @@ pub fn save_log(
         Some(k) => {
             let sealed = SealedLog::seal(log, signer, cert, k).map_err(|e| e.to_string())?;
             let p = dir.join(format!("{base}.irsslog"));
-            std::fs::write(&p, sealed.to_bytes().map_err(|e| e.to_string())?)
+            // Accanto e poi al suo posto: la copia precedente resta intera.
+            let tmp = p.with_extension("tmp");
+            std::fs::write(&tmp, sealed.to_bytes().map_err(|e| e.to_string())?)
+                .and_then(|()| std::fs::rename(&tmp, &p))
                 .map_err(|e| e.to_string())?;
             Ok((p, "Session log signed and encrypted.".into()))
         }
@@ -214,9 +246,13 @@ pub fn save_log(
                 log.peer
             );
             for e in &log.events {
-                text.push_str(&format!("{}\t{}\n", e.at, e.text));
+                text.push_str(&format!("{}\t{}\n", e.at, one_line(&e.text)));
             }
-            text.push_str(&format!("{}\tclosed: {}\n", log.ended, log.reason));
+            text.push_str(&format!(
+                "{}\tclosed: {}\n",
+                log.ended,
+                one_line(&log.reason)
+            ));
             let p = dir.join(format!("{base}.txt"));
             std::fs::write(&p, text).map_err(|e| e.to_string())?;
             Ok((

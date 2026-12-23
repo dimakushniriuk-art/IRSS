@@ -157,13 +157,11 @@ fn raffica_di_sfide_anonime_limitata() {
     let anchor = TrustAnchor::new(Env::Dev, &ca.public_key());
     let crl = RevocationList::issue(Env::Dev, vec![], NOW - 60, NOW + DAY, &ca).unwrap();
     let mut b = irss_server::Broker::new(anchor, crl);
-    let mut ok = 0;
+    // La memoria resta limitata e chi arriva dopo la raffica ha la sua sfida.
     for _ in 0..irss_server::MAX_OPEN_CHALLENGES + 500 {
-        if b.login_challenge(NOW).is_ok() {
-            ok += 1;
-        }
+        b.login_challenge(NOW).unwrap();
     }
-    assert_eq!(ok, irss_server::MAX_OPEN_CHALLENGES);
+    assert_eq!(b.open_challenges(), irss_server::MAX_OPEN_CHALLENGES);
     // Scadute le sfide, il centralino risponde di nuovo.
     assert!(
         b.login_challenge(NOW + irss_server::LOGIN_CHALLENGE_TTL + 1)

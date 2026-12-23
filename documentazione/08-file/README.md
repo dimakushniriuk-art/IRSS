@@ -2,6 +2,10 @@
 
 Se il cliente concede i file, tecnico e cliente possono scambiarsi file e cartelle nei due sensi. Ogni file viaggia a blocchi da 1 MiB, con SHA-256 calcolato durante il passaggio e ripresa se il trasferimento si interrompe.
 
+Dopo una caduta di rete il file riparte da dove era arrivato. In ricezione resta libero almeno il 5% del disco.
+
+Solo il PC del cliente mostra e dà i file della sua cartella di arrivo: quella del tecnico contiene file di clienti diversi. I registri di sessione non si possono elencare né prelevare.
+
 I nomi restano dentro la cartella di arrivo. I collegamenti simbolici si saltano. Una cartella arriva file per file, con la stessa struttura.
 
 Nella finestra: scelta del file o della cartella, coda, avanzamento, annulla, gestore a due colonne (questo PC e cartella di arrivo dell’altro capo). Si può anche trascinare un file nella finestra.
@@ -34,7 +38,7 @@ In laboratorio il trascinamento e i dialoghi di Windows restano da provare sul P
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `82af01cd6d0726780c3741d44c38ee9854e1114c16d6dc0667bf2906a270b8b2`
+- Impronta dei sorgenti: `6d95ea680a714863136cfead58905aed42bb5555efb0cddfb26e04426bea06c0`
 - Sorgenti: `crates/files`, `crates/ui-common`
 - Programmi: `irss-ui-client`, `irss-ui-tech`
 

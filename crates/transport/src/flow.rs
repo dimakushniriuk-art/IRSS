@@ -113,6 +113,26 @@ impl Flow {
         !s.closed && s.screen_queued == 0 && (s.inflight < s.window || s.inflight == 0)
     }
 
+    /// Un canale nuovo sulla stessa sessione: l'altro capo riparte a contare
+    /// le conferme da uno e quel che era in volo o in coda è perso. Senza
+    /// azzerare, dopo una riconnessione le conferme non tornano più e l'invio
+    /// si ferma per sempre.
+    pub(crate) fn start_channel(&self, unpaced_screen: bool) {
+        let mut s = self.lock();
+        s.window = INITIAL_WINDOW;
+        s.inflight = 0;
+        s.sent.clear();
+        s.acked = 0;
+        s.rtts.clear();
+        s.last_cut = None;
+        s.rate_bytes = 0;
+        s.rate_since = Instant::now();
+        s.delivered_bps = 0.0;
+        s.screen_queued = 0;
+        s.file_queued = 0;
+        s.unpaced_screen = unpaced_screen;
+    }
+
     /// Schermo su datagrammi: la cattura non aspetta le conferme del flusso.
     pub fn set_unpaced_screen(&self, on: bool) {
         self.lock().unpaced_screen = on;
@@ -187,6 +207,7 @@ impl Flow {
 
     /// Dopo una caduta di rete: la stessa sessione può riprendere.
     pub fn resume(&self) {
+        self.start_channel(false);
         self.lock().closed = false;
     }
 

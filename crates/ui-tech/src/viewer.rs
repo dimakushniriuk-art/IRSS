@@ -47,6 +47,8 @@ pub struct Shared {
     pub party_click: Option<irss_ui_common::party::PartyClick>,
     /// Nome di questo tecnico.
     pub me: String,
+    /// Rete caduta, riconnessione in corso: mouse e tastiera non partono.
+    pub reconnecting: bool,
     rx_since: Option<Instant>,
     rx_bps: u64,
 }
@@ -117,10 +119,15 @@ pub struct Viewer {
     keys_down: HashSet<KeyCode>,
     buttons_down: HashSet<Button>,
     last_move: Option<(u16, u16)>,
+    /// Ultima posizione del puntatore nella finestra.
+    pointer: Option<egui::Pos2>,
+    /// Rotella non ancora mandata (i touchpad danno frazioni di riga).
+    wheel: f32,
+    /// Eventi della finestra presi prima di egui (vedi `take_keys`).
+    captured: Option<Vec<egui::Event>>,
     ended: bool,
     link: Arc<ChatLink>,
     chat: ChatWindow,
-    pasted: u32,
     started: Instant,
     closed_after: Option<Duration>,
     real_size: bool,
@@ -173,10 +180,12 @@ impl Viewer {
             keys_down: HashSet::new(),
             buttons_down: HashSet::new(),
             last_move: None,
+            pointer: None,
+            wheel: 0.0,
+            captured: None,
             ended: false,
             link,
             chat,
-            pasted: 0,
             started: Instant::now(),
             closed_after: None,
             real_size: false,
@@ -191,6 +200,63 @@ impl Viewer {
             report: ReportForm::default(),
             rec: None,
         }
+    }
+
+    /// Sessione ancora aperta.
+    pub fn is_open(&self) -> bool {
+        self.shared.lock().is_ok_and(|s| s.closed.is_none())
+    }
+
+    /// Titolo della finestra: dice sempre su quale macchina si lavora.
+    pub fn title(&self) -> String {
+        format!("IRSS - {} · {}", self.info.customer, self.info.machine)
+    }
+
+    /// La sessione passa in una scheda non visibile.
+    pub fn park(&mut self) {
+        self.take_back();
+        self.palette = None;
+        self.phone.mute();
+    }
+
+    /// Ciò che va fatto anche quando la scheda non si vede: il telefono si
+    /// stacca se il cliente lo chiede o la sessione finisce.
+    pub fn background(&mut self, ctx: &egui::Context) {
+        let shared = self.shared.clone();
+        let Ok(s) = shared.lock() else { return };
+        let actions = if s.closed.is_none() {
+            self.phone.poll(ctx, &s.log)
+        } else {
+            self.phone.stop()
+        };
+        drop(s);
+        // Un telefono collegato mentre la scheda è nascosta non deve sentire.
+        self.phone.mute();
+        for a in actions {
+            if let Some(o) = self.link.apply(a) {
+                let _ = self.out.try_send(o);
+            }
+        }
+    }
+
+    /// Mentre si comanda la macchina i tasti sono suoi: egui li userebbe per
+    /// spostarsi tra i pulsanti (Tab, frecce) e premerli (Spazio, Invio).
+    pub fn take_keys(&mut self, raw: &mut egui::RawInput) {
+        self.captured = None;
+        if !self.remote_focus || self.confirm_end || self.palette.is_some() {
+            return;
+        }
+        self.captured = Some(raw.events.clone());
+        raw.events.retain(|e| match e {
+            // Ctrl+K resta di IRSS.
+            egui::Event::Key { key, modifiers, .. } => *key == egui::Key::K && modifiers.command,
+            egui::Event::Text(_)
+            | egui::Event::Copy
+            | egui::Event::Cut
+            | egui::Event::Paste(_)
+            | egui::Event::PasteImage(_) => false,
+            _ => true,
+        });
     }
 
     /// Nome della macchina di questa sessione.
@@ -269,7 +335,11 @@ impl Viewer {
         if msgs.is_empty() {
             return;
         }
-        // In ordine e senza perdere «fine» se la coda è piena.
+        self.send_all(msgs);
+    }
+
+    /// In ordine e senza perdere «fine» se la coda è piena.
+    fn send_all(&self, msgs: Vec<Outgoing>) {
         let out = self.out.clone();
         let _ = std::thread::Builder::new()
             .name("irss-fine".into())
@@ -282,10 +352,11 @@ impl Viewer {
             });
     }
 
-    fn end(&mut self) {
+    /// Chiude la sessione senza rapporto.
+    pub fn end(&mut self) {
         if !self.ended {
             self.ended = true;
-            let _ = self.out.try_send(Outgoing::End);
+            self.send_all(vec![Outgoing::End]);
         }
     }
 
@@ -314,8 +385,15 @@ impl Viewer {
             ((x * 65535.0) as u16, (y * 65535.0) as u16)
         };
         for ev in events {
+            if let egui::Event::PointerMoved(p) | egui::Event::PointerButton { pos: p, .. } = ev {
+                self.pointer = Some(*p);
+            }
             match ev {
-                egui::Event::PointerMoved(p) if over(*p) => {
+                // Solo mentre si comanda: passando sopra l'immagine il puntatore
+                // della macchina si muoverebbe sotto le mani dell'operatore.
+                egui::Event::PointerMoved(p)
+                    if over(*p) && (self.remote_focus || !self.buttons_down.is_empty()) =>
+                {
                     let (x, y) = norm(*p);
                     if self.last_move != Some((x, y)) {
                         self.last_move = Some((x, y));
@@ -350,13 +428,19 @@ impl Viewer {
                         down: *pressed,
                     });
                 }
-                egui::Event::MouseWheel { unit, delta, .. } if self.remote_focus => {
+                egui::Event::WindowFocused(false) => self.release_all(),
+                egui::Event::MouseWheel { unit, delta, .. }
+                    if self.remote_focus && self.pointer.is_some_and(over) =>
+                {
                     let lines = match unit {
                         egui::MouseWheelUnit::Line => delta.y,
                         egui::MouseWheelUnit::Point => delta.y / 40.0,
                         egui::MouseWheelUnit::Page => delta.y * 10.0,
                     };
-                    let dy = (-lines.round()).clamp(-10.0, 10.0) as i8;
+                    self.wheel += lines;
+                    let whole = self.wheel.trunc();
+                    self.wheel -= whole;
+                    let dy = (-whole).clamp(-10.0, 10.0) as i8;
                     if dy != 0 {
                         self.send_input(InputEvent::Wheel { dy });
                     }
@@ -387,7 +471,12 @@ impl Viewer {
                     }
                     self.mods = now;
                 }
-                egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_) if kb => {
+                egui::Event::Copy
+                | egui::Event::Cut
+                | egui::Event::Paste(_)
+                | egui::Event::PasteImage(_)
+                    if kb =>
+                {
                     // Scorciatoie: si inviano i tasti, non il contenuto degli appunti.
                     let c = match ev {
                         egui::Event::Copy => 'c',
@@ -507,6 +596,39 @@ struct Item {
     command: Command,
 }
 
+/// Ricerca con cui il pulsante dello scudo apre la casella dei comandi.
+const SAFETY_QUERY: &str = "safety";
+
+impl Item {
+    fn matches(&self, query: &str) -> bool {
+        query.split_whitespace().all(|w| {
+            self.label.to_lowercase().contains(w)
+                || self.hint.contains(w)
+                || self.group.to_lowercase().contains(w)
+        })
+    }
+}
+
+/// Il cliente non ha concesso mouse e tastiera: vale per il primo tecnico, che
+/// ha chiesto il permesso. L'invitato entra in sola visione e segue il gettone.
+fn control_denied(s: &Shared, granted: Profile) -> bool {
+    !granted.control
+        && s.party.as_ref().is_none_or(|p| {
+            p.participants
+                .iter()
+                .any(|t| t.session_id == p.room && t.name == s.me)
+        })
+}
+
+/// Chi può comandare: chi ha il permesso del cliente e, con più tecnici, il
+/// gettone.
+fn may_command(s: &Shared, granted: Profile) -> bool {
+    !control_denied(s, granted)
+        && s.party
+            .as_ref()
+            .is_none_or(|p| p.commander.as_deref() == Some(s.me.as_str()))
+}
+
 fn items(real_size: bool, chat_open: bool) -> Vec<Item> {
     let mut v: Vec<Item> = irss_chat::SAFETY_TEXTS
         .iter()
@@ -619,12 +741,11 @@ impl Viewer {
 
     /// Asks the customer to enable mouse and keyboard.
     fn ask_control(&mut self) {
-        let may_command = self.shared.lock().ok().is_some_and(|s| {
-            s.party.as_ref().map_or(self.info.granted.control, |p| {
-                p.commander.as_deref() == Some(s.me.as_str())
-            })
-        });
-        if may_command && let Some(o) = self.link.apply(ChatAction::RequestControl) {
+        let may = self
+            .shared
+            .lock()
+            .is_ok_and(|s| may_command(&s, self.info.granted));
+        if may && let Some(o) = self.link.apply(ChatAction::RequestControl) {
             let _ = self.out.try_send(o);
         }
     }
@@ -702,10 +823,10 @@ impl Viewer {
         // Mouse e tastiera: gettone della sessione condivisa, altrimenti il
         // profilo accettato. Il cliente deve comunque averli abilitati.
         // Il lucchetto è già tenuto: un secondo `lock` sulla stessa Mutex blocca la finestra.
-        let may_command = shared.party.as_ref().map_or(g.control, |p| {
-            p.commander.as_deref() == Some(shared.me.as_str())
-        });
-        let ctl = may_command && shared.log.control_enabled();
+        let may = may_command(&shared, g);
+        let shared_session = shared.party.is_some() && !control_denied(&shared, g);
+        let reconnecting = shared.reconnecting;
+        let ctl = may && !reconnecting && shared.log.control_enabled();
         if active {
             let a = self.phone.poll(&ctx, &shared.log);
             self.phone_out.extend(a);
@@ -880,7 +1001,7 @@ impl Viewer {
         drop(shared);
         let panel = central.map_or(ctx.content_rect(), |c| c.0);
 
-        self.toolbar(&ctx, panel, active, elapsed, rate, unread);
+        self.toolbar(&ctx, panel, active, may, elapsed, rate, unread);
         if let Ok(shared) = self.shared.lock()
             && let Some(party) = shared.party.clone()
         {
@@ -912,7 +1033,17 @@ impl Viewer {
         // Sotto lo schermo: dove vanno mouse e tastiera.
         let (hint, fill, color) = match &closed {
             Some(r) => (format!("Session closed: {r}"), theme::DANGER, egui::Color32::WHITE),
-            None if !g.control => (
+            None if reconnecting => (
+                "Network lost: reconnecting. Mouse and keyboard are off until it is back".into(),
+                theme::DANGER,
+                egui::Color32::WHITE,
+            ),
+            None if !may && shared_session => (
+                "View only: another technician has the command".into(),
+                theme::PANEL,
+                theme::MUTED,
+            ),
+            None if !may => (
                 "View only: the customer did not grant mouse and keyboard".into(),
                 theme::PANEL,
                 theme::MUTED,
@@ -967,18 +1098,18 @@ impl Viewer {
         }
 
         let typing = ctx.egui_wants_keyboard_input();
-        let events = ctx.input(|i| i.events.clone());
+        let events = self
+            .captured
+            .take()
+            .unwrap_or_else(|| ctx.input(|i| i.events.clone()));
         // Immagine incollata (Ctrl+V) mentre si scrive in chat: si invia come file.
         if active && (typing || !self.remote_focus) {
             for ev in &events {
-                if let egui::Event::PasteImage(img) = ev {
-                    self.pasted += 1;
-                    let dir = std::env::temp_dir().join("irss-incollate");
-                    if let Some(p) = save_pasted_image(img, &dir, self.pasted)
-                        && let Some(o) = self.link.apply(ChatAction::File(p))
-                    {
-                        let _ = self.out.try_send(o);
-                    }
+                if let egui::Event::PasteImage(img) = ev
+                    && let Some(p) = save_pasted_image(img)
+                    && let Some(o) = self.link.apply(ChatAction::File(p))
+                {
+                    let _ = self.out.try_send(o);
                 }
             }
         }
@@ -1095,11 +1226,13 @@ impl Viewer {
     }
 
     /// Barra mobile sopra lo schermo.
+    #[allow(clippy::too_many_arguments)]
     fn toolbar(
         &mut self,
         ctx: &egui::Context,
         panel: egui::Rect,
         active: bool,
+        may: bool,
         elapsed: Duration,
         rate: u64,
         unread: usize,
@@ -1326,7 +1459,7 @@ impl Viewer {
                                         selected: 0,
                                     });
                                 }
-                                if g.control && !self.control_on {
+                                if may && !self.control_on {
                                     let b = egui::Button::new(
                                         irss_ui_common::bold("Ask for control", 14.0).color(theme::ACCENT),
                                     )
@@ -1353,7 +1486,7 @@ impl Viewer {
                                 {
                                     self.take_back();
                                     self.palette = Some(Palette {
-                                        query: "sicurezza".into(),
+                                        query: SAFETY_QUERY.into(),
                                         selected: 0,
                                     });
                                 }
@@ -1403,16 +1536,7 @@ impl Viewer {
         }
         let all = items(self.real_size, self.chat.open);
         let q = p.query.to_lowercase();
-        let found: Vec<&Item> = all
-            .iter()
-            .filter(|i| {
-                q.split_whitespace().all(|w| {
-                    i.label.to_lowercase().contains(w)
-                        || i.hint.contains(w)
-                        || i.group.to_lowercase().contains(w)
-                })
-            })
-            .collect();
+        let found: Vec<&Item> = all.iter().filter(|i| i.matches(&q)).collect();
         let (up, down, enter) = ctx.input(|i| {
             (
                 i.key_pressed(egui::Key::ArrowUp),
@@ -1696,7 +1820,7 @@ impl Viewer {
                                 theme::INFO,
                                 theme::INFO_SOFT,
                                 clock(elapsed),
-                                "durata".into(),
+                                "duration".into(),
                             );
                             stat(
                                 &mut cols[1],
@@ -1800,5 +1924,201 @@ mod tests {
             assert!(all.iter().any(|i| i.command == Command::Safety(s.code)));
         }
         assert!(all.iter().any(|i| i.command == Command::End));
+        // Il pulsante dello scudo mostra tutti i testi e l'istruzione critica.
+        let shield = all.iter().filter(|i| i.matches(SAFETY_QUERY)).count();
+        assert_eq!(shield, irss_chat::SAFETY_TEXTS.len() + 1);
+    }
+
+    fn viewer() -> (Viewer, mpsc::Receiver<Outgoing>) {
+        let (out, rx) = mpsc::channel(64);
+        let link = ChatLink::start(
+            irss_ui_common::LinkConfig {
+                side: irss_chat::Side::Technician,
+                lang: "it".into(),
+                files_allowed: false,
+                dest: std::env::temp_dir().join("irss-test-viewer"),
+                translator: None,
+                flow: None,
+                report: None,
+                files_ui: None,
+            },
+            out.clone(),
+            Arc::new(|_| {}),
+        );
+        let info = SessionInfo {
+            machine: "MAC-1".into(),
+            customer: "Rossi".into(),
+            granted: Profile::FULL,
+            requested: Profile::FULL,
+            language: "it".into(),
+        };
+        let shared = Arc::new(Mutex::new(Shared::default()));
+        (Viewer::new(shared, out, info, link), rx)
+    }
+
+    fn inputs(rx: &mut mpsc::Receiver<Outgoing>) -> Vec<InputEvent> {
+        let mut v = Vec::new();
+        while let Ok(m) = rx.try_recv() {
+            if let Outgoing::Input(b) = m {
+                v.push(InputEvent::from_bytes(&b).unwrap());
+            }
+        }
+        v
+    }
+
+    fn key(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }
+    }
+
+    const RECT: egui::Rect = egui::Rect {
+        min: egui::pos2(0.0, 0.0),
+        max: egui::pos2(100.0, 100.0),
+    };
+
+    #[test]
+    fn i_tasti_vanno_alla_macchina_e_non_ai_pulsanti() {
+        let (mut v, mut rx) = viewer();
+        let raw = || egui::RawInput {
+            events: vec![
+                key(egui::Key::Tab, egui::Modifiers::NONE),
+                egui::Event::Text(" ".into()),
+                key(egui::Key::K, egui::Modifiers::COMMAND),
+            ],
+            ..Default::default()
+        };
+        // Senza comando la finestra si usa normalmente.
+        let mut r = raw();
+        v.take_keys(&mut r);
+        assert_eq!(r.events.len(), 3);
+        v.remote_focus = true;
+        let mut r = raw();
+        v.take_keys(&mut r);
+        assert_eq!(r.events, [key(egui::Key::K, egui::Modifiers::COMMAND)]);
+        let events = v.captured.take().unwrap();
+        v.forward(&events, RECT, &|_| true, false);
+        let sent = inputs(&mut rx);
+        assert!(sent.contains(&InputEvent::Key {
+            key: KeyCode::Named(NamedKey::Tab),
+            down: true
+        }));
+        assert!(sent.contains(&InputEvent::Text(" ".into())));
+    }
+
+    #[test]
+    fn senza_comando_il_puntatore_del_cliente_non_si_muove() {
+        let (mut v, mut rx) = viewer();
+        let sopra = [egui::Event::PointerMoved(egui::pos2(50.0, 50.0))];
+        v.forward(&sopra, RECT, &|p| RECT.contains(p), false);
+        assert!(inputs(&mut rx).is_empty());
+        v.remote_focus = true;
+        v.forward(&sopra, RECT, &|p| RECT.contains(p), false);
+        assert_eq!(inputs(&mut rx).len(), 1);
+    }
+
+    #[test]
+    fn la_rotella_fuori_dallo_schermo_non_arriva() {
+        let (mut v, mut rx) = viewer();
+        v.remote_focus = true;
+        let wheel = |y| egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: egui::vec2(0.0, y),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let fuori = [
+            egui::Event::PointerMoved(egui::pos2(150.0, 50.0)),
+            wheel(3.0),
+        ];
+        v.forward(&fuori, RECT, &|p| RECT.contains(p), false);
+        assert!(inputs(&mut rx).is_empty());
+        // Mezze righe del touchpad: si sommano.
+        let dentro = [
+            egui::Event::PointerMoved(egui::pos2(50.0, 50.0)),
+            wheel(0.4),
+            wheel(0.4),
+            wheel(0.4),
+        ];
+        v.forward(&dentro, RECT, &|p| RECT.contains(p), false);
+        let wheels: Vec<_> = inputs(&mut rx)
+            .into_iter()
+            .filter(|e| matches!(e, InputEvent::Wheel { .. }))
+            .collect();
+        assert_eq!(wheels, [InputEvent::Wheel { dy: -1 }]);
+    }
+
+    #[test]
+    fn passando_a_un_altra_finestra_i_tasti_si_rilasciano() {
+        let (mut v, mut rx) = viewer();
+        v.remote_focus = true;
+        let alt = egui::Event::ModifiersChanged(egui::Modifiers::ALT);
+        v.forward(
+            &[alt, egui::Event::WindowFocused(false)],
+            RECT,
+            &|_| true,
+            false,
+        );
+        let k = KeyCode::Named(NamedKey::Alt);
+        assert_eq!(
+            inputs(&mut rx),
+            [
+                InputEvent::Key { key: k, down: true },
+                InputEvent::Key {
+                    key: k,
+                    down: false
+                }
+            ]
+        );
+    }
+
+    #[test]
+    fn l_invitato_con_il_gettone_puo_comandare() {
+        let mut s = Shared {
+            me: "Bruno".into(),
+            ..Default::default()
+        };
+        assert!(!may_command(&s, Profile::VIEW_ONLY));
+        let party = |commander| irss_proto::PartyView {
+            room: [0; 16],
+            machine: "MAC-1".into(),
+            commander,
+            participants: vec![irss_proto::Participant {
+                name: "Anna".into(),
+                org: String::new(),
+                session_id: [0; 16],
+                command: false,
+                view_only: false,
+            }],
+        };
+        s.party = Some(party(Some("Bruno".to_string())));
+        assert!(may_command(&s, Profile::VIEW_ONLY));
+        s.party = Some(party(None));
+        assert!(!may_command(&s, Profile::FULL));
+        // Il primo tecnico ha il gettone, ma il cliente ha concesso solo lo schermo.
+        s.me = "Anna".into();
+        s.party = Some(party(Some("Anna".to_string())));
+        assert!(!may_command(&s, Profile::VIEW_ONLY));
+        assert!(may_command(&s, Profile::FULL));
+    }
+
+    #[test]
+    fn termina_non_si_perde_a_coda_piena() {
+        let (mut v, mut rx) = viewer();
+        while v.out.try_send(Outgoing::Input(Vec::new())).is_ok() {}
+        v.end();
+        let mut fine = false;
+        while let Some(m) = rx.blocking_recv() {
+            if matches!(m, Outgoing::End) {
+                fine = true;
+                break;
+            }
+        }
+        assert!(fine);
     }
 }

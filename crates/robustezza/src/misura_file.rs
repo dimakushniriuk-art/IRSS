@@ -45,6 +45,7 @@ fn capo(
         WorkerConfig {
             dest,
             allowed: true,
+            serve: true,
             log: None,
         },
         Box::new(move |b| flow.wait_file_room() && o2.blocking_send(Outgoing::File(b)).is_ok()),

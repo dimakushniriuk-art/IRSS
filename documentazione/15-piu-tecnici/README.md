@@ -4,7 +4,7 @@ Più tecnici possono vedere la stessa macchina. L’undicesimo è rifiutato.
 
 Il primo tecnico può invitare un collega con un codice `IRSSJ-…`. L’invitato passa da un nuovo «Accetta» del cliente e parte in sola visione. Un solo gettone di comando: chiedere, passare, rilasciare, togliere. Mouse e tastiera partono solo da chi ha il gettone.
 
-«Hand over» passa la sessione: l’ospite esce, il primo tecnico resta in sola visione perché tiene il canale con la macchina. L’elenco partecipanti è visibile; l’operatore può cacciare. La chat è di gruppo. Lo schermo si codifica una volta e si copia. Il registro tiene i nomi e chi aveva il comando.
+«Hand over» passa la sessione: l’ospite esce, il primo tecnico resta in sola visione perché tiene il canale con la macchina. L’elenco partecipanti è visibile; l’operatore può cacciare. La chat è di gruppo. I file passano solo tra il cliente e il primo tecnico. Lo schermo si codifica una volta e si copia. Il registro tiene i nomi e chi aveva il comando.
 
 ## Schermate
 
@@ -28,7 +28,7 @@ La prova con due tecnici veri insieme resta da fare sul PC.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `92d4f15f5df132a9f5de9e3774e739ddd4ec79ed82d51e4ad9474c9306530398`
+- Impronta dei sorgenti: `a0e5096b13f95ef8fd1fa39ba38b761a3622c9012517de236411468714c7c32b`
 - Sorgenti: `crates/server`, `crates/ui-common`, `crates/ui-tech`, `crates/ui-client`
 - Programmi: `irss-ui-tech`, `irss-ui-client`
 

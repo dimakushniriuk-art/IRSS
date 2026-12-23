@@ -227,6 +227,13 @@ pub enum Line {
     Me(String),
     /// Scritto dall'altro capo.
     Peer(String),
+    /// Scritto da un tecnico invitato (nome dal suo certificato).
+    Guest {
+        /// Chi scrive.
+        name: String,
+        /// Testo.
+        text: String,
+    },
     /// Avviso del programma.
     System(String),
     /// Nota sotto il messaggio precedente (originale, traduzione...).
@@ -270,6 +277,7 @@ impl Line {
         match self {
             Line::Me(t) => format!("[io] {t}"),
             Line::Peer(t) => format!("[{peer}] {t}"),
+            Line::Guest { name, text } => format!("[{name}] {text}"),
             Line::System(t) => t.clone(),
             Line::Note(t) => format!("    ({t})"),
             Line::Critical {
@@ -395,14 +403,22 @@ fn load_image_max(path: &Path, max_w: u32, max_h: u32) -> Option<egui::ColorImag
 }
 
 /// Codifica un'immagine incollata (Ctrl+V) in PNG in una cartella temporanea.
-pub fn save_pasted_image(img: &egui::ColorImage, dir: &Path, n: u32) -> Option<PathBuf> {
+/// Il nome è unico anche tra sessioni e programmi aperti insieme: l'invio legge
+/// il file più tardi, e un nome ripetuto manderebbe a un cliente l'immagine di
+/// un altro.
+pub fn save_pasted_image(img: &egui::ColorImage) -> Option<PathBuf> {
+    static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+    let n = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir()
+        .join("irss-incollate")
+        .join(std::process::id().to_string());
     let [w, h] = img.resolution();
     let mut rgba = Vec::with_capacity(w * h * 4);
     for p in img.pixels() {
         rgba.extend_from_slice(&p.to_srgba_unmultiplied());
     }
     let buf = image::RgbaImage::from_raw(w as u32, h as u32, rgba)?;
-    std::fs::create_dir_all(dir).ok()?;
+    std::fs::create_dir_all(&dir).ok()?;
     let path = dir.join(format!("immagine-incollata-{n}.png"));
     buf.save_with_format(&path, image::ImageFormat::Png).ok()?;
     Some(path)
@@ -1103,6 +1119,10 @@ fn entry_ui(
             ui.label(RichText::new(peer).small().color(theme::MUTED));
             ui.label(t);
         }),
+        Line::Guest { name, text } => bubble(ui, false, |ui| {
+            ui.label(RichText::new(name).small().color(theme::ACCENT));
+            ui.label(text);
+        }),
         Line::System(t) => {
             ui.vertical_centered(|ui| {
                 ui.label(RichText::new(t).small().italics().color(theme::MUTED));
@@ -1358,15 +1378,15 @@ mod tests {
 
     #[test]
     fn immagine_incollata_salvata_e_riletta() {
-        let dir = std::env::temp_dir().join(format!("irss-test-img-{}", std::process::id()));
         let img = egui::ColorImage::filled([40, 30], Color32::from_rgb(200, 10, 10));
-        let p = save_pasted_image(&img, &dir, 1).unwrap();
+        let p = save_pasted_image(&img).unwrap();
+        assert_ne!(p, save_pasted_image(&img).unwrap());
         assert!(is_image(&p));
         let back = load_image(&p).unwrap();
         let full = load_image_max(&p, MAX_FULL_SIDE, MAX_FULL_SIDE).unwrap();
         assert_eq!(full.resolution(), back.resolution());
         assert_eq!(back.resolution(), [40, 30]);
-        let _ = std::fs::remove_dir_all(dir);
+        let _ = std::fs::remove_dir_all(p.parent().unwrap());
     }
 
     #[test]

@@ -209,7 +209,8 @@ impl Translator {
         route: &[(String, String)],
         to: &str,
     ) -> Result<(String, bool), TranslateError> {
-        let p = protect(s, &self.glossary, to);
+        let from = route.first().map_or("", |(a, _)| a.as_str());
+        let p = protect(s, &self.glossary, from, to);
         if p.masked.trim().is_empty() || p.only_terms() {
             return Ok((restore(&p.masked, &p), true));
         }

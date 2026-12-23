@@ -114,7 +114,7 @@ proptest! {
     fn termini_protetti_tornano_uguali(s in "[ -~àèéìòù«»\n]{0,300}") {
         prop_assume!(!s.contains("ZQ"));
         let g = irss_translate::Glossary::default();
-        let p = irss_translate::protect(&s, &g, "en");
+        let p = irss_translate::protect(&s, &g, "it", "en");
         prop_assert_eq!(irss_translate::restore(&p.masked, &p), s.clone());
         prop_assert!(p.restore_checked(&p.masked).is_some());
         let all: String = irss_translate::split_sentences(&s).into_iter().map(|x| x.0).collect();

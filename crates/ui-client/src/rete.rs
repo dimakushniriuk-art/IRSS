@@ -149,6 +149,8 @@ pub struct Started {
     pub session_id: [u8; 16],
     /// Login della macchina (riconnessione e chiusura).
     pub token: [u8; 16],
+    /// Differenza tra l'ora del centralino e quella di questo PC.
+    pub offset: i64,
 }
 
 /// Novità per la finestra.
@@ -282,6 +284,7 @@ pub async fn wait_for_technician(
                     profile,
                     session_id,
                     token,
+                    offset,
                 })));
                 return;
             }
@@ -420,12 +423,8 @@ async fn serve(
             .await
         }
         .await;
-        let (session_id, technician) = match decided {
-            Ok(ApiResponse::State(ApiState::Accepted {
-                session_id,
-                technician,
-                ..
-            })) if accept => (session_id, technician),
+        let session_id = match decided {
+            Ok(ApiResponse::State(ApiState::Accepted { session_id, .. })) if accept => session_id,
             Ok(_) if !accept => {
                 send(Update::Closed(f1(t.hai_rifiutato, &view.technician)));
                 continue;
@@ -449,11 +448,15 @@ async fn serve(
                 crl: &net.crl,
                 my_cert: &id.cert,
                 signer: &id.key,
-                expect_subject: &technician,
+                // Il nome che il cliente ha letto e accettato, non quello che
+                // il centralino dice dopo.
+                expect_subject: &view.technician,
             };
-            establish_on_relay(io, Role::Machine, session_id, &me, server_now(offset))
+            let ch = establish_on_relay(io, Role::Machine, session_id, &me, server_now(offset))
                 .await
-                .map_err(|e| e.to_string())
+                .map_err(|e| e.to_string())?;
+            check_person(&ch.peer, &view.technician_org, &id.body.organization)?;
+            Ok::<_, String>(ch)
         }
         .await;
         match opened {
@@ -463,147 +466,256 @@ async fn serve(
     }
 }
 
+/// Il certificato verificato dal canale dice le stesse cose mostrate al cliente,
+/// e il tecnico può assistere questo cliente. Il centralino lo controlla già:
+/// qui non ci si fida della sua parola.
+pub fn check_person(peer: &CertBody, shown_org: &str, customer: &str) -> Result<(), String> {
+    if peer.organization != shown_org {
+        return Err(format!(
+            "the certificate says \"{}\", the request said \"{shown_org}\"",
+            peer.organization
+        ));
+    }
+    if !peer.customers.iter().any(|c| c == customer) {
+        return Err(format!("{} is not enabled for {customer}", peer.subject));
+    }
+    Ok(())
+}
+
+/// Tempo per aprire il canale di un invitato.
+const GUEST_OPEN: Duration = Duration::from_secs(30);
+
+/// Dati della sessione in corso, per seguire i partecipanti.
+pub struct PartyLink {
+    /// Centralino e fiducia.
+    pub net: Net,
+    /// Chiave della macchina.
+    pub id: Arc<MachineIdentity>,
+    /// Collegamento al centralino.
+    pub client: RelayClient,
+    /// Login della macchina.
+    pub token: [u8; 16],
+    /// Sessione del primo tecnico.
+    pub session_id: [u8; 16],
+    /// Differenza tra l'ora del centralino e quella di questo PC.
+    pub offset: i64,
+    /// Lingua del cliente.
+    pub lang: String,
+    /// Tecnici di questa sessione.
+    pub hub: crate::session::GuestHub,
+    /// Comandi verso la sessione.
+    pub cmds: mpsc::Sender<crate::session::UserCmd>,
+}
+
 /// Durante la sessione: inviti, Accetta del collega, elenco, gettone, schermo
 /// copiato verso ogni tecnico accettato.
-#[allow(clippy::too_many_arguments)]
 pub async fn watch_party(
-    net: Net,
-    id: Arc<MachineIdentity>,
-    client: RelayClient,
-    token: [u8; 16],
-    session_id: [u8; 16],
-    lang: String,
+    p: PartyLink,
     shared: Arc<std::sync::Mutex<crate::window::ClientShared>>,
     rec: irss_ui_common::Recorder,
 ) {
-    let mut guests = std::collections::HashSet::new();
     let mut last_party = String::new();
+    // Azienda mostrata al cliente per ogni invitato accettato.
+    let mut orgs = std::collections::HashMap::<[u8; 16], String>::new();
+    let mut api = None;
     loop {
         tokio::time::sleep(Duration::from_secs(1)).await;
-        if shared.lock().ok().and_then(|s| s.closed.clone()).is_some() {
+        if shared.lock().map_or(true, |s| s.closed.is_some()) {
             break;
         }
-        let Ok(mut api) = client.api().await else {
+        if api.is_none() {
+            api = p.client.api().await.ok();
+        }
+        let Some(mut open) = api.take() else {
             continue;
         };
-        if let Ok(ApiResponse::Party(p)) =
-            call(&mut api, &ApiRequest::ListParty { token, session_id }).await
+        if party_round(&p, &mut open, &shared, &rec, &mut last_party, &mut orgs)
+            .await
+            .is_ok()
         {
-            let hub = shared.lock().ok().and_then(|s| s.hub.clone());
-            let names: Vec<String> = p.participants.iter().map(|x| x.name.clone()).collect();
-            let line = format!(
-                "participants: {}; command: {}",
-                names.join(", "),
-                p.commander.as_deref().unwrap_or("nobody")
-            );
-            if let Ok(mut s) = shared.lock() {
-                s.party = Some(p.clone());
-                if line != last_party {
-                    s.log.push(irss_ui_common::Line::System(line.clone()));
-                    rec.event(&line);
-                    last_party = line;
-                }
-                s.repaint();
-            }
-            if let Some(hub) = hub {
-                for person in &p.participants {
-                    let on = p.commander.as_deref() == Some(person.name.as_str());
-                    hub.allow_flag(person.session_id, on);
-                    if person.session_id == session_id || guests.contains(&person.session_id) {
-                        continue;
-                    }
-                    let opened = async {
-                        let io = client
-                            .open(person.session_id, Role::Machine.code(), token)
-                            .await
-                            .map_err(|e| e.to_string())?;
-                        let me = PeerIdentity {
-                            anchor: &net.anchor,
-                            crl: &net.crl,
-                            my_cert: &id.cert,
-                            signer: &id.key,
-                            expect_subject: &person.name,
-                        };
-                        establish_on_relay(io, Role::Machine, person.session_id, &me, server_now(0))
-                            .await
-                            .map_err(|e| e.to_string())
-                    }
-                    .await;
-                    if let Ok(channel) = opened {
-                        guests.insert(person.session_id);
-                        let allow = hub.allow_flag(person.session_id, on);
-                        let hub_g = hub.clone();
-                        let sid = person.session_id;
-                        tokio::spawn(crate::session::guest_session(channel, hub_g, sid, allow));
-                    }
-                }
-            }
-        }
-        if let Ok(ApiResponse::Pending(Some(view))) =
-            call(&mut api, &ApiRequest::Pending { token }).await
-            && let Ok(mut s) = shared.lock()
-        {
-            s.pending = Some(view);
-            s.repaint();
-        }
-        let answer = shared.lock().ok().and_then(|mut s| s.invite_answer.take());
-        let pending = shared.lock().ok().and_then(|s| s.pending.clone());
-        if let (Some(accept), Some(view)) = (answer, pending) {
-            let profile = Profile::VIEW_ONLY;
-            if let Ok(decision) = SignedDecision::sign(
-                &DecisionBody {
-                    v: FORMAT_VERSION,
-                    request_id: view.id,
-                    machine: id.body.subject.clone(),
-                    accept,
-                    profile,
-                    language: lang.clone(),
-                    at: server_now(0),
-                },
-                &id.key,
-            ) && let Ok(bytes) = decision.to_bytes()
-            {
-                let _ = call(
-                    &mut api,
-                    &ApiRequest::Decide {
-                        token,
-                        decision: bytes,
-                    },
-                )
-                .await;
-            }
-            if let Ok(mut s) = shared.lock() {
-                s.pending = None;
-                s.repaint();
-            }
-        }
-        let click = shared.lock().ok().and_then(|mut s| s.party_click.take());
-        if let Some(click) = click {
-            let op = match click {
-                irss_ui_common::party::PartyClick::Revoke => {
-                    Some(irss_proto::PartyOp::RevokeCommand)
-                }
-                irss_ui_common::party::PartyClick::Kick(who) => {
-                    Some(irss_proto::PartyOp::Kick { who })
-                }
-                irss_ui_common::party::PartyClick::Grant(to) => {
-                    Some(irss_proto::PartyOp::GrantCommand { to })
-                }
-                _ => None,
-            };
-            if let Some(op) = op {
-                let _ = call(
-                    &mut api,
-                    &ApiRequest::PartyAction {
-                        token,
-                        session_id,
-                        op,
-                    },
-                )
-                .await;
-            }
+            api = Some(open);
         }
     }
+}
+
+async fn party_round(
+    p: &PartyLink,
+    api: &mut ApiClient,
+    shared: &std::sync::Mutex<crate::window::ClientShared>,
+    rec: &irss_ui_common::Recorder,
+    last_party: &mut String,
+    orgs: &mut std::collections::HashMap<[u8; 16], String>,
+) -> Result<(), String> {
+    use crate::session::UserCmd;
+    use irss_ui_common::party::PartyClick;
+    let (token, session_id) = (p.token, p.session_id);
+    let say = |text: String| {
+        rec.event(&text);
+        if let Ok(mut s) = shared.lock() {
+            s.log.push(irss_ui_common::Line::System(text));
+            s.repaint();
+        }
+    };
+
+    // Prima ciò che ha premuto il cliente, poi l'elenco aggiornato.
+    let (answer, click) = shared
+        .lock()
+        .map(|mut s| (s.invite_answer.take(), s.party_click.take()))
+        .unwrap_or_default();
+    if let Some((view, accept)) = answer {
+        irss_hwkey_client::presence_check(&p.id.key).map_err(|e| e.to_string())?;
+        let decision = SignedDecision::sign(
+            &DecisionBody {
+                v: FORMAT_VERSION,
+                request_id: view.id,
+                machine: p.id.body.subject.clone(),
+                accept,
+                profile: Profile::VIEW_ONLY,
+                language: p.lang.clone(),
+                at: server_now(p.offset),
+            },
+            &p.id.key,
+        )
+        .and_then(|d| d.to_bytes())
+        .map_err(|e| e.to_string())?;
+        match call(api, &ApiRequest::Decide { token, decision }).await {
+            Ok(ApiResponse::State(ApiState::Accepted { session_id, .. }))
+                if accept && session_id == view.id =>
+            {
+                say(format!("accepted {}: view only", view.technician));
+                orgs.insert(session_id, view.technician_org.clone());
+                p.hub.accept(session_id, &view.technician);
+            }
+            Ok(_) if !accept => say(format!("rejected {}", view.technician)),
+            Ok(_) => say(format!("{} did not join", view.technician)),
+            Err(e) => say(format!("{} did not join: {e}", view.technician)),
+        }
+    }
+    let op = match click {
+        Some(PartyClick::Revoke) => Some(irss_proto::PartyOp::RevokeCommand),
+        Some(PartyClick::Kick(who)) => Some(irss_proto::PartyOp::Kick { who }),
+        Some(PartyClick::Grant(to)) => Some(irss_proto::PartyOp::GrantCommand { to }),
+        _ => None,
+    };
+    if let Some(op) = op
+        && let Err(e) = call(
+            api,
+            &ApiRequest::PartyAction {
+                token,
+                session_id,
+                op,
+            },
+        )
+        .await
+    {
+        say(format!("The broker did not apply the change: {e}"));
+    }
+
+    if let ApiResponse::Party(party) =
+        call(api, &ApiRequest::ListParty { token, session_id }).await?
+    {
+        let names: Vec<String> = party.participants.iter().map(|x| x.name.clone()).collect();
+        let line = format!(
+            "participants: {}; command: {}",
+            names.join(", "),
+            party.commander.as_deref().unwrap_or("nobody")
+        );
+        let (changed, open) = p.hub.sync(&party);
+        if changed {
+            // La chat e la finestra dicono «bloccato»: il filtro lo è già.
+            let _ = p
+                .cmds
+                .send(UserCmd::Chat(irss_ui_common::ChatAction::Control(false)))
+                .await;
+        }
+        if let Ok(mut s) = shared.lock() {
+            s.party = Some(party);
+            s.repaint();
+        }
+        if line != *last_party {
+            say(line.clone());
+            *last_party = line;
+        }
+        for (sid, name) in open {
+            let org = orgs.get(&sid).cloned().unwrap_or_default();
+            open_guest(p, sid, name, org);
+        }
+    }
+    if let ApiResponse::Pending(view) = call(api, &ApiRequest::Pending { token }).await?
+        && let Ok(mut s) = shared.lock()
+        && s.pending != view
+    {
+        s.pending = view;
+        s.repaint();
+    }
+    Ok(())
+}
+
+/// Apre il canale di un invitato in un compito a parte: chi non si presenta non
+/// ferma l'elenco né gli altri.
+fn open_guest(p: &PartyLink, sid: [u8; 16], name: String, org: String) {
+    let (net, id, client, hub) = (p.net.clone(), p.id.clone(), p.client.clone(), p.hub.clone());
+    let (token, offset) = (p.token, p.offset);
+    tokio::spawn(async move {
+        let opened = tokio::time::timeout(GUEST_OPEN, async {
+            let io = client
+                .open(sid, Role::Machine.code(), token)
+                .await
+                .map_err(|e| e.to_string())?;
+            let me = PeerIdentity {
+                anchor: &net.anchor,
+                crl: &net.crl,
+                my_cert: &id.cert,
+                signer: &id.key,
+                expect_subject: &name,
+            };
+            let ch = establish_on_relay(io, Role::Machine, sid, &me, server_now(offset))
+                .await
+                .map_err(|e| e.to_string())?;
+            check_person(&ch.peer, &org, &id.body.organization)?;
+            Ok::<_, String>(ch)
+        })
+        .await;
+        if let Ok(Ok(channel)) = opened {
+            crate::session::guest_session(channel, hub.clone(), sid, name).await;
+        }
+        hub.free(sid);
+    });
+}
+
+/// Ogni quanto si mette al sicuro il registro della sessione in corso.
+const LOG_EVERY: Duration = Duration::from_secs(10);
+
+/// Durante la sessione salva copie firmate del registro: tolta la chiave non si
+/// firma più, e chi toglie la chiave per chiudere perderebbe tutto.
+pub async fn keep_log(
+    rec: irss_ui_common::Recorder,
+    id: Arc<MachineIdentity>,
+    audit_key: Option<PathBuf>,
+    logs_dir: PathBuf,
+) {
+    let Some(audit) = audit_key.and_then(|p| read_audit(&p).ok()) else {
+        return;
+    };
+    let mut saved = 0;
+    loop {
+        tokio::time::sleep(LOG_EVERY).await;
+        let events = rec.len();
+        if events == saved || !id.present() {
+            continue;
+        }
+        if let Some(log) = rec.snapshot("interrupted: last copy saved during the session")
+            && irss_ui_common::save_log(&log, &id.key, &id.cert, Some(&audit), &logs_dir).is_ok()
+        {
+            saved = events;
+        }
+    }
+}
+
+fn read_audit(p: &Path) -> Result<irss_core_crypto::PublicKey, String> {
+    std::fs::read(p)
+        .map_err(|e| e.to_string())
+        .and_then(|b| irss_core_crypto::PublicKey::from_sec1(&b).map_err(|e| e.to_string()))
 }
 
 /// Chiude il registro della sessione, lo salva (firmato e, con la chiave dei
@@ -621,10 +733,7 @@ pub async fn finish_log(
         return msgs;
     };
     let audit = match audit_key {
-        Some(p) => match std::fs::read(p)
-            .map_err(|e| e.to_string())
-            .and_then(|b| irss_core_crypto::PublicKey::from_sec1(&b).map_err(|e| e.to_string()))
-        {
+        Some(p) => match read_audit(p) {
             Ok(k) => Some(k),
             Err(e) => {
                 msgs.push(format!("Invalid log key ({}: {e}).", p.display()));
@@ -635,6 +744,10 @@ pub async fn finish_log(
     };
     match irss_ui_common::save_log(&log, &id.key, &id.cert, audit.as_ref(), logs_dir) {
         Ok((p, msg)) => msgs.push(format!("{msg} ({})", p.display())),
+        Err(_) if audit.is_some() && !id.present() => msgs.push(
+            "Key removed: the session log is kept up to the last signed copy (every 10 seconds)."
+                .into(),
+        ),
         Err(e) => msgs.push(format!("Session log not saved: {e}")),
     }
     if audit.is_none() {
