@@ -246,6 +246,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Vocabolario SentencePiece proprio (Viterbi), pesi letti in memoria (niente `unsafe`), massimo 400 pezzi per frase
 - [x] Modelli in cartella con `MANIFEST.sha256`: ogni file ricontrollato prima del caricamento, modello alterato rifiutato
 - [x] `scripts/prepara-modelli-traduzione.py`: scarica la revisione registrata, pesi float16, vocabolario JSON, attribuzione, manifesto
+- [x] Il motore carica anche un modello senza `model.shared.weight` usando gli embedding `embed_tokens` (Candle legge solo `shared`)
 - [x] Coppie it↔en/de/fr/es; se manca la coppia diretta si passa dall'inglese
 - [x] Termini protetti con segnaposto (codici, numeri e unità, sigle, percorsi, indirizzi IP, e-mail, testo tra virgolette) e controllo che tornino tutti; se no, traduzione a pezzi segnata «incerta»
 - [x] Glossario (`glossario.txt` nella cartella dei modelli) con traduzioni fisse
