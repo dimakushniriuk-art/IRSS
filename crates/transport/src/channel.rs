@@ -24,6 +24,32 @@ pub const PRESENCE_INTERVAL: Duration = Duration::from_millis(500);
 /// non deve far ripartire il video a ogni datagramma.
 const NEED_FULL_GAP: Duration = Duration::from_millis(250);
 
+/// Un datagramma di questa misura passa su ogni percorso QUIC (MTU minima
+/// 1200): il tratto dal relay al tecnico può essere più stretto del nostro, e
+/// il relay non può spezzare un datagramma cifrato.
+const MAX_DATAGRAM: usize = 1150;
+/// Un messaggio di schermo che manca da tanto non è un riordino: è perso.
+const SCREEN_GAP: Duration = Duration::from_millis(300);
+/// Schermo fermo da tanto: chi invia annuncia l'ultimo messaggio.
+const ANNOUNCE_IDLE: Duration = Duration::from_millis(200);
+/// In movimento, l'annuncio parte comunque ogni secondo.
+const ANNOUNCE_EVERY: Duration = Duration::from_secs(1);
+/// Controllo interno: ultimo messaggio di schermo partito su datagrammi. Viaggia
+/// sul flusso ordinato, quindi arriva anche se i datagrammi si perdono tutti.
+const CTRL_LAST_SEQ: &[u8] = b"dgram-seq ";
+/// Controllo interno: qui i datagrammi non arrivano, lo schermo va sul flusso.
+const CTRL_USE_STREAM: &[u8] = b"screen-stream";
+/// Oltre questo tempo una scrittura ferma vuol dire che l'altro capo non legge.
+const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
+/// Handshake e prove di identità, dopo l'attesa dell'altro capo nel relay.
+const ESTABLISH_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// Scrive senza poter bloccare la sessione per sempre: finché si scrive non si
+/// guardano né la chiave né «Termina».
+async fn put<W: AsyncWrite + Unpin>(w: &mut W, msg: &Wire) -> Result<(), TransportError> {
+    wire::write_stalling(w, msg, WRITE_TIMEOUT).await
+}
+
 fn need_full_due(last: &mut Option<tokio::time::Instant>) -> bool {
     let now = tokio::time::Instant::now();
     if last.is_some_and(|t| now.duration_since(t) < NEED_FULL_GAP) {
@@ -114,8 +140,25 @@ fn binding_message(exporter: &[u8], session_id: &[u8; 16], role: u8) -> Vec<u8> 
     m
 }
 
-/// Stabilisce TLS 1.3 sul flusso e scambia le prove di identità.
+/// Stabilisce TLS 1.3 sul flusso e scambia le prove di identità. Aspetta
+/// l'altro capo quanto il relay, poi rinuncia.
 pub async fn establish<S>(
+    io: S,
+    role: Role,
+    session_id: [u8; 16],
+    me: &PeerIdentity<'_>,
+    now: u64,
+) -> Result<SecureChannel<S>, TransportError>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send,
+{
+    let limit = crate::relay::PAIR_TIMEOUT + ESTABLISH_TIMEOUT;
+    tokio::time::timeout(limit, handshake(io, role, session_id, me, now))
+        .await
+        .map_err(|_| TransportError::PeerRejected("no answer from the other side".into()))?
+}
+
+async fn handshake<S>(
     io: S,
     role: Role,
     session_id: [u8; 16],
@@ -371,13 +414,20 @@ where
     let dgram_dir = channel.dgram_dir;
     let peer_dir = if dgram_dir == 1 { 2 } else { 1 };
     let datagrams = channel.datagrams.clone();
-    let use_dgram = datagrams
+    let mut use_dgram = datagrams
         .as_ref()
         .and_then(|c| c.max_datagram_size())
         .is_some();
-    if use_dgram {
-        flow.set_unpaced_screen(true);
-    }
+    flow.start_channel(use_dgram);
+    // Chi invia: ultimo messaggio partito e ultimo annunciato.
+    let mut sent_at = tokio::time::Instant::now();
+    let mut announced_at = tokio::time::Instant::now();
+    let mut announced_seq = 0u32;
+    // Chi riceve: ultimo messaggio annunciato e da quando manca qualcosa.
+    let mut peer_seq: Option<u32> = None;
+    let mut gap: Option<tokio::time::Instant> = None;
+    let mut any_datagram = false;
+    let mut asked_blind = false;
     let mut dgram_seq = 0u32;
     let mut dgram_ctr = 0u64;
     let mut assemble = crate::dgram::ScreenAssemble::default();
@@ -420,19 +470,19 @@ where
                             KIND_SCREEN if !i_am_machine => (&mut screen_in, true),
                             KIND_FILE => (&mut file_in, false),
                             _ => {
-                                let _ = wire::write(&mut wr, &Wire::Close("message not allowed".into())).await;
+                                let _ = put(&mut wr, &Wire::Close("message not allowed".into())).await;
                                 break CloseReason::Error("message not allowed from the other side".into());
                             }
                         };
                         let done = match re.add(&data, last) {
                             Ok(d) => d,
                             Err(e) => {
-                                let _ = wire::write(&mut wr, &Wire::Close(e.clone())).await;
+                                let _ = put(&mut wr, &Wire::Close(e.clone())).await;
                                 break CloseReason::Error(e);
                             }
                         };
                         received += 1;
-                        if let Err(e) = wire::write(&mut wr, &Wire::Ack(received)).await {
+                        if let Err(e) = put(&mut wr, &Wire::Ack(received)).await {
                             break CloseReason::Error(e.to_string());
                         }
                         if let Some(m) = done {
@@ -442,7 +492,7 @@ where
                                 {
                                     let need = b"need-full".to_vec();
                                     let _ = events.try_send(Event::Ctrl(need.clone()));
-                                    if wire::write(&mut wr, &Wire::Ctrl(need)).await.is_err() {
+                                    if put(&mut wr, &Wire::Ctrl(need)).await.is_err() {
                                         break CloseReason::Error("channel closed".into());
                                     }
                                 }
@@ -455,8 +505,23 @@ where
                         let _ = events.send(Event::Input(b)).await;
                     }
                     Some(Ok(Wire::Input(_))) => {
-                        let _ = wire::write(&mut wr, &Wire::Close("message not allowed".into())).await;
+                        let _ = put(&mut wr, &Wire::Close("message not allowed".into())).await;
                         break CloseReason::Error("message not allowed from the other side".into());
+                    }
+                    Some(Ok(Wire::Ctrl(b))) if b.starts_with(CTRL_LAST_SEQ) => {
+                        if !i_am_machine {
+                            peer_seq = b[CTRL_LAST_SEQ.len()..]
+                                .try_into()
+                                .ok()
+                                .map(u32::from_be_bytes);
+                        }
+                    }
+                    Some(Ok(Wire::Ctrl(b))) if b == CTRL_USE_STREAM => {
+                        if i_am_machine && use_dgram {
+                            use_dgram = false;
+                            flow.set_unpaced_screen(false);
+                            let _ = events.send(Event::Ctrl(b"need-full".to_vec())).await;
+                        }
                     }
                     Some(Ok(Wire::Ctrl(b))) => {
                         let _ = events.send(Event::Ctrl(b)).await;
@@ -469,81 +534,126 @@ where
             },
             cmd = outgoing.recv(), if outgoing_open => match cmd {
                 Some(Outgoing::Chat(b)) => {
-                    if let Err(e) = wire::write(&mut wr, &Wire::Chat(b)).await {
+                    if let Err(e) = put(&mut wr, &Wire::Chat(b)).await {
                         break CloseReason::Error(e.to_string());
                     }
                 }
                 Some(Outgoing::File(b)) => file_q.push(b),
                 Some(Outgoing::Screen(b)) if i_am_machine => {
-                    if use_dgram {
-                        if let Some(conn) = &datagrams
-                            && let Some(max) = conn.max_datagram_size()
-                        {
-                            dgram_seq = dgram_seq.wrapping_add(1);
-                            match crate::dgram::seal_screen(
-                                &dgram_key,
-                                dgram_dir,
-                                &mut dgram_ctr,
-                                dgram_seq,
-                                &b,
-                                max,
-                            ) {
-                                Ok(parts) => {
-                                    for p in parts {
-                                        if conn.send_datagram(p.into()).is_err() {
-                                            screen_q.push(b.clone());
-                                            break;
-                                        }
-                                    }
-                                }
-                                Err(_) => screen_q.push(b),
-                            }
+                    let room = datagrams
+                        .as_ref()
+                        .filter(|_| use_dgram)
+                        .and_then(|c| Some((c, c.max_datagram_size()?)));
+                    if let Some((conn, max)) = room {
+                        let seq = dgram_seq.wrapping_add(1);
+                        let sealed = crate::dgram::seal_screen(
+                            &dgram_key,
+                            dgram_dir,
+                            &mut dgram_ctr,
+                            seq,
+                            &b,
+                            max.min(MAX_DATAGRAM),
+                        );
+                        let sent = sealed.is_ok_and(|parts| {
+                            parts
+                                .into_iter()
+                                .all(|p| conn.send_datagram(p.into()).is_ok())
+                        });
+                        if sent {
+                            dgram_seq = seq;
+                            sent_at = tokio::time::Instant::now();
                         } else {
-                            screen_q.push(b);
+                            // Da qui in poi tutto sul flusso: mischiare le due
+                            // strade farebbe arrivare i ritagli fuori ordine.
+                            use_dgram = false;
+                            flow.set_unpaced_screen(false);
+                            let _ = events.send(Event::Ctrl(b"need-full".to_vec())).await;
                         }
                     } else {
                         screen_q.push(b);
                     }
                 }
                 Some(Outgoing::Input(b)) if !i_am_machine => {
-                    if let Err(e) = wire::write(&mut wr, &Wire::Input(b)).await {
+                    if let Err(e) = put(&mut wr, &Wire::Input(b)).await {
                         break CloseReason::Error(e.to_string());
                     }
                 }
                 Some(Outgoing::Ctrl(b)) => {
-                    if let Err(e) = wire::write(&mut wr, &Wire::Ctrl(b)).await {
+                    if let Err(e) = put(&mut wr, &Wire::Ctrl(b)).await {
                         break CloseReason::Error(e.to_string());
                     }
                 }
                 Some(Outgoing::Screen(_) | Outgoing::Input(_)) => {}
                 Some(Outgoing::End) => {
-                    let _ = wire::write(&mut wr, &Wire::Close("terminata dall'utente".into())).await;
+                    let _ = put(&mut wr, &Wire::Close("terminata dall'utente".into())).await;
                     break CloseReason::LocalEnd;
                 }
                 Some(Outgoing::BrokerClosed(reason)) => {
-                    let _ = wire::write(&mut wr, &Wire::Close(reason.clone())).await;
+                    let _ = put(&mut wr, &Wire::Close(reason.clone())).await;
                     break CloseReason::BrokerClosed(reason);
                 }
                 None => {
                     // Chi invia ha finito: si chiude dopo aver svuotato le code.
                     outgoing_open = false;
                     if screen_q.q.is_empty() && file_q.q.is_empty() {
-                        let _ = wire::write(&mut wr, &Wire::Close("terminata dall'utente".into())).await;
+                        let _ = put(&mut wr, &Wire::Close("terminata dall'utente".into())).await;
                         break CloseReason::LocalEnd;
                     }
                 }
             },
             _ = pump_tick.tick() => {
+                let now = tokio::time::Instant::now();
+                if use_dgram
+                    && dgram_seq != announced_seq
+                    && (now.duration_since(sent_at) >= ANNOUNCE_IDLE
+                        || now.duration_since(announced_at) >= ANNOUNCE_EVERY)
+                {
+                    let mut m = CTRL_LAST_SEQ.to_vec();
+                    m.extend_from_slice(&dgram_seq.to_be_bytes());
+                    announced_seq = dgram_seq;
+                    announced_at = now;
+                    if let Err(e) = put(&mut wr, &Wire::Ctrl(m)).await {
+                        break CloseReason::Error(e.to_string());
+                    }
+                }
+                // Un messaggio perso prima che lo schermo si fermi non ha un
+                // seguito che lo riveli: senza questo controllo il tecnico
+                // resterebbe a guardare uno stato vecchio della macchina.
+                if assemble.behind(peer_seq) {
+                    // Finché arrivano pezzi l'immagine è in viaggio, anche se
+                    // su una linea lenta ci mette secondi.
+                    let quiet = now.duration_since(*gap.get_or_insert(now));
+                    if quiet >= SCREEN_GAP && need_full_due(&mut last_need_full) {
+                        assemble.give_up(peer_seq);
+                        gap = None;
+                        // Se non è mai arrivato nulla, e chiedere di nuovo non è
+                        // servito, il percorso non porta datagrammi (l'altro
+                        // capo è su QUIC, questo su TCP).
+                        let ask = if any_datagram || (datagrams.is_some() && !asked_blind) {
+                            asked_blind = !any_datagram;
+                            let _ = events.try_send(Event::Ctrl(b"need-full".to_vec()));
+                            b"need-full".to_vec()
+                        } else {
+                            CTRL_USE_STREAM.to_vec()
+                        };
+                        if let Err(e) = put(&mut wr, &Wire::Ctrl(ask)).await {
+                            break CloseReason::Error(e.to_string());
+                        }
+                    }
+                } else {
+                    gap = None;
+                }
                 if !outgoing_open && screen_q.q.is_empty() && file_q.q.is_empty() {
-                    let _ = wire::write(&mut wr, &Wire::Close("terminata dall'utente".into())).await;
+                    let _ = put(&mut wr, &Wire::Close("terminata dall'utente".into())).await;
                     break CloseReason::LocalEnd;
                 }
             },
             _ = heartbeat.tick() => {
-                if last_rx.elapsed() > PEER_TIMEOUT {
+                // Dopo una scrittura lenta i suoi segni di vita sono in coda.
+                if last_rx.elapsed() > PEER_TIMEOUT && in_rx.is_empty() {
                     break CloseReason::Timeout;
                 }
-                if let Err(e) = wire::write(&mut wr, &Wire::Heartbeat).await {
+                if let Err(e) = put(&mut wr, &Wire::Heartbeat).await {
                     break CloseReason::Error(e.to_string());
                 }
             },
@@ -551,7 +661,7 @@ where
                 if let Some(p) = presence.as_mut()
                     && !p()
                 {
-                    let _ = wire::write(&mut wr, &Wire::Close("customer key removed".into())).await;
+                    let _ = put(&mut wr, &Wire::Close("customer key removed".into())).await;
                     break CloseReason::KeyRemoved;
                 }
             },
@@ -561,12 +671,16 @@ where
                     None => std::future::pending().await,
                 }
             }, if datagrams.is_some() && !i_am_machine => {
-                last_rx = tokio::time::Instant::now();
                 match d {
                     Ok(raw) => {
                         if let Some((seq, frag, nfrag, part)) =
                             crate::dgram::open_datagram(&dgram_key, peer_dir, &raw)
                         {
+                            // Solo un datagramma autentico vale come notizia
+                            // dell'altro capo: il relay ne può inventare.
+                            last_rx = tokio::time::Instant::now();
+                            any_datagram = true;
+                            gap = None;
                             match assemble.push(seq, frag, nfrag, part) {
                                 Ok(msgs) => {
                                     let mut closed = None;
@@ -579,7 +693,7 @@ where
                                         {
                                             let need = b"need-full".to_vec();
                                             let _ = events.try_send(Event::Ctrl(need.clone()));
-                                            if wire::write(&mut wr, &Wire::Ctrl(need)).await.is_err()
+                                            if put(&mut wr, &Wire::Ctrl(need)).await.is_err()
                                             {
                                                 closed = Some(CloseReason::Error(
                                                     "channel closed".into(),
@@ -596,7 +710,7 @@ where
                                     if need_full_due(&mut last_need_full) {
                                         let need = b"need-full".to_vec();
                                         let _ = events.send(Event::Ctrl(need.clone())).await;
-                                        let _ = wire::write(&mut wr, &Wire::Ctrl(need)).await;
+                                        let _ = put(&mut wr, &Wire::Ctrl(need)).await;
                                     }
                                 }
                             }
@@ -622,7 +736,7 @@ where
                 last: part.0,
                 data: part.1,
             };
-            if let Err(e) = wire::write(&mut wr, &msg).await {
+            if let Err(e) = put(&mut wr, &msg).await {
                 failed = Some(e.to_string());
                 break;
             }
@@ -634,7 +748,7 @@ where
         }
     };
     use tokio::io::AsyncWriteExt;
-    let _ = wr.shutdown().await;
+    let _ = tokio::time::timeout(HEARTBEAT, wr.shutdown()).await;
     reader.abort();
     reason
 }
