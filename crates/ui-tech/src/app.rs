@@ -27,7 +27,7 @@ const PING_EVERY: Duration = Duration::from_secs(30);
 enum Msg {
     Step(Step),
     Requested(Result<Box<Accepted>, String>),
-    Notes([u8; 16], Vec<String>, cronologia::Entry),
+    Notes([u8; 16], Vec<String>),
     Ping(Result<u64, String>),
 }
 
@@ -247,8 +247,8 @@ impl TechApp {
                     }
                 }
                 Msg::Requested(r) => self.requested(r),
-                Msg::Notes(session, n, entry) => {
-                    self.remember(&entry);
+                Msg::Notes(session, n) => {
+                    self.reload_history();
                     if let Phase::Session(v, id) = &mut self.phase
                         && *id == session
                     {
@@ -413,8 +413,10 @@ impl TechApp {
                 result: reason,
                 outcome,
             };
+            // Qui e non nella finestra, che all'uscita è già chiusa.
+            cronologia::append(&files_dir, &entry);
             drop(busy);
-            let _ = tx.send(Msg::Notes(session_id, notes, entry));
+            let _ = tx.send(Msg::Notes(session_id, notes));
             ctx.request_repaint();
         });
         self.show_session(viewer, session_id);

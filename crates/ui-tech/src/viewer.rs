@@ -609,12 +609,24 @@ impl Item {
     }
 }
 
-/// Chi può comandare: con più tecnici chi ha il gettone, altrimenti chi ha
-/// avuto il permesso dal cliente.
+/// Il cliente non ha concesso mouse e tastiera: vale per il primo tecnico, che
+/// ha chiesto il permesso. L'invitato entra in sola visione e segue il gettone.
+fn control_denied(s: &Shared, granted: Profile) -> bool {
+    !granted.control
+        && s.party.as_ref().is_none_or(|p| {
+            p.participants
+                .iter()
+                .any(|t| t.session_id == p.room && t.name == s.me)
+        })
+}
+
+/// Chi può comandare: chi ha il permesso del cliente e, con più tecnici, il
+/// gettone.
 fn may_command(s: &Shared, granted: Profile) -> bool {
-    s.party.as_ref().map_or(granted.control, |p| {
-        p.commander.as_deref() == Some(s.me.as_str())
-    })
+    !control_denied(s, granted)
+        && s.party
+            .as_ref()
+            .is_none_or(|p| p.commander.as_deref() == Some(s.me.as_str()))
 }
 
 fn items(real_size: bool, chat_open: bool) -> Vec<Item> {
@@ -812,7 +824,7 @@ impl Viewer {
         // profilo accettato. Il cliente deve comunque averli abilitati.
         // Il lucchetto è già tenuto: un secondo `lock` sulla stessa Mutex blocca la finestra.
         let may = may_command(&shared, g);
-        let shared_session = shared.party.is_some();
+        let shared_session = shared.party.is_some() && !control_denied(&shared, g);
         let reconnecting = shared.reconnecting;
         let ctl = may && !reconnecting && shared.log.control_enabled();
         if active {
@@ -2076,12 +2088,23 @@ mod tests {
             room: [0; 16],
             machine: "MAC-1".into(),
             commander,
-            participants: Vec::new(),
+            participants: vec![irss_proto::Participant {
+                name: "Anna".into(),
+                org: String::new(),
+                session_id: [0; 16],
+                command: false,
+                view_only: false,
+            }],
         };
         s.party = Some(party(Some("Bruno".to_string())));
         assert!(may_command(&s, Profile::VIEW_ONLY));
         s.party = Some(party(None));
         assert!(!may_command(&s, Profile::FULL));
+        // Il primo tecnico ha il gettone, ma il cliente ha concesso solo lo schermo.
+        s.me = "Anna".into();
+        s.party = Some(party(Some("Anna".to_string())));
+        assert!(!may_command(&s, Profile::VIEW_ONLY));
+        assert!(may_command(&s, Profile::FULL));
     }
 
     #[test]
