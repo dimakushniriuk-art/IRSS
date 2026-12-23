@@ -30,6 +30,11 @@ $PinTecnico = "222222"
 $MaxGB = 256
 $ServerAscolto = "127.0.0.1:4433"
 
+function ScriviUtf8SenzaBom([string]$percorso, [string]$testo) {
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllText($percorso, $testo, $utf8)
+}
+
 function Scrivi([string]$testo) {
     $riga = "{0:yyyy-MM-dd HH:mm:ss}  {1}" -f (Get-Date), $testo
     Add-Content -Path $Registro -Value $riga -Encoding UTF8
@@ -133,7 +138,7 @@ cert-server = licenza\server.der
 radice = licenza\radice.anchor
 revoche = licenza\revoche.crl
 "@
-    Set-Content -Path (Join-Path $prog "irss-cliente.cfg") -Value $cfg -Encoding UTF8
+    ScriviUtf8SenzaBom (Join-Path $prog "irss-cliente.cfg") $cfg
     $bat = @"
 @echo off
 rem IRSS - avvio del programma del cliente dalla chiavetta (solo sviluppo).
@@ -161,7 +166,7 @@ cert-server = licenza\server.der
 radice = licenza\radice.anchor
 revoche = licenza\revoche.crl
 "@
-    Set-Content -Path (Join-Path $prog "irss-tecnico.cfg") -Value $cfg -Encoding UTF8
+    ScriviUtf8SenzaBom (Join-Path $prog "irss-tecnico.cfg") $cfg
     $bat = @"
 @echo off
 rem IRSS - avvia il centralino e poi il programma del tecnico (solo sviluppo).
