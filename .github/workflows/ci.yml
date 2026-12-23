@@ -277,6 +277,11 @@ jobs:
           t=$(stat -c%s target/prova/irss-ui-tech)
           if [ "$c" -gt 40000000 ]; then echo "troppo grande: irss-ui-client $c"; exit 1; fi
           if [ "$t" -gt 50000000 ]; then echo "troppo grande: irss-ui-tech $t"; exit 1; fi
+          if ! target/release/irss-server --help > misure/aiuto.txt; then
+            echo "irss-server --help deve uscire con 0"
+            cat misure/aiuto.txt
+            exit 1
+          fi
           /usr/bin/time -f "rss_kb %M" -o misure/memoria.txt target/release/irss-server --help
           rss=$(awk '/rss_kb/ {print $2}' misure/memoria.txt)
           echo "memoria_kb $rss"
