@@ -40,6 +40,8 @@ pub struct PhonePanel {
     cell: Option<Cellulare>,
     /// Indirizzo mandato al cliente (contiene il segreto: solo in memoria).
     url: Option<String>,
+    /// Quando è nato l'invito in `url`.
+    url_since: Option<std::time::Instant>,
     connected: bool,
     tex: Option<egui::TextureHandle>,
     images: u64,
@@ -93,7 +95,12 @@ impl PhonePanel {
             return vec![ChatAction::PhoneState(true)];
         }
         if let Some(u) = &self.url {
-            return vec![ChatAction::PhoneInvite(u.clone())];
+            let life = std::time::Duration::from_secs(irss_phone::invito::DURATA_SECONDI - 30);
+            if self.url_since.is_some_and(|t| t.elapsed() < life) {
+                return vec![ChatAction::PhoneInvite(u.clone())];
+            }
+            // Scaduto o quasi: il centralino rifiuterebbe quel QR.
+            self.reset();
         }
         if self.starting.is_some() {
             return Vec::new();
@@ -164,6 +171,7 @@ impl PhonePanel {
                         Some(u) if irss_chat::valid_phone_url(&u) => {
                             out.push(ChatAction::PhoneInvite(u.clone()));
                             self.url = Some(u);
+                            self.url_since = Some(std::time::Instant::now());
                             self.cell = Some(c);
                         }
                         _ => {
