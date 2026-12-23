@@ -4,7 +4,7 @@
 
 Dopo «Accetta» i due capi aprono un canale TLS 1.3 da capo a capo, legato alle chiavi hardware (firma dell’exporter TLS). Il relay resta cieco.
 
-Lo schermo viaggia su datagrammi cifrati. Un pezzo perso, un salto di sequenza o un datagramma arrivato in ritardo fa chiedere un fotogramma intero, al più ogni 250 ms.
+Lo schermo viaggia su datagrammi cifrati. I pezzi possono arrivare fuori ordine: si ricompongono e si consegnano in sequenza. Un datagramma più vecchio dell’ultimo consegnato si ignora. Se un pezzo manca davvero, oltre la finestra di riordino, si chiede un fotogramma intero, al più ogni 250 ms.
 
 Il certificato del centralino resta lo stesso ai riavvii. I codici usati e l’archivio stanno in SQLite (`dati/centralino.sqlite`). Il registro eventi è a catena di hash.
 
@@ -32,7 +32,7 @@ Sessioni viste dalla console (il centralino vede i nomi, non i contenuti):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `176a9048d4af8078f9b782fc505de6e5ba25ff52db519da14894a8f6472bb310`
+- Impronta dei sorgenti: `195fb4866a3ff14997168cf8e524340979f3f655ad976513f98869199e24233b`
 - Sorgenti: `crates/server`, `crates/transport`
 - Programmi: `irss-server`
 
