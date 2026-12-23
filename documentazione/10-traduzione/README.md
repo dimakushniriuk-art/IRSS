@@ -8,6 +8,8 @@ Le finestre dei programmi restano in inglese. La lingua scelta vale per i messag
 
 I termini protetti e il glossario evitano di tradurre codici macchina e nomi tecnici. I modelli stanno in un pacchetto con manifesto SHA-256; `ca-tool firma-modelli` lo firma.
 
+Il motore legge `model.shared.weight`. Se un modello OPUS-MT ha solo gli embedding (`embed_tokens`), li usa al posto di `shared`.
+
 Arabo è fuori finché il testo misto non si legge dritto.
 
 ## Schermate
@@ -32,7 +34,7 @@ In questa prova di laboratorio i modelli di traduzione non erano installati: la 
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `7af6af73521c2950495b1ab82bd327ba683c441c6b1890ef67a60216d45a443f`
+- Impronta dei sorgenti: `bd5fb42cb0395e741c9bbc6a4128753586eb53e0efd0f97295f32fa75a590ef1`
 - Sorgenti: `crates/translate`, `scripts/prepara-modelli-traduzione.py`
 - Programmi: `irss-ui-tech`
 

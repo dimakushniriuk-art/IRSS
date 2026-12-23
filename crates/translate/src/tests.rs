@@ -292,6 +292,66 @@ fn marian_minuscolo_end_to_end() {
     assert!(matches!(e.translate(&long), Err(TranslateError::TooLong)));
 }
 
+/// Rinomina un tensore nell'intestazione, senza toccare i dati.
+fn rinomina_tensore(bytes: &[u8], da: &str, a: &str) -> Vec<u8> {
+    let n = u64::from_le_bytes(bytes[..8].try_into().unwrap()) as usize;
+    let mut header: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_slice(&bytes[8..8 + n]).unwrap();
+    let info = header.remove(da).unwrap();
+    header.insert(a.to_string(), info);
+    let mut nuovo = serde_json::to_vec(&header).unwrap();
+    while !nuovo.len().is_multiple_of(8) {
+        nuovo.push(b' ');
+    }
+    let mut out = Vec::with_capacity(8 + nuovo.len() + bytes.len() - 8 - n);
+    out.extend_from_slice(&(nuovo.len() as u64).to_le_bytes());
+    out.extend_from_slice(&nuovo);
+    out.extend_from_slice(&bytes[8 + n..]);
+    out
+}
+
+fn pesi_minuscoli() -> (candle_transformers::models::marian::Config, Vec<u8>) {
+    use candle_core::{DType, Device};
+    use candle_nn::{VarBuilder, VarMap};
+    use candle_transformers::models::marian::{Config, MTModel};
+    let cfg: Config = serde_json::from_str(
+        r#"{"vocab_size":10,"decoder_vocab_size":10,"max_position_embeddings":64,
+        "encoder_layers":1,"encoder_ffn_dim":16,"encoder_attention_heads":2,
+        "decoder_layers":1,"decoder_ffn_dim":16,"decoder_attention_heads":2,
+        "use_cache":true,"is_encoder_decoder":true,"activation_function":"swish",
+        "d_model":8,"decoder_start_token_id":9,"scale_embedding":true,"pad_token_id":9,
+        "eos_token_id":0,"forced_eos_token_id":0,"share_encoder_decoder_embeddings":true}"#,
+    )
+    .unwrap();
+    let vm = VarMap::new();
+    let vb = VarBuilder::from_varmap(&vm, DType::F32, &Device::Cpu);
+    MTModel::new(&cfg, vb).unwrap();
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("model.safetensors");
+    vm.save(&path).unwrap();
+    (cfg, std::fs::read(&path).unwrap())
+}
+
+/// Un modello senza `model.shared.weight` si carica dagli embedding.
+#[test]
+fn marian_senza_shared_usa_embed_tokens() {
+    let (cfg, pesi) = pesi_minuscoli();
+    for nome in [
+        "model.decoder.embed_tokens.weight",
+        "model.encoder.embed_tokens.weight",
+    ] {
+        let senza = rinomina_tensore(&pesi, "model.shared.weight", nome);
+        let mut e = MarianEngine::from_parts(cfg.clone(), tiny_vocab(), senza).unwrap();
+        let a = e.translate("ciao mondo").unwrap();
+        let b = e.translate("ciao mondo").unwrap();
+        assert_eq!(a, b, "{nome}");
+    }
+    let vuoto = rinomina_tensore(&pesi, "model.shared.weight", "model.altro.weight");
+    // Nessun embedding: il caricamento deve fallire in modo chiaro.
+    let err = MarianEngine::from_parts(cfg, tiny_vocab(), vuoto).unwrap_err();
+    assert!(err.to_string().contains("model.shared.weight"), "{}", err);
+}
+
 /// Prova con i modelli veri (CI): `IRSS_MODELLI=cartella cargo test -- --ignored`.
 #[test]
 #[ignore = "richiede i modelli OPUS-MT (scripts/prepara-modelli-traduzione.py)"]

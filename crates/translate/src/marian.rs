@@ -27,6 +27,53 @@ fn eng(e: impl std::fmt::Display) -> TranslateError {
     TranslateError::Engine(e.to_string())
 }
 
+/// Nomi dei tensori nell'intestazione safetensors (niente pickle).
+fn nomi_dei_tensori(weights: &[u8]) -> Result<Vec<String>, TranslateError> {
+    let bad = |m: &str| TranslateError::Engine(m.into());
+    if weights.len() < 8 {
+        return Err(bad("safetensors header too small"));
+    }
+    let n = usize::try_from(u64::from_le_bytes(
+        weights[..8]
+            .try_into()
+            .map_err(|_| bad("safetensors header"))?,
+    ))
+    .map_err(|_| bad("safetensors header"))?;
+    let end = 8usize
+        .checked_add(n)
+        .ok_or_else(|| bad("safetensors header too large"))?;
+    if end > weights.len() {
+        return Err(bad("safetensors header truncated"));
+    }
+    let map: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_slice(&weights[8..end]).map_err(eng)?;
+    Ok(map
+        .into_iter()
+        .filter(|(k, _)| k != "__metadata__")
+        .map(|(k, _)| k)
+        .collect())
+}
+
+/// Candle (Marian) legge solo `model.shared.weight`. Alcune conversioni
+/// OPUS-MT tengono gli stessi pesi in `embed_tokens`.
+fn embedding_al_posto_di_shared(weights: &[u8]) -> Result<Option<&'static str>, TranslateError> {
+    let names = nomi_dei_tensori(weights)?;
+    if names.iter().any(|n| n == "model.shared.weight") {
+        return Ok(None);
+    }
+    for chiave in [
+        "model.encoder.embed_tokens.weight",
+        "model.decoder.embed_tokens.weight",
+    ] {
+        if names.iter().any(|n| n == chiave) {
+            return Ok(Some(chiave));
+        }
+    }
+    Err(TranslateError::Engine(
+        "tensor `model.shared.weight` not found".into(),
+    ))
+}
+
 impl MarianEngine {
     /// Carica dalla cartella (già verificata con il manifesto).
     pub fn load(dir: &Path) -> Result<Self, TranslateError> {
@@ -46,9 +93,19 @@ impl MarianEngine {
     /// Crea il motore da configurazione, vocabolario e pesi (safetensors).
     pub fn from_parts(cfg: Config, vocab: Vocab, weights: Vec<u8>) -> Result<Self, TranslateError> {
         let device = Device::Cpu;
+        let alias = embedding_al_posto_di_shared(&weights)?;
         // Lettura dalla memoria (niente mmap: nessun `unsafe`).
-        let vb =
+        let mut vb =
             VarBuilder::from_buffered_safetensors(weights, DType::F32, &device).map_err(eng)?;
+        if let Some(src) = alias {
+            vb = vb.rename_f(move |name: &str| {
+                if name == "model.shared.weight" {
+                    src.to_string()
+                } else {
+                    name.to_string()
+                }
+            });
+        }
         let model = MTModel::new(&cfg, vb).map_err(eng)?;
         Ok(MarianEngine {
             model,

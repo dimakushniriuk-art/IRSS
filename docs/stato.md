@@ -2,7 +2,7 @@
 
 Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a ogni sessione di lavoro.
 
-## Dove siamo (22 dicembre 2026)
+## Dove siamo (23 dicembre 2026)
 
 - **Lavoro da due strumenti (22/12):** Dima può lavorare da Claude Code e da Cursor. La memoria condivisa è solo il repository GitHub, ramo `main`. Istruzioni identiche in `CLAUDE.md` e `AGENTS.md`; procedura in [lavoro-condiviso.md](lavoro-condiviso.md). Le chat dei due strumenti non si vedono: ogni avanzamento va scritto qui e pushato.
 - **Fase 0, tappa 1 completata:** CA di sviluppo, firme, certificati, elenco di revoca e codice di assistenza (QR) firmato da una chiavetta USB simulata.
@@ -45,9 +45,13 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 - **Tutto ciò che resta da fare** è nel riepilogo in cima a [piano.md](piano.md) e in [blocchi.md](blocchi.md).
 - **CI di `main` dopo la PR #27 (22/12 sera):** i job `check` Linux/Windows sono verdi. Rossi: `misure` (`irss-server --help` stampava l’aiuto e usciva con 1), `traduzione` (fr-en e nl-en senza `model.shared.weight`), `riproducibile-windows` (impronte diverse). I rami precedenti di correzione e di documentazione non avevano pull request. Questo ramo unisce le due correzioni: `--help` esce con 0; lo script dei modelli copia `model.shared.weight` e rifà un modello in cache incompleto; Windows usa `/Brepro`; il job Windows gira anche sulla PR; c’è la documentazione per funzione e lo sblocco della finestra di sessione.
 - **Prove locali di questo ramo (22/12 notte):** `irss-server --help` esce con 0; i 28 modelli della CI hanno `model.shared.weight`; `modelli_veri` passa, comprese le 15 lingue; `documentazione.py --controlla --base origin/main` è allineato. `/Brepro` si vede solo sulla CI GitHub della PR.
-- **Ramo pronto, PR non aperta (22/12 notte):** `cursor/fix-ci-documentazione-714b` è su GitHub. L’apertura della pull request è stata rifiutata: l’account GitHub collegato a Cursor non è collaboratore (`must be a collaborator`). Senza PR la CI di questo ramo non parte.
-- **Prossimo lavoro senza Dima:** aprire e poi mergiare la PR di questo ramo, dopo che Dima la indica. Fuori dai blocchi restano collaudo Windows, chiavette vere, dominio, telefoni veri.
-- **Serve da Dima:** aprire la PR da `cursor/fix-ci-documentazione-714b` verso `main` (oppure dare a Cursor i permessi di collaboratore); secondo revisore, secondo custode della CA, dominio; YubiKey vere prima di chiudere il passo 6; merge della PR quando la CI è verde; prove insieme sul PC, sulle chiavette e sui telefoni.
+- **PR #28 mergiata (23/12, 00:46 ora di Roma):** `main` è a `916deb9`. La CI della PR era verde, compreso `traduzione`.
+- **Log `traduzione` incollato da Dima (23/12, 00:52 ora di Roma):** è il re-run del run `51180696508` sul commit `efe7ff3` (dopo la PR #27), senza la correzione di `shared.weight`. Panic: `tensor model.shared.weight not found` in `modelli_veri`.
+- **Log `misure` incollato da Dima (23/12, 00:58 ora di Roma):** stesso re-run, job `158144469116`. `irss-server --help` stampa l’aiuto ed esce con 1 (`RIFIUTATO`). Su `main` dopo la PR #28 `--help` esce con 0; il job `misure` della PR #28 era verde. Sul run di `main` dopo il merge, `misure` è stato saltato perché `check` è caduto.
+- **CI di `main` dopo la PR #28:** `check` Linux è caduto su `rete_scarsa_sessione_reattiva` (`movimenti visti: 4`); `traduzione` e `misure` sono stati saltati perché dipendono da `check`.
+- **Patch solo traduzione (23/12):** ramo `cursor/fix-traduzione-shared-714b`. Il motore, se manca `model.shared.weight`, carica gli embedding `embed_tokens`. Lo script dei modelli resta com’è.
+- **Prossimo lavoro senza Dima:** far passare la CI di questa patch. Fuori dai blocchi restano collaudo Windows, chiavette vere, dominio, telefoni veri. `rete_scarsa` su `main` è un lavoro a parte.
+- **Serve da Dima:** secondo revisore, secondo custode della CA, dominio; YubiKey vere prima di chiudere il passo 6; merge della PR della traduzione quando la CI è verde; prove insieme sul PC, sulle chiavette e sui telefoni.
 
 ## Cosa è stato fatto e perché
 
@@ -59,6 +63,7 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 | 2026-12-22 | Documentazione per funzione in `documentazione/`, con schermate; finestra di sessione non più bloccata dal secondo `lock` | Ogni funzione completa si legge da sola; `docs/` resta la memoria di progetto |
 | 2026-12-22 | Correzione CI di `main`: `--help`, modelli di traduzione, `/Brepro` su Windows | Dopo la PR #27 i job misure, traduzione e riproducibile-windows erano rossi |
 | 2026-12-22 | Un solo ramo per CI e documentazione; cache dei modelli incompleti rifatta | I due rami precedenti non avevano PR; un modello già in cache senza `shared.weight` avrebbe lasciato la traduzione rossa |
+| 2026-12-23 | Il motore di traduzione accetta anche i modelli senza `model.shared.weight` | Il job `traduzione` cadeva con `tensor model.shared.weight not found`; alcuni OPUS-MT tengono gli stessi pesi in `embed_tokens` |
 | 2026-12-22 | Blocchi 5–7/13: console HTTPS, registro firmato, postazione CA senza YubiKey | Il centralino si governa senza leggere i contenuti di sessione; la coda del registro tagliata si scopre; le chiavi vere restano dietro l’interfaccia |
 | 2026-12-22 | Blocco 4/13: dati del centralino (SQLite, migrazione, backup e ripristino) | Macchine, sessioni e codici usati devono sopravvivere al riavvio senza restare solo in memoria |
 | 2026-12-22 | Blocco 3/13: rete e centralino (certificato stabile, battito di sessione, TCP, proxy, riconnessione, dominio) | Le reti industriali bloccano spesso UDP; il certificato non deve cambiare a ogni avvio |
