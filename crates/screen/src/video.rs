@@ -219,6 +219,8 @@ impl VideoState {
 #[derive(Default)]
 pub(crate) struct VideoDecoder {
     dec: Option<vp8_decoder::Decoder>,
+    /// Dimensioni dell'ultima immagine accettata.
+    pic: Option<(u32, u32)>,
 }
 
 impl std::fmt::Debug for VideoDecoder {
@@ -241,9 +243,10 @@ impl VideoDecoder {
         }
         let info = vp8_decoder::frame_info(data).map_err(|_| ScreenError::Invalid("video"))?;
         if info.keyframe {
-            // Ogni immagine chiave deve dichiarare le dimensioni annunciate.
-            let fresh = vp8_decoder::Decoder::new();
-            self.dec.get_or_insert(fresh);
+            // Ogni immagine chiave apre un flusso nuovo: cambio di scala,
+            // pezzo perso o ripartenza. Lo stato del flusso precedente non vale.
+            self.dec = Some(vp8_decoder::Decoder::new());
+            self.pic = None;
         }
         let dec = self
             .dec
@@ -251,11 +254,19 @@ impl VideoDecoder {
             .ok_or(ScreenError::Invalid("video without keyframe"))?;
         match dec.decode(data) {
             Ok(Some(p)) => {
+                // Un delta del flusso precedente, arrivato in ritardo, ha
+                // un'altra dimensione: si scarta e si aspetta una chiave nuova.
+                if !info.keyframe && self.pic.is_some_and(|sz| sz != (p.width, p.height)) {
+                    self.dec = None;
+                    self.pic = None;
+                    return Err(ScreenError::Invalid("video size"));
+                }
                 // Video ridotto ammesso solo con una delle riduzioni previste.
                 let Some(s) = (1..=MAX_SCALE)
                     .find(|s| p.width == width.div_ceil(*s) && p.height == height.div_ceil(*s))
                 else {
                     self.dec = None;
+                    self.pic = None;
                     return Err(ScreenError::Invalid("video size"));
                 };
                 let f = frame.get_or_insert_with(|| Frame::black(width, height));
@@ -269,11 +280,13 @@ impl VideoDecoder {
                     picture_to_rgba(&p, &mut small);
                     upscale(&small, f);
                 }
+                self.pic = Some((p.width, p.height));
                 Ok(true)
             }
             Ok(None) => Ok(false),
             Err(_) => {
                 self.dec = None;
+                self.pic = None;
                 Err(ScreenError::Invalid("video corrotto"))
             }
         }

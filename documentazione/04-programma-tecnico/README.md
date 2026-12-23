@@ -40,7 +40,7 @@ Non c’è una rubrica di macchine da aprire con un clic: ogni sessione parte da
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `d0d4f82d540980f9298d3adc176062c2f036c3fb9abfda32662fbd1022479e6f`
+- Impronta dei sorgenti: `503d22ce72e9b5b61648809e098fd5bf25e0b4d0db9c58918cdb32af6588c5b1`
 - Sorgenti: `crates/ui-tech`
 - Programmi: `irss-ui-tech`
 
