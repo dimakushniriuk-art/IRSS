@@ -342,10 +342,17 @@ impl Install {
             std::fs::copy(src.join(&f.name), &dst).map_err(io)?;
             // Riverifica dopo la copia: protegge da file cambiati nel frattempo.
             check_file(&dst, f)?;
+            // Sul disco prima di renderla attiva: con un'interruzione di
+            // corrente partirebbe una versione con file vuoti.
+            if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&dst) {
+                f.sync_all().map_err(io)?;
+            }
         }
         std::fs::write(dir.join("manifesto.irss"), manifest_bytes).map_err(io)?;
-        write_atomic(&self.root.join("massima-vista.txt"), &m.version.to_string())?;
+        // Prima l'attiva: vale già come massima vista. Al contrario, fermandosi a
+        // metà, la versione nuova non sarebbe attiva né più installabile.
         write_atomic(&self.root.join("attiva.txt"), &m.version.to_string())?;
+        write_atomic(&self.root.join("massima-vista.txt"), &m.version.to_string())?;
         Ok(m)
     }
 }

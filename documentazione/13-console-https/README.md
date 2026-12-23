@@ -32,7 +32,7 @@ In laboratorio: `https://127.0.0.1:8443/console` con un certificato PEM di prova
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `592054a1c002b887b9f4ef147740b7edae9ee0e60b5957aceb236dd569585a3b`
+- Impronta dei sorgenti: `634ada18185c04cd9bcb4d3f8d8658d8363130141d11d0e2ea92efc1d3f43988`
 - Sorgenti: `crates/server/src/console.rs`, `crates/server`
 - Programmi: `irss-server`
 
@@ -64,9 +64,9 @@ Comandi:
   ripristina --dati DIR [--da FILE]
       ripristina l'archivio dall'ultima copia o da FILE (centralino spento)
   blocca --dati DIR --radice FILE --revoche FILE --soggetto NOME [--motivo TESTO]
-      blocca una macchina o un tecnico
+      blocca una macchina o un tecnico (centralino spento; se è acceso, dalla console)
   sblocca --dati DIR --radice FILE --revoche FILE --soggetto NOME
-      toglie il blocco
+      toglie il blocco (centralino spento; se è acceso, dalla console)
   verifica-registro --dati DIR
       controlla catena di hash e firme periodiche
   esporta-registro --dati DIR --uscita FILE

@@ -86,6 +86,8 @@ fn gui(args: &[String]) -> Result<(), String> {
             .with_min_inner_size([480.0, 400.0]),
         ..Default::default()
     };
+    let busy = std::sync::Arc::new(());
+    let app_busy = busy.clone();
     let result = eframe::run_native(
         "IRSS-cliente",
         options,
@@ -95,11 +97,17 @@ fn gui(args: &[String]) -> Result<(), String> {
                 handle,
                 cfg,
                 cc.egui_ctx.clone(),
+                app_busy,
             )))
         }),
     );
-    // Lascia finire il salvataggio del registro, se ancora in corso.
-    rt.shutdown_timeout(std::time::Duration::from_secs(10));
+    // Chiudere il runtime interrompe i compiti in corso: prima si aspetta che la
+    // sessione finisca e il registro sia salvato.
+    let start = std::time::Instant::now();
+    while std::sync::Arc::strong_count(&busy) > 1 && start.elapsed().as_secs() < 15 {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    rt.shutdown_timeout(std::time::Duration::from_secs(2));
     result.map_err(|e| format!("window: {e}"))
 }
 
@@ -298,15 +306,12 @@ async fn run(args: &[String]) -> Result<(), String> {
         },
     )
     .await?;
-    let ApiResponse::State(ApiState::Accepted {
-        session_id,
-        technician,
-        ..
-    }) = state
-    else {
+    let ApiResponse::State(ApiState::Accepted { session_id, .. }) = state else {
         println!("Request rejected.");
         return Ok(());
     };
+    // Il nome letto e accettato dal cliente.
+    let technician = view.technician.clone();
 
     let io = client
         .open(session_id, Role::Machine.code(), token)
@@ -323,6 +328,8 @@ async fn run(args: &[String]) -> Result<(), String> {
         irss_transport::establish_on_relay(io, Role::Machine, session_id, &me, server_now(offset))
             .await
             .map_err(|e| e.to_string())?;
+    let customer = cert.peek().map_err(|e| e.to_string())?.organization;
+    rete::check_person(&channel.peer, &view.technician_org, &customer)?;
     println!("==============================================================");
     println!(
         " Session active with {} ({})",
@@ -364,6 +371,7 @@ async fn run(args: &[String]) -> Result<(), String> {
         cert: cert.clone(),
         signer: key.clone() as std::sync::Arc<dyn irss_core_crypto::Signer + Send + Sync>,
         expect_subject: technician.clone(),
+        offset,
     };
     let reason = if args.iter().any(|a| a == "--senza-finestra") {
         let mut front = session::console_front(&technician);

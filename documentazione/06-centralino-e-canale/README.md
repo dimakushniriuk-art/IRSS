@@ -4,7 +4,11 @@
 
 Dopo «Accetta» i due capi aprono un canale TLS 1.3 da capo a capo, legato alle chiavi hardware (firma dell’exporter TLS). Il relay resta cieco.
 
-Lo schermo viaggia su datagrammi cifrati. I pezzi possono arrivare fuori ordine: si ricompongono e si consegnano in sequenza. Un datagramma più vecchio dell’ultimo consegnato si ignora. Se un pezzo manca davvero, oltre la finestra di riordino, si chiede un fotogramma intero, al più ogni 250 ms.
+Lo schermo viaggia su datagrammi cifrati. I pezzi possono arrivare fuori ordine: si ricompongono e si consegnano in sequenza. Un datagramma più vecchio dell’ultimo consegnato si ignora. Se un pezzo manca davvero, oltre la finestra di riordino, si chiede un fotogramma intero, al più ogni 250 ms. Se i datagrammi continuano a non arrivare interi, o uno dei due capi è su TCP, lo schermo passa al flusso ordinato.
+
+Dopo una caduta la stessa sessione riprende: chat e file continuano, i comandi del tecnico dati nel frattempo si scartano.
+
+Un elenco di revoca più vecchio di quello in uso si rifiuta. Una cartella dei dati può essere usata da un solo centralino alla volta.
 
 Il certificato del centralino resta lo stesso ai riavvii. I codici usati e l’archivio stanno in SQLite (`dati/centralino.sqlite`). Il registro eventi è a catena di hash.
 
@@ -32,7 +36,7 @@ Sessioni viste dalla console (il centralino vede i nomi, non i contenuti):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `5ec0cb8d8ef24533d219389db87ab8abc852ddb54716c60e51d312d48d03713a`
+- Impronta dei sorgenti: `377eb736a3b02cda21e5e8d33ced3d1d27b664ed237e5a05eb708ea62620af8d`
 - Sorgenti: `crates/server`, `crates/transport`
 - Programmi: `irss-server`
 
@@ -64,9 +68,9 @@ Comandi:
   ripristina --dati DIR [--da FILE]
       ripristina l'archivio dall'ultima copia o da FILE (centralino spento)
   blocca --dati DIR --radice FILE --revoche FILE --soggetto NOME [--motivo TESTO]
-      blocca una macchina o un tecnico
+      blocca una macchina o un tecnico (centralino spento; se è acceso, dalla console)
   sblocca --dati DIR --radice FILE --revoche FILE --soggetto NOME
-      toglie il blocco
+      toglie il blocco (centralino spento; se è acceso, dalla console)
   verifica-registro --dati DIR
       controlla catena di hash e firme periodiche
   esporta-registro --dati DIR --uscita FILE

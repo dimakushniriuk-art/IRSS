@@ -91,6 +91,7 @@ fn termini_protetti() {
     let p = protect(
         "Premi S3 sul Quadro Elettrico Q12, imposta 24 V e 3,5 bar, poi apri C:\\IRSS\\log.txt su 192.168.1.10:502 via Profinet e il PLC «Avvio».",
         &g,
+        "it",
         "en",
     );
     let terms: Vec<String> = p
@@ -134,6 +135,7 @@ fn apostrofi_e_parole_normali_non_protetti() {
     let p = protect(
         "Controlla l'interruttore e riavvia",
         &Glossary::default(),
+        "it",
         "en",
     );
     assert_eq!(p.masked, "Controlla l'interruttore e riavvia");
@@ -215,14 +217,66 @@ fn glossario() {
     let g = Glossary::parse("# commento\nquadro elettrico | en=electrical cabinet | xx=no\n\nPLC");
     assert_eq!(g.len(), 2);
     assert_eq!(
-        g.find("il Quadro Elettrico nuovo", "en"),
+        g.find("il Quadro Elettrico nuovo", "it", "en"),
         Some((3, 19, "electrical cabinet".into()))
     );
-    assert_eq!(g.find("quadro elettricoX", "en"), None);
+    assert_eq!(g.find("quadro elettricoX", "it", "en"), None);
     assert_eq!(
-        g.find("electrical cabinet", "it"),
+        g.find("electrical cabinet", "en", "it"),
         Some((0, 18, "quadro elettrico".into()))
     );
+}
+
+#[test]
+fn glossario_con_lettere_che_cambiano_lunghezza() {
+    // «İ» in minuscolo si allunga e «ẞ» si accorcia: stessa lunghezza in tutto,
+    // posizioni diverse. Prima qui il programma si fermava.
+    let g = Glossary::parse("PLC\nquadro | en=panel");
+    let t = "İ PLC—ẞ quadro";
+    let (s, e, out) = g.find(t, "it", "en").unwrap();
+    assert_eq!((&t[s..e], out.as_str()), ("PLC", "PLC"));
+    let p = protect(t, &g, "it", "en");
+    assert_eq!(restore(&p.masked, &p), "İ PLC—ẞ panel");
+}
+
+#[test]
+fn glossario_solo_nella_lingua_del_testo() {
+    let g = Glossary::parse("fine | en=end\nProfinet");
+    assert_eq!(g.find("everything is fine", "en", "it"), None);
+    assert!(g.find("the end", "en", "it").is_some());
+    assert!(g.find("Profinet", "de", "it").is_some());
+}
+
+#[test]
+fn segni_e_unita_restano_con_il_numero() {
+    for v in [
+        "-5 °C",
+        "−12,5 mm",
+        "+24 VDC",
+        "≥ 6 bar",
+        "< 200 mbar",
+        "±0,5 mm",
+        "40 kg",
+        "120 l/min",
+        "10 min",
+        "5 kN",
+        "0,6 MPa",
+        "4 kΩ",
+        "80 µm",
+        "180 °F",
+    ] {
+        let p = protect(
+            &format!("porta a {v} e ferma"),
+            &Glossary::default(),
+            "it",
+            "en",
+        );
+        assert_eq!(p.masked, "porta a ZQ0 e ferma", "{v}");
+    }
+    // Un intervallo non è un numero negativo.
+    let p = protect("da 5-10 giri", &Glossary::default(), "it", "en");
+    assert_eq!(restore(&p.masked, &p), "da 5-10 giri");
+    assert_eq!(p.masked, "da ZQ0-ZQ1 giri");
 }
 
 fn tiny_vocab() -> Vocab {
@@ -482,6 +536,7 @@ fn frasi_tecniche_conservano_i_termini() {
         let p = protect(
             "Press S3, wait 10 seconds, check 6 bar on the HMI, motor M2, alarm E-4021.",
             &g,
+            "en",
             lang,
         );
         let back = restore(&p.masked, &p);

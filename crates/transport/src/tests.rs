@@ -624,3 +624,233 @@ async fn client_risolve_localhost() {
     let c = RelayClient::connect_to(&format!("127.0.0.1:{port}"), &cert, None).unwrap();
     assert!(c.api().await.is_ok());
 }
+
+/// Una sessione avviata: canale d'uscita, eventi e motivo della chiusura.
+type Side = (
+    mpsc::Sender<Outgoing>,
+    mpsc::Receiver<Event>,
+    tokio::task::JoinHandle<CloseReason>,
+);
+
+fn start<S>(ch: SecureChannel<S>, flow: Flow) -> Side
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+{
+    let (out, mut out_rx) = mpsc::channel(64);
+    let (ev_tx, ev) = mpsc::channel(256);
+    let h = tokio::spawn(async move { run_session(ch, None, &mut out_rx, ev_tx, flow).await });
+    (out, ev, h)
+}
+
+async fn next(ev: &mut mpsc::Receiver<Event>, secs: u64) -> Event {
+    tokio::time::timeout(Duration::from_secs(secs), ev.recv())
+        .await
+        .expect("evento entro il limite")
+        .expect("canale aperto")
+}
+
+/// Dopo una caduta la sessione riparte con lo stesso `Flow`: i pezzi rimasti in
+/// volo sul canale vecchio non devono fermare l'invio sul nuovo.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn dopo_una_riconnessione_i_file_passano_ancora() {
+    let p = pki();
+    let (addr, cert) = relay().await;
+    let mc = RelayClient::new(addr, &cert).unwrap().force_tcp();
+    let tc = RelayClient::new(addr, &cert).unwrap().force_tcp();
+    let (mf, tf) = (Flow::new(), Flow::new());
+    for giro in 0..3u8 {
+        let (m_io, t_io) = tokio::join!(mc.open(SID, 1, [0; 16]), tc.open(SID, 2, [0; 16]));
+        let (m, t) = both(&p, m_io.unwrap(), t_io.unwrap()).await;
+        let (m_out, _m_ev, mh) = start(m.unwrap(), mf.clone());
+        let (t_out, mut t_ev, th) = start(t.unwrap(), tf.clone());
+        for i in 0..8 {
+            m_out
+                .send(Outgoing::File(vec![giro * 10 + i; 200_000]))
+                .await
+                .unwrap();
+        }
+        for i in 0..8 {
+            assert_eq!(
+                next(&mut t_ev, 10).await,
+                Event::File(vec![giro * 10 + i; 200_000])
+            );
+        }
+        // Caduta con dati in volo: nessuno dei due saluta.
+        m_out
+            .send(Outgoing::File(vec![0; 4_000_000]))
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        th.abort();
+        mh.abort();
+        let _ = (th.await, mh.await);
+        drop(t_out);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// Macchina su QUIC e tecnico su TCP: i datagrammi non possono arrivare, lo
+/// schermo deve passare al flusso invece di restare nero.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn schermo_con_il_tecnico_solo_su_tcp() {
+    let p = pki();
+    let (addr, cert) = relay().await;
+    let mc = RelayClient::new(addr, &cert).unwrap();
+    let tc = RelayClient::new(addr, &cert).unwrap().force_tcp();
+    let (m_io, t_io) = tokio::join!(mc.open(SID, 1, [0; 16]), tc.open(SID, 2, [0; 16]));
+    let (m_io, t_io) = (m_io.unwrap(), t_io.unwrap());
+    let dg = m_io.connection();
+    assert!(dg.is_some(), "la macchina è su QUIC");
+    let (m, t) = both(&p, m_io, t_io).await;
+    let mut m = m.unwrap();
+    m.attach_relay(dg.unwrap());
+    let (m_out, mut m_ev, _mh) = start(m, Flow::new());
+    let (_t_out, mut t_ev, _th) = start(t.unwrap(), Flow::new());
+    m_out.send(Outgoing::Screen(vec![1; 5000])).await.unwrap();
+    assert_eq!(
+        next(&mut m_ev, 5).await,
+        Event::Ctrl(b"need-full".to_vec()),
+        "la macchina deve rimandare l'immagine intera"
+    );
+    m_out.send(Outgoing::Screen(vec![2; 5000])).await.unwrap();
+    assert_eq!(next(&mut t_ev, 5).await, Event::Screen(vec![2; 5000]));
+}
+
+/// Inoltro UDP davanti al relay; verso il programma passano solo i pacchetti
+/// della misura che `keep` accetta.
+async fn ponte(
+    addr: std::net::SocketAddr,
+    keep: impl Fn(usize) -> bool + Send + 'static,
+) -> std::net::SocketAddr {
+    let front = Arc::new(tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap());
+    let via = front.local_addr().unwrap();
+    let up = Arc::new(tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap());
+    let peer = Arc::new(tokio::sync::Mutex::new(None));
+    {
+        let (front, up, peer) = (front.clone(), up.clone(), peer.clone());
+        tokio::spawn(async move {
+            let mut b = vec![0u8; 4096];
+            while let Ok((n, from)) = front.recv_from(&mut b).await {
+                *peer.lock().await = Some(from);
+                let _ = up.send_to(&b[..n], addr).await;
+            }
+        });
+    }
+    tokio::spawn(async move {
+        let mut b = vec![0u8; 4096];
+        while let Ok((n, _)) = up.recv_from(&mut b).await {
+            let to = *peer.lock().await;
+            if let (Some(to), true) = (to, keep(n)) {
+                let _ = front.send_to(&b[..n], to).await;
+            }
+        }
+    });
+    via
+}
+
+/// Il tratto verso il tecnico è più stretto di quello della macchina: i
+/// datagrammi interi non passano mai, e lo schermo deve arrivare lo stesso.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn schermo_con_il_tratto_del_tecnico_piu_stretto() {
+    let p = pki();
+    let (addr, cert) = relay().await;
+    let via = ponte(addr, |n| n <= 1250).await;
+    let mc = RelayClient::new(addr, &cert).unwrap();
+    let tc = RelayClient::new(via, &cert).unwrap();
+    let (m_io, t_io) = tokio::join!(mc.open(SID, 1, [0; 16]), tc.open(SID, 2, [0; 16]));
+    let (m_io, t_io) = (m_io.unwrap(), t_io.unwrap());
+    let (md, td) = (m_io.connection().unwrap(), t_io.connection().unwrap());
+    let wide = md.clone();
+    let (m, t) = both(&p, m_io, t_io).await;
+    let (mut m, mut t) = (m.unwrap(), t.unwrap());
+    m.attach_relay(md);
+    t.attach_relay(td);
+    // La macchina scopre che il suo tratto è largo.
+    for _ in 0..100 {
+        if wide.max_datagram_size().unwrap() > 1300 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(wide.max_datagram_size().unwrap() > 1300);
+    let (m_out, mut m_ev, _mh) = start(m, Flow::new());
+    let (_t_out, mut t_ev, _th) = start(t, Flow::new());
+    // La macchina manda un'immagine intera a ogni richiesta.
+    m_out.send(Outgoing::Screen(vec![1; 5000])).await.unwrap();
+    tokio::spawn(async move {
+        while let Some(ev) = m_ev.recv().await {
+            if ev == Event::Ctrl(b"need-full".to_vec()) {
+                let _ = m_out.send(Outgoing::Screen(vec![1; 5000])).await;
+            }
+        }
+    });
+    loop {
+        if next(&mut t_ev, 10).await == Event::Screen(vec![1; 5000]) {
+            break;
+        }
+    }
+}
+
+/// L'ultimo aggiornamento perso prima che lo schermo si fermi: nessun messaggio
+/// successivo lo rivela, eppure il tecnico deve chiederlo di nuovo.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn ultimo_aggiornamento_perso_si_richiede() {
+    let p = pki();
+    let (addr, cert) = relay().await;
+    // Rete tra relay e tecnico, che a comando perde tutto.
+    let lose = Arc::new(AtomicBool::new(false));
+    let via = {
+        let lose = lose.clone();
+        ponte(addr, move |_| !lose.load(Ordering::SeqCst)).await
+    };
+    let mc = RelayClient::new(addr, &cert).unwrap();
+    let tc = RelayClient::new(via, &cert).unwrap();
+    let (m_io, t_io) = tokio::join!(mc.open(SID, 1, [0; 16]), tc.open(SID, 2, [0; 16]));
+    let (m_io, t_io) = (m_io.unwrap(), t_io.unwrap());
+    let (md, td) = (m_io.connection(), t_io.connection());
+    assert!(md.is_some() && td.is_some(), "tutti e due su QUIC");
+    let (m, t) = both(&p, m_io, t_io).await;
+    let (mut m, mut t) = (m.unwrap(), t.unwrap());
+    m.attach_relay(md.unwrap());
+    t.attach_relay(td.unwrap());
+    let (m_out, mut m_ev, _mh) = start(m, Flow::new());
+    let (_t_out, mut t_ev, _th) = start(t, Flow::new());
+    m_out.send(Outgoing::Screen(vec![1; 3000])).await.unwrap();
+    assert_eq!(next(&mut t_ev, 5).await, Event::Screen(vec![1; 3000]));
+
+    lose.store(true, Ordering::SeqCst);
+    m_out.send(Outgoing::Screen(vec![2; 3000])).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    lose.store(false, Ordering::SeqCst);
+
+    assert_eq!(next(&mut m_ev, 5).await, Event::Ctrl(b"need-full".to_vec()));
+    m_out.send(Outgoing::Screen(vec![3; 3000])).await.unwrap();
+    loop {
+        match next(&mut t_ev, 5).await {
+            Event::Ctrl(b) => assert_eq!(b, b"need-full"),
+            e => {
+                assert_eq!(e, Event::Screen(vec![3; 3000]));
+                break;
+            }
+        }
+    }
+}
+
+/// Chi rientra dopo una caduta trova la propria connessione morta in attesa nel
+/// relay: vale la nuova, non un rifiuto.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn chi_rientra_sostituisce_la_propria_attesa() {
+    let p = pki();
+    let (addr, cert) = relay().await;
+    let mc = RelayClient::new(addr, &cert).unwrap();
+    let tc = RelayClient::new(addr, &cert).unwrap();
+    let _morta = mc.open(SID, 1, [0; 16]).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let nuova = mc.open(SID, 1, [0; 16]).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let t_io = tc.open(SID, 2, [0; 16]).await.unwrap();
+    let (m, t) = tokio::time::timeout(Duration::from_secs(5), both(&p, nuova, t_io))
+        .await
+        .expect("i due capi si trovano");
+    assert!(m.is_ok() && t.is_ok());
+}

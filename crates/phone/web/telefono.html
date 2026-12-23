@@ -223,11 +223,16 @@ video { width: 100%; height: 100%; object-fit: cover; display: block; position: 
   async function avvia() {
     $("avvia").disabled = true;
     $("errore").classList.add("nascosto");
+    var video = null;
     try {
-      var video = await apriCamera(verso);
+      video = await apriCamera(verso);
       var audio = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
       flusso = new MediaStream(video.getVideoTracks().concat(audio.getAudioTracks()));
-    } catch (e) { errore(T.e_camera); return; }
+    } catch (e) {
+      // Microfono negato: la fotocamera già aperta non resta accesa.
+      if (video) video.getTracks().forEach(function (t) { t.stop(); });
+      errore(T.e_camera); return;
+    }
     $("inizio").classList.add("nascosto");
     $("sessione").classList.remove("nascosto");
     $("anteprima").srcObject = flusso;
@@ -302,8 +307,11 @@ video { width: 100%; height: 100%; object-fit: cover; display: block; position: 
     try {
       var v = await apriCamera(nuovo);
       var t = v.getVideoTracks()[0];
-      await videoSender.replaceTrack(t);
+      // Chiuso mentre la fotocamera si apriva.
+      if (!flusso) { t.stop(); return; }
       flusso.addTrack(t);
+      await videoSender.replaceTrack(t);
+      if (!flusso) return;
       verso = nuovo;
       $("anteprima").srcObject = flusso;
       $("anteprima").style.transform = verso === "user" ? "scaleX(-1)" : "";

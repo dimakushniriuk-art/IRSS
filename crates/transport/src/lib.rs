@@ -24,7 +24,7 @@ mod wire;
 
 pub use channel::{
     CloseReason, Event, Outgoing, PeerIdentity, Role, SecureChannel, establish, establish_on_relay,
-    run_session,
+    run_session, while_disconnected,
 };
 pub use flow::{Flow, FlowStats};
 pub use relay::{

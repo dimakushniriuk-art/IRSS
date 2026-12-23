@@ -147,3 +147,68 @@ fn nomi_e_versioni() {
     assert!("1.2".parse::<Version>().is_err());
     assert!(Version(1, 10, 0) > Version(1, 9, 9));
 }
+
+/// Interruzione tra i due file di stato: la versione nuova è già attiva e
+/// quella vecchia resta rifiutata.
+#[test]
+fn fermato_a_meta_la_versione_nuova_e_attiva() {
+    let (d, key, bytes) = setup("1.2.0");
+    let inst = Install::new(&d.path().join("inst"));
+    std::fs::create_dir_all(d.path().join("inst/massima-vista.txt")).unwrap();
+    assert!(
+        inst.apply(&bytes, &d.path().join("src"), &policy(&key), NOW + 10)
+            .is_err()
+    );
+    assert_eq!(inst.active(), Some(Version(1, 2, 0)));
+    assert_eq!(inst.highest_seen(), Some(Version(1, 2, 0)));
+}
+
+/// Centralino finto: `len` byte di file, a pezzi da 1000.
+struct Pezzi(usize);
+
+impl irss_transport::ServerHandler for Pezzi {
+    fn authorize_join(&self, _: [u8; 16], _: u8, _: [u8; 16]) -> Result<(), String> {
+        Err("no".into())
+    }
+    fn api(&self, request: &[u8]) -> Vec<u8> {
+        let Ok(irss_proto::ApiRequest::FetchUpdateFile { offset, .. }) =
+            irss_proto::ApiRequest::from_bytes(request)
+        else {
+            panic!()
+        };
+        let n = (self.0 - offset as usize).min(1000);
+        irss_proto::ApiResponse::UpdateChunk {
+            data: vec![7; n],
+            last: offset as usize + n == self.0,
+        }
+        .to_bytes()
+        .unwrap()
+    }
+}
+
+async fn scarica(len: usize, size: u64) -> Result<Vec<u8>, String> {
+    let relay = irss_transport::RelayServer::bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let addr = relay.local_addr().unwrap();
+    let cert = relay.certificate_der();
+    tokio::spawn(relay.serve(std::sync::Arc::new(Pezzi(len))));
+    let client = irss_transport::RelayClient::new(addr, &cert).unwrap();
+    let mut api = client.api().await.unwrap();
+    let file = FileEntry {
+        name: "irss-ui-tech.exe".into(),
+        size,
+        sha256: vec![0; 32],
+    };
+    fetch::download(&mut api, "tecnico", &file).await
+}
+
+/// Il centralino chiude chi fa più di 20 richieste al secondo: un programma di
+/// molti pezzi deve arrivare lo stesso.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn un_file_di_molti_pezzi_si_scarica() {
+    assert_eq!(scarica(45_500, 45_500).await.unwrap().len(), 45_500);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn un_file_piu_lungo_del_manifesto_si_ferma() {
+    assert!(scarica(1_000_000, 2_500).await.is_err());
+}

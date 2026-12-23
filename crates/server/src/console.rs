@@ -46,10 +46,17 @@ pub struct Console {
     pub relay: RelayHealth,
     /// Limiti del relay.
     pub limits: RelayLimits,
-    sessioni: Mutex<HashMap<String, (String, u64)>>,
+    sessioni: Mutex<HashMap<String, Accesso>>,
     login: Mutex<HashMap<std::net::IpAddr, (Instant, u32)>>,
     /// Ultima consultazione registrata per amministratore e pagina.
     consulti: Mutex<HashMap<(String, String), Instant>>,
+}
+
+/// Chi è entrato nella console. Il certificato si ricontrolla a ogni pagina.
+struct Accesso {
+    chi: String,
+    cert: Certificate,
+    scade: u64,
 }
 
 impl Console {
@@ -235,13 +242,20 @@ fn cookie_sessione(req: &Request<Incoming>) -> Option<String> {
 fn chi(c: &Console, req: &Request<Incoming>, now: u64) -> Option<String> {
     let id = cookie_sessione(req)?;
     let mut s = c.sessioni.lock().unwrap_or_else(|p| p.into_inner());
-    s.retain(|_, (_, exp)| *exp >= now);
-    s.get(&id).map(|(who, _)| who.clone())
+    s.retain(|_, a| a.scade >= now);
+    let valido = broker(c).admin_still_valid(&s.get(&id)?.cert, now);
+    if !valido {
+        s.remove(&id);
+    }
+    s.get(&id).map(|a| a.chi.clone())
 }
 
 fn ammetti_login(c: &Console, ip: std::net::IpAddr) -> bool {
     let mut m = c.login.lock().unwrap_or_else(|p| p.into_inner());
     let now = Instant::now();
+    if m.len() > 10_000 {
+        m.retain(|_, (t, _)| now.duration_since(*t) < Duration::from_secs(60));
+    }
     let e = m.entry(ip).or_insert((now, 0));
     if now.duration_since(e.0) >= Duration::from_secs(60) {
         *e = (now, 0);
@@ -642,7 +656,9 @@ pub async fn rispondi(
                 );
             }
         };
-        match broker(c).admin_login(&cert, challenge, &sig, now) {
+        // Il lucchetto va lasciato prima del `match`: la pagina di accesso lo riprende.
+        let esito = broker(c).admin_login(&cert, challenge, &sig, now);
+        match esito {
             Ok(who) => {
                 let Ok(nonce) = irss_core_crypto::random_nonce() else {
                     return html(
@@ -652,10 +668,14 @@ pub async fn rispondi(
                     );
                 };
                 let token = hex(&nonce);
-                c.sessioni
-                    .lock()
-                    .unwrap_or_else(|p| p.into_inner())
-                    .insert(token.clone(), (who, now + SESSION_TTL));
+                c.sessioni.lock().unwrap_or_else(|p| p.into_inner()).insert(
+                    token.clone(),
+                    Accesso {
+                        chi: who,
+                        cert,
+                        scade: now + SESSION_TTL,
+                    },
+                );
                 let cookie = format!(
                     "irss_console={token}; HttpOnly; Secure; SameSite=Strict; Path=/console"
                 );
@@ -810,17 +830,20 @@ pub async fn rispondi(
                 let msg = match parse_hex(campo(&form, "cert"))
                     .and_then(|b| Certificate::from_bytes(&b).ok())
                 {
-                    Some(cert) => match broker(c).load_signed_cert(cert, now) {
-                        Ok(s) => {
-                            broker(c).record_console(
-                                now,
-                                &who,
-                                &format!("caricato certificato di {s}"),
-                            );
-                            format!("Caricato: {s}")
+                    Some(cert) => {
+                        let esito = broker(c).load_signed_cert(cert, now);
+                        match esito {
+                            Ok(s) => {
+                                broker(c).record_console(
+                                    now,
+                                    &who,
+                                    &format!("caricato certificato di {s}"),
+                                );
+                                format!("Caricato: {s}")
+                            }
+                            Err(e) => e.to_string(),
                         }
-                        Err(e) => e.to_string(),
-                    },
+                    }
                     None => "certificato non valido".into(),
                 };
                 html(
@@ -839,18 +862,26 @@ pub async fn rispondi(
                     .and_then(|b| RevocationList::from_bytes(&b).ok())
                 {
                     Some(crl) => match crl.to_bytes() {
-                        Ok(bytes) => match broker(c).load_signed_crl(crl, now) {
-                            Ok(()) => {
-                                let _ = std::fs::write(&c.crl_path, bytes);
-                                broker(c).record_console(
-                                    now,
-                                    &who,
-                                    "caricato elenco di revoca firmato",
-                                );
-                                "Elenco di revoca caricato.".into()
+                        Ok(bytes) => {
+                            let esito = broker(c).load_signed_crl(crl, now);
+                            match esito {
+                                Ok(()) => {
+                                    broker(c).record_console(
+                                        now,
+                                        &who,
+                                        "caricato elenco di revoca firmato",
+                                    );
+                                    match std::fs::write(&c.crl_path, bytes) {
+                                        Ok(()) => "Elenco di revoca caricato.".into(),
+                                        Err(e) => format!(
+                                            "Elenco di revoca caricato e conservato nell'archivio, ma {} non è stato aggiornato: {e}",
+                                            c.crl_path.display()
+                                        ),
+                                    }
+                                }
+                                Err(e) => e.to_string(),
                             }
-                            Err(e) => e.to_string(),
-                        },
+                        }
                         Err(e) => e.to_string(),
                     },
                     None => "elenco non valido".into(),

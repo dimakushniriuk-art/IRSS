@@ -83,6 +83,8 @@ pub struct ClientApp {
     last_scan: Instant,
     /// Testi nella lingua del cliente (italiano finché manca la configurazione).
     t: &'static Testi,
+    /// Tenuto da ogni sessione finché il suo registro non è salvato.
+    busy: Arc<()>,
 }
 
 fn key_phase(error: Option<String>) -> Phase {
@@ -100,6 +102,7 @@ impl ClientApp {
         rt: tokio::runtime::Handle,
         cfg: Result<Config, String>,
         ctx: egui::Context,
+        busy: Arc<()>,
     ) -> Self {
         theme::apply(&ctx);
         let (tx, rx) = channel();
@@ -110,6 +113,7 @@ impl ClientApp {
         let t = &EN;
         let mut app = ClientApp {
             t,
+            busy,
             rt,
             cfg,
             net,
@@ -313,6 +317,7 @@ impl ClientApp {
             profile,
             session_id,
             token,
+            offset,
             technician,
             ..
         } = s;
@@ -337,16 +342,30 @@ impl ClientApp {
         if let Ok(mut s) = shared.lock() {
             s.hub = Some(hub.clone());
         }
-        if let Some(n) = net.clone() {
-            let sh = shared.clone();
-            let idw = id.clone();
-            let client_w = client.clone();
-            let lang_w = lang.clone();
-            let rec_w = rec.clone();
+        if let Some(net) = net.clone() {
             self.rt.spawn(rete::watch_party(
-                n, idw, client_w, token, session_id, lang_w, sh, rec_w,
+                rete::PartyLink {
+                    net,
+                    id: id.clone(),
+                    client: client.clone(),
+                    token,
+                    session_id,
+                    offset,
+                    lang: lang.clone(),
+                    hub: hub.clone(),
+                    cmds: cmd_tx.clone(),
+                },
+                shared.clone(),
+                rec.clone(),
             ));
         }
+        let copies = self.rt.spawn(rete::keep_log(
+            rec.clone(),
+            id.clone(),
+            audit.clone(),
+            logs_dir.clone(),
+        ));
+        let busy = self.busy.clone();
         self.rt.spawn(async move {
             let rejoin = net.map(|n| crate::session::Rejoin {
                 client: client.clone(),
@@ -357,10 +376,8 @@ impl ClientApp {
                 cert: id.cert.clone(),
                 signer: id.clone() as Arc<dyn irss_core_crypto::Signer + Send + Sync>,
                 expect_subject: technician.clone(),
+                offset,
             });
-            if let Ok(mut s) = sh.lock() {
-                s.hub = Some(hub.clone());
-            }
             let front = Front {
                 cmds,
                 show,
@@ -380,6 +397,8 @@ impl ClientApp {
                 s.closed = Some(close_text(t, &reason));
                 s.repaint();
             }
+            copies.abort();
+            let _ = copies.await;
             let notes = rete::finish_log(
                 rec.finish(&reason.to_string()),
                 &id,
@@ -389,6 +408,7 @@ impl ClientApp {
             )
             .await;
             client.shutdown().await;
+            drop(busy);
             let _ = tx.send(Msg::Notes(notes));
             ctx.request_repaint();
         });

@@ -2,8 +2,8 @@
 //! canale, scrive su disco, invia i blocchi e avvisa l'interfaccia.
 
 use crate::{
-    DirEntry, FileError, FileMsg, FileRecord, OutgoingFile, Receiver, collect_send, is_executable,
-    list_dir, under_root,
+    DirEntry, Direction, FileError, FileMsg, FileRecord, OutgoingFile, Receiver, collect_send,
+    is_executable, list_dir, shared_path, shared_rel_path,
 };
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -18,6 +18,8 @@ pub struct WorkerConfig {
     pub dest: PathBuf,
     /// Trasferimento file concesso dal cliente in questa sessione.
     pub allowed: bool,
+    /// L'altro capo può elencare e prelevare dalla cartella dei file ricevuti.
+    pub serve: bool,
     /// Registro dei file (una riga per file).
     pub log: Option<PathBuf>,
 }
@@ -98,6 +100,8 @@ enum Cmd {
     SetDest(PathBuf),
     ListRemote(String),
     Pull(String),
+    Lost,
+    Back,
     Stop,
 }
 
@@ -155,6 +159,16 @@ impl FileWorker {
         let _ = self.tx.send(Cmd::Pull(path));
     }
 
+    /// La rete è caduta: il file in corso torna in coda e si aspetta.
+    pub fn lost(&self) {
+        let _ = self.tx.send(Cmd::Lost);
+    }
+
+    /// Riconnesso: si propone di nuovo il file, che riprende da dov'era.
+    pub fn back(&self) {
+        let _ = self.tx.send(Cmd::Back);
+    }
+
     /// Ferma il lavoratore (a fine sessione). I trasferimenti in corso restano
     /// riprendibili.
     pub fn stop(&self) {
@@ -175,6 +189,10 @@ struct State {
     receiver: Option<Receiver>,
     queue: VecDeque<(PathBuf, String)>,
     outgoing: Option<OutgoingFile>,
+    /// Voce della coda da cui viene il file in uscita.
+    source: Option<(PathBuf, String)>,
+    /// Rete caduta: non parte nulla.
+    paused: bool,
     next_id: u32,
     next_list: u32,
     last_in_pct: u64,
@@ -233,6 +251,10 @@ impl State {
     }
 
     fn start_next(&mut self) {
+        if self.paused {
+            self.queue_notice();
+            return;
+        }
         while self.outgoing.is_none() {
             let Some((path, remote)) = self.queue.pop_front() else {
                 self.queue_notice();
@@ -250,6 +272,7 @@ impl State {
                 Ok(o) => {
                     let offer = o.offer();
                     self.outgoing = Some(o);
+                    self.source = Some((path, remote));
                     self.last_out_pct = 0;
                     self.send(&offer);
                     self.queue_notice();
@@ -312,10 +335,9 @@ impl State {
             } => self.on_chunk(id, index, lz4, &data),
             FileMsg::End { id, sha256 } => self.on_end(id, &sha256),
             FileMsg::Cancel { id } => {
-                if let Some(r) = self.receiver.as_mut()
+                if let Some(r) = self.receiver.as_mut().filter(|r| r.is_current(id))
                     && let Some(rec) = r.abort()
                 {
-                    let _ = id;
                     self.log(&rec);
                     (self.notify)(Notice::Failed {
                         name: rec.name,
@@ -361,8 +383,32 @@ impl State {
         }
     }
 
+    /// Il canale è caduto: ciò che era in viaggio è perso. Il parziale resta.
+    fn on_lost(&mut self) {
+        self.paused = true;
+        if let Some(rec) = self.receiver.as_mut().and_then(Receiver::abort) {
+            self.log(&rec);
+        }
+        if self.outgoing.take().is_some()
+            && let Some(s) = self.source.take()
+        {
+            self.queue.push_front(s);
+        }
+        self.queue_notice();
+    }
+
     fn enqueue_rel(&mut self, rel: &str) {
-        match under_root(&self.cfg.dest, rel) {
+        let path = if self.cfg.serve {
+            match shared_rel_path(rel) {
+                // La cartella intera non si preleva: contiene i registri.
+                Ok(rel) if rel.is_empty() => Err(FileError::BadName),
+                Ok(rel) => shared_path(&self.cfg.dest, &rel),
+                Err(e) => Err(e),
+            }
+        } else {
+            Err(FileError::Protocol("this folder is not shared"))
+        };
+        match path {
             Ok(p) => self.enqueue(p),
             Err(e) => (self.notify)(Notice::Failed {
                 name: rel.to_owned(),
@@ -379,11 +425,20 @@ impl State {
             });
             return;
         }
-        let listed = crate::safe_rel_path(path).and_then(|rel| {
-            under_root(&self.cfg.dest, &rel).and_then(|p| {
-                let _ = std::fs::create_dir_all(&self.cfg.dest);
-                list_dir(&p).map(|entries| (rel, entries))
-            })
+        if !self.cfg.serve {
+            self.send(&FileMsg::ListFailed {
+                id,
+                reason: "the technician's folder is not shared".into(),
+            });
+            return;
+        }
+        let _ = std::fs::create_dir_all(&self.cfg.dest);
+        let listed = shared_rel_path(path).and_then(|rel| {
+            let mut entries = list_dir(&shared_path(&self.cfg.dest, &rel)?)?;
+            if rel.is_empty() {
+                entries.retain(|e| shared_rel_path(&e.name).is_ok());
+            }
+            Ok((rel, entries))
         });
         match listed {
             Ok((path, entries)) => self.send(&FileMsg::Listed { id, path, entries }),
@@ -414,10 +469,15 @@ impl State {
                 }
             }
         }
+        // Chi invia ne manda uno alla volta: una proposta nuova vuol dire che
+        // quella di prima è stata lasciata (caduta di rete).
+        if let Some(rec) = self.receiver.as_mut().and_then(Receiver::abort) {
+            self.log(&rec);
+        }
         let Some(r) = self.receiver.as_mut() else {
             return;
         };
-        match r.offer(id, name, size, key) {
+        match shared_rel_path(name).and_then(|name| r.offer(id, &name, size, key)) {
             Ok(accept) => {
                 let resumed =
                     matches!(accept, FileMsg::Accept { from_chunk, .. } if from_chunk > 0);
@@ -440,7 +500,8 @@ impl State {
     }
 
     fn on_chunk(&mut self, id: u32, index: u64, lz4: bool, data: &[u8]) {
-        let Some(r) = self.receiver.as_mut() else {
+        // Un pezzo di un trasferimento lasciato non tocca quello in corso.
+        let Some(r) = self.receiver.as_mut().filter(|r| r.is_current(id)) else {
             return;
         };
         match r.chunk(id, index, lz4, data) {
@@ -456,14 +517,15 @@ impl State {
                     });
                 }
             }
-            Err(e) => self.in_failed(id, &e),
+            Err(e) => self.in_failed(id, &e, None),
         }
     }
 
     fn on_end(&mut self, id: u32, sha256: &[u8]) {
-        let Some(r) = self.receiver.as_mut() else {
+        let Some(r) = self.receiver.as_mut().filter(|r| r.is_current(id)) else {
             return;
         };
+        let was = r.current().map(|(n, s)| (n.to_owned(), s));
         match r.end(id, sha256) {
             Ok((path, mut record)) => {
                 record.millis = self.in_started.elapsed().as_millis() as u64;
@@ -471,15 +533,26 @@ impl State {
                 self.send(&FileMsg::Done { id });
                 (self.notify)(Notice::Received { path, record });
             }
-            Err(e) => self.in_failed(id, &e),
+            Err(e) => self.in_failed(id, &e, was),
         }
     }
 
-    fn in_failed(&mut self, id: u32, e: &FileError) {
+    /// `was`: il file, quando il destinatario l'ha già lasciato (impronta
+    /// diversa, nome finale non scrivibile).
+    fn in_failed(&mut self, id: u32, e: &FileError, was: Option<(String, u64)>) {
         let Some(r) = self.receiver.as_mut() else {
             return;
         };
-        let rec = r.fail(e);
+        let rec = r.fail(e).or_else(|| {
+            was.map(|(name, size)| FileRecord {
+                name,
+                size,
+                sha256: "-".into(),
+                direction: Direction::In,
+                outcome: format!("fallito: {e}"),
+                millis: 0,
+            })
+        });
         self.send(&FileMsg::Failed {
             id,
             reason: e.to_string(),
@@ -547,6 +620,8 @@ fn run(
         receiver: None,
         queue: VecDeque::new(),
         outgoing: None,
+        source: None,
+        paused: false,
         next_id: 0,
         next_list: 0,
         last_in_pct: 0,
@@ -573,6 +648,11 @@ fn run(
         match cmd {
             Some(Cmd::Incoming(b)) => s.handle(&b),
             Some(Cmd::Stop) => break,
+            Some(Cmd::Lost) => s.on_lost(),
+            Some(Cmd::Back) => {
+                s.paused = false;
+                s.start_next();
+            }
             Some(Cmd::Send(p)) => s.enqueue(p),
             Some(Cmd::CancelCurrent) => s.cancel_current(),
             Some(Cmd::CancelAll) => {

@@ -7,6 +7,7 @@ use irss_core_crypto::random_nonce;
 use irss_proto::{
     CertKind, MAX_TECHS, Participant, PartyOp, PartyView, Profile, invite_from_text, invite_to_text,
 };
+use std::io::{Read, Seek, SeekFrom};
 
 /// Validità di un invito (secondi).
 pub const INVITE_TTL: u64 = 10 * 60;
@@ -182,6 +183,15 @@ impl Broker {
         }
     }
 
+    fn member_session(&self, room_id: &Id, name: &str) -> Option<Id> {
+        self.rooms
+            .get(room_id)?
+            .members
+            .iter()
+            .find(|m| m.name == name)
+            .map(|m| m.session_id)
+    }
+
     /// Crea un invito. Solo un tecnico già nella stanza.
     pub fn create_invite(
         &mut self,
@@ -246,12 +256,7 @@ impl Broker {
         if room.members.iter().any(|m| m.name == tech.subject) {
             return self.fail(now, "invito", BrokerError::NotAuthorized);
         }
-        let open = self
-            .requests
-            .values()
-            .filter(|r| matches!(r.state, RequestState::Accepted { .. }) && !r.closed)
-            .count();
-        if open >= crate::MAX_SESSIONS {
+        if self.open_sessions() >= crate::MAX_SESSIONS {
             return self.fail(now, "invito", BrokerError::TooManySessions);
         }
         if self.blocked(&room.machine) {
@@ -408,14 +413,13 @@ impl Broker {
                 }
                 // Il collega resta. Chi passa la sessione esce, tranne il
                 // primo tecnico: la sua sessione tiene aperto il canale
-                // con la macchina, quindi resta in sola visione.
-                if *session != room_id {
-                    if let Some(r) = self.requests.get_mut(session) {
-                        r.closed = true;
-                    }
-                    if let Some(room) = self.rooms.get_mut(&room_id) {
-                        room.members.retain(|m| m.name != who.subject);
-                    }
+                // con la macchina, quindi resta in sola visione. Conta la
+                // sessione di chi chiama, non quella scritta nella richiesta.
+                let own = self
+                    .member_session(&room_id, &who.subject)
+                    .unwrap_or(room_id);
+                if own != room_id {
+                    self.shut(&own);
                     self.record(
                         now,
                         format!("{} passa la sessione a {to} e esce", who.subject),
@@ -481,24 +485,10 @@ impl Broker {
                     return self.fail(now, "comando", BrokerError::WrongRole);
                 }
                 let target = target.clone();
-                let session_id = self.rooms.get(&room_id).and_then(|r| {
-                    r.members
-                        .iter()
-                        .find(|m| m.name == target)
-                        .map(|m| m.session_id)
-                });
-                let Some(session_id) = session_id else {
+                let Some(session_id) = self.member_session(&room_id, &target) else {
                     return self.fail(now, "comando", BrokerError::NotInRoom);
                 };
-                if let Some(r) = self.requests.get_mut(&session_id) {
-                    r.closed = true;
-                }
-                if let Some(room) = self.rooms.get_mut(&room_id) {
-                    room.members.retain(|m| m.name != target);
-                    if room.commander.as_deref() == Some(target.as_str()) {
-                        room.commander = None;
-                    }
-                }
+                self.shut(&session_id);
                 self.record(now, format!("l'operatore caccia {target} dalla sessione"));
             }
         }
@@ -525,6 +515,15 @@ impl Broker {
             self.record(now, format!("{} prende il gettone libero", who.subject));
         }
         self.persist_or_flag();
+        if !self.rooms.contains_key(&room_id) {
+            // Cacciato il primo tecnico: la stanza è chiusa.
+            return Ok(PartyView {
+                room: room_id,
+                machine,
+                commander: None,
+                participants: Vec::new(),
+            });
+        }
         self.party_view(&room_id)
     }
 
@@ -557,6 +556,7 @@ impl Broker {
         if name.is_empty()
             || name.contains('/')
             || name.contains('\\')
+            || name.contains(':')
             || name.contains("..")
             || name.len() > 120
         {
@@ -565,13 +565,21 @@ impl Broker {
         let Some(dir) = &self.updates_dir else {
             return Err(BrokerError::UnknownRequest);
         };
-        let path = dir.join(component).join(name);
-        let bytes = std::fs::read(&path).map_err(|_| BrokerError::UnknownRequest)?;
-        let start = usize::try_from(offset).unwrap_or(usize::MAX);
-        if start > bytes.len() {
-            return Err(BrokerError::UnknownRequest);
-        }
-        let end = (start + irss_proto::api::LOG_PART).min(bytes.len());
-        Ok((bytes[start..end].to_vec(), end == bytes.len()))
+        // Solo il pezzo chiesto: chiunque può chiamare qui, a centralino fermo
+        // sul lucchetto, e un programma intero pesa decine di MB.
+        let read = || -> std::io::Result<Option<(Vec<u8>, bool)>> {
+            let mut f = std::fs::File::open(dir.join(component).join(name))?;
+            let len = f.metadata()?.len();
+            if offset > len {
+                return Ok(None);
+            }
+            f.seek(SeekFrom::Start(offset))?;
+            let mut data = Vec::new();
+            f.take(irss_proto::api::LOG_PART as u64)
+                .read_to_end(&mut data)?;
+            let last = offset + data.len() as u64 >= len;
+            Ok(Some((data, last)))
+        };
+        read().ok().flatten().ok_or(BrokerError::UnknownRequest)
     }
 }

@@ -17,7 +17,7 @@ pub mod session_log;
 mod signed;
 
 pub use api::{ApiRequest, ApiResponse, ApiState, PendingView};
-pub use cert::{CertBody, CertKind, Certificate, Env, RevocationList, TrustAnchor};
+pub use cert::{CertBody, CertKind, Certificate, Env, RevocationBody, RevocationList, TrustAnchor};
 pub use nonce::NonceStore;
 pub use party::{
     INVITE_PREFIX, MAX_TECHS, Participant, PartyOp, PartyView, invite_from_text, invite_to_text,

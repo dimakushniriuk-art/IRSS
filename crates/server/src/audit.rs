@@ -9,7 +9,7 @@
 
 use irss_core_crypto::{Domain, PublicKey, Signer, SoftKey, hex, sha256};
 use std::fs::{File, OpenOptions};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
 /// Intervallo predefinito tra due firme della catena (secondi).
@@ -34,6 +34,8 @@ fn clean(what: &str) -> String {
 #[derive(Debug)]
 pub struct AuditLog {
     file: Option<File>,
+    /// Byte già scritti per intero.
+    len: u64,
     last: [u8; 32],
 }
 
@@ -42,35 +44,49 @@ impl AuditLog {
     pub fn memory() -> Self {
         AuditLog {
             file: None,
+            len: 0,
             last: GENESIS,
         }
     }
 
-    /// Apre il registro su disco dopo averne verificato l'intera catena.
-    pub fn open(path: &Path) -> Result<Self, String> {
-        let last = if path.exists() {
-            verify(path)?.1
-        } else {
-            GENESIS
-        };
-        let file = OpenOptions::new()
+    /// Apre il registro su disco dopo averne verificato l'intera catena. Una
+    /// coda senza fine riga è una scrittura interrotta (corrente mancata, disco
+    /// pieno): viene tolta e restituita, perché chi apre la registri.
+    pub fn open(path: &Path) -> Result<(Self, Option<String>), String> {
+        let err = |e: std::io::Error| format!("{}: {e}", path.display());
+        let mut file = OpenOptions::new()
             .create(true)
-            .append(true)
+            .read(true)
+            .write(true)
+            .truncate(false)
             .open(path)
-            .map_err(|e| format!("{}: {e}", path.display()))?;
-        Ok(AuditLog {
-            file: Some(file),
-            last,
-        })
+            .map_err(err)?;
+        let torn = drop_torn_tail(&mut file).map_err(err)?;
+        let last = verify(path)?.1;
+        let len = file.seek(SeekFrom::End(0)).map_err(err)?;
+        Ok((
+            AuditLog {
+                file: Some(file),
+                len,
+                last,
+            },
+            torn,
+        ))
     }
 
-    /// Aggiunge un evento e lo forza su disco.
+    /// Aggiunge un evento e lo forza su disco. Se non riesce, toglie quel che
+    /// è stato scritto a metà: la catena resta leggibile.
     pub fn append(&mut self, at: u64, what: &str) -> std::io::Result<()> {
         let what = clean(what);
         let h = link(&self.last, at, &what);
         if let Some(f) = self.file.as_mut() {
-            writeln!(f, "{at}\t{what}\t{}\t{}", hex(&self.last), hex(&h))?;
-            f.sync_data()?;
+            let line = format!("{at}\t{what}\t{}\t{}\n", hex(&self.last), hex(&h));
+            f.seek(SeekFrom::Start(self.len))?;
+            if let Err(e) = f.write_all(line.as_bytes()).and_then(|()| f.sync_data()) {
+                let _ = f.set_len(self.len);
+                return Err(e);
+            }
+            self.len += line.len() as u64;
         }
         self.last = h;
         Ok(())
@@ -80,6 +96,21 @@ impl AuditLog {
     pub fn last_hash(&self) -> [u8; 32] {
         self.last
     }
+}
+
+/// Toglie dal file la coda dopo l'ultima riga completa e la restituisce.
+fn drop_torn_tail(f: &mut File) -> std::io::Result<Option<String>> {
+    let mut bytes = Vec::new();
+    f.seek(SeekFrom::Start(0))?;
+    f.read_to_end(&mut bytes)?;
+    let good = bytes.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
+    if good == bytes.len() {
+        return Ok(None);
+    }
+    f.set_len(good as u64)?;
+    f.sync_data()?;
+    let tail = String::from_utf8_lossy(&bytes[good..]);
+    Ok(Some(clean(&tail).chars().take(300).collect()))
 }
 
 /// Una riga del registro, già verificata nella catena.
@@ -171,19 +202,23 @@ pub fn seal(
         .map_err(|e| e.to_string())?;
     let mut f = OpenOptions::new()
         .create(true)
-        .append(true)
+        .read(true)
+        .write(true)
+        .truncate(false)
         .open(seals_path)
         .map_err(|e| format!("{}: {e}", seals_path.display()))?;
-    writeln!(
-        f,
-        "{}\t{}\t{}\t{}",
+    let line = format!(
+        "{}\t{}\t{}\t{}\n",
         seal.at,
         seal.count,
         hex(&seal.last),
         hex(&sig)
-    )
-    .map_err(|e| e.to_string())?;
-    f.sync_data().map_err(|e| e.to_string())?;
+    );
+    drop_torn_tail(&mut f)
+        .and_then(|_| f.seek(SeekFrom::End(0)))
+        .and_then(|_| f.write_all(line.as_bytes()))
+        .and_then(|()| f.sync_data())
+        .map_err(|e| e.to_string())?;
     Ok(seal)
 }
 
@@ -192,6 +227,8 @@ fn parse_seals(path: &Path) -> Result<Vec<(AuditSeal, Vec<u8>)>, String> {
         return Ok(Vec::new());
     }
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    // Una coda senza fine riga è una firma interrotta a metà: non vale.
+    let text = &text[..text.rfind('\n').map_or(0, |i| i + 1)];
     let mut out = Vec::new();
     for (i, line) in text.lines().enumerate() {
         if line.trim().is_empty() {
@@ -374,11 +411,11 @@ mod tests {
     #[test]
     fn catena_valida_e_ripresa() {
         let p = tmp();
-        let mut a = AuditLog::open(&p).unwrap();
+        let mut a = AuditLog::open(&p).unwrap().0;
         a.append(1, "primo").unwrap();
         a.append(2, "secondo\tcon tab").unwrap();
         drop(a);
-        let mut a = AuditLog::open(&p).unwrap();
+        let mut a = AuditLog::open(&p).unwrap().0;
         a.append(3, "terzo").unwrap();
         assert_eq!(verify(&p).unwrap().0, 3);
     }
@@ -386,7 +423,7 @@ mod tests {
     #[test]
     fn modifica_scoperta() {
         let p = tmp();
-        let mut a = AuditLog::open(&p).unwrap();
+        let mut a = AuditLog::open(&p).unwrap().0;
         a.append(1, "Mario Rossi ha ACCETTATO").unwrap();
         a.append(2, "fine").unwrap();
         let text = std::fs::read_to_string(&p)
@@ -403,7 +440,7 @@ mod tests {
     #[test]
     fn riga_cancellata_scoperta() {
         let p = tmp();
-        let mut a = AuditLog::open(&p).unwrap();
+        let mut a = AuditLog::open(&p).unwrap().0;
         for i in 0..3 {
             a.append(i, &format!("evento {i}")).unwrap();
         }
@@ -423,7 +460,7 @@ mod tests {
         let p = tmp();
         let dir = p.parent().unwrap();
         let seals = dir.join("registro.firme");
-        let mut a = AuditLog::open(&p).unwrap();
+        let mut a = AuditLog::open(&p).unwrap().0;
         a.append(1, "uno").unwrap();
         a.append(2, "due").unwrap();
         a.append(3, "tre").unwrap();

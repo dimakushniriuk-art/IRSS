@@ -4,6 +4,8 @@ Il centralino tiene fino a 100 sessioni aperte. Il relay ha una prova di carico 
 
 Il tecnico può seguire più macchine in schede. Ogni scheda mostra cliente, macchina, permessi, comando o sola visione, file, telefono.
 
+Quando si passa a un'altra scheda il microfono del telefono si spegne. Chiudere la finestra con altre sessioni aperte chiede conferma («Other sessions are still open») e le termina.
+
 La cronologia sul PC del tecnico (`Recent sessions`) è solo memoria locale: per ricollegarsi serve sempre un codice nuovo del cliente.
 
 Revoca o blocco chiudono subito le sessioni di quel soggetto.
@@ -17,6 +19,10 @@ Salute del centralino, con il conteggio delle sessioni aperte:
 Elenco sessioni in console:
 
 ![Elenco sessioni](elenco-sessioni.png)
+
+Chiusura della finestra con un’altra sessione aperta:
+
+![Altre sessioni aperte](altre-sessioni-aperte.png)
 
 Cronologia nel programma del tecnico:
 
@@ -32,7 +38,7 @@ Indicatori della sessione (vedere, comando, file, schermo, Termina):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `7d7c663a479e1e0c2fbaea7e8ba2afcda64a3c20d1ec84c0207169730e42a364`
+- Impronta dei sorgenti: `5bbaca6e6b0731f2fcbf499fdf811cf6a4a81ebc52aa108eff52afeaf19f6616`
 - Sorgenti: `crates/server`, `crates/transport`, `crates/ui-tech`
 - Programmi: `irss-server`, `irss-ui-tech`
 
@@ -64,9 +70,9 @@ Comandi:
   ripristina --dati DIR [--da FILE]
       ripristina l'archivio dall'ultima copia o da FILE (centralino spento)
   blocca --dati DIR --radice FILE --revoche FILE --soggetto NOME [--motivo TESTO]
-      blocca una macchina o un tecnico
+      blocca una macchina o un tecnico (centralino spento; se è acceso, dalla console)
   sblocca --dati DIR --radice FILE --revoche FILE --soggetto NOME
-      toglie il blocco
+      toglie il blocco (centralino spento; se è acceso, dalla console)
   verifica-registro --dati DIR
       controlla catena di hash e firme periodiche
   esporta-registro --dati DIR --uscita FILE

@@ -207,6 +207,31 @@ impl ScreenAssemble {
         Ok(self.take_ready())
     }
 
+    /// Vero se manca qualcosa: un messaggio a metà, uno arrivato prima del
+    /// precedente, o l'ultimo annunciato da chi invia e mai arrivato.
+    pub fn behind(&self, announced: Option<u32>) -> bool {
+        !self.pending.is_empty()
+            || !self.complete.is_empty()
+            || announced.is_some_and(|a| self.last_done.is_none_or(|d| seq_newer(a, d)))
+    }
+
+    /// Rinuncia a ciò che manca: si riparte dal messaggio successivo, che sarà
+    /// un'immagine intera.
+    pub fn give_up(&mut self, announced: Option<u32>) {
+        let seen = self
+            .pending
+            .keys()
+            .chain(self.complete.keys())
+            .copied()
+            .chain(announced)
+            .chain(self.last_done)
+            .reduce(|a, b| if seq_newer(b, a) { b } else { a });
+        self.pending.clear();
+        self.complete.clear();
+        self.last_done = seen;
+        self.anchor = None;
+    }
+
     fn note_seq(&mut self, seq: u32) {
         if self.last_done.is_some() {
             return;

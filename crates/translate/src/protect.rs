@@ -17,7 +17,14 @@ fn protected_re() -> &'static Regex {
             r"/[\w.\-]+(?:/[\w.\-]+)+",
             r"\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?",
             r#""[^"\n]*"|«[^»\n]*»|`[^`\n]*`"#,
-            r"\d+(?:[.,]\d+)*(?:\s?%|\s?°C|\s?(?:mA|kW|kV|Hz|bar|mm|cm|rpm|Nm|ms|V|A|W|m|s|h)\b)?",
+            // Segno e confronto fanno parte del valore: «-5 °C» e «≥ 6 bar»
+            // senza il segno sono un'altra istruzione.
+            concat!(
+                r"(?:[≥≤<>≈±]\s?[-−+]?|\B[-−+])?\d+(?:[.,]\d+)*",
+                r"(?:\s?%|\s?°[CF]|\s?(?:m³/h|m3/h|kg/h|l/min|l/h|mm/s|m/s|kWh|kVA|kHz|MHz|",
+                r"VDC|VAC|Vdc|Vac|mbar|MPa|kPa|Pa|bar|psi|rpm|mA|µA|μA|mV|kV|kW|MW|kΩ|MΩ|Ω|",
+                r"Hz|Nm|kN|kg|mg|mm|cm|km|µm|μm|ms|min|ml|N|V|A|W|K|g|m|s|h|l)\b)?",
+            ),
             r"\b[\p{L}\d]*\d[\p{L}\d]*(?:[-_/.:][\p{L}\d]+)*\b",
             r"\b\p{Lu}{2,}[\p{Lu}\d_-]*\b",
         ];
@@ -102,13 +109,13 @@ pub fn restore(text: &str, p: &Protected) -> String {
         .into_owned()
 }
 
-/// Protegge i termini di una frase. `to` è la lingua di arrivo (per il
-/// glossario).
-pub fn protect(text: &str, glossary: &Glossary, to: &str) -> Protected {
+/// Protegge i termini di una frase. `from` e `to` sono le lingue di partenza e
+/// di arrivo (per il glossario).
+pub fn protect(text: &str, glossary: &Glossary, from: &str, to: &str) -> Protected {
     // 1. Glossario.
     let mut first: Vec<Segment> = Vec::new();
     let mut rest = text;
-    while let Some((start, end, out)) = glossary.find(rest, to) {
+    while let Some((start, end, out)) = glossary.find(rest, from, to) {
         if start > 0 {
             first.push(Segment::Text(rest[..start].to_owned()));
         }

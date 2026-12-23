@@ -40,7 +40,15 @@ pub enum ChatError {
     /// Messaggio non valido.
     #[error("invalid chat message")]
     Invalid,
+    /// Istruzione o conferma già ricevuta (rimandata dopo una caduta di rete):
+    /// non va mostrata di nuovo.
+    #[error("already received")]
+    Repeated,
 }
+
+/// Da questo numero in su le istruzioni sono dei tecnici invitati: la macchina
+/// le numera da sé, così un clic non può confermarne due di autori diversi.
+pub const GUEST_IDS: u32 = 1_000_000;
 
 /// Chi usa la chat.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,6 +68,12 @@ pub struct Translated {
     pub text: String,
     /// Traduzione incerta: leggere anche l'originale.
     pub uncertain: bool,
+}
+
+/// Caratteri che cambiano il verso della scrittura: con questi un testo o un
+/// nome di file si legge in un ordine diverso da quello vero.
+pub fn is_bidi_control(c: char) -> bool {
+    matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
 /// Lunghezza massima di ogni campo del rapporto (caratteri): con la
@@ -87,7 +101,7 @@ impl ReportText {
             let t: String = t
                 .trim()
                 .chars()
-                .filter(|c| *c == '\n' || !c.is_control())
+                .filter(|c| *c == '\n' || !(c.is_control() || is_bidi_control(*c)))
                 .collect();
             if t.chars().count() > MAX_REPORT_FIELD {
                 Err(ChatError::BadText)
@@ -212,7 +226,8 @@ impl ChatWire {
 
     /// Decodifica.
     pub fn from_bytes(b: &[u8]) -> Result<Self, ChatError> {
-        if b.len() > MAX_TEXT * 4 + 256 {
+        // Originale e traduzione, al massimo 4 byte per carattere.
+        if b.len() > MAX_TEXT * 8 + 1024 {
             return Err(ChatError::Invalid);
         }
         ciborium::from_reader(b).map_err(|_| ChatError::Invalid)
@@ -295,6 +310,12 @@ pub struct Chat {
     next_id: u32,
     awaiting: Option<u32>,
     to_confirm: Vec<u32>,
+    /// Istruzione inviata e non confermata, da rimandare dopo una caduta.
+    open: Option<ChatWire>,
+    /// Ultima istruzione ricevuta (macchina).
+    last_critical: u32,
+    /// Ultima conferma inviata (macchina) o ricevuta (tecnico).
+    last_confirm: Option<u32>,
 }
 
 fn valid_lang(l: &str) -> bool {
@@ -305,7 +326,7 @@ fn clean(text: &str) -> Result<String, ChatError> {
     let t: String = text
         .trim()
         .chars()
-        .filter(|c| *c == '\n' || !c.is_control())
+        .filter(|c| *c == '\n' || !(c.is_control() || is_bidi_control(*c)))
         .collect();
     if t.is_empty() || t.chars().count() > MAX_TEXT {
         return Err(ChatError::BadText);
@@ -323,6 +344,9 @@ impl Chat {
             next_id: 0,
             awaiting: None,
             to_confirm: Vec::new(),
+            open: None,
+            last_critical: 0,
+            last_confirm: None,
         }
     }
 
@@ -382,19 +406,40 @@ impl Chat {
             }
         }
         let id = self.id();
+        let wire = ChatWire::Message {
+            id,
+            text,
+            lang: self.lang.clone(),
+            critical,
+            translation: None,
+        };
         if critical {
             self.awaiting = Some(id);
+            self.open = Some(wire.clone());
         }
-        Ok((
-            id,
-            ChatWire::Message {
-                id,
-                text,
-                lang: self.lang.clone(),
-                critical,
-                translation: None,
-            },
-        ))
+        Ok((id, wire))
+    }
+
+    /// Dopo una riconnessione: ciò che la caduta può aver perso. Senza, una
+    /// conferma persa bloccherebbe ogni istruzione critica successiva.
+    pub fn resync(&self) -> Option<ChatWire> {
+        match self.side {
+            Side::Technician => self.open.clone(),
+            Side::Machine => self.last_confirm.map(|id| ChatWire::Confirm { id }),
+        }
+    }
+
+    /// Istruzione critica ricevuta: ogni numero vale una volta sola.
+    fn take_critical(&mut self, id: u32) -> Result<(), ChatError> {
+        if id >= GUEST_IDS {
+            return Err(ChatError::Invalid);
+        }
+        if id <= self.last_critical {
+            return Err(ChatError::Repeated);
+        }
+        self.last_critical = id;
+        self.to_confirm.push(id);
+        Ok(())
     }
 
     /// Prepara un testo di sicurezza dal catalogo (solo tecnico).
@@ -412,13 +457,12 @@ impl Chat {
         }
         let id = self.id();
         self.awaiting = Some(id);
-        Ok((
+        let wire = ChatWire::Safety {
             id,
-            ChatWire::Safety {
-                id,
-                code: code.into(),
-            },
-        ))
+            code: code.into(),
+        };
+        self.open = Some(wire.clone());
+        Ok((id, wire))
     }
 
     /// Conferma un'istruzione ricevuta (solo cliente).
@@ -429,6 +473,7 @@ impl Chat {
             .position(|x| *x == id)
             .ok_or(ChatError::NothingToConfirm)?;
         self.to_confirm.remove(pos);
+        self.last_confirm = Some(id);
         Ok(ChatWire::Confirm { id })
     }
 
@@ -524,10 +569,9 @@ impl Chat {
                 // Solo il tecnico traduce, e solo nella lingua di chi legge.
                 let translation = match translation {
                     Some(t) if self.side == Side::Machine && t.lang == self.lang => {
-                        Some(Translated {
-                            text: clean(&t.text)?,
-                            ..t
-                        })
+                        // Una traduzione vuota o troppo lunga non deve far
+                        // perdere l'originale.
+                        clean(&t.text).ok().map(|text| Translated { text, ..t })
                     }
                     _ => None,
                 };
@@ -537,7 +581,7 @@ impl Chat {
                             "critical instruction from the customer",
                         ));
                     }
-                    self.to_confirm.push(id);
+                    self.take_critical(id)?;
                 }
                 Ok(ChatEvent::Message {
                     id,
@@ -559,7 +603,7 @@ impl Chat {
                     return Err(ChatError::NotAllowed("safety text from the customer"));
                 }
                 let text = safety_text(&code, &self.lang).ok_or(ChatError::UnknownSafety)?;
-                self.to_confirm.push(id);
+                self.take_critical(id)?;
                 Ok(ChatEvent::Safety {
                     id,
                     code,
@@ -567,10 +611,18 @@ impl Chat {
                 })
             }
             ChatWire::Confirm { id } => {
+                if self.side == Side::Technician
+                    && self.awaiting != Some(id)
+                    && self.last_confirm == Some(id)
+                {
+                    return Err(ChatError::Repeated);
+                }
                 if self.side != Side::Technician || self.awaiting != Some(id) {
                     return Err(ChatError::NothingToConfirm);
                 }
                 self.awaiting = None;
+                self.open = None;
+                self.last_confirm = Some(id);
                 Ok(ChatEvent::Confirmed { id })
             }
             ChatWire::Control { enabled } => {
@@ -735,6 +787,85 @@ mod tests {
         );
         assert_eq!(t.awaiting(), None);
         assert!(t.compose("prossima istruzione", true).is_ok());
+    }
+
+    /// Un numero già usato non apre una seconda istruzione: un solo «Ho capito»
+    /// non può confermarne due.
+    #[test]
+    fn stesso_numero_una_sola_istruzione() {
+        let mut m = Chat::new(Side::Machine, "it");
+        let critica = |id, text: &str| ChatWire::Message {
+            id,
+            text: text.into(),
+            lang: "it".into(),
+            critical: true,
+            translation: None,
+        };
+        assert!(m.receive(critica(1, "Togli le mani dalla pressa")).is_ok());
+        assert_eq!(
+            m.receive(critica(1, "Apri il quadro")),
+            Err(ChatError::Repeated)
+        );
+        assert_eq!(m.to_confirm(), &[1]);
+        assert_eq!(m.receive(critica(GUEST_IDS, "x")), Err(ChatError::Invalid));
+    }
+
+    #[test]
+    fn istruzione_o_conferma_persa_nella_caduta() {
+        let mut t = Chat::new(Side::Technician, "it");
+        let mut m = Chat::new(Side::Machine, "it");
+        // Persa l'istruzione: dopo la riconnessione arriva lo stesso.
+        let (id, _persa) = t.compose_safety("STOP").unwrap();
+        assert!(m.resync().is_none());
+        m.receive(roundtrip(t.resync().unwrap())).unwrap();
+        assert_eq!(m.to_confirm(), &[id]);
+        // Seconda caduta prima della conferma: non compare due volte.
+        assert_eq!(m.receive(t.resync().unwrap()), Err(ChatError::Repeated));
+        // Persa la conferma: la macchina la rimanda.
+        let _persa = m.confirm(id).unwrap();
+        t.receive(roundtrip(m.resync().unwrap())).unwrap();
+        assert_eq!(t.awaiting(), None);
+        assert_eq!(t.receive(m.resync().unwrap()), Err(ChatError::Repeated));
+        assert!(t.resync().is_none());
+        assert!(t.compose("prossima", true).is_ok());
+    }
+
+    #[test]
+    fn traduzione_guasta_e_verso_della_scrittura() {
+        let mut m = Chat::new(Side::Machine, "de");
+        let w = ChatWire::Message {
+            id: 1,
+            text: "Ferma \u{202e}la pressa".into(),
+            lang: "it".into(),
+            critical: true,
+            translation: Some(Translated {
+                lang: "de".into(),
+                text: " ".into(),
+                uncertain: false,
+            }),
+        };
+        let ChatEvent::Message {
+            text, translation, ..
+        } = m.receive(roundtrip(w)).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(text, "Ferma la pressa");
+        assert_eq!(translation, None);
+        // Testo e traduzione alla lunghezza massima passano insieme.
+        let lungo = "中".repeat(MAX_TEXT);
+        let w = ChatWire::Message {
+            id: 2,
+            text: lungo.clone(),
+            lang: "zh".into(),
+            critical: false,
+            translation: Some(Translated {
+                lang: "de".into(),
+                text: lungo,
+                uncertain: false,
+            }),
+        };
+        assert!(m.receive(roundtrip(w)).is_ok());
     }
 
     #[test]

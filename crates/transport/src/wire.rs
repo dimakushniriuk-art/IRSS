@@ -37,19 +37,45 @@ pub(crate) enum Wire {
     Close(String),
 }
 
-pub(crate) async fn write<W: AsyncWrite + Unpin>(
-    w: &mut W,
-    msg: &Wire,
-) -> Result<(), TransportError> {
+fn encode(msg: &Wire) -> Result<Vec<u8>, TransportError> {
     let mut body = Vec::new();
     ciborium::into_writer(msg, &mut body).map_err(|e| TransportError::Protocol(e.to_string()))?;
     if body.len() > MAX_FRAME {
         return Err(TransportError::Protocol("message too large".into()));
     }
     let len = u32::try_from(body.len()).map_err(|_| TransportError::Protocol("length".into()))?;
-    w.write_all(&len.to_be_bytes()).await?;
-    w.write_all(&body).await?;
+    let mut out = Vec::with_capacity(4 + body.len());
+    out.extend_from_slice(&len.to_be_bytes());
+    out.extend_from_slice(&body);
+    Ok(out)
+}
+
+pub(crate) async fn write<W: AsyncWrite + Unpin>(
+    w: &mut W,
+    msg: &Wire,
+) -> Result<(), TransportError> {
+    w.write_all(&encode(msg)?).await?;
     w.flush().await?;
+    Ok(())
+}
+
+/// Come [`write`], ma rinuncia se per `stall` non passa più nulla. Il limite
+/// vale per ogni pezzo: su una linea lenta un messaggio grande può metterci
+/// tanto e va bene lo stesso.
+pub(crate) async fn write_stalling<W: AsyncWrite + Unpin>(
+    w: &mut W,
+    msg: &Wire,
+    stall: std::time::Duration,
+) -> Result<(), TransportError> {
+    let gone = |_| TransportError::Protocol("the other side is not reading".into());
+    for part in encode(msg)?.chunks(4096) {
+        tokio::time::timeout(stall, w.write_all(part))
+            .await
+            .map_err(gone)??;
+    }
+    tokio::time::timeout(stall, w.flush())
+        .await
+        .map_err(gone)??;
     Ok(())
 }
 

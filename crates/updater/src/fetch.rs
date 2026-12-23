@@ -1,15 +1,45 @@
 //! Scarica un aggiornamento dal centralino e lo verifica prima di tenerlo.
 
-use crate::{Install, Manifest, Policy, UpdateError};
+use crate::{FileEntry, Install, Manifest, Policy, UpdateError};
 use irss_core_crypto::sha256;
+use irss_proto::{ApiRequest, ApiResponse};
+use irss_transport::ApiClient;
+use irss_transport::client_api::call;
 use std::path::Path;
+use std::time::Duration;
 
-/// Un pezzo scaricato.
-pub struct Chunk {
-    /// Byte.
-    pub data: Vec<u8>,
-    /// Ultimo pezzo.
-    pub last: bool,
+/// Pausa tra due richieste: il centralino chiude chi ne fa più di 20 al secondo,
+/// e un programma intero ne chiede centinaia.
+const PACE: Duration = Duration::from_millis(60);
+
+/// Scarica un file a pezzi, non oltre la dimensione firmata nel manifesto.
+pub async fn download(
+    api: &mut ApiClient,
+    component: &str,
+    file: &FileEntry,
+) -> Result<Vec<u8>, String> {
+    let mut data = Vec::new();
+    loop {
+        tokio::time::sleep(PACE).await;
+        let req = ApiRequest::FetchUpdateFile {
+            component: component.into(),
+            name: file.name.clone(),
+            offset: data.len() as u64,
+        };
+        match call(api, &req).await? {
+            ApiResponse::UpdateChunk { data: chunk, last } => {
+                let stuck = chunk.is_empty() && !last;
+                data.extend(chunk);
+                if stuck || data.len() as u64 > file.size {
+                    return Err(format!("{}: diverso dal manifesto", file.name));
+                }
+                if last {
+                    return Ok(data);
+                }
+            }
+            other => return Err(format!("risposta inattesa: {other:?}")),
+        }
+    }
 }
 
 /// Scrive i file già scaricati in `dest`, dopo aver aperto il manifesto firmato.

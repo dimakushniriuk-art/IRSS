@@ -6,7 +6,8 @@ use crate::report::{ReportContext, ReportData};
 use crate::testi::{self, Testi, f1};
 use crate::{ChatAction, Line, PhoneLine, is_image};
 use irss_chat::{
-    Chat, ChatEvent, ChatWire, ReportText, Side, Translated, has_safety_texts, safety_text,
+    Chat, ChatEvent, ChatWire, GUEST_IDS, ReportText, Side, Translated, has_safety_texts,
+    safety_text,
 };
 use irss_files::{DirEntry, FileWorker, Notice, QueueItem, WorkerConfig};
 use irss_translate::{Quality, Translation, Translator, lang_name};
@@ -129,6 +130,54 @@ enum Job {
     End,
 }
 
+/// Un tecnico invitato: la sua chat è separata da quella del primo tecnico.
+struct GuestChat {
+    name: String,
+    chat: Chat,
+    out: mpsc::Sender<Outgoing>,
+}
+
+/// Tecnici invitati e istruzioni loro da confermare.
+#[derive(Default)]
+struct Guests {
+    chats: HashMap<[u8; 16], GuestChat>,
+    /// Numero mostrato qui → tecnico e numero suo.
+    to_confirm: HashMap<u32, ([u8; 16], u32)>,
+    next: u32,
+}
+
+/// Il messaggio come lo vedono gli altri tecnici: con il nome di chi l'ha
+/// scritto e senza conferma da dare (quella è solo del cliente).
+fn signed_copy(author: &str, ev: &ChatEvent, lang: &str) -> Option<Outgoing> {
+    let (text, lang, critical) = match ev {
+        ChatEvent::Message {
+            text,
+            lang,
+            critical,
+            ..
+        } => (text, lang.as_str(), *critical),
+        ChatEvent::Safety { text, .. } => (text, lang, true),
+        _ => return None,
+    };
+    let mark = if critical {
+        " · critical instruction"
+    } else {
+        ""
+    };
+    let text = format!("[{author}{mark}] {text}")
+        .chars()
+        .take(irss_chat::MAX_TEXT)
+        .collect();
+    let w = ChatWire::Message {
+        id: 0,
+        text,
+        lang: lang.into(),
+        critical: false,
+        translation: None,
+    };
+    Some(Outgoing::Chat(w.to_bytes()))
+}
+
 /// Chat e file della sessione.
 pub struct ChatLink {
     chat: Arc<Mutex<Chat>>,
@@ -141,6 +190,7 @@ pub struct ChatLink {
     report: Option<ReportContext>,
     exchanged: Arc<Mutex<Exchanged>>,
     files_ui: Arc<Mutex<FilesUi>>,
+    guests: Mutex<Guests>,
 }
 
 impl std::fmt::Debug for ChatLink {
@@ -184,6 +234,8 @@ impl ChatLink {
                     log: Some(cfg.dest.join("registro-file.log")),
                     dest: cfg.dest,
                     allowed: cfg.files_allowed,
+                    // La cartella del tecnico contiene file di altri clienti.
+                    serve: cfg.side == Side::Machine,
                 },
                 {
                     let flow = cfg.flow.clone();
@@ -233,7 +285,135 @@ impl ChatLink {
             report: cfg.report,
             exchanged,
             files_ui,
+            guests: Mutex::default(),
         })
+    }
+
+    fn guests(&self) -> std::sync::MutexGuard<'_, Guests> {
+        self.guests.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Un tecnico invitato è entrato (lato macchina).
+    pub fn add_guest(&self, session: [u8; 16], name: &str, out: mpsc::Sender<Outgoing>) {
+        let chat = Chat::new(Side::Machine, &self.lang());
+        let _ = out.try_send(Outgoing::Chat(chat.hello().to_bytes()));
+        self.guests().chats.insert(
+            session,
+            GuestChat {
+                name: name.into(),
+                chat,
+                out,
+            },
+        );
+    }
+
+    /// Un tecnico invitato è uscito.
+    pub fn remove_guest(&self, session: [u8; 16]) {
+        self.guests().chats.remove(&session);
+    }
+
+    /// Messaggio di un tecnico invitato: compare con il suo nome. Restituisce la
+    /// copia per gli altri tecnici, se è un messaggio da far vedere a tutti.
+    pub fn guest_in(&self, session: [u8; 16], bytes: &[u8]) -> Option<Outgoing> {
+        let mut g = self.guests();
+        let next = GUEST_IDS + g.next;
+        let c = g.chats.get_mut(&session)?;
+        let name = c.name.clone();
+        let ev = match ChatWire::from_bytes(bytes) {
+            // Rapporto e cellulare sono del primo tecnico.
+            Ok(
+                ChatWire::Report { .. }
+                | ChatWire::PhoneInvite { .. }
+                | ChatWire::PhoneState { .. },
+            ) => Err(irss_chat::ChatError::NotAllowed(
+                "from an invited technician",
+            )),
+            Ok(w) => c.chat.receive(w),
+            Err(e) => Err(e),
+        };
+        let copy = ev
+            .as_ref()
+            .ok()
+            .and_then(|e| signed_copy(&name, e, c.chat.lang()));
+        if let Ok(
+            ChatEvent::Message {
+                id, critical: true, ..
+            }
+            | ChatEvent::Safety { id, .. },
+        ) = &ev
+        {
+            let theirs = *id;
+            g.to_confirm.insert(next, (session, theirs));
+            g.next += 1;
+        }
+        drop(g);
+        match ev {
+            Ok(ChatEvent::Hello { .. }) | Err(irss_chat::ChatError::Repeated) => {}
+            Ok(ChatEvent::ControlRequest) => {
+                (self.show)(Line::System(format!("{name} asks for mouse and keyboard")));
+                (self.show)(Line::ControlRequest);
+            }
+            Ok(ev) => {
+                for l in event_lines(ev, None, self.texts()) {
+                    (self.show)(match l {
+                        Line::Peer(t) => Line::Guest {
+                            name: name.clone(),
+                            text: t,
+                        },
+                        Line::Critical {
+                            text, mine, safety, ..
+                        } => Line::Critical {
+                            id: next,
+                            text: format!("[{name}] {text}"),
+                            mine,
+                            safety,
+                        },
+                        l => l,
+                    });
+                }
+            }
+            Err(e) => (self.show)(Line::System(format!("Message from {name} ignored: {e}"))),
+        }
+        copy
+    }
+
+    /// Conferma di un'istruzione di un tecnico invitato: va solo a lui.
+    fn confirm_guest(&self, local: u32) {
+        let mut g = self.guests();
+        let found = g.to_confirm.remove(&local);
+        let sent = found.and_then(|(session, id)| {
+            let c = g.chats.get_mut(&session)?;
+            let w = c.chat.confirm(id).ok()?;
+            c.out.try_send(Outgoing::Chat(w.to_bytes())).ok()
+        });
+        drop(g);
+        (self.show)(Line::Confirmed(local));
+        if sent.is_none() {
+            (self.show)(Line::System(
+                "The invited technician is no longer connected: confirmation not delivered.".into(),
+            ));
+        }
+    }
+
+    /// Copia per gli invitati di un messaggio del primo tecnico, con il suo nome.
+    fn host_copy(&self, author: &str, ev: &ChatEvent) -> Option<Outgoing> {
+        signed_copy(author, ev, &self.lang())
+    }
+
+    /// La rete è caduta: il trasferimento in corso aspetta.
+    pub fn lost(&self) {
+        self.files.lost();
+    }
+
+    /// Dopo una riconnessione rimanda ciò che la caduta può aver perso e fa
+    /// ripartire i file.
+    pub fn resync(&self) -> Option<Outgoing> {
+        self.files.back();
+        let w = self.chat.lock().ok().and_then(|c| c.resync())?;
+        match self.job(Job::Out(w)) {
+            Some(Job::Out(w)) => Some(Outgoing::Chat(w.to_bytes())),
+            _ => None,
+        }
     }
 
     /// Copia dello stato dei file per la finestra.
@@ -251,6 +431,12 @@ impl ChatLink {
     /// Esegue un'azione dell'utente. Restituisce il messaggio da inviare
     /// (`None` se lo invia il thread della traduzione o non c'è niente).
     pub fn apply(&self, action: ChatAction) -> Option<Outgoing> {
+        if let ChatAction::Confirm(id) = action
+            && id >= GUEST_IDS
+        {
+            self.confirm_guest(id);
+            return None;
+        }
         let Ok(mut chat) = self.chat.lock() else {
             return None;
         };
@@ -346,6 +532,12 @@ impl ChatLink {
         match r {
             Ok((line, w)) => {
                 let new_lang = matches!(line, Line::Lang { .. });
+                if new_lang {
+                    let lang = self.lang();
+                    for g in self.guests().chats.values_mut() {
+                        let _ = g.chat.set_lang(&lang);
+                    }
+                }
                 (self.show)(line);
                 // In coda dopo i messaggi già scritti: si traducono ancora
                 // dalla lingua in cui sono stati scritti.
@@ -367,13 +559,22 @@ impl ChatLink {
 
     /// Messaggio di chat ricevuto.
     pub fn chat_in(&self, bytes: &[u8]) {
+        self.chat_from("", bytes);
+    }
+
+    /// Come [`Self::chat_in`]; restituisce la copia firmata con il nome del primo
+    /// tecnico da mandare agli invitati. Conferme, consensi e indirizzi del
+    /// cellulare non si copiano: da un tecnico sembrerebbero del cliente.
+    pub fn chat_from(&self, author: &str, bytes: &[u8]) -> Option<Outgoing> {
         let r = ChatWire::from_bytes(bytes).and_then(|w| {
             self.chat
                 .lock()
                 .map_err(|_| irss_chat::ChatError::Invalid)?
                 .receive(w)
         });
+        let copy = r.as_ref().ok().and_then(|ev| self.host_copy(author, ev));
         match r {
+            Err(irss_chat::ChatError::Repeated) => {}
             Ok(ChatEvent::Report {
                 text,
                 lang,
@@ -396,6 +597,7 @@ impl ChatLink {
             }
             Err(e) => (self.show)(Line::System(format!("Message ignored: {e}"))),
         }
+        copy
     }
 
     /// Primo messaggio dell'altro capo (per proporre il problema).

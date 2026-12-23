@@ -7,29 +7,35 @@
 //! li abilita (pulsante nella finestra o `/comando si`), e il cliente li può
 //! bloccare di nuovo in ogni momento.
 
-use irss_chat::Side;
+use irss_chat::{ChatWire, Side};
 use irss_input::{Injector, InputEvent, InputGate, LogInjector};
 use irss_proto::Profile;
 use irss_screen::{Encoder, FrameSource, ScreenCtrl, SyntheticSource};
 use irss_transport::console::console_lines;
-use irss_transport::{CloseReason, Event, Outgoing, SecureChannel, run_session};
+use irss_transport::{
+    CloseReason, Event, Outgoing, SecureChannel, run_session, while_disconnected,
+};
 use irss_ui_common::{ChatAction, ChatLink, LinkConfig, Show, parse_console};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
-use tokio::sync::mpsc;
+use tokio::sync::{Notify, mpsc};
 
 /// Schermo solo senza perdita (`--senza-perdita`): più banda, mai sfocato.
 /// Predefinito: video VP8 in movimento, nitido appena lo schermo è fermo.
 pub static LOSSLESS: AtomicBool = AtomicBool::new(false);
 
-/// Canali verso i tecnici invitati di **questa** sessione.
-/// Lo schermo si codifica una volta e si copia; la chat è di gruppo.
+/// Tecnici di **questa** sessione oltre al primo, e chi ha il comando.
+///
+/// Il centralino dice chi c'è e chi ha il gettone, ma non decide da solo: entra
+/// solo chi il cliente ha accettato su questo PC, e ogni cambio di comando
+/// blocca mouse e tastiera finché il cliente non li abilita di nuovo per la
+/// persona nuova.
 #[derive(Clone, Default)]
 pub struct GuestHub {
-    inner: Arc<GuestInner>,
+    inner: Arc<Mutex<HubState>>,
 }
 
 impl std::fmt::Debug for GuestHub {
@@ -38,29 +44,91 @@ impl std::fmt::Debug for GuestHub {
     }
 }
 
-struct GuestInner {
-    outs: Mutex<Vec<([u8; 16], mpsc::Sender<Outgoing>)>>,
-    input: Mutex<Option<std::sync::mpsc::Sender<InputMsg>>>,
-    allow: Mutex<HashMap<[u8; 16], Arc<AtomicBool>>>,
-    link: Mutex<Option<Arc<ChatLink>>>,
-    /// Sessione del primo tecnico.
-    host: Mutex<Option<[u8; 16]>>,
-    /// Il primo tecnico ha il gettone. Vero finché l'elenco non dice altro.
-    host_allow: AtomicBool,
+struct Guest {
+    out: mpsc::Sender<Outgoing>,
+    stop: Arc<Notify>,
 }
 
-impl Default for GuestInner {
-    fn default() -> Self {
-        Self {
-            outs: Mutex::new(Vec::new()),
-            input: Mutex::new(None),
-            allow: Mutex::new(HashMap::new()),
-            link: Mutex::new(None),
-            host: Mutex::new(None),
-            host_allow: AtomicBool::new(true),
+impl Guest {
+    /// Saluta e chiude; un invitato che non risponde viene tagliato lo stesso.
+    fn dismiss(self) {
+        let _ = self.out.try_send(Outgoing::End);
+        self.stop.notify_one();
+    }
+}
+
+#[derive(Default)]
+struct HubState {
+    /// Accettati su questo PC: sessione e nome mostrato al cliente.
+    accepted: HashMap<[u8; 16], String>,
+    /// Canale in apertura o aperto.
+    busy: HashSet<[u8; 16]>,
+    guests: HashMap<[u8; 16], Guest>,
+    host: [u8; 16],
+    /// Chi manda mouse e tastiera (il primo tecnico finché l'elenco non dice altro).
+    commander: Option<[u8; 16]>,
+    started: bool,
+    input: Option<std::sync::mpsc::Sender<InputMsg>>,
+    /// Verso il primo tecnico (senza ripassare dagli invitati).
+    host_out: Option<mpsc::Sender<Outgoing>>,
+    link: Option<Arc<ChatLink>>,
+    /// Chiede un'immagine intera alla cattura.
+    reset: Option<Arc<AtomicBool>>,
+    last_reset: Option<Instant>,
+}
+
+impl HubState {
+    fn commander(&self) -> Option<[u8; 16]> {
+        if self.started {
+            self.commander
+        } else {
+            Some(self.host)
+        }
+    }
+
+    fn set_commander(&mut self, who: Option<[u8; 16]>) -> bool {
+        let who = who.filter(|w| *w == self.host || self.accepted.contains_key(w));
+        if self.commander() == who {
+            return false;
+        }
+        self.started = true;
+        self.commander = who;
+        if let Some(tx) = &self.input {
+            let _ = tx.send(InputMsg::Control(false));
+        }
+        true
+    }
+
+    fn remove(&mut self, session: [u8; 16]) {
+        self.accepted.remove(&session);
+        if let Some(g) = self.guests.remove(&session) {
+            g.dismiss();
+        }
+        if self.commander() == Some(session) {
+            self.set_commander(None);
+        }
+    }
+
+    fn want_full(&mut self) {
+        let now = Instant::now();
+        if self
+            .last_reset
+            .is_some_and(|t| now.duration_since(t) < GUEST_RESET_GAP)
+        {
+            return;
+        }
+        self.last_reset = Some(now);
+        if let Some(r) = &self.reset {
+            r.store(true, Ordering::Relaxed);
         }
     }
 }
+
+/// Un invitato non può far ripartire il video di tutti più spesso di così.
+const GUEST_RESET_GAP: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// Attesa massima di un messaggio degli invitati verso il primo tecnico.
+const HOST_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 
 impl GuestHub {
     /// Hub vuoto per una sessione.
@@ -68,130 +136,171 @@ impl GuestHub {
         Self::default()
     }
 
-    /// Registra il canale di un tecnico invitato.
-    pub fn add_out(&self, session: [u8; 16], tx: mpsc::Sender<Outgoing>) {
-        if let Ok(mut g) = self.inner.outs.lock() {
-            g.push((session, tx));
-        }
+    fn state(&self) -> std::sync::MutexGuard<'_, HubState> {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Coda mouse/tastiera della sessione principale.
-    pub fn set_input(&self, tx: std::sync::mpsc::Sender<InputMsg>) {
-        if let Ok(mut slot) = self.inner.input.lock() {
-            *slot = Some(tx);
-        }
-    }
-
-    /// Sessione del primo tecnico: il suo input segue lo stesso gettone.
+    /// Sessione del primo tecnico.
     pub fn set_host(&self, session: [u8; 16]) {
-        if let Ok(mut slot) = self.inner.host.lock() {
-            *slot = Some(session);
+        self.state().host = session;
+    }
+
+    fn start(
+        &self,
+        input: std::sync::mpsc::Sender<InputMsg>,
+        link: Arc<ChatLink>,
+        reset: Arc<AtomicBool>,
+        host_out: mpsc::Sender<Outgoing>,
+    ) {
+        let mut s = self.state();
+        s.host_out = Some(host_out);
+        s.input = Some(input);
+        s.link = Some(link);
+        s.reset = Some(reset);
+    }
+
+    /// Il cliente ha accettato questa persona (nome mostrato sulla richiesta).
+    pub fn accept(&self, session: [u8; 16], name: &str) {
+        self.state().accepted.insert(session, name.into());
+    }
+
+    /// Allinea all'elenco del centralino. Restituisce vero se il comando è
+    /// passato di mano (mouse e tastiera sono già bloccati) e gli invitati con
+    /// il canale da aprire.
+    pub fn sync(&self, party: &irss_proto::PartyView) -> (bool, Vec<([u8; 16], String)>) {
+        let mut s = self.state();
+        let listed: HashSet<[u8; 16]> = party.participants.iter().map(|p| p.session_id).collect();
+        let gone: Vec<[u8; 16]> = s
+            .accepted
+            .keys()
+            .filter(|k| !listed.contains(*k))
+            .copied()
+            .collect();
+        for g in gone {
+            s.remove(g);
         }
+        let commander = party
+            .participants
+            .iter()
+            .find(|p| p.command && party.commander.as_deref() == Some(p.name.as_str()))
+            .map(|p| p.session_id);
+        let changed = s.set_commander(commander);
+        let open: Vec<_> = s
+            .accepted
+            .iter()
+            .filter(|(k, _)| !s.busy.contains(*k))
+            .map(|(k, n)| (*k, n.clone()))
+            .collect();
+        s.busy.extend(open.iter().map(|(k, _)| *k));
+        (changed, open)
     }
 
-    /// Vero se il primo tecnico può mandare mouse e tastiera.
-    pub fn host_allows(&self) -> bool {
-        self.inner.host_allow.load(Ordering::Relaxed)
+    /// Il canale di questo invitato non c'è (più): si potrà riaprire.
+    pub fn free(&self, session: [u8; 16]) {
+        self.state().busy.remove(&session);
     }
 
-    /// Chat della macchina, per i messaggi dei colleghi.
-    pub fn set_link(&self, link: Arc<ChatLink>) {
-        if let Ok(mut slot) = self.inner.link.lock() {
-            *slot = Some(link);
+    /// Il cliente toglie il comando: vale subito, prima del centralino.
+    pub fn take_command(&self) {
+        self.state().set_commander(None);
+    }
+
+    /// Il cliente caccia un invitato: vale subito. Falso se è il primo tecnico
+    /// (o nessuno): in quel caso si chiude tutta la sessione.
+    pub fn kick(&self, name: &str) -> bool {
+        let mut s = self.state();
+        let who: Vec<[u8; 16]> = s
+            .accepted
+            .iter()
+            .filter(|(_, n)| *n == name)
+            .map(|(k, _)| *k)
+            .collect();
+        for w in &who {
+            s.remove(*w);
         }
+        !who.is_empty()
     }
 
-    /// Gettone di questo ospite: aggiornato a ogni elenco partecipanti.
-    pub fn allow_flag(&self, session: [u8; 16], on: bool) -> Arc<AtomicBool> {
-        let mut map = self.inner.allow.lock().unwrap_or_else(|e| e.into_inner());
-        let flag = map
-            .entry(session)
-            .or_insert_with(|| Arc::new(AtomicBool::new(on)))
-            .clone();
-        flag.store(on, Ordering::Relaxed);
-        if self
-            .inner
-            .host
-            .lock()
-            .ok()
-            .is_some_and(|h| *h == Some(session))
-        {
-            self.inner.host_allow.store(on, Ordering::Relaxed);
-        }
-        flag
-    }
-
-    /// Copia schermo, controlli, chat e file verso ogni ospite.
+    /// Copia verso gli invitati di ciò che va a tutti: schermo, elenco dei
+    /// monitor e chat del cliente. Mai i file (concessi al primo tecnico), le
+    /// conferme e il cellulare.
     pub fn fanout(&self, msg: &Outgoing) {
         self.fanout_except(None, msg);
     }
 
     /// Come [`Self::fanout`], senza rimandare il messaggio a chi l'ha scritto.
     pub fn fanout_except(&self, skip: Option<[u8; 16]>, msg: &Outgoing) {
-        let copy = match msg {
-            Outgoing::Screen(b) => Outgoing::Screen(b.clone()),
-            Outgoing::Ctrl(b) => Outgoing::Ctrl(b.clone()),
-            Outgoing::Chat(b) => Outgoing::Chat(b.clone()),
-            Outgoing::File(b) => Outgoing::File(b.clone()),
-            _ => return,
+        let copy = |m: &Outgoing| match m {
+            Outgoing::Screen(b) => Some(Outgoing::Screen(b.clone())),
+            Outgoing::Ctrl(b) => Some(Outgoing::Ctrl(b.clone())),
+            Outgoing::Chat(b)
+                if matches!(
+                    ChatWire::from_bytes(b),
+                    Ok(ChatWire::Message { .. }
+                        | ChatWire::Hello { .. }
+                        | ChatWire::Control { .. })
+                ) =>
+            {
+                Some(Outgoing::Chat(b.clone()))
+            }
+            _ => None,
         };
-        if let Ok(mut g) = self.inner.outs.lock() {
-            g.retain(|(id, tx)| {
-                if skip == Some(*id) {
-                    return true;
-                }
-                tx.try_send(clone_outgoing(&copy)).is_ok()
-            });
-        }
-    }
-
-    /// Messaggio di chat arrivato da un ospite: lo vede la macchina.
-    pub fn chat_in(&self, bytes: &[u8]) {
-        if let Ok(slot) = self.inner.link.lock()
-            && let Some(link) = slot.as_ref()
-        {
-            link.chat_in(bytes);
-        }
-    }
-
-    /// Mouse/tastiera di un ospite, solo se ha il gettone.
-    pub fn input_event(&self, bytes: Vec<u8>, allow: bool) {
-        if !allow {
+        let mut s = self.state();
+        if s.guests.is_empty() {
             return;
         }
-        if let Ok(slot) = self.inner.input.lock()
-            && let Some(tx) = slot.as_ref()
+        let mut behind = false;
+        for (id, g) in &s.guests {
+            if skip != Some(*id)
+                && let Some(m) = copy(msg)
+                && let Err(mpsc::error::TrySendError::Full(Outgoing::Screen(_))) = g.out.try_send(m)
+            {
+                behind = true;
+            }
+        }
+        // A chi è indietro manca un pezzo: serve un'immagine intera.
+        if behind {
+            s.want_full();
+        }
+    }
+
+    /// Mouse o tastiera da questa sessione: passa solo da chi ha il comando.
+    fn input_event(&self, session: Option<[u8; 16]>, bytes: Vec<u8>) {
+        let s = self.state();
+        if s.commander() == Some(session.unwrap_or(s.host))
+            && let Some(tx) = &s.input
         {
             let _ = tx.send(InputMsg::Event(bytes));
         }
     }
 
-    /// Fine sessione: chiude gli ospiti e libera la coda input.
-    pub fn close(&self) {
-        if let Ok(mut g) = self.inner.outs.lock() {
-            g.clear();
-        }
-        if let Ok(mut slot) = self.inner.input.lock() {
-            *slot = None;
-        }
-        if let Ok(mut slot) = self.inner.link.lock() {
-            *slot = None;
-        }
-        if let Ok(mut map) = self.inner.allow.lock() {
-            map.clear();
+    /// Messaggio di un invitato, per il primo tecnico.
+    fn to_host(&self, msg: Outgoing) {
+        if let Some(tx) = self.state().host_out.clone()
+            && let Err(mpsc::error::TrySendError::Full(msg)) = tx.try_send(msg)
+        {
+            // Coda piena di schermo: si aspetta, senza fermare l'invitato.
+            tokio::spawn(async move { tx.send_timeout(msg, HOST_WAIT).await });
         }
     }
-}
 
-fn clone_outgoing(msg: &Outgoing) -> Outgoing {
-    match msg {
-        Outgoing::Screen(b) => Outgoing::Screen(b.clone()),
-        Outgoing::Ctrl(b) => Outgoing::Ctrl(b.clone()),
-        Outgoing::Chat(b) => Outgoing::Chat(b.clone()),
-        Outgoing::File(b) => Outgoing::File(b.clone()),
-        Outgoing::Input(b) => Outgoing::Input(b.clone()),
-        Outgoing::End => Outgoing::End,
-        Outgoing::BrokerClosed(s) => Outgoing::BrokerClosed(s.clone()),
+    fn link(&self) -> Option<Arc<ChatLink>> {
+        self.state().link.clone()
+    }
+
+    /// Blocca subito mouse e tastiera di chiunque e chiude gli invitati.
+    pub fn close(&self) {
+        let mut s = self.state();
+        if let Some(tx) = s.input.take() {
+            let _ = tx.send(InputMsg::Control(false));
+        }
+        s.accepted.clear();
+        for (_, g) in s.guests.drain() {
+            g.dismiss();
+        }
+        s.host_out = None;
+        s.link = None;
+        s.reset = None;
     }
 }
 
@@ -266,6 +375,8 @@ pub(crate) enum InputMsg {
     Event(Vec<u8>),
     /// Consenso del cliente cambiato.
     Control(bool),
+    /// Canale caduto: rilascia tutto, il consenso resta.
+    Release,
     /// Schermo scelto: origine e dimensione per il mouse.
     Monitor { x: i32, y: i32, w: u32, h: u32 },
 }
@@ -288,6 +399,8 @@ pub struct Rejoin {
     pub signer: Arc<dyn irss_core_crypto::Signer + Send + Sync>,
     /// Nome del tecnico atteso.
     pub expect_subject: String,
+    /// Differenza tra l'ora del centralino e quella di questo PC.
+    pub offset: i64,
 }
 
 fn reconnectable(r: &CloseReason) -> bool {
@@ -417,12 +530,12 @@ async fn machine_session_inner(
         out_tx.clone(),
         front.show.clone(),
     );
-    hub.set_link(link.clone());
     let fan_hub = hub.clone();
+    let to_wire = wire_tx.clone();
     let fan = tokio::spawn(async move {
         while let Some(m) = fan_rx.recv().await {
             fan_hub.fanout(&m);
-            if wire_tx.send(m).await.is_err() {
+            if to_wire.send(m).await.is_err() {
                 break;
             }
         }
@@ -430,16 +543,43 @@ async fn machine_session_inner(
 
     // Input: un thread dedicato che possiede filtro e iniettore.
     let (in_tx, in_rx) = std::sync::mpsc::channel::<InputMsg>();
-    hub.set_input(in_tx.clone());
+    let reset_enc = Arc::new(AtomicBool::new(false));
+    hub.start(
+        in_tx.clone(),
+        link.clone(),
+        reset_enc.clone(),
+        wire_tx.clone(),
+    );
+    // Solo per il primo tecnico: gli invitati hanno già avuto la loro copia.
+    let host_tx = wire_tx;
     let ctl_tx = in_tx.clone();
+    let enabled = Arc::new(AtomicBool::new(false));
+    // Perché chiudere, anche quando il canale è fermo o sta riconnettendo.
+    let (cut_tx, cut_rx) = tokio::sync::watch::channel::<Option<CloseReason>>(None);
     let commands = {
-        let out = out_tx.clone();
         let link = link.clone();
         let mut cmds = front.cmds;
+        let enabled = enabled.clone();
+        let cut = cut_tx.clone();
+        // Coda propria verso la rete: con la rete ferma un clic su «Blocca»
+        // non deve aspettare che parta il messaggio di prima.
+        let (net_tx, mut net_rx) = mpsc::unbounded_channel();
+        let out = out_tx.clone();
+        tokio::spawn(async move {
+            while let Some(m) = net_rx.recv().await {
+                if out.send(m).await.is_err() {
+                    break;
+                }
+            }
+        });
         tokio::spawn(async move {
             while let Some(cmd) = cmds.recv().await {
                 let msg = match cmd {
-                    UserCmd::End => Some(Outgoing::End),
+                    UserCmd::End => {
+                        let _ = ctl_tx.send(InputMsg::Control(false));
+                        let _ = cut.send(Some(CloseReason::LocalEnd));
+                        Some(Outgoing::End)
+                    }
                     // Prima il filtro sulla macchina, poi l'avviso al tecnico:
                     // bloccando, nessun evento passa dopo il clic del cliente.
                     UserCmd::Chat(ChatAction::Control(on)) => {
@@ -449,13 +589,14 @@ async fn machine_session_inner(
                         if ctl_tx.send(InputMsg::Control(on)).is_err() {
                             continue;
                         }
+                        enabled.store(on, Ordering::Relaxed);
                         link.apply(ChatAction::Control(on))
                     }
                     UserCmd::Chat(a) => link.apply(a),
                 };
                 let end = matches!(msg, Some(Outgoing::End));
                 if let Some(m) = msg
-                    && (out.send(m).await.is_err() || end)
+                    && (net_tx.send(m).is_err() || end)
                 {
                     break;
                 }
@@ -463,7 +604,6 @@ async fn machine_session_inner(
         })
     };
     let stop = Arc::new(AtomicBool::new(false));
-    let reset_enc = Arc::new(AtomicBool::new(false));
     let (sel_tx, sel_rx) = std::sync::mpsc::channel::<u32>();
 
     // Cattura: un thread dedicato, regolato dal flusso (nessuna coda di immagini).
@@ -508,19 +648,24 @@ async fn machine_session_inner(
             );
         })
     };
-    if let Some(r) = rejoin.as_ref() {
+    let pulse = rejoin.as_ref().map(|r| {
         let client = r.client.clone();
         let token = r.token;
         let session_id = r.session_id;
         let out = out_tx.clone();
         tokio::spawn(async move {
+            let mut api = None;
             loop {
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-                let Ok(mut api) = client.api().await else {
+                if api.is_none() {
+                    api = client.api().await.ok();
+                }
+                let Some(mut open) = api.take() else {
                     continue;
                 };
-                match irss_transport::client_api::session_pulse(&mut api, token, session_id).await {
-                    Ok(None) => {}
+                match irss_transport::client_api::session_pulse(&mut open, token, session_id).await
+                {
+                    Ok(None) => api = Some(open),
                     Ok(Some(reason)) => {
                         let _ = out.send(Outgoing::BrokerClosed(reason)).await;
                         break;
@@ -528,8 +673,8 @@ async fn machine_session_inner(
                     Err(_) => {}
                 }
             }
-        });
-    }
+        })
+    });
     drop(out_tx);
 
     let injector = std::thread::spawn(move || {
@@ -551,6 +696,12 @@ async fn machine_session_inner(
                         let _ = inj.inject(&ev);
                     }
                     warned = false;
+                    continue;
+                }
+                InputMsg::Release => {
+                    for ev in gate.release_all() {
+                        let _ = inj.inject(&ev);
+                    }
                     continue;
                 }
                 InputMsg::Monitor { x, y, w, h } => {
@@ -585,27 +736,20 @@ async fn machine_session_inner(
         let link = link.clone();
         let hub = hub.clone();
         let reset_enc = reset_enc.clone();
-        let in_tx = in_tx.clone();
         let show = front.show.clone();
+        let host = rejoin
+            .as_ref()
+            .map_or_else(String::new, |r| r.expect_subject.clone());
         tokio::spawn(async move {
             while let Some(ev) = ev_rx.recv().await {
                 match ev {
                     Event::Chat(b) => {
-                        link.chat_in(&b);
-                        hub.fanout(&Outgoing::Chat(b));
-                    }
-                    Event::File(b) => {
-                        hub.fanout(&Outgoing::File(b.clone()));
-                        link.file_in(b);
-                    }
-                    Event::Input(b) => {
-                        if !hub.host_allows() {
-                            continue;
-                        }
-                        if in_tx.send(InputMsg::Event(b)).is_err() {
-                            break;
+                        if let Some(copy) = link.chat_from(&host, &b) {
+                            hub.fanout(&copy);
                         }
                     }
+                    Event::File(b) => link.file_in(b),
+                    Event::Input(b) => hub.input_event(None, b),
                     Event::Ctrl(b) => {
                         if b == b"need-full" {
                             reset_enc.store(true, Ordering::Relaxed);
@@ -625,32 +769,77 @@ async fn machine_session_inner(
     };
 
     let presence = Arc::new(Mutex::new(presence));
+    // La chiave si guarda anche fuori dal canale: durante una riconnessione o
+    // con la rete ferma nessun altro la controlla, e gli invitati continuano.
+    let watchdog = {
+        let p = presence.clone();
+        let hub = hub.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(KEY_CHECK).await;
+                if !p.lock().map(|mut f| f()).unwrap_or(false) {
+                    hub.close();
+                    let _ = cut_tx.send(Some(CloseReason::KeyRemoved));
+                    // Tenuto aperto: chi aspetta il motivo deve poterlo leggere.
+                    cut_tx.closed().await;
+                    break;
+                }
+            }
+        })
+    };
     let mut out_rx = out_rx;
     let reason = loop {
         let p = presence.clone();
-        let reason = run_session(
-            channel,
-            Some(Box::new(move || p.lock().map(|mut f| f()).unwrap_or(false))),
-            &mut out_rx,
-            ev_tx.clone(),
-            flow.clone(),
-        )
-        .await;
+        let reason = tokio::select! {
+            r = run_session(
+                channel,
+                Some(Box::new(move || p.lock().map(|mut f| f()).unwrap_or(false))),
+                &mut out_rx,
+                ev_tx.clone(),
+                flow.clone(),
+            ) => r,
+            // Il canale saluta da sé; se è fermo non si aspetta oltre.
+            r = cut(cut_rx.clone(), CUT_GRACE) => r,
+        };
+        // Il pulsante che il tecnico teneva premuto non resta giù mentre si
+        // riconnette: chi è alla macchina non lo saprebbe.
+        let _ = in_tx.send(InputMsg::Release);
         if !reconnectable(&reason) {
             break reason;
         }
         let Some(r) = rejoin.as_ref() else {
             break reason;
         };
-        flow.resume();
+        link.lost();
         reset_enc.store(true, Ordering::Relaxed);
         (front.show)(irss_ui_common::Line::System(
             "Network lost: reconnecting to the same session…".into(),
         ));
-        match try_rejoin(r).await {
+        // Intanto la coda si svuota: gli invitati continuano a vedere.
+        let again = tokio::select! {
+            r = while_disconnected(&mut out_rx, &flow, try_rejoin(r)) => r,
+            why = cut(cut_rx.clone(), std::time::Duration::ZERO) => break why,
+        };
+        let (again, held) = match again {
+            Ok(x) => x,
+            Err(why) => break why,
+        };
+        match again {
             Ok(ch) => {
                 (front.show)(irss_ui_common::Line::System("Reconnected.".into()));
                 channel = ch;
+                // Conferma e consenso forse persi nella caduta.
+                let state = ChatWire::Control {
+                    enabled: enabled.load(Ordering::Relaxed),
+                };
+                let lost = link.resync();
+                let tx = host_tx.clone();
+                tokio::spawn(async move {
+                    let state = Outgoing::Chat(state.to_bytes());
+                    for m in held.into_iter().chain(lost).chain([state]) {
+                        let _ = tx.send(m).await;
+                    }
+                });
             }
             Err(_) => {
                 (front.show)(irss_ui_common::Line::System("Reconnect failed.".into()));
@@ -658,32 +847,72 @@ async fn machine_session_inner(
             }
         }
     };
-    if let Some(r) = &rejoin {
-        let _ = close_on_broker(r).await;
-    }
+    // Prima si ferma tutto su questo PC, poi si avvisa il centralino: se non
+    // risponde, il tecnico è già fuori.
+    let _ = in_tx.send(InputMsg::Control(false));
+    hub.close();
     flow.close();
     stop.store(true, Ordering::Relaxed);
     commands.abort();
-    hub.close();
+    watchdog.abort();
+    if let Some(p) = pulse {
+        p.abort();
+    }
+    drop(host_tx);
     drop(out_rx);
     drop(ev_tx);
     drop(in_tx);
     fan.abort();
-    let _ = events.await;
-    let _ = tokio::task::spawn_blocking(move || {
+    // Gli ultimi messaggi ricevuti entrano nel registro.
+    let _ = tokio::time::timeout(CUT_GRACE, events).await;
+    let teardown = tokio::task::spawn_blocking(move || {
         // Prima la cattura: tiene un mittente verso il thread dell'input.
         let _ = capture.join();
         let _ = injector.join();
         link.finish();
-    })
-    .await;
+    });
+    let tell = async {
+        if let Some(r) = &rejoin {
+            let _ = tokio::time::timeout(BROKER_CLOSE, close_on_broker(r)).await;
+        }
+    };
+    let _ = tokio::join!(teardown, tell);
     reason
 }
+
+/// Ogni quanto si guarda la chiave fuori dal canale.
+const KEY_CHECK: std::time::Duration = std::time::Duration::from_millis(400);
+/// Tempo lasciato al canale per salutare prima di tagliarlo.
+const CUT_GRACE: std::time::Duration = std::time::Duration::from_secs(1);
+/// Attesa massima del centralino a fine sessione.
+const BROKER_CLOSE: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// Aspetta un motivo di chiusura, poi ancora `grace`.
+async fn cut(
+    mut rx: tokio::sync::watch::Receiver<Option<CloseReason>>,
+    grace: std::time::Duration,
+) -> CloseReason {
+    let why = match rx.wait_for(Option::is_some).await {
+        Ok(r) => r.clone(),
+        Err(_) => None,
+    };
+    match why {
+        Some(r) => {
+            tokio::time::sleep(grace).await;
+            r
+        }
+        None => std::future::pending().await,
+    }
+}
+
+/// Durata massima di un tentativo: l'altro capo può essere già rientrato e
+/// caduto di nuovo, aspettarlo i due minuti del relay bloccherebbe tutto.
+const REJOIN_ATTEMPT: std::time::Duration = std::time::Duration::from_secs(15);
 
 async fn try_rejoin(r: &Rejoin) -> Result<SecureChannel<irss_transport::RelayStream>, String> {
     let start = Instant::now();
     loop {
-        let attempt = async {
+        let attempt = tokio::time::timeout(REJOIN_ATTEMPT, async {
             let io = r
                 .client
                 .open(r.session_id, irss_transport::Role::Machine.code(), r.token)
@@ -701,13 +930,13 @@ async fn try_rejoin(r: &Rejoin) -> Result<SecureChannel<irss_transport::RelayStr
                 irss_transport::Role::Machine,
                 r.session_id,
                 &me,
-                irss_transport::client_api::server_now(0),
+                irss_transport::client_api::server_now(r.offset),
             )
             .await
             .map_err(|e| e.to_string())
-        }
+        })
         .await;
-        if let Ok(ch) = attempt {
+        if let Ok(Ok(ch)) = attempt {
             return Ok(ch);
         }
         if start.elapsed() > std::time::Duration::from_secs(60) {
@@ -717,37 +946,75 @@ async fn try_rejoin(r: &Rejoin) -> Result<SecureChannel<irss_transport::RelayStr
     }
 }
 
-/// Sessione di un tecnico invitato: stesso schermo, niente comando se non ha il gettone.
+/// Sessione di un tecnico invitato: stesso schermo, mouse e tastiera solo se ha
+/// il comando. Finisce quando il cliente o il centralino lo tolgono.
 pub async fn guest_session(
     channel: SecureChannel<irss_transport::RelayStream>,
     hub: GuestHub,
     session_id: [u8; 16],
-    allow_input: Arc<AtomicBool>,
+    name: String,
 ) -> CloseReason {
-    let (out_tx, mut out_rx) = mpsc::channel(8);
-    hub.add_out(session_id, out_tx);
+    let (out_tx, mut out_rx) = mpsc::channel(64);
+    let stop = Arc::new(Notify::new());
+    let Some(link) = hub.link() else {
+        return CloseReason::LocalEnd;
+    };
+    {
+        let mut s = hub.state();
+        // Cacciato mentre il canale si apriva.
+        if !s.accepted.contains_key(&session_id) {
+            return CloseReason::LocalEnd;
+        }
+        s.guests.insert(
+            session_id,
+            Guest {
+                out: out_tx.clone(),
+                stop: stop.clone(),
+            },
+        );
+        // Chi entra dopo non ha le immagini di prima.
+        s.last_reset = None;
+        s.want_full();
+    }
+    link.add_guest(session_id, &name, out_tx);
     let (ev_tx, mut ev_rx) = mpsc::channel(32);
-    let flow = irss_transport::Flow::new();
-    let input = allow_input.clone();
     let hub_ev = hub.clone();
-    tokio::spawn(async move {
+    let link_ev = link.clone();
+    let events = tokio::spawn(async move {
         while let Some(ev) = ev_rx.recv().await {
             match ev {
-                Event::Input(b) => {
-                    hub_ev.input_event(b, input.load(Ordering::Relaxed));
-                }
+                Event::Input(b) => hub_ev.input_event(Some(session_id), b),
                 Event::Chat(b) => {
-                    hub_ev.chat_in(&b);
-                    hub_ev.fanout_except(Some(session_id), &Outgoing::Chat(b));
+                    if let Some(copy) = link_ev.guest_in(session_id, &b) {
+                        hub_ev.fanout_except(Some(session_id), &copy);
+                        hub_ev.to_host(copy);
+                    }
                 }
-                Event::File(b) => {
-                    hub_ev.fanout_except(Some(session_id), &Outgoing::File(b));
-                }
-                Event::Ctrl(_) | Event::Screen(_) => {}
+                Event::Ctrl(b) if b == b"need-full" => hub_ev.state().want_full(),
+                Event::Ctrl(_) | Event::Screen(_) | Event::File(_) => {}
             }
         }
     });
-    run_session(channel, None, &mut out_rx, ev_tx, flow).await
+    let reason = tokio::select! {
+        r = run_session(channel, None, &mut out_rx, ev_tx, irss_transport::Flow::new()) => r,
+        () = async {
+            stop.notified().await;
+            tokio::time::sleep(CUT_GRACE).await;
+        } => CloseReason::BrokerClosed("removed by the customer".into()),
+    };
+    events.abort();
+    link.remove_guest(session_id);
+    {
+        let mut s = hub.state();
+        s.guests.remove(&session_id);
+        s.busy.remove(&session_id);
+        if s.commander() == Some(session_id)
+            && let Some(tx) = &s.input
+        {
+            let _ = tx.send(InputMsg::Release);
+        }
+    }
+    reason
 }
 
 async fn close_on_broker(r: &Rejoin) -> Result<(), String> {

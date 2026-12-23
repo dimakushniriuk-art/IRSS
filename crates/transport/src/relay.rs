@@ -65,6 +65,15 @@ impl ServerHandler for OpenRelay {
 pub const RELAY_NAME: &str = "irss-relay";
 /// Tempo massimo di attesa dell'altro capo.
 pub const PAIR_TIMEOUT: Duration = Duration::from_secs(120);
+/// Tempo per presentarsi dopo la connessione.
+const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
+/// Un canale API senza richieste si chiude: chi sparisce non tiene il posto.
+const API_IDLE: Duration = Duration::from_secs(600);
+/// Risposta del centralino a una richiesta, oltre la quale si rinuncia.
+const CALL_TIMEOUT: Duration = Duration::from_secs(15);
+/// Dopo un ripiego su TCP si riprova QUIC: una rete caduta per due secondi non
+/// deve lasciare il programma su TCP fino alla chiusura.
+const QUIC_RETRY: Duration = Duration::from_secs(60);
 
 fn quic_err(e: impl std::fmt::Display) -> TransportError {
     TransportError::Quic(e.to_string())
@@ -80,6 +89,10 @@ fn transport_config() -> Result<Arc<quinn::TransportConfig>, TransportError> {
     t.congestion_controller_factory(Arc::new(quinn::congestion::BbrConfig::default()));
     t.datagram_receive_buffer_size(Some(2 * 1024 * 1024));
     t.datagram_send_buffer_size(2 * 1024 * 1024);
+    // Il protocollo usa un solo flusso. Con i valori predefiniti (100 + 100
+    // flussi) chiunque farebbe tenere in memoria al relay 250 MB a connessione.
+    t.max_concurrent_bidi_streams(1u32.into());
+    t.max_concurrent_uni_streams(0u32.into());
     Ok(Arc::new(t))
 }
 
@@ -91,6 +104,8 @@ enum Pipe {
     },
     Tcp {
         stream: Box<tokio_rustls::server::TlsStream<TcpStream>>,
+        /// Il posto resta occupato finché la connessione vive.
+        slot: Slot,
     },
 }
 
@@ -105,6 +120,14 @@ impl Pipe {
 struct Waiting {
     role: u8,
     pipe: Pipe,
+    /// Distingue due attese della stessa sessione: il timer della prima non
+    /// deve chiudere la seconda.
+    turn: u64,
+}
+
+fn next_turn() -> u64 {
+    static TURN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    TURN.fetch_add(1, Ordering::Relaxed)
 }
 
 type Pending = Arc<Mutex<HashMap<[u8; 16], Waiting>>>;
@@ -144,7 +167,7 @@ where
     W: AsyncWrite + Unpin,
 {
     let mut buf = vec![0u8; 16 * 1024];
-    let start = std::time::Instant::now();
+    let mut start = std::time::Instant::now();
     let mut sent = 0u64;
     loop {
         let n = reader.read(&mut buf).await?;
@@ -158,6 +181,10 @@ where
             let elapsed = start.elapsed();
             if need > elapsed {
                 tokio::time::sleep(need - elapsed).await;
+            } else if elapsed - need > Duration::from_secs(1) {
+                // Il tempo passato in silenzio non diventa credito.
+                start = std::time::Instant::now();
+                sent = 0;
             }
         }
     }
@@ -404,7 +431,12 @@ impl RelayServer {
                     // Il posto resta occupato finché la connessione è aperta,
                     // anche mentre aspetta l'altro capo.
                     let watch = conn.clone();
-                    let _ = handle(conn, pending, handler, phone, limits.api_per_sec).await;
+                    if handle(conn, pending, handler, phone, limits.api_per_sec)
+                        .await
+                        .is_err()
+                    {
+                        watch.close(1u32.into(), b"protocollo");
+                    }
                     watch.closed().await;
                 }
                 health_end.set_open(counts_end.lock().unwrap_or_else(|e| e.into_inner()).total);
@@ -424,6 +456,8 @@ async fn serve_tcp(
 ) {
     loop {
         let Ok((tcp, peer)) = listener.accept().await else {
+            // Descrittori finiti: senza pausa il ciclo occuperebbe un core.
+            tokio::time::sleep(Duration::from_millis(50)).await;
             continue;
         };
         let Some(slot) = admit(&counts, peer.ip(), &limits) else {
@@ -438,9 +472,8 @@ async fn serve_tcp(
         let health_end = health.clone();
         let counts_end = counts.clone();
         tokio::spawn(async move {
-            let _slot = slot;
             if let Ok(stream) = accept_tls(tcp, tls).await {
-                let _ = handle_tcp(stream, pending, handler, limits.api_per_sec).await;
+                let _ = handle_tcp(stream, slot, pending, handler, limits.api_per_sec).await;
             }
             health_end.set_open(counts_end.lock().unwrap_or_else(|e| e.into_inner()).total);
         });
@@ -469,7 +502,10 @@ where
             break;
         }
         let mut len = [0u8; 4];
-        if recv.read_exact(&mut len).await.is_err() {
+        if !matches!(
+            tokio::time::timeout(API_IDLE, recv.read_exact(&mut len)).await,
+            Ok(Ok(_))
+        ) {
             break;
         }
         let len = u32::from_be_bytes(len) as usize;
@@ -477,7 +513,9 @@ where
             break;
         }
         let mut req = vec![0u8; len];
-        recv.read_exact(&mut req).await?;
+        tokio::time::timeout(HELLO_TIMEOUT, recv.read_exact(&mut req))
+            .await
+            .map_err(|_| TransportError::Protocol("incomplete request".into()))??;
         let h = handler.clone();
         let resp = tokio::task::spawn_blocking(move || h.api(&req))
             .await
@@ -485,6 +523,8 @@ where
         let rlen = u32::try_from(resp.len()).map_err(quic_err)?;
         send.write_all(&rlen.to_be_bytes()).await?;
         send.write_all(&resp).await?;
+        // TLS su TCP può tenere la coda della risposta nel suo buffer.
+        send.flush().await?;
     }
     Ok(())
 }
@@ -509,7 +549,10 @@ async fn serve_api(
             break;
         }
         let mut len = [0u8; 4];
-        if recv.read_exact(&mut len).await.is_err() {
+        if !matches!(
+            tokio::time::timeout(API_IDLE, recv.read_exact(&mut len)).await,
+            Ok(Ok(_))
+        ) {
             break;
         }
         let len = u32::from_be_bytes(len) as usize;
@@ -518,7 +561,10 @@ async fn serve_api(
             break;
         }
         let mut req = vec![0u8; len];
-        recv.read_exact(&mut req).await.map_err(quic_err)?;
+        tokio::time::timeout(HELLO_TIMEOUT, recv.read_exact(&mut req))
+            .await
+            .map_err(|_| TransportError::Protocol("incomplete request".into()))?
+            .map_err(quic_err)?;
         let h = handler.clone();
         let resp = tokio::task::spawn_blocking(move || h.api(&req))
             .await
@@ -539,9 +585,12 @@ async fn handle(
     phone: Option<Arc<crate::telefono::PhoneHub>>,
     api_per_sec: u32,
 ) -> Result<(), TransportError> {
-    let (mut send, mut recv) = conn.accept_bi().await.map_err(quic_err)?;
+    let (mut send, mut recv) = tokio::time::timeout(HELLO_TIMEOUT, conn.accept_bi())
+        .await
+        .map_err(|_| TransportError::Protocol("hello missing".into()))?
+        .map_err(quic_err)?;
     let mut head = [0u8; 6];
-    tokio::time::timeout(Duration::from_secs(10), recv.read_exact(&mut head))
+    tokio::time::timeout(HELLO_TIMEOUT, recv.read_exact(&mut head))
         .await
         .map_err(|_| TransportError::Protocol("hello missing".into()))?
         .map_err(quic_err)?;
@@ -562,7 +611,7 @@ async fn handle(
         ));
     }
     let mut join = [0u8; JOIN_LEN];
-    tokio::time::timeout(Duration::from_secs(10), recv.read_exact(&mut join))
+    tokio::time::timeout(HELLO_TIMEOUT, recv.read_exact(&mut join))
         .await
         .map_err(|_| TransportError::Protocol("hello missing".into()))?
         .map_err(quic_err)?;
@@ -590,6 +639,7 @@ async fn handle(
         Waiting {
             role,
             pipe: Pipe::Quic { send, recv, conn },
+            turn: next_turn(),
         },
     )
     .await;
@@ -598,12 +648,13 @@ async fn handle(
 
 async fn handle_tcp(
     mut stream: tokio_rustls::server::TlsStream<TcpStream>,
+    slot: Slot,
     pending: Pending,
     handler: Arc<dyn ServerHandler>,
     api_per_sec: u32,
 ) -> Result<(), TransportError> {
     let mut head = [0u8; 6];
-    tokio::time::timeout(Duration::from_secs(10), stream.read_exact(&mut head))
+    tokio::time::timeout(HELLO_TIMEOUT, stream.read_exact(&mut head))
         .await
         .map_err(|_| TransportError::Protocol("hello missing".into()))??;
     if &head[..4] != MAGIC || head[4] != 1 {
@@ -611,6 +662,7 @@ async fn handle_tcp(
     }
     if head[5] == KIND_API {
         let (recv, send) = tokio::io::split(stream);
+        let _slot = slot;
         return serve_api_io(send, recv, handler, api_per_sec).await;
     }
     if head[5] == crate::telefono::KIND_PHONE {
@@ -625,7 +677,7 @@ async fn handle_tcp(
         ));
     }
     let mut join = [0u8; JOIN_LEN];
-    tokio::time::timeout(Duration::from_secs(10), stream.read_exact(&mut join))
+    tokio::time::timeout(HELLO_TIMEOUT, stream.read_exact(&mut join))
         .await
         .map_err(|_| TransportError::Protocol("hello missing".into()))??;
     let mut id = [0u8; 16];
@@ -644,6 +696,7 @@ async fn handle_tcp(
         return Err(TransportError::PeerRejected(reason));
     }
     stream.write_all(&[JOIN_OK]).await?;
+    stream.flush().await?;
     pair(
         pending,
         id,
@@ -651,7 +704,9 @@ async fn handle_tcp(
             role,
             pipe: Pipe::Tcp {
                 stream: Box::new(stream),
+                slot,
             },
+            turn: next_turn(),
         },
     )
     .await;
@@ -665,16 +720,21 @@ async fn pair(pending: Pending, id: [u8; 16], me: Waiting) {
             drop(map);
             bridge(me, other).await;
         }
-        Some(other) => {
-            other.pipe.close();
-            me.pipe.close();
-        }
-        None => {
+        old => {
+            // Lo stesso capo che rientra dopo una caduta: la connessione di
+            // prima è morta, vale la nuova.
+            if let Some(old) = old {
+                old.pipe.close();
+            }
+            let turn = me.turn;
             map.insert(id, me);
             drop(map);
             tokio::spawn(async move {
                 tokio::time::sleep(PAIR_TIMEOUT).await;
-                if let Some(w) = pending.lock().await.remove(&id) {
+                let mut map = pending.lock().await;
+                if map.get(&id).is_some_and(|w| w.turn == turn)
+                    && let Some(w) = map.remove(&id)
+                {
                     w.pipe.close();
                 }
             });
@@ -690,7 +750,7 @@ async fn serve_phone(
     phone: Option<Arc<crate::telefono::PhoneHub>>,
 ) -> Result<(), TransportError> {
     let mut head = [0u8; crate::telefono::PHONE_LEN];
-    tokio::time::timeout(Duration::from_secs(10), recv.read_exact(&mut head))
+    tokio::time::timeout(HELLO_TIMEOUT, recv.read_exact(&mut head))
         .await
         .map_err(|_| TransportError::Protocol("hello missing".into()))?
         .map_err(quic_err)?;
@@ -790,19 +850,19 @@ async fn bridge_quic(
 type HalfRead = Pin<Box<dyn AsyncRead + Send>>;
 type HalfWrite = Pin<Box<dyn AsyncWrite + Send>>;
 
-fn split_pipe(pipe: Pipe) -> (HalfRead, HalfWrite, Option<Connection>) {
+fn split_pipe(pipe: Pipe) -> (HalfRead, HalfWrite, Option<Connection>, Option<Slot>) {
     match pipe {
-        Pipe::Quic { send, recv, conn } => (Box::pin(recv), Box::pin(send), Some(conn)),
-        Pipe::Tcp { stream } => {
+        Pipe::Quic { send, recv, conn } => (Box::pin(recv), Box::pin(send), Some(conn), None),
+        Pipe::Tcp { stream, slot } => {
             let (r, w) = tokio::io::split(*stream);
-            (Box::pin(r), Box::pin(w), None)
+            (Box::pin(r), Box::pin(w), None, Some(slot))
         }
     }
 }
 
 async fn bridge_mixed(a: Pipe, b: Pipe) {
-    let (mut a_recv, mut a_send, a_conn) = split_pipe(a);
-    let (mut b_recv, mut b_send, b_conn) = split_pipe(b);
+    let (mut a_recv, mut a_send, a_conn, _a_slot) = split_pipe(a);
+    let (mut b_recv, mut b_send, b_conn, _b_slot) = split_pipe(b);
     let ab = async {
         let _ = copy_limited(&mut a_recv, &mut b_send, BANDWIDTH.load(Ordering::Relaxed)).await;
         let _ = b_send.shutdown().await;
@@ -830,6 +890,8 @@ pub struct RelayClient {
     cert: Vec<u8>,
     proxy: Option<String>,
     path: Arc<AtomicU8>,
+    /// Quando QUIC non ha risposto l'ultima volta.
+    quic_failed: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
     tcp_only: bool,
 }
 
@@ -867,6 +929,7 @@ impl RelayClient {
             } else {
                 PATH_AUTO
             })),
+            quic_failed: Arc::default(),
             tcp_only: proxy.is_some(),
         })
     }
@@ -919,7 +982,18 @@ impl RelayClient {
     }
 
     async fn prefer_tcp(&self) -> bool {
-        self.tcp_only || self.path.load(Ordering::Relaxed) == PATH_TCP
+        let recent = self
+            .quic_failed
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_some_and(|t| t.elapsed() < QUIC_RETRY);
+        self.tcp_only || (self.path.load(Ordering::Relaxed) == PATH_TCP && recent)
+    }
+
+    fn quic_down(&self) {
+        *self.quic_failed.lock().unwrap_or_else(|e| e.into_inner()) =
+            Some(std::time::Instant::now());
+        self.path.store(PATH_TCP, Ordering::Relaxed);
     }
 
     /// Entra nella sessione autorizzata. `role`: 1 macchina, 2 tecnico.
@@ -938,7 +1012,10 @@ impl RelayClient {
                 Ok(Ok((conn, mut send, mut recv))) => {
                     send.write_all(&join).await.map_err(quic_err)?;
                     let mut status = [0u8; 1];
-                    recv.read_exact(&mut status).await.map_err(quic_err)?;
+                    tokio::time::timeout(CALL_TIMEOUT, recv.read_exact(&mut status))
+                        .await
+                        .map_err(|_| quic_err("no answer from the broker"))?
+                        .map_err(quic_err)?;
                     if status[0] != JOIN_OK {
                         let reason = recv.read_to_end(1024).await.unwrap_or_default();
                         return Err(TransportError::PeerRejected(format!(
@@ -955,15 +1032,16 @@ impl RelayClient {
                         },
                     });
                 }
-                _ => {
-                    self.path.store(PATH_TCP, Ordering::Relaxed);
-                }
+                _ => self.quic_down(),
             }
         }
         let mut stream = self.tcp_connect(KIND_JOIN).await?;
         stream.write_all(&join).await?;
+        stream.flush().await?;
         let mut status = [0u8; 1];
-        stream.read_exact(&mut status).await?;
+        tokio::time::timeout(CALL_TIMEOUT, stream.read_exact(&mut status))
+            .await
+            .map_err(|_| quic_err("no answer from the broker"))??;
         if status[0] != JOIN_OK {
             let mut reason = Vec::new();
             let _ = stream.read_to_end(&mut reason).await;
@@ -1007,17 +1085,17 @@ impl RelayClient {
                             recv,
                             _conn: conn,
                         },
+                        broken: false,
                     });
                 }
-                _ => {
-                    self.path.store(PATH_TCP, Ordering::Relaxed);
-                }
+                _ => self.quic_down(),
             }
         }
         let stream = self.tcp_connect(KIND_API).await?;
         self.path.store(PATH_TCP, Ordering::Relaxed);
         Ok(ApiClient {
             io: ApiIo::Tcp(Box::new(stream)),
+            broken: false,
         })
     }
 
@@ -1039,11 +1117,25 @@ enum ApiIo {
 /// Canale per le richieste al centralino.
 pub struct ApiClient {
     io: ApiIo,
+    /// Una richiesta interrotta lascia il flusso a metà: non si riusa.
+    broken: bool,
 }
 
 impl ApiClient {
-    /// Invia una richiesta (CBOR) e attende la risposta.
+    /// Invia una richiesta (CBOR) e attende la risposta, al massimo 15 secondi.
     pub async fn call(&mut self, request: &[u8]) -> Result<Vec<u8>, TransportError> {
+        if self.broken {
+            return Err(TransportError::Protocol("broker channel closed".into()));
+        }
+        self.broken = true;
+        let r = tokio::time::timeout(CALL_TIMEOUT, self.exchange(request))
+            .await
+            .map_err(|_| TransportError::Protocol("no answer from the broker".into()))?;
+        self.broken = r.is_err();
+        r
+    }
+
+    async fn exchange(&mut self, request: &[u8]) -> Result<Vec<u8>, TransportError> {
         let len = u32::try_from(request.len()).map_err(quic_err)?;
         match &mut self.io {
             ApiIo::Quic { send, recv, .. } => {
@@ -1062,6 +1154,7 @@ impl ApiClient {
             ApiIo::Tcp(stream) => {
                 stream.write_all(&len.to_be_bytes()).await?;
                 stream.write_all(request).await?;
+                stream.flush().await?;
                 let mut rlen = [0u8; 4];
                 stream.read_exact(&mut rlen).await?;
                 let rlen = u32::from_be_bytes(rlen) as usize;

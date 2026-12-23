@@ -120,29 +120,7 @@ fn scarica(args: &[String]) -> Result<(), String> {
         let opened = Manifest::open(&manifest, &policy.key).map_err(|e| e.to_string())?;
         let mut files = Vec::new();
         for f in &opened.files {
-            let mut data = Vec::new();
-            let mut offset = 0u64;
-            loop {
-                match call(
-                    &mut api,
-                    &ApiRequest::FetchUpdateFile {
-                        component: policy.component.clone(),
-                        name: f.name.clone(),
-                        offset,
-                    },
-                )
-                .await?
-                {
-                    ApiResponse::UpdateChunk { data: chunk, last } => {
-                        offset += chunk.len() as u64;
-                        data.extend(chunk);
-                        if last {
-                            break;
-                        }
-                    }
-                    other => return Err(format!("risposta inattesa: {other:?}")),
-                }
-            }
+            let data = irss_updater::fetch::download(&mut api, &policy.component, f).await?;
             files.push((f.name.clone(), data));
         }
         irss_updater::fetch::save_verified(&manifest, &files, Path::new(&dest), &policy)

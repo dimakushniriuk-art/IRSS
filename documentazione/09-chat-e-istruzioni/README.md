@@ -1,6 +1,6 @@
 # Chat e istruzioni critiche
 
-Durante la sessione cliente e tecnico hanno una chat. I messaggi liberi non chiedono conferma. Le istruzioni critiche e i testi di sicurezza sì: il cliente deve confermare («Ho capito») prima che l’istruzione risulti eseguita.
+Durante la sessione cliente e tecnico hanno una chat. I messaggi liberi non chiedono conferma. Le istruzioni critiche e i testi di sicurezza sì: il cliente deve confermare («Ho capito») prima che l’istruzione risulti eseguita. Ogni conferma vale per una sola istruzione, anche con più tecnici.
 
 I testi di sicurezza pre-approvati (fermare la macchina, stare lontani dalle parti in movimento, e così via) si scelgono dalla chat o da Ctrl+K. Arrivano al cliente nella lingua della chat; se manca un testo approvato, resta l’inglese e il tecnico vede un avviso.
 
@@ -30,7 +30,7 @@ Ctrl+K: testi di sicurezza e istruzione critica:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `82e5120206055ab2fd6ac48ccec15c650a2d2fa231293e046f02244b8d5da8d2`
+- Impronta dei sorgenti: `017e568ec691af98ea513975142f11ff47c09d48611c616763d9cfe98045b78d`
 - Sorgenti: `crates/chat`, `crates/ui-common`
 - Programmi: `irss-ui-client`, `irss-ui-tech`
 

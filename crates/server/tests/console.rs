@@ -353,3 +353,173 @@ async fn console_https_login_con_chiave() {
     assert!(health.contains("Non legge schermo, chat, file"), "{health}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+type Condiviso = std::sync::Arc<std::sync::Mutex<Broker>>;
+
+async fn console_di_prova(
+    broker: Broker,
+) -> (
+    std::net::SocketAddr,
+    rustls::pki_types::CertificateDer<'static>,
+    Condiviso,
+    std::path::PathBuf,
+) {
+    let dir = std::env::temp_dir().join(format!(
+        "irss-console-{}",
+        irss_core_crypto::hex(&irss_core_crypto::random_nonce().unwrap())
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let key_pair = rcgen::KeyPair::generate().unwrap();
+    let params = rcgen::CertificateParams::new(vec!["localhost".into()]).unwrap();
+    let tls_cert = params.self_signed(&key_pair).unwrap();
+    let (c, k) = (dir.join("console.pem"), dir.join("console.key"));
+    std::fs::write(&c, pem("CERTIFICATE", tls_cert.der())).unwrap();
+    std::fs::write(&k, pem("PRIVATE KEY", &key_pair.serialize_der())).unwrap();
+    let tls = irss_server::web::tls_da_file(c.to_str().unwrap(), k.to_str().unwrap()).unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let broker = std::sync::Arc::new(std::sync::Mutex::new(broker));
+    let console = std::sync::Arc::new(irss_server::console::Console::new(
+        broker.clone(),
+        dir.clone(),
+        dir.join("revoche.crl"),
+        irss_transport::RelayHealth::default(),
+        irss_transport::RelayLimits::default(),
+    ));
+    tokio::spawn(irss_server::console::serve(listener, tls, console));
+    (addr, tls_cert.der().clone(), broker, dir)
+}
+
+fn post(path: &str, token: &str, body: &str) -> String {
+    format!(
+        "POST {path} HTTP/1.1\r\nHost: localhost\r\nCookie: irss_console={token}\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+}
+
+/// Manda la richiesta e controlla che il centralino resti utilizzabile. Un filo
+/// bloccato sul lucchetto non si può fermare, e può essere quello che serve i
+/// timer di tokio: il guardiano è un thread vero che chiude il processo.
+async fn risponde(
+    addr: std::net::SocketAddr,
+    der: rustls::pki_types::CertificateDer<'static>,
+    broker: &Condiviso,
+    request: &str,
+) -> String {
+    let (finito, attesa) = std::sync::mpsc::channel::<()>();
+    let titolo = request.lines().next().unwrap_or_default().to_string();
+    let guardiano = std::thread::spawn(move || {
+        if attesa
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .is_err()
+        {
+            eprintln!("BLOCCO: il centralino non risponde più dopo: {titolo}");
+            std::process::abort();
+        }
+    });
+    let r = https_exchange(addr, der, request).await;
+    drop(broker.lock().unwrap());
+    finito.send(()).unwrap();
+    guardiano.join().unwrap();
+    r
+}
+
+async fn entra(
+    addr: std::net::SocketAddr,
+    der: rustls::pki_types::CertificateDer<'static>,
+    broker: &Condiviso,
+    ca: &SoftKey,
+) -> String {
+    let admin = SoftKey::generate().unwrap();
+    let cert = live_cert(ca, CertKind::Administrator, &admin, "Dima", "IRSS", 9);
+    let ch = broker.lock().unwrap().login_challenge(now_unix()).unwrap();
+    let sig = admin.sign(Domain::AdminLogin, &ch).unwrap();
+    let body = format!(
+        "sfida={}&cert={}&firma={}",
+        irss_core_crypto::hex(&ch),
+        irss_core_crypto::hex(&cert.to_bytes().unwrap()),
+        irss_core_crypto::hex(&sig)
+    );
+    let r = risponde(addr, der, broker, &post("/console/accedi", "", &body)).await;
+    r.split("irss_console=")
+        .nth(1)
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+fn broker_vivo(ca: &SoftKey) -> Broker {
+    let now = now_unix();
+    let crl = RevocationList::issue(Env::Dev, vec![], now - 60, now + 7 * DAY, ca).unwrap();
+    Broker::new(TrustAnchor::new(Env::Dev, &ca.public_key()), crl)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn accesso_fallito_non_blocca_il_centralino() {
+    let ca = SoftKey::generate().unwrap();
+    let (addr, der, broker, dir) = console_di_prova(broker_vivo(&ca)).await;
+    // Nessuna chiave valida: certificato di una CA qualsiasi e sfida inventata.
+    let estraneo = SoftKey::generate().unwrap();
+    let cert = live_cert(&estraneo, CertKind::Administrator, &estraneo, "X", "X", 1);
+    let body = format!(
+        "sfida={}&cert={}&firma={}",
+        "00".repeat(16),
+        irss_core_crypto::hex(&cert.to_bytes().unwrap()),
+        "00".repeat(64)
+    );
+    let r = risponde(addr, der, &broker, &post("/console/accedi", "", &body)).await;
+    assert!(r.contains("login challenge invalid"), "{r}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn caricare_un_certificato_non_blocca_il_centralino() {
+    let ca = SoftKey::generate().unwrap();
+    let (addr, der, broker, dir) = console_di_prova(broker_vivo(&ca)).await;
+    let token = entra(addr, der.clone(), &broker, &ca).await;
+    let k = SoftKey::generate().unwrap();
+    let cert = live_cert(&ca, CertKind::Machine, &k, "MAC-7", "Cliente", 7);
+    let body = format!("cert={}", irss_core_crypto::hex(&cert.to_bytes().unwrap()));
+    let r = risponde(
+        addr,
+        der,
+        &broker,
+        &post("/console/carica-cert", &token, &body),
+    )
+    .await;
+    assert!(r.contains("Caricato: MAC-7"), "{r}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn caricare_le_revoche_non_blocca_il_centralino_e_chiude_la_console_del_revocato() {
+    let ca = SoftKey::generate().unwrap();
+    let (addr, der, broker, dir) = console_di_prova(broker_vivo(&ca)).await;
+    let token = entra(addr, der.clone(), &broker, &ca).await;
+    let now = now_unix();
+    // Il seriale 9 è quello dell'amministratore appena entrato.
+    let nuovo = RevocationList::issue(Env::Dev, vec![[9; 16]], now, now + DAY, &ca).unwrap();
+    let body = format!("crl={}", irss_core_crypto::hex(&nuovo.to_bytes().unwrap()));
+    let r = risponde(
+        addr,
+        der.clone(),
+        &broker,
+        &post("/console/carica-revoche", &token, &body),
+    )
+    .await;
+    assert!(r.contains("Elenco di revoca caricato"), "{r}");
+    let r = risponde(
+        addr,
+        der,
+        &broker,
+        &format!("GET /console/tecnici HTTP/1.1\r\nHost: localhost\r\nCookie: irss_console={token}\r\nConnection: close\r\n\r\n"),
+    )
+    .await;
+    assert!(
+        r.starts_with("HTTP/1.1 303"),
+        "l'amministratore revocato è ancora dentro: {r}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
