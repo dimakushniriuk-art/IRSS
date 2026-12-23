@@ -28,7 +28,7 @@ La prova con due tecnici veri insieme resta da fare sul PC.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `abbc48a675b29e30bfb2ed5dc5d01b592f8d66167f359a8b39448eda6d86c1c4`
+- Impronta dei sorgenti: `a0e5096b13f95ef8fd1fa39ba38b761a3622c9012517de236411468714c7c32b`
 - Sorgenti: `crates/server`, `crates/ui-common`, `crates/ui-tech`, `crates/ui-client`
 - Programmi: `irss-ui-tech`, `irss-ui-client`
 

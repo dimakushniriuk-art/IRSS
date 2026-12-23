@@ -25,6 +25,7 @@ Come leggere le prove:
 | Tecnico | Tab, Spazio e Invio restavano nella finestra invece di andare alla macchina | prova nuova, finestre vere |
 | Tecnico | Chiudere la finestra lasciava appese le altre sessioni, fuori anche dalla cronologia | finestre vere |
 | Tecnico | «Ask for control» visibile anche se il cliente non aveva concesso il controllo: al cliente non arrivava nulla | prova nuova, finestre vere |
+| Tecnico | Il `.cfg` scritto da `prova-windows.ps1` era rifiutato («line 1: missing «=»»): la finestra del tecnico non partiva (correzione ripresa dal ramo `cursor/fix-tecnico-cfg-bom-3d61`) | prima/dopo |
 | Tecnico | Microfono acceso verso un cliente mentre si lavorava con un altro | letto |
 | File | Il cliente poteva leggere la cartella di arrivo del tecnico, con i file di altri clienti; registri di sessione prelevabili | prova nuova |
 | File | Trasferimento perso dopo una caduta; ora riprende (1,2 GB, rete ferma 15 s, SHA-256 uguale) | prova nuova, finestre vere |
@@ -69,6 +70,8 @@ Come leggere le prove:
 - `attendi` (comando di prova) salva il registro solo alla fine.
 - Un invitato appena entrato non sa se mouse e tastiera sono abilitati.
 - Il telefono non è avvisato subito quando il tecnico lo stacca.
+- Telefono: chi intercetta la rete del telefono può occupare gli 8 indirizzi video, che non si liberano (`transport/src/telefono.rs`).
+- Telefono: la pagina ignora le righe di impronta scritte in modo anomalo invece di rifiutarle (`telefono.html`).
 - Il prefisso `IRSS1-` del codice distingue maiuscole e minuscole.
 
 ## Controllato e trovato corretto

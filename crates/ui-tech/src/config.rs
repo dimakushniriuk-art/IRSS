@@ -63,7 +63,9 @@ impl Config {
         let mut seen: Vec<String> = Vec::new();
         let mut get = std::collections::HashMap::new();
         for (n, raw) in text.lines().enumerate() {
-            let line = raw.trim();
+            // Windows PowerShell 5.1 scrive UTF-8 con BOM: senza toglierlo la
+            // prima riga `# commento` non è più un commento e manca «=».
+            let line = raw.trim().trim_start_matches('\u{feff}');
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
@@ -170,6 +172,14 @@ mod tests {
         assert_eq!(c.lingua, "de");
         assert_eq!(c.modelli.as_deref(), Some(Path::new("/m")));
         assert_eq!(c.chiave_registri.as_deref(), Some(Path::new("/b/reg.pub")));
+    }
+
+    #[test]
+    fn bom_di_windows_con_commento_in_prima_riga() {
+        let text = format!("\u{feff}# Scritto da prova-windows.ps1\n{BASE}chiave = E:\\\n");
+        let c = Config::parse(&text, Path::new("/b")).unwrap();
+        assert_eq!(c.server, "127.0.0.1:4433");
+        assert!(c.chiave.is_some());
     }
 
     #[test]
