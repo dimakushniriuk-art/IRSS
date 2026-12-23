@@ -17,6 +17,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [ ] **Chiavi hardware vere**: 2-3 YubiKey (cliente PIV, tecnico FIDO2, CA) prima di chiudere i passi 5-7
 - [ ] **Telefoni veri** per la prova del video: iPhone e Android (passo 9.2)
 - [ ] Approvare: testi di sicurezza in 5 lingue, testi inglesi dei programmi (consenso e conferme), glossario tecnico (passi 10, 11)
+- [ ] Decidere se togliere la chiave del tecnico deve chiudere la sessione aperta ([esame](esame-codice-2026-12-23.md#aperto))
 - [ ] Nominare il secondo revisore del codice e il secondo custode della CA; rileggere il contratto di lavoro (passo 1)
 
 ### Può farlo Claude senza Dima
@@ -35,6 +36,9 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [~] Misure automatiche di dimensione e memoria in CI: RAM sotto 150 MB; obiettivo client < 15 MB non ancora raggiunto (finestra di laboratorio ~26 MB / ~36 MB). Su `main` `--help` esce con 0; una prova automatica e il job `misure` lo ricontrollano
 - [x] Fuzzing breve con cargo-fuzz in CI (passo 13; il giro di ore resta su macchina dedicata)
 - [x] Lettura del QR da file immagine (passo 7)
+- [x] Esame di tutto il codice con correzione dei difetti trovati → [esame-codice-2026-12-23.md](esame-codice-2026-12-23.md)
+- [ ] Schermo su QUIC: adattare la qualità alla banda vera (oggi resta a circa 300 kbit/s)
+- [ ] Gli altri difetti aperti dell'esame, medi e bassi ([elenco](esame-codice-2026-12-23.md#aperto))
 - [ ] Lettura del QR dalla fotocamera (passo 7; serve il PC)
 - [x] Documentazione di ogni funzione completa, con schermate, in [`documentazione/`](../documentazione/README.md)
 - [x] Aggiornamento automatico della documentazione quando cambia una funzione (`scripts/documentazione.py`, controllo in CI)

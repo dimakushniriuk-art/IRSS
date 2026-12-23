@@ -58,13 +58,15 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 - **PR #31 mergiata (23/12, 03:01 ora di Roma):** `main` è a `b675eb5`. La CI della PR era verde, compreso `check` Windows, `traduzione` e `misure`.
 - **CI di `main` dopo la PR #31:** `check` Windows è caduto su `rete_scarsa_sessione_reattiva` (mediana mouse→schermo 1807 ms, tetto 1500 ms; movimenti tutti visti, prima immagine 462 ms). `check` Linux ha passato i test ed è stato annullato durante la build di rilascio; `traduzione` e `misure` sono stati saltati. Causa: un datagramma del messaggio successivo, arrivato prima, veniva trattato come pezzo perso; si scartava anche il messaggio in ritardo e si chiedeva un fotogramma intero.
 - **Correzione in corso (23/12):** ramo `cursor/fix-datagrammi-ordine-714b`, commit `b473083`, già su GitHub. I datagrammi fuori ordine si tengono da parte e si consegnano in sequenza; solo un buco oltre 8 numeri chiede un fotogramma intero. Prove locali: `rete_scarsa` 6 giri su 6, mediana 446–958 ms; `cargo fmt`, clippy con e senza `sim-usb`, test del workspace, build di rilascio, `sim-usb` rifiutato in rilascio, `irss-server --help` esce con 0. La pull request da questo account è stata rifiutata: «must be a collaborator».
-- **Prossimo lavoro senza Dima:** far passare la CI di questa correzione, compreso `traduzione` e `misure`. Fuori dai blocchi restano collaudo Windows, chiavette vere, dominio, telefoni veri.
+- **Esame di tutto il codice (23/12, richiesta di Dima):** ramo `cursor/esame-codice-correzioni-5649`. Difetti trovati, corretti e ancora aperti in [esame-codice-2026-12-23.md](esame-codice-2026-12-23.md). I più gravi, corretti: accesso alla console che bloccava il centralino, revoche che tornavano indietro, tecnico non accettato dal cliente, comandi dati durante una caduta ed eseguiti dopo, file di altri clienti leggibili. Provato con finestre vere su Linux: tasti, due sessioni insieme, uscita, caduta di rete di 15 s durante un file da 1,2 GB.
+- **Prossimo lavoro senza Dima:** qualità dello schermo su QUIC, che oggi non sale con la banda; poi i difetti medi dell'esame. Fuori dai blocchi restano collaudo Windows, chiavette vere, dominio, telefoni veri.
 - **Serve da Dima:** secondo revisore, secondo custode della CA, dominio; YubiKey vere prima di chiudere il passo 6; merge della correzione dei datagrammi quando la CI è verde; prove insieme sul PC, sulle chiavette e sui telefoni.
 
 ## Cosa è stato fatto e perché
 
 | Data | Fatto | Perché |
 |---|---|---|
+| 2026-12-23 | Esame di tutto il codice e correzioni, con prove di regressione | Dima ha chiesto di cercare buchi ed errori prima del collaudo |
 | 2026-12-22 | Documentazione che segue lo sviluppo: catalogo, `--aggiorna` / `--controlla`, controllo in CI | Se cambia una funzione, la sua cartella non può restare indietro |
 | 2026-12-22 | Buchi dei blocchi 4, 6, 8–13 chiusi: gettone, revoca immediata, Opus, manifesto firmato, CI | Restano solo le prove da fare insieme a Dima (Windows, chiavette, dominio, telefoni, approvazioni) |
 | 2026-12-22 | Blocchi 8–13/13: 10 tecnici, 100 sessioni, interfacce, pacchetto, documenti | Una macchina può essere vista da più tecnici con un solo comando; il centralino regge 100 sessioni; il pilota si installa e si aggiorna con manifesto firmato |
@@ -158,7 +160,7 @@ Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 ## Limiti noti (accettati per la fase 0)
 
 - Cattura e input reali scritti per Windows ma non ancora provati su un PC Windows vero (la CI li compila soltanto).
-- Schermo: VP8 a banda fissa (2 Mbit/s) e 10 immagini al secondo; in movimento l'immagine è un po' morbida. Più schermi e puntatore sono nel codice; da provare su Windows vero.
+- Schermo: su QUIC la banda del video non sale (circa 300 kbit/s, vedi [esame](esame-codice-2026-12-23.md)); in movimento l'immagine è un po' morbida. Più schermi e puntatore sono nel codice; da provare su Windows vero.
 - Programmi del tecnico e del cliente in inglese (testi da far rileggere); gli strumenti a riga di comando (`ca-tool`, `server`, console) restano in italiano.
 - Traduzioni dei testi di sicurezza: bozza da far approvare. Registro dei file solo sui due PC.
 

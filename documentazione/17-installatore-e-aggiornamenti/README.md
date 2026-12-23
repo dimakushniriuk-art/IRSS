@@ -1,6 +1,6 @@
 # Installatore e aggiornamenti firmati
 
-`irss-installer` copia i programmi del pilota, gli script e i modelli di traduzione se presenti. Non chiede privilegi di amministratore se la destinazione è scrivibile. Per ora l’installatore del pilota può stare senza firma Authenticode: Dima ha detto di aspettare il certificato.
+`irss-installer` copia i programmi del pilota, gli script e i modelli di traduzione se presenti. Non chiede privilegi di amministratore se la destinazione è scrivibile. Un file `.cfg` già presente non viene sostituito. Per ora l’installatore del pilota può stare senza firma Authenticode: Dima ha detto di aspettare il certificato.
 
 Gli aggiornamenti passano da un manifesto firmato offline. `irss-updater` verifica firma, scadenza, versione (niente downgrade) e SHA-256 di ogni file. `scarica` prende manifesto e file dal centralino. I file vanno in `versioni/` e la nuova versione diventa attiva.
 
@@ -20,7 +20,7 @@ L’installazione sul PC Windows di Dima resta da collaudare. L’obiettivo clie
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `4f74da92d2290427da117c82cc5d0e56ec9684412702ea2e2b75f9d7cdd49cd0`
+- Impronta dei sorgenti: `22354a70a1830e5913df7ec8a5301c6a37a05030a13d11a51ec6f8eea8d01de7`
 - Sorgenti: `crates/installer`, `crates/updater`, `crates/ca-tool`
 - Programmi: `irss-installer`, `irss-updater`, `irss-ca-tool`
 

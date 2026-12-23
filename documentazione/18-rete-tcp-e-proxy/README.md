@@ -28,7 +28,7 @@ Il programma del tecnico mostra se il centralino è raggiungibile e il ritardo:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `ef508b2fdc1aa23a071f119abf7563b94fd9e0ca5573fc9c19eb937db655c3c5`
+- Impronta dei sorgenti: `d97786633d4433321a924dc6ae50ad29282a7291e3443cbde04e0f27ab2ded01`
 - Sorgenti: `crates/transport`, `crates/server`
 - Programmi: `irss-server`
 
@@ -60,9 +60,9 @@ Comandi:
   ripristina --dati DIR [--da FILE]
       ripristina l'archivio dall'ultima copia o da FILE (centralino spento)
   blocca --dati DIR --radice FILE --revoche FILE --soggetto NOME [--motivo TESTO]
-      blocca una macchina o un tecnico
+      blocca una macchina o un tecnico (centralino spento; se è acceso, dalla console)
   sblocca --dati DIR --radice FILE --revoche FILE --soggetto NOME
-      toglie il blocco
+      toglie il blocco (centralino spento; se è acceso, dalla console)
   verifica-registro --dati DIR
       controlla catena di hash e firme periodiche
   esporta-registro --dati DIR --uscita FILE

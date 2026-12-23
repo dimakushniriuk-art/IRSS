@@ -4,6 +4,8 @@ La postazione CA è separata dal centralino. Qui si firmano certificati e revoch
 
 Comando: `irss-ca-tool postazione --ca DIR --dev`.
 
+Si rinnova solo un certificato emesso da questa CA e non revocato. Se l'elenco dei revocati non si legge, il comando si ferma.
+
 Menu: emetti macchina, emetti tecnico, emetti amministratore, rinnova, chiave di riserva, revoca.
 
 Senza `--dev` la postazione rifiuta: la produzione richiede hardware e cerimonia a due persone. Oggi, in laboratorio, si usano le chiavette simulate. PIV e FIDO2 hanno l’interfaccia pronta; `open()` rifiuta senza YubiKey.
@@ -24,7 +26,7 @@ Comandi di `irss-ca-tool`, compreso `postazione`:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `cd2fcaf81da3387f843306cedf3ee7d009992b77d8110b2d2a90a944e77efeaf`
+- Impronta dei sorgenti: `2fe43d8f5455c4827967b32a10957e1c2f181bb44eb5540d2696a1ea1ef9deef`
 - Sorgenti: `crates/ca-tool`
 - Programmi: `irss-ca-tool`
 

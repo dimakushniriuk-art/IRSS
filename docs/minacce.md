@@ -41,6 +41,10 @@ Si aggiorna a ogni cambiamento di architettura.
 | E3 | Elevazione | Il centralino allarga i permessi | Il profilo concesso può solo ridursi, ed è firmato | test broker | fatto |
 | E4 | Elevazione | Istruzioni critiche accavallate o confermate dal tecnico | Una alla volta, solo il cliente conferma | `istruzioni_critiche_non_si_accavallano` | fatto |
 | E5 | Elevazione | Uso di una chiavetta simulata in produzione | Simulazione non compilabile in rilascio; CA di sviluppo rifiutata | CI | fatto |
+| S5 | Falsificazione | Il centralino fa entrare un tecnico mai accettato dal cliente | Il PC del cliente confronta il certificato con quello accettato | prove del cliente (`ui-client/src/prove.rs`) | fatto |
+| I5 | Divulgazione | Un cliente legge dal PC del tecnico i file di altri clienti | Solo il PC del cliente risponde a elenco e prelievo; registri mai condivisi | test files | fatto |
+| E6 | Elevazione | Comandi dati durante una caduta di rete eseguiti dopo | Scartati alla riconnessione; tasti rilasciati | test transport e viewer | fatto |
+| T5 | Manomissione | Elenco di revoca vecchio che riabilita un revocato | Il centralino rifiuta un elenco più vecchio | `difetti_centralino.rs` | fatto |
 
 ## Rischi aperti (accettati per ora)
 - Chiavi di tecnico e macchina simulate da file: si chiudono con YubiKey e FIDO2 veri (passo 6).
