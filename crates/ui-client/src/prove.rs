@@ -29,6 +29,9 @@ use tokio::sync::mpsc;
 const DAY: u64 = 86_400;
 const PIN_CLIENTE: &str = "123456";
 const PIN_TECNICO: &str = "222222";
+/// `tech_input_recent` è uno solo per tutto il programma: le prove che lo
+/// guardano girano una alla volta.
+static MOUSE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// Centralino di prova: il vero `Broker`, con un orologio spostabile.
 struct Centralino {
@@ -64,6 +67,7 @@ impl ServerHandler for Centralino {
 }
 
 struct Mondo {
+    ca: SoftKey,
     dir: tempfile::TempDir,
     net: Net,
     centralino: Arc<Centralino>,
@@ -147,6 +151,7 @@ async fn mondo() -> Mondo {
     };
     let id = Arc::new(rete::open_key(&chiave_cliente, PIN_CLIENTE, &net).unwrap());
     Mondo {
+        ca,
         dir,
         net,
         centralino,
@@ -425,6 +430,7 @@ async fn muovi(out: &mpsc::Sender<Outgoing>, x: u16) {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn accetta_senza_file_e_mouse_e_tastiera_solo_dopo_il_consenso() {
+    let _mouse = MOUSE.lock().await;
     let m = mondo().await;
     let (started, tech_channel, _cliente) = sessione(&m).await;
     let (cmds, macchina, _client) = avvia_macchina(&m, started);
@@ -661,4 +667,468 @@ async fn cellulare_codice_dal_tecnico_e_stato_al_cliente() {
     assert!(staccato);
     cmds.send(UserCmd::End).await.unwrap();
     let _ = tokio::time::timeout(Duration::from_secs(10), macchina).await;
+}
+
+/// Un secondo tecnico, con la sua chiave.
+fn collega(m: &Mondo, nome: &str, org: &str, n: u8) -> (SimUsbKey, Certificate) {
+    let k = SimUsbKey::provision(
+        &m.dir.path().join(format!("chiave-{n}")),
+        &format!("SIM-T{n}"),
+        PIN_TECNICO,
+    )
+    .unwrap();
+    let c = emetti(&m.ca, CertKind::Technician, &k, nome, org, n);
+    (k, c)
+}
+
+/// La sessione come nella finestra del cliente, con i partecipanti seguiti
+/// dal programma vero (`watch_party`).
+struct Stanza {
+    shared: Arc<Mutex<crate::window::ClientShared>>,
+    hub: crate::session::GuestHub,
+    cmds: mpsc::Sender<UserCmd>,
+    macchina: tokio::task::JoinHandle<CloseReason>,
+    sessione: [u8; 16],
+    /// Righe mostrate al cliente.
+    righe: Arc<Mutex<Vec<irss_ui_common::Line>>>,
+}
+
+fn avvia_stanza(m: &Mondo, started: rete::Started) -> Stanza {
+    let hub = crate::session::GuestHub::new();
+    let shared = Arc::new(Mutex::new(crate::window::ClientShared {
+        hub: Some(hub.clone()),
+        ..Default::default()
+    }));
+    let (cmds, rx) = mpsc::channel(16);
+    let id = m.id.clone();
+    let rete::Started {
+        channel,
+        client,
+        profile,
+        session_id,
+        token,
+        offset,
+        technician,
+        ..
+    } = started;
+    let sh = shared.clone();
+    let righe: Arc<Mutex<Vec<irss_ui_common::Line>>> = Arc::default();
+    let righe2 = righe.clone();
+    let front = Front {
+        cmds: rx,
+        show: Arc::new(move |l: irss_ui_common::Line| {
+            righe2.lock().unwrap().push(l.clone());
+            sh.lock().unwrap().log.push(l);
+        }),
+        report: None,
+        files_ui: None,
+        hub: Some(hub.clone()),
+    };
+    let rejoin = crate::session::Rejoin {
+        client: client.clone(),
+        token,
+        session_id,
+        anchor: m.net.anchor.clone(),
+        crl: m.net.crl.clone(),
+        cert: m.id.cert.clone(),
+        signer: m.id.clone(),
+        expect_subject: technician,
+        offset,
+    };
+    tokio::spawn(rete::watch_party(
+        rete::PartyLink {
+            net: m.net.clone(),
+            id: m.id.clone(),
+            client,
+            token,
+            session_id,
+            offset,
+            lang: "de".into(),
+            hub: hub.clone(),
+            cmds: cmds.clone(),
+        },
+        shared.clone(),
+        irss_ui_common::Recorder::new(session_id, "cliente", "MAC-0001", "Mario Rossi"),
+    ));
+    let macchina = tokio::spawn(crate::session::machine_session_rejoin(
+        channel,
+        Box::new(move || irss_hwkey_client::presence_check(&id.key).is_ok()),
+        profile,
+        ScreenMode::Synthetic,
+        m.dir.path().join("ricevuti"),
+        "de".into(),
+        front,
+        rejoin,
+    ));
+    Stanza {
+        shared,
+        hub,
+        cmds,
+        macchina,
+        sessione: session_id,
+        righe,
+    }
+}
+
+/// Aspetta che `f` diventi vera.
+async fn finche(cosa: &str, secs: u64, mut f: impl FnMut() -> bool) {
+    let fine = Instant::now() + Duration::from_secs(secs);
+    while !f() {
+        assert!(Instant::now() < fine, "non è successo: {cosa}");
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
+}
+
+impl Stanza {
+    fn stato<T>(&self, f: impl FnOnce(&mut crate::window::ClientShared) -> T) -> T {
+        f(&mut self.shared.lock().unwrap())
+    }
+
+    /// Il primo tecnico invita, il collega entra e il cliente accetta.
+    async fn invita(
+        &self,
+        m: &Mondo,
+        chiave: &SimUsbKey,
+        cert: &Certificate,
+    ) -> (
+        irss_transport::SecureChannel<irss_transport::RelayStream>,
+        RelayClient,
+    ) {
+        let primo = m.net.client().unwrap();
+        let mut api = primo.api().await.unwrap();
+        let (token, _, _) = login(&mut api, &m.cert_tecnico, &m.tecnico, server_now(0))
+            .await
+            .unwrap();
+        let ApiResponse::InviteCreated { invite, .. } = call(
+            &mut api,
+            &ApiRequest::CreateInvite {
+                token,
+                session_id: self.sessione,
+            },
+        )
+        .await
+        .unwrap() else {
+            panic!("invito non creato")
+        };
+        let client = m.net.client().unwrap();
+        let mut api = client.api().await.unwrap();
+        let (token, _, _) = login(&mut api, cert, chiave, server_now(0)).await.unwrap();
+        let ApiResponse::RequestCreated { id, .. } =
+            call(&mut api, &ApiRequest::JoinInvite { token, invite })
+                .await
+                .unwrap()
+        else {
+            panic!("ingresso non chiesto")
+        };
+        finche("richiesta del collega in vista", 5, || {
+            self.stato(|s| s.pending.is_some())
+        })
+        .await;
+        self.stato(|s| {
+            let p = s.pending.take().unwrap();
+            s.invite_answer = Some((p, true));
+        });
+        let ApiState::Accepted { session_id, .. } = esito(&mut api, token, id).await else {
+            panic!("collega non accettato")
+        };
+        let io = client
+            .open(session_id, Role::Technician.code(), token)
+            .await
+            .unwrap();
+        let me = PeerIdentity {
+            anchor: &m.net.anchor,
+            crl: &m.net.crl,
+            my_cert: cert,
+            signer: chiave,
+            expect_subject: "MAC-0001",
+        };
+        let ch = irss_transport::establish_on_relay(
+            io,
+            Role::Technician,
+            session_id,
+            &me,
+            server_now(0),
+        )
+        .await
+        .unwrap();
+        (ch, client)
+    }
+}
+
+/// Conta ciò che arriva a un tecnico.
+#[derive(Default)]
+struct Visto {
+    schermo: usize,
+    file: usize,
+    chat: Vec<ChatWire>,
+}
+
+fn guarda(mut ev: mpsc::Receiver<Event>) -> Arc<Mutex<Visto>> {
+    let v = Arc::new(Mutex::new(Visto::default()));
+    let v2 = v.clone();
+    tokio::spawn(async move {
+        while let Some(e) = ev.recv().await {
+            let mut v = v2.lock().unwrap();
+            match e {
+                Event::Screen(_) => v.schermo += 1,
+                Event::File(_) => v.file += 1,
+                Event::Chat(b) => v.chat.push(ChatWire::from_bytes(&b).unwrap()),
+                _ => {}
+            }
+        }
+    });
+    v
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn invitato_vede_lo_schermo_ma_il_comando_vuole_un_nuovo_consenso() {
+    let _mouse = MOUSE.lock().await;
+    let m = mondo().await;
+    let (started, ch, _cliente) = sessione(&m).await;
+    let st = avvia_stanza(&m, started);
+    let (out1, ev1, _t1) = avvia_tecnico(ch);
+    let v1 = guarda(ev1);
+    let (k, c) = collega(&m, "Luca Bianchi", "Tecnico IRSS", 7);
+    let (ch2, _c2) = st.invita(&m, &k, &c).await;
+    let (out2, ev2, t2) = avvia_tecnico(ch2);
+    let v2 = guarda(ev2);
+    finche("schermo all'invitato", 10, || {
+        v2.lock().unwrap().schermo > 0
+    })
+    .await;
+
+    // Il cliente abilita il primo tecnico: l'invitato non comanda.
+    st.cmds
+        .send(UserCmd::Chat(ChatAction::Control(true)))
+        .await
+        .unwrap();
+    finche("consenso visto", 5, || {
+        st.stato(|s| s.log.control_enabled())
+    })
+    .await;
+    muovi(&out2, 100).await;
+    assert!(!tech_input_recent(), "l'invitato ha mosso il mouse");
+    muovi(&out1, 100).await;
+    assert!(tech_input_recent(), "il primo tecnico non comanda");
+
+    // Il cliente dà il comando all'invitato: il consenso di prima non vale per lui.
+    st.stato(|s| {
+        s.party_click = Some(irss_ui_common::party::PartyClick::Grant(
+            "Luca Bianchi".into(),
+        ));
+    });
+    finche("comando passato", 5, || {
+        st.stato(|s| {
+            s.party
+                .as_ref()
+                .is_some_and(|p| p.commander.as_deref() == Some("Luca Bianchi"))
+                && !s.log.control_enabled()
+        })
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    muovi(&out1, 200).await;
+    muovi(&out2, 200).await;
+    assert!(!tech_input_recent(), "comando senza un nuovo consenso");
+    st.cmds
+        .send(UserCmd::Chat(ChatAction::Control(true)))
+        .await
+        .unwrap();
+    finche("secondo consenso", 5, || {
+        st.stato(|s| s.log.control_enabled())
+    })
+    .await;
+    muovi(&out1, 300).await;
+    assert!(
+        !tech_input_recent(),
+        "chi non ha più il comando muove il mouse"
+    );
+    muovi(&out2, 300).await;
+    assert!(
+        tech_input_recent(),
+        "l'invitato con il comando non muove il mouse"
+    );
+
+    // Cacciato: niente più schermo, anche se il suo programma non saluta.
+    assert!(st.hub.kick("Luca Bianchi"));
+    let r = tokio::time::timeout(Duration::from_secs(5), t2)
+        .await
+        .expect("invitato cacciato ancora collegato")
+        .unwrap();
+    assert!(!matches!(r, CloseReason::LocalEnd), "{r:?}");
+    assert!(v1.lock().unwrap().schermo > 0);
+    st.cmds.send(UserCmd::End).await.unwrap();
+    let _ = tokio::time::timeout(Duration::from_secs(10), st.macchina)
+        .await
+        .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn agli_invitati_ne_file_ne_conferme_e_ognuno_conferma_le_sue() {
+    let m = mondo().await;
+    let (started, ch, _cliente) = sessione(&m).await;
+    let st = avvia_stanza(&m, started);
+    let (out1, ev1, _t1) = avvia_tecnico(ch);
+    let v1 = guarda(ev1);
+    let (k, c) = collega(&m, "Luca Bianchi", "Tecnico IRSS", 7);
+    let (ch2, _c2) = st.invita(&m, &k, &c).await;
+    let (out2, ev2, _t2) = avvia_tecnico(ch2);
+    let v2 = guarda(ev2);
+    finche("schermo all'invitato", 10, || {
+        v2.lock().unwrap().schermo > 0
+    })
+    .await;
+
+    let critica = |text: &str| {
+        Outgoing::Chat(
+            ChatWire::Message {
+                id: 1,
+                text: text.into(),
+                lang: "it".into(),
+                critical: true,
+                translation: None,
+            }
+            .to_bytes(),
+        )
+    };
+    out1.send(critica("Apri il quadro")).await.unwrap();
+    out2.send(critica("Chiudi la valvola")).await.unwrap();
+    out1.send(Outgoing::File(b"non per gli invitati".to_vec()))
+        .await
+        .unwrap();
+    out1.send(Outgoing::Chat(ChatWire::Confirm { id: 1 }.to_bytes()))
+        .await
+        .unwrap();
+    out1.send(Outgoing::Chat(
+        ChatWire::Control { enabled: true }.to_bytes(),
+    ))
+    .await
+    .unwrap();
+    finche("due istruzioni da confermare", 5, || {
+        st.stato(|s| s.log.pending_confirmations().len()) == 2
+    })
+    .await;
+    // Il cliente conferma solo quella dell'invitato.
+    let ids = st.stato(|s| s.log.pending_confirmations());
+    let ospite = *ids
+        .iter()
+        .find(|i| **i >= irss_chat::GUEST_IDS)
+        .expect("istruzione dell'invitato senza numero proprio");
+    st.cmds
+        .send(UserCmd::Chat(ChatAction::Confirm(ospite)))
+        .await
+        .unwrap();
+    let conferma = ChatWire::Confirm { id: 1 };
+    finche("conferma all'invitato", 5, || {
+        v2.lock().unwrap().chat.contains(&conferma)
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!v1.lock().unwrap().chat.contains(&conferma));
+    assert_eq!(st.stato(|s| s.log.pending_confirmations()), vec![1]);
+    let v2 = v2.lock().unwrap();
+    assert_eq!(v2.file, 0);
+    assert!(
+        !v2.chat.contains(&ChatWire::Control { enabled: true }),
+        "un tecnico si è finto il cliente"
+    );
+    let testo = |v: &Visto, t: &str| {
+        v.chat
+            .iter()
+            .any(|w| matches!(w, ChatWire::Message { text, .. } if text.contains(t)))
+    };
+    assert!(testo(&v2, "[Mario Rossi · critical instruction] Apri"));
+    assert!(testo(
+        &v1.lock().unwrap(),
+        "[Luca Bianchi · critical instruction] Chiudi"
+    ));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn chiave_tolta_chiude_anche_gli_invitati_e_con_la_rete_ferma() {
+    let m = mondo().await;
+    let (started, ch, _cliente) = sessione(&m).await;
+    let st = avvia_stanza(&m, started);
+    let (_out1, ev1, t1) = avvia_tecnico(ch);
+    let _v1 = guarda(ev1);
+    let (k, c) = collega(&m, "Luca Bianchi", "Tecnico IRSS", 7);
+    let (ch2, _c2) = st.invita(&m, &k, &c).await;
+    let (_out2, ev2, t2) = avvia_tecnico(ch2);
+    let v2 = guarda(ev2);
+    finche("schermo all'invitato", 10, || {
+        v2.lock().unwrap().schermo > 0
+    })
+    .await;
+
+    // Il primo tecnico sparisce: la macchina prova a riconnettersi.
+    t1.abort();
+    finche("riconnessione in corso", 20, || {
+        st.righe
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|l| matches!(l, irss_ui_common::Line::System(t) if t.contains("reconnecting")))
+    })
+    .await;
+    let t = Instant::now();
+    std::fs::rename(&m.chiave_cliente, m.dir.path().join("tolta")).unwrap();
+    let r = tokio::time::timeout(Duration::from_secs(8), st.macchina)
+        .await
+        .expect("sessione ancora aperta senza la chiave")
+        .unwrap();
+    assert_eq!(r, CloseReason::KeyRemoved);
+    assert!(t.elapsed() < Duration::from_secs(5), "{:?}", t.elapsed());
+    tokio::time::timeout(Duration::from_secs(4), t2)
+        .await
+        .expect("l'invitato guarda ancora lo schermo")
+        .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn certificato_diverso_da_quello_mostrato_non_entra() {
+    let m = mondo().await;
+    let org = "Cliente Prova";
+    let (_, c) = collega(&m, "Luca Bianchi", "Tecnico IRSS", 7);
+    let mut body = c.peek().unwrap();
+    assert!(rete::check_person(&body, "Tecnico IRSS", org).is_ok());
+    assert!(rete::check_person(&body, "Altra ditta", org).is_err());
+    body.customers = vec!["Un altro cliente".into()];
+    assert!(rete::check_person(&body, "Tecnico IRSS", org).is_err());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn registro_salvato_anche_se_si_toglie_la_chiave() {
+    let m = mondo().await;
+    let dir = m.dir.path().join("registri");
+    let audit = m.dir.path().join("registri.pub");
+    std::fs::write(&audit, SoftKey::generate().unwrap().public_key().to_sec1()).unwrap();
+    let rec = irss_ui_common::Recorder::new([9; 16], "cliente", "MAC-0001", "Mario Rossi");
+    rec.event("accepted Mario Rossi");
+    let copie = tokio::spawn(rete::keep_log(
+        rec.clone(),
+        m.id.clone(),
+        Some(audit.clone()),
+        dir.clone(),
+    ));
+    let salvati = || {
+        std::fs::read_dir(&dir).map_or(0, |d| {
+            d.flatten()
+                .filter(|e| e.path().extension().is_some_and(|x| x == "irsslog"))
+                .count()
+        })
+    };
+    finche("copia firmata", 15, || salvati() == 1).await;
+    copie.abort();
+    std::fs::rename(&m.chiave_cliente, m.dir.path().join("tolta")).unwrap();
+    let client = m.net.client().unwrap();
+    let msgs = rete::finish_log(
+        rec.finish("key removed"),
+        &m.id,
+        Some(&audit),
+        &client,
+        &dir,
+    )
+    .await;
+    assert!(msgs[0].contains("last signed copy"), "{msgs:?}");
+    assert_eq!(salvati(), 1);
 }

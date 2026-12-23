@@ -6,6 +6,7 @@ use crate::session::{UserCmd, tech_input_recent};
 use eframe::egui;
 use egui::RichText;
 use irss_proto::Profile;
+use irss_ui_common::party::PartyClick;
 use irss_ui_common::testi::{EN, Testi, f1, f2};
 use irss_ui_common::{
     ChatAction, ChatLog, ChatWindow, PhoneStatus, Role, bold, save_pasted_image, theme,
@@ -32,10 +33,10 @@ pub struct ClientShared {
     pub party: Option<irss_proto::PartyView>,
     /// Richiesta di un collega in attesa di «Accetta».
     pub pending: Option<irss_proto::PendingView>,
-    /// Risposta all'invito: `Some(true)` Accetta, `Some(false)` Rifiuta.
-    pub invite_answer: Option<bool>,
+    /// Risposta all'invito, con la richiesta che il cliente aveva davanti.
+    pub invite_answer: Option<(irss_proto::PendingView, bool)>,
     /// Azione dell'operatore sulla barra partecipanti.
-    pub party_click: Option<irss_ui_common::party::PartyClick>,
+    pub party_click: Option<PartyClick>,
     /// Canali dei tecnici invitati.
     pub hub: Option<crate::session::GuestHub>,
 }
@@ -80,6 +81,8 @@ pub struct SessionView {
     started: Instant,
     closed_after: Option<Duration>,
     ended: bool,
+    /// Chi ha il comando adesso.
+    commander: String,
     pasted: u32,
     /// Richiesta di mouse e tastiera da mostrare in primo piano.
     prompt: bool,
@@ -129,6 +132,7 @@ impl SessionView {
             cmds,
             chat,
             prompt: info.profile.control,
+            commander: info.technician.clone(),
             info,
             started: Instant::now(),
             closed_after: None,
@@ -196,6 +200,11 @@ impl SessionView {
         // Un clic arrivato mentre il tecnico usa mouse e tastiera potrebbe
         // essere suo: niente conferme e niente consensi in quel momento.
         let locked = control_on && tech_input_recent();
+        // Chi userebbe mouse e tastiera: con più tecnici non è sempre il primo.
+        self.commander = shared.party.as_ref().map_or_else(
+            || self.info.technician.clone(),
+            |p| p.commander.clone().unwrap_or_else(|| "nobody".into()),
+        );
         let t = self.t;
         self.chat.lock_confirm = locked;
         let pending = shared.log.pending_confirmations().len();
@@ -222,13 +231,8 @@ impl SessionView {
                             .color(theme::MUTED),
                     )
                     .on_hover_text(t.durata_aiuto);
-                    let command = shared
-                        .party
-                        .as_ref()
-                        .and_then(|p| p.commander.clone())
-                        .unwrap_or_else(|| self.info.technician.clone());
                     ui.label(
-                        RichText::new(format!("Command: {command}"))
+                        RichText::new(format!("Command: {}", self.commander))
                             .small()
                             .color(theme::ACCENT),
                     );
@@ -266,9 +270,30 @@ impl SessionView {
         // Il lucchetto è già tenuto: un secondo `lock` sulla stessa Mutex blocca la finestra.
         if let Some(party) = shared.party.clone() {
             egui::Panel::top("partecipanti-cliente").show(ui, |ui| {
-                if let Some(click) =
-                    irss_ui_common::party::bar(ui, &party, true, &self.info.machine)
-                {
+                // Come le conferme: mentre il tecnico usa il mouse il clic
+                // potrebbe essere suo.
+                let click = ui
+                    .add_enabled_ui(!locked, |ui| {
+                        irss_ui_common::party::bar(ui, &party, true, &self.info.machine)
+                    })
+                    .inner;
+                if let Some(click) = click {
+                    // Togliere vale subito su questo PC, senza aspettare il centralino.
+                    match &click {
+                        PartyClick::Revoke => {
+                            if let Some(h) = &shared.hub {
+                                h.take_command();
+                            }
+                            self.set_control(false);
+                        }
+                        PartyClick::Kick(who) => {
+                            let guest = shared.hub.as_ref().is_some_and(|h| h.kick(who));
+                            if !guest && *who == self.info.technician {
+                                self.end();
+                            }
+                        }
+                        _ => {}
+                    }
                     shared.party_click = Some(click);
                 }
             });
@@ -277,14 +302,14 @@ impl SessionView {
             egui::Panel::top("invito-cliente").show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(format!(
-                        "{} asks to join. New technicians start view only.",
-                        pending.technician
+                        "{} ({}) asks to join. New technicians start view only.",
+                        pending.technician, pending.technician_org
                     ));
-                    if ui.button("Accept").clicked() {
-                        shared.invite_answer = Some(true);
-                    }
-                    if ui.button("Reject").clicked() {
-                        shared.invite_answer = Some(false);
+                    for (label, yes) in [("Accept", true), ("Reject", false)] {
+                        if ui.add_enabled(!locked, egui::Button::new(label)).clicked() {
+                            shared.invite_answer = Some((pending.clone(), yes));
+                            shared.pending = None;
+                        }
                     }
                 });
             });
@@ -437,7 +462,7 @@ impl SessionView {
                 ui.label(theme::kicker(t.mouse_tastiera_tecnico, title));
                 if on {
                     ui.label(bold(t.abilitati, 30.0).color(theme::ACCENT));
-                    ui.label(f1(t.puo_muovere, &self.info.technician));
+                    ui.label(f1(t.puo_muovere, &self.commander));
                     ui.add_space(8.0);
                     let r = ui
                         .add(
@@ -592,7 +617,7 @@ impl SessionView {
             .show(ctx, |ui| {
                 ui.set_width(480.0);
                 ui.label(theme::kicker(t.richiesta_tecnico, theme::ACCENT));
-                ui.label(bold(f1(t.chiede_mouse, &self.info.technician), 22.0));
+                ui.label(bold(f1(t.chiede_mouse, &self.commander), 22.0));
                 ui.add_space(6.0);
                 ui.label(t.potra);
                 ui.label(RichText::new(t.puoi_bloccarlo).color(theme::MUTED));
