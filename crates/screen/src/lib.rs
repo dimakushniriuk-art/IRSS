@@ -466,6 +466,13 @@ impl Decoder {
             }
         };
         check_size(upd.width, upd.height)?;
+        // Ogni riquadro compare al più una volta: di più servirebbero solo a
+        // riempire la memoria.
+        if upd.tiles.len() as u64
+            > u64::from(upd.width.div_ceil(TILE)) * u64::from(upd.height.div_ceil(TILE))
+        {
+            return Err(ScreenError::Invalid("too many tiles"));
+        }
         // Prima si decodifica e controlla tutto, poi si applica.
         let mut decoded = Vec::with_capacity(upd.tiles.len());
         for t in &upd.tiles {
@@ -875,5 +882,29 @@ mod tests {
         }))
         .unwrap();
         assert!(Decoder::new().apply(&msg).is_err());
+    }
+
+    #[test]
+    fn piu_riquadri_della_griglia_rifiutati() {
+        let px = vec![9u8; 64 * 64 * 4];
+        let (z, lz4) = compress_tile(&px, 64, false);
+        let tile = Tile {
+            x: 0,
+            y: 0,
+            w: 64,
+            h: 64,
+            z,
+            lz4,
+        };
+        let msg = |n| {
+            to_msg(&Msg::Tiles(Update {
+                width: 128,
+                height: 65,
+                tiles: vec![tile.clone(); n],
+            }))
+            .unwrap()
+        };
+        assert!(Decoder::new().apply(&msg(4)).is_ok());
+        assert!(Decoder::new().apply(&msg(5)).is_err());
     }
 }

@@ -213,10 +213,12 @@ impl FrameSource for WindowsSource {
         } else {
             self.grab_still()?
         };
+        // Si tiene l'immagine senza puntatore: se cambia solo il mouse, la
+        // freccia di prima non deve restare.
+        self.last = Some(frame.clone());
         if let Some((x, y)) = self.cursor() {
             draw_pointer(&mut frame, x, y);
         }
-        self.last = Some(frame.clone());
         Ok(frame)
     }
 
