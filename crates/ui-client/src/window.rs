@@ -83,7 +83,6 @@ pub struct SessionView {
     ended: bool,
     /// Chi ha il comando adesso.
     commander: String,
-    pasted: u32,
     /// Richiesta di mouse e tastiera da mostrare in primo piano.
     prompt: bool,
     asks_seen: u32,
@@ -137,7 +136,6 @@ impl SessionView {
             started: Instant::now(),
             closed_after: None,
             ended: false,
-            pasted: 0,
             asks_seen: 0,
             ever_enabled: false,
             notes: None,
@@ -402,12 +400,10 @@ impl SessionView {
 
         if ctx.egui_wants_keyboard_input() {
             for ev in ctx.input(|i| i.events.clone()) {
-                if let egui::Event::PasteImage(img) = ev {
-                    self.pasted += 1;
-                    let dir = std::env::temp_dir().join("irss-incollate");
-                    if let Some(p) = save_pasted_image(&img, &dir, self.pasted) {
-                        actions.push(ChatAction::File(p));
-                    }
+                if let egui::Event::PasteImage(img) = ev
+                    && let Some(p) = save_pasted_image(&img)
+                {
+                    actions.push(ChatAction::File(p));
                 }
             }
         }

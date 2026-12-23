@@ -12,7 +12,9 @@ use irss_input::{Injector, InputEvent, InputGate, LogInjector};
 use irss_proto::Profile;
 use irss_screen::{Encoder, FrameSource, ScreenCtrl, SyntheticSource};
 use irss_transport::console::console_lines;
-use irss_transport::{CloseReason, Event, Outgoing, SecureChannel, run_session};
+use irss_transport::{
+    CloseReason, Event, Outgoing, SecureChannel, run_session, while_disconnected,
+};
 use irss_ui_common::{ChatAction, ChatLink, LinkConfig, Show, parse_console};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -542,7 +544,14 @@ async fn machine_session_inner(
     // Input: un thread dedicato che possiede filtro e iniettore.
     let (in_tx, in_rx) = std::sync::mpsc::channel::<InputMsg>();
     let reset_enc = Arc::new(AtomicBool::new(false));
-    hub.start(in_tx.clone(), link.clone(), reset_enc.clone(), wire_tx);
+    hub.start(
+        in_tx.clone(),
+        link.clone(),
+        reset_enc.clone(),
+        wire_tx.clone(),
+    );
+    // Solo per il primo tecnico: gli invitati hanno già avuto la loro copia.
+    let host_tx = wire_tx;
     let ctl_tx = in_tx.clone();
     let enabled = Arc::new(AtomicBool::new(false));
     // Perché chiudere, anche quando il canale è fermo o sta riconnettendo.
@@ -666,7 +675,6 @@ async fn machine_session_inner(
             }
         })
     });
-    let resync_tx = out_tx.clone();
     drop(out_tx);
 
     let injector = std::thread::spawn(move || {
@@ -802,14 +810,19 @@ async fn machine_session_inner(
         let Some(r) = rejoin.as_ref() else {
             break reason;
         };
-        flow.resume();
+        link.lost();
         reset_enc.store(true, Ordering::Relaxed);
         (front.show)(irss_ui_common::Line::System(
             "Network lost: reconnecting to the same session…".into(),
         ));
+        // Intanto la coda si svuota: gli invitati continuano a vedere.
         let again = tokio::select! {
-            ch = try_rejoin(r) => ch,
+            r = while_disconnected(&mut out_rx, &flow, try_rejoin(r)) => r,
             why = cut(cut_rx.clone(), std::time::Duration::ZERO) => break why,
+        };
+        let (again, held) = match again {
+            Ok(x) => x,
+            Err(why) => break why,
         };
         match again {
             Ok(ch) => {
@@ -820,9 +833,10 @@ async fn machine_session_inner(
                     enabled: enabled.load(Ordering::Relaxed),
                 };
                 let lost = link.resync();
-                let tx = resync_tx.clone();
+                let tx = host_tx.clone();
                 tokio::spawn(async move {
-                    for m in lost.into_iter().chain([Outgoing::Chat(state.to_bytes())]) {
+                    let state = Outgoing::Chat(state.to_bytes());
+                    for m in held.into_iter().chain(lost).chain([state]) {
                         let _ = tx.send(m).await;
                     }
                 });
@@ -844,7 +858,7 @@ async fn machine_session_inner(
     if let Some(p) = pulse {
         p.abort();
     }
-    drop(resync_tx);
+    drop(host_tx);
     drop(out_rx);
     drop(ev_tx);
     drop(in_tx);

@@ -86,6 +86,8 @@ fn gui(args: &[String]) -> Result<(), String> {
     let fonts = irss_ui_common::system_fonts().ok_or("no system font found for the window")?;
     let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     let handle = rt.handle().clone();
+    let busy = std::sync::Arc::new(());
+    let app_busy = busy.clone();
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title("IRSS - Technician")
@@ -102,11 +104,17 @@ fn gui(args: &[String]) -> Result<(), String> {
                 handle,
                 cfg,
                 cc.egui_ctx.clone(),
+                app_busy,
             )))
         }),
     );
-    // Lascia finire il salvataggio del registro, se ancora in corso.
-    rt.shutdown_timeout(std::time::Duration::from_secs(10));
+    // `shutdown_timeout` non aspetta le attività: si lascia finire chi ritira una
+    // richiesta o salva un registro, altrimenti andrebbe perso.
+    let start = std::time::Instant::now();
+    while std::sync::Arc::strong_count(&busy) > 1 && start.elapsed().as_secs() < 15 {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    rt.shutdown_timeout(std::time::Duration::from_secs(1));
     result.map_err(|e| format!("window: {e}"))
 }
 
@@ -128,6 +136,7 @@ fn assisti(args: &[String]) -> Result<(), String> {
         granted,
         session_id,
         token,
+        offset,
         me,
         language,
     } = acc;
@@ -160,7 +169,15 @@ fn assisti(args: &[String]) -> Result<(), String> {
         net,
         id: id.clone(),
         machine: machine.clone(),
+        offset,
     });
+    let audit = opt("--chiave-registri").map(std::path::PathBuf::from);
+    let copies = rt.spawn(rete::keep_log(
+        rec.clone(),
+        id.clone(),
+        audit.clone(),
+        files_dir.clone(),
+    ));
     let reason = if args.iter().any(|a| a == "--senza-finestra") {
         rt.block_on(headless(channel, &machine, link_cfg, &rec, rejoin.clone()))
     } else {
@@ -177,10 +194,10 @@ fn assisti(args: &[String]) -> Result<(), String> {
             session: session_id,
             token,
         };
-        windowed(&rt, channel, info, link_cfg, &rec, phone, rejoin)?
+        windowed(&rt, channel, info, me, link_cfg, &rec, phone, rejoin)?
     };
     println!("Session closed: {reason}");
-    let audit = opt("--chiave-registri").map(std::path::PathBuf::from);
+    copies.abort();
     for m in rt.block_on(rete::finish_log(
         audit.as_deref(),
         &rec,
@@ -205,7 +222,7 @@ async fn headless(
     rejoin: Option<rete::TechRejoin>,
 ) -> irss_transport::CloseReason {
     use irss_transport::console::console_lines;
-    use irss_transport::{Event, Outgoing, run_session};
+    use irss_transport::{Event, Outgoing, run_session, while_disconnected};
     use irss_ui_common::{ChatLink, parse_console};
     use std::sync::Arc;
     use tokio::sync::mpsc;
@@ -281,7 +298,6 @@ async fn headless(
             }
         })
     };
-    drop(out_tx);
     let mut channel = channel;
     let reason = loop {
         let reason = run_session(channel, None, &mut out_rx, ev_tx.clone(), flow.clone()).await;
@@ -291,17 +307,30 @@ async fn headless(
         let Some(r) = rejoin.as_ref() else {
             break reason;
         };
-        flow.resume();
+        link.lost();
         println!("Network lost: reconnecting to the same session…");
-        match rete::try_rejoin(r).await {
+        let again = while_disconnected(&mut out_rx, &flow, rete::try_rejoin(r)).await;
+        let (again, held) = match again {
+            Ok(x) => x,
+            Err(why) => break why,
+        };
+        match again {
             Ok(ch) => {
                 println!("Reconnected.");
                 channel = ch;
+                let lost = link.resync();
+                let out = out_tx.clone();
+                tokio::spawn(async move {
+                    for m in held.into_iter().chain(lost) {
+                        let _ = out.send(m).await;
+                    }
+                });
             }
             Err(_) => break reason,
         }
     };
     drop(ev_tx);
+    drop(out_tx);
     if let Some(r) = &rejoin {
         rete::close_on_broker(r).await;
     }
@@ -315,10 +344,12 @@ async fn headless(
 /// Finestra della sola sessione (comando `assisti`): la rete gira nel runtime,
 /// la finestra nel thread principale (obbligatorio su macOS).
 #[cfg(feature = "sim-usb")]
+#[allow(clippy::too_many_arguments)]
 fn windowed(
     rt: &tokio::runtime::Runtime,
     channel: rete::Channel,
     info: viewer::SessionInfo,
+    me: String,
     link_cfg: irss_ui_common::LinkConfig,
     rec: &irss_ui_common::Recorder,
     phone: cellulare::PhoneLink,
@@ -332,6 +363,14 @@ fn windowed(
     /// La sola vista della sessione come programma.
     struct Solo(Viewer);
     impl eframe::App for Solo {
+        fn raw_input_hook(
+            &mut self,
+            _ctx: &eframe::egui::Context,
+            raw: &mut eframe::egui::RawInput,
+        ) {
+            self.0.take_keys(raw);
+        }
+
         fn ui(&mut self, ui: &mut eframe::egui::Ui, _frame: &mut eframe::Frame) {
             if self.0.draw(ui) == Some(EndChoice::Exit) {
                 ui.ctx()
@@ -341,7 +380,9 @@ fn windowed(
     }
 
     let fonts = system_fonts().ok_or("no system font found for the window")?;
-    let shared = Arc::new(Mutex::new(Shared::default()));
+    let mut first = Shared::default();
+    first.me = me;
+    let shared = Arc::new(Mutex::new(first));
     let running = rete::start_session(rt.handle(), channel, link_cfg, rec, shared.clone(), rejoin);
     let out_tx = running.out.clone();
     let options = eframe::NativeOptions {
@@ -368,7 +409,7 @@ fn windowed(
         }),
     );
     // Finestra chiusa: «Termina» (se la sessione è ancora aperta).
-    let _ = out_tx.try_send(Outgoing::End);
+    let _ = out_tx.blocking_send(Outgoing::End);
     drop(out_tx);
     let reason = rt
         .block_on(running.task)

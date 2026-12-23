@@ -123,6 +123,14 @@ impl PhonePanel {
         }
     }
 
+    /// Spegne il microfono: la sessione non è più quella visibile e il tecnico
+    /// parla con un altro cliente.
+    pub fn mute(&self) {
+        if let Some(a) = &self.audio {
+            a.imposta_muto(true);
+        }
+    }
+
     fn reset(&mut self) {
         if let Some(mut c) = self.cell.take() {
             c.chiudi();
