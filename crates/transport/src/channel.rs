@@ -346,6 +346,21 @@ const KIND_FILE: u8 = 2;
 struct BulkQueue {
     q: std::collections::VecDeque<(bool, Vec<u8>)>,
     bytes: usize,
+    /// Il primo messaggio in coda è già partito in parte.
+    started: bool,
+}
+
+/// Schermo in coda al massimo (byte): oltre, chi riceve è troppo lento e le
+/// immagini vecchie non servono più.
+const MAX_SCREEN_QUEUE: usize = 8 << 20;
+
+/// Un compito che finisce con la sessione, anche se questa viene interrotta.
+struct AbortOnDrop(tokio::task::JoinHandle<()>);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
 }
 
 impl BulkQueue {
@@ -362,7 +377,20 @@ impl BulkQueue {
     fn pop(&mut self) -> Option<(bool, Vec<u8>)> {
         let p = self.q.pop_front()?;
         self.bytes -= p.1.len();
+        self.started = !p.0;
         Some(p)
+    }
+
+    /// Butta i messaggi non ancora iniziati; quello a metà si finisce.
+    fn drop_waiting(&mut self) {
+        let keep = if self.started {
+            self.q.iter().position(|p| p.0).map_or(0, |i| i + 1)
+        } else {
+            0
+        };
+        for (_, part) in self.q.drain(keep..) {
+            self.bytes -= part.len();
+        }
     }
 }
 
@@ -434,7 +462,7 @@ where
     let mut last_need_full: Option<tokio::time::Instant> = None;
     let (mut rd, mut wr) = tokio::io::split(channel.stream);
     let (in_tx, mut in_rx) = mpsc::channel::<Result<Wire, String>>(64);
-    let reader = tokio::spawn(async move {
+    let reader = AbortOnDrop(tokio::spawn(async move {
         loop {
             let r = wire::read(&mut rd).await.map_err(|e| e.to_string());
             let stop = r.is_err();
@@ -442,7 +470,7 @@ where
                 break;
             }
         }
-    });
+    }));
     let mut heartbeat = tokio::time::interval(HEARTBEAT);
     let mut check = tokio::time::interval(PRESENCE_INTERVAL);
     // Dopo una conferma si riprova a inviare; il timer copre i casi limite.
@@ -569,6 +597,9 @@ where
                             flow.set_unpaced_screen(false);
                             let _ = events.send(Event::Ctrl(b"need-full".to_vec())).await;
                         }
+                    } else if screen_q.bytes > MAX_SCREEN_QUEUE {
+                        screen_q.drop_waiting();
+                        let _ = events.send(Event::Ctrl(b"need-full".to_vec())).await;
                     } else {
                         screen_q.push(b);
                     }
@@ -749,6 +780,6 @@ where
     };
     use tokio::io::AsyncWriteExt;
     let _ = tokio::time::timeout(HEARTBEAT, wr.shutdown()).await;
-    reader.abort();
+    drop(reader);
     reason
 }

@@ -187,7 +187,17 @@ impl InputGate {
                 "the customer has not enabled mouse and keyboard",
             ));
         }
+        // Un rilascio scartato lascerebbe il pulsante premuto sulla macchina.
+        let release = match &ev {
+            InputEvent::Button {
+                button,
+                down: false,
+            } => self.buttons_down.contains(button),
+            InputEvent::Key { key, down: false } => self.keys_down.contains(key),
+            _ => false,
+        };
         match self.window_start {
+            _ if release => {}
             Some(s) if now.duration_since(s) < Duration::from_secs(1) => {
                 self.in_window += 1;
                 if self.in_window > MAX_EVENTS_PER_SECOND {
@@ -381,6 +391,22 @@ mod tests {
         }
         assert!(g.check(mv.clone(), now).is_err());
         assert!(g.check(mv, now + Duration::from_secs(1)).is_ok());
+    }
+
+    #[test]
+    fn il_rilascio_passa_anche_oltre_il_limite() {
+        let mut g = InputGate::new(full());
+        let now = Instant::now();
+        let button = |down| InputEvent::Button {
+            button: Button::Left,
+            down,
+        };
+        g.check(button(true), now).unwrap();
+        while g.check(InputEvent::MouseMove { x: 1, y: 1 }, now).is_ok() {}
+        assert!(g.check(button(false), now).is_ok());
+        assert!(g.release_all().is_empty());
+        // Un rilascio senza pressione conta come gli altri eventi.
+        assert!(g.check(button(false), now).is_err());
     }
 
     #[test]
