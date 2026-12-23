@@ -32,7 +32,7 @@ Sessioni viste dalla console (il centralino vede i nomi, non i contenuti):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `195fb4866a3ff14997168cf8e524340979f3f655ad976513f98869199e24233b`
+- Impronta dei sorgenti: `5ec0cb8d8ef24533d219389db87ab8abc852ddb54716c60e51d312d48d03713a`
 - Sorgenti: `crates/server`, `crates/transport`
 - Programmi: `irss-server`
 

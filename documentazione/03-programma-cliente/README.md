@@ -4,7 +4,7 @@
 
 Impostazioni in `irss-cliente.cfg` (centralino, certificato, radice, revoche, cartella file). I comandi `qr` e `attendi` restano per le prove.
 
-La finestra è in inglese.
+La finestra è in inglese. Ogni pagina resta nel riquadro: si scorre se la finestra è bassa o stretta, le colonne si impilano, i pulsanti del codice sono icone con testo corto (**Copy**, **E-mail**, **New**).
 
 ## Passi
 
@@ -36,7 +36,7 @@ Togliere la chiave chiude tutto. Termina chiude subito, senza domande.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `fb5ce24900cbe52e1529e37d49b5b2768cc8233e741e96853ba23c717678b398`
+- Impronta dei sorgenti: `9d06168096bd47dd86e770a5be678849f0b5265bf2af4421477b607c8070f61c`
 - Sorgenti: `crates/ui-client`
 - Programmi: `irss-ui-client`
 

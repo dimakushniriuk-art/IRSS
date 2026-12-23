@@ -4,7 +4,7 @@ Durante la sessione cliente e tecnico hanno una chat. I messaggi liberi non chie
 
 I testi di sicurezza pre-approvati (fermare la macchina, stare lontani dalle parti in movimento, e così via) si scelgono dalla chat o da Ctrl+K. Arrivano al cliente nella lingua della chat; se manca un testo approvato, resta l’inglese e il tecnico vede un avviso.
 
-La chat mostra anche gli eventi di sessione (mouse abilitato, file, telefono). Ogni messaggio entra nel registro di sessione.
+La chat mostra anche gli eventi di sessione (mouse abilitato, file, telefono). Ogni messaggio entra nel registro di sessione. Su finestra bassa la chat intera si scorre, così restano raggiungibili messaggio, file e testi di sicurezza.
 
 ## Schermate
 
@@ -30,7 +30,7 @@ Ctrl+K: testi di sicurezza e istruzione critica:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `b908743a1d6c649875f68b6b589a22733fe721c7735fcfc4288dd57814651ae3`
+- Impronta dei sorgenti: `82e5120206055ab2fd6ac48ccec15c650a2d2fa231293e046f02244b8d5da8d2`
 - Sorgenti: `crates/chat`, `crates/ui-common`
 - Programmi: `irss-ui-client`, `irss-ui-tech`
 

@@ -47,32 +47,48 @@ impl FilesPanel {
         egui::Window::new("Files")
             .open(&mut open)
             .default_size([720.0, 420.0])
+            .min_size([280.0, 240.0])
             .resizable(true)
             .show(ctx, |ui| {
-                if !files.allowed {
-                    ui.label("File transfer was not granted for this session.");
-                    return;
-                }
-                ui.label(
-                    RichText::new(format!("Receive folder: {}", files.dest.display()))
-                        .small()
-                        .weak(),
-                );
-                ui.columns(2, |cols| {
-                    local_col(
-                        &mut cols[0],
-                        &mut self.local,
-                        &mut self.local_sel,
-                        &mut actions,
+                crate::theme::modal_body(ui, |ui| {
+                    if !files.allowed {
+                        ui.label("File transfer was not granted for this session.");
+                        return;
+                    }
+                    ui.label(
+                        RichText::new(format!("Receive folder: {}", files.dest.display()))
+                            .small()
+                            .weak(),
                     );
-                    remote_col(
-                        &mut cols[1],
-                        files,
-                        &mut self.remote,
-                        &mut self.remote_sel,
-                        &mut self.asked,
-                        &mut actions,
-                    );
+                    if crate::theme::stacked(ui, 560.0) {
+                        local_col(ui, &mut self.local, &mut self.local_sel, &mut actions);
+                        ui.separator();
+                        remote_col(
+                            ui,
+                            files,
+                            &mut self.remote,
+                            &mut self.remote_sel,
+                            &mut self.asked,
+                            &mut actions,
+                        );
+                    } else {
+                        ui.columns(2, |cols| {
+                            local_col(
+                                &mut cols[0],
+                                &mut self.local,
+                                &mut self.local_sel,
+                                &mut actions,
+                            );
+                            remote_col(
+                                &mut cols[1],
+                                files,
+                                &mut self.remote,
+                                &mut self.remote_sel,
+                                &mut self.asked,
+                                &mut actions,
+                            );
+                        });
+                    }
                 });
             });
         self.open = open;
@@ -88,7 +104,7 @@ fn local_col(
 ) {
     ui.label(RichText::new("This PC").strong());
     ui.label(RichText::new(local.display().to_string()).small().weak());
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui.button("Up").clicked()
             && let Some(p) = local.parent()
         {
@@ -145,7 +161,7 @@ fn remote_col(
         format!("/{remote}")
     };
     ui.label(RichText::new(shown).small().weak());
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui.button("Up").clicked() && !remote.is_empty() {
             *remote = remote
                 .rsplit_once('/')

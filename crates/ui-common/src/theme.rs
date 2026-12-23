@@ -98,6 +98,13 @@ pub fn apply(ctx: &egui::Context) {
         s.spacing.item_spacing = egui::vec2(8.0, 8.0);
         s.spacing.button_padding = egui::vec2(12.0, 6.0);
         s.spacing.interact_size.y = 30.0;
+        // Barre sempre visibili e afferrabili: non restano nascoste finché
+        // il puntatore non le sfiora.
+        s.spacing.scroll.floating = false;
+        s.spacing.scroll.bar_width = 10.0;
+        s.spacing.scroll.handle_min_length = 28.0;
+        s.spacing.scroll.bar_inner_margin = 4.0;
+        s.spacing.scroll.bar_outer_margin = 2.0;
         use egui::{FontFamily, FontId, TextStyle};
         s.text_styles
             .insert(TextStyle::Body, FontId::new(14.5, FontFamily::Proportional));
@@ -169,4 +176,80 @@ pub fn sheet(radius: u8, margin: i8) -> egui::Frame {
         .corner_radius(CornerRadius::same(radius))
         .inner_margin(egui::Margin::same(margin))
         .shadow(SHADOW)
+}
+
+/// Larghezza da usare: mai oltre lo spazio disponibile.
+pub fn fit_width(want: f32, available: f32) -> f32 {
+    want.min(available.max(0.0))
+}
+
+/// Lato di un disegno o di un QR: sta nella finestra, anche se bassa.
+pub fn fit_side(want: f32, avail_w: f32, win_h: f32, height_share: f32) -> f32 {
+    let by_h = (win_h * height_share).max(96.0);
+    fit_width(want, avail_w)
+        .min(by_h)
+        .max(96.0_f32.min(avail_w.max(0.0)))
+}
+
+/// Larghezza di un dialogo: resta dentro la finestra, con un minimo utile.
+pub fn modal_width(ctx: &egui::Context, want: f32) -> f32 {
+    let avail = (ctx.content_rect().width() - 40.0).max(0.0);
+    fit_width(want, avail).max(240.0_f32.min(avail))
+}
+
+/// Pagina che resta nel riquadro e si scorre in verticale.
+pub fn page(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    egui::ScrollArea::vertical()
+        .id_salt("pagina")
+        .auto_shrink([false, false])
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            add(ui);
+        });
+}
+
+/// Come [`page`], con scorrimento anche in orizzontale se serve.
+pub fn page_both(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    egui::ScrollArea::both()
+        .id_salt("pagina-both")
+        .auto_shrink([false, false])
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            add(ui);
+        });
+}
+
+/// Corpo di un dialogo: alto quanto il contenuto, scorrevole se non ci sta.
+pub fn modal_body(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    let max_h = ui.available_height().max(120.0);
+    egui::ScrollArea::vertical()
+        .id_salt("modale")
+        .auto_shrink([true, true])
+        .max_height(max_h)
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            add(ui);
+        });
+}
+
+/// Finestra stretta: le colonne si impilano.
+pub fn stacked(ui: &egui::Ui, breakpoint: f32) -> bool {
+    ui.available_width() < breakpoint
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn larghezza_resta_nel_riquadro() {
+        assert_eq!(fit_width(340.0, 200.0), 200.0);
+        assert_eq!(fit_width(100.0, 400.0), 100.0);
+        assert_eq!(fit_width(50.0, -1.0), 0.0);
+        assert!(fit_side(340.0, 400.0, 400.0, 0.42) <= 400.0);
+        assert!(fit_side(340.0, 200.0, 800.0, 0.42) <= 200.0);
+    }
 }

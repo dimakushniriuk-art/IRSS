@@ -57,6 +57,14 @@ pub enum Icon {
     Phone,
     /// Microfono.
     Mic,
+    /// Copia negli appunti.
+    Copy,
+    /// Posta elettronica.
+    Mail,
+    /// Rinnova.
+    Refresh,
+    /// Schermata / cattura.
+    Camera,
 }
 
 /// Disegna un'icona nel riquadro `rect` con il colore `color`.
@@ -257,6 +265,29 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
                 (18.0, 11.0),
             ]);
             line(&[(12.0, 17.5), (12.0, 21.0)]);
+        }
+        Icon::Copy => {
+            rrect(8.0, 8.0, 20.0, 21.0, 2.0);
+            rrect(4.0, 3.0, 16.0, 16.0, 2.0);
+        }
+        Icon::Mail => {
+            rrect(3.0, 6.0, 21.0, 18.0, 2.0);
+            line(&[(3.0, 6.0), (12.0, 13.0), (21.0, 6.0)]);
+        }
+        Icon::Refresh => {
+            let arc: Vec<Pos2> = (0..=18)
+                .map(|i| {
+                    let a = -0.4 + (std::f32::consts::TAU - 1.1) * i as f32 / 18.0;
+                    at(12.0 + 7.5 * a.cos(), 12.0 + 7.5 * a.sin())
+                })
+                .collect();
+            p.add(Shape::line(arc, s));
+            line(&[(16.5, 4.5), (19.5, 7.5), (15.5, 8.5)]);
+        }
+        Icon::Camera => {
+            rrect(3.0, 7.0, 21.0, 19.0, 2.0);
+            circle(12.0, 13.0, 3.5);
+            line(&[(8.0, 7.0), (10.0, 4.0), (14.0, 4.0), (16.0, 7.0)]);
             line(&[(9.0, 21.0), (15.0, 21.0)]);
         }
     }

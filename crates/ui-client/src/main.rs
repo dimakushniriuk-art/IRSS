@@ -83,7 +83,7 @@ fn gui(args: &[String]) -> Result<(), String> {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title("IRSS - Remote support")
             .with_inner_size([1000.0, 720.0])
-            .with_min_inner_size([720.0, 560.0]),
+            .with_min_inner_size([480.0, 400.0]),
         ..Default::default()
     };
     let result = eframe::run_native(
@@ -484,7 +484,8 @@ async fn session_window(
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title("IRSS - Support session")
-            .with_inner_size([1000.0, 720.0]),
+            .with_inner_size([1000.0, 720.0])
+            .with_min_inner_size([480.0, 400.0]),
         ..Default::default()
     };
     let sh = shared.clone();

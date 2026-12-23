@@ -6,7 +6,7 @@ Il codice è firmato dalla chiave della macchina, vale pochi minuti e una sola v
 
 ## Cosa fa
 
-- Il cliente mostra QR, testo, copia, invio per e-mail, nuovo codice.
+- Il cliente mostra QR, testo, **Copy**, **E-mail**, **New**. Sotto i 780 px QR e testo si impilano e la pagina si scorre.
 - Il tecnico incolla il testo (anche da un’e-mail) o legge il QR da file immagine.
 - Il centralino verifica firma, scadenza, revoca e riuso.
 

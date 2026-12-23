@@ -827,6 +827,27 @@ impl ChatWindow {
         enabled: bool,
         actions: &mut Vec<ChatAction>,
     ) {
+        let short = ui.available_height() < 520.0;
+        if short {
+            egui::ScrollArea::vertical()
+                .id_salt("chat-corta")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    self.contents_body(ui, log, enabled, actions, true);
+                });
+            return;
+        }
+        self.contents_body(ui, log, enabled, actions, false);
+    }
+
+    fn contents_body(
+        &mut self,
+        ui: &mut egui::Ui,
+        log: &mut ChatLog,
+        enabled: bool,
+        actions: &mut Vec<ChatAction>,
+        short: bool,
+    ) {
         self.lang_row(ui, log, enabled && !self.lock_confirm, actions);
         let queue_h = if self.files.queue.is_empty() && self.files.incoming.is_none() {
             0.0
@@ -834,28 +855,43 @@ impl ChatWindow {
             72.0
         };
         let bottom_height = if self.role == Role::Technician {
-            176.0 + queue_h
+            230.0 + queue_h
         } else {
-            140.0 + queue_h
+            168.0 + queue_h
         };
         let mut zoom = None;
-        egui::ScrollArea::vertical()
-            .auto_shrink([false, false])
-            .stick_to_bottom(true)
-            .max_height((ui.available_height() - bottom_height).max(60.0))
-            .show(ui, |ui| {
-                for e in &mut log.entries {
-                    entry_ui(
-                        ui,
-                        e,
-                        &self.peer,
-                        (self.role, self.tx),
-                        enabled && !self.lock_confirm,
-                        actions,
-                        &mut zoom,
-                    );
-                }
-            });
+        if short {
+            for e in &mut log.entries {
+                entry_ui(
+                    ui,
+                    e,
+                    &self.peer,
+                    (self.role, self.tx),
+                    enabled && !self.lock_confirm,
+                    actions,
+                    &mut zoom,
+                );
+            }
+        } else {
+            let msg_h = (ui.available_height() - bottom_height).max(60.0);
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .stick_to_bottom(true)
+                .max_height(msg_h)
+                .show(ui, |ui| {
+                    for e in &mut log.entries {
+                        entry_ui(
+                            ui,
+                            e,
+                            &self.peer,
+                            (self.role, self.tx),
+                            enabled && !self.lock_confirm,
+                            actions,
+                            &mut zoom,
+                        );
+                    }
+                });
+        }
         if let Some(path) = zoom {
             self.zoom = Some(Zoom {
                 path,
@@ -866,7 +902,7 @@ impl ChatWindow {
         ui.separator();
         ui.add_enabled_ui(enabled, |ui| {
             if self.role == Role::Technician {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     let crit = RichText::new("Critical").color(if self.critical {
                         theme::DANGER_TEXT
                     } else {
@@ -875,33 +911,29 @@ impl ChatWindow {
                     ui.toggle_value(&mut self.critical, crit).on_hover_text(
                         "Critical instruction: the customer must confirm they understood it",
                     );
-                    // Da destra: prima il pulsante, poi la tendina nello spazio che
-                    // resta (il testo scelto si accorcia, la colonna non si allarga).
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .button(RichText::new("Send safety").color(theme::DANGER_TEXT))
-                            .clicked()
-                            && let Some(s) = SAFETY_TEXTS.get(self.safety)
-                        {
-                            actions.push(ChatAction::Safety(s.code.into()));
-                        }
-                        let current = SAFETY_TEXTS.get(self.safety).map_or("", |s| s.texts[1]);
-                        let width = ui.available_width();
-                        egui::ComboBox::from_id_salt("sicurezza")
-                            .selected_text(current)
-                            .truncate()
-                            .width(width)
-                            .show_ui(ui, |ui| {
-                                ui.set_max_width(width.max(240.0));
-                                for (i, s) in SAFETY_TEXTS.iter().enumerate() {
-                                    ui.selectable_value(&mut self.safety, i, s.texts[1]);
-                                }
-                            })
-                            .response
-                            .on_hover_text(
-                                "Approved safety texts, in the customer's language (English if none is approved)",
-                            );
-                    });
+                    let current = SAFETY_TEXTS.get(self.safety).map_or("", |s| s.texts[1]);
+                    let width = theme::fit_width(180.0, ui.available_width().max(96.0));
+                    egui::ComboBox::from_id_salt("sicurezza")
+                        .selected_text(current)
+                        .truncate()
+                        .width(width)
+                        .show_ui(ui, |ui| {
+                            ui.set_max_width(width.max(240.0));
+                            for (i, s) in SAFETY_TEXTS.iter().enumerate() {
+                                ui.selectable_value(&mut self.safety, i, s.texts[1]);
+                            }
+                        })
+                        .response
+                        .on_hover_text(
+                            "Approved safety texts, in the customer's language (English if none is approved)",
+                        );
+                    if ui
+                        .button(RichText::new("Send safety").color(theme::DANGER_TEXT))
+                        .clicked()
+                        && let Some(s) = SAFETY_TEXTS.get(self.safety)
+                    {
+                        actions.push(ChatAction::Safety(s.code.into()));
+                    }
                 });
             }
             // Pulsante a destra per primo: il campo prende lo spazio che resta,
@@ -939,7 +971,7 @@ impl ChatWindow {
                     let send = ui.button(self.tx.invia_file).clicked();
                     ui.add(
                         egui::TextEdit::singleline(&mut self.file_path)
-                            .desired_width(ui.available_width())
+                            .desired_width(ui.available_width().max(80.0))
                             .hint_text(self.tx.percorso_file),
                     );
                     if send && !self.file_path.trim().is_empty() {
@@ -947,25 +979,42 @@ impl ChatWindow {
                         actions.push(ChatAction::File(PathBuf::from(p.trim().trim_matches('"'))));
                     }
                 });
-                ui.horizontal(|ui| {
-                    if ui.button("Choose file").clicked()
+                ui.horizontal_wrapped(|ui| {
+                    if art::icon_button(ui, art::Icon::File, theme::BG_DEEP, theme::TEXT, "Choose file")
+                        .clicked()
                         && let Some(paths) = rfd::FileDialog::new().pick_files()
                     {
                         for p in paths {
                             actions.push(ChatAction::File(p));
                         }
                     }
-                    if ui.button("Choose folder").clicked()
+                    if art::icon_button(
+                        ui,
+                        art::Icon::Folder,
+                        theme::BG_DEEP,
+                        theme::TEXT,
+                        "Choose folder",
+                    )
+                    .clicked()
                         && let Some(p) = rfd::FileDialog::new().pick_folder()
                     {
                         actions.push(ChatAction::File(p));
                     }
-                    if ui.button("Receive folder").clicked()
+                    if art::icon_button(
+                        ui,
+                        art::Icon::Upload,
+                        theme::BG_DEEP,
+                        theme::TEXT,
+                        "Receive folder",
+                    )
+                    .clicked()
                         && let Some(p) = rfd::FileDialog::new().pick_folder()
                     {
                         actions.push(ChatAction::SetDest(p));
                     }
-                    if ui.button("Files").clicked() {
+                    if art::icon_button(ui, art::Icon::Clip, theme::BG_DEEP, theme::TEXT, "Files")
+                        .clicked()
+                    {
                         self.panel.open = !self.panel.open;
                     }
                 });
@@ -1018,7 +1067,8 @@ impl ChatWindow {
         actions: &mut Vec<ChatAction>,
     ) {
         let mut chosen = self.lang.clone();
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
+            art::icon(ui, art::Icon::Chat, 14.0, theme::MUTED);
             ui.label(RichText::new(self.tx.lingua).small().color(theme::MUTED));
             ui.add_enabled_ui(enabled, |ui| {
                 egui::ComboBox::from_id_salt("lingua-chat")
