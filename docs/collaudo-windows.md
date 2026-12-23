@@ -130,10 +130,10 @@ Nota: la traduzione è stata provata in CI su Linux, mai su Windows.
 - [ ] **P7.1** `7-prova-completa.bat`. Atteso: si aprono «IRSS remote support» (cliente) e «IRSS - Technician».
 
 Codice e consenso
-- [ ] **P7.2** Cliente: PIN `123456` e Invio. Atteso: **QR** grande, codice in testo, «Valid for … · single use», **Copy code**, **Send by e-mail**, **New code**.
-- [ ] **P7.3** **Send by e-mail**: si apre il programma di posta con oggetto e testo pronti (se non c'è un programma di posta, annotarlo).
+- [ ] **P7.2** Cliente: PIN `123456` e Invio. Atteso: **QR** grande, codice in testo, «Valid for … · single use», **Copy**, **E-mail**, **New**.
+- [ ] **P7.3** **E-mail**: si apre il programma di posta con oggetto e testo pronti (se non c'è un programma di posta, annotarlo).
 - [ ] **P7.4** Se c'è un telefono: inquadrare il QR con la fotocamera e annotare cosa legge → ______
-- [ ] **P7.5** Cliente: **Copy code**. Tecnico: PIN `222222`, Ctrl+V nel campo del codice, **Connect to the machine**.
+- [ ] **P7.5** Cliente: **Copy**. Tecnico: PIN `222222`, Ctrl+V nel campo del codice, **Connect to the machine**.
 - [ ] **P7.6** Cliente: compare **Remote support request** con «Mario Rossi», ruolo e cosa chiede; la casella dei file **non** è spuntata. Premere **ACCEPT**.
 - [ ] **P7.7** Cliente: domanda per mouse e tastiera → prima **Not now**. Atteso nel tecnico: «Mouse and keyboard: not enabled», i clic non passano.
 - [ ] **P7.8** Tecnico: **Ask for control** (o Ctrl+K → cercare «control»). Atteso: nel cliente si riapre la domanda; **ENABLE MOUSE AND KEYBOARD** → il tecnico comanda (cornice ambra), **BLOCK MOUSE AND KEYBOARD** → si ferma.

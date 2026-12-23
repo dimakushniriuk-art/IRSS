@@ -6,7 +6,7 @@ Pagine: salute, macchine, tecnici, sessioni, richieste, revoche, registro. Azion
 
 La console governa il servizio. Non legge schermo, chat, file né i registri di sessione cifrati. Ogni azione va nel registro eventi. La pagina sessioni si aggiorna da sola ogni 5 secondi.
 
-In laboratorio: `https://127.0.0.1:8443/console` con un certificato PEM di prova. Il dominio pubblico resta a Dima.
+In laboratorio: `https://127.0.0.1:8443/console` con un certificato PEM di prova. Il dominio pubblico resta a Dima. La pagina si adatta alla larghezza: menu a capo, tabelle con scorrimento, campi a tutta larghezza.
 
 ## Schermate
 
@@ -32,7 +32,7 @@ In laboratorio: `https://127.0.0.1:8443/console` con un certificato PEM di prova
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `b3e588b34d5f5cdcebd19722639138a545a3d2d4b5145ea976af232c05b33dca`
+- Impronta dei sorgenti: `634ada18185c04cd9bcb4d3f8d8658d8363130141d11d0e2ea92efc1d3f43988`
 - Sorgenti: `crates/server/src/console.rs`, `crates/server`
 - Programmi: `irss-server`
 

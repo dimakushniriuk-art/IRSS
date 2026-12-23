@@ -4,7 +4,7 @@
 
 Impostazioni in `irss-tecnico.cfg`. Il comando `assisti` resta per le prove.
 
-La finestra è in inglese. Ctrl+K apre tutte le funzioni.
+La finestra è in inglese. Ctrl+K apre tutte le funzioni. Sotto i 640 px la colonna di sinistra sparisce; sotto i 1100 px sparisce la colonna di destra. Ogni pagina si scorre. La barra della sessione sta sopra lo schermo del cliente; partecipanti e suggerimento stanno sotto: l’immagine resta sempre libera. In sessione stretta la chat occupa la finestra sotto la barra, e i comandi della chat si raggiungono scorrendo; mouse e tastiera tornano al tecnico.
 
 Con un clic sullo schermo la tastiera va alla macchina, compresi Tab, Spazio, Invio ed Esc. Resta al tecnico solo Ctrl+K. Se la finestra perde il fuoco, i tasti premuti si rilasciano.
 
@@ -46,7 +46,7 @@ Non c’è una rubrica di macchine da aprire con un clic: ogni sessione parte da
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `3e86055708501ce144915f934d9757afbb1f0a03296fbaa0756266c363b2bc3f`
+- Impronta dei sorgenti: `1a8ecae6e762d18a15609b5c25d84881cdd1ffd4add293dea948dda810a38797`
 - Sorgenti: `crates/ui-tech`
 - Programmi: `irss-ui-tech`
 

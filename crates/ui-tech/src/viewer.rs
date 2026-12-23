@@ -107,6 +107,9 @@ pub struct SessionInfo {
 /// Lo schermo del cliente con la barra della sessione.
 /// Larghezza della colonna della chat durante la sessione.
 const CHAT_WIDTH: f32 = 400.0;
+/// Spazio sotto lo schermo del cliente per i partecipanti e il suggerimento:
+/// sull'immagine coprirebbero la barra delle applicazioni della macchina.
+const FOOT: f32 = 68.0;
 
 pub struct Viewer {
     shared: Arc<Mutex<Shared>>,
@@ -149,6 +152,8 @@ pub struct Viewer {
     report: ReportForm,
     /// Registro della sessione, per gli eventi della finestra.
     rec: Option<irss_ui_common::Recorder>,
+    /// Altezza della barra di sessione, misurata al disegno precedente.
+    bar_h: f32,
 }
 
 impl Viewer {
@@ -199,6 +204,7 @@ impl Viewer {
             offer_new: false,
             report: ReportForm::default(),
             rec: None,
+            bar_h: 96.0,
         }
     }
 
@@ -850,19 +856,43 @@ impl Viewer {
         // (spazio diviso a mano: niente pannelli che si allargano da soli).
         let mut actions = Vec::new();
         let mut central = None;
+        // Bordo alto della pagina, e chat che copre tutto lo schermo del cliente.
+        let mut page_top = ctx.content_rect().top();
+        let mut chat_covers = false;
         let chat_open = self.chat.open;
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(theme::BG_DEEP))
             .show(ui, |ui| {
                 let full = ui.max_rect();
+                let narrow = full.width() < 820.0;
+                page_top = full.top();
+                chat_covers = chat_open && narrow;
+                let top_gap = (self.bar_h + 16.0).max(if narrow {
+                    132.0
+                } else if full.width() < 1100.0 {
+                    112.0
+                } else {
+                    78.0
+                });
                 let chat_w = if chat_open {
-                    CHAT_WIDTH.min(full.width() * 0.45)
+                    if narrow {
+                        full.width()
+                    } else {
+                        CHAT_WIDTH
+                            .min(full.width() * 0.42)
+                            .max(240.0_f32.min(full.width() * 0.5))
+                    }
                 } else {
                     0.0
                 };
                 if chat_open {
+                    let chat_top = if narrow {
+                        (full.top() + top_gap).min(full.bottom() - 120.0)
+                    } else {
+                        full.top()
+                    };
                     let chat_rect = egui::Rect::from_min_max(
-                        egui::pos2(full.right() - chat_w, full.top()),
+                        egui::pos2(full.right() - chat_w, chat_top),
                         full.max,
                     );
                     ui.painter().rect_filled(chat_rect, 0.0, theme::SIDE);
@@ -924,15 +954,44 @@ impl Viewer {
                                 );
                             });
                             ui.separator();
+                            if narrow
+                                && let Some(party) = shared.party.clone()
+                                && let Some(click) =
+                                    irss_ui_common::party::bar(ui, &party, false, &shared.me)
+                            {
+                                match click {
+                                    irss_ui_common::party::PartyClick::Invite => {
+                                        shared.invite_wanted = true;
+                                    }
+                                    other => {
+                                        shared.party_click = Some(other);
+                                    }
+                                }
+                            }
                             self.chat.set_files(self.link.files_ui());
                             actions = self.chat.show_in(ui, &mut shared.log, active);
                         },
                     );
                 }
-                let screen_rect = egui::Rect::from_min_max(
-                    egui::pos2(full.left() + 14.0, full.top() + 70.0),
-                    egui::pos2(full.right() - chat_w - 14.0, full.bottom() - 14.0),
-                );
+                let screen_rect = if chat_open && narrow {
+                    // Chat a tutta finestra: lo schermo resta sotto, non si schiaccia.
+                    egui::Rect::from_min_max(
+                        egui::pos2(full.left() + 10.0, full.top() + top_gap),
+                        egui::pos2(full.right() - 10.0, full.bottom() - 10.0),
+                    )
+                } else {
+                    egui::Rect::from_min_max(
+                        egui::pos2(full.left() + 10.0, full.top() + top_gap),
+                        egui::pos2(
+                            (full.right() - chat_w - 10.0).max(full.left() + 40.0),
+                            (full.bottom() - FOOT).max(full.top() + top_gap + 40.0),
+                        ),
+                    )
+                };
+                if chat_open && narrow {
+                    central = Some((full, full, full, ui.layer_id(), false));
+                    return;
+                }
                 let mut ui = ui.new_child(
                     egui::UiBuilder::new()
                         .max_rect(screen_rect)
@@ -1001,13 +1060,18 @@ impl Viewer {
         drop(shared);
         let panel = central.map_or(ctx.content_rect(), |c| c.0);
 
-        self.toolbar(&ctx, panel, active, may, elapsed, rate, unread);
-        if let Ok(shared) = self.shared.lock()
+        // La barra sta nello spazio sopra lo schermo, non sull'immagine: lì
+        // nasconderebbe i titoli e i menu della macchina.
+        let bar_area = egui::Rect::from_min_max(egui::pos2(panel.left(), page_top), panel.max);
+        self.bar_h = self.toolbar(&ctx, bar_area, active, may, elapsed, rate, unread);
+        if !chat_covers
+            && let Ok(shared) = self.shared.lock()
             && let Some(party) = shared.party.clone()
         {
             egui::Area::new(egui::Id::unique("partecipanti-tecnico"))
-                .fixed_pos(egui::pos2(panel.left() + 12.0, panel.top() + 8.0))
+                .fixed_pos(egui::pos2(panel.left() + 12.0, panel.bottom() + 6.0))
                 .show(&ctx, |ui| {
+                    ui.set_max_width((panel.width() - 12.0).max(200.0));
                     if let Some(click) = irss_ui_common::party::bar(ui, &party, false, &shared.me) {
                         drop(shared);
                         if let Ok(mut s) = self.shared.lock() {
@@ -1032,9 +1096,13 @@ impl Viewer {
 
         // Sotto lo schermo: dove vanno mouse e tastiera.
         let (hint, fill, color) = match &closed {
-            Some(r) => (format!("Session closed: {r}"), theme::DANGER, egui::Color32::WHITE),
+            Some(r) => (
+                format!("Session closed: {r}"),
+                theme::DANGER,
+                egui::Color32::WHITE,
+            ),
             None if reconnecting => (
-                "Network lost: reconnecting. Mouse and keyboard are off until it is back".into(),
+                "Network lost: reconnecting · mouse and keyboard off".into(),
                 theme::DANGER,
                 egui::Color32::WHITE,
             ),
@@ -1049,40 +1117,40 @@ impl Viewer {
                 theme::MUTED,
             ),
             None if !ctl => (
-                "Mouse and keyboard blocked: the customer must enable them · «Ask for control» in the bar"
-                    .into(),
+                "Mouse blocked · Ask for control".into(),
                 theme::ACCENT_SOFT,
                 theme::ACCENT,
             ),
             None if self.remote_focus => (
-                "You are controlling the machine · click outside the screen to take back mouse and keyboard"
-                    .into(),
+                "Controlling · click outside to take back".into(),
                 theme::ACCENT,
                 theme::ON_ACCENT,
             ),
             None => (
-                "Click the screen to control the machine · Ctrl+K: all functions".into(),
+                "Click the screen to control · Ctrl+K".into(),
                 theme::PANEL,
                 theme::MUTED,
             ),
         };
-        egui::Area::new(egui::Id::unique("suggerimento"))
-            .order(egui::Order::Foreground)
-            .pivot(egui::Align2::CENTER_BOTTOM)
-            .fixed_pos(egui::pos2(panel.center().x, panel.bottom() - 22.0))
-            .interactable(false)
-            .show(&ctx, |ui| {
-                egui::Frame::new()
-                    .fill(fill)
-                    .corner_radius(egui::CornerRadius::same(16))
-                    .inner_margin(egui::Margin::symmetric(14, 7))
-                    .show(ui, |ui| {
-                        ui.add(
-                            egui::Label::new(egui::RichText::new(hint).small().color(color))
-                                .extend(),
-                        );
-                    });
-            });
+        if !chat_covers {
+            egui::Area::new(egui::Id::unique("suggerimento"))
+                .order(egui::Order::Foreground)
+                .pivot(egui::Align2::CENTER_BOTTOM)
+                .fixed_pos(egui::pos2(panel.center().x, panel.bottom() + FOOT - 4.0))
+                .interactable(false)
+                .show(&ctx, |ui| {
+                    egui::Frame::new()
+                        .fill(fill)
+                        .corner_radius(egui::CornerRadius::same(16))
+                        .inner_margin(egui::Margin::symmetric(14, 7))
+                        .show(ui, |ui| {
+                            ui.add(
+                                egui::Label::new(egui::RichText::new(hint).small().color(color))
+                                    .extend(),
+                            );
+                        });
+                });
+        }
 
         if active {
             let a = self.phone.window(&ctx);
@@ -1129,7 +1197,7 @@ impl Viewer {
                 self.take_back();
             }
             self.forward(&events, rect, &over, typing);
-        } else if modal_open {
+        } else if modal_open || chat_covers {
             self.take_back();
         }
 
@@ -1139,43 +1207,47 @@ impl Viewer {
             let m = egui::Modal::new(egui::Id::unique("conferma-termina"))
                 .frame(theme::sheet(24, 26))
                 .show(&ctx, |ui| {
-                    ui.set_width(520.0);
-                    ui.horizontal(|ui| {
-                        let (r, _) =
-                            ui.allocate_exact_size(egui::vec2(48.0, 48.0), egui::Sense::hover());
-                        ui.painter()
-                            .circle_filled(r.center(), 24.0, theme::DANGER_SOFT);
-                        art::paint_icon(ui.painter(), r.shrink(13.0), Icon::Power, theme::DANGER);
-                        ui.vertical(|ui| {
-                            ui.label(irss_ui_common::bold("End the session?", 21.0));
-                            ui.label(
-                                egui::RichText::new(
-                                    "The PDF report goes to your and the customer's \
-                                     Documents\\Assistenza, with the date and chat images.",
-                                )
-                                .small()
-                                .color(theme::MUTED),
+                    ui.set_width(theme::modal_width(&ctx, 520.0));
+                    ui.set_max_height((ctx.content_rect().height() - 48.0).max(220.0));
+                    theme::modal_body(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            let (r, _) = ui
+                                .allocate_exact_size(egui::vec2(48.0, 48.0), egui::Sense::hover());
+                            ui.painter()
+                                .circle_filled(r.center(), 24.0, theme::DANGER_SOFT);
+                            art::paint_icon(
+                                ui.painter(),
+                                r.shrink(13.0),
+                                Icon::Power,
+                                theme::DANGER,
                             );
+                            ui.vertical(|ui| {
+                                ui.label(irss_ui_common::bold("End the session?", 21.0));
+                                ui.label(
+                                    egui::RichText::new("PDF report in Documents\\Assistenza.")
+                                        .small()
+                                        .color(theme::MUTED),
+                                );
+                            });
                         });
-                    });
-                    ui.add_space(12.0);
-                    self.report.fields(ui);
-                    ui.add_space(14.0);
-                    let mut close = false;
-                    ui.horizontal(|ui| {
-                        if ui
-                            .add(
-                                egui::Button::new(irss_ui_common::bold("Continue", 14.0))
-                                    .fill(theme::PANEL)
-                                    .stroke(egui::Stroke::new(2.0, theme::LINE))
-                                    .corner_radius(egui::CornerRadius::same(16))
-                                    .min_size(egui::vec2(110.0, 46.0)),
-                            )
-                            .clicked()
-                        {
-                            self.confirm_end = false;
-                        }
-                        if ui
+                        ui.add_space(12.0);
+                        self.report.fields(ui);
+                        ui.add_space(14.0);
+                        let mut close = false;
+                        ui.horizontal_wrapped(|ui| {
+                            if ui
+                                .add(
+                                    egui::Button::new(irss_ui_common::bold("Continue", 14.0))
+                                        .fill(theme::PANEL)
+                                        .stroke(egui::Stroke::new(2.0, theme::LINE))
+                                        .corner_radius(egui::CornerRadius::same(16))
+                                        .min_size(egui::vec2(110.0, 46.0)),
+                                )
+                                .clicked()
+                            {
+                                self.confirm_end = false;
+                            }
+                            if ui
                             .add(
                                 egui::Button::new(
                                     irss_ui_common::bold("End without report", 14.0)
@@ -1195,27 +1267,28 @@ impl Viewer {
                             self.release_all();
                             self.end();
                         }
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    irss_ui_common::bold("Save report and end", 14.0)
-                                        .color(egui::Color32::WHITE),
+                            if ui
+                                .add(
+                                    egui::Button::new(
+                                        irss_ui_common::bold("Save report and end", 14.0)
+                                            .color(egui::Color32::WHITE),
+                                    )
+                                    .fill(theme::DANGER)
+                                    .stroke(egui::Stroke::NONE)
+                                    .corner_radius(egui::CornerRadius::same(16))
+                                    .min_size(egui::vec2(ui.available_width(), 46.0)),
                                 )
-                                .fill(theme::DANGER)
-                                .stroke(egui::Stroke::NONE)
-                                .corner_radius(egui::CornerRadius::same(16))
-                                .min_size(egui::vec2(ui.available_width(), 46.0)),
-                            )
-                            .clicked()
-                        {
-                            close = true;
-                            self.release_all();
-                            self.end_with_report();
+                                .clicked()
+                            {
+                                close = true;
+                                self.release_all();
+                                self.end_with_report();
+                            }
+                        });
+                        if close {
+                            self.confirm_end = false;
                         }
                     });
-                    if close {
-                        self.confirm_end = false;
-                    }
                 });
             if m.should_close() {
                 self.confirm_end = false;
@@ -1236,13 +1309,15 @@ impl Viewer {
         elapsed: Duration,
         rate: u64,
         unread: usize,
-    ) {
+    ) -> f32 {
         let g = self.info.granted;
-        egui::Area::new(egui::Id::unique("barra-sessione"))
+        let compact = panel.width() < 980.0;
+        let bar = egui::Area::new(egui::Id::unique("barra-sessione"))
             .order(egui::Order::Foreground)
             .pivot(egui::Align2::CENTER_TOP)
-            .fixed_pos(egui::pos2(panel.center().x, panel.top() - 58.0))
+            .fixed_pos(egui::pos2(panel.center().x, panel.top() + 8.0))
             .show(ctx, |ui| {
+                ui.set_max_width((panel.width() - 16.0).max(200.0));
                 egui::Frame::new()
                     .fill(theme::PANEL)
                     .corner_radius(egui::CornerRadius::same(26))
@@ -1254,7 +1329,7 @@ impl Viewer {
                         color: egui::Color32::from_rgba_premultiplied(0x15, 0x23, 0x3D, 0x30),
                     })
                     .show(ui, |ui| {
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             let (r, _) =
                                 ui.allocate_exact_size(egui::vec2(44.0, 40.0), egui::Sense::hover());
                             art::machine(
@@ -1339,17 +1414,15 @@ impl Viewer {
                                     .map(|p| p.commander.as_deref() == Some(s.me.as_str()))
                                     .unwrap_or(self.control_on)
                             });
-                            ui.label(
-                                egui::RichText::new(if command { "Command" } else { "View only" })
-                                    .small()
-                                    .color(if command { theme::ACCENT } else { theme::MUTED }),
-                            );
-                            if self.phone.connected() {
+                            if !compact {
                                 ui.label(
-                                    egui::RichText::new("Phone")
+                                    egui::RichText::new(if command { "Command" } else { "View only" })
                                         .small()
-                                        .color(theme::OK),
+                                        .color(if command { theme::ACCENT } else { theme::MUTED }),
                                 );
+                            }
+                            if self.phone.connected() {
+                                art::icon(ui, Icon::Phone, 16.0, theme::OK).on_hover_text("Phone");
                             }
                             ui.separator();
                             let monitors = self
@@ -1393,7 +1466,14 @@ impl Viewer {
                                     });
                             }
                             if self.tex.is_some()
-                                && ui.button("Screenshot").clicked()
+                                && art::icon_button(
+                                    ui,
+                                    Icon::Camera,
+                                    theme::BG_DEEP,
+                                    theme::TEXT,
+                                    "Screenshot",
+                                )
+                                .clicked()
                             {
                                 self.save_screenshot();
                             }
@@ -1460,19 +1540,36 @@ impl Viewer {
                                     });
                                 }
                                 if may && !self.control_on {
-                                    let b = egui::Button::new(
-                                        irss_ui_common::bold("Ask for control", 14.0).color(theme::ACCENT),
-                                    )
-                                    .fill(theme::ACCENT_SOFT)
-                                    .stroke(egui::Stroke::NONE)
-                                    .corner_radius(egui::CornerRadius::same(13))
-                                    .min_size(egui::vec2(0.0, 40.0));
-                                    if ui
-                                        .add(b)
-                                        .on_hover_text("Asks the customer to enable mouse and keyboard")
+                                    if compact {
+                                        if art::icon_button(
+                                            ui,
+                                            Icon::Cursor,
+                                            theme::ACCENT_SOFT,
+                                            theme::ACCENT,
+                                            "Ask for control",
+                                        )
                                         .clicked()
-                                    {
-                                        self.ask_control();
+                                        {
+                                            self.ask_control();
+                                        }
+                                    } else {
+                                        let b = egui::Button::new(
+                                            irss_ui_common::bold("Ask for control", 14.0)
+                                                .color(theme::ACCENT),
+                                        )
+                                        .fill(theme::ACCENT_SOFT)
+                                        .stroke(egui::Stroke::NONE)
+                                        .corner_radius(egui::CornerRadius::same(13))
+                                        .min_size(egui::vec2(0.0, 40.0));
+                                        if ui
+                                            .add(b)
+                                            .on_hover_text(
+                                                "Asks the customer to enable mouse and keyboard",
+                                            )
+                                            .clicked()
+                                        {
+                                            self.ask_control();
+                                        }
                                     }
                                 }
                                 if art::icon_button(
@@ -1523,6 +1620,7 @@ impl Viewer {
                         });
                     });
             });
+        bar.response.rect.height()
     }
 
     /// Casella dei comandi (Ctrl+K): si scrive e si trova ogni funzione.
@@ -1561,7 +1659,8 @@ impl Viewer {
                     .inner_margin(egui::Margin::same(12)),
             )
             .show(ctx, |ui| {
-                ui.set_width(620.0);
+                ui.set_width(theme::modal_width(ctx, 620.0));
+                ui.set_max_height((ctx.content_rect().height() - 48.0).max(200.0));
                 let r = ui.add(
                     egui::TextEdit::singleline(&mut p.query)
                         .hint_text("Search a function: safety, file, keys, end...")
@@ -1737,58 +1836,62 @@ impl Viewer {
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(theme::BG))
             .show(ui, |ui| {
-                let width = ui.available_width().min(860.0);
-                let top = ((ui.available_height() - 600.0) / 2.0).max(20.0);
-                ui.add_space(top);
-                ui.vertical_centered(|ui| {
-                    theme::sheet(32, 40).show(ui, |ui| {
-                        let width = width - 80.0;
-                        ui.set_width(width);
-                        ui.vertical_centered(|ui| {
-                            let (r, _) = ui.allocate_exact_size(
-                                egui::vec2(200.0, 140.0),
-                                egui::Sense::hover(),
-                            );
-                            let p = ui.painter();
-                            let c = r.center() + egui::vec2(0.0, 6.0);
-                            let ended_well =
-                                !reason.contains("error") && !reason.contains("removed");
-                            art::machine(
-                                p,
-                                c,
-                                62.0,
-                                if ended_well {
-                                    theme::OK_SOFT
-                                } else {
-                                    theme::ACCENT_SOFT
-                                },
-                            );
-                            if ended_well {
-                                art::check_badge(p, c + egui::vec2(52.0, -48.0), 22.0);
-                            } else {
-                                p.circle_filled(c + egui::vec2(52.0, -48.0), 22.0, theme::ACCENT);
-                                art::paint_icon(
-                                    p,
-                                    egui::Rect::from_center_size(
-                                        c + egui::vec2(52.0, -48.0),
-                                        egui::vec2(26.0, 26.0),
-                                    ),
-                                    Icon::Alert,
-                                    egui::Color32::WHITE,
+                theme::page(ui, |ui| {
+                    let width = ui.available_width().min(860.0);
+                    ui.add_space(16.0);
+                    ui.vertical_centered(|ui| {
+                        theme::sheet(32, if width < 640.0 { 18 } else { 40 }).show(ui, |ui| {
+                            let width =
+                                (width - if width < 640.0 { 36.0 } else { 80.0 }).max(200.0);
+                            ui.set_width(width);
+                            ui.vertical_centered(|ui| {
+                                let (r, _) = ui.allocate_exact_size(
+                                    egui::vec2(200.0, 140.0),
+                                    egui::Sense::hover(),
                                 );
-                            }
-                            ui.add_space(6.0);
-                            ui.label(irss_ui_common::bold("Support finished", 34.0));
-                            ui.label(
-                                egui::RichText::new(format!(
-                                    "{} · {} · {reason}",
-                                    self.info.customer, self.info.machine
-                                ))
-                                .color(theme::MUTED),
-                            );
-                        });
-                        ui.add_space(16.0);
-                        ui.columns(3, |cols| {
+                                let p = ui.painter();
+                                let c = r.center() + egui::vec2(0.0, 6.0);
+                                let ended_well =
+                                    !reason.contains("error") && !reason.contains("removed");
+                                art::machine(
+                                    p,
+                                    c,
+                                    62.0,
+                                    if ended_well {
+                                        theme::OK_SOFT
+                                    } else {
+                                        theme::ACCENT_SOFT
+                                    },
+                                );
+                                if ended_well {
+                                    art::check_badge(p, c + egui::vec2(52.0, -48.0), 22.0);
+                                } else {
+                                    p.circle_filled(
+                                        c + egui::vec2(52.0, -48.0),
+                                        22.0,
+                                        theme::ACCENT,
+                                    );
+                                    art::paint_icon(
+                                        p,
+                                        egui::Rect::from_center_size(
+                                            c + egui::vec2(52.0, -48.0),
+                                            egui::vec2(26.0, 26.0),
+                                        ),
+                                        Icon::Alert,
+                                        egui::Color32::WHITE,
+                                    );
+                                }
+                                ui.add_space(6.0);
+                                ui.label(irss_ui_common::bold("Support finished", 34.0));
+                                ui.label(
+                                    egui::RichText::new(format!(
+                                        "{} · {} · {reason}",
+                                        self.info.customer, self.info.machine
+                                    ))
+                                    .color(theme::MUTED),
+                                );
+                            });
+                            ui.add_space(16.0);
                             let stat = |ui: &mut egui::Ui,
                                         icon: Icon,
                                         color: egui::Color32,
@@ -1814,86 +1917,117 @@ impl Viewer {
                                         });
                                     });
                             };
-                            stat(
-                                &mut cols[0],
-                                Icon::Clock,
-                                theme::INFO,
-                                theme::INFO_SOFT,
-                                clock(elapsed),
-                                "duration".into(),
-                            );
-                            stat(
-                                &mut cols[1],
-                                Icon::Shield,
-                                theme::OK,
-                                theme::OK_SOFT,
-                                format!("{confirmed} of {sent}"),
-                                "instructions confirmed".into(),
-                            );
-                            stat(
-                                &mut cols[2],
-                                Icon::File,
-                                theme::ACCENT,
-                                theme::ACCENT_SOFT,
-                                (files_in + files_out).to_string(),
-                                format!("files: {files_in} received, {files_out} sent"),
-                            );
-                        });
-                        ui.add_space(12.0);
-                        egui::Frame::new()
-                            .fill(theme::BG_DEEP)
-                            .corner_radius(egui::CornerRadius::same(16))
-                            .inner_margin(egui::Margin::same(14))
-                            .show(ui, |ui| {
-                                ui.set_width(ui.available_width());
-                                ui.horizontal(|ui| {
-                                    art::icon(ui, Icon::Lock, 22.0, theme::OK);
-                                    ui.vertical(|ui| match &self.notes {
-                                        None => {
-                                            ui.horizontal(|ui| {
-                                                ui.spinner();
-                                                ui.label(
+                            if theme::stacked(ui, 640.0) {
+                                stat(
+                                    ui,
+                                    Icon::Clock,
+                                    theme::INFO,
+                                    theme::INFO_SOFT,
+                                    clock(elapsed),
+                                    "duration".into(),
+                                );
+                                stat(
+                                    ui,
+                                    Icon::Shield,
+                                    theme::OK,
+                                    theme::OK_SOFT,
+                                    format!("{confirmed} of {sent}"),
+                                    "confirmed".into(),
+                                );
+                                stat(
+                                    ui,
+                                    Icon::File,
+                                    theme::ACCENT,
+                                    theme::ACCENT_SOFT,
+                                    (files_in + files_out).to_string(),
+                                    format!("{files_in} in · {files_out} out"),
+                                );
+                            } else {
+                                ui.columns(3, |cols| {
+                                    stat(
+                                        &mut cols[0],
+                                        Icon::Clock,
+                                        theme::INFO,
+                                        theme::INFO_SOFT,
+                                        clock(elapsed),
+                                        "duration".into(),
+                                    );
+                                    stat(
+                                        &mut cols[1],
+                                        Icon::Shield,
+                                        theme::OK,
+                                        theme::OK_SOFT,
+                                        format!("{confirmed} of {sent}"),
+                                        "instructions confirmed".into(),
+                                    );
+                                    stat(
+                                        &mut cols[2],
+                                        Icon::File,
+                                        theme::ACCENT,
+                                        theme::ACCENT_SOFT,
+                                        (files_in + files_out).to_string(),
+                                        format!("files: {files_in} received, {files_out} sent"),
+                                    );
+                                });
+                            }
+                            ui.add_space(12.0);
+                            egui::Frame::new()
+                                .fill(theme::BG_DEEP)
+                                .corner_radius(egui::CornerRadius::same(16))
+                                .inner_margin(egui::Margin::same(14))
+                                .show(ui, |ui| {
+                                    ui.set_width(ui.available_width());
+                                    ui.horizontal(|ui| {
+                                        art::icon(ui, Icon::Lock, 22.0, theme::OK);
+                                        ui.vertical(|ui| match &self.notes {
+                                            None => {
+                                                ui.horizontal(|ui| {
+                                                    ui.spinner();
+                                                    ui.label(
                                                     "Signing, encrypting and delivering the log...",
                                                 );
-                                            });
-                                        }
-                                        Some(n) => {
-                                            for line in n {
-                                                ui.label(egui::RichText::new(line).small());
+                                                });
                                             }
-                                        }
+                                            Some(n) => {
+                                                for line in n {
+                                                    ui.label(egui::RichText::new(line).small());
+                                                }
+                                            }
+                                        });
                                     });
                                 });
-                            });
-                        ui.add_space(12.0);
-                        self.report_card(ui);
-                        ui.add_space(16.0);
-                        let ready = self.notes.is_some();
-                        ui.horizontal(|ui| {
-                            if self.offer_new {
-                                let resp = ui.add_enabled(
-                                    ready,
-                                    theme::primary("New session", 19.0)
-                                        .min_size(egui::vec2(width - 270.0, 58.0)),
-                                );
-                                if resp.clicked() {
-                                    choice = Some(EndChoice::New);
+                            ui.add_space(12.0);
+                            self.report_card(ui);
+                            ui.add_space(16.0);
+                            let ready = self.notes.is_some();
+                            ui.horizontal_wrapped(|ui| {
+                                if self.offer_new {
+                                    let resp = ui.add_enabled(
+                                        ready,
+                                        theme::primary("New session", 19.0).min_size(egui::vec2(
+                                            theme::fit_width(180.0, ui.available_width()),
+                                            58.0,
+                                        )),
+                                    );
+                                    if resp.clicked() {
+                                        choice = Some(EndChoice::New);
+                                    }
                                 }
-                            }
-                            let plain = |t: &str, w: f32| {
-                                egui::Button::new(irss_ui_common::bold(t, 14.5))
-                                    .fill(theme::PANEL)
-                                    .stroke(egui::Stroke::new(2.0, theme::LINE))
-                                    .corner_radius(egui::CornerRadius::same(18))
-                                    .min_size(egui::vec2(w, 58.0))
-                            };
-                            if ui.add(plain("Review the chat", 150.0)).clicked() {
-                                self.show_summary = false;
-                                self.chat.open = true;
-                            }
-                            if ui.add_enabled(ready, plain("Exit", 90.0)).clicked() {
-                                choice = Some(EndChoice::Exit);
-                            }
+                                let plain = |t: &str, w: f32| {
+                                    egui::Button::new(irss_ui_common::bold(t, 14.5))
+                                        .fill(theme::PANEL)
+                                        .stroke(egui::Stroke::new(2.0, theme::LINE))
+                                        .corner_radius(egui::CornerRadius::same(18))
+                                        .min_size(egui::vec2(w, 58.0))
+                                };
+                                if ui.add(plain("Review the chat", 150.0)).clicked() {
+                                    self.show_summary = false;
+                                    self.chat.open = true;
+                                }
+                                if ui.add_enabled(ready, plain("Exit", 90.0)).clicked() {
+                                    choice = Some(EndChoice::Exit);
+                                }
+                            });
                         });
                     });
                 });

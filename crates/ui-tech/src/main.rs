@@ -92,7 +92,7 @@ fn gui(args: &[String]) -> Result<(), String> {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title("IRSS - Technician")
             .with_inner_size([1280.0, 800.0])
-            .with_min_inner_size([640.0, 480.0]),
+            .with_min_inner_size([520.0, 420.0]),
         ..Default::default()
     };
     let result = eframe::run_native(
@@ -388,7 +388,8 @@ fn windowed(
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title(format!("IRSS - {} · {}", info.customer, info.machine))
-            .with_inner_size([1280.0, 800.0]),
+            .with_inner_size([1280.0, 800.0])
+            .with_min_inner_size([520.0, 420.0]),
         ..Default::default()
     };
     let result = eframe::run_native(

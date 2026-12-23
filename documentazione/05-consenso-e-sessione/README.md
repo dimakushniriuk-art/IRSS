@@ -7,7 +7,7 @@ Il consenso è in due tempi:
 1. **Accetta / Rifiuta**: il tecnico può vedere lo schermo. Mouse e tastiera, se chiesti, restano comunque bloccati.
 2. **Abilita mouse e tastiera**: secondo consenso, a sessione già aperta. Il cliente può bloccarli di nuovo in ogni momento.
 
-Senza risposta entro 2 minuti la richiesta è rifiutata. Il cliente può accettare in sola visione o senza file.
+Senza risposta entro 2 minuti la richiesta è rifiutata. Il cliente può accettare in sola visione o senza file. I dialoghi restano nella finestra: se è bassa, il contenuto si scorre. Sotto i 420 px Accetta e Rifiuta si impilano.
 
 ## Schermate
 
@@ -45,7 +45,7 @@ Fine sul tecnico, con il modulo del rapporto:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `fdf676be58be0039b0313e6923553ade81fb60d30e8dffe9e35cb8baa9514d17`
+- Impronta dei sorgenti: `255241bba365a7009c86a0a8c5b3ac937a38921275421622ea0bcbed9a137071`
 - Sorgenti: `crates/ui-client/src/window.rs`, `crates/ui-tech/src/viewer.rs`, `crates/server`, `crates/input`
 - Programmi: `irss-ui-client`, `irss-ui-tech`
 

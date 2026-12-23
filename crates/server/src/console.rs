@@ -127,14 +127,14 @@ fn esc(s: &str) -> String {
 fn pagina(titolo: &str, corpo: &str, who: Option<&str>) -> String {
     let nav = if who.is_some() {
         "<nav>\
-         <a href=\"/console\">Salute</a> \
-         <a href=\"/console/macchine\">Macchine</a> \
-         <a href=\"/console/tecnici\">Tecnici</a> \
-         <a href=\"/console/sessioni\">Sessioni</a> \
-         <a href=\"/console/richieste\">Richieste</a> \
-         <a href=\"/console/revoche\">Revoche</a> \
-         <a href=\"/console/registro\">Registro</a> \
-         <a href=\"/console/esci\">Esci</a>\
+         <a href=\"/console\">◉ Salute</a>\
+         <a href=\"/console/macchine\">▣ Macchine</a>\
+         <a href=\"/console/tecnici\">☺ Tecnici</a>\
+         <a href=\"/console/sessioni\">▶ Sessioni</a>\
+         <a href=\"/console/richieste\">✉ Richieste</a>\
+         <a href=\"/console/revoche\">⊘ Revoche</a>\
+         <a href=\"/console/registro\">☰ Registro</a>\
+         <a href=\"/console/esci\">⎋ Esci</a>\
          </nav>"
     } else {
         ""
@@ -147,16 +147,33 @@ fn pagina(titolo: &str, corpo: &str, who: Option<&str>) -> String {
          <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
          <title>IRSS · {titolo}</title>\
          <style>\
-         body{{font-family:sans-serif;margin:1.5rem;background:#f6f3ef;color:#222}}\
-         nav a{{margin-right:.8rem}}\
-         table{{border-collapse:collapse;width:100%;background:#fff}}\
-         th,td{{border:1px solid #ddd;padding:.4rem .6rem;text-align:left}}\
-         .avviso{{background:#fff3cd;padding:.6rem;border:1px solid #e0c36a}}\
-         button,input,textarea{{font:inherit}}\
-         </style></head><body>\
+         :root{{--bg:#eef1f7;--panel:#fff;--text:#15233d;--muted:#505f78;--line:#dde3ee;--accent:#d94a1e;--ok:#0b7a5a}}\
+         *{{box-sizing:border-box}}\
+         html,body{{margin:0;min-height:100%;background:var(--bg);color:var(--text);\
+         font:15px/1.45 system-ui,-apple-system,\"Segoe UI\",sans-serif}}\
+         body{{padding:1rem;overflow:auto}}\
+         main{{max-width:1100px;margin:0 auto}}\
+         h1{{margin:.2rem 0 .6rem;font-size:1.6rem;display:flex;align-items:center;gap:.5rem}}\
+         h1::before{{content:\"\";width:1.6rem;height:1.6rem;border-radius:.5rem;background:var(--accent);flex:0 0 auto}}\
+         .chi{{color:var(--muted);margin:.2rem 0 .8rem}}\
+         nav{{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 1rem}}\
+         nav a{{background:var(--panel);border:1px solid var(--line);border-radius:999px;\
+         padding:.35rem .75rem;color:var(--text);text-decoration:none}}\
+         nav a:hover{{border-color:var(--accent);color:var(--accent)}}\
+         .tabella{{overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px}}\
+         table{{border-collapse:collapse;width:100%;min-width:520px}}\
+         th,td{{border-bottom:1px solid var(--line);padding:.55rem .7rem;text-align:left;vertical-align:top}}\
+         th{{color:var(--muted);font-weight:600}}\
+         .avviso{{background:#fff1f1;padding:.7rem .9rem;border:1px solid #f0c2c2;border-radius:12px;margin-top:1rem}}\
+         button,input,textarea{{font:inherit;max-width:100%}}\
+         textarea,input[name=firma]{{width:100%;border:1px solid var(--line);border-radius:10px;padding:.5rem}}\
+         button{{background:var(--accent);color:#fff;border:0;border-radius:12px;padding:.55rem 1rem;cursor:pointer}}\
+         code{{word-break:break-all}}\
+         @media (max-width:640px){{body{{padding:.7rem}} h1{{font-size:1.3rem}}}}\
+         </style></head><body><main>\
          <h1>IRSS · {titolo}</h1>{chi}{nav}{corpo}\
          <p class=\"avviso\">La console governa il servizio. Non legge schermo, chat, file né i registri di sessione cifrati.</p>\
-         </body></html>",
+         </main></body></html>",
         titolo = esc(titolo),
     )
 }
@@ -323,7 +340,7 @@ fn disk_line(dir: &Path) -> String {
 }
 
 fn tabella(headers: &[&str], rows: &[Vec<String>]) -> String {
-    let mut s = String::from("<table><tr>");
+    let mut s = String::from("<div class=\"tabella\"><table><tr>");
     for h in headers {
         s.push_str(&format!("<th>{}</th>", esc(h)));
     }
@@ -335,7 +352,7 @@ fn tabella(headers: &[&str], rows: &[Vec<String>]) -> String {
         }
         s.push_str("</tr>");
     }
-    s.push_str("</table>");
+    s.push_str("</table></div>");
     s
 }
 
@@ -351,12 +368,12 @@ fn login_page(c: &Console, err: Option<&str>) -> String {
         &format!(
             "{err}<p>Accesso con la chiave dell'amministratore, non con una password.</p>\
              <p>Sfida (valida 60 secondi): <code>{hex_c}</code></p>\
-             <p>Firmare la sfida con <code>irss-server firma-console --usb CHIAVE --pin PIN --sfida {hex_c}</code></p>\
+             <p>Firma: <code>irss-server firma-console --usb CHIAVE --pin PIN --sfida {hex_c}</code></p>\
              <form method=\"post\" action=\"/console/accedi\">\
              <input type=\"hidden\" name=\"sfida\" value=\"{hex_c}\">\
              <p>Certificato (esadecimale del file <code>admin.cert</code>)<br>\
-             <textarea name=\"cert\" rows=\"4\" cols=\"72\"></textarea></p>\
-             <p>Firma (esadecimale)<br><input name=\"firma\" size=\"72\"></p>\
+             <textarea name=\"cert\" rows=\"4\"></textarea></p>\
+             <p>Firma (esadecimale)<br><input name=\"firma\"></p>\
              <p><button type=\"submit\">Entra</button></p></form>"
         ),
         None,

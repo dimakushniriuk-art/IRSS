@@ -6,7 +6,7 @@ Il QR compare sul PC del cliente («Connect phone»). Il tecnico può anche chie
 
 Il centralino inoltra la pagina e i pacchetti media; non legge il video. L’invito nel QR contiene id, segreto e impronta: telefono e tecnico si verificano a vicenda. L’invito dura 5 minuti; se è scaduto, una nuova richiesta ne crea un altro. Se il telefono nega il microfono, anche la fotocamera si spegne.
 
-In laboratorio la pagina è HTTP solo su indirizzo locale. In produzione serve un dominio HTTPS (resta a Dima). I telefoni veri restano da provare.
+In laboratorio la pagina è HTTP solo su indirizzo locale. In produzione serve un dominio HTTPS (resta a Dima). I telefoni veri restano da provare. La pagina si scorre e, sotto i 420 px, i pulsanti della sessione vanno su due colonne.
 
 ## Schermate
 
@@ -32,7 +32,7 @@ Porte web e media del centralino di laboratorio:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `39ecc710d19592827183330b84f0dae4554cafce9b936d00f3803d99c1843ce4`
+- Impronta dei sorgenti: `4bbd7cf4d1ea4494b4587394050ab451415aa9e0d4e1f56b6173d9f6e0b3229a`
 - Sorgenti: `crates/phone`, `crates/server/src/web.rs`
 - Programmi: `irss-server`, `irss-ui-client`, `irss-ui-tech`
 

@@ -14,17 +14,24 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--sfondo); color: var(--testo);
   font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
-body { display: flex; flex-direction: column; min-height: 100%;
+body { display: flex; flex-direction: column; min-height: 100%; overflow: auto;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-header { display: flex; align-items: center; gap: 10px; padding: 14px 18px; }
+header { display: flex; align-items: center; gap: 10px; padding: 14px 18px; flex-shrink: 0; }
 .logo { width: 34px; height: 34px; border-radius: 10px; background: var(--accento); color: #fff;
   display: grid; place-items: center; font-weight: 700; font-size: 13px; letter-spacing: .5px; }
 header b { font-size: 18px; }
-main { flex: 1; display: flex; flex-direction: column; padding: 0 18px 18px; gap: 14px; }
+main { flex: 1; display: flex; flex-direction: column; padding: 0 18px 18px; gap: 14px;
+  min-height: 0; overflow: auto; }
 .carta { background: var(--carta); border: 1px solid var(--bordo); border-radius: 18px; padding: 18px; }
 h1 { font-size: 22px; margin: 0 0 6px; }
 p { margin: 6px 0; }
 .tenue { color: var(--tenue); font-size: 15px; }
+@media (max-width: 420px) {
+  header { padding: 10px 12px; }
+  main { padding: 0 12px 12px; }
+  h1 { font-size: 19px; }
+  .barra { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
+}
 button { font: inherit; border: 0; border-radius: 14px; padding: 15px 18px; cursor: pointer; }
 .grande { width: 100%; background: var(--accento); color: #fff; font-weight: 600; font-size: 18px; }
 .grande:active { background: var(--accento-scuro); }
@@ -52,8 +59,8 @@ video { width: 100%; height: 100%; object-fit: cover; display: block; position: 
 <main>
   <section id="inizio" class="carta">
     <h1 id="t-benvenuto">Mostra la macchina al tecnico</h1>
-    <p id="t-spiega">Il tecnico vedrà la tua fotocamera e potrete parlare. Il video va solo al tecnico collegato e non viene registrato.</p>
-    <p class="tenue" id="t-privacy">Fai attenzione a non inquadrare persone o documenti riservati. Puoi chiudere quando vuoi.</p>
+    <p id="t-spiega">Il tecnico vede la fotocamera. Il video non viene registrato.</p>
+    <p class="tenue" id="t-privacy">Non inquadrare persone o documenti riservati.</p>
     <p id="errore" class="nascosto"></p>
     <button id="avvia" class="grande">Avvia fotocamera</button>
   </section>
@@ -80,8 +87,8 @@ video { width: 100%; height: 100%; object-fit: cover; display: block; position: 
 (function () {
   var TESTI = {
     it: { titolo: "Assistenza video", benvenuto: "Mostra la macchina al tecnico",
-      spiega: "Il tecnico vedrà la tua fotocamera e potrete parlare. Il video va solo al tecnico collegato e non viene registrato.",
-      privacy: "Fai attenzione a non inquadrare persone o documenti riservati. Puoi chiudere quando vuoi.",
+      spiega: "Il tecnico vede la fotocamera. Il video non viene registrato.",
+      privacy: "Non inquadrare persone o documenti riservati.",
       avvia: "Avvia fotocamera", gira: "Gira", luce: "Luce", micro: "Microfono", chiudi: "Chiudi",
       finito: "Collegamento chiuso", finito2: "Puoi chiudere questa pagina. Per ricollegarti scansiona di nuovo il codice sul PC della macchina.",
       collegamento: "Collegamento…", collegato: "Collegato al tecnico", perso: "Collegamento perso",
@@ -91,8 +98,8 @@ video { width: 100%; height: 100%; object-fit: cover; display: block; position: 
       e_server: "Il tecnico non risponde o il codice è scaduto. Scansiona di nuovo il QR.",
       e_falso: "Risposta non valida: il collegamento è stato bloccato per sicurezza." },
     en: { titolo: "Video support", benvenuto: "Show the machine to the technician",
-      spiega: "The technician will see your camera and you can talk. The video goes only to the connected technician and is not recorded.",
-      privacy: "Take care not to film people or confidential documents. You can close at any time.",
+      spiega: "The technician sees the camera. Video is not recorded.",
+      privacy: "Do not film people or confidential documents.",
       avvia: "Start camera", gira: "Flip", luce: "Light", micro: "Microphone", chiudi: "Close",
       finito: "Connection closed", finito2: "You can close this page. To reconnect, scan the code on the machine PC again.",
       collegamento: "Connecting…", collegato: "Connected to the technician", perso: "Connection lost",
@@ -102,8 +109,8 @@ video { width: 100%; height: 100%; object-fit: cover; display: block; position: 
       e_server: "The technician does not answer or the code has expired. Scan the QR again.",
       e_falso: "Invalid answer: the connection was blocked for safety." },
     de: { titolo: "Video-Support", benvenuto: "Zeigen Sie dem Techniker die Maschine",
-      spiega: "Der Techniker sieht Ihre Kamera und Sie können sprechen. Das Video geht nur an den verbundenen Techniker und wird nicht aufgezeichnet.",
-      privacy: "Achten Sie darauf, keine Personen oder vertraulichen Dokumente zu filmen. Sie können jederzeit beenden.",
+      spiega: "Der Techniker sieht die Kamera. Das Video wird nicht aufgezeichnet.",
+      privacy: "Keine Personen oder vertraulichen Dokumente filmen.",
       avvia: "Kamera starten", gira: "Wechseln", luce: "Licht", micro: "Mikrofon", chiudi: "Beenden",
       finito: "Verbindung beendet", finito2: "Sie können diese Seite schließen. Zum erneuten Verbinden den Code am Maschinen-PC erneut scannen.",
       collegamento: "Verbinden…", collegato: "Mit dem Techniker verbunden", perso: "Verbindung verloren",
@@ -113,8 +120,8 @@ video { width: 100%; height: 100%; object-fit: cover; display: block; position: 
       e_server: "Der Techniker antwortet nicht oder der Code ist abgelaufen. Scannen Sie den QR-Code erneut.",
       e_falso: "Ungültige Antwort: Die Verbindung wurde aus Sicherheitsgründen blockiert." },
     fr: { titolo: "Assistance vidéo", benvenuto: "Montrez la machine au technicien",
-      spiega: "Le technicien verra votre caméra et vous pourrez parler. La vidéo va seulement au technicien connecté et n'est pas enregistrée.",
-      privacy: "Veillez à ne pas filmer de personnes ni de documents confidentiels. Vous pouvez arrêter à tout moment.",
+      spiega: "Le technicien voit la caméra. La vidéo n'est pas enregistrée.",
+      privacy: "Ne filmez pas de personnes ni de documents confidentiels.",
       avvia: "Démarrer la caméra", gira: "Retourner", luce: "Lampe", micro: "Micro", chiudi: "Fermer",
       finito: "Connexion fermée", finito2: "Vous pouvez fermer cette page. Pour vous reconnecter, scannez à nouveau le code sur le PC de la machine.",
       collegamento: "Connexion…", collegato: "Connecté au technicien", perso: "Connexion perdue",
@@ -124,8 +131,8 @@ video { width: 100%; height: 100%; object-fit: cover; display: block; position: 
       e_server: "Le technicien ne répond pas ou le code a expiré. Scannez à nouveau le QR.",
       e_falso: "Réponse non valide : la connexion a été bloquée par sécurité." },
     es: { titolo: "Asistencia por vídeo", benvenuto: "Muestre la máquina al técnico",
-      spiega: "El técnico verá su cámara y podrán hablar. El vídeo va solo al técnico conectado y no se graba.",
-      privacy: "Tenga cuidado de no grabar personas ni documentos confidenciales. Puede cerrar cuando quiera.",
+      spiega: "El técnico ve la cámara. El vídeo no se graba.",
+      privacy: "No grabe personas ni documentos confidenciales.",
       avvia: "Iniciar cámara", gira: "Girar", luce: "Luz", micro: "Micrófono", chiudi: "Cerrar",
       finito: "Conexión cerrada", finito2: "Puede cerrar esta página. Para volver a conectarse, escanee de nuevo el código en el PC de la máquina.",
       collegamento: "Conectando…", collegato: "Conectado con el técnico", perso: "Conexión perdida",
