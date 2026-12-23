@@ -292,6 +292,7 @@ fn pair(
         WorkerConfig {
             dest: a_dir.to_path_buf(),
             allowed: a_allowed,
+            serve: true,
             log: Some(a_dir.join("registro-file.log")),
         },
         Box::new(move |b| a_to_b_tx.send(b).is_ok()),
@@ -303,6 +304,7 @@ fn pair(
         WorkerConfig {
             dest: b_dir.to_path_buf(),
             allowed: b_allowed,
+            serve: true,
             log: Some(b_dir.join("registro-file.log")),
         },
         Box::new(move |m| b_to_a_tx.send(m).is_ok()),
@@ -499,4 +501,236 @@ fn cambio_cartella_di_arrivo() {
         panic!()
     };
     assert!(path.starts_with(&nuova));
+}
+
+#[test]
+fn registri_e_parziali_non_si_vedono_e_non_si_prelevano() {
+    let a_dir = tempfile::tempdir().unwrap();
+    let b_dir = tempfile::tempdir().unwrap();
+    let logs = b_dir.path().join("registri-sessione");
+    std::fs::create_dir_all(&logs).unwrap();
+    std::fs::write(logs.join("sessione.irsslog"), b"altra ditta").unwrap();
+    std::fs::write(b_dir.path().join("registro-file.log"), b"x").unwrap();
+    std::fs::write(b_dir.path().join("nota.txt"), b"x").unwrap();
+    let (a, b, an, bn) = pair(true, true, a_dir.path(), b_dir.path());
+    a.list_remote(String::new());
+    let Notice::Listed { entries, .. } = wait_for(&an, |n| matches!(n, Notice::Listed { .. }))
+    else {
+        panic!()
+    };
+    let names: Vec<_> = entries.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, ["nota.txt"]);
+    a.list_remote("Registri-Sessione".into());
+    wait_for(&an, |n| matches!(n, Notice::ListFailed { .. }));
+    for p in [
+        "registri-sessione/sessione.irsslog",
+        "REGISTRI-SESSIONE",
+        "registro-file.log",
+        ".irss-parziali",
+        "",
+    ] {
+        b.incoming(FileMsg::Pull { path: p.into() }.to_bytes());
+        wait_for(&bn, |n| matches!(n, Notice::Failed { .. }));
+    }
+    assert!(!a_dir.path().join("sessione.irsslog").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn un_collegamento_non_porta_fuori_dalla_cartella() {
+    let fuori = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(fuori.path().join("segreto.txt"), b"x").unwrap();
+    std::fs::create_dir(dir.path().join("registri-sessione")).unwrap();
+    std::os::unix::fs::symlink(fuori.path(), dir.path().join("esce")).unwrap();
+    std::os::unix::fs::symlink(
+        dir.path().join("registri-sessione"),
+        dir.path().join("REGIST~1"),
+    )
+    .unwrap();
+    assert!(shared_path(dir.path(), "esce/segreto.txt").is_err());
+    assert!(shared_path(dir.path(), "REGIST~1").is_err());
+}
+
+#[test]
+fn il_tecnico_non_mostra_la_sua_cartella() {
+    let dest = tempfile::tempdir().unwrap();
+    std::fs::write(dest.path().join("altro-cliente.pdf"), b"x").unwrap();
+    let (out_tx, out) = mpsc::channel();
+    let (n_tx, notices) = mpsc::channel();
+    let (w, _) = FileWorker::spawn(
+        WorkerConfig {
+            dest: dest.path().to_path_buf(),
+            allowed: true,
+            serve: false,
+            log: None,
+        },
+        Box::new(move |b| out_tx.send(b).is_ok()),
+        Box::new(move |n| {
+            let _ = n_tx.send(n);
+        }),
+    );
+    w.incoming(
+        FileMsg::List {
+            id: 1,
+            path: String::new(),
+        }
+        .to_bytes(),
+    );
+    let answer = out.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(matches!(
+        FileMsg::from_bytes(&answer),
+        Ok(FileMsg::ListFailed { .. })
+    ));
+    w.incoming(
+        FileMsg::Pull {
+            path: "altro-cliente.pdf".into(),
+        }
+        .to_bytes(),
+    );
+    wait_for(&notices, |n| matches!(n, Notice::Failed { .. }));
+    assert!(out.recv_timeout(Duration::from_millis(200)).is_err());
+}
+
+/// La rete cade a metà file: dopo la riconnessione il file riprende dal punto
+/// raggiunto e arriva intero.
+#[test]
+fn il_file_riprende_dopo_una_caduta() {
+    let a_dir = tempfile::tempdir().unwrap();
+    let b_dir = tempfile::tempdir().unwrap();
+    let src = tempfile::tempdir().unwrap();
+    let p = write(src.path(), "grande.bin", CHUNK as usize * 6 + 9);
+    let (a_out_tx, a_out) = mpsc::sync_channel::<Vec<u8>>(1);
+    let (b_out_tx, b_out) = mpsc::channel::<Vec<u8>>();
+    let (an_tx, an) = mpsc::channel();
+    let (bn_tx, bn) = mpsc::channel();
+    let cfg = |d: &Path, serve| WorkerConfig {
+        dest: d.to_path_buf(),
+        allowed: true,
+        serve,
+        log: None,
+    };
+    let (a, _) = FileWorker::spawn(
+        cfg(a_dir.path(), false),
+        Box::new(move |b| a_out_tx.send(b).is_ok()),
+        Box::new(move |n| {
+            let _ = an_tx.send(n);
+        }),
+    );
+    let (b, _) = FileWorker::spawn(
+        cfg(b_dir.path(), true),
+        Box::new(move |b| b_out_tx.send(b).is_ok()),
+        Box::new(move |n| {
+            let _ = bn_tx.send(n);
+        }),
+    );
+    let next = |rx: &mpsc::Receiver<Vec<u8>>| rx.recv_timeout(Duration::from_secs(10)).unwrap();
+    a.send_file(p.clone());
+    b.incoming(next(&a_out));
+    a.incoming(next(&b_out));
+    // Tre pezzi arrivano, il resto si perde con la rete.
+    for _ in 0..3 {
+        b.incoming(next(&a_out));
+    }
+    let stale = next(&a_out);
+    a.lost();
+    b.lost();
+    while a_out.recv_timeout(Duration::from_millis(300)).is_ok() {}
+    a.back();
+    b.back();
+    let offer = next(&a_out);
+    assert!(matches!(
+        FileMsg::from_bytes(&offer),
+        Ok(FileMsg::Offer { .. })
+    ));
+    b.incoming(offer);
+    // Un pezzo del trasferimento vecchio non rovina quello nuovo.
+    b.incoming(stale);
+    let accept = next(&b_out);
+    assert!(matches!(
+        FileMsg::from_bytes(&accept),
+        Ok(FileMsg::Accept { from_chunk: 3, .. })
+    ));
+    a.incoming(accept);
+    loop {
+        let m = next(&a_out);
+        let end = matches!(FileMsg::from_bytes(&m), Ok(FileMsg::End { .. }));
+        b.incoming(m);
+        if end {
+            break;
+        }
+    }
+    let Notice::Received { path, .. } = wait_for(&bn, |n| matches!(n, Notice::Received { .. }))
+    else {
+        panic!()
+    };
+    assert_eq!(std::fs::read(path).unwrap(), std::fs::read(&p).unwrap());
+    a.incoming(next(&b_out));
+    wait_for(&an, |n| matches!(n, Notice::Sent(_)));
+}
+
+#[test]
+fn impronta_diversa_si_vede_e_si_registra() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("registro-file.log");
+    let (n_tx, notices) = mpsc::channel();
+    let (w, _) = FileWorker::spawn(
+        WorkerConfig {
+            dest: dir.path().to_path_buf(),
+            allowed: true,
+            serve: true,
+            log: Some(log.clone()),
+        },
+        Box::new(|_| true),
+        Box::new(move |n| {
+            let _ = n_tx.send(n);
+        }),
+    );
+    for m in [
+        FileMsg::Offer {
+            id: 1,
+            name: "ricetta.bin".into(),
+            size: 4,
+            key: vec![1; 32],
+        },
+        FileMsg::Chunk {
+            id: 1,
+            index: 0,
+            lz4: false,
+            data: vec![1, 2, 3, 4],
+        },
+        FileMsg::End {
+            id: 1,
+            sha256: vec![0; 32],
+        },
+    ] {
+        w.incoming(m.to_bytes());
+    }
+    assert!(matches!(
+        wait_for(&notices, |n| matches!(n, Notice::Failed { .. })),
+        Notice::Failed { name, .. } if name == "ricetta.bin"
+    ));
+    assert!(
+        std::fs::read_to_string(&log)
+            .unwrap()
+            .contains("ricetta.bin")
+    );
+}
+
+#[test]
+fn un_file_salvato_durante_l_invio_non_passa_per_buono() {
+    let src = tempfile::tempdir().unwrap();
+    let p = write(src.path(), "progetto.zap", CHUNK as usize + 1);
+    let mut o = OutgoingFile::open(1, &p).unwrap();
+    o.start(0).unwrap();
+    o.next_chunk().unwrap();
+    std::fs::write(&p, vec![7u8; CHUNK as usize + 1]).unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&p)
+        .unwrap()
+        .set_modified(std::time::SystemTime::now() + Duration::from_secs(5))
+        .unwrap();
+    o.next_chunk().unwrap();
+    assert!(o.next_chunk().is_err());
 }

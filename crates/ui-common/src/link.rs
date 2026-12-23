@@ -234,6 +234,8 @@ impl ChatLink {
                     log: Some(cfg.dest.join("registro-file.log")),
                     dest: cfg.dest,
                     allowed: cfg.files_allowed,
+                    // La cartella del tecnico contiene file di altri clienti.
+                    serve: cfg.side == Side::Machine,
                 },
                 {
                     let flow = cfg.flow.clone();
@@ -398,8 +400,15 @@ impl ChatLink {
         signed_copy(author, ev, &self.lang())
     }
 
-    /// Dopo una riconnessione rimanda ciò che la caduta può aver perso.
+    /// La rete è caduta: il trasferimento in corso aspetta.
+    pub fn lost(&self) {
+        self.files.lost();
+    }
+
+    /// Dopo una riconnessione rimanda ciò che la caduta può aver perso e fa
+    /// ripartire i file.
     pub fn resync(&self) -> Option<Outgoing> {
+        self.files.back();
         let w = self.chat.lock().ok().and_then(|c| c.resync())?;
         match self.job(Job::Out(w)) {
             Some(Job::Out(w)) => Some(Outgoing::Chat(w.to_bytes())),

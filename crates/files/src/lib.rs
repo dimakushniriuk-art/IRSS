@@ -57,6 +57,9 @@ pub enum FileError {
     /// Il contenuto ricevuto non corrisponde allo SHA-256 annunciato.
     #[error("content does not match the SHA-256 digest")]
     HashMismatch,
+    /// Spazio insufficiente per il file proposto.
+    #[error("not enough free disk space")]
+    NoSpace,
     /// Errore del disco.
     #[error("disk error: {0}")]
     Io(#[from] std::io::Error),
@@ -404,6 +407,32 @@ pub fn list_dir(dir: &Path) -> Result<Vec<DirEntry>, FileError> {
     Ok(entries)
 }
 
+/// Registri di IRSS dentro la cartella di arrivo: contengono nomi e fatti di
+/// altre assistenze, quindi non si elencano, non si inviano e non si ricevono.
+const PRIVATE: [&str; 3] = ["registri-sessione", "registro-file.log", PARTIAL_DIR];
+
+/// Percorso chiesto o proposto dall'altro capo: come [`safe_rel_path`], senza i
+/// registri e i parziali.
+pub fn shared_rel_path(name: &str) -> Result<String, FileError> {
+    let rel = safe_rel_path(name)?;
+    let first = rel.split('/').next().unwrap_or("");
+    if PRIVATE.iter().any(|p| first.eq_ignore_ascii_case(p)) {
+        return Err(FileError::BadName);
+    }
+    Ok(rel)
+}
+
+/// Percorso vero di una voce esistente di `root` chiesta dall'altro capo. Si
+/// guarda il percorso risolto: un collegamento o un nome breve di Windows
+/// (`REGIST~1`) porterebbe fuori dalla cartella o dentro i registri.
+pub fn shared_path(root: &Path, rel: &str) -> Result<PathBuf, FileError> {
+    let real = std::fs::canonicalize(under_root(root, &shared_rel_path(rel)?)?)?;
+    let base = std::fs::canonicalize(root)?;
+    let inside = real.strip_prefix(&base).map_err(|_| FileError::BadName)?;
+    shared_rel_path(&inside.to_string_lossy())?;
+    Ok(real)
+}
+
 /// Unisce un percorso relativo sicuro sotto `root`, senza uscire.
 pub fn under_root(root: &Path, rel: &str) -> Result<PathBuf, FileError> {
     let rel = safe_rel_path(rel)?;
@@ -564,6 +593,13 @@ fn hash_prefix(file: &mut File, size: u64, chunks: u64, h: &mut Sha256) -> std::
     Ok(())
 }
 
+fn mtime_of(meta: &std::fs::Metadata) -> u64 {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_nanos() as u64)
+}
+
 #[derive(Debug)]
 enum OutState {
     /// In attesa di «Accept».
@@ -584,6 +620,8 @@ pub struct OutgoingFile {
     hasher: Sha256,
     sha256: Option<[u8; 32]>,
     file: File,
+    /// Data di modifica all'apertura (nanosecondi).
+    mtime: u64,
     state: OutState,
     /// Si prova LZ4 su ogni blocco (costa poco: oltre 2 GB/s anche sui dati
     /// che non si comprimono), tranne per i file già compressi.
@@ -618,11 +656,7 @@ impl OutgoingFile {
         if size > MAX_FILE {
             return Err(FileError::TooLarge);
         }
-        let mtime = meta
-            .modified()
-            .ok()
-            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-            .map_or(0, |d| d.as_nanos() as u64);
+        let mtime = mtime_of(&meta);
         let key = resume_key(&mut file, &name, size, mtime)?;
         Ok(OutgoingFile {
             id,
@@ -633,6 +667,7 @@ impl OutgoingFile {
             hasher: Sha256::new(),
             sha256: None,
             file,
+            mtime,
             state: OutState::Offered,
             buf: vec![0u8; CHUNK as usize],
             sent_bytes: 0,
@@ -692,6 +727,12 @@ impl OutgoingFile {
             return Ok(None);
         };
         if index >= chunk_count(self.size) {
+            // Salvato da un programma durante l'invio: metà vecchio e metà
+            // nuovo, con un'impronta giusta.
+            let meta = self.file.metadata()?;
+            if meta.len() != self.size || mtime_of(&meta) != self.mtime {
+                return Err(FileError::Protocol("the file changed while being sent"));
+            }
             let sha: [u8; 32] = std::mem::take(&mut self.hasher).finalize().into();
             self.sha256 = Some(sha);
             self.state = OutState::Ended;
@@ -781,6 +822,11 @@ impl Receiver {
         self.current.as_ref().map(|c| (c.name.as_str(), c.size))
     }
 
+    /// Vero se il messaggio riguarda il file in arrivo adesso.
+    pub fn is_current(&self, id: u32) -> bool {
+        self.current.as_ref().is_some_and(|c| c.id == id)
+    }
+
     /// Valuta una proposta. Restituisce `Accept` (con il blocco di ripresa) o
     /// un errore da comunicare con `Reject`.
     pub fn offer(
@@ -813,6 +859,12 @@ impl Receiver {
             .open(&partial)?;
         // Si tengono solo i blocchi interi già scritti, e rientrano nell'impronta.
         let have = (file.metadata()?.len() / CHUNK).min(chunk_count(size) - 1);
+        // Si lascia libero un ventesimo: un disco pieno ferma la macchina.
+        if let Ok(free) = fs4::available_space(&self.dir)
+            && size - (have * CHUNK).min(size) > free - free / 20
+        {
+            return Err(FileError::NoSpace);
+        }
         file.set_len(have * CHUNK)?;
         let mut hasher = Sha256::new();
         hash_prefix(&mut file, size, have, &mut hasher)?;
