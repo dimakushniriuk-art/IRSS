@@ -15,7 +15,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 ### Serve Dima
 - [ ] **Rapporto PDF**: provarlo su Windows e dire se il modulo in «Termina» va bene così (passo 10.2)
 - [ ] **Prova su Windows 10/11** con il pacchetto di GitHub seguendo [collaudo-windows.md](collaudo-windows.md) (script `.bat` numerati 1-9): schermo, mouse e tastiera, file, chat, trascinamento, finestre grafiche di tecnico e cliente (passi 9, 10, 10.1)
-- [ ] **Programmare le due chiavette USB** con i file .bat e provarle (passo 5)
+- [ ] **Programmare le due chiavette USB** con i file .bat e provarle (passo 5). Per le chiavette complete: `configura-chiavetta-cliente.bat` e `configura-chiavetta-tecnico.bat`
 - [ ] **Confronto con TeamViewer/AnyDesk** sullo stesso PC e la stessa rete limitata (passo 9; la procedura la prepara Claude)
 - [ ] **Dominio con certificato HTTPS** per centralino, aggiornamenti e pagina del telefono (passi 1, 9.2)
 - [ ] **Chiavi hardware vere**: 2-3 YubiKey (cliente PIV, tecnico FIDO2, CA) prima di chiudere i passi 5-7
@@ -51,6 +51,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Finestra del server: `irss-server` senza argomenti apre l’interfaccia e accende il centralino (richiesta di Dima, 24/12)
 - [x] Cliente: prima pagina ridotta a QR e icone; chat comune a comparsa aperta all’avvio della sessione (richiesta di Dima, 24/12). Pull request da mergiare quando Dima lo dice.
 - [x] CI Windows: tolto l’import inutilizzato `prelude::*` in `privacy.rs` (24/12). Pull request da mergiare quando Dima lo dice.
+- [x] Due `.bat` che configurano le chiavette complete (licenza, programmi, avvio); sulla chiavetta del tecnico il centralino parte insieme al programma del tecnico
 
 ### Serve qualcuno di esterno
 - [ ] Persona competente per confermare livelli di sicurezza (SL-T) e numeri delle norme (passo 2)

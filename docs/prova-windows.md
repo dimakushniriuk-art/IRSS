@@ -51,3 +51,13 @@ Nel pacchetto ci sono `programma-chiavetta-cliente.bat` e `programma-chiavetta-t
 Registro di ogni operazione: `%USERPROFILE%\IRSS-prova\registro-chiavette.log` (senza chiavi né PIN).
 
 Limiti, perché è una simulazione: sulla chiavetta la chiave privata è un file copiabile (il PIN è solo un controllo); la chiave della CA di sviluppo è un file sul PC. Le YubiKey vere eliminano entrambi i limiti.
+
+## Configurare le chiavette complete (licenza e programmi)
+
+`configura-chiavetta-cliente.bat` e `configura-chiavetta-tecnico.bat` fanno tutto in un doppio clic: formattano (con le stesse difese di sopra), scrivono la licenza, copiano i programmi e mettono lo script di avvio.
+
+Sulla chiavetta del **cliente**: `IRSS-SIM\` (licenza della macchina), `IRSS\irss-ui-client.exe`, file di fiducia in `IRSS\licenza\`, avvio con `IRSS\AVVIA-CLIENTE.bat`. PIN `123456`.
+
+Sulla chiavetta del **tecnico**: `IRSS-SIM\` (licenza del tecnico), `IRSS\irss-server.exe`, `IRSS\irss-ui-tech.exe`, file di fiducia e chiave del centralino in `IRSS\licenza\`, avvio con `IRSS\AVVIA-TECNICO.bat`. Quel file avvia **prima il centralino e poi il tecnico**. PIN `222222`. Per chiudere: `IRSS\CHIUDI.bat`.
+
+Ordine di prova sullo stesso PC: prima la chiavetta del tecnico (`AVVIA-TECNICO.bat`), poi quella del cliente (`AVVIA-CLIENTE.bat`). Il centralino ascolta su `127.0.0.1:4433`.

@@ -32,7 +32,7 @@ Il pacchetto `irss-prova-windows` viene creato da GitHub Actions a ogni modifica
 2. ☐ Cliccare sull'esecuzione più recente con il **segno verde** (in corso = cerchio giallo: aspettare o prendere la precedente verde).
 3. ☐ In fondo alla pagina, sezione **Artifacts**, cliccare **irss-prova-windows**: si scarica `irss-prova-windows.zip`.
 4. ☐ In Esplora file: tasto destro sullo zip → **Estrai tutto…** → per esempio `Desktop\irss-prova` → Estrai.
-5. ☐ Nella cartella estratta devono esserci: `irss-server.exe`, `irss-ui-client.exe`, `irss-ui-tech.exe`, `irss-ca-tool.exe`, `prova-windows.ps1`, `programma-chiavetta.ps1`, `prepara-modelli-traduzione.py`, i file `.bat` numerati da 1 a 9 e questo documento (`LEGGIMI-collaudo.md`).
+5. ☐ Nella cartella estratta devono esserci: `irss-server.exe`, `irss-ui-client.exe`, `irss-ui-tech.exe`, `irss-ca-tool.exe`, `prova-windows.ps1`, `programma-chiavetta.ps1`, `configura-chiavetta.ps1`, `configura-chiavetta-cliente.bat`, `configura-chiavetta-tecnico.bat`, `prepara-modelli-traduzione.py`, i file `.bat` numerati da 1 a 9 e questo documento (`LEGGIMI-collaudo.md`).
 
 Annotare: data e numero dell'esecuzione scaricata (si legge in cima alla pagina, es. «ci #123») → ______________
 
@@ -55,6 +55,8 @@ Tutti si avviano con **doppio clic** nella cartella estratta. Ognuno richiama gl
 | `1-controlla-pc.bat` | Mostra versione di Windows e rete, controlla che ci siano tutti i file, toglie il blocco «scaricato da Internet» dai file della cartella. Non cambia altro. | Sempre, per primo |
 | `2-chiavetta-cliente.bat` | Programma una chiavetta USB come chiave del **cliente** (la **formatta**). Chiede i permessi di amministratore. | Solo con le chiavette |
 | `3-chiavetta-tecnico.bat` | Programma una chiavetta USB come chiave del **tecnico** (la **formatta**). | Solo con le chiavette |
+| `configura-chiavetta-cliente.bat` | Configura tutta la chiavetta del **cliente**: licenza, programma e `AVVIA-CLIENTE.bat` (la **formatta**). | Per usare la chiavetta da sola |
+| `configura-chiavetta-tecnico.bat` | Configura tutta la chiavetta del **tecnico**: licenza, centralino, programma e `AVVIA-TECNICO.bat`, che avvia **insieme** centralino e tecnico (la **formatta**). | Per usare la chiavetta da sola |
 | `4-modelli-traduzione.bat` | Installa le librerie Python e prepara i modelli di traduzione in `%USERPROFILE%\IRSS-prova\modelli-traduzione`. | Facoltativo, prima di P7 |
 | `5-prova-base.bat` | Centralino + cliente (risposta nel terminale) + tecnico con lo schermo. | P5 |
 | `6-prova-finestra-tecnico.bat` | Come P5 ma con la finestra completa del tecnico. | P6 |
@@ -88,6 +90,7 @@ Se si saltano, tutte le prove funzionano con le cartelle simulate; manca solo la
 - [ ] **P2.3** Riscrivere la lettera per conferma; Invio alla domanda cliente/tecnico (propone C). Atteso: formattazione, chiave e certificato creati, controllo riuscito con un codice di assistenza di prova.
 - [ ] **P3.1** Seconda chiavetta, `3-chiavetta-tecnico.bat`, stessi passi (propone T). Atteso: controllo riuscito.
 - [ ] **P3.2** Annotare le lettere: cliente ____ tecnico ____ (se Windows le cambia al reinserimento, usare quelle nuove).
+- [ ] **P3.3** In alternativa a P2-P3: `configura-chiavetta-cliente.bat` e `configura-chiavetta-tecnico.bat`. Atteso: su ogni chiavetta licenza in `IRSS-SIM\`, programmi in `IRSS\`, avvio con `IRSS\AVVIA-CLIENTE.bat` oppure `IRSS\AVVIA-TECNICO.bat`. Sulla chiavetta del tecnico, `AVVIA-TECNICO.bat` apre il centralino e poi la finestra del tecnico.
 
 Registro delle operazioni: `%USERPROFILE%\IRSS-prova\registro-chiavette.log`.
 
