@@ -3,6 +3,7 @@ setlocal
 cd /d "%~dp0"
 title IRSS - tecnico
 echo IRSS tecnico
+echo Non aprire irss-ui-tech.exe da solo: usa questo file.
 echo.
 
 if not exist "%~dp0irss-ui-tech.exe" (
@@ -20,7 +21,7 @@ if errorlevel 1 (
 
 tasklist /FI "IMAGENAME eq irss-server.exe" | find /I "irss-server.exe" >nul
 if errorlevel 1 (
-  echo Accendo il server...
+  echo Accendo il server in una finestra nera...
   start "IRSS - server" "%~dp0IRSS-server.bat"
 )
 
@@ -38,12 +39,10 @@ timeout /t 1 /nobreak >nul
 goto :attendi_server
 
 :server_ok
-> "%~dp0irss-tecnico.cfg" (
-  echo server = 127.0.0.1:4433
-  echo cert-server = server.der
-  echo radice = ca\radice.anchor
-  echo revoche = ca\revoche.crl
-  echo chiave = chiave-tecnico
+if not exist "%~dp0irss-tecnico.cfg" (
+  echo Manca irss-tecnico.cfg dopo la preparazione.
+  pause
+  exit /b 1
 )
 
 echo Apro la finestra del tecnico.

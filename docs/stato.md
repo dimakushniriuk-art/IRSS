@@ -4,7 +4,7 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 
 ## Dove siamo (24 dicembre 2026)
 
-- **Avvio semplice su Windows (24/12, richiesta di Dima):** gli `.exe` da soli fanno lampeggiare una finestra e si chiudono. Nel pacchetto di prova ci sono `IRSS-server.bat`, `IRSS-cliente.bat`, `IRSS-tecnico.bat` e `IRSS-aggiorna.bat`: un file per programma, CA e chiavi simulate create da sole, PIN `123456` e `222222`. `IRSS-aggiorna.bat` sostituisce i programmi dopo una modifica e lascia CA, chiavi e dati.
+- **Avvio semplice su Windows (24/12, richiesta di Dima):** gli `.exe` da soli fanno lampeggiare una finestra e si chiudono. Nel pacchetto di prova ci sono `IRSS-server.bat`, `IRSS-cliente.bat`, `IRSS-tecnico.bat` e `IRSS-aggiorna.bat`: un file per programma, CA e chiavi simulate create da sole, PIN `123456` e `222222`. `IRSS-aggiorna.bat` sostituisce i programmi dopo una modifica e lascia CA, chiavi e dati. Il server resta una finestra nera, senza interfaccia grafica. I file `irss-cliente.cfg` e `irss-tecnico.cfg` stanno nel pacchetto e vengono riscritti dai `.bat`: senza `irss-cliente.cfg` il cliente mostra «Program not configured».
 
 - **Lavoro da due strumenti (22/12):** Dima può lavorare da Claude Code e da Cursor. La memoria condivisa è solo il repository GitHub, ramo `main`. Istruzioni identiche in `CLAUDE.md` e `AGENTS.md`; procedura in [lavoro-condiviso.md](lavoro-condiviso.md). Le chat dei due strumenti non si vedono: ogni avanzamento va scritto qui e pushato.
 - **Fase 0, tappa 1 completata:** CA di sviluppo, firme, certificati, elenco di revoca e codice di assistenza (QR) firmato da una chiavetta USB simulata.

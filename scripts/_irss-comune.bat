@@ -1,5 +1,5 @@
 @echo off
-rem Preparazione comune: sblocco file, CA di sviluppo, chiavi simulate.
+rem Preparazione comune: sblocco file, CA di sviluppo, chiavi simulate, file .cfg.
 cd /d "%~dp0"
 powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-ChildItem -LiteralPath '%~dp0' -File | Unblock-File" >nul 2>&1
 
@@ -37,4 +37,28 @@ if not exist "%~dp0chiave-tecnico\IRSS-SIM\technician.cert" (
 )
 
 if not exist "%~dp0dati" mkdir "%~dp0dati"
+
+rem I programmi grafici cercano questi file accanto agli .exe.
+> "%~dp0irss-cliente.cfg" (
+  echo server = 127.0.0.1:4433
+  echo cert-server = server.der
+  echo radice = ca\radice.anchor
+  echo revoche = ca\revoche.crl
+  echo chiave = chiave-cliente
+)
+> "%~dp0irss-tecnico.cfg" (
+  echo server = 127.0.0.1:4433
+  echo cert-server = server.der
+  echo radice = ca\radice.anchor
+  echo revoche = ca\revoche.crl
+  echo chiave = chiave-tecnico
+)
+if not exist "%~dp0irss-cliente.cfg" (
+  echo Non riesco a scrivere irss-cliente.cfg
+  exit /b 1
+)
+if not exist "%~dp0irss-tecnico.cfg" (
+  echo Non riesco a scrivere irss-tecnico.cfg
+  exit /b 1
+)
 exit /b 0
