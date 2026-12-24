@@ -6,11 +6,12 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 
 ## Cosa resta da fare (riepilogo, 24 dicembre 2026)
 
-- [x] Design OS Cursor: regole, skill, MCP verificati, cataloghi e script, senza cambiare lo stack (richiesta di Dima, 24/12). Pull request da mergiare quando Dima lo dice.
+- [x] Design OS Cursor: regole, skill, MCP verificati, cataloghi e script, senza cambiare lo stack (richiesta di Dima, 24/12). Su `main` dopo la PR #42.
 - [ ] Figma MCP: autenticazione di Dima. Contrasto logo telefono e testo bianco sull'accento: da decidere.
-- [x] Controlli di sessione del tecnico: pausa video, schermo privacy, blocco mouse locale, pausa file; REC automatico; niente ricerca né safety; chat a comparsa e video a tutta finestra (richiesta di Dima, 24/12). Pull request da mergiare quando Dima lo dice.
+- [x] Controlli di sessione del tecnico: pausa video, schermo privacy, blocco mouse locale, pausa file; REC automatico; niente ricerca né safety; chat a comparsa e video a tutta finestra (richiesta di Dima, 24/12). Su `main`.
 - [x] Sessione del tecnico, secondo giro: video senza fascia, pulsante REC che salva WebM, barra a gruppi con icone cliccabili anche da spente, chat nel riquadro, riepilogo senza «istruzioni confermate» (richiesta di Dima, 24/12).
-- [x] Controllo di bug: REC a tempo vero anche in pausa, WebM salvato da scheda nascosta, chat e telefono senza sovrapposizione, telefono che resta dove l’ha messo il tecnico, chat che scorre da sola, niente «phone disconnected» se il telefono non è partito (richiesta di Dima, 24/12). Pull request da mergiare quando Dima lo dice.
+- [x] Controllo di bug: REC a tempo vero anche in pausa, WebM salvato da scheda nascosta, chat e telefono senza sovrapposizione, telefono che resta dove l’ha messo il tecnico, chat che scorre da sola, niente «phone disconnected» se il telefono non è partito (richiesta di Dima, 24/12). Su `main` dopo la PR #41.
+- [x] CONFIG-Sicurezza/coerenza su tutto il progetto: chiavi private `0600` su Unix, ricontrollo USB prima di formattare, modelli fuori pacchetto rifiutati, impronta SDP anomala rifiutata, tetto 32 connessioni per IP sulla pagina del telefono, `irss-server.cfg` come gli altri `.cfg`, CI senza `sim-usb` e rifiuto di `sim-usb` in rilascio anche per ca-tool, cliente, tecnico e centralino. Esito in [audit-sicurezza-coerenza-2026-12-24.md](audit-sicurezza-coerenza-2026-12-24.md). Pull request da mergiare quando Dima lo dice.
 
 ## Cosa resta da fare (riepilogo, 23 dicembre 2026)
 
@@ -24,7 +25,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [ ] **Dominio con certificato HTTPS** per centralino, aggiornamenti e pagina del telefono (passi 1, 9.2)
 - [ ] **Chiavi hardware vere**: 2-3 YubiKey (cliente PIV, tecnico FIDO2, CA) prima di chiudere i passi 5-7
 - [ ] **Telefoni veri** per la prova del video: iPhone e Android (passo 9.2)
-- [ ] Approvare: testi di sicurezza in 5 lingue, testi inglesi dei programmi (consenso e conferme), glossario tecnico (passi 10, 11)
+- [ ] Approvare: testi inglesi dei programmi (consenso e conferme), glossario tecnico (passi 10, 11). I testi di sicurezza sono usciti dai programmi il 24/12 (decisione di Dima); il catalogo nel crate `chat` resta per i messaggi già inviati.
 - [ ] Decidere se togliere la chiave del tecnico deve chiudere la sessione aperta ([esame](esame-codice-2026-12-23.md#aperto))
 - [ ] Nominare il secondo revisore del codice e il secondo custode della CA; rileggere il contratto di lavoro (passo 1)
 
@@ -45,6 +46,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Fuzzing breve con cargo-fuzz in CI (passo 13; il giro di ore resta su macchina dedicata)
 - [x] Lettura del QR da file immagine (passo 7)
 - [x] Esame di tutto il codice con correzione dei difetti trovati → [esame-codice-2026-12-23.md](esame-codice-2026-12-23.md)
+- [x] CONFIG-Sicurezza/coerenza: audit di tutto il progetto e correzioni sicure → [audit-sicurezza-coerenza-2026-12-24.md](audit-sicurezza-coerenza-2026-12-24.md)
 - [ ] Schermo su QUIC: adattare la qualità alla banda vera (oggi resta a circa 300 kbit/s)
 - [ ] Gli altri difetti aperti dell'esame, medi e bassi ([elenco](esame-codice-2026-12-23.md#aperto))
 - [ ] Lettura del QR dalla fotocamera (passo 7; serve il PC)
@@ -53,8 +55,8 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Layout adattabile di tutte le pagine: contenuto nel riquadro, scorrimento, icone e testi corti (richiesta di Dima, 23/12)
 - [x] Avvio semplice su Windows: un `.bat` per server, cliente, tecnico e aggiornamento (richiesta di Dima, 24/12)
 - [x] Finestra del server: `irss-server` senza argomenti apre l’interfaccia e accende il centralino (richiesta di Dima, 24/12)
-- [x] Cliente: prima pagina ridotta a QR e icone; chat comune a comparsa aperta all’avvio della sessione (richiesta di Dima, 24/12). Pull request da mergiare quando Dima lo dice.
-- [x] CI Windows: tolto l’import inutilizzato `prelude::*` in `privacy.rs` (24/12). Pull request da mergiare quando Dima lo dice.
+- [x] Cliente: prima pagina ridotta a QR e icone; chat comune a comparsa aperta all’avvio della sessione (richiesta di Dima, 24/12). Su `main`.
+- [x] CI Windows: tolto l’import inutilizzato `prelude::*` in `privacy.rs` (24/12). Su `main`.
 - [x] Due `.bat` che configurano le chiavette complete (licenza, programmi, avvio); sulla chiavetta del tecnico il centralino parte insieme al programma del tecnico
 
 ### Serve qualcuno di esterno
@@ -91,7 +93,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Repository privato, workspace Cargo, `forbid(unsafe_code)`, licenza proprietaria
 - [x] CI Linux + Windows: fmt, clippy, test, cargo-deny (licenze e vulnerabilità)
 - [x] Registro clean room → [clean-room.md](clean-room.md)
-- [x] CI verifica che la simulazione non entri nei rilasci
+- [x] CI verifica che la simulazione non entri nei rilasci (hwkey, ca-tool, cliente, tecnico, centralino); le prove girano anche senza `sim-usb`
 - [x] SBOM a ogni build (CycloneDX, job CI `sbom`, un file per programma)
 - [x] Build riproducibili su Linux (job CI `riproducibile`: due cartelle diverse, stesse impronte SHA-256)
 - [x] Build riproducibili anche su Windows (job CI `riproducibile-windows`): con `/Brepro` le impronte coincidono; confermato sulla CI della PR #28 e su `main` dopo il merge
@@ -229,10 +231,10 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Registro dei file su entrambi i capi (`registro-file.log`: ora, direzione, nome, dimensione, SHA-256, esito)
 - [x] Chat cifrata nel canale, con lingua di chi scrive (per il passo 11)
 - [x] Istruzioni critiche (solo tecnico) con conferma del cliente (`/ok N`); nessuna nuova istruzione critica finché la precedente non è confermata
-- [x] Testi di sicurezza pre-approvati (6 testi in it/en/de/fr/es), mostrati nella lingua del cliente senza traduzione automatica, sempre da confermare
+- [x] Testi di sicurezza pre-approvati (6 testi in it/en/de/fr/es), mostrati nella lingua del cliente senza traduzione automatica, sempre da confermare. Il 24/12 Dima li ha tolti dai programmi; il protocollo resta per i messaggi già inviati.
 - [x] Finestra del tecnico: chat, «Istruzione critica», menu dei testi di sicurezza, invio file; terminale: `/critico`, `/sicurezza`, `/codici`, `/invia`
 - [x] Prova a tre processi: chat, critica + conferma, sicurezza + conferma, file nei due sensi (900 KB, eseguibile con avviso), file rifiutati con «solo visualizzazione»
-- [ ] Traduzioni dei testi di sicurezza da far approvare (traduttore + responsabile sicurezza) ← bozza
+- [ ] Traduzioni dei testi di sicurezza: i programmi non li mostrano più dal 24/12; il catalogo resta nel crate `chat`.
 - [x] Nomi dei file, dimensione, durata e SHA-256 anche nel registro di sessione consegnato al centralino (22/12)
 - [x] Scelta del file e della cartella con finestra di dialogo; cartella di arrivo dalla finestra, salvata; invio di cartelle con lo stesso percorso; coda, avanzamento, annulla; gestore file a due colonne dietro il permesso «file»
 - [x] Finestra grafica sul PC del cliente (sessione attiva, permessi, chat, conferme, Termina); `--senza-finestra` per il terminale
@@ -281,7 +283,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [ ] Giapponese e coreano: manca un modello OPUS-MT inglese→giapponese adatto; coreano solo con modelli «tc-big» (da valutare)
 - [ ] Qualità di swahili (modello del Congo, `swc-en`), rumeno e portoghese verso l'inglese (modello «ROMANCE»): da provare con frasi tecniche
 - [x] Prova delle 15 lingue con frasi tecniche in CI (i modelli «tc-big» restano più grandi; misura memoria sul PC del tecnico ancora da fare)
-- [x] Modelli nel pacchetto del tecnico (`PACCHETTO.sha256`); `ca-tool firma-modelli` firma con la chiave degli aggiornamenti (`Domain::ModelPackage`)
+- [x] Modelli nel pacchetto del tecnico (`PACCHETTO.sha256`); `ca-tool firma-modelli` firma con la chiave degli aggiornamenti (`Domain::ModelPackage`); un modello fuori elenco fa rifiutare il pacchetto
 - [ ] Quantizzazione int8 (oggi float16 su disco, float32 in calcolo): solo se servono meno memoria o più velocità
 - [x] ~~Testi del cliente in 5 lingue~~ sostituito il 22/12: **programmi del tecnico e del cliente sempre in inglese** (decisione di Dima), compresi chat comune, registro di sessione, motivi di chiusura e permessi; `lingua` nella configurazione è solo la lingua iniziale della chat
 - [x] Messaggi d'errore dei livelli bassi in inglese; gli strumenti a riga di comando (`ca-tool`, `server`) restano in italiano

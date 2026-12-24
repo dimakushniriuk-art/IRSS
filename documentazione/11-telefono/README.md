@@ -4,7 +4,7 @@ Durante la sessione il cliente può mostrare la macchina con la fotocamera del t
 
 Il QR compare sul PC del cliente («Connect phone»). Il tecnico chiede il telefono dalla barra. Il video va solo al tecnico collegato e non viene registrato. L’audio è nei due sensi.
 
-Il centralino inoltra la pagina e i pacchetti media; non legge il video. L’invito nel QR contiene id, segreto e impronta: telefono e tecnico si verificano a vicenda. L’invito dura 5 minuti; se è scaduto, una nuova richiesta ne crea un altro. Se il telefono nega il microfono, anche la fotocamera si spegne.
+Il centralino inoltra la pagina e i pacchetti media; non legge il video. L’invito nel QR contiene id, segreto e impronta: telefono e tecnico si verificano a vicenda. Una riga `a=fingerprint` scritta in modo anomalo fa rifiutare l’offerta, come sul tecnico. L’invito dura 5 minuti; se è scaduto, una nuova richiesta ne crea un altro. Se il telefono nega il microfono, anche la fotocamera si spegne. La pagina accetta al massimo 32 connessioni aperte dallo stesso indirizzo, e 512 in tutto.
 
 In laboratorio la pagina è HTTP solo su indirizzo locale. In produzione serve un dominio HTTPS (resta a Dima). I telefoni veri restano da provare. La pagina si scorre e, sotto i 420 px, i pulsanti della sessione vanno su due colonne.
 
@@ -32,7 +32,7 @@ Porte web e media del centralino di laboratorio:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `4bbd7cf4d1ea4494b4587394050ab451415aa9e0d4e1f56b6173d9f6e0b3229a`
+- Impronta dei sorgenti: `03f20d8c61250bf34656870367977d6224243232199f5ad3a585b56282235c71`
 - Sorgenti: `crates/phone`, `crates/server/src/web.rs`
 - Programmi: `irss-server`, `irss-ui-client`, `irss-ui-tech`
 

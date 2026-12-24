@@ -339,6 +339,7 @@ pub fn export(log_path: &Path, seals_path: &Path, out: &Path) -> Result<(), Stri
 
 /// Carica la chiave privata delle firme (file di sviluppo).
 pub fn load_seal_key(path: &Path) -> Result<SoftKey, String> {
+    irss_core_crypto::restrict_secret_file(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let secret = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     SoftKey::from_secret(&secret).map_err(|e| e.to_string())
 }
@@ -355,7 +356,7 @@ pub fn ensure_dev_seal_key(dir: &Path) -> Result<(std::path::PathBuf, std::path:
     let pub_path = dir.join("firme-registro.pub");
     if !key_path.exists() {
         let key = SoftKey::generate().map_err(|e| e.to_string())?;
-        std::fs::write(&key_path, &*key.secret()).map_err(|e| e.to_string())?;
+        irss_core_crypto::write_secret_file(&key_path, &key.secret()).map_err(|e| e.to_string())?;
         std::fs::write(&pub_path, key.public_key().to_sec1()).map_err(|e| e.to_string())?;
     } else if !pub_path.exists() {
         let key = load_seal_key(&key_path)?;

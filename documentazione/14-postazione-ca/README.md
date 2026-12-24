@@ -10,6 +10,8 @@ Menu: emetti macchina, emetti tecnico, emetti amministratore, rinnova, chiave di
 
 Senza `--dev` la postazione rifiuta: la produzione richiede hardware e cerimonia a due persone. Oggi, in laboratorio, si usano le chiavette simulate. PIV e FIDO2 hanno l’interfaccia pronta; `open()` rifiuta senza YubiKey.
 
+Su Unix i file delle chiavi private della CA, degli aggiornamenti e dei registri restano leggibili solo dal proprietario (`0600`). Su Windows valgono le ACL della cartella.
+
 ## Schermate
 
 Menu della postazione di sviluppo:
@@ -26,7 +28,7 @@ Comandi di `irss-ca-tool`, compreso `postazione`:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `2fe43d8f5455c4827967b32a10957e1c2f181bb44eb5540d2696a1ea1ef9deef`
+- Impronta dei sorgenti: `ee29e1d5164d656579f7128ee29ed1ecfeeb334f564b8a9d4363fa8b756edbea`
 - Sorgenti: `crates/ca-tool`
 - Programmi: `irss-ca-tool`
 

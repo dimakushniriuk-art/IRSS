@@ -23,6 +23,8 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo clippy --workspace --all-targets --locked --features ${{ env.DEV_FEATURES }} -- -D warnings
       - run: cargo test --workspace --locked --features ${{ env.DEV_FEATURES }}
+      - name: Prove senza simulazione
+        run: cargo test --workspace --locked
       - name: Rilascio senza simulazione
         run: cargo build --workspace --release --locked
       - name: La simulazione non deve compilare in rilascio
@@ -33,6 +35,18 @@ jobs:
           fi
           if cargo build --release --locked -p irss-hwkey-tech --features sim-usb 2>/dev/null; then
             echo "ERRORE: sim-usb del tecnico compila in modalità rilascio"; exit 1
+          fi
+          if cargo build --release --locked -p irss-ca-tool --features sim-usb 2>/dev/null; then
+            echo "ERRORE: sim-usb di ca-tool compila in modalità rilascio"; exit 1
+          fi
+          if cargo build --release --locked -p irss-ui-client --features sim-usb 2>/dev/null; then
+            echo "ERRORE: sim-usb del cliente compila in modalità rilascio"; exit 1
+          fi
+          if cargo build --release --locked -p irss-ui-tech --features sim-usb 2>/dev/null; then
+            echo "ERRORE: sim-usb del tecnico (finestra) compila in modalità rilascio"; exit 1
+          fi
+          if cargo build --release --locked -p irss-server --features sim-usb 2>/dev/null; then
+            echo "ERRORE: sim-usb del centralino compila in modalità rilascio"; exit 1
           fi
   pacchetto-prova-windows:
     # Programmi di prova per Windows (simulazione delle chiavi, solo sviluppo).

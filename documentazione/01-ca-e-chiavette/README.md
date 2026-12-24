@@ -4,11 +4,13 @@ La CA IRSS firma i certificati delle macchine, dei tecnici e dell’amministrato
 
 In laboratorio si usa la CA di sviluppo (`irss-ca-tool init --ca DIR --dev`) e chiavette simulate (`sim-usb`). La simulazione non entra nei rilasci. In produzione le chiavi vere restano dietro `HwKey` / `TechKey`; senza YubiKey `open()` rifiuta.
 
+Su Unix i file delle chiavi private (CA, aggiornamenti, registri, firme del registro, chiave del centralino, chiave simulata) restano leggibili solo dal proprietario (`0600`). Su Windows valgono le ACL della cartella.
+
 ## Cosa fa
 
 - Crea la CA di sviluppo e l’elenco di revoca.
 - Prepara una chiavetta: chiave, PIN, certificato.
-- Configura una chiavetta completa da Windows: `configura-chiavetta-cliente.bat` e `configura-chiavetta-tecnico.bat` scrivono la licenza, copiano i programmi e lo script di avvio. Sulla chiavetta del tecnico, `AVVIA-TECNICO.bat` avvia insieme centralino e programma del tecnico.
+- Configura una chiavetta completa da Windows: `configura-chiavetta-cliente.bat` e `configura-chiavetta-tecnico.bat` scrivono la licenza, copiano i programmi e lo script di avvio. Sulla chiavetta del tecnico, `AVVIA-TECNICO.bat` avvia insieme centralino e programma del tecnico. Prima di formattare, lo script ricontrolla che la lettera sia ancora lo stesso disco USB.
 - Emette certificati macchina, tecnico e amministratore.
 - Rinnova, emette una chiave di riserva, revoca.
 - Apre i registri di sessione cifrati (`leggi-registro`).
@@ -39,7 +41,7 @@ La chiave simulata è un file copiabile; il PIN non la cifra. La CA di sviluppo 
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `b7c22ddbd0250a1eb688c8fd768ec7f83d2039c4576dd2ac415d43711106b7c4`
+- Impronta dei sorgenti: `bf64aafae0e6ad71b09a2dd3de2bf9a1bff31c8b32b507376166101100b10439`
 - Sorgenti: `crates/ca-tool`, `crates/hwkey-client`, `crates/hwkey-tech`, `crates/core-crypto`, `crates/proto`
 - Programmi: `irss-ca-tool`
 

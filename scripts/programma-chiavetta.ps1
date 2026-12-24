@@ -70,6 +70,13 @@ function Chiavette {
     return ,$elenco
 }
 
+# Prima di formattare: la lettera deve essere ancora lo stesso disco USB.
+function Stesso-Disco($scelta) {
+    $ora = @(Chiavette | Where-Object { $_.Lettera -eq $scelta.Lettera })
+    if ($ora.Count -ne 1) { return $false }
+    return ($ora[0].Disco -eq $scelta.Disco -and $ora[0].Modello -eq $scelta.Modello -and $ora[0].GB -eq $scelta.GB)
+}
+
 function Chiedi-Ruolo([string]$predefinito) {
     while ($true) {
         $suggerito = if ($predefinito -eq "cliente") { "C" } elseif ($predefinito -eq "tecnico") { "T" } else { "" }
@@ -152,6 +159,7 @@ while ($true) {
     Write-Host ("ATTENZIONE: tutti i dati su {0}: ({1} GB, '{2}') saranno CANCELLATI." -f $scelta.Lettera, $scelta.GB, $scelta.Etichetta) -ForegroundColor Yellow
     $conferma = Read-Host "Per confermare riscrivi la lettera dell'unità (es. $($scelta.Lettera)), altro per annullare"
     if ($conferma.Trim().TrimEnd(':').ToUpper() -ne $scelta.Lettera.ToUpper()) { Scrivi "Annullato: nessuna modifica."; continue }
+    if (-not (Stesso-Disco $scelta)) { Scrivi "Annullato: la lettera non e' piu' la stessa chiavetta USB."; continue }
 
     $ruolo = Chiedi-Ruolo $Ruolo
     $etichetta = if ($ruolo -eq "cliente") { "IRSSCLIENTE" } else { "IRSSTECNICO" }

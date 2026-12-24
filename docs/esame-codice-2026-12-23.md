@@ -39,6 +39,12 @@ Come leggere le prove:
 | Schermo | Un messaggio con riquadri ripetuti poteva occupare circa 0,6 GB | prova nuova |
 | Installatore | Sostituiva la configurazione già presente | prova nuova |
 | Installatore | Copiava i `.bat` senza gli script `.ps1` e `.py` che chiamano: dalla cartella installata non partivano | prima/dopo |
+| Chiavi | File di chiave privata scritti con i permessi predefiniti (leggibili da altri utenti Unix) | prova nuova (`chiave_privata_solo_proprietario`) |
+| Chiavette | Formattazione per lettera senza ricontrollare il disco USB | letto; ricontrollo prima di `Format-Volume` |
+| Traduzione | Un modello non elencato in `PACCHETTO.sha256` si caricava lo stesso | prova nuova (`modello_fuori_dal_pacchetto_rifiutato`) |
+| Telefono | Un solo indirizzo poteva occupare tutte le 512 connessioni della pagina | letto; tetto 32 per IP |
+| Telefono | La pagina ignorava le righe di impronta scritte in modo anomalo | letto; ora rifiuta come il tecnico |
+| Centralino | `irss-server.cfg` accettava chiavi ripetute e valori vuoti | prova nuova (`parse_rifiuta_chiave_ripetuta_e_vuota`) |
 
 ## Aperto
 
@@ -52,16 +58,14 @@ Come leggere le prove:
 
 ### Media (letti, non riprodotti)
 
-- `scripts/programma-chiavetta.ps1` formatta per lettera di unità senza ricontrollare il disco: se si cambia chiavetta a metà, può formattare quella sbagliata.
 - La finestra di scelta file si apre mentre lo stato della sessione è bloccato: finché è aperta, «Block» e «End» non rispondono (`ui-common/src/lib.rs`).
 - I file in arrivo si accumulano in memoria se il disco è più lento della rete (`ui-common/src/link.rs`).
-- Un modello di traduzione non elencato nel pacchetto firmato si carica lo stesso; lo script dei modelli accetta conversioni da richieste di chiunque su Hugging Face.
+- Lo script dei modelli accetta conversioni da richieste di chiunque su Hugging Face.
 - L'installatore, se un programma è in uso, si ferma a metà e lascia versioni miste.
 - Windows: se la cattura si blocca (driver video riavviato, cambio di risoluzione) non riparte.
 - Il testo non torna nitido finché qualcosa sullo schermo si muove.
 - Aggiornamenti: `irss-updater` installa la nuova versione e la segna in `attiva.txt`, ma nessun programma legge quel file per avviarla: resta in uso la vecchia.
 - Telefono: a sessione finita o revocata il centralino non chiude da sé il collegamento col telefono; lo fa solo il programma del tecnico (`transport/src/telefono.rs`).
-- Un solo indirizzo può occupare tutte le 512 connessioni della pagina del telefono.
 - Un registro di sessione consegnato dopo più di 7 giorni è rifiutato e ritentato senza fine; cambiando cartella dei file, quelli in attesa restano indietro.
 - Immagini grandi decodificate nella finestra; nessun limite ai rapporti ricevuti; PDF con testo lungo che esce dal riquadro e immagini con lo stesso nome scambiate.
 - I testi di sicurezza aspettano dietro le traduzioni in corso.
@@ -75,7 +79,6 @@ Come leggere le prove:
 - Un invitato appena entrato non sa se mouse e tastiera sono abilitati.
 - Il telefono non è avvisato subito quando il tecnico lo stacca.
 - Telefono: chi intercetta la rete del telefono può occupare gli 8 indirizzi video, che non si liberano (`transport/src/telefono.rs`).
-- Telefono: la pagina ignora le righe di impronta scritte in modo anomalo invece di rifiutarle (`telefono.html`).
 - Il prefisso `IRSS1-` del codice distingue maiuscole e minuscole.
 
 ## Controllato e trovato corretto

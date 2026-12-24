@@ -6,7 +6,7 @@ Ciascuno sceglie la lingua della chat, anche a sessione aperta. Lingue: inglese,
 
 Le finestre dei programmi restano in inglese. La lingua scelta vale per i messaggi.
 
-I termini protetti e il glossario evitano di tradurre codici macchina e nomi tecnici. I numeri si proteggono insieme a segno, confronto e unità («-5 °C», «≥ 6 bar»). Il glossario vale solo per la lingua del testo. I modelli stanno in un pacchetto con manifesto SHA-256; `ca-tool firma-modelli` lo firma.
+I termini protetti e il glossario evitano di tradurre codici macchina e nomi tecnici. I numeri si proteggono insieme a segno, confronto e unità («-5 °C», «≥ 6 bar»). Il glossario vale solo per la lingua del testo. I modelli stanno in un pacchetto con manifesto SHA-256; `ca-tool firma-modelli` lo firma. Un modello presente in cartella ma non elencato in `PACCHETTO.sha256` fa rifiutare tutto il pacchetto.
 
 Il motore legge `model.shared.weight`. Se un modello OPUS-MT ha solo gli embedding (`embed_tokens`), li usa al posto di `shared`.
 
@@ -34,7 +34,7 @@ In questa prova di laboratorio i modelli di traduzione non erano installati: la 
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `793ec136680a9715cff95afc119e6e037e591b9b82046cd93e5a998379294cea`
+- Impronta dei sorgenti: `8d53fd543f6bc5d82b1f6976e0c1b7e139bc78cd7079825a21849f2904f7591c`
 - Sorgenti: `crates/translate`, `scripts/prepara-modelli-traduzione.py`
 - Programmi: `irss-ui-tech`
 
