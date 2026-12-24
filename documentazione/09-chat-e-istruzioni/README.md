@@ -1,6 +1,6 @@
 # Chat e istruzioni critiche
 
-Durante la sessione cliente e tecnico hanno una chat. I messaggi sono liberi. La chat del tecnico e quella del cliente si aprono a comparsa, come la finestra del telefono: non tolgono spazio allo schermo.
+Durante la sessione cliente e tecnico hanno una chat. È lo stesso modello `ChatWindow` in `ui-common`: finestra a comparsa, come il telefono, senza togliere spazio allo schermo. Sul cliente si apre da sola quando il tecnico entra. Sul tecnico parte chiusa e si apre dalla barra. I messaggi sono liberi.
 
 Dima ha chiesto di togliere ricerca e testi di sicurezza dal programma. Non si inviano più istruzioni critiche né testi pre-approvati. Se un messaggio vecchio di quel tipo arriva ancora, resta visibile nella cronologia.
 
@@ -8,11 +8,11 @@ La chat mostra anche gli eventi di sessione (mouse abilitato, file, telefono). O
 
 ## Schermate
 
-Chat del cliente aperta, con un messaggio inviato:
+Chat del cliente aperta da sola all’avvio della sessione, con i messaggi scambiati:
 
 ![Chat del cliente](chat-cliente.png)
 
-Pannello della chat del cliente:
+Finestra a comparsa della chat del cliente:
 
 ![Pannello chat](chat-cliente-pannello.png)
 

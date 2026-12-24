@@ -126,8 +126,7 @@ impl SessionView {
         info: SessionInfo,
         lang: &str,
     ) -> Self {
-        let mut chat = ChatWindow::new(Role::Customer, &info.technician).with_lang(lang);
-        chat.open = false;
+        let chat = ChatWindow::new(Role::Customer, &info.technician).with_lang(lang);
         SessionView {
             shared,
             cmds,
@@ -411,6 +410,7 @@ impl SessionView {
         if let Ok(files) = shared.files.lock() {
             self.chat.set_files(files.clone());
         }
+        // Stesso modello della chat comune: finestra a comparsa, aperta all'avvio.
         let mut actions = self.chat.show(&ctx, &mut shared.log, true);
 
         egui::CentralPanel::default()

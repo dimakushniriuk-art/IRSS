@@ -49,6 +49,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Layout adattabile di tutte le pagine: contenuto nel riquadro, scorrimento, icone e testi corti (richiesta di Dima, 23/12)
 - [x] Avvio semplice su Windows: un `.bat` per server, cliente, tecnico e aggiornamento (richiesta di Dima, 24/12)
 - [x] Finestra del server: `irss-server` senza argomenti apre l’interfaccia e accende il centralino (richiesta di Dima, 24/12)
+- [x] Cliente: prima pagina ridotta a QR e icone; chat comune a comparsa aperta all’avvio della sessione (richiesta di Dima, 24/12). Pull request da mergiare quando Dima lo dice.
 
 ### Serve qualcuno di esterno
 - [ ] Persona competente per confermare livelli di sicurezza (SL-T) e numeri delle norme (passo 2)
@@ -107,7 +108,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Token QR firmato `[v, m, n, iat, exp]`, forma testo `IRSS1-…` (base32) e QR (base45)
 - [x] Verifica lato server: firma, certificato, revoca, macchina, durata ≤ 10 min, tolleranza orologio, anti-riuso
 - [x] `irss-ui-client qr` e `irss-server verifica-qr` da riga di comando
-- [x] Immagine QR sullo schermo del cliente (`qrcodegen`, MIT; contenuto base45 in modo alfanumerico, correzione media), con codice in testo, «Copia codice», «Invia per e-mail», «Nuovo codice» e rinnovo automatico prima della scadenza. Provato: QR letto da `zbarimg` e incollato nel programma del tecnico → sessione aperta
+- [x] Immagine QR sullo schermo del cliente (`qrcodegen`, MIT; contenuto base45 in modo alfanumerico, correzione media), con codice in testo, icone copia / e-mail / nuovo codice e rinnovo automatico prima della scadenza. Pagina ridotta a QR e icone (24/12). Provato: QR letto da `zbarimg` e incollato nel programma del tecnico → sessione aperta
 - [ ] Controllo di presenza continuo ogni 500 ms durante la sessione
 - [x] Interfaccia `piv` pronta: `PivKey::open` rifiuta finché manca la YubiKey
 - [ ] Backend `piv` per YubiKey reale via PC/SC su Windows (serve hardware)
@@ -233,6 +234,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 
 #### 10.1 Chat libera, in stile TeamViewer `[x]` (in sviluppo)
 - [x] Una sola chat comune per tecnico e cliente (`ui-common`): finestra spostabile, ridimensionabile, riducibile, chiudibile e riapribile con il pulsante «Chat (N nuovi)»
+- [x] Sul cliente la chat comune si apre da sola quando il tecnico entra (24/12); sul tecnico resta a comparsa dalla barra
 - [x] Messaggi liberi senza limite di numero, uno dopo l'altro; cronologia completa per tutta la sessione; testo fino a 10 000 caratteri per messaggio
 - [x] Immagini mostrate dentro la chat (PNG, JPEG, GIF, BMP; anteprima ridotta); Ctrl+V incolla un'immagine e la invia come file
 - [x] Clic sull'anteprima: immagine a grandezza piena in una finestra spostabile e ridimensionabile, adattata o «Dimensione reale» con scorrimento (max 4096 px di lato); provato con due finestre vere

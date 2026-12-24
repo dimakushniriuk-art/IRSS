@@ -130,16 +130,16 @@ Nota: la traduzione è stata provata in CI su Linux, mai su Windows.
 - [ ] **P7.1** `7-prova-completa.bat`. Atteso: si aprono «IRSS remote support» (cliente) e «IRSS - Technician».
 
 Codice e consenso
-- [ ] **P7.2** Cliente: PIN `123456` e Invio. Atteso: **QR** grande, codice in testo, «Valid for … · single use», **Copy**, **E-mail**, **New**.
+- [ ] **P7.2** Cliente: PIN `123456` e Invio. Atteso: **QR** grande al centro, tempo, nome macchina, icone copia / e-mail / nuovo codice, testo del codice in piccolo.
 - [ ] **P7.3** **E-mail**: si apre il programma di posta con oggetto e testo pronti (se non c'è un programma di posta, annotarlo).
 - [ ] **P7.4** Se c'è un telefono: inquadrare il QR con la fotocamera e annotare cosa legge → ______
 - [ ] **P7.5** Cliente: **Copy**. Tecnico: PIN `222222`, Ctrl+V nel campo del codice, **Connect to the machine**.
-- [ ] **P7.6** Cliente: compare **Remote support request** con «Mario Rossi», ruolo e cosa chiede; la casella dei file **non** è spuntata. Premere **ACCEPT**.
+- [ ] **P7.6** Cliente: compare la richiesta con «Mario Rossi», ruolo verificato, macchina e i riquadri View / Control / Files. View è acceso; Control e Files sono spenti. Premere **ACCEPT**.
 - [ ] **P7.7** Cliente: domanda per mouse e tastiera → prima **Not now**. Atteso nel tecnico: «Mouse and keyboard: not enabled», i clic non passano.
 - [ ] **P7.8** Tecnico: **Ask for control** (o Ctrl+K → cercare «control»). Atteso: nel cliente si riapre la domanda; **ENABLE MOUSE AND KEYBOARD** → il tecnico comanda (cornice ambra), **BLOCK MOUSE AND KEYBOARD** → si ferma.
 
 Chat, lingue e file
-- [ ] **P7.9** Aprire la **Chat** da tutti e due i lati; scrivere più messaggi nei due sensi. La finestra della chat si sposta, si allarga, si riduce.
+- [ ] **P7.9** Appena la sessione è aperta, sul cliente compare da sola la chat a comparsa. Sul tecnico aprirla dalla barra. Scrivere più messaggi nei due sensi. La finestra della chat si sposta, si allarga, si riduce.
 - [ ] **P7.10** Incollare un'immagine con Ctrl+V (es. fatta con Win+Shift+S). Atteso: anteprima nella chat; clic sull'anteprima = immagine a grandezza piena.
 - [ ] **P7.11** Trascinare un file nella finestra (cliente→tecnico e tecnico→cliente). Atteso: arriva in `%USERPROFILE%\IRSS-ricevuti`. Annotare se il trascinamento funziona: sì / no.
 - [ ] **P7.12** File grande (es. 500 MB-1 GB): tempo impiegato ______
