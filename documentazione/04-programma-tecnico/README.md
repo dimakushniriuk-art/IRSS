@@ -6,7 +6,7 @@ Impostazioni in `irss-tecnico.cfg`. Il comando `assisti` resta per le prove.
 
 La finestra è in inglese. Sotto i 640 px la colonna di sinistra sparisce; sotto i 1100 px sparisce la colonna di destra. Ogni pagina si scorre. In sessione lo schermo del cliente riempie la finestra; la barra sta sopra, in primo piano. Chat e telefono sono finestre a comparsa. Nel menu Session della chat stanno i partecipanti, l’invito, lo stato del mouse e «Ask for control».
 
-La fotocamera della barra registra ciò che il tecnico vede (file IVF nella cartella dei file ricevuti) e si ferma con un secondo clic. Non ci sono ricerca né testi di sicurezza.
+La barra è in gruppi: pausa video, occhio, lucchetto (blocco mouse locale) e cartella; poi il pulsante **REC** (fotocamera e scritta insieme); poi schermo e 1:1; poi chat, telefono e invio file; infine **End**. Ogni icona ha bordo anche da spenta. Se i file non sono concessi, la cartella resta visibile in grigio. REC registra ciò che il tecnico vede, anche a schermo fermo o in pausa, e salva da sola un file WebM (VP8) nella cartella dei file ricevuti; un secondo clic ferma e salva. La durata del file segue il tempo vero. Non ci sono ricerca né testi di sicurezza. Chat e telefono aperti insieme restano uno accanto all’altro.
 
 Con un clic sullo schermo la tastiera va alla macchina, compresi Tab, Spazio, Invio, Esc e Ctrl. Se la finestra perde il fuoco, i tasti premuti si rilasciano.
 
@@ -54,7 +54,7 @@ La ricerca Ctrl+K non c’è più. La schermata sotto è della versione preceden
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `843b5aac56dcaa2ac02e07d5b6cc6428e3c7f0c798480f8ea40bc896a765bd99`
+- Impronta dei sorgenti: `63475f8b9d6a98c96bb807288478ed63a99ea6efca38ea66b0982421e101d636`
 - Sorgenti: `crates/ui-tech`
 - Programmi: `irss-ui-tech`
 
