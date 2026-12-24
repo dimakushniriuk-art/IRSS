@@ -261,3 +261,8 @@ Una chiavetta USB normale si copia: la chiave privata è un file. Serve solo a s
 | 2026-12-23 | Chiudere la finestra del tecnico con altre sessioni aperte chiede conferma e le termina | Prima restavano appese dal cliente |
 | 2026-12-23 | L'installatore non sostituisce un `.cfg` già presente | Contiene gli indirizzi del posto |
 | 2026-12-23 | In sessione niente sta sopra lo schermo del cliente: barra sopra, partecipanti e suggerimento sotto. Quando la chat lo copre, mouse e tastiera tornano al tecnico | La barra nascondeva titoli e menu della macchina, i partecipanti la barra delle applicazioni. Con la chat davanti i tasti non arrivavano né alla chat né alla macchina |
+| 2026-12-24 | Il tecnico può fermare il video, coprire il monitor del cliente, bloccare mouse e touch locali e fermare i file, senza chiudere il collegamento | Dima li ha chiesti sulla barra: occhio, puntatore e cartella erano solo indicatori. Il testo sul monitor nero è quello che ha scritto lui |
+| 2026-12-24 | La fotocamera registra ciò che il tecnico vede e salva da sola un file IVF nella cartella dei file ricevuti | Dima ha chiesto REC come gli screenshot, senza dialogo di salvataggio |
+| 2026-12-24 | Ricerca e testi di sicurezza escono dal programma | Dima non ne vede l’uso. Il protocollo resta per i messaggi già inviati; i comandi nuovi non partono |
+| 2026-12-24 | Chat a comparsa; partecipanti e stato del mouse stanno nel menu Session della chat; il video riempie la finestra | Dima vuole la chat come il QR del telefono, e lo schermo a tutta finestra |
+| 2026-12-24 | Ctrl+K arriva alla macchina come gli altri tasti | La ricerca non c’è più: non serve più tenere quella scorciatoia al tecnico |

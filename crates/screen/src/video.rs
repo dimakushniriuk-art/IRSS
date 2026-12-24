@@ -147,18 +147,23 @@ pub fn picture_to_rgba(p: &Picture<'_>, out: &mut Frame) {
 }
 
 /// Stato video della macchina.
-pub(crate) struct VideoState {
+pub struct VideoState {
+    /// Codificatore VP8.
     pub enc: vp8_encoder::Encoder,
     /// Dimensioni dello schermo.
     pub width: u32,
+    /// Altezza dello schermo.
     pub height: u32,
     /// Riduzione per lato (1 = piena risoluzione).
     pub scale: u32,
+    /// Immagini al secondo.
     pub fps: u32,
+    /// Banda obiettivo in bit/s.
     pub bitrate: u32,
 }
 
 impl VideoState {
+    /// Nuovo codificatore per uno schermo di queste misure.
     pub fn new(
         width: u32,
         height: u32,

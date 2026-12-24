@@ -98,6 +98,7 @@ enum Cmd {
     CancelCurrent,
     CancelAll,
     SetDest(PathBuf),
+    SetAllowed(bool),
     ListRemote(String),
     Pull(String),
     Lost,
@@ -147,6 +148,11 @@ impl FileWorker {
     /// Cambia la cartella di arrivo.
     pub fn set_dest(&self, dest: PathBuf) {
         let _ = self.tx.send(Cmd::SetDest(dest));
+    }
+
+    /// Accende o spegne il trasferimento. Spegnendo si fermano coda e file in corso.
+    pub fn set_allowed(&self, allowed: bool) {
+        let _ = self.tx.send(Cmd::SetAllowed(allowed));
     }
 
     /// Chiede l'elenco remoto.
@@ -306,6 +312,25 @@ impl State {
             self.send(&FileMsg::Cancel { id });
             self.fail_out("cancelled".into());
             self.start_next();
+        }
+    }
+
+    fn set_allowed(&mut self, on: bool) {
+        self.cfg.allowed = on;
+        if on {
+            return;
+        }
+        self.queue.clear();
+        self.cancel_current();
+        self.queue_notice();
+        if let Some(r) = self.receiver.as_mut()
+            && let Some(rec) = r.abort()
+        {
+            self.log(&rec);
+            (self.notify)(Notice::Failed {
+                name: rec.name,
+                reason: "file transfer paused".into(),
+            });
         }
     }
 
@@ -660,6 +685,7 @@ fn run(
                 s.cancel_current();
                 s.queue_notice();
             }
+            Some(Cmd::SetAllowed(on)) => s.set_allowed(on),
             Some(Cmd::SetDest(dest)) => {
                 if s.receiver.as_ref().and_then(Receiver::current).is_some() {
                     (s.notify)(Notice::Failed {

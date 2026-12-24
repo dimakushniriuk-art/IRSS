@@ -49,6 +49,8 @@ pub struct Shared {
     pub me: String,
     /// Rete caduta, riconnessione in corso: mouse e tastiera non partono.
     pub reconnecting: bool,
+    /// Comandi di sessione confermati dalla macchina.
+    pub session: irss_screen::SessionWant,
     rx_since: Option<Instant>,
     rx_bps: u64,
 }
@@ -105,12 +107,6 @@ pub struct SessionInfo {
 }
 
 /// Lo schermo del cliente con la barra della sessione.
-/// Larghezza della colonna della chat durante la sessione.
-const CHAT_WIDTH: f32 = 400.0;
-/// Spazio sotto lo schermo del cliente per i partecipanti e il suggerimento:
-/// sull'immagine coprirebbero la barra delle applicazioni della macchina.
-const FOOT: f32 = 68.0;
-
 pub struct Viewer {
     shared: Arc<Mutex<Shared>>,
     out: mpsc::Sender<Outgoing>,
@@ -136,7 +132,10 @@ pub struct Viewer {
     real_size: bool,
     confirm_end: bool,
     show_summary: bool,
-    palette: Option<Palette>,
+    /// Cartella dove salvare screenshot e registrazioni, senza chiedere il percorso.
+    save_dir: std::path::PathBuf,
+    /// Registrazione in corso di ciò che il tecnico vede.
+    recording: Option<irss_screen::ScreenRecord>,
     /// Il cliente ha abilitato mouse e tastiera.
     control_on: bool,
     /// Cellulare del cliente (video e voce).
@@ -164,7 +163,9 @@ impl Viewer {
         info: SessionInfo,
         link: Arc<ChatLink>,
     ) -> Self {
-        let chat = ChatWindow::new(Role::Technician, &info.machine).with_lang(&link.lang());
+        let mut chat = ChatWindow::new(Role::Technician, &info.machine).with_lang(&link.lang());
+        // Come il telefono: la chat parte chiusa e si apre a comparsa.
+        chat.open = false;
         if let Ok(mut s) = shared.lock() {
             let (r, g) = (info.requested, info.granted);
             if (r.control && !g.control) || (r.files && !g.files) {
@@ -196,7 +197,8 @@ impl Viewer {
             real_size: false,
             confirm_end: false,
             show_summary: true,
-            palette: None,
+            save_dir: std::env::temp_dir().join("IRSS-ricevuti"),
+            recording: None,
             control_on: false,
             phone: PhonePanel::new(None),
             phone_out: Vec::new(),
@@ -221,7 +223,6 @@ impl Viewer {
     /// La sessione passa in una scheda non visibile.
     pub fn park(&mut self) {
         self.take_back();
-        self.palette = None;
         self.phone.mute();
     }
 
@@ -249,20 +250,10 @@ impl Viewer {
     /// spostarsi tra i pulsanti (Tab, frecce) e premerli (Spazio, Invio).
     pub fn take_keys(&mut self, raw: &mut egui::RawInput) {
         self.captured = None;
-        if !self.remote_focus || self.confirm_end || self.palette.is_some() {
+        if !self.remote_focus || self.confirm_end {
             return;
         }
-        self.captured = Some(raw.events.clone());
-        raw.events.retain(|e| match e {
-            // Ctrl+K resta di IRSS.
-            egui::Event::Key { key, modifiers, .. } => *key == egui::Key::K && modifiers.command,
-            egui::Event::Text(_)
-            | egui::Event::Copy
-            | egui::Event::Cut
-            | egui::Event::Paste(_)
-            | egui::Event::PasteImage(_) => false,
-            _ => true,
-        });
+        self.captured = Some(std::mem::take(&mut raw.events));
     }
 
     /// Nome della macchina di questa sessione.
@@ -288,6 +279,12 @@ impl Viewer {
         self
     }
 
+    /// Cartella di salvataggio automatico di screenshot e registrazioni.
+    pub fn with_save_dir(mut self, dir: std::path::PathBuf) -> Self {
+        self.save_dir = dir;
+        self
+    }
+
     /// Pulsante «Cellulare»: apre la finestra e fa comparire il QR al cliente.
     fn phone_button(&mut self) {
         self.take_back();
@@ -300,28 +297,71 @@ impl Viewer {
         self.phone_out.extend(a);
     }
 
-    fn save_screenshot(&mut self) {
-        let Some(frame) = self
+    fn stamp() -> String {
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        format!("{secs}")
+    }
+
+    fn toggle_record(&mut self) {
+        if self.recording.is_some() {
+            self.finish_record();
+            return;
+        }
+        let mut rec = irss_screen::ScreenRecord::new(irss_ui_common::MAX_FPS);
+        if let Some(frame) = self
             .shared
             .lock()
             .ok()
             .and_then(|s| s.decoder.frame().cloned())
-        else {
-            return;
-        };
-        let Some(path) = rfd::FileDialog::new()
-            .set_file_name("irss-screenshot.png")
-            .add_filter("PNG", &["png"])
-            .save_file()
-        else {
-            return;
-        };
-        if let Some(img) = image::RgbaImage::from_raw(frame.width, frame.height, frame.rgba)
-            && img.save(&path).is_ok()
-            && let Ok(mut s) = self.shared.lock()
         {
-            s.push_chat(format!("Screenshot saved: {}", path.display()));
-            self.note(&format!("screenshot saved: {}", path.display()));
+            let _ = rec.push(&frame);
+        }
+        self.recording = Some(rec);
+        if let Ok(mut s) = self.shared.lock() {
+            s.push_chat("Recording started.".into());
+        }
+        self.note("recording started");
+    }
+
+    fn capture_record_frame(&mut self) {
+        let Some(rec) = self.recording.as_mut() else {
+            return;
+        };
+        if let Some(frame) = self
+            .shared
+            .lock()
+            .ok()
+            .and_then(|s| s.decoder.frame().cloned())
+        {
+            let _ = rec.push(&frame);
+        }
+    }
+
+    fn finish_record(&mut self) {
+        let Some(rec) = self.recording.take() else {
+            return;
+        };
+        let _ = std::fs::create_dir_all(&self.save_dir);
+        let path = self
+            .save_dir
+            .join(format!("irss-registrazione-{}.ivf", Self::stamp()));
+        match rec.finish().and_then(|b| {
+            std::fs::write(&path, b).map_err(|_| irss_screen::ScreenError::Capture("write".into()))
+        }) {
+            Ok(()) => {
+                if let Ok(mut s) = self.shared.lock() {
+                    s.push_chat(format!("Recording saved: {}", path.display()));
+                }
+                self.note(&format!("recording saved: {}", path.display()));
+            }
+            Err(e) => {
+                if let Ok(mut s) = self.shared.lock() {
+                    s.push_chat(format!("Recording not saved: {e}"));
+                }
+            }
         }
     }
 
@@ -452,7 +492,7 @@ impl Viewer {
                     }
                 }
                 egui::Event::ModifiersChanged(m) if kb => {
-                    let now = (m.ctrl || m.mac_cmd, m.shift, m.alt);
+                    let now = (m.command || m.ctrl || m.mac_cmd, m.shift, m.alt);
                     // Ctrl o Alt rilasciati: si rilasciano anche le lettere delle scorciatoie.
                     if (self.mods.0 && !now.0) || (self.mods.2 && !now.2) {
                         let chars: Vec<KeyCode> = self
@@ -560,58 +600,12 @@ pub fn clock(d: Duration) -> String {
     }
 }
 
-/// Nome della lingua per il tecnico.
-pub fn language_name(code: &str) -> &str {
-    if irss_translate::is_supported(code) {
-        irss_translate::lang_name(code)
-    } else {
-        code
-    }
-}
-
 /// Banda ricevuta in forma leggibile.
 fn rate_text(bps: u64) -> String {
     if bps >= 1_000_000 {
         format!("{:.1} Mbit/s", bps as f64 / 1e6)
     } else {
         format!("{} kbit/s", bps / 1000)
-    }
-}
-
-/// Funzioni raggiungibili da Ctrl+K.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Command {
-    Safety(&'static str),
-    Critical,
-    File,
-    Chat,
-    Scale,
-    TakeBack,
-    ReleaseKeys,
-    AskControl,
-    Phone,
-    End,
-}
-
-/// Una riga della casella dei comandi.
-struct Item {
-    group: &'static str,
-    label: String,
-    hint: &'static str,
-    keys: &'static str,
-    command: Command,
-}
-
-/// Ricerca con cui il pulsante dello scudo apre la casella dei comandi.
-const SAFETY_QUERY: &str = "safety";
-
-impl Item {
-    fn matches(&self, query: &str) -> bool {
-        query.split_whitespace().all(|w| {
-            self.label.to_lowercase().contains(w)
-                || self.hint.contains(w)
-                || self.group.to_lowercase().contains(w)
-        })
     }
 }
 
@@ -633,101 +627,6 @@ fn may_command(s: &Shared, granted: Profile) -> bool {
         && s.party
             .as_ref()
             .is_none_or(|p| p.commander.as_deref() == Some(s.me.as_str()))
-}
-
-fn items(real_size: bool, chat_open: bool) -> Vec<Item> {
-    let mut v: Vec<Item> = irss_chat::SAFETY_TEXTS
-        .iter()
-        .map(|s| Item {
-            group: "Safety",
-            label: format!("Safety text: {}", s.texts[1]),
-            hint: "in the customer's language (English if none is approved), to be confirmed",
-            keys: "",
-            command: Command::Safety(s.code),
-        })
-        .collect();
-    v.push(Item {
-        group: "Safety",
-        label: "Critical instruction".into(),
-        hint: "the customer must confirm they understood it",
-        keys: "",
-        command: Command::Critical,
-    });
-    let it = |group, label: &str, hint, keys, command| Item {
-        group,
-        label: label.into(),
-        hint,
-        keys,
-        command,
-    };
-    v.push(it(
-        "Communication",
-        "Send a file",
-        "also by dragging it into the window",
-        "",
-        Command::File,
-    ));
-    v.push(it(
-        "Communication",
-        if chat_open { "Hide chat" } else { "Show chat" },
-        "",
-        "",
-        Command::Chat,
-    ));
-    v.push(it(
-        "Communication",
-        "Customer's phone: video and voice",
-        "the QR appears on the customer's PC",
-        "",
-        Command::Phone,
-    ));
-    v.push(it(
-        "Machine",
-        "Ask the customer for mouse and keyboard",
-        "the customer enables or blocks them with one click",
-        "",
-        Command::AskControl,
-    ));
-    v.push(it(
-        "Machine",
-        "Take back mouse and keyboard",
-        "stop controlling the machine",
-        "",
-        Command::TakeBack,
-    ));
-    v.push(it(
-        "Machine",
-        "Release all keys",
-        "if a key seems stuck",
-        "",
-        Command::ReleaseKeys,
-    ));
-    v.push(it(
-        "View",
-        if real_size {
-            "Fit to window"
-        } else {
-            "Actual size (1:1)"
-        },
-        "",
-        "",
-        Command::Scale,
-    ));
-    v.push(it(
-        "Session",
-        "End the session",
-        "with confirmation",
-        "",
-        Command::End,
-    ));
-    v
-}
-
-/// Casella dei comandi aperta.
-#[derive(Debug, Default)]
-struct Palette {
-    query: String,
-    selected: usize,
 }
 
 impl Viewer {
@@ -763,25 +662,125 @@ impl Viewer {
         }
     }
 
-    fn run(&mut self, c: Command) {
-        match c {
-            Command::Safety(code) => {
-                if let Some(o) = self.link.apply(ChatAction::Safety(code.into())) {
-                    let _ = self.out.try_send(o);
-                }
-                self.chat.open = true;
-            }
-            Command::Critical => self.chat.start_critical(),
-            Command::File | Command::Chat if !self.chat.open => self.chat.open = true,
-            Command::File => {}
-            Command::Chat => self.chat.open = false,
-            Command::Scale => self.real_size = !self.real_size,
-            Command::TakeBack => self.take_back(),
-            Command::ReleaseKeys => self.release_all(),
-            Command::AskControl => self.ask_control(),
-            Command::Phone => self.phone_button(),
-            Command::End => self.confirm_end = true,
+    /// Cambia un comando di sessione e lo manda alla macchina.
+    fn toggle_session(&mut self, change: impl FnOnce(&mut irss_screen::SessionWant)) {
+        let mut want = self
+            .shared
+            .lock()
+            .ok()
+            .map(|s| s.session)
+            .unwrap_or_else(|| irss_screen::SessionWant::start(self.info.granted.files));
+        change(&mut want);
+        if !self.info.granted.files {
+            want.files = false;
         }
+        if let Ok(mut s) = self.shared.lock() {
+            s.session = want;
+            s.repaint();
+        }
+        self.link.set_files_allowed(want.files);
+        let _ = self.out.try_send(irss_transport::Outgoing::Ctrl(
+            irss_screen::ScreenCtrl::Session(want).to_bytes(),
+        ));
+        if !want.video {
+            self.take_back();
+        }
+    }
+
+    /// Chat a comparsa, con il menu di sessione (partecipanti e comando).
+    fn chat_popup(
+        &mut self,
+        ctx: &egui::Context,
+        active: bool,
+        may: bool,
+        ctl: bool,
+    ) -> Vec<ChatAction> {
+        if !self.chat.open {
+            return if let Ok(mut shared) = self.shared.lock() {
+                self.chat.show(ctx, &mut shared.log, active)
+            } else {
+                Vec::new()
+            };
+        }
+        let mut actions = Vec::new();
+        let mut open = true;
+        let mut party_click = None;
+        let mut invite = None;
+        let mut party = None;
+        let mut me = String::new();
+        let mut closed = None;
+        let mut reconnecting = false;
+        let mut shared_session = false;
+        if let Ok(shared) = self.shared.lock() {
+            party = shared.party.clone();
+            me = shared.me.clone();
+            invite = shared.invite.clone();
+            closed = shared.closed.clone();
+            reconnecting = shared.reconnecting;
+            shared_session = shared.party.is_some() && !control_denied(&shared, self.info.granted);
+        }
+        let hint = match closed.as_deref() {
+            Some(r) => format!("Session closed: {r}"),
+            None if reconnecting => "Network lost: reconnecting · mouse and keyboard off".into(),
+            None if !may && shared_session => {
+                "View only: another technician has the command".into()
+            }
+            None if !may => "View only: the customer did not grant mouse and keyboard".into(),
+            None if !ctl => "Mouse blocked · Ask for control".into(),
+            None if self.remote_focus => "Controlling · click outside to take back".into(),
+            None => "Click the screen to control".into(),
+        };
+        let mut ask = false;
+        egui::Window::new(format!("Chat with {}", self.info.machine))
+            .id(egui::Id::unique("chat-tecnico"))
+            .open(&mut open)
+            .collapsible(true)
+            .resizable(true)
+            .default_size([380.0, 520.0])
+            .default_pos(ctx.content_rect().right_top() + egui::vec2(-460.0, 120.0))
+            .show(ctx, |ui| {
+                egui::CollapsingHeader::new("Session")
+                    .default_open(true)
+                    .show(ui, |ui| {
+                        if let Some(party) = &party {
+                            party_click = irss_ui_common::party::bar(ui, party, false, &me);
+                        }
+                        if let Some(code) = &invite {
+                            ui.label(format!("Invite code: {code}"));
+                        }
+                        ui.label(
+                            egui::RichText::new(format!("Customer speaks {}", self.info.language))
+                                .small()
+                                .color(theme::MUTED),
+                        );
+                        ui.label(egui::RichText::new(&hint).small().color(theme::MUTED));
+                        if active && may && !ctl && ui.button("Ask for control").clicked() {
+                            ask = true;
+                        }
+                    });
+                ui.separator();
+                if let Ok(mut shared) = self.shared.lock() {
+                    actions = self.chat.show_in(ui, &mut shared.log, active);
+                }
+            });
+        self.chat.open = open;
+        if ask {
+            self.ask_control();
+        }
+        if let Some(click) = party_click
+            && let Ok(mut s) = self.shared.lock()
+        {
+            match click {
+                irss_ui_common::party::PartyClick::Invite => {
+                    s.invite_wanted = true;
+                }
+                other => {
+                    s.party_click = Some(other);
+                }
+            }
+            s.repaint();
+        }
+        actions
     }
 
     /// Disegna la sessione. A sessione chiusa restituisce la scelta del tecnico.
@@ -806,6 +805,12 @@ impl Viewer {
                     }
                 }
             }
+            drop(shared);
+            self.capture_record_frame();
+            let Ok(next) = shared_arc.lock() else {
+                return None;
+            };
+            shared = next;
         }
         let rate = shared.rx_rate();
         let closed = shared.closed.clone();
@@ -819,18 +824,12 @@ impl Viewer {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.confirm_end = true;
         }
-        // Ctrl+K: tutte le funzioni (il tasto non arriva alla macchina).
-        if active && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::K)) {
-            self.take_back();
-            self.palette = Some(Palette::default());
-        }
         let elapsed = self.closed_after.unwrap_or_else(|| self.started.elapsed());
         let g = self.info.granted;
         // Mouse e tastiera: gettone della sessione condivisa, altrimenti il
         // profilo accettato. Il cliente deve comunque averli abilitati.
         // Il lucchetto è già tenuto: un secondo `lock` sulla stessa Mutex blocca la finestra.
         let may = may_command(&shared, g);
-        let shared_session = shared.party.is_some() && !control_denied(&shared, g);
         let reconnecting = shared.reconnecting;
         let ctl = may && !reconnecting && shared.log.control_enabled();
         if active {
@@ -844,6 +843,9 @@ impl Viewer {
         }
         self.control_on = ctl;
 
+        if !active {
+            self.finish_record();
+        }
         if let Some(reason) = &closed
             && self.show_summary
         {
@@ -852,146 +854,19 @@ impl Viewer {
             return self.summary(ui, reason, elapsed, sent, confirmed, files_in, files_out);
         }
 
-        // Schermo del cliente a sinistra, chat in una colonna fissa a destra
-        // (spazio diviso a mano: niente pannelli che si allargano da soli).
+        // Schermo del cliente a tutta finestra. Chat e telefono sono finestre
+        // a comparsa, come su TeamViewer: non tolgono spazio all'immagine.
+        // Partecipanti e stato del mouse stanno nel menu Session della chat.
         let mut actions = Vec::new();
         let mut central = None;
-        // Bordo alto della pagina, e chat che copre tutto lo schermo del cliente.
         let mut page_top = ctx.content_rect().top();
-        let mut chat_covers = false;
-        let chat_open = self.chat.open;
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(theme::BG_DEEP))
             .show(ui, |ui| {
                 let full = ui.max_rect();
-                let narrow = full.width() < 820.0;
                 page_top = full.top();
-                chat_covers = chat_open && narrow;
-                let top_gap = (self.bar_h + 16.0).max(if narrow {
-                    132.0
-                } else if full.width() < 1100.0 {
-                    112.0
-                } else {
-                    78.0
-                });
-                let chat_w = if chat_open {
-                    if narrow {
-                        full.width()
-                    } else {
-                        CHAT_WIDTH
-                            .min(full.width() * 0.42)
-                            .max(240.0_f32.min(full.width() * 0.5))
-                    }
-                } else {
-                    0.0
-                };
-                if chat_open {
-                    let chat_top = if narrow {
-                        (full.top() + top_gap).min(full.bottom() - 120.0)
-                    } else {
-                        full.top()
-                    };
-                    let chat_rect = egui::Rect::from_min_max(
-                        egui::pos2(full.right() - chat_w, chat_top),
-                        full.max,
-                    );
-                    ui.painter().rect_filled(chat_rect, 0.0, theme::SIDE);
-                    ui.painter().vline(
-                        chat_rect.left(),
-                        chat_rect.y_range(),
-                        egui::Stroke::new(1.0, theme::LINE),
-                    );
-                    let inner = chat_rect.shrink(12.0);
-                    ui.scope_builder(
-                        egui::UiBuilder::new()
-                            .max_rect(inner)
-                            .layout(egui::Layout::top_down(egui::Align::Min)),
-                        |ui| {
-                            ui.set_clip_rect(inner.expand(4.0));
-                            ui.horizontal(|ui| {
-                                let (r, _) = ui.allocate_exact_size(
-                                    egui::vec2(42.0, 42.0),
-                                    egui::Sense::hover(),
-                                );
-                                ui.painter().circle_filled(r.center(), 21.0, theme::OK_SOFT);
-                                art::paint_icon(
-                                    ui.painter(),
-                                    r.shrink(11.0),
-                                    Icon::Chat,
-                                    theme::OK,
-                                );
-                                ui.vertical(|ui| {
-                                    ui.label(irss_ui_common::bold("Operator on site", 15.5));
-                                    ui.label(
-                                        egui::RichText::new(format!(
-                                            "speaks {}",
-                                            language_name(
-                                                shared
-                                                    .log
-                                                    .peer_lang()
-                                                    .unwrap_or(&self.info.language)
-                                            )
-                                        ))
-                                        .small()
-                                        .color(theme::MUTED),
-                                    );
-                                });
-                                ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
-                                    |ui| {
-                                        if art::icon_button(
-                                            ui,
-                                            Icon::Close,
-                                            theme::BG_DEEP,
-                                            theme::TEXT,
-                                            "Close chat",
-                                        )
-                                        .clicked()
-                                        {
-                                            self.chat.open = false;
-                                        }
-                                    },
-                                );
-                            });
-                            ui.separator();
-                            if narrow
-                                && let Some(party) = shared.party.clone()
-                                && let Some(click) =
-                                    irss_ui_common::party::bar(ui, &party, false, &shared.me)
-                            {
-                                match click {
-                                    irss_ui_common::party::PartyClick::Invite => {
-                                        shared.invite_wanted = true;
-                                    }
-                                    other => {
-                                        shared.party_click = Some(other);
-                                    }
-                                }
-                            }
-                            self.chat.set_files(self.link.files_ui());
-                            actions = self.chat.show_in(ui, &mut shared.log, active);
-                        },
-                    );
-                }
-                let screen_rect = if chat_open && narrow {
-                    // Chat a tutta finestra: lo schermo resta sotto, non si schiaccia.
-                    egui::Rect::from_min_max(
-                        egui::pos2(full.left() + 10.0, full.top() + top_gap),
-                        egui::pos2(full.right() - 10.0, full.bottom() - 10.0),
-                    )
-                } else {
-                    egui::Rect::from_min_max(
-                        egui::pos2(full.left() + 10.0, full.top() + top_gap),
-                        egui::pos2(
-                            (full.right() - chat_w - 10.0).max(full.left() + 40.0),
-                            (full.bottom() - FOOT).max(full.top() + top_gap + 40.0),
-                        ),
-                    )
-                };
-                if chat_open && narrow {
-                    central = Some((full, full, full, ui.layer_id(), false));
-                    return;
-                }
+                // Video a tutta finestra: la barra resta sopra, in primo piano.
+                let screen_rect = full;
                 let mut ui = ui.new_child(
                     egui::UiBuilder::new()
                         .max_rect(screen_rect)
@@ -1032,9 +907,11 @@ impl Viewer {
                         .inner
                 } else {
                     let avail = ui.available_size();
-                    let scale = (avail.x / img.x).min(avail.y / img.y).min(1.0);
+                    let scale = (avail.x / img.x).min(avail.y / img.y);
+                    let size = img * scale;
+                    ui.add_space(((avail.y - size.y) * 0.5).max(0.0));
                     ui.vertical_centered(|ui| {
-                        ui.add(egui::Image::new((tex.id(), img * scale)).sense(sense))
+                        ui.add(egui::Image::new((tex.id(), size)).sense(sense))
                     })
                     .inner
                 };
@@ -1050,6 +927,18 @@ impl Viewer {
                     egui::Stroke::new(w, c),
                     egui::StrokeKind::Inside,
                 );
+                let video_on = shared.session.video;
+                if active && !video_on {
+                    ui.painter()
+                        .rect_filled(visible, 4.0, egui::Color32::from_black_alpha(160));
+                    ui.painter().text(
+                        visible.center(),
+                        egui::Align2::CENTER_CENTER,
+                        "Video paused · connection still open",
+                        egui::FontId::proportional(20.0),
+                        egui::Color32::WHITE,
+                    );
+                }
                 if (resp.clicked() || resp.drag_started()) && ctl && active {
                     self.remote_focus = true;
                     ui.memory_mut(|m| m.stop_text_input());
@@ -1060,104 +949,16 @@ impl Viewer {
         drop(shared);
         let panel = central.map_or(ctx.content_rect(), |c| c.0);
 
-        // La barra sta nello spazio sopra lo schermo, non sull'immagine: lì
-        // nasconderebbe i titoli e i menu della macchina.
+        // La barra sta in primo piano sopra il video a tutta finestra.
         let bar_area = egui::Rect::from_min_max(egui::pos2(panel.left(), page_top), panel.max);
         self.bar_h = self.toolbar(&ctx, bar_area, active, may, elapsed, rate, unread);
-        if !chat_covers
-            && let Ok(shared) = self.shared.lock()
-            && let Some(party) = shared.party.clone()
-        {
-            egui::Area::new(egui::Id::unique("partecipanti-tecnico"))
-                .fixed_pos(egui::pos2(panel.left() + 12.0, panel.bottom() + 6.0))
-                .show(&ctx, |ui| {
-                    ui.set_max_width((panel.width() - 12.0).max(200.0));
-                    if let Some(click) = irss_ui_common::party::bar(ui, &party, false, &shared.me) {
-                        drop(shared);
-                        if let Ok(mut s) = self.shared.lock() {
-                            match click {
-                                irss_ui_common::party::PartyClick::Invite => {
-                                    s.invite_wanted = true;
-                                }
-                                other => {
-                                    s.party_click = Some(other);
-                                }
-                            }
-                            s.repaint();
-                        }
-                    }
-                });
-        }
-        if let Ok(shared) = self.shared.lock()
-            && let Some(inv) = &shared.invite
-        {
-            ui.label(format!("Invite code: {inv}"));
-        }
-
-        // Sotto lo schermo: dove vanno mouse e tastiera.
-        let (hint, fill, color) = match &closed {
-            Some(r) => (
-                format!("Session closed: {r}"),
-                theme::DANGER,
-                egui::Color32::WHITE,
-            ),
-            None if reconnecting => (
-                "Network lost: reconnecting · mouse and keyboard off".into(),
-                theme::DANGER,
-                egui::Color32::WHITE,
-            ),
-            None if !may && shared_session => (
-                "View only: another technician has the command".into(),
-                theme::PANEL,
-                theme::MUTED,
-            ),
-            None if !may => (
-                "View only: the customer did not grant mouse and keyboard".into(),
-                theme::PANEL,
-                theme::MUTED,
-            ),
-            None if !ctl => (
-                "Mouse blocked · Ask for control".into(),
-                theme::ACCENT_SOFT,
-                theme::ACCENT,
-            ),
-            None if self.remote_focus => (
-                "Controlling · click outside to take back".into(),
-                theme::ACCENT,
-                theme::ON_ACCENT,
-            ),
-            None => (
-                "Click the screen to control · Ctrl+K".into(),
-                theme::PANEL,
-                theme::MUTED,
-            ),
-        };
-        if !chat_covers {
-            egui::Area::new(egui::Id::unique("suggerimento"))
-                .order(egui::Order::Foreground)
-                .pivot(egui::Align2::CENTER_BOTTOM)
-                .fixed_pos(egui::pos2(panel.center().x, panel.bottom() + FOOT - 4.0))
-                .interactable(false)
-                .show(&ctx, |ui| {
-                    egui::Frame::new()
-                        .fill(fill)
-                        .corner_radius(egui::CornerRadius::same(16))
-                        .inner_margin(egui::Margin::symmetric(14, 7))
-                        .show(ui, |ui| {
-                            ui.add(
-                                egui::Label::new(egui::RichText::new(hint).small().color(color))
-                                    .extend(),
-                            );
-                        });
-                });
-        }
-
         if active {
             let a = self.phone.window(&ctx);
             self.phone_out.extend(a);
         }
         actions.append(&mut self.phone_out);
         self.chat.set_files(self.link.files_ui());
+        actions.append(&mut self.chat_popup(&ctx, active, may, ctl));
         actions.append(&mut self.chat.file_actions(&ctx));
         for a in actions {
             if let Some(o) = self.link.apply(a) {
@@ -1181,7 +982,7 @@ impl Viewer {
                 }
             }
         }
-        let modal_open = self.confirm_end || self.palette.is_some();
+        let modal_open = self.confirm_end;
         if let Some((_, rect, visible, layer, true)) = central
             && ctl
             && active
@@ -1197,11 +998,10 @@ impl Viewer {
                 self.take_back();
             }
             self.forward(&events, rect, &over, typing);
-        } else if modal_open || chat_covers {
+        } else if modal_open {
             self.take_back();
         }
 
-        self.palette_ui(&ctx, active);
         if self.confirm_end && active {
             self.report.prefill(self.link.first_peer_message());
             let m = egui::Modal::new(egui::Id::unique("conferma-termina"))
@@ -1367,47 +1167,92 @@ impl Viewer {
                                 );
                             });
                             ui.separator();
+                            let session = self
+                                .shared
+                                .lock()
+                                .ok()
+                                .map(|s| s.session)
+                                .unwrap_or_else(|| irss_screen::SessionWant::start(g.files));
                             let perm_icon = |ui: &mut egui::Ui,
                                              icon: Icon,
                                              on: bool,
                                              strong: bool,
                                              color: egui::Color32,
                                              soft: egui::Color32,
-                                             tip: &str| {
+                                             tip: &str,
+                                             clickable: bool| {
                                 let (fill, fg) = match (on, strong) {
                                     (false, _) => (theme::BG_DEEP, theme::LINE),
                                     (true, true) => (color, egui::Color32::WHITE),
                                     (true, false) => (soft, color),
                                 };
+                                let sense = if clickable {
+                                    egui::Sense::click()
+                                } else {
+                                    egui::Sense::hover()
+                                };
                                 let (r, resp) =
-                                    ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::hover());
+                                    ui.allocate_exact_size(egui::vec2(34.0, 34.0), sense);
                                 ui.painter().rect_filled(r, egui::CornerRadius::same(11), fill);
                                 art::paint_icon(ui.painter(), r.shrink(8.0), icon, fg);
-                                resp.on_hover_text(tip);
+                                resp.on_hover_text(tip)
                             };
-                            perm_icon(ui, Icon::Eye, g.view, false, theme::INFO, theme::INFO_SOFT, "View: granted");
-                            perm_icon(
+                            if perm_icon(
+                                ui,
+                                Icon::Eye,
+                                session.privacy,
+                                session.privacy,
+                                theme::INFO,
+                                theme::INFO_SOFT,
+                                if session.privacy {
+                                    "Privacy screen on: click to show the customer's desktop again"
+                                } else {
+                                    "Privacy screen: black screen on the customer's PC"
+                                },
+                                active,
+                            )
+                            .clicked()
+                            {
+                                self.toggle_session(|s| s.privacy = !s.privacy);
+                            }
+                            if perm_icon(
                                 ui,
                                 Icon::Cursor,
-                                self.control_on,
-                                self.remote_focus,
+                                session.local_lock,
+                                session.local_lock,
                                 theme::ACCENT,
                                 theme::ACCENT_SOFT,
-                                if self.control_on {
-                                    "Mouse and keyboard: enabled by the customer"
+                                if session.local_lock {
+                                    "Local mouse and touch locked: click to unlock"
                                 } else {
-                                    "Mouse and keyboard: not enabled"
+                                    "Lock local mouse and touch on the customer's PC"
                                 },
-                            );
-                            perm_icon(
+                                active,
+                            )
+                            .clicked()
+                            {
+                                self.toggle_session(|s| s.local_lock = !s.local_lock);
+                            }
+                            if perm_icon(
                                 ui,
                                 Icon::Folder,
-                                g.files,
+                                g.files && session.files,
                                 false,
                                 theme::FILES,
                                 theme::OK_SOFT,
-                                if g.files { "Files: granted" } else { "Files: not granted" },
-                            );
+                                if !g.files {
+                                    "Files: not granted"
+                                } else if session.files {
+                                    "Files on: click to pause transfer both ways"
+                                } else {
+                                    "Files paused: click to allow transfer again"
+                                },
+                                active && g.files,
+                            )
+                            .clicked()
+                            {
+                                self.toggle_session(|s| s.files = !s.files);
+                            }
                             let command = self.shared.lock().ok().is_some_and(|s| {
                                 s.party
                                     .as_ref()
@@ -1465,17 +1310,60 @@ impl Viewer {
                                         }
                                     });
                             }
+                            if active
+                                && art::icon_button(
+                                    ui,
+                                    Icon::Pause,
+                                    if session.video {
+                                        theme::BG_DEEP
+                                    } else {
+                                        theme::NAVY
+                                    },
+                                    if session.video {
+                                        theme::TEXT
+                                    } else {
+                                        egui::Color32::WHITE
+                                    },
+                                    if session.video {
+                                        "Pause video: stop the screen transfer, keep the connection"
+                                    } else {
+                                        "Resume video"
+                                    },
+                                )
+                                .clicked()
+                            {
+                                self.toggle_session(|s| s.video = !s.video);
+                            }
                             if self.tex.is_some()
                                 && art::icon_button(
                                     ui,
                                     Icon::Camera,
-                                    theme::BG_DEEP,
-                                    theme::TEXT,
-                                    "Screenshot",
+                                    if self.recording.is_some() {
+                                        theme::DANGER
+                                    } else {
+                                        theme::BG_DEEP
+                                    },
+                                    if self.recording.is_some() {
+                                        egui::Color32::WHITE
+                                    } else {
+                                        theme::TEXT
+                                    },
+                                    if self.recording.is_some() {
+                                        "REC: click to stop and save the recording"
+                                    } else {
+                                        "REC: record what you see and save it automatically"
+                                    },
                                 )
                                 .clicked()
                             {
-                                self.save_screenshot();
+                                self.toggle_record();
+                            }
+                            if self.recording.is_some() {
+                                ui.label(
+                                    egui::RichText::new("REC")
+                                        .small()
+                                        .color(theme::DANGER),
+                                );
                             }
                             if self.tex.is_some()
                                 && art::icon_button(
@@ -1529,15 +1417,12 @@ impl Viewer {
                             }
                             if active {
                                 if g.files
+                                    && self.link.files_ui().allowed
                                     && art::icon_button(ui, Icon::Upload, theme::BG_DEEP, theme::TEXT, "Send a file")
                                         .clicked()
                                 {
                                     self.chat.open = true;
                                     self.take_back();
-                                    self.palette = Some(Palette {
-                                        query: "file".into(),
-                                        selected: 0,
-                                    });
                                 }
                                 if may && !self.control_on {
                                     if compact {
@@ -1572,27 +1457,6 @@ impl Viewer {
                                         }
                                     }
                                 }
-                                if art::icon_button(
-                                    ui,
-                                    Icon::Shield,
-                                    theme::DANGER_SOFT,
-                                    theme::DANGER_TEXT,
-                                    "Safety: safety texts and critical instructions",
-                                )
-                                .clicked()
-                                {
-                                    self.take_back();
-                                    self.palette = Some(Palette {
-                                        query: SAFETY_QUERY.into(),
-                                        selected: 0,
-                                    });
-                                }
-                                if art::icon_button(ui, Icon::Search, theme::BG_DEEP, theme::TEXT, "All functions (Ctrl+K)")
-                                    .clicked()
-                                {
-                                    self.take_back();
-                                    self.palette = Some(Palette::default());
-                                }
                                 let b = egui::Button::new((
                                     egui::Atom::custom(egui::IdSalt::new("ico-fine"), egui::vec2(16.0, 16.0)),
                                     irss_ui_common::bold("End", 14.0).color(egui::Color32::WHITE),
@@ -1621,138 +1485,6 @@ impl Viewer {
                     });
             });
         bar.response.rect.height()
-    }
-
-    /// Casella dei comandi (Ctrl+K): si scrive e si trova ogni funzione.
-    fn palette_ui(&mut self, ctx: &egui::Context, active: bool) {
-        let Some(p) = &mut self.palette else {
-            return;
-        };
-        if !active {
-            self.palette = None;
-            return;
-        }
-        let all = items(self.real_size, self.chat.open);
-        let q = p.query.to_lowercase();
-        let found: Vec<&Item> = all.iter().filter(|i| i.matches(&q)).collect();
-        let (up, down, enter) = ctx.input(|i| {
-            (
-                i.key_pressed(egui::Key::ArrowUp),
-                i.key_pressed(egui::Key::ArrowDown),
-                i.key_pressed(egui::Key::Enter),
-            )
-        });
-        if down {
-            p.selected = (p.selected + 1).min(found.len().saturating_sub(1));
-        }
-        if up {
-            p.selected = p.selected.saturating_sub(1);
-        }
-        p.selected = p.selected.min(found.len().saturating_sub(1));
-        let mut chosen = None;
-        let m = egui::Modal::new(egui::Id::unique("comandi"))
-            .frame(
-                egui::Frame::new()
-                    .fill(theme::PANEL)
-                    .stroke(egui::Stroke::new(1.0, theme::LINE))
-                    .corner_radius(egui::CornerRadius::same(16))
-                    .inner_margin(egui::Margin::same(12)),
-            )
-            .show(ctx, |ui| {
-                ui.set_width(theme::modal_width(ctx, 620.0));
-                ui.set_max_height((ctx.content_rect().height() - 48.0).max(200.0));
-                let r = ui.add(
-                    egui::TextEdit::singleline(&mut p.query)
-                        .hint_text("Search a function: safety, file, keys, end...")
-                        .desired_width(f32::INFINITY)
-                        .min_size(egui::vec2(0.0, 36.0)),
-                );
-                r.request_focus();
-                if r.changed() {
-                    p.selected = 0;
-                }
-                ui.add_space(4.0);
-                let mut group = "";
-                egui::ScrollArea::vertical()
-                    .max_height(480.0)
-                    .show(ui, |ui| {
-                        for (n, it) in found.iter().enumerate() {
-                            if it.group != group {
-                                group = it.group;
-                                ui.add_space(4.0);
-                                ui.label(theme::kicker(group, theme::MUTED));
-                            }
-                            let sel = n == p.selected;
-                            let resp = egui::Frame::new()
-                                .fill(if sel {
-                                    theme::ACCENT_SOFT
-                                } else {
-                                    egui::Color32::TRANSPARENT
-                                })
-                                .corner_radius(egui::CornerRadius::same(8))
-                                .inner_margin(egui::Margin::symmetric(10, 6))
-                                .show(ui, |ui| {
-                                    ui.set_width(ui.available_width());
-                                    ui.horizontal(|ui| {
-                                        let c = if it.group == "Safety" {
-                                            theme::DANGER
-                                        } else {
-                                            theme::MUTED
-                                        };
-                                        theme::dot(ui, c, 4.0);
-                                        // Larghezza fissa: i testi lunghi si accorciano con «…».
-                                        let text = if sel {
-                                            irss_ui_common::bold(it.label.clone(), 14.5)
-                                        } else {
-                                            egui::RichText::new(&it.label)
-                                        };
-                                        let w = (ui.available_width() - 210.0).max(120.0);
-                                        ui.allocate_ui(egui::vec2(w, 22.0), |ui| {
-                                            ui.set_width(w);
-                                            ui.add(egui::Label::new(text).truncate());
-                                        });
-                                        ui.add(
-                                            egui::Label::new(
-                                                egui::RichText::new(it.hint)
-                                                    .small()
-                                                    .color(theme::MUTED),
-                                            )
-                                            .truncate(),
-                                        );
-                                        if !it.keys.is_empty() {
-                                            ui.label(
-                                                egui::RichText::new(it.keys).monospace().small(),
-                                            );
-                                        }
-                                    });
-                                })
-                                .response
-                                .interact(egui::Sense::click());
-                            if resp.clicked() {
-                                chosen = Some(it.command.clone());
-                            }
-                        }
-                    });
-                if found.is_empty() {
-                    ui.label(egui::RichText::new("No function found.").color(theme::MUTED));
-                }
-                ui.add_space(4.0);
-                ui.label(
-                    egui::RichText::new("Up and down to choose · Enter to run · Esc to close")
-                        .small()
-                        .color(theme::MUTED),
-                );
-            });
-        if enter && let Some(it) = found.get(p.selected) {
-            chosen = Some(it.command.clone());
-        }
-        let close = m.should_close();
-        if let Some(c) = chosen {
-            self.palette = None;
-            self.run(c);
-        } else if close {
-            self.palette = None;
-        }
     }
 
     /// Rapporto nel riepilogo: dove è stato salvato, oppure il modulo per
@@ -2051,18 +1783,6 @@ mod tests {
         assert_eq!(rate_text(256_000), "256 kbit/s");
     }
 
-    #[test]
-    fn comandi_per_ogni_testo_di_sicurezza() {
-        let all = items(false, false);
-        for s in irss_chat::SAFETY_TEXTS {
-            assert!(all.iter().any(|i| i.command == Command::Safety(s.code)));
-        }
-        assert!(all.iter().any(|i| i.command == Command::End));
-        // Il pulsante dello scudo mostra tutti i testi e l'istruzione critica.
-        let shield = all.iter().filter(|i| i.matches(SAFETY_QUERY)).count();
-        assert_eq!(shield, irss_chat::SAFETY_TEXTS.len() + 1);
-    }
-
     fn viewer() -> (Viewer, mpsc::Receiver<Outgoing>) {
         let (out, rx) = mpsc::channel(64);
         let link = ChatLink::start(
@@ -2122,6 +1842,7 @@ mod tests {
             events: vec![
                 key(egui::Key::Tab, egui::Modifiers::NONE),
                 egui::Event::Text(" ".into()),
+                egui::Event::ModifiersChanged(egui::Modifiers::COMMAND),
                 key(egui::Key::K, egui::Modifiers::COMMAND),
             ],
             ..Default::default()
@@ -2129,16 +1850,20 @@ mod tests {
         // Senza comando la finestra si usa normalmente.
         let mut r = raw();
         v.take_keys(&mut r);
-        assert_eq!(r.events.len(), 3);
+        assert_eq!(r.events.len(), 4);
         v.remote_focus = true;
         let mut r = raw();
         v.take_keys(&mut r);
-        assert_eq!(r.events, [key(egui::Key::K, egui::Modifiers::COMMAND)]);
+        assert!(r.events.is_empty());
         let events = v.captured.take().unwrap();
         v.forward(&events, RECT, &|_| true, false);
         let sent = inputs(&mut rx);
         assert!(sent.contains(&InputEvent::Key {
             key: KeyCode::Named(NamedKey::Tab),
+            down: true
+        }));
+        assert!(sent.contains(&InputEvent::Key {
+            key: KeyCode::Char('k'),
             down: true
         }));
         assert!(sent.contains(&InputEvent::Text(" ".into())));

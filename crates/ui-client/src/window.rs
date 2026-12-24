@@ -16,9 +16,6 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
-/// Larghezza della colonna della chat.
-const CHAT_WIDTH: f32 = 380.0;
-
 /// Stato condiviso tra la sessione e la finestra.
 #[derive(Debug, Default)]
 pub struct ClientShared {
@@ -40,6 +37,8 @@ pub struct ClientShared {
     pub party_click: Option<PartyClick>,
     /// Canali dei tecnici invitati.
     pub hub: Option<crate::session::GuestHub>,
+    /// Comandi di sessione applicati (video, privacy, mouse locale, file).
+    pub session: irss_screen::SessionWant,
 }
 
 impl ClientShared {
@@ -97,6 +96,8 @@ pub struct SessionView {
     t: &'static Testi,
     /// QR del cellulare già disegnato (indirizzo, immagine).
     phone_qr: Option<(String, egui::TextureHandle)>,
+    /// Schermo di privacy già applicato alla finestra.
+    privacy_on: bool,
 }
 
 /// Scelta nella scheda del cellulare.
@@ -143,6 +144,7 @@ impl SessionView {
             offer_new: false,
             t: &EN,
             phone_qr: None,
+            privacy_on: false,
         }
     }
 
@@ -158,6 +160,28 @@ impl SessionView {
         self.prompt = false;
     }
 
+    /// Schermo nero chiesto dal tecnico. «End» resta disponibile se il mouse locale non è bloccato.
+    fn privacy_screen(&mut self, ui: &mut egui::Ui) -> Option<EndChoice> {
+        let rect = ui.max_rect();
+        ui.painter().rect_filled(rect, 0.0, egui::Color32::BLACK);
+        ui.painter().text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            "Supporto remoto collegato e sta lavorando",
+            egui::FontId::proportional(28.0),
+            egui::Color32::WHITE,
+        );
+        let end = egui::Rect::from_center_size(
+            rect.center_bottom() - egui::vec2(0.0, 48.0),
+            egui::vec2(120.0, 36.0),
+        );
+        if ui.put(end, theme::danger("End")).clicked() {
+            self.end();
+        }
+        ui.ctx().request_repaint_after(Duration::from_millis(250));
+        None
+    }
+
     /// Disegna la vista. A sessione chiusa restituisce la scelta del cliente.
     pub fn draw(&mut self, ui: &mut egui::Ui) -> Option<EndChoice> {
         let ctx = ui.ctx().clone();
@@ -170,6 +194,25 @@ impl SessionView {
         if !active && self.closed_after.is_none() {
             self.closed_after = Some(self.started.elapsed());
             self.prompt = false;
+        }
+        let session = shared.session;
+        let privacy = active && session.privacy;
+        if privacy != self.privacy_on {
+            self.privacy_on = privacy;
+            crate::privacy::exclude_from_capture(privacy);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(privacy));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(!privacy));
+            ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(if privacy {
+                egui::WindowLevel::AlwaysOnTop
+            } else {
+                egui::WindowLevel::Normal
+            }));
+        } else if privacy {
+            crate::privacy::exclude_from_capture(true);
+        }
+        if privacy {
+            drop(shared);
+            return self.privacy_screen(ui);
         }
         if ctx.input(|i| i.viewport().close_requested()) {
             // Chiudere la finestra chiude la sessione, senza domande.
@@ -252,7 +295,31 @@ impl SessionView {
                         "View only"
                     });
                     if self.info.profile.files {
-                        art::icon(ui, Icon::Folder, 16.0, theme::FILES).on_hover_text("Files");
+                        art::icon(
+                            ui,
+                            Icon::Folder,
+                            16.0,
+                            if session.files {
+                                theme::FILES
+                            } else {
+                                theme::MUTED
+                            },
+                        )
+                        .on_hover_text(if session.files {
+                            "Files"
+                        } else {
+                            "Files paused by the technician"
+                        });
+                    }
+                    if !session.video {
+                        ui.label(RichText::new("Video paused").small().color(theme::MUTED));
+                    }
+                    if session.local_lock {
+                        ui.label(
+                            RichText::new("Local mouse locked")
+                                .small()
+                                .color(theme::ACCENT),
+                        );
                     }
                     if phone.connected {
                         art::icon(ui, Icon::Phone, 16.0, theme::OK).on_hover_text("Phone");
@@ -341,50 +408,10 @@ impl SessionView {
             });
         }
 
-        let mut actions = Vec::new();
-        if self.chat.open {
-            let win_w = ctx.content_rect().width();
-            let narrow = win_w < 700.0;
-            let chat_w = if narrow {
-                (win_w - 8.0).max(200.0)
-            } else {
-                CHAT_WIDTH.min(win_w * 0.48).max(220.0)
-            };
-            egui::Panel::right("chat-cliente")
-                .resizable(!narrow)
-                .default_size(chat_w)
-                .min_size(if narrow { chat_w } else { 200.0 })
-                .max_size(if narrow {
-                    chat_w
-                } else {
-                    (win_w * 0.7).max(220.0)
-                })
-                .frame(
-                    egui::Frame::new()
-                        .fill(theme::SIDE)
-                        .inner_margin(egui::Margin::same(12)),
-                )
-                .show(ui, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(bold(t.chat, 16.0));
-                        ui.label(
-                            RichText::new(f1(t.con, &self.info.technician))
-                                .small()
-                                .color(theme::MUTED),
-                        );
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.small_button(t.chiudi).clicked() {
-                                self.chat.open = false;
-                            }
-                        });
-                    });
-                    ui.separator();
-                    if let Ok(files) = shared.files.lock() {
-                        self.chat.set_files(files.clone());
-                    }
-                    actions = self.chat.show_in(ui, &mut shared.log, true);
-                });
+        if let Ok(files) = shared.files.lock() {
+            self.chat.set_files(files.clone());
         }
+        let mut actions = self.chat.show(&ctx, &mut shared.log, true);
 
         egui::CentralPanel::default()
             .frame(

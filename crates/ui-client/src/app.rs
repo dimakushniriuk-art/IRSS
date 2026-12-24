@@ -366,6 +366,7 @@ impl ClientApp {
             logs_dir.clone(),
         ));
         let busy = self.busy.clone();
+        let session_shared = shared.clone();
         self.rt.spawn(async move {
             let rejoin = net.map(|n| crate::session::Rejoin {
                 client: client.clone(),
@@ -378,12 +379,23 @@ impl ClientApp {
                 expect_subject: technician.clone(),
                 offset,
             });
+            let session_ui = {
+                let sh = shared.clone();
+                Some(Arc::new(move |st| {
+                    if let Ok(mut s) = sh.lock() {
+                        s.session = st;
+                        s.repaint();
+                    }
+                })
+                    as Arc<dyn Fn(irss_screen::SessionWant) + Send + Sync>)
+            };
             let front = Front {
                 cmds,
                 show,
                 report: Some(report),
                 files_ui,
                 hub: Some(hub),
+                session_ui,
             };
             let reason = if let Some(rejoin) = rejoin {
                 crate::session::machine_session_rejoin(
@@ -413,7 +425,7 @@ impl ClientApp {
             ctx.request_repaint();
         });
         let mut view = SessionView::new(
-            shared,
+            session_shared,
             cmd_tx,
             info,
             &self.cfg.as_ref().map_or("it".into(), |c| c.lingua.clone()),

@@ -18,6 +18,8 @@ pub struct ScreenCtl<'a> {
     pub reset: &'a AtomicBool,
     /// Schermo scelto dal tecnico.
     pub select: &'a Receiver<u32>,
+    /// Falso: si tiene il collegamento ma non si invia lo schermo.
+    pub video: &'a AtomicBool,
 }
 
 /// Cattura e invia lo schermo finché `stop` o la sessione si chiude.
@@ -39,6 +41,7 @@ pub fn send_screen(
         stop,
         reset,
         select,
+        video,
     } = *ctl;
     announce(source, out, &mut on_monitor);
     let interval = Duration::from_millis(1000 / u64::from(MAX_FPS));
@@ -54,6 +57,10 @@ pub fn send_screen(
         let wait = interval.saturating_sub(last.elapsed());
         if !wait.is_zero() {
             std::thread::sleep(wait);
+        }
+        if !video.load(Ordering::Relaxed) {
+            std::thread::sleep(Duration::from_millis(20));
+            continue;
         }
         if !flow.screen_ready() {
             std::thread::sleep(Duration::from_millis(3));

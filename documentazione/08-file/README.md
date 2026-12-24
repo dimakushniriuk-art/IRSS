@@ -10,7 +10,7 @@ I nomi restano dentro la cartella di arrivo. I collegamenti simbolici si saltano
 
 Nella finestra: scelta del file o della cartella, coda, avanzamento, annulla, gestore a due colonne (questo PC e cartella di arrivo dell’altro capo). Sotto i 560 px le due colonne si impilano e il gestore si scorre. Si può anche trascinare un file nella finestra.
 
-Il permesso file si chiede all’inizio e il cliente lo conferma nella finestra «Accetta». Senza quel permesso i file non passano.
+Il permesso file si chiede all’inizio e il cliente lo conferma nella finestra «Accetta». Senza quel permesso i file non passano. Durante la sessione il tecnico può fermare i file nei due sensi dalla barra; il cliente vede «Files paused by the technician».
 
 ## Schermate
 
@@ -38,7 +38,7 @@ In laboratorio il trascinamento e i dialoghi di Windows restano da provare sul P
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `10d27cb0e68bac0dc307ca2dd0f451f7d2fa72a5ba98ccf5fff36294b762ae74`
+- Impronta dei sorgenti: `fb5ae371b256e3612a747f638275e3594f712cccb80bf44974faa26ac1c49d89`
 - Sorgenti: `crates/files`, `crates/ui-common`
 - Programmi: `irss-ui-client`, `irss-ui-tech`
 

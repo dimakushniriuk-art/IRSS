@@ -12,11 +12,13 @@ Mouse e tastiera del tecnico arrivano alla macchina solo se:
 
 Sulla macchina il filtro `InputGate` parte bloccato. Il tecnico non può abilitarsi da solo: può solo chiedere («Ask for control»).
 
+Dalla barra il tecnico può, senza chiudere il collegamento: fermare il video, coprire il monitor del cliente con «Supporto remoto collegato e sta lavorando», bloccare mouse e touch locali, e fermare i file nei due sensi. La fotocamera registra lo schermo visto e lo salva da sola.
+
 Su Windows la cattura usa DXGI / Windows.Graphics.Capture. Fuori da Windows, in laboratorio, lo schermo è sintetico (gradiente e un quadrato bianco).
 
 ## Schermate
 
-Schermo sintetico visto dal tecnico:
+Schermo sintetico visto dal tecnico, a tutta finestra:
 
 ![Schermo sintetico](schermo-sintetico.png)
 
@@ -44,7 +46,7 @@ La cattura e l’input veri su Windows restano da collaudare con Dima.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `dd6f4d217ec6f5fbf0c98f1b4bbf73b464854b3ac4b23e64234ad7300760c8aa`
+- Impronta dei sorgenti: `2ee7cdceec660f4c836679a734a81249a5d6f56a263057f9429e71f1313bd38c`
 - Sorgenti: `crates/screen`, `crates/input`, `crates/ui-tech/src/viewer.rs`, `crates/ui-client/src/window.rs`
 - Programmi: `irss-ui-client`, `irss-ui-tech`
 

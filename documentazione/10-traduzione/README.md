@@ -22,9 +22,9 @@ Menu lingua nella chat del cliente:
 
 ![Lingua chat cliente](lingua-chat-cliente.png)
 
-Testi di sicurezza in Ctrl+K, con avviso se manca il testo nella lingua del cliente:
+I testi di sicurezza e la ricerca Ctrl+K non ci sono più. La schermata sotto è della versione precedente.
 
-![Testi di sicurezza](testi-sicurezza.png)
+![Testi di sicurezza, versione precedente](testi-sicurezza.png)
 
 In questa prova di laboratorio i modelli di traduzione non erano installati: la chat mostra l’avviso e tiene l’originale. La CI prova i modelli veri.
 
