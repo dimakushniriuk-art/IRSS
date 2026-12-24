@@ -7,9 +7,9 @@ Il consenso è in due tempi:
 1. **Accetta / Rifiuta**: il tecnico può vedere lo schermo. Mouse e tastiera, se chiesti, restano comunque bloccati.
 2. **Abilita mouse e tastiera**: secondo consenso, a sessione già aperta. Il cliente può bloccarli di nuovo in ogni momento.
 
-Senza risposta entro 2 minuti la richiesta è rifiutata. Il cliente può accettare in sola visione o senza file. I dialoghi restano nella finestra: se è bassa, il contenuto si scorre. Sotto i 420 px Accetta e Rifiuta si impilano.
+Senza risposta entro 2 minuti la richiesta è rifiutata. Il cliente può accettare in sola visione o senza file. La richiesta mostra nome, ruolo verificato, macchina e tre riquadri: View, Control, Files. I dialoghi restano nella finestra: se è bassa, il contenuto si scorre. Sotto i 420 px Accetta e Rifiuta si impilano.
 
-Durante la sessione il tecnico può fermare il video, coprire il monitor del cliente, bloccare mouse e touch locali e fermare i file, senza chiudere il collegamento. Lo schermo del tecnico riempie la finestra; partecipanti e stato del mouse stanno nel menu Session della chat.
+Durante la sessione il tecnico può fermare il video, coprire il monitor del cliente, bloccare mouse e touch locali e fermare i file, senza chiudere il collegamento. Lo schermo del tecnico riempie la finestra; partecipanti e stato del mouse stanno nel menu Session della chat. Sul cliente la chat comune compare da sola all’avvio della sessione.
 
 ## Schermate
 
@@ -47,7 +47,7 @@ Fine sul tecnico, con il modulo del rapporto:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `d6f9e1f4bd2faf72d130b839ae1bfc6c153a8ef9e70a0bee767f84e465909ac8`
+- Impronta dei sorgenti: `7ccee5f69f67940f14683472768bf84704a3a3c19356167f0a5d1b237082ecc1`
 - Sorgenti: `crates/ui-client/src/window.rs`, `crates/ui-tech/src/viewer.rs`, `crates/server`, `crates/input`
 - Programmi: `irss-ui-client`, `irss-ui-tech`
 

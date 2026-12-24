@@ -4,14 +4,14 @@
 
 Impostazioni in `irss-cliente.cfg` (centralino, certificato, radice, revoche, cartella file). I comandi `qr` e `attendi` restano per le prove.
 
-La finestra è in inglese. Ogni pagina resta nel riquadro: si scorre se la finestra è bassa o stretta, le colonne si impilano, i pulsanti del codice sono icone con testo corto (**Copy**, **E-mail**, **New**).
+La finestra è in inglese. Ogni pagina resta nel riquadro: si scorre se la finestra è bassa o stretta. La pagina del codice è ridotta all’indispensabile: QR grande, tempo, macchina, icone per copiare, e-mail e nuovo codice. I testi lunghi restano al passaggio del mouse.
 
 ## Passi
 
 1. Chiave trovata e PIN.
 2. Codice QR da dare al tecnico.
-3. Richiesta del tecnico: Accetta o Rifiuta, con i permessi.
-4. Sessione: mouse e tastiera del tecnico restano bloccati finché il cliente non li abilita. La chat si apre a comparsa. Il tecnico può mettere il monitor nero, bloccare mouse e touch locali, e fermare video e file.
+3. Richiesta del tecnico: Accetta o Rifiuta. I permessi sono tre riquadri con icona: View sempre acceso, Control e Files da accendere con un clic.
+4. Sessione: mouse e tastiera del tecnico restano bloccati finché il cliente non li abilita. Appena il tecnico entra, compare la chat comune a comparsa (`ChatWindow`). Il tecnico può mettere il monitor nero, bloccare mouse e touch locali, e fermare video e file.
 5. Riepilogo a fine sessione.
 
 Togliere la chiave chiude tutto. Termina chiude subito, senza domande.
@@ -36,7 +36,7 @@ Togliere la chiave chiude tutto. Termina chiude subito, senza domande.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `5c667e5ab9b24799b72ccb356e25c2490b65475294fecc025b82a9d4aaf87e97`
+- Impronta dei sorgenti: `f098213b1989b8e71c2079e09248637591ff1797c8536347868c9f08ba0230a8`
 - Sorgenti: `crates/ui-client`
 - Programmi: `irss-ui-client`
 
