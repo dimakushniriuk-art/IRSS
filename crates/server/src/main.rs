@@ -1,7 +1,11 @@
 //! IRSS - server centralino.
 //!
-//! Fase 0: riga di comando, nessuna rete.
+//! Senza argomenti apre la finestra: accende il centralino e mostra se è
+//! acceso. `avvia` resta per la riga di comando.
 #![forbid(unsafe_code)]
+
+mod config;
+mod window;
 
 use irss_core_crypto::Signer;
 use irss_proto::{Certificate, NonceStore, QrPolicy, RevocationList, SignedQr, TrustAnchor};
@@ -10,6 +14,11 @@ use std::process::ExitCode;
 const HELP: &str = "irss-server: centralino (fase 0)
 
 Comandi:
+  (nessuno) | finestra [--config FILE]
+      apre la finestra del centralino e lo accende. Senza --config legge
+      irss-server.cfg accanto al programma; se manca, usa ca/, dati/ e
+      server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
+      Se manca la CA e c'e' irss-ca-tool, crea la CA di sviluppo.
   verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
       verifica un codice di assistenza (testo IRSS1-... o base45)
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR
@@ -71,6 +80,7 @@ fn now() -> Result<u64, String> {
 
 fn run(args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
+        None | Some("finestra") => window_cmd(args),
         Some("--help" | "-h") => {
             println!("{HELP}");
             Ok(())
@@ -97,6 +107,88 @@ fn run(args: &[String]) -> Result<(), String> {
         }
         _ => Err(HELP.into()),
     }
+}
+
+fn window_cmd(args: &[String]) -> Result<(), String> {
+    let path = opt(args, "--config")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(config::Config::default_path);
+    window::run(path)
+}
+
+/// Avvio dalla finestra: stessi file di `avvia`, senza console né pagina telefono.
+pub(crate) fn start_with_config(cfg: &config::Config, live: &window::Live) -> Result<(), String> {
+    let addr: std::net::SocketAddr = cfg
+        .ascolta
+        .parse()
+        .map_err(|_| "ascolta: indirizzo non valido")?;
+    let anchor = TrustAnchor::from_bytes(&std::fs::read(&cfg.radice).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    let crl = RevocationList::from_bytes(&std::fs::read(&cfg.revoche).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    let broker = irss_server::Broker::with_storage(anchor, crl, &cfg.dati, now()?)?;
+    let crl_mtime = std::fs::metadata(&cfg.revoche)
+        .and_then(|m| m.modified())
+        .ok();
+    let broker = std::sync::Arc::new(std::sync::Mutex::new(broker));
+    let central = std::sync::Arc::new(Central {
+        broker: broker.clone(),
+        crl_path: cfg.revoche.clone(),
+        crl_mtime: std::sync::Mutex::new(crl_mtime),
+    });
+    let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+    rt.block_on(async {
+        let mut key_path = cfg.cert_server.clone();
+        key_path.set_extension("key");
+        if key_path == cfg.cert_server {
+            key_path = std::path::PathBuf::from(format!("{}.key", cfg.cert_server.display()));
+        }
+        let names = vec![irss_transport::relay::RELAY_NAME.to_string()];
+        let identity =
+            irss_transport::RelayIdentity::load_or_create(&cfg.cert_server, &key_path, &names)
+                .map_err(|e| e.to_string())?;
+        let server = irss_transport::RelayServer::bind_identity(addr, &identity)
+            .map_err(|e| e.to_string())?;
+        let listen = server.local_addr().map_err(|e| e.to_string())?.to_string();
+        live.listening(listen, cfg.dati.display().to_string(), broker);
+        let (seal_key_path, _) = irss_server::audit::ensure_dev_seal_key(&cfg.dati)?;
+        if let Ok(t) = now() {
+            let key = irss_server::audit::load_seal_key(&seal_key_path)?;
+            central.broker().seal_audit(&key, t)?;
+        }
+        let backup_central = central.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(std::time::Duration::from_secs(3600));
+            tick.tick().await;
+            loop {
+                tick.tick().await;
+                if let Ok(t) = now()
+                    && let Err(e) = backup_central.broker().backup(t)
+                {
+                    eprintln!("backup archivio: {e}");
+                }
+            }
+        });
+        let seal_central = central.clone();
+        let seal_path = seal_key_path.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(std::time::Duration::from_secs(
+                irss_server::audit::SEAL_EVERY,
+            ));
+            tick.tick().await;
+            loop {
+                tick.tick().await;
+                if let Ok(t) = now()
+                    && let Ok(key) = irss_server::audit::load_seal_key(&seal_path)
+                    && let Err(e) = seal_central.broker().seal_audit(&key, t)
+                {
+                    eprintln!("firma registro: {e}");
+                }
+            }
+        });
+        server.serve(central).await;
+        Ok::<(), String>(())
+    })
 }
 
 struct Central {

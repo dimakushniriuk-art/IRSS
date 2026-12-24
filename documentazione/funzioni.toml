@@ -110,3 +110,9 @@ cartella = "18-rete-tcp-e-proxy"
 titolo = "Rete: QUIC, TCP e proxy"
 sorgenti = ["crates/transport", "crates/server"]
 programmi = ["irss-server"]
+
+[[funzione]]
+cartella = "19-interfaccia-server"
+titolo = "Interfaccia del server"
+sorgenti = ["crates/server"]
+programmi = ["irss-server"]

@@ -73,6 +73,11 @@ Commands:
 irss-server: centralino (fase 0)
 
 Comandi:
+  (nessuno) | finestra [--config FILE]
+      apre la finestra del centralino e lo accende. Senza --config legge
+      irss-server.cfg accanto al programma; se manca, usa ca/, dati/ e
+      server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
+      Se manca la CA e c'e' irss-ca-tool, crea la CA di sviluppo.
   verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
       verifica un codice di assistenza (testo IRSS1-... o base45)
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR

@@ -53,6 +53,13 @@ rem I programmi grafici cercano questi file accanto agli .exe.
   echo revoche = ca\revoche.crl
   echo chiave = chiave-tecnico
 )
+> "%~dp0irss-server.cfg" (
+  echo ascolta = 127.0.0.1:4433
+  echo cert-server = server.der
+  echo radice = ca\radice.anchor
+  echo revoche = ca\revoche.crl
+  echo dati = dati
+)
 if not exist "%~dp0irss-cliente.cfg" (
   echo Non riesco a scrivere irss-cliente.cfg
   exit /b 1

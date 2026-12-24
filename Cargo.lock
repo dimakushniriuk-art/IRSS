@@ -2816,6 +2816,7 @@ name = "irss-server"
 version = "0.0.0"
 dependencies = [
  "bytes",
+ "eframe",
  "fs4",
  "http-body-util",
  "hyper",

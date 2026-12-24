@@ -29,6 +29,7 @@ Le schermate vengono da una prova su Linux (Xvfb), con chiavi USB simulate (`sim
 | [16-sessioni-e-schede](16-sessioni-e-schede/README.md) | Fino a 100 sessioni e schede |
 | [17-installatore-e-aggiornamenti](17-installatore-e-aggiornamenti/README.md) | Installatore e aggiornamenti firmati |
 | [18-rete-tcp-e-proxy](18-rete-tcp-e-proxy/README.md) | Rete: QUIC, TCP e proxy |
+| [19-interfaccia-server](19-interfaccia-server/README.md) | Interfaccia del server |
 <!-- fine-indice -->
 
 ## Come aggiornare

@@ -32,7 +32,7 @@ In laboratorio: `https://127.0.0.1:8443/console` con un certificato PEM di prova
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `634ada18185c04cd9bcb4d3f8d8658d8363130141d11d0e2ea92efc1d3f43988`
+- Impronta dei sorgenti: `5a974410b27e4e897c10f69a92898130041b2b0344c9cc1811258882d66746f2`
 - Sorgenti: `crates/server/src/console.rs`, `crates/server`
 - Programmi: `irss-server`
 
@@ -42,6 +42,11 @@ Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 irss-server: centralino (fase 0)
 
 Comandi:
+  (nessuno) | finestra [--config FILE]
+      apre la finestra del centralino e lo accende. Senza --config legge
+      irss-server.cfg accanto al programma; se manca, usa ca/, dati/ e
+      server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
+      Se manca la CA e c'e' irss-ca-tool, crea la CA di sviluppo.
   verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
       verifica un codice di assistenza (testo IRSS1-... o base45)
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR

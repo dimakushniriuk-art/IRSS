@@ -1,6 +1,6 @@
 # Centralino e canale cifrato
 
-`irss-server avvia` tiene centralino e relay sulla stessa porta. Il centralino fa incontrare tecnico e macchina. Il relay inoltra i pacchetti e non legge schermo, chat, file né registri di sessione.
+`irss-server` senza argomenti apre la finestra e accende centralino e relay sulla stessa porta. `irss-server avvia` fa lo stesso da terminale. Il centralino fa incontrare tecnico e macchina. Il relay inoltra i pacchetti e non legge schermo, chat, file né registri di sessione.
 
 Dopo «Accetta» i due capi aprono un canale TLS 1.3 da capo a capo, legato alle chiavi hardware (firma dell’exporter TLS). Il relay resta cieco.
 
@@ -36,7 +36,7 @@ Sessioni viste dalla console (il centralino vede i nomi, non i contenuti):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `377eb736a3b02cda21e5e8d33ced3d1d27b664ed237e5a05eb708ea62620af8d`
+- Impronta dei sorgenti: `21021f4109282c7924e63830c325e580163233381ee76707114d3d911c45869f`
 - Sorgenti: `crates/server`, `crates/transport`
 - Programmi: `irss-server`
 
@@ -46,6 +46,11 @@ Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 irss-server: centralino (fase 0)
 
 Comandi:
+  (nessuno) | finestra [--config FILE]
+      apre la finestra del centralino e lo accende. Senza --config legge
+      irss-server.cfg accanto al programma; se manca, usa ca/, dati/ e
+      server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
+      Se manca la CA e c'e' irss-ca-tool, crea la CA di sviluppo.
   verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
       verifica un codice di assistenza (testo IRSS1-... o base45)
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR
