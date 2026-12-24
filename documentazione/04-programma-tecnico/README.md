@@ -54,7 +54,7 @@ La ricerca Ctrl+K non c’è più. La schermata sotto è della versione preceden
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `f17726a65740d47dbe8daeb90541a4f62d6500a5786a3b946ba7e146bfee3a90`
+- Impronta dei sorgenti: `63475f8b9d6a98c96bb807288478ed63a99ea6efca38ea66b0982421e101d636`
 - Sorgenti: `crates/ui-tech`
 - Programmi: `irss-ui-tech`
 

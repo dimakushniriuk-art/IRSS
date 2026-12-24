@@ -52,8 +52,6 @@ pub struct PhonePanel {
     pub open: bool,
     /// Ultimo avviso da mostrare.
     pub note: Option<String>,
-    /// Già spostata a sinistra della chat in questa apertura.
-    placed_beside_chat: bool,
 }
 
 impl std::fmt::Debug for PhonePanel {
@@ -252,7 +250,6 @@ impl PhonePanel {
     pub fn window(&mut self, ctx: &egui::Context, top: f32, chat_w: f32) -> Vec<ChatAction> {
         let mut out = Vec::new();
         if !self.open {
-            self.placed_beside_chat = false;
             return out;
         }
         let mut open = true;
@@ -282,16 +279,27 @@ impl PhonePanel {
             .default_size([phone_w, 520.0_f32.min(phone_area.height())])
             .min_size([min_w, min_h])
             .default_pos(egui::pos2(phone_x, top));
-        // `default_pos` vale solo alla prima apertura: se la chat si apre dopo,
-        // la finestra del telefono va spostata, altrimenti le due si coprono.
-        // Si sposta una sola volta: se il tecnico l'ha già mossa, resta dov'è
-        // finché la chat non si riapre e le due si coprirebbero di nuovo.
-        if beside_chat && !self.placed_beside_chat {
-            window = window.current_pos(egui::pos2(phone_x, top));
-            self.placed_beside_chat = true;
-        }
-        if !beside_chat {
-            self.placed_beside_chat = false;
+        // `default_pos` vale solo alla prima apertura. Se la chat si apre dopo
+        // e le due finestre si coprono, il telefono va a sinistra. Se il tecnico
+        // l'ha già spostato e non si coprono, resta dov'è, anche riaprendo la chat.
+        if beside_chat {
+            let phone_id = egui::Id::unique("finestra-cellulare");
+            let chat_id = egui::Id::unique("chat-tecnico");
+            let overlap = ctx.memory(|m| {
+                let Some(phone) = m.area_rect(phone_id) else {
+                    return false;
+                };
+                let chat = m.area_rect(chat_id).unwrap_or_else(|| {
+                    egui::Rect::from_min_max(
+                        egui::pos2(chat_left, top),
+                        egui::pos2(chat_left + chat_w, phone_area.bottom()),
+                    )
+                });
+                phone.intersects(chat.expand(2.0))
+            });
+            if overlap {
+                window = window.current_pos(egui::pos2(phone_x, top));
+            }
         }
         window.show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
