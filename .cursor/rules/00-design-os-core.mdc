@@ -1,0 +1,17 @@
+---
+description: Design OS IRSS — regola sempre attiva per ogni lavoro visivo
+alwaysApply: true
+---
+
+# Design OS IRSS
+
+Prima di ogni modifica a finestre, console, pagina telefono o documentazione visiva:
+
+1. Leggere `docs/design-os/README.md` e `.cursor/skills/irss-ui/SKILL.md`.
+2. Conservare l'identità approvata: tema chiaro, accento corallo, token in `crates/ui-common/src/theme.rs`.
+3. Non introdurre React, shadcn, Tailwind, GSAP, Three.js nel prodotto.
+4. Non togliere i consensi di sicurezza.
+5. Dopo una modifica visiva: renderizzare, verificare, criticare, correggere. Non dichiarare finito con overflow o regressione visibile.
+6. Consultare il catalogo `docs/design-os/LIBRARY-REGISTRY.md` prima di proporre una libreria.
+7. Non inventare punteggi di test non eseguiti.
+8. Documenti in italiano. Interfaccia del prodotto in inglese.

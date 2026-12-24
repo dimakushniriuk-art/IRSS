@@ -1,0 +1,18 @@
+---
+description: Vietati i pattern grafici generici senza motivo
+alwaysApply: false
+globs:
+  - crates/ui-*/**
+  - crates/ui-common/**
+  - crates/phone/web/**
+  - crates/server/src/console.rs
+  - crates/server/src/window.rs
+  - documentazione/**
+  - docs/interfaccia-*.md
+  - docs/design-os/**
+---
+
+# Anti-generico
+
+Vietato senza motivazione di prodotto: gradienti viola/blu, glassmorphism, neon, emoji-icona, card annidate, hero marketing, ombre inutili, raggi eccessivi oltre il sistema, dashboard da template.
+Ogni scelta visiva deve servire l'operatore in reparto o il tecnico sotto pressione.

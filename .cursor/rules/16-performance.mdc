@@ -1,0 +1,20 @@
+---
+description: Prestazioni percepite dell'interfaccia
+alwaysApply: false
+globs:
+  - crates/ui-*/**
+  - crates/ui-common/**
+  - crates/phone/web/**
+  - crates/server/src/console.rs
+  - crates/server/src/window.rs
+  - documentazione/**
+  - docs/interfaccia-*.md
+  - docs/design-os/**
+---
+
+# Prestazioni
+
+- egui: niente lavoro pesante nel paint. Schermo e input restano reattivi.
+- Pagina telefono: `python scripts/design-os.py performance`.
+- Non aggiungere librerie JS alla pagina telefono senza necessità.
+- Chrome DevTools MCP: `--no-performance-crux` per non inviare URL a Google CrUX.

@@ -1,0 +1,19 @@
+---
+description: Interfaccia enterprise / industriale
+alwaysApply: false
+globs:
+  - crates/ui-*/**
+  - crates/ui-common/**
+  - crates/phone/web/**
+  - crates/server/src/console.rs
+  - crates/server/src/window.rs
+  - documentazione/**
+  - docs/interfaccia-*.md
+  - docs/design-os/**
+---
+
+# Enterprise
+
+- Priorità: chiarezza, stato, permessi, errori, densità utile.
+- Niente gamification. Niente onboarding marketing.
+- Console: tabelle leggibili, azioni distruttive confermate, niente dati di sessione in chiaro.

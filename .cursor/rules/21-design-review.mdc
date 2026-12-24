@@ -1,0 +1,19 @@
+---
+description: Revisione critica prima di chiudere
+alwaysApply: false
+globs:
+  - crates/ui-*/**
+  - crates/ui-common/**
+  - crates/phone/web/**
+  - crates/server/src/console.rs
+  - crates/server/src/window.rs
+  - documentazione/**
+  - docs/interfaccia-*.md
+  - docs/design-os/**
+---
+
+# Revisione
+
+Usare `impeccable` (critique/audit) e `docs/design-os/QUALITY-STANDARDS.md`.
+Elencare difetti, incoerenze, problemi di accessibilità, pattern generici, regressioni.
+Correggere i difetti critici. Registrare a parte le migliorie fuori richiesta.

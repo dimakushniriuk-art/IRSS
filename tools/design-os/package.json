@@ -1,0 +1,30 @@
+{
+  "name": "irss-design-os-tools",
+  "private": true,
+  "description": "Strumenti di Design OS per IRSS. Non fanno parte del prodotto.",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "design:setup": "python3 ../../scripts/design-os.py setup",
+    "design:doctor": "python3 ../../scripts/design-os.py doctor",
+    "design:audit": "python3 ../../scripts/design-os.py audit",
+    "design:test": "python3 ../../scripts/design-os.py test",
+    "design:visual": "python3 ../../scripts/design-os.py visual",
+    "design:accessibility": "python3 ../../scripts/design-os.py accessibility",
+    "design:performance": "python3 ../../scripts/design-os.py performance",
+    "design:validate": "python3 ../../scripts/design-os.py validate",
+    "design:update": "python3 ../../scripts/design-os.py update",
+    "design:report": "python3 ../../scripts/design-os.py report"
+  },
+  "dependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/mcp": "0.0.88",
+    "@upstash/context7-mcp": "4.9.19",
+    "axe-core": "4.14.1",
+    "chrome-devtools-mcp": "1.17.0",
+    "lighthouse": "13.9.1",
+    "playwright": "1.66.1"
+  }
+}

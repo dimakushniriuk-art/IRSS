@@ -1,0 +1,20 @@
+---
+description: Design system IRSS: un solo tema condiviso
+alwaysApply: false
+globs:
+  - crates/ui-*/**
+  - crates/ui-common/**
+  - crates/phone/web/**
+  - crates/server/src/console.rs
+  - crates/server/src/window.rs
+  - documentazione/**
+  - docs/interfaccia-*.md
+  - docs/design-os/**
+---
+
+# Design system
+
+- Fonte: `crates/ui-common/src/theme.rs`. Cliente, tecnico, server e chat usano lo stesso `theme::apply`.
+- Non duplicare colori, raggi o ombre nei crate UI.
+- Console e telefono allineano i colori semantici a quei token, senza copiare il layout desktop.
+- Catalogo componenti: `docs/design-os/COMPONENT-CATALOG.md`.

@@ -1,0 +1,19 @@
+---
+description: Componenti IRSS e stati obbligatori
+alwaysApply: false
+globs:
+  - crates/ui-*/**
+  - crates/ui-common/**
+  - crates/phone/web/**
+  - crates/server/src/console.rs
+  - crates/server/src/window.rs
+  - documentazione/**
+  - docs/interfaccia-*.md
+  - docs/design-os/**
+---
+
+# Componenti
+
+Riusare `theme::primary`, `danger`, `card`, `sheet`, `kicker`, `page`.
+Ogni controllo interattivo, quando ha senso, ha: default, hover, focus, active, selected, disabled, loading, success, warning, error, empty, offline.
+Non creare un secondo pulsante primario con stile diverso.

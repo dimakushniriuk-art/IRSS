@@ -8,3 +8,10 @@
 .env
 *.cdx.json
 /modelli-traduzione/
+/tools/design-os/node_modules/
+/tools/design-os/_visual.mjs
+/tools/design-os/_axe.mjs
+/docs/design-os/artifacts/
+/docs/design-os/backup/
+**/__pycache__/
+*.pyc

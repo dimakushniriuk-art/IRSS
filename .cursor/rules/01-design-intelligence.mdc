@@ -1,0 +1,20 @@
+---
+description: Quando usare l'intelligenza di design e le skill installate
+alwaysApply: false
+globs:
+  - crates/ui-*/**
+  - crates/ui-common/**
+  - crates/phone/web/**
+  - crates/server/src/console.rs
+  - crates/server/src/window.rs
+  - documentazione/**
+  - docs/interfaccia-*.md
+  - docs/design-os/**
+---
+
+# Design intelligence
+
+- Per scelte di layout, gerarchia, accessibilità: skill `ui-ux-pro-max` e `docs/design-os/DESIGN-PRINCIPLES.md`.
+- Query di ricerca: `python .cursor/skills/ui-ux-pro-max/scripts/search.py "<termini>" --domain ux`.
+- Se la ricerca non trova risultati, dirlo e usare i principi IRSS. Non inventare un match.
+- Le raccomandazioni generiche (glassmorphism, hero SaaS, palette viola) si scartano se contraddicono `irss-ui`.

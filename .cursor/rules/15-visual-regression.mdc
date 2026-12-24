@@ -1,0 +1,20 @@
+---
+description: Confronto visivo e baseline
+alwaysApply: false
+globs:
+  - crates/ui-*/**
+  - crates/ui-common/**
+  - crates/phone/web/**
+  - crates/server/src/console.rs
+  - crates/server/src/window.rs
+  - documentazione/**
+  - docs/interfaccia-*.md
+  - docs/design-os/**
+---
+
+# Regressione visiva
+
+- Baseline web: `docs/design-os/artifacts/phone/` dopo `design-os.py visual`.
+- Baseline egui: schermate in `documentazione/` e `docs/design-os/artifacts/`.
+- Confrontare prima/dopo sulla stessa dimensione. Segnalare differenze non richieste.
+- Non aggiornare una baseline per nascondere un difetto.

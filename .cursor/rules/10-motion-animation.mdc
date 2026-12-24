@@ -1,0 +1,20 @@
+---
+description: Movimento funzionale, rispetto di reduced motion
+alwaysApply: false
+globs:
+  - crates/ui-*/**
+  - crates/ui-common/**
+  - crates/phone/web/**
+  - crates/server/src/console.rs
+  - crates/server/src/window.rs
+  - documentazione/**
+  - docs/interfaccia-*.md
+  - docs/design-os/**
+---
+
+# Movimento
+
+- Animare solo ciò che spiega un cambiamento di stato (attesa, collegamento, conferma).
+- Skill: `animate`, `review-animations`, `animation-performance`, `interrupt-ui`.
+- Niente loop decorativi. Niente animazioni che ritardano Accetta, Termina o il consenso mouse.
+- Su web: rispettare `prefers-reduced-motion`.

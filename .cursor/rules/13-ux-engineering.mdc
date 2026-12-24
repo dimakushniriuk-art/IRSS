@@ -1,0 +1,21 @@
+---
+description: UX operativa: pochi passi, stato sempre visibile
+alwaysApply: false
+globs:
+  - crates/ui-*/**
+  - crates/ui-common/**
+  - crates/phone/web/**
+  - crates/server/src/console.rs
+  - crates/server/src/window.rs
+  - documentazione/**
+  - docs/interfaccia-*.md
+  - docs/design-os/**
+---
+
+# UX
+
+- Il tecnico vede sempre cliente, macchina e permessi.
+- Il cliente vede sempre se mouse e tastiera sono abilitati.
+- Errori: cosa è successo e cosa fare.
+- Non nascondere funzioni dietro menu se oggi sono in barra, salvo richiesta.
+- Skill: `impeccable` in modo Operate.

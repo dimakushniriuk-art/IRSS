@@ -19,6 +19,7 @@ Queste istruzioni valgono per Claude Code, Cursor e qualsiasi altro strumento. `
 - Regole: niente `unsafe`; solo licenze permissive (`cargo deny check`); `cargo fmt`, `cargo clippy -D warnings` e test con e senza `--features irss-ca-tool/sim-usb,irss-ui-client/sim-usb,irss-server/sim-usb,irss-ui-tech/sim-usb`.
 - La feature `sim-usb` è solo per sviluppo: non deve mai compilare in rilascio.
 - Clean room: non leggere né copiare codice GPL/AGPL (per esempio RustDesk); registrare le fonti consultate in `docs/clean-room.md`.
+- Interfaccia: seguire `docs/design-os/README.md`. Non cambiare lo stile approvato senza richiesta di Dima. Non introdurre React o shadcn nel prodotto.
 
 ## Documentazione delle funzioni
 

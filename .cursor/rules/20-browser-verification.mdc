@@ -1,0 +1,20 @@
+---
+description: Verifica nel browser o in finestra vera
+alwaysApply: false
+globs:
+  - crates/ui-*/**
+  - crates/ui-common/**
+  - crates/phone/web/**
+  - crates/server/src/console.rs
+  - crates/server/src/window.rs
+  - documentazione/**
+  - docs/interfaccia-*.md
+  - docs/design-os/**
+---
+
+# Verifica
+
+- Superfici web: Playwright MCP o `python scripts/design-os.py visual`. Screenshot obbligatori.
+- Superfici egui: finestra vera (Xvfb su Linux). La compilazione non basta.
+- Controllare console, overflow, contrasto, tastiera.
+- MCP: `.cursor/mcp.json`. Non dichiarare operativo un server non verificato.

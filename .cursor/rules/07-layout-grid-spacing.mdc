@@ -1,0 +1,20 @@
+---
+description: Layout, riquadro e spaziature IRSS
+alwaysApply: false
+globs:
+  - crates/ui-*/**
+  - crates/ui-common/**
+  - crates/phone/web/**
+  - crates/server/src/console.rs
+  - crates/server/src/window.rs
+  - documentazione/**
+  - docs/interfaccia-*.md
+  - docs/design-os/**
+---
+
+# Layout
+
+- Ogni pagina resta nel riquadro e si scorre (`theme::page`, `page_both`, `modal_body`).
+- Spaziatura base 8 px. Padding pulsante 12×6. Altezza interazione 30.
+- Colonne laterali si impilano sotto la soglia (`theme::stacked`).
+- Niente contenuto fuori dalla finestra. Barre di scorrimento afferrabili.

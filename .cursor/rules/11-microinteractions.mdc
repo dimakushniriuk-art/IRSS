@@ -1,0 +1,20 @@
+---
+description: Microinterazioni e feedback immediato
+alwaysApply: false
+globs:
+  - crates/ui-*/**
+  - crates/ui-common/**
+  - crates/phone/web/**
+  - crates/server/src/console.rs
+  - crates/server/src/window.rs
+  - documentazione/**
+  - docs/interfaccia-*.md
+  - docs/design-os/**
+---
+
+# Microinterazioni
+
+- Hover e pressione visibili. Focus visibile da tastiera.
+- Azioni pericolose chiedono conferma (Termina, chiusura finestra).
+- Skill: `emil-design-eng`.
+- Feedback entro il frame successivo: stato del pulsante, messaggio, disabilitazione durante l'attesa.
