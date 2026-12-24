@@ -4,7 +4,8 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 
 ## Dove siamo (24 dicembre 2026)
 
-- **Avvio semplice su Windows (24/12, richiesta di Dima):** gli `.exe` da soli fanno lampeggiare una finestra e si chiudono. Nel pacchetto di prova ci sono `IRSS-server.bat`, `IRSS-cliente.bat`, `IRSS-tecnico.bat` e `IRSS-aggiorna.bat`: un file per programma, CA e chiavi simulate create da sole, PIN `123456` e `222222`. `IRSS-aggiorna.bat` sostituisce i programmi dopo una modifica e lascia CA, chiavi e dati. Il server resta una finestra nera, senza interfaccia grafica. I file `irss-cliente.cfg` e `irss-tecnico.cfg` stanno nel pacchetto e vengono riscritti dai `.bat`: senza `irss-cliente.cfg` il cliente mostra «Program not configured». Pull request #35, ramo `cursor/avvio-prove-windows-95ad`. Non mergiare finché Dima non lo dice.
+- **Interfaccia del server (24/12, richiesta di Dima):** sul PC `irss-server.exe` da solo si chiudeva subito, perché era solo a riga di comando. Ora senza argomenti apre la finestra «IRSS - Server», crea la CA di sviluppo se manca `irss-ca-tool` nella stessa cartella, e resta acceso finché la finestra è aperta. Ascolto di laboratorio: `127.0.0.1:4433`. `avvia` resta per il terminale. `IRSS-server.bat` apre la stessa finestra. Provato con finestra vera su Linux (Xvfb). Da provare sul PC Windows di Dima.
+- **Avvio semplice su Windows (24/12, richiesta di Dima):** nel pacchetto di prova ci sono `IRSS-server.bat`, `IRSS-cliente.bat`, `IRSS-tecnico.bat` e `IRSS-aggiorna.bat`: un file per programma, CA e chiavi simulate create da sole, PIN `123456` e `222222`. `IRSS-aggiorna.bat` sostituisce i programmi dopo una modifica e lascia CA, chiavi e dati. I file `irss-cliente.cfg` e `irss-tecnico.cfg` stanno nel pacchetto e vengono riscritti dai `.bat`: senza `irss-cliente.cfg` il cliente mostra «Program not configured». Pull request #35 mergiata: `main` è a `01fda74`.
 - **Sessione del tecnico (24/12, richiesta di Dima):** dalla barra si ferma il video senza chiudere il collegamento, si copre il monitor del cliente («Supporto remoto collegato e sta lavorando»), si bloccano mouse e touch locali e si fermano i file nei due sensi. La fotocamera registra ciò che il tecnico vede e salva da sola un file IVF. Ricerca e testi di sicurezza non ci sono più. La chat è una finestra a comparsa, come il telefono; partecipanti e stato del mouse stanno nel menu Session della chat; il video riempie la finestra. Pull request #36 mergiata: `main` è a `7cd73e3`.
 - **Prossimo lavoro senza Dima:** qualità dello schermo su QUIC, che oggi non sale con la banda; poi i difetti medi dell'esame. Fuori dai blocchi restano collaudo Windows, chiavette vere, dominio, telefoni veri.
 
@@ -68,12 +69,13 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 - **Layout delle pagine (23/12):** ogni finestra resta nel riquadro e si scorre; colonne impilate se stretta; barre di scorrimento sempre visibili; icone e testi corti. Vale per cliente, tecnico, chat, console HTTPS e pagina del telefono. I consensi di sicurezza restano. Provato con finestre vere su Linux, anche a 480×400 e 520×420.
 - **Layout delle pagine, PR #34 (23/12):** ramo `cursor/design-layout-scroll-06cc`, aperta. Riallineata a `main` dopo la PR #33: disposizione nuova, più le correzioni dell'esame del codice.
 - **Prossimo lavoro senza Dima:** qualità dello schermo su QUIC, che oggi non sale con la banda; poi i difetti medi dell'esame. Fuori dai blocchi restano collaudo Windows, chiavette vere, dominio, telefoni veri.
-- **Serve da Dima:** secondo revisore, secondo custode della CA, dominio; YubiKey vere prima di chiudere il passo 6; merge della PR #34 quando la CI è verde; decidere se togliere la chiave del tecnico deve chiudere la sessione aperta; prove insieme sul PC, sulle chiavette e sui telefoni.
+- **Serve da Dima:** secondo revisore, secondo custode della CA, dominio; YubiKey vere prima di chiudere il passo 6; merge della PR #34 quando la CI è verde; decidere se togliere la chiave del tecnico deve chiudere la sessione aperta; prove insieme sul PC (compresa la nuova finestra del server), sulle chiavette e sui telefoni.
 
 ## Cosa è stato fatto e perché
 
 | Data | Fatto | Perché |
 |---|---|---|
+| 2026-12-24 | Finestra del server: `irss-server` senza argomenti apre l’interfaccia e accende il centralino | Sul PC di Dima l’exe del server si chiudeva subito e non compariva nessuna interfaccia |
 | 2026-12-24 | Avvio semplice su Windows: un `.bat` per server, cliente, tecnico e aggiornamento | Dima deve avviare i tre programmi sul PC per le prove, senza riga di comando |
 | 2026-12-23 | Esame di tutto il codice e correzioni, con prove di regressione | Dima ha chiesto di cercare buchi ed errori prima del collaudo |
 | 2026-12-22 | Documentazione che segue lo sviluppo: catalogo, `--aggiorna` / `--controlla`, controllo in CI | Se cambia una funzione, la sua cartella non può restare indietro |
@@ -157,6 +159,10 @@ $B/irss-server firma-console --usb /percorso/chiavetta-admin --pin 333333 --sfid
 # Postazione CA, separata dal centralino:
 $B/irss-ca-tool postazione --ca ./ca --dev
 
+# Finestra del server (senza argomenti): accende il centralino e mostra lo stato.
+# Senza irss-server.cfg usa ca/, dati/ e server.der nella cartella del programma.
+$B/irss-server
+
 # Finestra completa del cliente (al posto di «attendi»): file irss-cliente.cfg con
 # server, cert-server, radice, revoche (ed eventualmente chiave = /percorso/chiavetta)
 $B/irss-ui-client --config irss-cliente.cfg
@@ -198,7 +204,7 @@ Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 | `hwkey-tech` | Interfaccia `TechKey`, simulazione USB, stub FIDO2 che rifiuta senza hardware |
 | `ca-tool` | CA di sviluppo: macchine, tecnici, amministratore, rinnovo, riserva, revoche, postazione |
 | `ui-client` | Finestra completa (`app.rs`), configurazione (`config.rs`), immagine QR (`qr.rs`), chiave/codice/attesa/«Accetta» (`rete.rs`), vista della sessione con consenso a mouse e tastiera (`window.rs`), sessione (`session.rs`); comandi `qr` e `attendi` per le prove |
-| `server` | `Broker` + archivio SQLite (`store.rs`) + registro a catena e firme (`audit.rs`) + console HTTPS (`console.rs`) + comandi `avvia`, `backup`, `ripristina`, `blocca`, `sblocca`, `verifica-registro`, `esporta-registro`, `firma-console`, `verifica-qr`, `prova-sessione` |
+| `server` | Finestra (`window.rs`, senza argomenti) + `Broker` + archivio SQLite (`store.rs`) + registro a catena e firme (`audit.rs`) + console HTTPS (`console.rs`) + comandi `avvia`, `backup`, `ripristina`, `blocca`, `sblocca`, `verifica-registro`, `esporta-registro`, `firma-console`, `verifica-qr`, `prova-sessione` |
 | `screen` | Cattura (Windows), sorgente sintetica, riquadri LZ4, video VP8 con ritocco senza perdita (`video.rs`), decodifica controllata, esempio `misura-schermo` |
 | `input` | Eventi mouse/tastiera, filtro `InputGate`, invio su Windows |
 | `transport` | Relay QUIC + TCP + API, canale TLS 1.3 legato alle chiavi, sessione con battito e controllo della chiave |

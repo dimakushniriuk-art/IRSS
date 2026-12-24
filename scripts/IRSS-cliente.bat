@@ -21,7 +21,7 @@ if errorlevel 1 (
 
 tasklist /FI "IMAGENAME eq irss-server.exe" | find /I "irss-server.exe" >nul
 if errorlevel 1 (
-  echo Accendo il server in una finestra nera...
+  echo Accendo il server...
   start "IRSS - server" "%~dp0IRSS-server.bat"
 )
 

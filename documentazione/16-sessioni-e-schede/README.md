@@ -38,7 +38,7 @@ Indicatori della sessione (vedere, comando, file, schermo, Termina):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `d3a0e8f7f800dc3d9eeaf6a7ba95600185a51c40b759efaea396a51d36037967`
+- Impronta dei sorgenti: `6315065222cab345b7b10db4bc91b9cea473c0d3295bf54fc0b5bd0686d49705`
 - Sorgenti: `crates/server`, `crates/transport`, `crates/ui-tech`
 - Programmi: `irss-server`, `irss-ui-tech`
 
@@ -48,6 +48,11 @@ Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 irss-server: centralino (fase 0)
 
 Comandi:
+  (nessuno) | finestra [--config FILE]
+      apre la finestra del centralino e lo accende. Senza --config legge
+      irss-server.cfg accanto al programma; se manca, usa ca/, dati/ e
+      server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
+      Se manca la CA e c'e' irss-ca-tool, crea la CA di sviluppo.
   verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
       verifica un codice di assistenza (testo IRSS1-... o base45)
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR
