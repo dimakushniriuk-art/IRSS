@@ -1,0 +1,21 @@
+---
+description: Adattamento delle finestre e delle pagine web IRSS
+alwaysApply: false
+globs:
+  - crates/ui-*/**
+  - crates/ui-common/**
+  - crates/phone/web/**
+  - crates/server/src/console.rs
+  - crates/server/src/window.rs
+  - documentazione/**
+  - docs/interfaccia-*.md
+  - docs/design-os/**
+---
+
+# Responsive
+
+- Desktop: verificare almeno 1440×900 e una finestra stretta (circa 480–520 di larghezza per egui).
+- Telefono: 390×844 e 768×1024 sulla pagina `telefono.html`.
+- Console: 1366×768 e 390×844.
+- Comando: `python scripts/design-os.py visual` per la pagina telefono.
+- Finestre egui: screenshot con finestra vera, non solo compilazione.

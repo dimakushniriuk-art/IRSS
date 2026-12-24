@@ -1,0 +1,20 @@
+---
+description: Sistema colore IRSS e contrasto
+alwaysApply: false
+globs:
+  - crates/ui-*/**
+  - crates/ui-common/**
+  - crates/phone/web/**
+  - crates/server/src/console.rs
+  - crates/server/src/window.rs
+  - documentazione/**
+  - docs/interfaccia-*.md
+  - docs/design-os/**
+---
+
+# Colore
+
+- Ruoli: BG, PANEL, TEXT, MUTED, ACCENT, OK, DANGER, INFO, FILES. Vedi `theme.rs`.
+- Un solo accento per l'azione principale.
+- Verde, rosso, blu e verde acqua hanno un significato fisso: non riusarli come decorazione.
+- Verifica contrasto: `python scripts/design-os.py audit`.

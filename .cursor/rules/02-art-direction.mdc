@@ -1,0 +1,20 @@
+---
+description: Direzione artistica IRSS: identità già approvata, niente redesign spontaneo
+alwaysApply: false
+globs:
+  - crates/ui-*/**
+  - crates/ui-common/**
+  - crates/phone/web/**
+  - crates/server/src/console.rs
+  - crates/server/src/window.rs
+  - documentazione/**
+  - docs/interfaccia-*.md
+  - docs/design-os/**
+---
+
+# Direzione artistica
+
+- Direzione attuale: chiara, calda, industriale, più grafica che «stile IT». Approvata da Dima il 21/12/2026.
+- Un solo accento. Disegni egui al posto di illustrazioni stock.
+- Un redesign parte solo da una richiesta esplicita. In quel caso confrontare 2–3 direzioni in `docs/design-os/INNOVATION-GUIDELINES.md` e far scegliere.
+- Skill utili: `frontend-design`, `brand-guidelines`, `taste-skill`. Il brief IRSS vince sempre.

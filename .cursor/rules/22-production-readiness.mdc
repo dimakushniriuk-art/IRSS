@@ -1,0 +1,22 @@
+---
+description: Prontezza: build, test, niente punteggi inventati
+alwaysApply: false
+globs:
+  - crates/ui-*/**
+  - crates/ui-common/**
+  - crates/phone/web/**
+  - crates/server/src/console.rs
+  - crates/server/src/window.rs
+  - documentazione/**
+  - docs/interfaccia-*.md
+  - docs/design-os/**
+---
+
+# Prontezza
+
+Prima di chiudere un lavoro visivo:
+- `cargo fmt`, clippy, test del workspace come da AGENTS.md
+- verifica visiva della superficie toccata
+- `python scripts/documentazione.py --controlla` se è cambiata una funzione
+- report: modifiche, decisioni, test eseguiti, limiti, aperti
+Non assegnare 90/100 se i test non sono stati eseguiti.

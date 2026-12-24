@@ -1,0 +1,21 @@
+---
+description: Accessibilità WCAG 2.2 AA sulle superfici IRSS
+alwaysApply: false
+globs:
+  - crates/ui-*/**
+  - crates/ui-common/**
+  - crates/phone/web/**
+  - crates/server/src/console.rs
+  - crates/server/src/window.rs
+  - documentazione/**
+  - docs/interfaccia-*.md
+  - docs/design-os/**
+---
+
+# Accessibilità
+
+- Contrasto testo ≥ 4,5:1. Non affidarsi al solo colore.
+- Tastiera: Tab, Invio, Esc dove c'è un dialogo.
+- Bersagli tocco sulla pagina telefono ≥ 44 px.
+- Pagina telefono: `python scripts/design-os.py accessibility`.
+- egui: etichette sui pulsanti a icona (tooltip o testo).

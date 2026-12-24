@@ -1,0 +1,20 @@
+---
+description: Qualità visiva: allineamento, densità, niente rumore
+alwaysApply: false
+globs:
+  - crates/ui-*/**
+  - crates/ui-common/**
+  - crates/phone/web/**
+  - crates/server/src/console.rs
+  - crates/server/src/window.rs
+  - documentazione/**
+  - docs/interfaccia-*.md
+  - docs/design-os/**
+---
+
+# Qualità visiva
+
+- Allineamenti sulla griglia da 8 px.
+- Densità da strumento di lavoro, non da landing.
+- Ombre solo quelle di `theme::SHADOW`.
+- Dopo la modifica: screenshot e controllo overflow, testi tagliati, sovrapposizioni.

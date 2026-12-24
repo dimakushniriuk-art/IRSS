@@ -1,0 +1,20 @@
+---
+description: Token di design IRSS: usare le costanti, non hex sparsi
+alwaysApply: false
+globs:
+  - crates/ui-*/**
+  - crates/ui-common/**
+  - crates/phone/web/**
+  - crates/server/src/console.rs
+  - crates/server/src/window.rs
+  - documentazione/**
+  - docs/interfaccia-*.md
+  - docs/design-os/**
+---
+
+# Token
+
+- Colori, ombra, raggi, spaziature di base stanno in `theme.rs`.
+- Nuovo colore: aggiungerlo come costante nominata, con ruolo semantico, poi usarlo.
+- Vietato ripetere `#D94A1E` o altri hex nei widget se esiste già la costante.
+- Elenco: `docs/design-os/DESIGN-TOKENS.md`.

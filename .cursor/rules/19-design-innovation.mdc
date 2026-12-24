@@ -1,0 +1,20 @@
+---
+description: Innovazione solo se migliora il lavoro reale
+alwaysApply: false
+globs:
+  - crates/ui-*/**
+  - crates/ui-common/**
+  - crates/phone/web/**
+  - crates/server/src/console.rs
+  - crates/server/src/window.rs
+  - documentazione/**
+  - docs/interfaccia-*.md
+  - docs/design-os/**
+---
+
+# Innovazione
+
+- Innovare flusso, consenso, densità, feedback. Non decorare.
+- Direzioni ammesse: industrial, enterprise, command-center, high-density, progressive disclosure.
+- Non applicare uno stile futuristico a IRSS.
+- Dettaglio: `docs/design-os/INNOVATION-GUIDELINES.md`.
