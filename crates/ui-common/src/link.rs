@@ -421,6 +421,15 @@ impl ChatLink {
         self.files_ui.lock().map(|u| u.clone()).unwrap_or_default()
     }
 
+    /// Accende o spegne i file in questa sessione. Non concede più di quanto
+    /// il cliente aveva accettato: chi chiama passa già il valore filtrato.
+    pub fn set_files_allowed(&self, on: bool) {
+        self.files.set_allowed(on);
+        if let Ok(mut u) = self.files_ui.lock() {
+            u.allowed = on;
+        }
+    }
+
     fn job(&self, j: Job) -> Option<Job> {
         match self.jobs.lock().ok().and_then(|g| g.clone()) {
             Some(tx) => tx.send(j).err().map(|e| e.0),
@@ -1110,15 +1119,6 @@ pub fn parse_console(line: &str) -> Result<Option<ChatAction>, String> {
             .map(|id| Some(ChatAction::Confirm(id)))
             .map_err(|_| "usage: /ok NUMBER".into());
     }
-    if let Some(t) = line.strip_prefix("/critico ") {
-        return Ok(Some(ChatAction::Text {
-            text: t.into(),
-            critical: true,
-        }));
-    }
-    if let Some(c) = line.strip_prefix("/sicurezza ") {
-        return Ok(Some(ChatAction::Safety(c.trim().to_ascii_uppercase())));
-    }
     if let Some(a) = line.strip_prefix("/comando") {
         return match a.trim() {
             "si" | "sì" => Ok(Some(ChatAction::Control(true))),
@@ -1140,15 +1140,11 @@ pub fn parse_console(line: &str) -> Result<Option<ChatAction>, String> {
             ))
         };
     }
-    if line == "/codici" {
-        return Err(irss_chat::SAFETY_TEXTS
-            .iter()
-            .map(|s| format!("{} = {}", s.code, s.texts[1]))
-            .collect::<Vec<_>>()
-            .join("\n"));
-    }
     if line.starts_with('/') {
-        return Err("Commands: text = chat · /ok N · /critico TEXT · /sicurezza CODE · /codici · /comando [si|no] · /lingua CODE · /invia PATH · /fine".into());
+        return Err(
+            "Commands: text = chat · /ok N · /comando [si|no] · /lingua CODE · /invia PATH · /fine"
+                .into(),
+        );
     }
     Ok(Some(ChatAction::Text {
         text: line.into(),

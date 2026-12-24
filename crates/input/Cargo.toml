@@ -17,3 +17,4 @@ thiserror = "2.0.21"
 
 [target.'cfg(windows)'.dependencies]
 enigo = "0.6.1"
+winsafe = { version = "0.0.29", default-features = false, features = ["user"] }

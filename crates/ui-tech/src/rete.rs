@@ -445,6 +445,9 @@ pub fn start_session(
     let (out_tx, mut out_rx) = mpsc::channel(256);
     let (ev_tx, mut ev_rx) = mpsc::channel(64);
     let flow = link_cfg.flow.clone().unwrap_or_default();
+    if let Ok(mut s) = shared.lock() {
+        s.session = irss_screen::SessionWant::start(link_cfg.files_allowed);
+    }
     let link = {
         let sh = shared.clone();
         let _guard = rt.enter();
@@ -621,10 +624,18 @@ pub fn start_session(
                             let Ok(mut s) = sh.lock() else { break };
                             if b == b"need-full" {
                                 s.decoder.reset();
-                            } else if let Some(irss_screen::ScreenCtrl::Monitors(list)) =
-                                irss_screen::ScreenCtrl::from_bytes(&b)
-                            {
-                                s.monitors = list;
+                            } else if let Some(ctrl) = irss_screen::ScreenCtrl::from_bytes(&b) {
+                                match ctrl {
+                                    irss_screen::ScreenCtrl::Monitors(list) => s.monitors = list,
+                                    irss_screen::ScreenCtrl::SessionState(st) => {
+                                        s.session = st;
+                                        lk.set_files_allowed(st.files);
+                                        if st.video {
+                                            s.decoder.reset();
+                                        }
+                                    }
+                                    _ => {}
+                                }
                             }
                             s.repaint();
                         }
@@ -664,10 +675,18 @@ pub fn start_session(
                     rec.event("Reconnected.");
                     channel = ch;
                     let lost = lk.resync();
+                    let session = sh.lock().ok().map(|s| s.session);
                     let out = resend.clone();
                     tokio::spawn(async move {
                         for m in held.into_iter().chain(lost) {
                             let _ = out.send(m).await;
+                        }
+                        if let Some(st) = session {
+                            let _ = out
+                                .send(Outgoing::Ctrl(
+                                    irss_screen::ScreenCtrl::Session(st).to_bytes(),
+                                ))
+                                .await;
                         }
                     });
                 }

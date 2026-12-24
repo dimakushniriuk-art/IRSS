@@ -9,6 +9,8 @@ Il consenso è in due tempi:
 
 Senza risposta entro 2 minuti la richiesta è rifiutata. Il cliente può accettare in sola visione o senza file. I dialoghi restano nella finestra: se è bassa, il contenuto si scorre. Sotto i 420 px Accetta e Rifiuta si impilano.
 
+Durante la sessione il tecnico può fermare il video, coprire il monitor del cliente, bloccare mouse e touch locali e fermare i file, senza chiudere il collegamento. Lo schermo del tecnico riempie la finestra; partecipanti e stato del mouse stanno nel menu Session della chat.
+
 ## Schermate
 
 Richiesta con Accetta / Rifiuta:
@@ -45,7 +47,7 @@ Fine sul tecnico, con il modulo del rapporto:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `255241bba365a7009c86a0a8c5b3ac937a38921275421622ea0bcbed9a137071`
+- Impronta dei sorgenti: `8be81011365f8fe7bc79eb496b5579308388409f65c7f9f6f94a66d070b7dccc`
 - Sorgenti: `crates/ui-client/src/window.rs`, `crates/ui-tech/src/viewer.rs`, `crates/server`, `crates/input`
 - Programmi: `irss-ui-client`, `irss-ui-tech`
 

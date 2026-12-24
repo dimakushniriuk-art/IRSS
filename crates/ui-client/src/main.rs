@@ -13,6 +13,8 @@ use std::process::ExitCode;
 mod app;
 #[cfg(feature = "sim-usb")]
 mod config;
+#[cfg(feature = "sim-usb")]
+mod privacy;
 #[cfg(all(test, feature = "sim-usb"))]
 mod prove;
 #[cfg(feature = "sim-usb")]
@@ -472,6 +474,16 @@ async fn session_window(
                 report: None,
                 files_ui,
                 hub: None,
+                session_ui: {
+                    let sh = sh.clone();
+                    Some(Arc::new(move |st| {
+                        if let Ok(mut s) = sh.lock() {
+                            s.session = st;
+                            s.repaint();
+                        }
+                    })
+                        as Arc<dyn Fn(irss_screen::SessionWant) + Send + Sync>)
+                },
             },
             rejoin,
         )

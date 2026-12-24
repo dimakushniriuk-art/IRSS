@@ -11,10 +11,12 @@ use serde::{Deserialize, Serialize};
 
 mod monitors;
 mod pointer;
+mod record;
 mod source;
 pub mod video;
-pub use monitors::{MonitorInfo, ScreenCtrl, synthetic_monitors};
+pub use monitors::{MonitorInfo, ScreenCtrl, SessionWant, synthetic_monitors};
 pub use pointer::draw_pointer;
+pub use record::ScreenRecord;
 #[cfg(windows)]
 pub use source::WindowsSource;
 pub use source::{FrameSource, SyntheticSource};

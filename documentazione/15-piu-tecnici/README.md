@@ -8,17 +8,17 @@ Il primo tecnico può invitare un collega con un codice `IRSSJ-…`. L’invitat
 
 ## Schermate
 
-Barra partecipanti nella sessione del tecnico (`Mario Rossi · command`, Ask command, Invite colleague):
+I partecipanti del tecnico stanno nel menu Session della chat a comparsa (`Tech Lab · command`, Release, Invite colleague).
 
-![Barra partecipanti](barra-partecipanti.png)
+![Partecipanti nella chat](barra-partecipanti.png)
 
 Finestra del cliente durante la stessa sessione:
 
 ![Cliente in sessione](cliente-in-sessione.png)
 
-Ctrl+K del tecnico, da cui si raggiungono anche le funzioni di sessione:
+La ricerca Ctrl+K non c’è più. La schermata sotto è della versione precedente.
 
-![Ctrl+K](invito-da-ctrlk.png)
+![Ricerca, versione precedente](invito-da-ctrlk.png)
 
 La prova con due tecnici veri insieme resta da fare sul PC.
 
@@ -28,7 +28,7 @@ La prova con due tecnici veri insieme resta da fare sul PC.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `3cb1130d3f6414c59447e32209f20b8e57524e658b5c15140d7005bb5e142d09`
+- Impronta dei sorgenti: `7f916279ed054517930a6ac428f50ccf09fec7a9493781676594c900553945ff`
 - Sorgenti: `crates/server`, `crates/ui-common`, `crates/ui-tech`, `crates/ui-client`
 - Programmi: `irss-ui-tech`, `irss-ui-client`
 
