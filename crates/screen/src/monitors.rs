@@ -21,6 +21,40 @@ pub struct MonitorInfo {
     pub primary: bool,
 }
 
+/// Comandi di sessione chiesti dal tecnico, senza chiudere il collegamento.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionWant {
+    /// Inviare lo schermo al tecnico.
+    pub video: bool,
+    /// Schermo nero sul PC del cliente.
+    pub privacy: bool,
+    /// Mouse e touch locali bloccati sul PC del cliente.
+    pub local_lock: bool,
+    /// Trasferimento file, solo se il cliente li ha concessi.
+    pub files: bool,
+}
+
+impl Default for SessionWant {
+    fn default() -> Self {
+        SessionWant {
+            video: true,
+            privacy: false,
+            local_lock: false,
+            files: false,
+        }
+    }
+}
+
+impl SessionWant {
+    /// Stato iniziale: video acceso, file solo se concessi.
+    pub fn start(files: bool) -> Self {
+        SessionWant {
+            files,
+            ..Self::default()
+        }
+    }
+}
+
 /// Messaggi di controllo dello schermo (monitor e puntatore).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ScreenCtrl {
@@ -37,6 +71,10 @@ pub enum ScreenCtrl {
     },
     /// Un pezzo di schermo è andato perso: rimandare un'immagine intera.
     NeedFull,
+    /// Il tecnico chiede pausa video, privacy, blocco locale o file.
+    Session(SessionWant),
+    /// La macchina conferma lo stato applicato.
+    SessionState(SessionWant),
 }
 
 impl ScreenCtrl {
@@ -78,4 +116,31 @@ pub fn synthetic_monitors() -> Vec<MonitorInfo> {
             primary: false,
         },
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn comandi_di_sessione_andata_e_ritorno() {
+        let want = SessionWant {
+            video: false,
+            privacy: true,
+            local_lock: true,
+            files: false,
+        };
+        let bytes = ScreenCtrl::Session(want).to_bytes();
+        assert_eq!(
+            ScreenCtrl::from_bytes(&bytes),
+            Some(ScreenCtrl::Session(want))
+        );
+        let state = ScreenCtrl::SessionState(want).to_bytes();
+        assert_eq!(
+            ScreenCtrl::from_bytes(&state),
+            Some(ScreenCtrl::SessionState(want))
+        );
+        assert!(SessionWant::start(true).files);
+        assert!(SessionWant::default().video);
+    }
 }

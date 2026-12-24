@@ -65,6 +65,8 @@ pub enum Icon {
     Refresh,
     /// Schermata / cattura.
     Camera,
+    /// Pausa del video.
+    Pause,
 }
 
 /// Disegna un'icona nel riquadro `rect` con il colore `color`.
@@ -289,6 +291,10 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
             circle(12.0, 13.0, 3.5);
             line(&[(8.0, 7.0), (10.0, 4.0), (14.0, 4.0), (16.0, 7.0)]);
             line(&[(9.0, 21.0), (15.0, 21.0)]);
+        }
+        Icon::Pause => {
+            line(&[(8.0, 5.0), (8.0, 19.0)]);
+            line(&[(16.0, 5.0), (16.0, 19.0)]);
         }
     }
 }

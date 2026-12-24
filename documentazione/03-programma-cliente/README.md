@@ -11,7 +11,7 @@ La finestra è in inglese. Ogni pagina resta nel riquadro: si scorre se la fines
 1. Chiave trovata e PIN.
 2. Codice QR da dare al tecnico.
 3. Richiesta del tecnico: Accetta o Rifiuta, con i permessi.
-4. Sessione: mouse e tastiera del tecnico restano bloccati finché il cliente non li abilita.
+4. Sessione: mouse e tastiera del tecnico restano bloccati finché il cliente non li abilita. La chat si apre a comparsa. Il tecnico può mettere il monitor nero, bloccare mouse e touch locali, e fermare video e file.
 5. Riepilogo a fine sessione.
 
 Togliere la chiave chiude tutto. Termina chiude subito, senza domande.
@@ -36,7 +36,7 @@ Togliere la chiave chiude tutto. Termina chiude subito, senza domande.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `94ea916c551b967eb94efd99eb2dcdb92becff6a33da16753c174cbdc5fda356`
+- Impronta dei sorgenti: `5c667e5ab9b24799b72ccb356e25c2490b65475294fecc025b82a9d4aaf87e97`
 - Sorgenti: `crates/ui-client`
 - Programmi: `irss-ui-client`
 

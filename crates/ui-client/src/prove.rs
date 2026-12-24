@@ -383,6 +383,7 @@ fn avvia_macchina_con(
             report: None,
             files_ui: None,
             hub: None,
+            session_ui: None,
         },
     ));
     (cmd_tx, task, client)
@@ -723,6 +724,7 @@ fn avvia_stanza(m: &Mondo, started: rete::Started) -> Stanza {
         report: None,
         files_ui: None,
         hub: Some(hub.clone()),
+        session_ui: None,
     };
     let rejoin = crate::session::Rejoin {
         client: client.clone(),

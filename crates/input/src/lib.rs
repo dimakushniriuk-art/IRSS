@@ -286,6 +286,9 @@ impl Injector for LogInjector {
     }
 }
 
+mod local;
+pub use local::set_local_blocked;
+
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]

@@ -2,6 +2,11 @@
 
 Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a ogni sessione di lavoro.
 
+## Dove siamo (24 dicembre 2026)
+
+- **Sessione del tecnico (24/12, richiesta di Dima):** dalla barra si ferma il video senza chiudere il collegamento, si copre il monitor del cliente («Supporto remoto collegato e sta lavorando»), si bloccano mouse e touch locali e si fermano i file nei due sensi. La fotocamera registra ciò che il tecnico vede e salva da sola un file IVF. Ricerca e testi di sicurezza non ci sono più. La chat è una finestra a comparsa, come il telefono; partecipanti e stato del mouse stanno nel menu Session della chat; il video riempie la finestra. Ramo `cursor/controlli-sessione-tecnico-bbbd`. Non mergiare finché Dima non lo dice.
+- **Prossimo lavoro senza Dima:** qualità dello schermo su QUIC, che oggi non sale con la banda; poi i difetti medi dell'esame. Fuori dai blocchi restano collaudo Windows, chiavette vere, dominio, telefoni veri.
+
 ## Dove siamo (23 dicembre 2026)
 
 - **Lavoro da due strumenti (22/12):** Dima può lavorare da Claude Code e da Cursor. La memoria condivisa è solo il repository GitHub, ramo `main`. Istruzioni identiche in `CLAUDE.md` e `AGENTS.md`; procedura in [lavoro-condiviso.md](lavoro-condiviso.md). Le chat dei due strumenti non si vedono: ogni avanzamento va scritto qui e pushato.
@@ -134,7 +139,7 @@ $B/irss-ui-client qr --usb /percorso/chiavetta --pin 123456 --server 127.0.0.1:4
 $B/irss-ui-tech assisti --server 127.0.0.1:4433 --cert-server server.der --usb /percorso/chiavetta-tecnico --pin 222222 --radice ca/radice.anchor --revoche ca/revoche.crl --codice IRSS1-...
 # Il tecnico apre una finestra con lo schermo del cliente (--senza-finestra: solo terminale).
 # Fuori da Windows il cliente invia uno schermo sintetico e stampa gli eventi invece di eseguirli.
-# Il cliente risponde a/v/c/r. Nella chat: /invia PERCORSO, /ok N (cliente), /critico, /sicurezza, /codici (tecnico). Togliere la chiavetta del cliente: la sessione si chiude su entrambi i lati.
+# Il cliente risponde a/v/c/r. Nella chat: /invia PERCORSO, /ok N (cliente), /lingua, /comando. Togliere la chiavetta del cliente: la sessione si chiude su entrambi i lati.
 $B/irss-server verifica-registro --dati ./dati
 $B/irss-server esporta-registro --dati ./dati --uscita registro-export.txt
 

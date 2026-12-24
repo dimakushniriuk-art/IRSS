@@ -75,6 +75,8 @@ struct HubState {
     /// Chiede un'immagine intera alla cattura.
     reset: Option<Arc<AtomicBool>>,
     last_reset: Option<Instant>,
+    /// Comandi di sessione del tecnico (video, privacy, mouse locale, file).
+    session: Option<Arc<dyn Fn(irss_screen::SessionWant) + Send + Sync>>,
 }
 
 impl HubState {
@@ -151,12 +153,21 @@ impl GuestHub {
         link: Arc<ChatLink>,
         reset: Arc<AtomicBool>,
         host_out: mpsc::Sender<Outgoing>,
+        session: Arc<dyn Fn(irss_screen::SessionWant) + Send + Sync>,
     ) {
         let mut s = self.state();
         s.host_out = Some(host_out);
         s.input = Some(input);
         s.link = Some(link);
         s.reset = Some(reset);
+        s.session = Some(session);
+    }
+
+    /// Applica un comando di sessione arrivato da un tecnico.
+    pub fn apply_session(&self, want: irss_screen::SessionWant) {
+        if let Some(f) = self.state().session.clone() {
+            f(want);
+        }
     }
 
     /// Il cliente ha accettato questa persona (nome mostrato sulla richiesta).
@@ -301,6 +312,7 @@ impl GuestHub {
         s.host_out = None;
         s.link = None;
         s.reset = None;
+        s.session = None;
     }
 }
 
@@ -322,6 +334,16 @@ fn now_ms() -> u64 {
 pub fn tech_input_recent() -> bool {
     let last = LAST_TECH_INPUT.load(Ordering::Relaxed);
     last != 0 && now_ms().saturating_sub(last) < 1000
+}
+
+fn session_text(s: irss_screen::SessionWant) -> String {
+    format!(
+        "session controls: video {}, privacy {}, local mouse {}, files {}",
+        if s.video { "on" } else { "paused" },
+        if s.privacy { "on" } else { "off" },
+        if s.local_lock { "locked" } else { "free" },
+        if s.files { "on" } else { "off" },
+    )
 }
 
 /// Da dove prendere lo schermo.
@@ -379,6 +401,8 @@ pub(crate) enum InputMsg {
     Release,
     /// Schermo scelto: origine e dimensione per il mouse.
     Monitor { x: i32, y: i32, w: u32, h: u32 },
+    /// Mouse e touch locali bloccati dal tecnico.
+    LocalLock(bool),
 }
 
 /// Dati per rientrare nella sessione già accettata se cade la rete.
@@ -419,6 +443,8 @@ pub struct Front {
     pub files_ui: Option<std::sync::Arc<std::sync::Mutex<irss_ui_common::FilesUi>>>,
     /// Tecnici invitati (`None`: sessione 1 a 1, hub interno).
     pub hub: Option<GuestHub>,
+    /// Stato dei comandi di sessione per la finestra (`None`: terminale).
+    pub session_ui: Option<Arc<dyn Fn(irss_screen::SessionWant) + Send + Sync>>,
 }
 
 /// Interfaccia da terminale.
@@ -452,6 +478,7 @@ pub fn console_front(peer: &str) -> Front {
         report: None,
         files_ui: None,
         hub: None,
+        session_ui: None,
     }
 }
 
@@ -544,12 +571,56 @@ async fn machine_session_inner(
     // Input: un thread dedicato che possiede filtro e iniettore.
     let (in_tx, in_rx) = std::sync::mpsc::channel::<InputMsg>();
     let reset_enc = Arc::new(AtomicBool::new(false));
+    let stop = Arc::new(AtomicBool::new(false));
+    let video_on = Arc::new(AtomicBool::new(true));
+    let (sel_tx, sel_rx) = std::sync::mpsc::channel::<u32>();
+    let session_now = Arc::new(Mutex::new(irss_screen::SessionWant::start(profile.files)));
+    let apply_session = {
+        let video_on = video_on.clone();
+        let reset_enc = reset_enc.clone();
+        let link = link.clone();
+        let in_tx = in_tx.clone();
+        let out = out_tx.clone();
+        let show = front.show.clone();
+        let session_ui = front.session_ui.clone();
+        let session_now = session_now.clone();
+        let files_granted = profile.files;
+        Arc::new(move |want: irss_screen::SessionWant| {
+            let applied = irss_screen::SessionWant {
+                video: want.video,
+                privacy: want.privacy,
+                local_lock: want.local_lock,
+                files: want.files && files_granted,
+            };
+            let changed = session_now.lock().map(|s| *s != applied).unwrap_or(true);
+            let was_video = video_on.swap(applied.video, Ordering::Relaxed);
+            if applied.video && !was_video {
+                reset_enc.store(true, Ordering::Relaxed);
+            }
+            let _ = in_tx.send(InputMsg::LocalLock(applied.local_lock));
+            link.set_files_allowed(applied.files);
+            if let Ok(mut now) = session_now.lock() {
+                *now = applied;
+            }
+            if let Some(ui) = &session_ui {
+                ui(applied);
+            }
+            if changed {
+                show(irss_ui_common::Line::System(session_text(applied)));
+            }
+            let _ = out.try_send(Outgoing::Ctrl(
+                irss_screen::ScreenCtrl::SessionState(applied).to_bytes(),
+            ));
+        }) as Arc<dyn Fn(irss_screen::SessionWant) + Send + Sync>
+    };
     hub.start(
         in_tx.clone(),
         link.clone(),
         reset_enc.clone(),
         wire_tx.clone(),
+        apply_session.clone(),
     );
+    apply_session(irss_screen::SessionWant::start(profile.files));
     // Solo per il primo tecnico: gli invitati hanno già avuto la loro copia.
     let host_tx = wire_tx;
     let ctl_tx = in_tx.clone();
@@ -603,14 +674,12 @@ async fn machine_session_inner(
             }
         })
     };
-    let stop = Arc::new(AtomicBool::new(false));
-    let (sel_tx, sel_rx) = std::sync::mpsc::channel::<u32>();
-
     // Cattura: un thread dedicato, regolato dal flusso (nessuna coda di immagini).
     // La sorgente nasce qui: su Windows lo schermo è legato al thread.
     let capture = {
         let stop = stop.clone();
         let reset_enc = reset_enc.clone();
+        let video_on = video_on.clone();
         let out = out_tx.clone();
         let flow = flow.clone();
         let in_tx = in_tx.clone();
@@ -636,6 +705,7 @@ async fn machine_session_inner(
                     stop: &stop,
                     reset: &reset_enc,
                     select: &sel_rx,
+                    video: &video_on,
                 },
                 |m| {
                     let _ = in_tx.send(InputMsg::Monitor {
@@ -708,6 +778,12 @@ async fn machine_session_inner(
                     inj.set_monitor(x, y, w, h);
                     continue;
                 }
+                InputMsg::LocalLock(on) => {
+                    if let Err(e) = irss_input::set_local_blocked(on) {
+                        eprintln!("{e}");
+                    }
+                    continue;
+                }
             };
             let checked =
                 InputEvent::from_bytes(&bytes).and_then(|ev| gate.check(ev, Instant::now()));
@@ -730,12 +806,14 @@ async fn machine_session_inner(
         for ev in gate.release_all() {
             let _ = inj.inject(&ev);
         }
+        let _ = irss_input::set_local_blocked(false);
     });
 
     let events = {
         let link = link.clone();
         let hub = hub.clone();
         let reset_enc = reset_enc.clone();
+        let apply_session = apply_session.clone();
         let show = front.show.clone();
         let host = rejoin
             .as_ref()
@@ -755,11 +833,15 @@ async fn machine_session_inner(
                             reset_enc.store(true, Ordering::Relaxed);
                             continue;
                         }
-                        if let Some(ScreenCtrl::Select(id)) = ScreenCtrl::from_bytes(&b) {
-                            show(irss_ui_common::Line::System(format!(
-                                "technician selected screen {id}"
-                            )));
-                            let _ = sel_tx.send(id);
+                        match ScreenCtrl::from_bytes(&b) {
+                            Some(ScreenCtrl::Select(id)) => {
+                                show(irss_ui_common::Line::System(format!(
+                                    "technician selected screen {id}"
+                                )));
+                                let _ = sel_tx.send(id);
+                            }
+                            Some(ScreenCtrl::Session(want)) => apply_session(want),
+                            _ => {}
                         }
                     }
                     Event::Screen(_) => {}
@@ -832,11 +914,17 @@ async fn machine_session_inner(
                 let state = ChatWire::Control {
                     enabled: enabled.load(Ordering::Relaxed),
                 };
+                let session = session_now
+                    .lock()
+                    .map(|s| *s)
+                    .unwrap_or_else(|_| irss_screen::SessionWant::start(profile.files));
                 let lost = link.resync();
                 let tx = host_tx.clone();
                 tokio::spawn(async move {
                     let state = Outgoing::Chat(state.to_bytes());
-                    for m in held.into_iter().chain(lost).chain([state]) {
+                    let session =
+                        Outgoing::Ctrl(irss_screen::ScreenCtrl::SessionState(session).to_bytes());
+                    for m in held.into_iter().chain(lost).chain([state, session]) {
                         let _ = tx.send(m).await;
                     }
                 });
@@ -850,6 +938,7 @@ async fn machine_session_inner(
     // Prima si ferma tutto su questo PC, poi si avvisa il centralino: se non
     // risponde, il tecnico è già fuori.
     let _ = in_tx.send(InputMsg::Control(false));
+    let _ = in_tx.send(InputMsg::LocalLock(false));
     hub.close();
     flow.close();
     stop.store(true, Ordering::Relaxed);
@@ -865,6 +954,8 @@ async fn machine_session_inner(
     fan.abort();
     // Gli ultimi messaggi ricevuti entrano nel registro.
     let _ = tokio::time::timeout(CUT_GRACE, events).await;
+    // Il thread dell'input esce solo quando nessuno tiene più il mittente.
+    drop(apply_session);
     let teardown = tokio::task::spawn_blocking(move || {
         // Prima la cattura: tiene un mittente verso il thread dell'input.
         let _ = capture.join();
@@ -991,7 +1082,14 @@ pub async fn guest_session(
                     }
                 }
                 Event::Ctrl(b) if b == b"need-full" => hub_ev.state().want_full(),
-                Event::Ctrl(_) | Event::Screen(_) | Event::File(_) => {}
+                Event::Ctrl(b) => {
+                    if let Some(irss_screen::ScreenCtrl::Session(want)) =
+                        irss_screen::ScreenCtrl::from_bytes(&b)
+                    {
+                        hub_ev.apply_session(want);
+                    }
+                }
+                Event::Screen(_) | Event::File(_) => {}
             }
         }
     });

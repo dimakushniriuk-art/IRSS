@@ -29,3 +29,6 @@ sim-usb = ["irss-hwkey-client/sim-usb"]
 [dev-dependencies]
 irss-server = { version = "0.0.0", path = "../server" }
 tempfile = "3.27.0"
+
+[target.'cfg(windows)'.dependencies]
+winsafe = { version = "0.0.29", default-features = false, features = ["user"] }

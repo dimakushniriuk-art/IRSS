@@ -1,10 +1,10 @@
 # Chat e istruzioni critiche
 
-Durante la sessione cliente e tecnico hanno una chat. I messaggi liberi non chiedono conferma. Le istruzioni critiche e i testi di sicurezza sì: il cliente deve confermare («Ho capito») prima che l’istruzione risulti eseguita. Ogni conferma vale per una sola istruzione, anche con più tecnici.
+Durante la sessione cliente e tecnico hanno una chat. I messaggi sono liberi. La chat del tecnico e quella del cliente si aprono a comparsa, come la finestra del telefono: non tolgono spazio allo schermo.
 
-I testi di sicurezza pre-approvati (fermare la macchina, stare lontani dalle parti in movimento, e così via) si scelgono dalla chat o da Ctrl+K. Arrivano al cliente nella lingua della chat; se manca un testo approvato, resta l’inglese e il tecnico vede un avviso.
+Dima ha chiesto di togliere ricerca e testi di sicurezza dal programma. Non si inviano più istruzioni critiche né testi pre-approvati. Se un messaggio vecchio di quel tipo arriva ancora, resta visibile nella cronologia.
 
-La chat mostra anche gli eventi di sessione (mouse abilitato, file, telefono). Ogni messaggio entra nel registro di sessione. Su finestra bassa la chat intera si scorre, così restano raggiungibili messaggio, file e testi di sicurezza.
+La chat mostra anche gli eventi di sessione (mouse abilitato, file, telefono). Ogni messaggio entra nel registro di sessione. Nel tecnico, il menu Session della chat tiene partecipanti, invito e stato del mouse.
 
 ## Schermate
 
@@ -16,13 +16,13 @@ Pannello della chat del cliente:
 
 ![Pannello chat](chat-cliente-pannello.png)
 
-Colonna chat del tecnico, con testi di sicurezza e istruzione critica:
+Chat del tecnico a comparsa, con il menu Session:
 
 ![Chat del tecnico](chat-tecnico.png)
 
-Ctrl+K: testi di sicurezza e istruzione critica:
+Ricerca dei testi di sicurezza, versione precedente:
 
-![Ctrl+K sicurezza](ctrlk-sicurezza.png)
+![Ricerca, versione precedente](ctrlk-sicurezza.png)
 
 <!-- inizio-auto -->
 ## Aggiornamento automatico
@@ -30,7 +30,7 @@ Ctrl+K: testi di sicurezza e istruzione critica:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `f7f2449ce239465523fc8adecd892feb1271b86333305c43cfd1e12dace568e0`
+- Impronta dei sorgenti: `42a78a78396e3eb52ca5f1887a933fe31044b5742030a24d14bbbdf544bf5e1f`
 - Sorgenti: `crates/chat`, `crates/ui-common`
 - Programmi: `irss-ui-client`, `irss-ui-tech`
 

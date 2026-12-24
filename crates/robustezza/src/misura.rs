@@ -231,6 +231,7 @@ pub async fn prova(w: u32, h: u32, link: Link, secondi: u64, moving: bool) -> Ri
             };
             let mut enc = Encoder::video(irss_ui_common::MAX_FPS, flow.bitrate());
             let (_sel_tx, sel_rx) = std::sync::mpsc::channel();
+            let video = AtomicBool::new(true);
             irss_ui_common::send_screen(
                 &mut src,
                 &mut enc,
@@ -240,6 +241,7 @@ pub async fn prova(w: u32, h: u32, link: Link, secondi: u64, moving: bool) -> Ri
                     stop: &stop,
                     reset: &reset,
                     select: &sel_rx,
+                    video: &video,
                 },
                 |_| {},
             );

@@ -226,9 +226,7 @@ async fn headless(
     use irss_ui_common::{ChatLink, parse_console};
     use std::sync::Arc;
     use tokio::sync::mpsc;
-    println!(
-        "Commands: text = chat · /critico TEXT · /sicurezza CODE · /codici · /lingua CODE · /invia PATH · /fine"
-    );
+    println!("Commands: text = chat · /lingua CODE · /invia PATH · /fine");
     let (out_tx, mut out_rx) = mpsc::channel(32);
     let (ev_tx, mut ev_rx) = mpsc::channel(64);
     let peer = machine.to_owned();
@@ -383,6 +381,7 @@ fn windowed(
     let mut first = Shared::default();
     first.me = me;
     let shared = Arc::new(Mutex::new(first));
+    let save_dir = link_cfg.dest.clone();
     let running = rete::start_session(rt.handle(), channel, link_cfg, rec, shared.clone(), rejoin);
     let out_tx = running.out.clone();
     let options = eframe::NativeOptions {
@@ -402,6 +401,7 @@ fn windowed(
             }
             let mut v = Viewer::new(running.shared, running.out, info, running.link)
                 .with_recorder(rec.clone())
+                .with_save_dir(save_dir)
                 .with_phone(phone);
             v.notes = Some(vec![
                 "The session log is saved when the window closes.".into(),

@@ -4,6 +4,10 @@ Lista unica dei lavori, da aggiornare a ogni passo chiuso. Le scelte e il loro p
 
 Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per la sicurezza
 
+## Cosa resta da fare (riepilogo, 24 dicembre 2026)
+
+- [x] Controlli di sessione del tecnico: pausa video, schermo privacy, blocco mouse locale, pausa file; REC automatico; niente ricerca né safety; chat a comparsa e video a tutta finestra (richiesta di Dima, 24/12). Pull request da mergiare quando Dima lo dice.
+
 ## Cosa resta da fare (riepilogo, 23 dicembre 2026)
 
 Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettaglio è nei passi qui sotto.

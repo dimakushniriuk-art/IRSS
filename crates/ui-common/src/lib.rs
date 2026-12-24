@@ -4,7 +4,6 @@
 #![forbid(unsafe_code)]
 
 use egui::{Color32, RichText};
-use irss_chat::SAFETY_TEXTS;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -610,8 +609,6 @@ pub struct ChatWindow {
     /// Finestra aperta.
     pub open: bool,
     input: String,
-    critical: bool,
-    safety: usize,
     file_path: String,
     seen: usize,
     zoom: Option<Zoom>,
@@ -653,8 +650,6 @@ impl ChatWindow {
             peer: peer.into(),
             open: true,
             input: String::new(),
-            critical: false,
-            safety: 0,
             file_path: String::new(),
             seen: 0,
             zoom: None,
@@ -726,7 +721,7 @@ impl ChatWindow {
         .collapsible(true)
         .resizable(true)
         .default_size([380.0, 420.0])
-        .default_pos(ctx.content_rect().right_top() + egui::vec2(-400.0, 40.0))
+        .default_pos(ctx.content_rect().right_top() + egui::vec2(-460.0, 120.0))
         .show(ctx, |ui| self.contents(ui, log, enabled, &mut actions));
         self.open = open;
         actions
@@ -749,13 +744,6 @@ impl ChatWindow {
     /// Messaggi non letti (chat chiusa).
     pub fn unread(&self, log: &ChatLog) -> usize {
         log.unread.saturating_sub(self.seen)
-    }
-
-    /// Apre la chat pronta per un'istruzione critica.
-    pub fn start_critical(&mut self) {
-        self.open = true;
-        self.critical = true;
-        self.focus_input = true;
     }
 
     /// File trascinati sul programma (anche a chat chiusa) e immagine aperta.
@@ -912,50 +900,11 @@ impl ChatWindow {
         let top = ui.cursor().top();
         ui.separator();
         ui.add_enabled_ui(enabled, |ui| {
-            if self.role == Role::Technician {
-                ui.horizontal_wrapped(|ui| {
-                    let crit = RichText::new("Critical").color(if self.critical {
-                        theme::DANGER_TEXT
-                    } else {
-                        theme::MUTED
-                    });
-                    ui.toggle_value(&mut self.critical, crit).on_hover_text(
-                        "Critical instruction: the customer must confirm they understood it",
-                    );
-                    let current = SAFETY_TEXTS.get(self.safety).map_or("", |s| s.texts[1]);
-                    let width = theme::fit_width(180.0, ui.available_width().max(96.0));
-                    egui::ComboBox::from_id_salt("sicurezza")
-                        .selected_text(current)
-                        .truncate()
-                        .width(width)
-                        .show_ui(ui, |ui| {
-                            ui.set_max_width(width.max(240.0));
-                            for (i, s) in SAFETY_TEXTS.iter().enumerate() {
-                                ui.selectable_value(&mut self.safety, i, s.texts[1]);
-                            }
-                        })
-                        .response
-                        .on_hover_text(
-                            "Approved safety texts, in the customer's language (English if none is approved)",
-                        );
-                    if ui
-                        .button(RichText::new("Send safety").color(theme::DANGER_TEXT))
-                        .clicked()
-                        && let Some(s) = SAFETY_TEXTS.get(self.safety)
-                    {
-                        actions.push(ChatAction::Safety(s.code.into()));
-                    }
-                });
-            }
             // Pulsante a destra per primo: il campo prende lo spazio che resta,
             // qualunque sia la lunghezza del testo del pulsante nella lingua.
             let rtl = egui::Layout::right_to_left(egui::Align::Center);
             ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 36.0), rtl, |ui| {
-                let hint = if self.critical {
-                    "Critical instruction to be confirmed"
-                } else {
-                    self.tx.scrivi_messaggio
-                };
+                let hint = self.tx.scrivi_messaggio;
                 let send = ui
                     .add(theme::primary(self.tx.invia, 13.0).min_size(egui::vec2(44.0, 34.0)))
                     .clicked();
@@ -972,7 +921,7 @@ impl ChatWindow {
                 if (send || enter) && !self.input.trim().is_empty() {
                     actions.push(ChatAction::Text {
                         text: std::mem::take(&mut self.input),
-                        critical: std::mem::take(&mut self.critical),
+                        critical: false,
                     });
                     r.request_focus();
                 }
@@ -991,8 +940,14 @@ impl ChatWindow {
                     }
                 });
                 ui.horizontal_wrapped(|ui| {
-                    if art::icon_button(ui, art::Icon::File, theme::BG_DEEP, theme::TEXT, "Choose file")
-                        .clicked()
+                    if art::icon_button(
+                        ui,
+                        art::Icon::File,
+                        theme::BG_DEEP,
+                        theme::TEXT,
+                        "Choose file",
+                    )
+                    .clicked()
                         && let Some(paths) = rfd::FileDialog::new().pick_files()
                     {
                         for p in paths {
