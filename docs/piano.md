@@ -43,6 +43,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Documentazione di ogni funzione completa, con schermate, in [`documentazione/`](../documentazione/README.md)
 - [x] Aggiornamento automatico della documentazione quando cambia una funzione (`scripts/documentazione.py`, controllo in CI)
 - [x] Layout adattabile di tutte le pagine: contenuto nel riquadro, scorrimento, icone e testi corti (richiesta di Dima, 23/12)
+- [x] Avvio semplice su Windows: un `.bat` per server, cliente, tecnico e aggiornamento (richiesta di Dima, 24/12)
 
 ### Serve qualcuno di esterno
 - [ ] Persona competente per confermare livelli di sicurezza (SL-T) e numeri delle norme (passo 2)

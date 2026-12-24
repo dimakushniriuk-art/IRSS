@@ -1,0 +1,20 @@
+IRSS - prove sul PC Windows (solo sviluppo)
+
+Estrai TUTTO lo zip in una cartella, per esempio Desktop\IRSS-prove.
+Non fare doppio clic sugli .exe: da soli la finestra lampeggia e si chiude.
+
+Un file per programma:
+
+1. IRSS-server.bat     accende il centralino. Lascia aperta la finestra.
+2. IRSS-cliente.bat    apre la finestra del cliente. PIN 123456
+3. IRSS-tecnico.bat    apre la finestra del tecnico. PIN 222222
+4. IRSS-aggiorna.bat   scarica i programmi nuovi dopo una modifica in Cursor
+
+Ordine: prima il server, poi cliente e tecnico.
+Nel cliente: PIN, Invio, Copia codice.
+Nel tecnico: PIN, Invio, Ctrl+V, COLLEGATI.
+Nel cliente: ACCETTA.
+
+Se SmartScreen compare: Ulteriori informazioni, poi Esegui comunque.
+
+Solo sviluppo. Non usare con clienti veri.

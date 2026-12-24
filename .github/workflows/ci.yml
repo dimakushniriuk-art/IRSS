@@ -57,6 +57,7 @@ jobs:
           Copy-Item target\prova\irss-*.exe pacchetto\
           Copy-Item scripts\prova-windows.ps1, scripts\programma-chiavetta.ps1, scripts\*.bat, scripts\prepara-modelli-traduzione.py pacchetto\
           Copy-Item docs\collaudo-windows.md pacchetto\LEGGIMI-collaudo.md
+          Copy-Item scripts\LEGGIMI-prove.txt pacchetto\LEGGIMI.txt
       - name: Prova delle chiavette senza formattare (elenco e cartelle al posto delle chiavette)
         shell: powershell
         run: |

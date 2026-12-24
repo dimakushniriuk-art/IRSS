@@ -4,6 +4,8 @@ Prova su un solo PC Windows 10/11, con chiavi simulate (solo sviluppo).
 
 **Procedura completa con caselle da spuntare e script `.bat` numerati: [collaudo-windows.md](collaudo-windows.md).** Qui sotto i dettagli degli script PowerShell.
 
+Avvio semplice, un file per programma (solo sviluppo): estrarre lo zip in una cartella e fare doppio clic su `IRSS-server.bat`, poi `IRSS-cliente.bat` (PIN `123456`) e `IRSS-tecnico.bat` (PIN `222222`). Non aprire gli `.exe` da soli: senza preparazione la finestra si chiude subito. Dopo una modifica, `IRSS-aggiorna.bat` sostituisce i programmi e lascia CA, chiavi e dati.
+
 1. Scaricare il pacchetto `irss-prova-windows` dall'ultima esecuzione verde di GitHub Actions (sezione «Artifacts») ed estrarlo, per esempio in `Desktop\irss-prova`.
 2. Aprire PowerShell in quella cartella ed eseguire:
    `powershell -ExecutionPolicy Bypass -File .\prova-windows.ps1`
