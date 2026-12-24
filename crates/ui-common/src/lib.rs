@@ -720,8 +720,18 @@ impl ChatWindow {
         .open(&mut open)
         .collapsible(true)
         .resizable(true)
+        .constrain(true)
+        .constrain_to(ctx.content_rect().shrink(8.0))
+        .max_size([
+            (ctx.content_rect().width() - 24.0).clamp(280.0, 420.0),
+            (ctx.content_rect().height() - 140.0).max(240.0),
+        ])
         .default_size([380.0, 420.0])
-        .default_pos(ctx.content_rect().right_top() + egui::vec2(-460.0, 120.0))
+        .default_pos({
+            let area = ctx.content_rect();
+            let w = 380.0_f32.min((area.width() - 24.0).clamp(280.0, 420.0));
+            egui::pos2(area.right() - w - 12.0, area.top() + 120.0)
+        })
         .show(ctx, |ui| self.contents(ui, log, enabled, &mut actions));
         self.open = open;
         actions
@@ -840,6 +850,7 @@ impl ChatWindow {
             egui::ScrollArea::vertical()
                 .id_salt("chat-corta")
                 .auto_shrink([false, false])
+                .stick_to_bottom(true)
                 .show(ui, |ui| {
                     self.contents_body(ui, log, enabled, actions, true);
                 });

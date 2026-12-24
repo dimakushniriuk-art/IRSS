@@ -139,21 +139,22 @@ Codice e consenso
 - [ ] **P7.5** Cliente: **Copy**. Tecnico: PIN `222222`, Ctrl+V nel campo del codice, **Connect to the machine**.
 - [ ] **P7.6** Cliente: compare la richiesta con «Mario Rossi», ruolo verificato, macchina e i riquadri View / Control / Files. View è acceso; Control e Files sono spenti. Premere **ACCEPT**.
 - [ ] **P7.7** Cliente: domanda per mouse e tastiera → prima **Not now**. Atteso nel tecnico: «Mouse and keyboard: not enabled», i clic non passano.
-- [ ] **P7.8** Tecnico: **Ask for control** (o Ctrl+K → cercare «control»). Atteso: nel cliente si riapre la domanda; **ENABLE MOUSE AND KEYBOARD** → il tecnico comanda (cornice ambra), **BLOCK MOUSE AND KEYBOARD** → si ferma.
+- [ ] **P7.8** Tecnico: **Ask for control** nel menu Session della chat. Atteso: nel cliente si riapre la domanda; **ENABLE MOUSE AND KEYBOARD** → il tecnico comanda (cornice ambra), **BLOCK MOUSE AND KEYBOARD** → si ferma.
 
 Chat, lingue e file
 - [ ] **P7.9** Appena la sessione è aperta, sul cliente compare da sola la chat a comparsa. Sul tecnico aprirla dalla barra. Scrivere più messaggi nei due sensi. La finestra della chat si sposta, si allarga, si riduce.
+- [ ] **P7.9a** Tecnico: **REC** in barra (fotocamera e scritta). Atteso: il pulsante diventa rosso. Dopo qualche secondo di nuovo **REC**. Atteso: file `irss-registrazione-….webm` in `%USERPROFILE%\IRSS-ricevuti`, apribile come video, con durata vicina al tempo vero anche se il video è in pausa. Lo schermo riempie la finestra, senza fascia chiara. Chat e telefono aperti insieme non si coprono.
 - [ ] **P7.10** Incollare un'immagine con Ctrl+V (es. fatta con Win+Shift+S). Atteso: anteprima nella chat; clic sull'anteprima = immagine a grandezza piena.
 - [ ] **P7.11** Trascinare un file nella finestra (cliente→tecnico e tecnico→cliente). Atteso: arriva in `%USERPROFILE%\IRSS-ricevuti`. Annotare se il trascinamento funziona: sì / no.
 - [ ] **P7.12** File grande (es. 500 MB-1 GB): tempo impiegato ______
 - [ ] **P7.13** Cliente: menu **Language** della chat → Deutsch. Atteso: il tecnico lo vede subito. Con i modelli di P4: i messaggi tradotti, con l'originale sempre visibile. Senza modelli: messaggi non tradotti (annotare cosa mostra).
-- [ ] **P7.14** Tecnico: **Safety** → mandare un'**istruzione critica** e un **testo di sicurezza**. Atteso: nel cliente scheda rossa con **I understand, I confirm**; dopo il clic diventa verde anche nel tecnico.
+- [ ] **P7.14** Tecnico: in barra e nella chat non ci sono **Safety**, istruzione critica né testo di sicurezza. Atteso: solo messaggi liberi.
 
 Fine sessione e rapporto PDF
 - [ ] **P7.15** Tecnico: **End** → **End the session?** con il modulo del rapporto: il **problema** è già proposto dal primo messaggio del cliente. Scrivere causa e soluzione, scegliere l'esito, **Save report and end**.
 - [ ] **P7.16** Atteso tecnico: PDF in `Documenti\Assistenza\Cliente Prova\` (nome con data, ora e macchina), con data, problema, causa, soluzione e immagini della chat. Con OneDrive la cartella Documenti può essere dentro OneDrive: annotare dove finisce → ______
 - [ ] **P7.17** Atteso cliente: PDF in `Documenti\Assistenza\` nella lingua del cliente.
-- [ ] **P7.18** Atteso: schermata di riepilogo da tutti e due i lati (durata, istruzioni confermate, file, registro). Il tecnico ha **New session**, **Review the chat**, **Exit**; il cliente **NEW SUPPORT SESSION** e **Close IRSS**.
+- [ ] **P7.18** Atteso: schermata di riepilogo da tutti e due i lati (durata, file, registro). Il tecnico ha **New session**, **Review the chat**, **Exit**; il cliente **NEW SUPPORT SESSION** e **Close IRSS**.
 - [ ] **P7.19** Cronologia: nella schermata iniziale del tecnico «Recent sessions» mostra la sessione appena fatta.
 - [ ] **P7.20** Rifiuto: nuova assistenza, il cliente preme **Refuse**. Atteso nel tecnico un messaggio chiaro e il campo del codice vuoto (il codice non vale più).
 - [ ] **P7.21** Scadenza: tecnico invia la richiesta e il cliente non risponde per 2 minuti. Atteso: rifiuto automatico.
