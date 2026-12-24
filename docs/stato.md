@@ -4,7 +4,8 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 
 ## Dove siamo (24 dicembre 2026)
 
-- **Sessione del tecnico (24/12, richiesta di Dima):** dalla barra si ferma il video senza chiudere il collegamento, si copre il monitor del cliente («Supporto remoto collegato e sta lavorando»), si bloccano mouse e touch locali e si fermano i file nei due sensi. La fotocamera registra ciò che il tecnico vede e salva da sola un file IVF. Ricerca e testi di sicurezza non ci sono più. La chat è una finestra a comparsa, come il telefono; partecipanti e stato del mouse stanno nel menu Session della chat; il video riempie la finestra. Pull request #36, ramo `cursor/controlli-sessione-tecnico-bbbd`. Non mergiare finché Dima non lo dice.
+- **Avvio semplice su Windows (24/12, richiesta di Dima):** gli `.exe` da soli fanno lampeggiare una finestra e si chiudono. Nel pacchetto di prova ci sono `IRSS-server.bat`, `IRSS-cliente.bat`, `IRSS-tecnico.bat` e `IRSS-aggiorna.bat`: un file per programma, CA e chiavi simulate create da sole, PIN `123456` e `222222`. `IRSS-aggiorna.bat` sostituisce i programmi dopo una modifica e lascia CA, chiavi e dati. Il server resta una finestra nera, senza interfaccia grafica. I file `irss-cliente.cfg` e `irss-tecnico.cfg` stanno nel pacchetto e vengono riscritti dai `.bat`: senza `irss-cliente.cfg` il cliente mostra «Program not configured». Pull request #35, ramo `cursor/avvio-prove-windows-95ad`. Non mergiare finché Dima non lo dice.
+- **Sessione del tecnico (24/12, richiesta di Dima):** dalla barra si ferma il video senza chiudere il collegamento, si copre il monitor del cliente («Supporto remoto collegato e sta lavorando»), si bloccano mouse e touch locali e si fermano i file nei due sensi. La fotocamera registra ciò che il tecnico vede e salva da sola un file IVF. Ricerca e testi di sicurezza non ci sono più. La chat è una finestra a comparsa, come il telefono; partecipanti e stato del mouse stanno nel menu Session della chat; il video riempie la finestra. Pull request #36 mergiata: `main` è a `7cd73e3`.
 - **Prossimo lavoro senza Dima:** qualità dello schermo su QUIC, che oggi non sale con la banda; poi i difetti medi dell'esame. Fuori dai blocchi restano collaudo Windows, chiavette vere, dominio, telefoni veri.
 
 ## Dove siamo (23 dicembre 2026)
@@ -73,6 +74,7 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 
 | Data | Fatto | Perché |
 |---|---|---|
+| 2026-12-24 | Avvio semplice su Windows: un `.bat` per server, cliente, tecnico e aggiornamento | Dima deve avviare i tre programmi sul PC per le prove, senza riga di comando |
 | 2026-12-23 | Esame di tutto il codice e correzioni, con prove di regressione | Dima ha chiesto di cercare buchi ed errori prima del collaudo |
 | 2026-12-22 | Documentazione che segue lo sviluppo: catalogo, `--aggiorna` / `--controlla`, controllo in CI | Se cambia una funzione, la sua cartella non può restare indietro |
 | 2026-12-22 | Buchi dei blocchi 4, 6, 8–13 chiusi: gettone, revoca immediata, Opus, manifesto firmato, CI | Restano solo le prove da fare insieme a Dima (Windows, chiavette, dominio, telefoni, approvazioni) |
