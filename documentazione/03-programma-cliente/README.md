@@ -36,7 +36,7 @@ Togliere la chiave chiude tutto. Termina chiude subito, senza domande.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `cc20870fad418d1fde1496dd7df1b05fc918c14583c0bfdbed82a999cb968f3e`
+- Impronta dei sorgenti: `6d5d5c9e9f34bcf5c6673d8277939f32cf560fdcda2b25c2cf7159ba0b9e9b7b`
 - Sorgenti: `crates/ui-client`
 - Programmi: `irss-ui-client`
 

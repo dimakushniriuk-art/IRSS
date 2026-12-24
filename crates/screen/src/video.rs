@@ -218,6 +218,33 @@ impl VideoState {
             .map_err(|_| ScreenError::Invalid("codifica video"))?;
         Ok(out.map(|o| o.data))
     }
+
+    /// Codifica per la registrazione locale: non salta immagini e può
+    /// forzare un fotogramma chiave (inizio file, cambio misura, ogni 2 s).
+    pub fn encode_record(&mut self, f: &Frame, key: bool) -> Result<Vec<u8>, ScreenError> {
+        let small;
+        let f = if self.scale > 1 {
+            small = downscale(f, self.scale);
+            &small
+        } else {
+            f
+        };
+        let i420 = rgba_to_i420(f);
+        let pic =
+            Picture::from_i420(&i420, f.width, f.height).ok_or(ScreenError::Invalid("immagine"))?;
+        let mut out = self
+            .enc
+            .encode(&pic, key)
+            .map_err(|_| ScreenError::Invalid("codifica video"))?;
+        if out.is_none() {
+            out = self
+                .enc
+                .encode(&pic, true)
+                .map_err(|_| ScreenError::Invalid("codifica video"))?;
+        }
+        out.map(|o| o.data)
+            .ok_or(ScreenError::Invalid("codifica video"))
+    }
 }
 
 /// Stato video del tecnico.

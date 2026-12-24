@@ -1,6 +1,6 @@
 //! Vista della sessione sul PC del cliente: chi è collegato, mouse e tastiera
 //! del tecnico (bloccati finché il cliente non li abilita), permessi, chat,
-//! conferme delle istruzioni critiche, «Termina» e riepilogo finale.
+//! «Termina» e riepilogo finale.
 
 use crate::session::{UserCmd, tech_input_recent};
 use eframe::egui;
@@ -220,7 +220,7 @@ impl SessionView {
         let elapsed = self.closed_after.unwrap_or_else(|| self.started.elapsed());
         if let Some(reason) = &closed {
             let (_, _, files_in, files_out) = shared.log.summary();
-            let summary = (shared.log.confirmed_received(), files_in, files_out);
+            let summary = (files_in, files_out);
             drop(shared);
             let used = self.ever_enabled;
             return self.summary(ui, reason, elapsed, summary, used);
@@ -759,7 +759,7 @@ impl SessionView {
         ui: &mut egui::Ui,
         reason: &str,
         elapsed: Duration,
-        (confirmed, files_in, files_out): (usize, usize, usize),
+        (files_in, files_out): (usize, usize),
         control_used: bool,
     ) -> Option<EndChoice> {
         let mut choice = None;
@@ -807,7 +807,6 @@ impl SessionView {
                                 t.mai_abilitati.into()
                             },
                         );
-                        row(ui, t.istruzioni_confermate, confirmed.to_string());
                         row(ui, t.file, f2(t.file_conti, files_in, files_out));
                     });
                     ui.add_space(8.0);

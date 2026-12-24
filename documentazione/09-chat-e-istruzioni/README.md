@@ -1,6 +1,6 @@
 # Chat e istruzioni critiche
 
-Durante la sessione cliente e tecnico hanno una chat. È lo stesso modello `ChatWindow` in `ui-common`: finestra a comparsa, come il telefono, senza togliere spazio allo schermo. Sul cliente si apre da sola quando il tecnico entra. Sul tecnico parte chiusa e si apre dalla barra. I messaggi sono liberi.
+Durante la sessione cliente e tecnico hanno una chat. I messaggi sono lo stesso modello `ChatWindow` in `ui-common`. Sul cliente è una finestra a comparsa che si apre da sola quando il tecnico entra. Sul tecnico parte chiusa e si apre dalla barra, in un popup proprio con il menu Session (partecipanti, invito, stato del mouse). I messaggi sono liberi.
 
 Dima ha chiesto di togliere ricerca e testi di sicurezza dal programma. Non si inviano più istruzioni critiche né testi pre-approvati. Se un messaggio vecchio di quel tipo arriva ancora, resta visibile nella cronologia.
 
@@ -30,7 +30,7 @@ Ricerca dei testi di sicurezza, versione precedente:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `42a78a78396e3eb52ca5f1887a933fe31044b5742030a24d14bbbdf544bf5e1f`
+- Impronta dei sorgenti: `4edf2a21d505456d5cad6d9c67910d55feca08e19e355f860022e925f1efcf53`
 - Sorgenti: `crates/chat`, `crates/ui-common`
 - Programmi: `irss-ui-client`, `irss-ui-tech`
 

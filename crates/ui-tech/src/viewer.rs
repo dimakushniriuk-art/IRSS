@@ -136,6 +136,8 @@ pub struct Viewer {
     save_dir: std::path::PathBuf,
     /// Registrazione in corso di ciò che il tecnico vede.
     recording: Option<irss_screen::ScreenRecord>,
+    /// Ultimo fotogramma preso per la registrazione.
+    record_at: Option<Instant>,
     /// Il cliente ha abilitato mouse e tastiera.
     control_on: bool,
     /// Cellulare del cliente (video e voce).
@@ -153,6 +155,8 @@ pub struct Viewer {
     rec: Option<irss_ui_common::Recorder>,
     /// Altezza della barra di sessione, misurata al disegno precedente.
     bar_h: f32,
+    /// Alto del riquadro centrale, dove parte la barra.
+    page_top: f32,
 }
 
 impl Viewer {
@@ -199,6 +203,7 @@ impl Viewer {
             show_summary: true,
             save_dir: std::env::temp_dir().join("IRSS-ricevuti"),
             recording: None,
+            record_at: None,
             control_on: false,
             phone: PhonePanel::new(None),
             phone_out: Vec::new(),
@@ -207,6 +212,7 @@ impl Viewer {
             report: ReportForm::default(),
             rec: None,
             bar_h: 96.0,
+            page_top: 0.0,
         }
     }
 
@@ -227,11 +233,13 @@ impl Viewer {
     }
 
     /// Ciò che va fatto anche quando la scheda non si vede: il telefono si
-    /// stacca se il cliente lo chiede o la sessione finisce.
+    /// stacca se il cliente lo chiede o la sessione finisce. La registrazione
+    /// continua e, a sessione chiusa, il file si salva.
     pub fn background(&mut self, ctx: &egui::Context) {
         let shared = self.shared.clone();
         let Ok(s) = shared.lock() else { return };
-        let actions = if s.closed.is_none() {
+        let closed = s.closed.is_some();
+        let actions = if !closed {
             self.phone.poll(ctx, &s.log)
         } else {
             self.phone.stop()
@@ -243,6 +251,11 @@ impl Viewer {
             if let Some(o) = self.link.apply(a) {
                 let _ = self.out.try_send(o);
             }
+        }
+        if closed {
+            self.finish_record();
+        } else {
+            self.capture_record_frame(ctx);
         }
     }
 
@@ -286,9 +299,10 @@ impl Viewer {
     }
 
     /// Pulsante «Cellulare»: apre la finestra e fa comparire il QR al cliente.
+    /// Un secondo clic la nasconde anche se il telefono non è collegato.
     fn phone_button(&mut self) {
         self.take_back();
-        if self.phone.open && (self.phone.connected() || self.phone.pending()) {
+        if self.phone.open {
             self.phone.open = false;
             return;
         }
@@ -320,34 +334,46 @@ impl Viewer {
             let _ = rec.push(&frame);
         }
         self.recording = Some(rec);
+        self.record_at = None;
         if let Ok(mut s) = self.shared.lock() {
             s.push_chat("Recording started.".into());
         }
         self.note("recording started");
     }
 
-    fn capture_record_frame(&mut self) {
-        let Some(rec) = self.recording.as_mut() else {
+    fn capture_record_frame(&mut self, ctx: &egui::Context) {
+        if self.recording.is_none() {
             return;
-        };
-        if let Some(frame) = self
-            .shared
-            .lock()
-            .ok()
-            .and_then(|s| s.decoder.frame().cloned())
+        }
+        let step = Duration::from_millis(1000 / u64::from(irss_ui_common::MAX_FPS.max(1)));
+        if let Some(at) = self.record_at
+            && at.elapsed() < step
+        {
+            ctx.request_repaint_after(step.saturating_sub(at.elapsed()));
+            return;
+        }
+        self.record_at = Some(Instant::now());
+        if let Some(rec) = self.recording.as_mut()
+            && let Some(frame) = self
+                .shared
+                .lock()
+                .ok()
+                .and_then(|s| s.decoder.frame().cloned())
         {
             let _ = rec.push(&frame);
         }
+        ctx.request_repaint_after(step);
     }
 
     fn finish_record(&mut self) {
         let Some(rec) = self.recording.take() else {
             return;
         };
+        self.record_at = None;
         let _ = std::fs::create_dir_all(&self.save_dir);
         let path = self
             .save_dir
-            .join(format!("irss-registrazione-{}.ivf", Self::stamp()));
+            .join(format!("irss-registrazione-{}.webm", Self::stamp()));
         match rec.finish().and_then(|b| {
             std::fs::write(&path, b).map_err(|_| irss_screen::ScreenError::Capture("write".into()))
         }) {
@@ -400,6 +426,7 @@ impl Viewer {
 
     /// Chiude la sessione senza rapporto.
     pub fn end(&mut self) {
+        self.finish_record();
         if !self.ended {
             self.ended = true;
             self.send_all(vec![Outgoing::End]);
@@ -704,6 +731,15 @@ impl Viewer {
         }
         let mut actions = Vec::new();
         let mut open = true;
+        let area = ctx.content_rect();
+        let top = popup_top(self.page_top.max(area.top()), self.bar_h);
+        let max_w = (area.width() - 24.0).clamp(280.0, 420.0);
+        let chat_w = 380.0_f32.min(max_w);
+        let max_h = (area.bottom() - top - 12.0).max(160.0);
+        let chat_area = egui::Rect::from_min_max(
+            egui::pos2(area.left() + 8.0, top),
+            egui::pos2(area.right() - 8.0, area.bottom() - 8.0),
+        );
         let mut party_click = None;
         let mut invite = None;
         let mut party = None;
@@ -736,8 +772,11 @@ impl Viewer {
             .open(&mut open)
             .collapsible(true)
             .resizable(true)
-            .default_size([380.0, 520.0])
-            .default_pos(ctx.content_rect().right_top() + egui::vec2(-460.0, 120.0))
+            .constrain(true)
+            .constrain_to(chat_area)
+            .max_size([max_w, max_h])
+            .default_size([chat_w, max_h.min(520.0)])
+            .default_pos(egui::pos2(chat_area.right() - chat_w - 4.0, top))
             .show(ctx, |ui| {
                 egui::CollapsingHeader::new("Session")
                     .default_open(true)
@@ -806,7 +845,6 @@ impl Viewer {
                 }
             }
             drop(shared);
-            self.capture_record_frame();
             let Ok(next) = shared_arc.lock() else {
                 return None;
             };
@@ -843,15 +881,13 @@ impl Viewer {
         }
         self.control_on = ctl;
 
-        if !active {
-            self.finish_record();
-        }
         if let Some(reason) = &closed
             && self.show_summary
         {
-            let (sent, confirmed, files_in, files_out) = shared.log.summary();
+            let (_, _, files_in, files_out) = shared.log.summary();
             drop(shared);
-            return self.summary(ui, reason, elapsed, sent, confirmed, files_in, files_out);
+            self.finish_record();
+            return self.summary(ui, reason, elapsed, files_in, files_out);
         }
 
         // Schermo del cliente a tutta finestra. Chat e telefono sono finestre
@@ -892,28 +928,33 @@ impl Viewer {
                 let img = tex.resolution_vec2();
                 let sense = egui::Sense::click_and_drag();
                 let clip = ui.clip_rect();
-                let resp = if self.real_size {
+                let (resp, image_rect) = if self.real_size {
                     let source = if self.remote_focus {
                         egui::scroll_area::ScrollSource::SCROLL_BAR
                     } else {
                         egui::scroll_area::ScrollSource::ALL
                     };
-                    egui::ScrollArea::both()
+                    let resp = egui::ScrollArea::both()
                         .auto_shrink(false)
                         .scroll_source(source)
                         .show(ui, |ui| {
                             ui.add(egui::Image::new((tex.id(), img)).sense(sense))
                         })
-                        .inner
+                        .inner;
+                    let image_rect = resp.rect;
+                    (resp, image_rect)
                 } else {
+                    // Riempie il riquadro: stessa proporzione, bordi tagliati se serve.
                     let avail = ui.available_size();
-                    let scale = (avail.x / img.x).min(avail.y / img.y);
-                    let size = img * scale;
-                    ui.add_space(((avail.y - size.y) * 0.5).max(0.0));
-                    ui.vertical_centered(|ui| {
-                        ui.add(egui::Image::new((tex.id(), size)).sense(sense))
-                    })
-                    .inner
+                    let (rect, resp) = ui.allocate_exact_size(avail, sense);
+                    let image_rect = cover_rect(rect, img);
+                    ui.painter().with_clip_rect(rect).image(
+                        tex.id(),
+                        image_rect,
+                        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                        egui::Color32::WHITE,
+                    );
+                    (resp, image_rect)
                 };
                 let visible = resp.rect.intersect(clip);
                 let (w, c) = if self.remote_focus {
@@ -943,22 +984,34 @@ impl Viewer {
                     self.remote_focus = true;
                     ui.memory_mut(|m| m.stop_text_input());
                 }
-                central = Some((panel, resp.rect, visible, ui.layer_id(), true));
+                central = Some((panel, image_rect, visible, ui.layer_id(), true));
             });
         let unread = self.chat.unread(&shared.log);
         drop(shared);
+        if active {
+            self.capture_record_frame(&ctx);
+        } else {
+            self.finish_record();
+        }
         let panel = central.map_or(ctx.content_rect(), |c| c.0);
 
         // La barra sta in primo piano sopra il video a tutta finestra.
         let bar_area = egui::Rect::from_min_max(egui::pos2(panel.left(), page_top), panel.max);
+        self.page_top = page_top;
         self.bar_h = self.toolbar(&ctx, bar_area, active, may, elapsed, rate, unread);
+        self.chat.set_files(self.link.files_ui());
+        actions.append(&mut self.chat_popup(&ctx, active, may, ctl));
         if active {
-            let a = self.phone.window(&ctx);
+            let top = popup_top(self.page_top.max(ctx.content_rect().top()), self.bar_h);
+            let chat_w = if self.chat.open {
+                380.0_f32.min((ctx.content_rect().width() - 24.0).clamp(280.0, 420.0))
+            } else {
+                0.0
+            };
+            let a = self.phone.window(&ctx, top, chat_w);
             self.phone_out.extend(a);
         }
         actions.append(&mut self.phone_out);
-        self.chat.set_files(self.link.files_ui());
-        actions.append(&mut self.chat_popup(&ctx, active, may, ctl));
         actions.append(&mut self.chat.file_actions(&ctx));
         for a in actions {
             if let Some(o) = self.link.apply(a) {
@@ -1111,7 +1164,9 @@ impl Viewer {
         unread: usize,
     ) -> f32 {
         let g = self.info.granted;
-        let compact = panel.width() < 980.0;
+        // Sotto ~1220 px «Ask for control» diventa icona: altrimenti End e il telefono
+        // finiscono sulla riga sotto o escono dalla barra.
+        let compact = panel.width() < 1220.0;
         let bar = egui::Area::new(egui::Id::unique("barra-sessione"))
             .order(egui::Order::Foreground)
             .pivot(egui::Align2::CENTER_TOP)
@@ -1178,13 +1233,13 @@ impl Viewer {
                                              on: bool,
                                              strong: bool,
                                              color: egui::Color32,
-                                             soft: egui::Color32,
                                              tip: &str,
                                              clickable: bool| {
-                                let (fill, fg) = match (on, strong) {
-                                    (false, _) => (theme::BG_DEEP, theme::LINE),
-                                    (true, true) => (color, egui::Color32::WHITE),
-                                    (true, false) => (soft, color),
+                                // Anche senza permesso l'icona resta visibile: bordo e tratto, non un fantasma.
+                                let (fill, fg, stroke) = match (on, strong) {
+                                    (false, _) => (theme::BG_DEEP, theme::MUTED, theme::LINE),
+                                    (true, true) => (color, egui::Color32::WHITE, color),
+                                    (true, false) => (theme::PANEL, color, color),
                                 };
                                 let sense = if clickable {
                                     egui::Sense::click()
@@ -1192,67 +1247,27 @@ impl Viewer {
                                     egui::Sense::hover()
                                 };
                                 let (r, resp) =
-                                    ui.allocate_exact_size(egui::vec2(34.0, 34.0), sense);
-                                ui.painter().rect_filled(r, egui::CornerRadius::same(11), fill);
-                                art::paint_icon(ui.painter(), r.shrink(8.0), icon, fg);
-                                resp.on_hover_text(tip)
+                                    ui.allocate_exact_size(egui::vec2(40.0, 40.0), sense);
+                                let fill = if clickable && resp.hovered() {
+                                    fill.gamma_multiply(0.92)
+                                } else {
+                                    fill
+                                };
+                                ui.painter().rect_filled(r, egui::CornerRadius::same(13), fill);
+                                ui.painter().rect_stroke(
+                                    r,
+                                    egui::CornerRadius::same(13),
+                                    egui::Stroke::new(1.5, stroke),
+                                    egui::StrokeKind::Inside,
+                                );
+                                art::paint_icon(ui.painter(), r.shrink(10.0), icon, fg);
+                                let resp = resp.on_hover_text(tip);
+                                if clickable {
+                                    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+                                } else {
+                                    resp
+                                }
                             };
-                            if perm_icon(
-                                ui,
-                                Icon::Eye,
-                                session.privacy,
-                                session.privacy,
-                                theme::INFO,
-                                theme::INFO_SOFT,
-                                if session.privacy {
-                                    "Privacy screen on: click to show the customer's desktop again"
-                                } else {
-                                    "Privacy screen: black screen on the customer's PC"
-                                },
-                                active,
-                            )
-                            .clicked()
-                            {
-                                self.toggle_session(|s| s.privacy = !s.privacy);
-                            }
-                            if perm_icon(
-                                ui,
-                                Icon::Cursor,
-                                session.local_lock,
-                                session.local_lock,
-                                theme::ACCENT,
-                                theme::ACCENT_SOFT,
-                                if session.local_lock {
-                                    "Local mouse and touch locked: click to unlock"
-                                } else {
-                                    "Lock local mouse and touch on the customer's PC"
-                                },
-                                active,
-                            )
-                            .clicked()
-                            {
-                                self.toggle_session(|s| s.local_lock = !s.local_lock);
-                            }
-                            if perm_icon(
-                                ui,
-                                Icon::Folder,
-                                g.files && session.files,
-                                false,
-                                theme::FILES,
-                                theme::OK_SOFT,
-                                if !g.files {
-                                    "Files: not granted"
-                                } else if session.files {
-                                    "Files on: click to pause transfer both ways"
-                                } else {
-                                    "Files paused: click to allow transfer again"
-                                },
-                                active && g.files,
-                            )
-                            .clicked()
-                            {
-                                self.toggle_session(|s| s.files = !s.files);
-                            }
                             let command = self.shared.lock().ok().is_some_and(|s| {
                                 s.party
                                     .as_ref()
@@ -1268,6 +1283,82 @@ impl Viewer {
                             }
                             if self.phone.connected() {
                                 art::icon(ui, Icon::Phone, 16.0, theme::OK).on_hover_text("Phone");
+                            }
+                            ui.separator();
+                            if perm_icon(
+                                ui,
+                                Icon::Pause,
+                                active,
+                                !session.video,
+                                theme::NAVY,
+                                if session.video {
+                                    "Pause video: stop the screen transfer, keep the connection"
+                                } else {
+                                    "Resume video"
+                                },
+                                active,
+                            )
+                            .clicked()
+                            {
+                                self.toggle_session(|s| s.video = !s.video);
+                            }
+                            if perm_icon(
+                                ui,
+                                Icon::Eye,
+                                active,
+                                session.privacy,
+                                theme::INFO,
+                                if session.privacy {
+                                    "Privacy screen on: click to show the customer's desktop again"
+                                } else {
+                                    "Privacy screen: black screen on the customer's PC"
+                                },
+                                active,
+                            )
+                            .clicked()
+                            {
+                                self.toggle_session(|s| s.privacy = !s.privacy);
+                            }
+                            if perm_icon(
+                                ui,
+                                Icon::Lock,
+                                active,
+                                session.local_lock,
+                                theme::ACCENT,
+                                if session.local_lock {
+                                    "Local mouse and touch locked: click to unlock"
+                                } else {
+                                    "Lock local mouse and touch on the customer's PC"
+                                },
+                                active,
+                            )
+                            .clicked()
+                            {
+                                self.toggle_session(|s| s.local_lock = !s.local_lock);
+                            }
+                            if perm_icon(
+                                ui,
+                                Icon::Folder,
+                                g.files,
+                                g.files && session.files,
+                                theme::FILES,
+                                if !g.files {
+                                    "Files: not granted"
+                                } else if session.files {
+                                    "Files on: click to pause transfer both ways"
+                                } else {
+                                    "Files paused: click to allow transfer again"
+                                },
+                                active && g.files,
+                            )
+                            .clicked()
+                            {
+                                self.toggle_session(|s| s.files = !s.files);
+                            }
+                            ui.separator();
+                            // Registrazione: un solo pulsante con la scritta REC, sempre visibile.
+                            if rec_button(ui, self.recording.is_some(), active).clicked() {
+                                self.toggle_record();
                             }
                             ui.separator();
                             let monitors = self
@@ -1310,80 +1401,24 @@ impl Viewer {
                                         }
                                     });
                             }
-                            if active
-                                && art::icon_button(
-                                    ui,
-                                    Icon::Pause,
-                                    if session.video {
-                                        theme::BG_DEEP
-                                    } else {
-                                        theme::NAVY
-                                    },
-                                    if session.video {
-                                        theme::TEXT
-                                    } else {
-                                        egui::Color32::WHITE
-                                    },
-                                    if session.video {
-                                        "Pause video: stop the screen transfer, keep the connection"
-                                    } else {
-                                        "Resume video"
-                                    },
-                                )
-                                .clicked()
-                            {
-                                self.toggle_session(|s| s.video = !s.video);
-                            }
                             if self.tex.is_some()
-                                && art::icon_button(
-                                    ui,
-                                    Icon::Camera,
-                                    if self.recording.is_some() {
-                                        theme::DANGER
-                                    } else {
-                                        theme::BG_DEEP
-                                    },
-                                    if self.recording.is_some() {
-                                        egui::Color32::WHITE
-                                    } else {
-                                        theme::TEXT
-                                    },
-                                    if self.recording.is_some() {
-                                        "REC: click to stop and save the recording"
-                                    } else {
-                                        "REC: record what you see and save it automatically"
-                                    },
-                                )
-                                .clicked()
-                            {
-                                self.toggle_record();
-                            }
-                            if self.recording.is_some() {
-                                ui.label(
-                                    egui::RichText::new("REC")
-                                        .small()
-                                        .color(theme::DANGER),
-                                );
-                            }
-                            if self.tex.is_some()
-                                && art::icon_button(
+                                && bar_tool(
                                     ui,
                                     Icon::Expand,
-                                    theme::BG_DEEP,
+                                    false,
                                     theme::TEXT,
-                                    if self.real_size { "Fit to window" } else { "Actual size (1:1)" },
+                                    if self.real_size {
+                                        "Fit to window"
+                                    } else {
+                                        "Actual size (1:1)"
+                                    },
                                 )
                                 .clicked()
                             {
                                 self.real_size = !self.real_size;
                             }
-                            let chat = art::icon_button(
-                                ui,
-                                Icon::Chat,
-                                if self.chat.open { theme::NAVY } else { theme::BG_DEEP },
-                                if self.chat.open { egui::Color32::WHITE } else { theme::TEXT },
-                                "Chat",
-                            );
+                            ui.separator();
+                            let chat = bar_tool(ui, Icon::Chat, self.chat.open, theme::NAVY, "Chat");
                             if unread > 0 && !self.chat.open {
                                 let c = chat.rect.right_top() + egui::vec2(-4.0, 4.0);
                                 ui.painter().circle_filled(c, 9.0, theme::ACCENT);
@@ -1400,36 +1435,44 @@ impl Viewer {
                             }
                             if active && self.phone.available() {
                                 let on = self.phone.connected();
-                                let b = art::icon_button(
+                                let open = self.phone.open;
+                                if bar_tool(
                                     ui,
                                     Icon::Phone,
-                                    if on { theme::OK } else if self.phone.open { theme::NAVY } else { theme::BG_DEEP },
-                                    if on || self.phone.open { egui::Color32::WHITE } else { theme::TEXT },
+                                    on || open,
+                                    if on { theme::OK } else { theme::NAVY },
                                     if on {
                                         "Customer's phone connected: show or hide the video"
                                     } else {
                                         "Customer's phone: shows the QR on their PC (video and voice)"
                                     },
-                                );
-                                if b.clicked() {
+                                )
+                                .clicked()
+                                {
                                     self.phone_button();
                                 }
                             }
                             if active {
                                 if g.files
                                     && self.link.files_ui().allowed
-                                    && art::icon_button(ui, Icon::Upload, theme::BG_DEEP, theme::TEXT, "Send a file")
-                                        .clicked()
+                                    && bar_tool(
+                                        ui,
+                                        Icon::Upload,
+                                        false,
+                                        theme::TEXT,
+                                        "Send a file",
+                                    )
+                                    .clicked()
                                 {
                                     self.chat.open = true;
                                     self.take_back();
                                 }
                                 if may && !self.control_on {
                                     if compact {
-                                        if art::icon_button(
+                                        if bar_tool(
                                             ui,
                                             Icon::Cursor,
-                                            theme::ACCENT_SOFT,
+                                            false,
                                             theme::ACCENT,
                                             "Ask for control",
                                         )
@@ -1553,14 +1596,11 @@ impl Viewer {
     }
 
     /// Riepilogo a fine sessione, a schermo intero.
-    #[allow(clippy::too_many_arguments)]
     fn summary(
         &mut self,
         ui: &mut egui::Ui,
         reason: &str,
         elapsed: Duration,
-        sent: usize,
-        confirmed: usize,
         files_in: usize,
         files_out: usize,
     ) -> Option<EndChoice> {
@@ -1660,14 +1700,6 @@ impl Viewer {
                                 );
                                 stat(
                                     ui,
-                                    Icon::Shield,
-                                    theme::OK,
-                                    theme::OK_SOFT,
-                                    format!("{confirmed} of {sent}"),
-                                    "confirmed".into(),
-                                );
-                                stat(
-                                    ui,
                                     Icon::File,
                                     theme::ACCENT,
                                     theme::ACCENT_SOFT,
@@ -1675,7 +1707,7 @@ impl Viewer {
                                     format!("{files_in} in · {files_out} out"),
                                 );
                             } else {
-                                ui.columns(3, |cols| {
+                                ui.columns(2, |cols| {
                                     stat(
                                         &mut cols[0],
                                         Icon::Clock,
@@ -1686,14 +1718,6 @@ impl Viewer {
                                     );
                                     stat(
                                         &mut cols[1],
-                                        Icon::Shield,
-                                        theme::OK,
-                                        theme::OK_SOFT,
-                                        format!("{confirmed} of {sent}"),
-                                        "instructions confirmed".into(),
-                                    );
-                                    stat(
-                                        &mut cols[2],
                                         Icon::File,
                                         theme::ACCENT,
                                         theme::ACCENT_SOFT,
@@ -1767,6 +1791,112 @@ impl Viewer {
         ui.ctx().request_repaint_after(Duration::from_millis(250));
         choice
     }
+}
+
+/// Alto della chat a comparsa: sotto la barra, così il titolo resta visibile.
+fn popup_top(page_top: f32, bar_h: f32) -> f32 {
+    page_top + 8.0 + bar_h.max(56.0) + 12.0
+}
+
+impl Drop for Viewer {
+    fn drop(&mut self) {
+        self.finish_record();
+    }
+}
+
+/// Icona 40×40 della barra, con bordo, così si vede che si può cliccare.
+fn bar_tool(
+    ui: &mut egui::Ui,
+    icon: Icon,
+    on: bool,
+    color: egui::Color32,
+    tip: &str,
+) -> egui::Response {
+    let (fill, fg, stroke) = if on {
+        (color, egui::Color32::WHITE, color)
+    } else {
+        (theme::PANEL, theme::TEXT, theme::LINE)
+    };
+    let (r, resp) = ui.allocate_exact_size(egui::vec2(40.0, 40.0), egui::Sense::click());
+    let fill = if resp.hovered() {
+        fill.gamma_multiply(0.92)
+    } else {
+        fill
+    };
+    ui.painter()
+        .rect_filled(r, egui::CornerRadius::same(13), fill);
+    ui.painter().rect_stroke(
+        r,
+        egui::CornerRadius::same(13),
+        egui::Stroke::new(1.5, stroke),
+        egui::StrokeKind::Inside,
+    );
+    art::paint_icon(ui.painter(), r.shrink(10.0), icon, fg);
+    resp.on_hover_text(tip)
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Pulsante REC: fotocamera e scritta insieme, rosso anche da spento.
+fn rec_button(ui: &mut egui::Ui, on: bool, clickable: bool) -> egui::Response {
+    let sense = if clickable {
+        egui::Sense::click()
+    } else {
+        egui::Sense::hover()
+    };
+    let (r, resp) = ui.allocate_exact_size(egui::vec2(86.0, 40.0), sense);
+    let (fill, fg) = if on {
+        (theme::DANGER, egui::Color32::WHITE)
+    } else {
+        (theme::PANEL, theme::DANGER)
+    };
+    let fill = if clickable && resp.hovered() {
+        fill.gamma_multiply(0.92)
+    } else {
+        fill
+    };
+    ui.painter()
+        .rect_filled(r, egui::CornerRadius::same(13), fill);
+    ui.painter().rect_stroke(
+        r,
+        egui::CornerRadius::same(13),
+        egui::Stroke::new(1.5, theme::DANGER),
+        egui::StrokeKind::Inside,
+    );
+    art::paint_icon(
+        ui.painter(),
+        egui::Rect::from_center_size(
+            r.left_center() + egui::vec2(18.0, 0.0),
+            egui::vec2(18.0, 18.0),
+        ),
+        Icon::Camera,
+        fg,
+    );
+    ui.painter().text(
+        r.left_center() + egui::vec2(32.0, 0.0),
+        egui::Align2::LEFT_CENTER,
+        if on { "REC ●" } else { "REC" },
+        egui::FontId::proportional(13.0),
+        fg,
+    );
+    let resp = resp.on_hover_text(if on {
+        "REC: click to stop and save the recording"
+    } else {
+        "REC: record what you see and save it automatically"
+    });
+    if clickable {
+        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        resp
+    }
+}
+
+/// Riquadro dell'immagine che riempie `view` senza bande: i bordi in eccesso si tagliano.
+fn cover_rect(view: egui::Rect, img: egui::Vec2) -> egui::Rect {
+    if img.x <= 0.0 || img.y <= 0.0 || view.width() <= 0.0 || view.height() <= 0.0 {
+        return view;
+    }
+    let scale = (view.width() / img.x).max(view.height() / img.y);
+    egui::Rect::from_center_size(view.center(), img * scale)
 }
 
 #[cfg(test)]
@@ -1934,6 +2064,28 @@ mod tests {
                 }
             ]
         );
+    }
+
+    #[test]
+    fn il_video_a_tutta_finestra_tiene_il_punto_anche_se_tagliato() {
+        let view = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(200.0, 100.0));
+        let image = cover_rect(view, egui::vec2(100.0, 100.0));
+        assert_eq!(image.width(), 200.0);
+        assert_eq!(image.height(), 200.0);
+        assert_eq!(image.center(), view.center());
+        // Il bordo visibile in alto non è il bordo dell'immagine: il mouse deve
+        // cadere a metà della fascia tagliata, non a y = 0.
+        let y = ((view.top() - image.min.y) / image.height()).clamp(0.0, 1.0);
+        assert!((y - 0.25).abs() < 0.001);
+        let x = ((view.center().x - image.min.x) / image.width()).clamp(0.0, 1.0);
+        assert!((x - 0.5).abs() < 0.001);
+    }
+
+    #[test]
+    fn la_chat_parte_sotto_la_barra() {
+        let top = popup_top(48.0, 54.0);
+        assert!(top > 48.0 + 8.0 + 54.0);
+        assert_eq!(top, 48.0 + 8.0 + 56.0 + 12.0);
     }
 
     #[test]
