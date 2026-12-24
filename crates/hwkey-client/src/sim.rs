@@ -84,7 +84,7 @@ impl SimUsbKey {
         let mut bytes = Zeroizing::new(Vec::new());
         ciborium::into_writer(&file, &mut *bytes)
             .map_err(|e| HwKeyError::Corrupt(e.to_string()))?;
-        std::fs::write(dir.join(KEY_FILE), &*bytes)?;
+        irss_core_crypto::write_secret_file(&dir.join(KEY_FILE), &bytes)?;
         Ok(SimUsbKey {
             root: usb_root.to_path_buf(),
             serial: serial.into(),
@@ -98,6 +98,7 @@ impl SimUsbKey {
         if !path.exists() {
             return Err(HwKeyError::NotPresent);
         }
+        irss_core_crypto::restrict_secret_file(&path)?;
         let bytes = Zeroizing::new(std::fs::read(&path)?);
         let file: KeyFile =
             ciborium::from_reader(&bytes[..]).map_err(|e| HwKeyError::Corrupt(e.to_string()))?;

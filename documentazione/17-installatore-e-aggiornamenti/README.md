@@ -4,7 +4,7 @@
 
 Gli aggiornamenti passano da un manifesto firmato offline. `irss-updater` verifica firma, scadenza, versione (niente downgrade) e SHA-256 di ogni file. `scarica` prende manifesto e file dal centralino. I file vanno in `versioni/` e la nuova versione diventa attiva.
 
-La chiave degli aggiornamenti in sviluppo è un file. In produzione deve stare offline, su hardware.
+La chiave degli aggiornamenti in sviluppo è un file. In produzione deve stare offline, su hardware. Su Unix quel file resta leggibile solo dal proprietario (`0600`).
 
 ## Schermate
 
@@ -20,7 +20,7 @@ L’installazione sul PC Windows di Dima resta da collaudare. L’obiettivo clie
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `d8c0aef52134484b478062479103b500d70aa54e104be5c431261623c0c2fa03`
+- Impronta dei sorgenti: `808f7bb59384659635f062274010adbdb7e896eac2309e426b07abeed1a04204`
 - Sorgenti: `crates/installer`, `crates/updater`, `crates/ca-tool`
 - Programmi: `irss-installer`, `irss-updater`, `irss-ca-tool`
 

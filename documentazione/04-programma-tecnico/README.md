@@ -14,6 +14,8 @@ Con un clic sullo schermo la tastiera va alla macchina, compresi Tab, Spazio, In
 
 Se la rete cade, il programma si ricollega da solo. Mouse e tastiera usati nel frattempo non partono.
 
+I modelli di traduzione si caricano solo se il pacchetto è integro: un modello in cartella ma non elencato in `PACCHETTO.sha256` fa rifiutare tutto il pacchetto.
+
 ## Passi
 
 1. Chiave e PIN.

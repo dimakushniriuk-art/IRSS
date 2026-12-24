@@ -197,6 +197,34 @@ fn stessa_lingua_e_solo_termini() {
     );
 }
 
+fn write_package(root: &Path, pairs: &[&str]) {
+    let mut pack = String::new();
+    for pair in pairs {
+        write_model(root, pair, false);
+        let manifest = root.join(pair).join("MANIFEST.sha256");
+        use sha2::Digest;
+        let h: String = sha2::Sha256::digest(std::fs::read(&manifest).unwrap())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        pack.push_str(&format!("{h}  {pair}/MANIFEST.sha256\n"));
+    }
+    std::fs::write(root.join("PACCHETTO.sha256"), pack).unwrap();
+}
+
+#[test]
+fn modello_fuori_dal_pacchetto_rifiutato() {
+    let d = tempfile::tempdir().unwrap();
+    write_package(d.path(), &["it-en"]);
+    verify_package(d.path()).unwrap();
+    write_model(d.path(), "en-it", false);
+    let err = verify_package(d.path()).unwrap_err();
+    assert!(
+        err.to_string().contains("not in the package manifest"),
+        "{err}"
+    );
+}
+
 #[test]
 fn modello_mancante_o_alterato() {
     let d = tempfile::tempdir().unwrap();

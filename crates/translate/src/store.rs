@@ -112,6 +112,7 @@ pub fn verify_package(root: &Path) -> Result<(), TranslateError> {
     let name = path.display().to_string();
     let bad = |m: String| TranslateError::BadModel(name.clone(), m);
     let text = std::fs::read_to_string(&path).map_err(|e| bad(e.to_string()))?;
+    let mut listed = std::collections::HashSet::new();
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
         let (hash, file) = line
             .split_once("  ")
@@ -126,6 +127,18 @@ pub fn verify_package(root: &Path) -> Result<(), TranslateError> {
         }
         if let Some(dir) = Path::new(file).parent() {
             verify_manifest(&root.join(dir))?;
+        }
+        listed.insert(file.to_string());
+    }
+    // Un modello in cartella ma fuori dal pacchetto firmato non deve caricarsi.
+    if let Ok(entries) = std::fs::read_dir(root) {
+        for e in entries.flatten() {
+            if e.path().join("MANIFEST.sha256").is_file() {
+                let rel = format!("{}/MANIFEST.sha256", e.file_name().to_string_lossy());
+                if !listed.contains(&rel) {
+                    return Err(bad(format!("{rel} is not in the package manifest")));
+                }
+            }
         }
     }
     Ok(())

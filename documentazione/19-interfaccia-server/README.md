@@ -4,7 +4,7 @@
 
 Lasciare aperta la finestra: se si chiude, il server si spegne. Cliente e tecnico si collegano a questo centralino.
 
-Senza `irss-server.cfg` usa la cartella del programma: `ca/`, `dati/` e `server.der`, in ascolto su `127.0.0.1:4433`. Se manca la CA di sviluppo e nella stessa cartella c’è `irss-ca-tool`, la crea. Il comando `avvia` resta per chi lavora da terminale.
+Senza `irss-server.cfg` usa la cartella del programma: `ca/`, `dati/` e `server.der`, in ascolto su `127.0.0.1:4433`. Se manca la CA di sviluppo e nella stessa cartella c’è `irss-ca-tool`, la crea. Il file di configurazione rifiuta chiavi ripetute, valori vuoti e chiavi sconosciute, come i file del cliente e del tecnico. Il comando `avvia` resta per chi lavora da terminale.
 
 I testi della finestra del server sono in italiano, come gli altri comandi di `irss-server`.
 
@@ -20,7 +20,7 @@ Finestra del server acceso in laboratorio:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `9a4cb4e8a9efd12628754a2dd5b5556a475473c6875324813c1f4a6bc7fb3820`
+- Impronta dei sorgenti: `a3143d28023d5d67f815fe552890029efa1a372023cd14816287e59f57b43190`
 - Sorgenti: `crates/server`
 - Programmi: `irss-server`
 

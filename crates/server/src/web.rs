@@ -28,6 +28,8 @@ const MAX_CORPO: usize = 64 * 1024;
 const OFFERTE_AL_MINUTO: u32 = 20;
 /// Connessioni aperte contemporaneamente.
 const MAX_CONNESSIONI: usize = 512;
+/// Connessioni aperte dallo stesso indirizzo: un solo IP non deve occupare tutti i posti.
+const MAX_PER_IP: usize = 32;
 
 /// Pagina con le intestazioni di sicurezza già calcolate.
 struct Pagina {
@@ -99,6 +101,7 @@ struct Stato {
     hub: Arc<PhoneHub>,
     pagina: Pagina,
     limiti: Mutex<Limiti>,
+    aperte: Mutex<HashMap<IpAddr, usize>>,
     tls: bool,
 }
 
@@ -141,6 +144,7 @@ pub async fn serve(
         hub,
         pagina: Pagina::new(),
         limiti: Mutex::new(Limiti::default()),
+        aperte: Mutex::new(HashMap::new()),
         tls: tls.is_some(),
     });
     let posti = Arc::new(Semaphore::new(MAX_CONNESSIONI));
@@ -152,10 +156,40 @@ pub async fn serve(
         let Ok(posto) = posti.clone().try_acquire_owned() else {
             continue;
         };
+        {
+            let Ok(mut aperte) = stato.aperte.lock() else {
+                continue;
+            };
+            let n = aperte.entry(da.ip()).or_insert(0);
+            if *n >= MAX_PER_IP {
+                continue;
+            }
+            *n += 1;
+        }
         let stato = stato.clone();
         let tls = tls.clone();
         tokio::spawn(async move {
             let _posto = posto;
+            struct ChiudiIp {
+                stato: Arc<Stato>,
+                ip: IpAddr,
+            }
+            impl Drop for ChiudiIp {
+                fn drop(&mut self) {
+                    if let Ok(mut aperte) = self.stato.aperte.lock()
+                        && let Some(n) = aperte.get_mut(&self.ip)
+                    {
+                        *n = n.saturating_sub(1);
+                        if *n == 0 {
+                            aperte.remove(&self.ip);
+                        }
+                    }
+                }
+            }
+            let _chiudi_ip = ChiudiIp {
+                stato: stato.clone(),
+                ip: da.ip(),
+            };
             let servizio = hyper::service::service_fn(move |r| {
                 let stato = stato.clone();
                 async move { Ok::<_, Infallible>(rispondi(&stato, r, da).await) }

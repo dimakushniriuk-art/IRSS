@@ -8,6 +8,8 @@ Se il centralino non risponde, il cliente riprova con attesa 1-2-4-8 secondi e l
 
 Il cliente esce solo in connessione uscente: sulla macchina non c’è una porta in ascolto.
 
+Su Unix la chiave privata del centralino resta leggibile solo dal proprietario (`0600`).
+
 ## Schermate
 
 Centralino di laboratorio in ascolto su UDP e TCP, con console, pagina telefono e media:
@@ -28,7 +30,7 @@ Il programma del tecnico mostra se il centralino è raggiungibile e il ritardo:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `fa368a26b0e9de6d02aa1fbffa1930821a6d90d378cc6c75d086d3d19ddc3d51`
+- Impronta dei sorgenti: `2a63509effda913ddedd540760e31d40c84bbd75b22992d43d13f22eac865369`
 - Sorgenti: `crates/transport`, `crates/server`
 - Programmi: `irss-server`
 

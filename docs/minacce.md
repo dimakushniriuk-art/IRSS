@@ -27,7 +27,7 @@ Si aggiorna a ogni cambiamento di architettura.
 | T1 | Manomissione | Certificato, QR, manifesto o registro alterati | Firme P-256 con separazione dei domini | 4 prove «ogni bit cambiato» (`abusi.rs`) | fatto |
 | T2 | Manomissione | File alterato durante il trasferimento | SHA-256 riletto dal disco; file scartato | `file_ostili_restano_nella_cartella` | fatto |
 | T3 | Manomissione | Aggiornamento falso o vecchio | Manifesto firmato da chiave offline, niente downgrade, scadenza | test updater + `manifesto_aggiornamento_alterato_rifiutato` | fatto |
-| T4 | Manomissione | Modello di traduzione alterato | Manifesto SHA-256 dei modelli | test translate | fatto (firma del manifesto da fare) |
+| T4 | Manomissione | Modello di traduzione alterato | Manifesto SHA-256 dei modelli e del pacchetto; `PACCHETTO.sig` se c’è `aggiornamenti.pub`; un modello fuori elenco fa rifiutare il pacchetto | test translate (`modello_fuori_dal_pacchetto_rifiutato`) | fatto |
 | R1 | Ripudio | Il tecnico nega un'azione | Registro firmato da entrambi i capi + SHA-256 nel registro a catena del centralino | test broker e proto | fatto |
 | I1 | Divulgazione | Il centralino legge la sessione | TLS 1.3 da capo a capo dentro il relay | test transport | fatto |
 | I2 | Divulgazione | Il centralino legge i registri | Cifrati per la chiave dei registri offline | `registro_di_sessione_alterato_rifiutato` | fatto |

@@ -210,6 +210,46 @@ pub fn sha256(data: &[u8]) -> [u8; 32] {
     Sha256::digest(data).into()
 }
 
+/// Scrive un file di chiave privata. Su Unix resta leggibile solo dal proprietario (`0600`).
+pub fn write_secret_file(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(path)?;
+        file.write_all(data)?;
+        file.sync_all()?;
+        drop(file);
+        restrict_secret_file(path)
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::write(path, data)?;
+        restrict_secret_file(path)
+    }
+}
+
+/// Su Unix toglie lettura e scrittura a gruppo e altri. Su Windows non cambia le ACL.
+pub fn restrict_secret_file(path: &std::path::Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = std::fs::metadata(path)?.permissions();
+        perms.set_mode(0o600);
+        std::fs::set_permissions(path, perms)?;
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+    }
+    Ok(())
+}
+
 /// Esadecimale minuscolo, per messaggi e nomi di file.
 pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
@@ -228,6 +268,20 @@ mod tests {
         k.public_key()
             .verify(Domain::QrToken, b"ciao", &sig)
             .unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn chiave_privata_solo_proprietario() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("irss-secret-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("prova.key");
+        write_secret_file(&path, b"segreto").unwrap();
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

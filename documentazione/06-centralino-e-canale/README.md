@@ -12,6 +12,8 @@ Un elenco di revoca più vecchio di quello in uso si rifiuta. Una cartella dei d
 
 Il certificato del centralino resta lo stesso ai riavvii. I codici usati e l’archivio stanno in SQLite (`dati/centralino.sqlite`). Il registro eventi è a catena di hash.
 
+Su Unix la chiave del centralino (`server.key`) e la chiave delle firme del registro restano leggibili solo dal proprietario (`0600`). Il file `irss-server.cfg` rifiuta chiavi ripetute, valori vuoti e chiavi sconosciute.
+
 ## Schermate
 
 Avvio del centralino di laboratorio:
@@ -36,7 +38,7 @@ Sessioni viste dalla console (il centralino vede i nomi, non i contenuti):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `21021f4109282c7924e63830c325e580163233381ee76707114d3d911c45869f`
+- Impronta dei sorgenti: `90159d7485104f849e91c86660474a025e65ed1f0bea4c7741acadc17dd1b3cb`
 - Sorgenti: `crates/server`, `crates/transport`
 - Programmi: `irss-server`
 

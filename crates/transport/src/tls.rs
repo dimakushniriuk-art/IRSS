@@ -55,6 +55,7 @@ impl RelayIdentity {
         names: &[String],
     ) -> Result<Self, TransportError> {
         if cert_path.is_file() && key_path.is_file() {
+            irss_core_crypto::restrict_secret_file(key_path)?;
             let cert_der = std::fs::read(cert_path)?;
             let key_der = std::fs::read(key_path)?;
             // Controlla che la coppia sia usabile prima di ascoltare.
@@ -86,7 +87,7 @@ impl RelayIdentity {
             std::fs::create_dir_all(dir)?;
         }
         std::fs::write(cert_path, &cert_der)?;
-        std::fs::write(key_path, &key_der)?;
+        irss_core_crypto::write_secret_file(key_path, &key_der)?;
         Ok(RelayIdentity { cert_der, key_der })
     }
 

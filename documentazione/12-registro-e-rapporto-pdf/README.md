@@ -6,7 +6,7 @@ Il registro contiene gli eventi e il testo dei messaggi, i file con dimensione, 
 
 A fine sessione «Termina» sul tecnico apre il modulo del rapporto: problema, causa, soluzione, esito. «Salva rapporto» crea il PDF in `Documenti\Assistenza` sul PC del tecnico e invia i testi al cliente, che crea il suo PDF nella sua lingua, con le immagini della chat. Se la sessione è già chiusa, il modulo resta nel riepilogo, solo sul PC del tecnico.
 
-Il registro eventi del centralino (chi ha fatto login, Accetta, console) è distinto: catena di hash, firme periodiche, consultabile dalla console.
+Il registro eventi del centralino (chi ha fatto login, Accetta, console) è distinto: catena di hash, firme periodiche, consultabile dalla console. Su Unix la chiave delle firme (`firme-registro.key`) resta leggibile solo dal proprietario (`0600`).
 
 ## Schermate
 
@@ -34,7 +34,7 @@ La prova a vista del PDF su Windows resta a Dima.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `4729e6f940c9bf3f83913ee4502984f0d4884f20410a42bd7229eaa26757e5be`
+- Impronta dei sorgenti: `1014ab771b1cf44c0642468d223fe752211508a254688b50c2a56bdb5c59da4c`
 - Sorgenti: `crates/ui-common/src/report.rs`, `crates/ca-tool`, `crates/server`
 - Programmi: `irss-ca-tool`, `irss-server`
 

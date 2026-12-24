@@ -125,7 +125,8 @@ fn init(args: &[String]) -> Result<(), String> {
     }
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let key = SoftKey::generate().map_err(|e| e.to_string())?;
-    std::fs::write(dir.join(CA_KEY), &*key.secret()).map_err(|e| e.to_string())?;
+    irss_core_crypto::write_secret_file(&dir.join(CA_KEY), &key.secret())
+        .map_err(|e| e.to_string())?;
     let anchor = TrustAnchor::new(Env::Dev, &key.public_key());
     std::fs::write(
         dir.join(ANCHOR),
@@ -146,8 +147,13 @@ fn init(args: &[String]) -> Result<(), String> {
 }
 
 fn load_ca(dir: &Path) -> Result<SoftKey, String> {
+    let key_path = dir.join(CA_KEY);
+    if !key_path.is_file() {
+        return Err(format!("CA non trovata: {}", key_path.display()));
+    }
+    irss_core_crypto::restrict_secret_file(&key_path).map_err(|e| e.to_string())?;
     let secret = zeroize::Zeroizing::new(
-        std::fs::read(dir.join(CA_KEY)).map_err(|e| format!("CA non trovata: {e}"))?,
+        std::fs::read(&key_path).map_err(|e| format!("CA non trovata: {e}"))?,
     );
     SoftKey::from_secret(&secret).map_err(|e| e.to_string())
 }
@@ -623,7 +629,8 @@ fn seal_key(args: &[String]) -> Result<(), String> {
     }
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let key = SoftKey::generate().map_err(|e| e.to_string())?;
-    std::fs::write(dir.join(SEAL_KEY), &*key.secret()).map_err(|e| e.to_string())?;
+    irss_core_crypto::write_secret_file(&dir.join(SEAL_KEY), &key.secret())
+        .map_err(|e| e.to_string())?;
     std::fs::write(dir.join(SEAL_PUB), key.public_key().to_sec1()).map_err(|e| e.to_string())?;
     println!(
         "Chiave delle firme del registro (sviluppo) creata in {}; pubblica: {}",
@@ -652,7 +659,8 @@ fn update_key(args: &[String]) -> Result<(), String> {
     }
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let key = SoftKey::generate().map_err(|e| e.to_string())?;
-    std::fs::write(dir.join(UPDATE_KEY), &*key.secret()).map_err(|e| e.to_string())?;
+    irss_core_crypto::write_secret_file(&dir.join(UPDATE_KEY), &key.secret())
+        .map_err(|e| e.to_string())?;
     std::fs::write(dir.join(UPDATE_PUB), key.public_key().to_sec1()).map_err(|e| e.to_string())?;
     println!(
         "Chiave degli aggiornamenti (sviluppo) creata in {} (id {}); pubblica: {}",
@@ -665,7 +673,9 @@ fn update_key(args: &[String]) -> Result<(), String> {
 
 fn sign_update(args: &[String]) -> Result<(), String> {
     let dir = PathBuf::from(req(args, "--dir")?);
-    let secret = std::fs::read(dir.join(UPDATE_KEY)).map_err(|e| e.to_string())?;
+    let key_path = dir.join(UPDATE_KEY);
+    irss_core_crypto::restrict_secret_file(&key_path).map_err(|e| e.to_string())?;
+    let secret = std::fs::read(&key_path).map_err(|e| e.to_string())?;
     let key = SoftKey::from_secret(&secret).map_err(|e| e.to_string())?;
     let version = req(args, "--versione")?
         .parse()
@@ -704,7 +714,9 @@ fn sign_update(args: &[String]) -> Result<(), String> {
 fn sign_models(args: &[String]) -> Result<(), String> {
     let dir = PathBuf::from(req(args, "--dir")?);
     let pack = PathBuf::from(req(args, "--pacchetto")?);
-    let secret = std::fs::read(dir.join(UPDATE_KEY)).map_err(|e| e.to_string())?;
+    let key_path = dir.join(UPDATE_KEY);
+    irss_core_crypto::restrict_secret_file(&key_path).map_err(|e| e.to_string())?;
+    let secret = std::fs::read(&key_path).map_err(|e| e.to_string())?;
     let key = SoftKey::from_secret(&secret).map_err(|e| e.to_string())?;
     let manifesto = pack.join("PACCHETTO.sha256");
     let bytes = std::fs::read(&manifesto).map_err(|e| format!("{}: {e}", manifesto.display()))?;
@@ -738,7 +750,8 @@ fn audit_key(args: &[String]) -> Result<(), String> {
     }
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let key = SoftKey::generate().map_err(|e| e.to_string())?;
-    std::fs::write(dir.join(AUDIT_KEY), &*key.secret()).map_err(|e| e.to_string())?;
+    irss_core_crypto::write_secret_file(&dir.join(AUDIT_KEY), &key.secret())
+        .map_err(|e| e.to_string())?;
     std::fs::write(dir.join(AUDIT_PUB), key.public_key().to_sec1()).map_err(|e| e.to_string())?;
     println!(
         "Chiave dei registri (sviluppo) creata in {}; pubblica da dare ai programmi: {}",
@@ -761,7 +774,9 @@ fn plain(s: &str) -> String {
 
 fn read_log(args: &[String]) -> Result<(), String> {
     let dir = PathBuf::from(req(args, "--dir")?);
-    let key = SoftKey::from_secret(&std::fs::read(dir.join(AUDIT_KEY)).map_err(|e| e.to_string())?)
+    let key_path = dir.join(AUDIT_KEY);
+    irss_core_crypto::restrict_secret_file(&key_path).map_err(|e| e.to_string())?;
+    let key = SoftKey::from_secret(&std::fs::read(&key_path).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
     let anchor =
         TrustAnchor::from_bytes(&std::fs::read(req(args, "--radice")?).map_err(|e| e.to_string())?)

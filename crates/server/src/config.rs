@@ -62,11 +62,17 @@ impl Config {
             let Some((k, v)) = line.split_once('=') else {
                 return Err(format!("riga {}: manca '='", n + 1));
             };
-            let k = k.trim();
-            if !KEYS.contains(&k) {
+            let k = k.trim().to_lowercase();
+            if !KEYS.contains(&k.as_str()) {
                 return Err(format!("riga {}: chiave sconosciuta «{k}»", n + 1));
             }
-            get.insert(k.to_string(), v.trim().to_string());
+            let v = v.trim().to_string();
+            if v.is_empty() {
+                return Err(format!("riga {}: «{k}» senza valore", n + 1));
+            }
+            if get.insert(k.clone(), v).is_some() {
+                return Err(format!("riga {}: «{k}» ripetuta", n + 1));
+            }
         }
         let mut cfg = Self::lab_defaults(base);
         if let Some(v) = get.get("ascolta") {
@@ -138,5 +144,17 @@ mod tests {
     fn parse_rifiuta_chiave_sconosciuta() {
         let err = Config::parse("colore = rosso\n", Path::new(".")).expect_err("errore");
         assert!(err.contains("sconosciuta"), "{err}");
+    }
+
+    #[test]
+    fn parse_rifiuta_chiave_ripetuta_e_vuota() {
+        let err = Config::parse(
+            "ascolta = 127.0.0.1:4433\nascolta = 127.0.0.1:4434\n",
+            Path::new("."),
+        )
+        .expect_err("ripetuta");
+        assert!(err.contains("ripetuta"), "{err}");
+        let err = Config::parse("dati =\n", Path::new(".")).expect_err("vuota");
+        assert!(err.contains("senza valore"), "{err}");
     }
 }
