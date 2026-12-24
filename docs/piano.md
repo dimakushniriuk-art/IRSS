@@ -4,6 +4,11 @@ Lista unica dei lavori, da aggiornare a ogni passo chiuso. Le scelte e il loro p
 
 Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per la sicurezza
 
+## Cosa resta da fare (riepilogo, 25 dicembre 2026)
+
+- [x] CONFIG-Sicurezza/coerenza: PR #43 mergiata su `main` (`7c5ac2c`). CI del merge verde. Esito in [audit-sicurezza-coerenza-2026-12-24.md](audit-sicurezza-coerenza-2026-12-24.md).
+- [ ] Figma MCP: autenticazione di Dima. Contrasto logo telefono e testo bianco sull'accento: da decidere.
+
 ## Cosa resta da fare (riepilogo, 24 dicembre 2026)
 
 - [x] Design OS Cursor: regole, skill, MCP verificati, cataloghi e script, senza cambiare lo stack (richiesta di Dima, 24/12). Su `main` dopo la PR #42.
@@ -11,7 +16,7 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [x] Controlli di sessione del tecnico: pausa video, schermo privacy, blocco mouse locale, pausa file; REC automatico; niente ricerca né safety; chat a comparsa e video a tutta finestra (richiesta di Dima, 24/12). Su `main`.
 - [x] Sessione del tecnico, secondo giro: video senza fascia, pulsante REC che salva WebM, barra a gruppi con icone cliccabili anche da spente, chat nel riquadro, riepilogo senza «istruzioni confermate» (richiesta di Dima, 24/12).
 - [x] Controllo di bug: REC a tempo vero anche in pausa, WebM salvato da scheda nascosta, chat e telefono senza sovrapposizione, telefono che resta dove l’ha messo il tecnico, chat che scorre da sola, niente «phone disconnected» se il telefono non è partito (richiesta di Dima, 24/12). Su `main` dopo la PR #41.
-- [x] CONFIG-Sicurezza/coerenza su tutto il progetto: chiavi private `0600` su Unix, ricontrollo USB prima di formattare, modelli fuori pacchetto rifiutati, impronta SDP anomala rifiutata, tetto 32 connessioni per IP sulla pagina del telefono, `irss-server.cfg` come gli altri `.cfg`, CI senza `sim-usb` e rifiuto di `sim-usb` in rilascio anche per ca-tool, cliente, tecnico e centralino. Esito in [audit-sicurezza-coerenza-2026-12-24.md](audit-sicurezza-coerenza-2026-12-24.md). Pull request da mergiare quando Dima lo dice.
+- [x] CONFIG-Sicurezza/coerenza su tutto il progetto: chiavi private `0600` su Unix, ricontrollo USB prima di formattare, modelli fuori pacchetto rifiutati, impronta SDP anomala rifiutata, tetto 32 connessioni per IP sulla pagina del telefono, `irss-server.cfg` come gli altri `.cfg`, CI senza `sim-usb` e rifiuto di `sim-usb` in rilascio anche per ca-tool, cliente, tecnico e centralino. Esito in [audit-sicurezza-coerenza-2026-12-24.md](audit-sicurezza-coerenza-2026-12-24.md). Su `main` dopo la PR #43; CI del merge verde.
 
 ## Cosa resta da fare (riepilogo, 23 dicembre 2026)
 
