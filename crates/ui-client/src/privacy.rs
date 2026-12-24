@@ -13,7 +13,7 @@ pub fn exclude_from_capture(exclude: bool) {
 
 #[cfg(windows)]
 fn windows_exclude(exclude: bool) {
-    use winsafe::{self as w, co, prelude::*};
+    use winsafe::{self as w, co};
     let pid = w::GetCurrentProcessId();
     let affinity = if exclude {
         co::WDA::EXCLUDEFROMCAPTURE
