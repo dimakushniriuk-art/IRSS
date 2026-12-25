@@ -396,6 +396,7 @@ fn windowed(
         options,
         Box::new(move |cc| {
             cc.egui_ctx.set_fonts(fonts);
+            irss_ui_common::theme::apply(&cc.egui_ctx);
             if let Ok(mut s) = shared.lock() {
                 s.ctx = Some(cc.egui_ctx.clone());
             }

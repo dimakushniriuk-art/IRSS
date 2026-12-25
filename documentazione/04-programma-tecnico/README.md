@@ -56,7 +56,7 @@ La ricerca Ctrl+K non c’è più. Chat e telefono restano finestre a comparsa, 
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `2e239a510c047c7b08cd9b2a23018f34024c683c8710fa6fee0e07388cb145f6`
+- Impronta dei sorgenti: `ac6bc723190929fbb4ea463a1dd2a05ae4672513b285f7c107ffd9fc029e2753`
 - Sorgenti: `crates/ui-tech`
 - Programmi: `irss-ui-tech`
 
