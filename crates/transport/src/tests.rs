@@ -660,8 +660,13 @@ async fn dopo_una_riconnessione_i_file_passano_ancora() {
     let (mf, tf) = (Flow::new(), Flow::new());
     for giro in 0..3u8 {
         let (m_io, t_io) = tokio::join!(mc.open(SID, 1, [0; 16]), tc.open(SID, 2, [0; 16]));
-        let (m, t) = both(&p, m_io.unwrap(), t_io.unwrap()).await;
-        let (m_out, _m_ev, mh) = start(m.unwrap(), mf.clone());
+        let (m, t) = tokio::time::timeout(
+            Duration::from_secs(10),
+            both(&p, m_io.unwrap(), t_io.unwrap()),
+        )
+        .await
+        .expect("handshake entro 10 s");
+        let (m_out, m_ev, mh) = start(m.unwrap(), mf.clone());
         let (t_out, mut t_ev, th) = start(t.unwrap(), tf.clone());
         for i in 0..8 {
             m_out
@@ -684,8 +689,10 @@ async fn dopo_una_riconnessione_i_file_passano_ancora() {
         th.abort();
         mh.abort();
         let _ = (th.await, mh.await);
-        drop(t_out);
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        drop((m_out, t_out, m_ev, t_ev));
+        // Il ponte TCP del relay aspetta 200 ms dopo la chiusura dei due sensi.
+        // Il prodotto ritenta dopo 500 ms: la prova aspetta almeno altrettanto.
+        tokio::time::sleep(Duration::from_millis(500)).await;
     }
 }
 
@@ -847,6 +854,33 @@ async fn chi_rientra_sostituisce_la_propria_attesa() {
     let _morta = mc.open(SID, 1, [0; 16]).await.unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
     let nuova = mc.open(SID, 1, [0; 16]).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let t_io = tc.open(SID, 2, [0; 16]).await.unwrap();
+    let (m, t) = tokio::time::timeout(Duration::from_secs(5), both(&p, nuova, t_io))
+        .await
+        .expect("i due capi si trovano");
+    assert!(m.is_ok() && t.is_ok());
+}
+
+/// Come sopra, sul ripiego TCP: l'attesa sostituita deve chiudersi, altrimenti
+/// il capo vecchio resta appeso fino al tetto dell'handshake.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn chi_rientra_su_tcp_chiude_l_attesa_sostituita() {
+    let p = pki();
+    let (addr, cert) = relay().await;
+    let mc = RelayClient::new(addr, &cert).unwrap().force_tcp();
+    let tc = RelayClient::new(addr, &cert).unwrap().force_tcp();
+    let mut morta = mc.open(SID, 1, [0; 16]).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let nuova = mc.open(SID, 1, [0; 16]).await.unwrap();
+    let mut buf = [0u8; 1];
+    let closed = tokio::time::timeout(Duration::from_secs(2), morta.read(&mut buf))
+        .await
+        .expect("l'attesa sostituita si chiude");
+    assert!(
+        closed.is_err() || closed.unwrap() == 0,
+        "il relay deve chiudere il TCP sostituito"
+    );
     tokio::time::sleep(Duration::from_millis(100)).await;
     let t_io = tc.open(SID, 2, [0; 16]).await.unwrap();
     let (m, t) = tokio::time::timeout(Duration::from_secs(5), both(&p, nuova, t_io))

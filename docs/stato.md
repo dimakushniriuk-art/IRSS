@@ -4,6 +4,7 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 
 ## Dove siamo (25 dicembre 2026)
 
+- **CI Windows, riconnessione TCP (25/12):** su `main` `9e5f479` il job `check (windows-latest)` cadeva su `dopo_una_riconnessione_i_file_passano_ancora` (`PeerRejected("no answer from the other side")`, circa 136 s). Stesso panic già visto su `0e44f20`. La prova ora chiude entrambi i capi e aspetta 500 ms, sopra i 200 ms del ponte TCP. Sul relay, chiudere un’attesa TCP sostituita o scaduta chiude davvero il socket. Prova nuova: `chi_rientra_su_tcp_chiude_l_attesa_sostituita`. Pull request da mergiare quando Dima lo dice.
 - **Schermate TERS (25/12, richiesta di Dima):** le 41 schermate della galleria TERS 1.0 sono in [`documentazione/ters-pagine/`](../documentazione/ters-pagine/README.md). Su `main` dopo la PR #45.
 - **Design TERS (25/12, richiesta di Dima):** il prodotto usa solo TERS Design System 1.0. Token in `crates/ui-common/src/theme.rs` (chiaro predefinito, scuro disponibile). Finestre cliente/tecnico/server, chat, console HTTPS e pagina telefono allineate. Anche `irss-ui-tech assisti` applica `theme::apply`. Marchio visibile TERS; codici `IRSS1-`/`IRSSJ-` invariati. Consensi di sicurezza invariati. Schermate di `documentazione/` ricatturate sul tema TERS. Prove locali: `cargo fmt`, clippy e test con e senza `sim-usb`, `cargo deny check`, `sim-usb` rifiutato in rilascio, `documentazione.py --controlla`. Su `main` dopo la PR #44.
 
@@ -90,6 +91,7 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 
 | Data | Fatto | Perché |
 |---|---|---|
+| 2026-12-25 | Relay: chiudere un’attesa TCP chiude il socket; prova di riconnessione più larga | La CI Windows cadeva sull’handshake dopo una caduta TCP, appesa fino al tetto di 135 s |
 | 2026-12-25 | Design TERS 1.0 su token, finestre, console e telefono; tema corallo sostituito | Dima ha consegnato il Design System TERS e ha chiesto di usarlo come unico sistema visivo |
 | 2026-12-24 | Audit sicurezza e coerenza: chiavi `0600`, USB ricontrollato, pacchetto traduzione chiuso, limiti pagina telefono, cfg del server, CI senza simulazione | Dima ha chiesto CONFIG-Sicurezza/coerenza su tutto il progetto; i file di chiave erano leggibili da altri utenti Unix e alcuni controlli non erano allineati |
 | 2026-12-24 | Controllo: REC a tempo vero, chat e telefono senza sovrapposizione, WebM salvato anche da scheda nascosta | A schermo fermo il file durava 0,06 s; chat e telefono si toccavano; una sessione chiusa in secondo piano perdeva la registrazione |

@@ -14,6 +14,7 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [x] CONFIG-Sicurezza/coerenza su tutto il progetto: chiavi private `0600` su Unix, ricontrollo USB prima di formattare, modelli fuori pacchetto rifiutati, impronta SDP anomala rifiutata, tetto 32 connessioni per IP sulla pagina del telefono, `irss-server.cfg` come gli altri `.cfg`, CI senza `sim-usb` e rifiuto di `sim-usb` in rilascio anche per ca-tool, cliente, tecnico e centralino. Esito in [audit-sicurezza-coerenza-2026-12-24.md](audit-sicurezza-coerenza-2026-12-24.md). Pull request da mergiare quando Dima lo dice.
 - [x] Design TERS 1.0 su tutto il prodotto: token, finestre, console, telefono. Il tema corallo è sostituito. Su `main` dopo la PR #44.
 - [x] Galleria delle schermate TERS 1.0 in [`documentazione/ters-pagine/`](../documentazione/ters-pagine/README.md) (richiesta di Dima, 25/12). Su `main` dopo la PR #45.
+- [x] CI Windows: la prova di riconnessione TCP non resta più appesa 135 s; il relay chiude l’attesa TCP sostituita (25/12). Pull request da mergiare quando Dima lo dice.
 
 ## Cosa resta da fare (riepilogo, 23 dicembre 2026)
 
@@ -59,6 +60,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Finestra del server: `irss-server` senza argomenti apre l’interfaccia e accende il centralino (richiesta di Dima, 24/12)
 - [x] Cliente: prima pagina ridotta a QR e icone; chat comune a comparsa aperta all’avvio della sessione (richiesta di Dima, 24/12). Su `main`.
 - [x] CI Windows: tolto l’import inutilizzato `prelude::*` in `privacy.rs` (24/12). Su `main`.
+- [x] CI Windows: riconnessione TCP della prova di trasporto e chiusura dell’attesa sostituita sul relay (25/12).
 - [x] Due `.bat` che configurano le chiavette complete (licenza, programmi, avvio); sulla chiavetta del tecnico il centralino parte insieme al programma del tecnico
 
 ### Serve qualcuno di esterno
