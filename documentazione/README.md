@@ -1,10 +1,10 @@
-# Documentazione delle funzioni IRSS
+# Documentazione delle funzioni TERS
 
 Questa cartella è separata da `docs/`. `docs/` resta la memoria di progetto (stato, piano, decisioni). Qui c’è la descrizione di ogni funzione completa, con le schermate prese dal laboratorio.
 
 Le finestre dei programmi cliente e tecnico sono in inglese. I testi di questa documentazione sono in italiano.
 
-Le schermate vengono da una prova su Linux (Xvfb), con chiavi USB simulate (`sim-usb`, solo sviluppo), macchina `MAC-0001`, cliente `Cliente Prova`, tecnico `Mario Rossi`. Lo schermo della macchina è sintetico: fuori da Windows IRSS non cattura lo schermo vero.
+Le schermate vengono da una prova su Linux (Xvfb), con chiavi USB simulate (`sim-usb`, solo sviluppo), macchina `MAC-0001`, cliente `Cliente Prova`, tecnico `Mario Rossi`. Lo schermo della macchina è sintetico: fuori da Windows TERS non cattura lo schermo vero.
 
 ## Funzioni
 
@@ -39,7 +39,7 @@ Il catalogo è [funzioni.toml](funzioni.toml): ogni funzione elenca i sorgenti e
 Dopo una modifica al codice:
 
 ```
-cargo build --workspace --features irss-ca-tool/sim-usb,irss-ui-client/sim-usb,irss-server/sim-usb,irss-ui-tech/sim-usb
+cargo build --workspace --features ters-ca-tool/sim-usb,ters-ui-client/sim-usb,ters-server/sim-usb,ters-ui-tech/sim-usb
 python scripts/documentazione.py --aggiorna
 python scripts/documentazione.py --controlla
 ```

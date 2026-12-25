@@ -1,5 +1,5 @@
 [package]
-name = "irss-ui-common"
+name = "ters-ui-common"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,13 +9,13 @@ publish = false
 [dependencies]
 egui = { version = "0.38.1", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp"] }
-irss-chat = { version = "0.0.0", path = "../chat" }
-irss-core-crypto = { version = "0.0.0", path = "../core-crypto" }
-irss-files = { version = "0.0.0", path = "../files" }
-irss-proto = { version = "0.0.0", path = "../proto" }
-irss-screen = { version = "0.0.0", path = "../screen" }
-irss-translate = { version = "0.0.0", path = "../translate" }
-irss-transport = { version = "0.0.0", path = "../transport" }
+ters-chat = { version = "0.0.0", path = "../chat" }
+ters-core-crypto = { version = "0.0.0", path = "../core-crypto" }
+ters-files = { version = "0.0.0", path = "../files" }
+ters-proto = { version = "0.0.0", path = "../proto" }
+ters-screen = { version = "0.0.0", path = "../screen" }
+ters-translate = { version = "0.0.0", path = "../translate" }
+ters-transport = { version = "0.0.0", path = "../transport" }
 jiff = "1"
 krilla = "0.8"
 rfd = "0.18.0"

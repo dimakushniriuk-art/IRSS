@@ -1,5 +1,5 @@
 [package]
-name = "irss-transport"
+name = "ters-transport"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,8 +13,8 @@ workspace = true
 aes-gcm = "0.11.1"
 bytes = "1.12.2"
 ciborium = "0.2.2"
-irss-core-crypto = { version = "0.0.0", path = "../core-crypto" }
-irss-proto = { version = "0.0.0", path = "../proto" }
+ters-core-crypto = { version = "0.0.0", path = "../core-crypto" }
+ters-proto = { version = "0.0.0", path = "../proto" }
 quinn = { version = "0.11.12", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
 rcgen = { version = "0.14.12", default-features = false, features = ["ring", "crypto"] }
 rustls = { version = "0.23.49", default-features = false, features = ["ring", "std"] }

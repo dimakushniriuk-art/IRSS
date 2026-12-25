@@ -1,6 +1,6 @@
 # Strategia di test visivi
 
-| Superficie | Strumento | Equivalente già in IRSS |
+| Superficie | Strumento | Equivalente già in TERS |
 |---|---|---|
 | Pagina telefono | Playwright, axe, Lighthouse | CI telefono con Chromium/Firefox/WebKit |
 | Console | browser / Playwright MCP | prove `console.rs` |

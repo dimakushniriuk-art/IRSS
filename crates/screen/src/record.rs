@@ -128,8 +128,8 @@ fn webm(width: u32, height: u32, fps: u32, frames: &[Vec<u8>], times_ms: &[u64])
     let duration = last as f64 + frame_ms;
     let mut info = Vec::new();
     info.extend(uint_el(&[0x2A, 0xD7, 0xB1], 1_000_000));
-    info.extend(string_el(&[0x4D, 0x80], "IRSS"));
-    info.extend(string_el(&[0x57, 0x41], "IRSS"));
+    info.extend(string_el(&[0x4D, 0x80], "TERS"));
+    info.extend(string_el(&[0x57, 0x41], "TERS"));
     info.extend(float_el(&[0x44, 0x89], duration));
 
     let mut video = Vec::new();

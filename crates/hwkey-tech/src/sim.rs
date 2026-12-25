@@ -1,10 +1,10 @@
 //! Simulazione della chiave del tecnico con la stessa chiavetta USB del cliente.
 
 use crate::{TechKey, TechKeyError};
-use irss_core_crypto::{CryptoError, PublicKey, Signer};
-use irss_hwkey_client::HwKey;
-use irss_hwkey_client::sim::SimUsbKey;
 use std::path::Path;
+use ters_core_crypto::{CryptoError, PublicKey, Signer};
+use ters_hwkey_client::HwKey;
+use ters_hwkey_client::sim::SimUsbKey;
 
 /// Chiave simulata del tecnico.
 pub struct SimTechKey(SimUsbKey);
@@ -15,8 +15,8 @@ impl SimTechKey {
         SimUsbKey::open(usb, pin)
             .map(SimTechKey)
             .map_err(|e| match e {
-                irss_hwkey_client::HwKeyError::NotPresent => TechKeyError::NotPresent,
-                irss_hwkey_client::HwKeyError::WrongPin => TechKeyError::WrongPin,
+                ters_hwkey_client::HwKeyError::NotPresent => TechKeyError::NotPresent,
+                ters_hwkey_client::HwKeyError::WrongPin => TechKeyError::WrongPin,
                 other => TechKeyError::Unavailable(other.to_string()),
             })
     }

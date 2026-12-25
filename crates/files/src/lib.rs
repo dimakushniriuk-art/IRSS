@@ -1,4 +1,4 @@
-//! IRSS - modulo `files`: trasferimento di file a blocchi con verifica SHA-256.
+//! TERS - modulo `files`: trasferimento di file a blocchi con verifica SHA-256.
 //!
 //! Pensato per essere veloce con file di ogni dimensione, nei due sensi:
 //! - Il mittente annuncia nome, dimensione e una **chiave di ripresa** (impronta
@@ -40,7 +40,7 @@ pub const MAX_REL: usize = 400;
 /// Massimo di file in un solo invio di cartella.
 pub const MAX_TREE_FILES: usize = 10_000;
 /// Cartella dei file parziali, dentro la cartella di destinazione.
-pub const PARTIAL_DIR: &str = ".irss-parziali";
+pub const PARTIAL_DIR: &str = ".ters-parziali";
 
 /// Errori del modulo file.
 #[derive(Debug, thiserror::Error)]
@@ -407,7 +407,7 @@ pub fn list_dir(dir: &Path) -> Result<Vec<DirEntry>, FileError> {
     Ok(entries)
 }
 
-/// Registri di IRSS dentro la cartella di arrivo: contengono nomi e fatti di
+/// Registri di TERS dentro la cartella di arrivo: contengono nomi e fatti di
 /// altre assistenze, quindi non si elencano, non si inviano e non si ricevono.
 const PRIVATE: [&str; 3] = ["registri-sessione", "registro-file.log", PARTIAL_DIR];
 
@@ -560,7 +560,7 @@ fn already_compressed(name: &str) -> bool {
 /// ultimo blocco. Si calcola leggendo al massimo 2 MiB, anche per file enormi.
 fn resume_key(file: &mut File, name: &str, size: u64, mtime: u64) -> std::io::Result<[u8; 32]> {
     let mut h = Sha256::new();
-    h.update(b"IRSS/v1/file-resume-key\0");
+    h.update(b"TERS/v1/file-resume-key\0");
     h.update(name.as_bytes());
     h.update([0]);
     h.update(size.to_be_bytes());

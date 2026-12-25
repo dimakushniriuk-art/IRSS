@@ -1,11 +1,11 @@
 //! Misura banda e tempi dei due modi dello schermo su contenuti di prova.
 //!
-//! `cargo run --release -p irss-screen --example misura-schermo [larghezza altezza]`
+//! `cargo run --release -p ters-screen --example misura-schermo [larghezza altezza]`
 #![forbid(unsafe_code)]
 #![allow(clippy::unwrap_used, missing_docs)]
 
-use irss_screen::{Decoder, Encoder, Frame};
 use std::time::Instant;
+use ters_screen::{Decoder, Encoder, Frame};
 
 /// Finestra con righe di testo e una finestra trascinata sopra uno sfondo.
 fn scena(w: u32, h: u32, t: u32, moving: bool) -> Frame {

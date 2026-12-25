@@ -8,7 +8,6 @@
 //! I caratteri sono quelli di sistema (come le finestre); nel PDF entra solo
 //! il sottoinsieme dei caratteri usati.
 
-use irss_chat::ReportText;
 use krilla::Document;
 use krilla::color::rgb;
 use krilla::geom::{PathBuilder, Point, Rect, Size, Transform};
@@ -23,6 +22,7 @@ use skrifa::MetadataProvider;
 use skrifa::instance::{LocationRef, Size as FontSize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use ters_chat::ReportText;
 
 /// Pagina A4 in punti.
 const PAGE_W: f32 = 595.28;
@@ -464,12 +464,13 @@ impl Fonts {
 #[derive(Clone, Copy, PartialEq)]
 struct Color(u8, u8, u8);
 
-const INK: Color = Color(0x22, 0x26, 0x2e);
-const MUTED: Color = Color(0x6b, 0x72, 0x80);
-const ACCENT: Color = Color(0xe8, 0x5d, 0x4a);
-const OK: Color = Color(0x1f, 0x8a, 0x5b);
-const SOFT: Color = Color(0xf4, 0xf1, 0xec);
-const LINE: Color = Color(0xdd, 0xd8, 0xd0);
+const INK: Color = Color(0x19, 0x1d, 0x21);
+const MUTED: Color = Color(0x59, 0x65, 0x6d);
+const ACCENT: Color = Color(0xb5, 0xff, 0x00);
+const BRAND: Color = Color(0x19, 0x1d, 0x21);
+const OK: Color = Color(0x52, 0x75, 0x00);
+const SOFT: Color = Color(0xf4, 0xf6, 0xf8);
+const LINE: Color = Color(0xd5, 0xdc, 0xe1);
 
 /// Cosa disegnare su una pagina (prima si impagina, poi si disegna).
 enum Op {
@@ -589,7 +590,7 @@ pub fn render(r: &ReportData) -> Result<Vec<u8>, String> {
 
     // Intestazione: titolo, data e problema.
     l.rect(0.0, 0.0, PAGE_W, 6.0, ACCENT);
-    l.text(MARGIN, 11.0, true, ACCENT, "IRSS");
+    l.text(MARGIN, 11.0, true, BRAND, "TERS");
     l.y += 20.0;
     l.text(MARGIN, 24.0, true, INK, lb.title);
     l.y += 34.0;
@@ -792,12 +793,12 @@ fn draw(
             Metadata::new()
                 .title(format!("{} - {}", lb.title, r.ctx.machine))
                 .authors(vec![r.ctx.technician.clone()])
-                .creator("IRSS".into())
+                .creator("TERS".into())
                 .creation_date(date),
         );
     }
     let footer = format!(
-        "IRSS · Industrial Remote Support System · {} · {}",
+        "TERS · Technical Remote Support · {} · {}",
         r.ctx.customer, r.ctx.machine
     );
     for (n, ops) in pages.into_iter().enumerate() {
@@ -953,7 +954,7 @@ mod tests {
         let name = p1.file_name().unwrap().to_string_lossy().into_owned();
         assert!(name.ends_with(" MAC-0001.pdf"), "{name}");
         let pdf = std::fs::read(&p1).unwrap();
-        if let Some(copy) = std::env::var_os("IRSS_RAPPORTO_PROVA") {
+        if let Some(copy) = std::env::var_os("TERS_RAPPORTO_PROVA") {
             std::fs::write(copy, &pdf).unwrap();
         }
         assert!(pdf.starts_with(b"%PDF-"));
@@ -997,8 +998,8 @@ mod tests {
         let home = std::env::var("PATH").unwrap_or_default();
         assert_eq!(expand_env("%PATH%\\x"), format!("{home}\\x"));
         assert_eq!(
-            expand_env("100% %NON_ESISTE_IRSS%"),
-            "100% %NON_ESISTE_IRSS%"
+            expand_env("100% %NON_ESISTE_TERS%"),
+            "100% %NON_ESISTE_TERS%"
         );
     }
 }

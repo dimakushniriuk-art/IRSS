@@ -9,14 +9,14 @@ use crate::rete::{self, Accepted, Net, Step, TechIdentity};
 use crate::viewer::{EndChoice, SessionInfo, Shared, Viewer, clock};
 use eframe::egui;
 use egui::{Color32, RichText};
-use irss_proto::Profile;
-use irss_ui_common::art::{self, Icon};
-use irss_ui_common::{bold, theme};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use ters_proto::Profile;
+use ters_ui_common::art::{self, Icon};
+use ters_ui_common::{bold, brand, theme};
 
 /// Tempo del cliente per rispondere (come il centralino).
 const ANSWER_TIME: Duration = Duration::from_secs(120);
@@ -309,8 +309,8 @@ impl TechApp {
             requested,
             language: acc.language.clone(),
         };
-        let files_dir = irss_ui_common::session_files_dir(cfg.files_dir());
-        let rec = irss_ui_common::Recorder::new(acc.session_id, "tecnico", &acc.me, &acc.machine);
+        let files_dir = ters_ui_common::session_files_dir(cfg.files_dir());
+        let rec = ters_ui_common::Recorder::new(acc.session_id, "tecnico", &acc.me, &acc.machine);
         rec.event(&format!(
             "session opened with {}: {}",
             acc.machine,
@@ -323,15 +323,15 @@ impl TechApp {
             files_dir.clone(),
         );
         // Rapporto PDF: Documenti\Assistenza\<Cliente> (o la cartella scelta).
-        link_cfg.report = Some(irss_ui_common::report::ReportContext {
+        link_cfg.report = Some(ters_ui_common::report::ReportContext {
             dir: cfg
                 .reports_dir()
-                .join(irss_ui_common::report::safe_name(&info.customer)),
+                .join(ters_ui_common::report::safe_name(&info.customer)),
             lang: "it".into(),
             customer: info.customer.clone(),
             machine: info.machine.clone(),
             technician: acc.me.clone(),
-            perms: irss_ui_common::report::perms_text(
+            perms: ters_ui_common::report::perms_text(
                 "it",
                 acc.granted.view,
                 acc.granted.control,
@@ -391,8 +391,8 @@ impl TechApp {
             let (reason, outcome) = match task.await {
                 Ok(r) => {
                     let o = match r {
-                        irss_transport::CloseReason::LocalEnd
-                        | irss_transport::CloseReason::PeerClosed(_) => Outcome::Ok,
+                        ters_transport::CloseReason::LocalEnd
+                        | ters_transport::CloseReason::PeerClosed(_) => Outcome::Ok,
                         _ => Outcome::Warning,
                     };
                     (r.to_string(), o)
@@ -487,7 +487,7 @@ impl TechApp {
                 viewer: *v,
             });
             self.ctx
-                .send_viewport_cmd(egui::ViewportCommand::Title("IRSS - Technician".into()));
+                .send_viewport_cmd(egui::ViewportCommand::Title("TERS - Technician".into()));
         }
     }
 
@@ -546,7 +546,7 @@ impl TechApp {
             .exact_size(84.0)
             .frame(
                 egui::Frame::new()
-                    .fill(theme::NAVY)
+                    .fill(theme::surface())
                     .inner_margin(egui::Margin::symmetric(0, 22)),
             )
             .show(ui, |ui| {
@@ -554,29 +554,13 @@ impl TechApp {
                     let (r, _) =
                         ui.allocate_exact_size(egui::vec2(48.0, 48.0), egui::Sense::hover());
                     let p = ui.painter();
-                    p.rect_filled(r, egui::CornerRadius::same(16), theme::ACCENT);
-                    let c = r.center();
-                    let pts = [
-                        c + egui::vec2(-13.0, 0.0),
-                        c + egui::vec2(-5.0, 0.0),
-                        c + egui::vec2(-2.0, -8.0),
-                        c + egui::vec2(3.0, 8.0),
-                        c + egui::vec2(6.0, 0.0),
-                        c + egui::vec2(13.0, 0.0),
-                    ];
-                    p.add(egui::Shape::line(
-                        pts.to_vec(),
-                        egui::Stroke::new(2.6, Color32::WHITE),
-                    ));
+                    ters_ui_common::brand::paint_icon(p, r);
                     ui.add_space(26.0);
                     let (r, _) =
                         ui.allocate_exact_size(egui::vec2(54.0, 54.0), egui::Sense::hover());
-                    ui.painter().rect_filled(
-                        r,
-                        egui::CornerRadius::same(18),
-                        Color32::from_rgb(0x24, 0x39, 0x5E),
-                    );
-                    art::paint_icon(ui.painter(), r.shrink(15.0), Icon::Home, Color32::WHITE);
+                    ui.painter()
+                        .rect_filled(r, egui::CornerRadius::same(18), theme::accent_soft());
+                    art::paint_icon(ui.painter(), r.shrink(15.0), Icon::Home, theme::text());
                     ui.add_space(10.0);
                     let key_on = self.identity.is_some();
                     let (r, resp) =
@@ -586,13 +570,13 @@ impl TechApp {
                         r.shrink(15.0),
                         Icon::Key,
                         if key_on {
-                            theme::SCREEN
+                            theme::screen()
                         } else {
-                            Color32::from_rgb(0x8F, 0xA3, 0xC4)
+                            theme::muted()
                         },
                     );
                     resp.on_hover_text(if key_on {
-                        "IRSS key unlocked"
+                        "TERS key unlocked"
                     } else {
                         "Key not unlocked"
                     });
@@ -601,23 +585,20 @@ impl TechApp {
                     ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
                         let (r, resp) =
                             ui.allocate_exact_size(egui::vec2(48.0, 48.0), egui::Sense::hover());
-                        ui.painter().circle_filled(
-                            r.center(),
-                            24.0,
-                            Color32::from_rgb(0xFF, 0xD8, 0xC9),
-                        );
+                        ui.painter()
+                            .circle_filled(r.center(), 24.0, theme::accent_soft());
                         ui.painter().text(
                             r.center(),
                             egui::Align2::CENTER_CENTER,
                             initials(&id.body.subject),
                             egui::FontId::new(
                                 16.0,
-                                egui::FontFamily::Name(irss_ui_common::BOLD.into()),
+                                egui::FontFamily::Name(ters_ui_common::BOLD.into()),
                             ),
-                            Color32::from_rgb(0x7A, 0x2A, 0x10),
+                            theme::text(),
                         );
                         resp.on_hover_text(format!(
-                            "{}\n{}\nCustomers: {}\nRemove the key and IRSS locks.",
+                            "{}\n{}\nCustomers: {}\nRemove the key and TERS locks.",
                             id.body.subject,
                             id.body.organization,
                             id.body.customers.join(", ")
@@ -634,7 +615,7 @@ impl TechApp {
             .exact_size(330.0)
             .frame(
                 egui::Frame::new()
-                    .fill(theme::BG)
+                    .fill(theme::bg())
                     .inner_margin(egui::Margin {
                         left: 0,
                         right: 26,
@@ -663,9 +644,9 @@ impl TechApp {
                                                 .max(1)
                                                 as f32;
                                         let c = if days < 14 {
-                                            theme::ACCENT
+                                            theme::accent()
                                         } else {
-                                            theme::OK_BRIGHT
+                                            theme::ok_bright()
                                         };
                                         art::ring(
                                             p,
@@ -674,7 +655,7 @@ impl TechApp {
                                             7.0,
                                             days as f32 / total,
                                             c,
-                                            theme::LINE,
+                                            theme::line(),
                                         );
                                         p.text(
                                             r.center(),
@@ -682,9 +663,9 @@ impl TechApp {
                                             days.to_string(),
                                             egui::FontId::new(
                                                 18.0,
-                                                egui::FontFamily::Name(irss_ui_common::BOLD.into()),
+                                                egui::FontFamily::Name(ters_ui_common::BOLD.into()),
                                             ),
-                                            theme::TEXT,
+                                            theme::text(),
                                         );
                                     }
                                     None => {
@@ -694,10 +675,15 @@ impl TechApp {
                                             26.0,
                                             7.0,
                                             0.0,
-                                            theme::LINE,
-                                            theme::LINE,
+                                            theme::line(),
+                                            theme::line(),
                                         );
-                                        art::paint_icon(p, r.shrink(20.0), Icon::Key, theme::MUTED);
+                                        art::paint_icon(
+                                            p,
+                                            r.shrink(20.0),
+                                            Icon::Key,
+                                            theme::muted(),
+                                        );
                                     }
                                 }
                                 ui.label(
@@ -707,7 +693,7 @@ impl TechApp {
                                         "key to unlock"
                                     })
                                     .small()
-                                    .color(theme::MUTED),
+                                    .color(theme::muted()),
                                 );
                             });
                         });
@@ -720,7 +706,7 @@ impl TechApp {
                                     egui::Sense::hover(),
                                 );
                                 let (on, text, color) = match &self.ping {
-                                    None => (0, "broker...".to_string(), theme::MUTED),
+                                    None => (0, "broker...".to_string(), theme::muted()),
                                     Some(Ok(ms)) => (
                                         if *ms < 80 {
                                             4
@@ -730,18 +716,18 @@ impl TechApp {
                                             2
                                         },
                                         format!("broker · {ms} ms"),
-                                        theme::MUTED,
+                                        theme::muted(),
                                     ),
                                     Some(Err(_)) => {
-                                        (0, "broker unreachable".into(), theme::DANGER_TEXT)
+                                        (0, "broker unreachable".into(), theme::danger_text())
                                     }
                                 };
                                 art::signal(
                                     ui.painter(),
                                     r.shrink(8.0),
                                     on,
-                                    theme::OK_BRIGHT,
-                                    theme::LINE,
+                                    theme::ok_bright(),
+                                    theme::line(),
                                 );
                                 ui.label(RichText::new(text).small().color(color));
                             });
@@ -751,29 +737,33 @@ impl TechApp {
                     theme::sheet(22, 16).show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
-                            art::icon(ui, Icon::Clock, 18.0, theme::TEXT);
+                            art::icon(ui, Icon::Clock, 18.0, theme::text());
                             ui.label(bold("Recent sessions", 15.5));
                         });
                         ui.add_space(4.0);
                         if self.history.is_empty() {
                             ui.label(
                                 RichText::new("No support sessions on this PC yet.")
-                                    .color(theme::MUTED),
+                                    .color(theme::muted()),
                             );
                         }
                         let now = rete_now();
                         for e in &self.history {
                             egui::Frame::new()
-                                .fill(theme::BG_DEEP)
+                                .fill(theme::bg_deep())
                                 .corner_radius(egui::CornerRadius::same(16))
                                 .inner_margin(egui::Margin::same(10))
                                 .show(ui, |ui| {
                                     ui.set_width(ui.available_width());
                                     ui.horizontal(|ui| {
                                         let (tile, dot) = match e.outcome {
-                                            Outcome::Ok => (theme::OK_SOFT, theme::OK_BRIGHT),
-                                            Outcome::Warning => (theme::ACCENT_SOFT, theme::ACCENT),
-                                            Outcome::Failed => (theme::ACCENT_SOFT, theme::DANGER),
+                                            Outcome::Ok => (theme::ok_soft(), theme::ok_bright()),
+                                            Outcome::Warning => {
+                                                (theme::accent_soft(), theme::accent())
+                                            }
+                                            Outcome::Failed => {
+                                                (theme::accent_soft(), theme::danger())
+                                            }
                                         };
                                         let (r, _) = ui.allocate_exact_size(
                                             egui::vec2(44.0, 44.0),
@@ -815,7 +805,7 @@ impl TechApp {
                                                 egui::Label::new(
                                                     RichText::new(detail)
                                                         .small()
-                                                        .color(theme::MUTED),
+                                                        .color(theme::muted()),
                                                 )
                                                 .truncate(),
                                             );
@@ -835,7 +825,7 @@ impl TechApp {
                             ui.label(
                                 RichText::new("New code needed to reconnect.")
                                     .small()
-                                    .color(theme::MUTED),
+                                    .color(theme::muted()),
                             );
                         });
                     });
@@ -851,7 +841,7 @@ impl TechApp {
             .and_then(|i| i.body.subject.split_whitespace().next().map(String::from));
         let hello = match name {
             Some(n) => format!("Hello, {n}"),
-            None => "IRSS · Technician".into(),
+            None => "TERS · Technician".into(),
         };
         let title = match &self.phase {
             Phase::Key { .. } | Phase::Setup(_) => "Your key",
@@ -859,15 +849,15 @@ impl TechApp {
             _ => "New session",
         };
         let (text, soft, color) = match (&self.identity, &self.phase) {
-            (Some(_), _) => ("Key unlocked", theme::OK_SOFT, theme::OK),
+            (Some(_), _) => ("Key unlocked", theme::ok_soft(), theme::ok()),
             (None, Phase::Key { found, .. }) if !found.is_empty() => {
-                ("Enter the PIN", theme::ACCENT_SOFT, theme::ACCENT)
+                ("Enter the PIN", theme::accent_soft(), theme::accent())
             }
-            _ => ("Insert the key", theme::BG_DEEP, theme::MUTED),
+            _ => ("Insert the key", theme::bg_deep(), theme::muted()),
         };
         ui.horizontal_wrapped(|ui| {
             ui.vertical(|ui| {
-                ui.label(RichText::new(hello).color(theme::MUTED));
+                ui.label(RichText::new(hello).color(theme::muted()));
                 ui.label(bold(
                     title,
                     if theme::stacked(ui, 700.0) {
@@ -879,7 +869,7 @@ impl TechApp {
             });
             ui.add_space(12.0);
             egui::Frame::new()
-                .fill(theme::PANEL)
+                .fill(theme::panel())
                 .corner_radius(egui::CornerRadius::same(30))
                 .inner_margin(egui::Margin {
                     left: 7,
@@ -887,7 +877,7 @@ impl TechApp {
                     top: 7,
                     bottom: 7,
                 })
-                .shadow(theme::SHADOW)
+                .shadow(theme::shadow())
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         let (r, _) =
@@ -902,14 +892,14 @@ impl TechApp {
 
     fn draw_setup(ui: &mut egui::Ui, error: &str) {
         ui.horizontal(|ui| {
-            art::icon(ui, Icon::Alert, 28.0, theme::ACCENT);
+            art::icon(ui, Icon::Alert, 28.0, theme::accent());
             ui.vertical(|ui| {
-                ui.label(theme::kicker("Configuration", theme::ACCENT));
+                ui.label(theme::kicker("Configuration", theme::accent()));
                 ui.label(bold("Program not configured", 28.0));
             });
         });
         ui.add_space(8.0);
-        ui.label(RichText::new(error).color(theme::DANGER_TEXT));
+        ui.label(RichText::new(error).color(theme::danger_text()));
         ui.add_space(8.0);
         ui.label(format!(
             "Put {} next to the program. Example:",
@@ -945,23 +935,23 @@ impl TechApp {
                 c,
                 side * 0.46,
                 if found.is_empty() {
-                    theme::BG_DEEP
+                    theme::bg_deep()
                 } else {
-                    theme::ACCENT_SOFT
+                    theme::accent_soft()
                 },
             );
             let stick = egui::Rect::from_center_size(
                 c + egui::vec2(0.0, side * 0.08),
                 egui::vec2(side * 0.36, side * 0.49),
             );
-            p.rect_filled(stick, egui::CornerRadius::same(14), theme::NAVY);
+            p.rect_filled(stick, egui::CornerRadius::same(14), theme::surface());
             p.rect_filled(
                 egui::Rect::from_center_size(
                     stick.center_top() - egui::vec2(0.0, 12.0),
                     egui::vec2(34.0, 26.0),
                 ),
                 egui::CornerRadius::same(4),
-                Color32::from_rgb(0xB8, 0xC4, 0xD8),
+                theme::bg_deep(),
             );
             art::paint_icon(
                 p,
@@ -971,9 +961,9 @@ impl TechApp {
                 ),
                 Icon::Key,
                 if found.is_empty() {
-                    Color32::from_rgb(0x8F, 0xA3, 0xC4)
+                    theme::muted()
                 } else {
-                    theme::AMBER
+                    theme::amber()
                 },
             );
             if !found.is_empty() {
@@ -982,7 +972,7 @@ impl TechApp {
             ui.add_space(8.0);
             ui.label(bold(
                 if found.is_empty() {
-                    "Insert your IRSS key"
+                    "Insert your TERS key"
                 } else {
                     "Enter the key's PIN"
                 },
@@ -990,7 +980,7 @@ impl TechApp {
             ));
             if let Some(e) = error {
                 ui.add_space(4.0);
-                ui.label(RichText::new(e.as_str()).color(theme::DANGER_TEXT));
+                ui.label(RichText::new(e.as_str()).color(theme::danger_text()));
             }
             if found.is_empty() {
                 ui.add_space(6.0);
@@ -998,7 +988,7 @@ impl TechApp {
                     ui.spinner();
                     ui.label(
                         RichText::new("Insert the key: it is found automatically.")
-                            .color(theme::MUTED),
+                            .color(theme::muted()),
                     );
                 });
             }
@@ -1010,7 +1000,7 @@ impl TechApp {
         ui.vertical_centered(|ui| {
             if found.len() == 1 {
                 ui.label(
-                    RichText::new(format!("Key in {}", found[0].display())).color(theme::MUTED),
+                    RichText::new(format!("Key in {}", found[0].display())).color(theme::muted()),
                 );
             } else {
                 egui::ComboBox::from_label("Key")
@@ -1095,18 +1085,18 @@ impl TechApp {
         );
         ui.add_space(6.0);
         if let Some(e) = error {
-            ui.label(RichText::new(e.as_str()).color(theme::DANGER_TEXT));
+            ui.label(RichText::new(e.as_str()).color(theme::danger_text()));
         }
         ui.label(bold("Customer code", 16.5));
         // Invio con un codice leggibile = «Collegati» (non va a capo nel campo).
         let enter = ok && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
         let (border, fill) = match &check {
-            CodeCheck::Empty => (theme::LINE, theme::BG_DEEP),
-            CodeCheck::Invalid => (theme::DANGER, theme::DANGER_SOFT),
+            CodeCheck::Empty => (theme::line(), theme::bg_deep()),
+            CodeCheck::Invalid => (theme::danger(), theme::danger_soft()),
             CodeCheck::Readable { remaining, .. } if *remaining > 0 => {
-                (theme::OK_BRIGHT, Color32::from_rgb(0xF3, 0xFC, 0xF8))
+                (theme::ok_bright(), Color32::from_rgb(0xF3, 0xFC, 0xF8))
             }
-            CodeCheck::Readable { .. } => (theme::ACCENT, theme::ACCENT_SOFT),
+            CodeCheck::Readable { .. } => (theme::accent(), theme::accent_soft()),
         };
         egui::Frame::new()
             .fill(fill)
@@ -1119,7 +1109,7 @@ impl TechApp {
                         ui,
                         Icon::Qr,
                         30.0,
-                        if ok { theme::OK } else { theme::MUTED },
+                        if ok { theme::ok() } else { theme::muted() },
                     );
                     let chip = 290.0;
                     let stacked_chip = ok && ui.available_width() < chip + 160.0;
@@ -1134,8 +1124,8 @@ impl TechApp {
                             .frame(egui::Frame::NONE)
                             .desired_rows(2)
                             .desired_width(w.max(120.0))
-                            .text_color(if ok { theme::MUTED } else { theme::TEXT })
-                            .hint_text("IRSS1-…"),
+                            .text_color(if ok { theme::muted() } else { theme::text() })
+                            .hint_text("TERS1-…"),
                     );
                     if code.is_empty() && !r.has_focus() {
                         r.request_focus();
@@ -1169,13 +1159,13 @@ impl TechApp {
                                                 ))
                                             ))
                                             .small()
-                                            .color(theme::OK),
+                                            .color(theme::ok()),
                                         );
                                     } else {
                                         ui.label(
                                             RichText::new("Looks expired (PC clock)")
                                                 .small()
-                                                .color(theme::ACCENT),
+                                                .color(theme::accent()),
                                         );
                                     }
                                 });
@@ -1186,8 +1176,8 @@ impl TechApp {
             });
         if matches!(check, CodeCheck::Invalid) {
             ui.label(
-                RichText::new("Not a complete IRSS code: copy all of it (it starts with IRSS1-).")
-                    .color(theme::DANGER_TEXT),
+                RichText::new("Not a complete TERS code: copy all of it (it starts with TERS1-).")
+                    .color(theme::danger_text()),
             );
         }
         if let CodeCheck::Readable { machine, remaining } = &check
@@ -1197,7 +1187,7 @@ impl TechApp {
                 RichText::new(format!(
                     "The code for {machine} looks expired by this PC's clock: if the broker rejects it, ask the customer for a new code."
                 ))
-                .color(theme::ACCENT),
+                .color(theme::accent()),
             );
         }
         ui.add_space(8.0);
@@ -1205,8 +1195,8 @@ impl TechApp {
             if art::icon_button(
                 ui,
                 Icon::Qr,
-                theme::BG_DEEP,
-                theme::TEXT,
+                theme::bg_deep(),
+                theme::text(),
                 "Read QR from image",
             )
             .clicked()
@@ -1232,8 +1222,8 @@ impl TechApp {
                 "always",
                 &mut true,
                 false,
-                theme::INFO,
-                theme::INFO_SOFT,
+                theme::info(),
+                theme::info_soft(),
             );
             tile(
                 ui,
@@ -1242,8 +1232,8 @@ impl TechApp {
                 "mouse and keyboard",
                 control,
                 true,
-                theme::ACCENT,
-                theme::ACCENT_SOFT,
+                theme::accent(),
+                theme::accent_soft(),
             );
             tile(
                 ui,
@@ -1252,8 +1242,8 @@ impl TechApp {
                 "only if needed",
                 files,
                 true,
-                theme::FILES,
-                theme::OK_SOFT,
+                theme::files(),
+                theme::ok_soft(),
             );
         } else {
             ui.columns(3, |cols| {
@@ -1264,8 +1254,8 @@ impl TechApp {
                     "always",
                     &mut true,
                     false,
-                    theme::INFO,
-                    theme::INFO_SOFT,
+                    theme::info(),
+                    theme::info_soft(),
                 );
                 tile(
                     &mut cols[1],
@@ -1274,8 +1264,8 @@ impl TechApp {
                     "mouse and keyboard",
                     control,
                     true,
-                    theme::ACCENT,
-                    theme::ACCENT_SOFT,
+                    theme::accent(),
+                    theme::accent_soft(),
                 );
                 tile(
                     &mut cols[2],
@@ -1284,18 +1274,18 @@ impl TechApp {
                     "only if needed",
                     files,
                     true,
-                    theme::FILES,
-                    theme::OK_SOFT,
+                    theme::files(),
+                    theme::ok_soft(),
                 );
             });
         }
         ui.add_space(18.0);
         let button = egui::Button::new((
             egui::Atom::grow(),
-            bold("Connect to the machine", 21.0).color(theme::ON_ACCENT),
+            bold("Connect to the machine", 21.0).color(theme::on_accent()),
             egui::Atom::grow(),
         ))
-        .fill(theme::ACCENT)
+        .fill(theme::accent())
         .stroke(egui::Stroke::NONE)
         .corner_radius(egui::CornerRadius::same(20))
         .min_size(egui::vec2(ui.available_width(), 52.0));
@@ -1340,7 +1330,7 @@ impl TechApp {
                 },
                 30.0,
             ));
-            ui.label(RichText::new("Waiting for Accept").color(theme::MUTED));
+            ui.label(RichText::new("Waiting for Accept").color(theme::muted()));
         });
         ui.add_space(10.0);
         let m = if machine.is_empty() {
@@ -1375,39 +1365,39 @@ impl TechApp {
             };
             let (r, _) = ui.allocate_exact_size(egui::vec2(ring, ring), egui::Sense::hover());
             let p = ui.painter();
-            p.circle_filled(r.center(), ring * 0.47, theme::PANEL);
+            p.circle_filled(r.center(), ring * 0.47, theme::panel());
             art::ring(
                 p,
                 r.center(),
                 ring * 0.43,
                 12.0,
                 left.as_secs_f32() / ANSWER_TIME.as_secs_f32(),
-                theme::ACCENT,
-                theme::LINE,
+                theme::accent(),
+                theme::line(),
             );
             p.text(
                 r.center(),
                 egui::Align2::CENTER_CENTER,
                 clock(left),
-                egui::FontId::new(30.0, egui::FontFamily::Name(irss_ui_common::BOLD.into())),
-                theme::TEXT,
+                egui::FontId::new(30.0, egui::FontFamily::Name(ters_ui_common::BOLD.into())),
+                theme::text(),
             );
             ui.add_space(20.0);
             ui.vertical(|ui| {
                 ui.add_space(26.0);
                 ui.horizontal_wrapped(|ui| {
-                    chip(ui, Icon::Eye, "View", theme::INFO, theme::INFO_SOFT);
+                    chip(ui, Icon::Eye, "View", theme::info(), theme::info_soft());
                     if requested.control {
                         chip(
                             ui,
                             Icon::Cursor,
                             "Control",
-                            theme::ACCENT,
-                            theme::ACCENT_SOFT,
+                            theme::accent(),
+                            theme::accent_soft(),
                         );
                     }
                     if requested.files {
-                        chip(ui, Icon::Folder, "File", theme::FILES, theme::OK_SOFT);
+                        chip(ui, Icon::Folder, "File", theme::files(), theme::ok_soft());
                     }
                 });
                 ui.add_space(6.0);
@@ -1420,8 +1410,8 @@ impl TechApp {
                                 bold("Cancel  (Esc)", 15.0),
                                 egui::Atom::grow(),
                             ))
-                            .fill(theme::PANEL)
-                            .stroke(egui::Stroke::new(2.0, theme::LINE))
+                            .fill(theme::panel())
+                            .stroke(egui::Stroke::new(2.0, theme::line()))
                             .corner_radius(egui::CornerRadius::same(16))
                             .min_size(egui::vec2(220.0, 48.0)),
                         )
@@ -1465,20 +1455,20 @@ fn path_art(
     let d = egui::pos2(xs[2] - radius, y);
     let phase = labels.map_or(0.0, |l| l.1);
     if done[1] {
-        p.line_segment([a, b], egui::Stroke::new(radius * 0.09, theme::OK_BRIGHT));
+        p.line_segment([a, b], egui::Stroke::new(radius * 0.09, theme::ok_bright()));
     } else {
-        art::dashed(p, a, b, theme::LINE, radius * 0.07, 0.0);
+        art::dashed(p, a, b, theme::line(), radius * 0.07, 0.0);
     }
     if done[2] {
-        p.line_segment([c, d], egui::Stroke::new(radius * 0.09, theme::OK_BRIGHT));
+        p.line_segment([c, d], egui::Stroke::new(radius * 0.09, theme::ok_bright()));
     } else if done[1] {
-        art::dashed(p, c, d, theme::ACCENT, radius * 0.09, -phase);
+        art::dashed(p, c, d, theme::accent(), radius * 0.09, -phase);
     } else {
-        art::dashed(p, c, d, theme::LINE, radius * 0.07, 0.0);
+        art::dashed(p, c, d, theme::line(), radius * 0.07, 0.0);
     }
-    art::person(p, egui::pos2(xs[0], y), radius, theme::ACCENT_SOFT);
-    art::vault(p, egui::pos2(xs[1], y), radius * 0.8, theme::INFO_SOFT);
-    art::machine(p, egui::pos2(xs[2], y), radius, theme::OK_SOFT);
+    art::person(p, egui::pos2(xs[0], y), radius, theme::accent_soft());
+    art::vault(p, egui::pos2(xs[1], y), radius * 0.8, theme::info_soft());
+    art::machine(p, egui::pos2(xs[2], y), radius, theme::ok_soft());
     let k = radius * 0.24;
     if done[0] {
         art::check_badge(
@@ -1502,16 +1492,16 @@ fn path_art(
         );
     } else if done[1] && labels.is_some() {
         let q = egui::pos2(xs[2], y) + egui::vec2(radius * 0.75, -radius * 0.75);
-        p.circle_filled(q, k, theme::AMBER);
+        p.circle_filled(q, k, theme::amber());
         for dx in [-0.4, 0.0, 0.4] {
             p.circle_filled(q + egui::vec2(dx * k, 0.0), k * 0.14, Color32::WHITE);
         }
     }
     let font = egui::FontId::new(
         if labels.is_some() { 16.0 } else { 13.0 },
-        egui::FontFamily::Name(irss_ui_common::BOLD.into()),
+        egui::FontFamily::Name(ters_ui_common::BOLD.into()),
     );
-    let names = labels.map_or(["You", "IRSS broker", "Customer's machine"], |l| l.0);
+    let names = labels.map_or(["You", "TERS broker", "Customer's machine"], |l| l.0);
     for (i, n) in names.iter().enumerate() {
         p.text(
             egui::pos2(xs[i], y + radius + 12.0),
@@ -1519,9 +1509,9 @@ fn path_art(
             *n,
             font.clone(),
             if labels.is_some() {
-                theme::TEXT
+                theme::text()
             } else {
-                theme::MUTED
+                theme::muted()
             },
         );
     }
@@ -1555,7 +1545,7 @@ fn tile(
 ) {
     let lit = *on;
     let resp = egui::Frame::new()
-        .fill(if lit { soft } else { theme::BG_DEEP })
+        .fill(if lit { soft } else { theme::bg_deep() })
         .stroke(egui::Stroke::new(
             2.5,
             if lit { color } else { Color32::TRANSPARENT },
@@ -1579,7 +1569,7 @@ fn tile(
                 ui.vertical(|ui| {
                     ui.add_space(4.0);
                     ui.label(bold(title, 16.0));
-                    ui.label(RichText::new(sub).small().color(theme::MUTED));
+                    ui.label(RichText::new(sub).small().color(theme::muted()));
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let (r, _) =
@@ -1587,7 +1577,7 @@ fn tile(
                     ui.painter().circle_filled(
                         r.center(),
                         13.0,
-                        if lit { color } else { theme::LINE },
+                        if lit { color } else { theme::line() },
                     );
                     art::paint_icon(ui.painter(), r.shrink(6.0), Icon::Check, Color32::WHITE);
                 });
@@ -1621,7 +1611,7 @@ fn short_perms(p: &Profile) -> String {
 
 /// Ora attuale (secondi Unix).
 fn rete_now() -> u64 {
-    irss_transport::client_api::server_now(0)
+    ters_transport::client_api::server_now(0)
 }
 
 impl eframe::App for TechApp {
@@ -1676,7 +1666,7 @@ impl eframe::App for TechApp {
                 match v.draw(ui) {
                     Some(EndChoice::New) => {
                         self.ctx.send_viewport_cmd(egui::ViewportCommand::Title(
-                            "IRSS - Technician".into(),
+                            "TERS - Technician".into(),
                         ));
                         self.last_ping = None;
                         if let Some(tab) = self.tabs.pop() {
@@ -1735,14 +1725,14 @@ impl eframe::App for TechApp {
         egui::Panel::bottom("sviluppo")
             .frame(
                 egui::Frame::new()
-                    .fill(theme::BG)
+                    .fill(theme::bg())
                     .inner_margin(egui::Margin::symmetric(24, 4)),
             )
             .show(ui, |ui| {
                 ui.label(
                     RichText::new("Development version: technician key simulated on a USB stick.")
                         .small()
-                        .color(theme::ACCENT),
+                        .color(theme::accent()),
                 );
             });
         let wide = ui.available_width() >= 1100.0;
@@ -1753,7 +1743,7 @@ impl eframe::App for TechApp {
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
-                    .fill(theme::BG)
+                    .fill(theme::bg())
                     .inner_margin(egui::Margin {
                         left: if compact { 12 } else { 30 },
                         right: if compact { 12 } else { 26 },
@@ -1762,6 +1752,13 @@ impl eframe::App for TechApp {
                     }),
             )
             .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    brand::paint_lockup(ui, 28.0);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        theme::theme_toggle(ui);
+                    });
+                });
+                ui.add_space(8.0);
                 theme::page(ui, |ui| {
                     if !matches!(self.phase, Phase::Setup(_)) {
                         self.greeting(ui);

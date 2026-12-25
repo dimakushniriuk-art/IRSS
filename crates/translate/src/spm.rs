@@ -1,6 +1,6 @@
 //! Vocabolario SentencePiece (modello «unigram») per i modelli Marian.
 //!
-//! Il file `vocab.irss.json` è preparato da `scripts/prepara-modelli-traduzione.py`
+//! Il file `vocab.ters.json` è preparato da `scripts/prepara-modelli-traduzione.py`
 //! a partire da `source.spm` e `vocab.json` del modello:
 //! `{"source": [[pezzo, punteggio], ...], "vocab": {pezzo: id}}`.
 //! La divisione in pezzi usa l'algoritmo di Viterbi (pezzi più probabili).
@@ -41,7 +41,7 @@ pub struct Vocab {
 }
 
 impl Vocab {
-    /// Legge `vocab.irss.json`.
+    /// Legge `vocab.ters.json`.
     pub fn from_json(bytes: &[u8]) -> Result<Self, TranslateError> {
         let bad = |m: &str| TranslateError::BadModel("vocabolario".into(), m.into());
         let f: VocabFile = serde_json::from_slice(bytes).map_err(|e| bad(&e.to_string()))?;

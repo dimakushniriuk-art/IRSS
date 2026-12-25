@@ -1,4 +1,4 @@
-# Design OS IRSS — involucro PowerShell per Windows.
+# Design OS TERS — involucro PowerShell per Windows.
 # Uso: powershell -File scripts\design-os.ps1 doctor
 param(
     [Parameter(Position = 0)]

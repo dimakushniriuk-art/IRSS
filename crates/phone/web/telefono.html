@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
-<title>IRSS</title>
+<title>TERS</title>
 <style>
 :root {
-  --sfondo: #fbf7f4; --testo: #2b2520; --tenue: #7a6f66; --accento: #e8604c;
-  --accento-scuro: #c94a37; --verde: #2f9e6b; --bordo: #eadfd7; --carta: #ffffff;
+  --sfondo: #101417; --testo: #F4F6F8; --tenue: #89939D; --accento: #B5FF00;
+  --accento-scuro: #9DE000; --verde: #B5FF00; --bordo: #343D44; --carta: #22292E;
+  --on-accento: #191D21; --pericolo: #FF5C62;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--sfondo); color: var(--testo);
@@ -17,12 +18,12 @@ html, body { margin: 0; height: 100%; background: var(--sfondo); color: var(--te
 body { display: flex; flex-direction: column; min-height: 100%; overflow: auto;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 header { display: flex; align-items: center; gap: 10px; padding: 14px 18px; flex-shrink: 0; }
-.logo { width: 34px; height: 34px; border-radius: 10px; background: var(--accento); color: #fff;
-  display: grid; place-items: center; font-weight: 700; font-size: 13px; letter-spacing: .5px; }
+.logo { width: 34px; height: 34px; flex: 0 0 auto; }
+.logo svg { width: 34px; height: 34px; display: block; }
 header b { font-size: 18px; }
 main { flex: 1; display: flex; flex-direction: column; padding: 0 18px 18px; gap: 14px;
   min-height: 0; overflow: auto; }
-.carta { background: var(--carta); border: 1px solid var(--bordo); border-radius: 18px; padding: 18px; }
+.carta { background: var(--carta); border: 1px solid var(--bordo); border-radius: 8px; padding: 18px; }
 h1 { font-size: 22px; margin: 0 0 6px; }
 p { margin: 6px 0; }
 .tenue { color: var(--tenue); font-size: 15px; }
@@ -32,30 +33,30 @@ p { margin: 6px 0; }
   h1 { font-size: 19px; }
   .barra { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
 }
-button { font: inherit; border: 0; border-radius: 14px; padding: 15px 18px; cursor: pointer; }
-.grande { width: 100%; background: var(--accento); color: #fff; font-weight: 600; font-size: 18px; }
+button { font: inherit; border: 0; border-radius: 6px; padding: 15px 18px; cursor: pointer; }
+.grande { width: 100%; background: var(--accento); color: var(--on-accento); font-weight: 600; font-size: 18px; }
 .grande:active { background: var(--accento-scuro); }
 .grande:disabled { opacity: .5; }
-#video-box { position: relative; flex: 1; min-height: 240px; border-radius: 18px; overflow: hidden; background: #1f1b18; }
+#video-box { position: relative; flex: 1; min-height: 240px; border-radius: 8px; overflow: hidden; background: #191D21; }
 video { width: 100%; height: 100%; object-fit: cover; display: block; position: absolute; inset: 0; }
 #stato { position: absolute; left: 12px; top: 12px; padding: 6px 12px; border-radius: 999px;
   background: rgba(0,0,0,.55); color: #fff; font-size: 14px; display: flex; align-items: center; gap: 8px; }
-#stato i { width: 9px; height: 9px; border-radius: 50%; background: #f2b84b; display: inline-block; }
-#stato.on i { background: #4cd38a; }
-#stato.err i { background: var(--accento); }
+#stato i { width: 9px; height: 9px; border-radius: 50%; background: #FFC857; display: inline-block; }
+#stato.on i { background: #B5FF00; }
+#stato.err i { background: var(--pericolo); }
 .barra { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
 .barra button { background: var(--carta); border: 1px solid var(--bordo); color: var(--testo);
   display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; font-size: 13px; }
 .barra button svg { width: 26px; height: 26px; }
-.barra button.attivo { background: #fde9e5; border-color: var(--accento); color: var(--accento-scuro); }
-.barra .fine { background: var(--accento); border-color: var(--accento); color: #fff; }
+.barra button.attivo { background: #26351A; border-color: var(--accento); color: var(--accento); }
+.barra .fine { background: #C93645; border-color: #C93645; color: #F4F6F8; }
 .nascosto { display: none !important; }
 #sessione { display: flex; flex-direction: column; gap: 14px; flex: 1; }
-#errore { color: var(--accento-scuro); font-weight: 600; }
+#errore { color: var(--pericolo); font-weight: 600; }
 </style>
 </head>
 <body>
-<header><div class="logo">IRSS</div><b id="t-titolo">Assistenza video</b></header>
+<header><div class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="448 23 640 640" role="img" aria-label="TERS"><path fill="#293238" d="M768 66 C857 66 944 83 1009 112 Q1032 122 1032 145 L1032 236 C1032 411 930 530 768 620 C606 530 504 411 504 236 L504 145 Q504 122 527 112 C592 83 679 66 768 66 Z"/><path fill="#B5FF00" fill-rule="evenodd" d="M609 162 H927 V239 H809 V307 H889 V288 Q889 284 893 284 H961 Q965 284 965 288 V355 Q965 359 961 359 H893 Q889 359 889 355 V337 H809 V479 H726 V337 H647 V355 Q647 359 643 359 H575 Q571 359 571 355 V288 Q571 284 575 284 H643 Q647 284 647 288 V307 H726 V239 H609 Z M591 305 H625 V338 H591 Z M910 305 H944 V338 H910 Z"/></svg></div><b>TERS</b> · <b id="t-titolo">Assistenza video</b></header>
 <main>
   <section id="inizio" class="carta">
     <h1 id="t-benvenuto">Mostra la macchina al tecnico</h1>
@@ -70,10 +71,10 @@ video { width: 100%; height: 100%; object-fit: cover; display: block; position: 
       <div id="stato"><i></i><span id="stato-testo">…</span></div>
     </div>
     <div class="barra">
-      <button id="gira"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><path d="M9 13a3 3 0 0 1 5.2-2"/><path d="M15 13a3 3 0 0 1-5.2 2"/><path d="M14.5 9v2h-2"/><path d="M9.5 17v-2h2"/></svg><span id="t-gira">Gira</span></button>
-      <button id="luce"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h8l-1 6H9z"/><path d="M9 9v11h6V9"/><path d="M12 13v3"/></svg><span id="t-luce">Luce</span></button>
-      <button id="micro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg><span id="t-micro">Microfono</span></button>
-      <button id="chiudi" class="fine"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg><span id="t-chiudi">Chiudi</span></button>
+      <button id="gira"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h4l2-3h5l2 3h3v5 M20 16v4H4v-8"/><path d="M9 15a3.5 3.5 0 0 1 5.8-2.6 M15 16a3.5 3.5 0 0 1-5.8 2.6 M15.5 10.5v3h-3 M8.5 20.5v-3h3"/></svg><span id="t-gira">Gira</span></button>
+      <button id="luce"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h8v4l-2.5 3v11h-3V10L8 7Z"/><path d="M4 4h2 M18 4h2 M6 1l1 1 M18 2l1-1"/></svg><span id="t-luce">Luce</span></button>
+      <button id="micro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5.5 11.5v1a6.5 6.5 0 0 0 13 0v-1 M12 19v3 M9 22h6"/></svg><span id="t-micro">Microfono</span></button>
+      <button id="chiudi" class="fine"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6 18 18 M18 6 6 18"/></svg><span id="t-chiudi">Chiudi</span></button>
     </div>
   </section>
   <section id="fine" class="carta nascosto">
@@ -151,7 +152,7 @@ video { width: 100%; height: 100%; object-fit: cover; display: block; position: 
   });
   $("avvia").textContent = T.avvia;
 
-  var DOMINIO = new TextEncoder().encode("IRSS-telefono-offerta-1");
+  var DOMINIO = new TextEncoder().encode("TERS-telefono-offerta-1");
 
   function errore(msg) {
     $("inizio").classList.remove("nascosto");
@@ -350,7 +351,7 @@ video { width: 100%; height: 100%; object-fit: cover; display: block; position: 
   }
 
   // Solo per le prove automatiche: statistiche WebRTC (nessun dato sensibile).
-  window.irssStatistiche = function () { return pc ? pc.getStats() : Promise.resolve(null); };
+  window.tersStatistiche = function () { return pc ? pc.getStats() : Promise.resolve(null); };
 
   $("avvia").addEventListener("click", avvia);
   $("gira").addEventListener("click", gira);

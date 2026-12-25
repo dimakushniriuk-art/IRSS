@@ -1,5 +1,5 @@
 [package]
-name = "irss-robustezza"
+name = "ters-robustezza"
 description = "Prove di robustezza: dati casuali e alterati contro tutti i formati in ingresso"
 version.workspace = true
 edition.workspace = true
@@ -11,22 +11,22 @@ publish = false
 workspace = true
 
 [dependencies]
-irss-core-crypto = { version = "0.0.0", path = "../core-crypto" }
-irss-files = { version = "0.0.0", path = "../files" }
-irss-input = { version = "0.0.0", path = "../input" }
-irss-proto = { version = "0.0.0", path = "../proto" }
-irss-screen = { version = "0.0.0", path = "../screen" }
-irss-transport = { version = "0.0.0", path = "../transport" }
-irss-ui-common = { version = "0.0.0", path = "../ui-common" }
+ters-core-crypto = { version = "0.0.0", path = "../core-crypto" }
+ters-files = { version = "0.0.0", path = "../files" }
+ters-input = { version = "0.0.0", path = "../input" }
+ters-proto = { version = "0.0.0", path = "../proto" }
+ters-screen = { version = "0.0.0", path = "../screen" }
+ters-transport = { version = "0.0.0", path = "../transport" }
+ters-ui-common = { version = "0.0.0", path = "../ui-common" }
 tempfile = "3.27.0"
 tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "net", "time", "sync"] }
 
 [dev-dependencies]
-irss-chat = { version = "0.0.0", path = "../chat" }
-irss-core-crypto = { version = "0.0.0", path = "../core-crypto" }
-irss-server = { version = "0.0.0", path = "../server" }
-irss-translate = { version = "0.0.0", path = "../translate" }
-irss-updater = { version = "0.0.0", path = "../updater" }
+ters-chat = { version = "0.0.0", path = "../chat" }
+ters-core-crypto = { version = "0.0.0", path = "../core-crypto" }
+ters-server = { version = "0.0.0", path = "../server" }
+ters-translate = { version = "0.0.0", path = "../translate" }
+ters-updater = { version = "0.0.0", path = "../updater" }
 proptest = "1.12.0"
 lz4_flex = "0.14"
 sha2 = "0.11.3"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""IRSS - prepara i modelli di traduzione OPUS-MT per il PC del tecnico.
+"""TERS - prepara i modelli di traduzione OPUS-MT per il PC del tecnico.
 
 Uso:
     pip install numpy sentencepiece safetensors huggingface_hub
@@ -8,8 +8,8 @@ Uso:
 
 Per ogni coppia scarica il modello OPUS-MT indicato in MODELLI (revisione registrata),
 usa SOLO pesi in formato safetensors (mai file pickle di PyTorch, che possono
-eseguire codice), li salva in float16, il vocabolario in vocab.irss.json, la
-configurazione ridotta, l'attribuzione e il manifesto SHA-256. IRSS rifiuta un
+eseguire codice), li salva in float16, il vocabolario in vocab.ters.json, la
+configurazione ridotta, l'attribuzione e il manifesto SHA-256. TERS rifiuta un
 modello se un file non corrisponde al manifesto.
 
 Serve solo a chi prepara i modelli (rete e Python); il PC del tecnico usa
@@ -22,10 +22,10 @@ import os
 import struct
 import sys
 
-# Lingue della chat (come irss_translate::LANGS). Ogni lingua ha un modello
-# verso l'inglese e uno dall'inglese; IRSS passa dall'inglese quando manca un
+# Lingue della chat (come ters_translate::LANGS). Ogni lingua ha un modello
+# verso l'inglese e uno dall'inglese; TERS passa dall'inglese quando manca un
 # modello diretto. Alcuni modelli hanno più lingue di arrivo e vogliono in
-# testa il simbolo della lingua (">>pol<<"): è scritto qui e IRSS lo aggiunge.
+# testa il simbolo della lingua (">>pol<<"): è scritto qui e TERS lo aggiunge.
 LINGUE = ["it", "de", "fr", "es", "pt", "pl", "ro", "nl", "ru", "uk", "tr", "zh", "hi", "sw"]
 # Arabo: modelli pronti (en-ar, ar-en) ma lingua non ancora nella chat, finché
 # la finestra non mostra bene il testo misto da destra a sinistra.
@@ -152,7 +152,7 @@ def prepara(coppia, radice):
     dest = os.path.join(radice, coppia)
     os.makedirs(dest, exist_ok=True)
 
-    # Configurazione: solo i campi letti da IRSS, con i valori predefiniti.
+    # Configurazione: solo i campi letti da TERS, con i valori predefiniti.
     with open(hf_hub_download(nome, "config.json", revision=rev), encoding="utf-8") as f:
         c = json.load(f)
     c.setdefault("decoder_vocab_size", c["vocab_size"])
@@ -165,7 +165,7 @@ def prepara(coppia, radice):
     with open(os.path.join(dest, "config.json"), "w", encoding="utf-8") as f:
         json.dump(conf, f, indent=1)
 
-    # Pesi in float16 (metà spazio); IRSS calcola in float32.
+    # Pesi in float16 (metà spazio); TERS calcola in float32.
     originali = load_file(hf_hub_download(nome, "model.safetensors", revision=rev))
     pesi = {
         k: np.ascontiguousarray(v.astype(np.float16))
@@ -197,7 +197,7 @@ def prepara(coppia, radice):
     pezzi = [[sp.id_to_piece(i), sp.get_score(i)] for i in range(sp.get_piece_size())]
     with open(hf_hub_download(nome, "vocab.json", revision=rev), encoding="utf-8") as f:
         vocab = json.load(f)
-    with open(os.path.join(dest, "vocab.irss.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(dest, "vocab.ters.json"), "w", encoding="utf-8") as f:
         dati = {"source": pezzi, "vocab": vocab}
         if simbolo:
             dati["prefix"] = simbolo
@@ -209,11 +209,11 @@ def prepara(coppia, radice):
             f"Autori: Jörg Tiedemann, Santhosh Thottingal e altri - progetto OPUS-MT.\n"
             f"Licenza: {licenza}.\n"
             f"Fonte: https://huggingface.co/{nome} (revisione {rev}, {origine}).\n"
-            "Modifiche per IRSS: pesi convertiti in float16, vocabolario in JSON.\n"
+            "Modifiche per TERS: pesi convertiti in float16, vocabolario in JSON.\n"
         )
 
     righe = []
-    for file in ["config.json", "model.safetensors", "vocab.irss.json", "ATTRIBUZIONE.txt"]:
+    for file in ["config.json", "model.safetensors", "vocab.ters.json", "ATTRIBUZIONE.txt"]:
         righe.append(f"{sha256(os.path.join(dest, file))}  {file}\n")
     with open(os.path.join(dest, "MANIFEST.sha256"), "w", encoding="utf-8") as f:
         f.writelines(righe)

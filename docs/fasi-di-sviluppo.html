@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>IRSS: fasi di sviluppo</title>
-<meta name="claude:search" content="Schema verticale di tutte le fasi di sviluppo di IRSS (Industrial Remote Support System), un software di assistenza remota sicura, dalla prima decisione alla certificazione. Ogni fase ha numero, durata indicativa, lavoro da fare e criterio di completamento. Stile orario ferroviario svizzero: bianco, nero e rosso, leggibile su telefono. Roadmap, piano di progetto, timeline.">
+<title>TERS: fasi di sviluppo</title>
+<meta name="claude:search" content="Schema verticale di tutte le fasi di sviluppo di TERS (Technical Remote Support), un software di assistenza remota sicura, dalla prima decisione alla certificazione. Ogni fase ha numero, durata indicativa, lavoro da fare e criterio di completamento. Stile orario ferroviario svizzero: bianco, nero e rosso, leggibile su telefono. Roadmap, piano di progetto, timeline.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
 <style>
@@ -46,15 +46,15 @@ footer{margin:36px 0 40px;font-size:14px;color:var(--mut)}
 <body>
 <div class="w">
 <header>
-<h1>IRSS: dalla prima decisione al prodotto certificato</h1>
-<p class="note">Industrial Remote Support System</p>
+<h1>TERS: dalla prima decisione al prodotto certificato</h1>
+<p class="note">Technical Remote Support</p>
 <p class="lead">Il percorso ha 16 passi in 5 blocchi. Prima vengono le decisioni e la sicurezza del processo, poi i moduli in ordine di dipendenza, infine verifica e certificazione. Ogni passo dice cosa fare e quando si può considerare finito.</p>
 <p class="note">Durate indicative prese dal documento di progetto, non verificate. Tocca un numero per andare al passo.</p>
 </header>
 <div class="map" id="map"></div>
 <p class="leg"><i></i>passi critici per la sicurezza: non si salta nessun controllo</p>
 <main id="steps"></main>
-<footer>Riferimenti: documento documento di progetto iniziale e «IRSS: specifica tecnica v1». Aggiornato il 21 dicembre 2026.</footer>
+<footer>Riferimenti: documento documento di progetto iniziale e «TERS: specifica tecnica v1». Aggiornato il 21 dicembre 2026.</footer>
 </div>
 <script>
 {
@@ -65,7 +65,7 @@ const P=[
 ]},
 {k:"B",t:"Fondamenta",d:"2–3 mesi, in parte in parallelo",s:[
 {t:"Processo di sviluppo sicuro e repository",r:1,dur:"3–4 settimane",w:["Procedure IEC 62443-4-1: revisione del codice a due persone, gestione dei difetti, gestione delle vulnerabilità e segnalazioni CRA.","Repository privato, workspace Cargo con i moduli della specifica, regola #![forbid(unsafe_code)].","Integrazione continua: compilazione, test, clippy, cargo-deny (licenze vietate GPL/AGPL), cargo-audit (vulnerabilità), SBOM a ogni build.","Build riproducibili e firma dei binari (Authenticode) con chiave fuori dalla CI.","Registro clean room attivo dal primo commit."],ok:"Una modifica di prova passa tutta la catena: revisione, controlli automatici, SBOM e binario firmato."},
-{t:"CA IRSS offline e nucleo crittografico",r:1,dur:"3–4 settimane",w:["ca-tool: programma offline per creare la radice IRSS (su YubiKey o HSM, cerimonia a due persone) e firmare i certificati.","Formato dei certificati di macchina (ID, seriale chiave, chiave pubblica P-256, cliente) e di tecnico (nome, ruolo, chiave FIDO2, clienti, scadenza).","Elenco di revoca firmato con scadenza breve.","core-crypto e proto: messaggi in CBOR, firme e verifiche P-256, test con vettori noti e fuzzing dei parser."],ok:"Si emette un certificato, lo si revoca, e la verifica lo rifiuta. Il fuzzing gira per ore senza errori."},
+{t:"CA TERS offline e nucleo crittografico",r:1,dur:"3–4 settimane",w:["ca-tool: programma offline per creare la radice TERS (su YubiKey o HSM, cerimonia a due persone) e firmare i certificati.","Formato dei certificati di macchina (ID, seriale chiave, chiave pubblica P-256, cliente) e di tecnico (nome, ruolo, chiave FIDO2, clienti, scadenza).","Elenco di revoca firmato con scadenza breve.","core-crypto e proto: messaggi in CBOR, firme e verifiche P-256, test con vettori noti e fuzzing dei parser."],ok:"Si emette un certificato, lo si revoca, e la verifica lo rifiuta. Il fuzzing gira per ore senza errori."},
 {t:"Chiave del cliente e QR",r:1,dur:"3–4 settimane",w:["hwkey-client su Windows via PC/SC: lettura del seriale, PIN, firma ECDSA nella YubiKey PIV.","Registrazione della macchina: coppia di chiavi generata nella chiave, certificato emesso dalla CA.","Token del QR {v,m,n,iat,exp} firmato, codificato in QR (base45) e in testo equivalente.","Controllo di presenza: sfida firmata ogni 500 ms ed evento di rimozione PC/SC."],ok:"Il QR si genera solo con chiave e PIN giusti; togliendo la chiave il programma se ne accorge entro 1 secondo."}
 ]},
 {k:"C",t:"Prodotto prima versione",d:"6–9 mesi",s:[
@@ -74,8 +74,8 @@ const P=[
 {t:"Canale cifrato e relay",r:1,dur:"6–8 settimane",w:["Relay QUIC in uscita su UDP/443, ripiego TLS su TCP/443; il relay unisce solo i due flussi.","TLS 1.3 da un capo all'altro con chiavi temporanee.","Legame alle chiavi hardware: il cliente firma l'exporter TLS con la PIV, il tecnico con un'asserzione FIDO2.","Battito continuo verso il server: revoca, durata massima, inattività e «Termina» chiudono la sessione entro 1 secondo.","Alla chiusura si cancellano le chiavi di sessione e si torna inerti."],ok:"La scansione delle porte non trova nulla in ascolto, né a riposo né in sessione; un relay manomesso non riesce a leggere o sostituirsi."},
 {t:"Schermo e controllo",dur:"6–8 settimane",w:["Cattura con Windows.Graphics.Capture o DXGI Desktop Duplication.","Compressione VP8 (libvpx) con bitrate adattivo; poi VP9.","Visualizzatore sul PC del tecnico (egui).","Mouse e tastiera con SendInput, filtrati dal profilo scelto dal cliente.","Indicatore sempre visibile «Sessione attiva con … – Termina»."],ok:"Latenza sotto 150 ms su relay europeo, 1080p a 15–30 fps, client sotto 15 MB e 150 MB di RAM (obiettivi da misurare)."},
 {t:"Trasferimento file e chat",dur:"3–4 settimane",w:["File a blocchi con hash SHA-256, ripresa dopo interruzione, solo se il profilo lo permette.","Registro di ogni file: nome, dimensione, hash, direzione.","Chat cifrata nel canale; istruzione critica che il cliente deve confermare di aver capito.","Testi di sicurezza pre-approvati inseribili dal tecnico."],ok:"Un file alterato viene rifiutato; un'istruzione critica non confermata blocca il passo successivo."},
-{t:"Traduzione automatica",dur:"4–6 settimane",w:["OPUS-MT in locale sul PC del tecnico (candle, modelli int8) per italiano, inglese, tedesco, francese, spagnolo.","Termini protetti: codici errore, ricambi, parametri sostituiti con segnaposto e rimessi identici.","Glossario IRSS dei termini tecnici per lingua.","Originale sempre visibile sotto la traduzione; attribuzione CC-BY dei modelli."],ok:"Su un set di frasi tecniche di prova nessun termine protetto viene alterato e la qualità è accettata da un madrelingua."},
-{t:"Registri, installazione e aggiornamenti",r:1,dur:"3–4 settimane",w:["Registro di sessione creato dagli endpoint (chat in due versioni, file, motivo di chiusura), cifrato e caricato sul server.","Installatore Windows firmato; nessun servizio attivo a riposo.","Updater: pacchetti firmati con chiave IRSS offline, verifica prima dell'installazione, niente ritorno a versioni vulnerabili.","Decisione su un servizio SYSTEM per UAC e schermata di login (oppure limite documentato)."],ok:"Un aggiornamento con firma sbagliata viene rifiutato; ogni sessione chiusa ha il suo registro completo."}
+{t:"Traduzione automatica",dur:"4–6 settimane",w:["OPUS-MT in locale sul PC del tecnico (candle, modelli int8) per italiano, inglese, tedesco, francese, spagnolo.","Termini protetti: codici errore, ricambi, parametri sostituiti con segnaposto e rimessi identici.","Glossario TERS dei termini tecnici per lingua.","Originale sempre visibile sotto la traduzione; attribuzione CC-BY dei modelli."],ok:"Su un set di frasi tecniche di prova nessun termine protetto viene alterato e la qualità è accettata da un madrelingua."},
+{t:"Registri, installazione e aggiornamenti",r:1,dur:"3–4 settimane",w:["Registro di sessione creato dagli endpoint (chat in due versioni, file, motivo di chiusura), cifrato e caricato sul server.","Installatore Windows firmato; nessun servizio attivo a riposo.","Updater: pacchetti firmati con chiave TERS offline, verifica prima dell'installazione, niente ritorno a versioni vulnerabili.","Decisione su un servizio SYSTEM per UAC e schermata di login (oppure limite documentato)."],ok:"Un aggiornamento con firma sbagliata viene rifiutato; ogni sessione chiusa ha il suo registro completo."}
 ]},
 {k:"D",t:"Verifica",d:"2–3 mesi",s:[
 {t:"Rinforzo e test interni",r:1,dur:"4–6 settimane",w:["Test di ogni requisito del passo 2, con l'ID del requisito nel test.","Fuzzing prolungato di QR, protocollo e file; analisi statica.","Prove d'attacco interne: QR rubato, relay ostile, chiave revocata a metà sessione, orologio sbagliato.","Misure di prestazioni e dimensioni rispetto agli obiettivi."],ok:"Tutti i requisiti hanno un test che passa; nessuna vulnerabilità alta aperta."},

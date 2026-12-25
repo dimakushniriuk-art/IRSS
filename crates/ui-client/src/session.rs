@@ -7,20 +7,20 @@
 //! li abilita (pulsante nella finestra o `/comando si`), e il cliente li può
 //! bloccare di nuovo in ogni momento.
 
-use irss_chat::{ChatWire, Side};
-use irss_input::{Injector, InputEvent, InputGate, LogInjector};
-use irss_proto::Profile;
-use irss_screen::{Encoder, FrameSource, ScreenCtrl, SyntheticSource};
-use irss_transport::console::console_lines;
-use irss_transport::{
-    CloseReason, Event, Outgoing, SecureChannel, run_session, while_disconnected,
-};
-use irss_ui_common::{ChatAction, ChatLink, LinkConfig, Show, parse_console};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
+use ters_chat::{ChatWire, Side};
+use ters_input::{Injector, InputEvent, InputGate, LogInjector};
+use ters_proto::Profile;
+use ters_screen::{Encoder, FrameSource, ScreenCtrl, SyntheticSource};
+use ters_transport::console::console_lines;
+use ters_transport::{
+    CloseReason, Event, Outgoing, SecureChannel, run_session, while_disconnected,
+};
+use ters_ui_common::{ChatAction, ChatLink, LinkConfig, Show, parse_console};
 use tokio::sync::{Notify, mpsc};
 
 /// Schermo solo senza perdita (`--senza-perdita`): più banda, mai sfocato.
@@ -76,7 +76,7 @@ struct HubState {
     reset: Option<Arc<AtomicBool>>,
     last_reset: Option<Instant>,
     /// Comandi di sessione del tecnico (video, privacy, mouse locale, file).
-    session: Option<Arc<dyn Fn(irss_screen::SessionWant) + Send + Sync>>,
+    session: Option<Arc<dyn Fn(ters_screen::SessionWant) + Send + Sync>>,
 }
 
 impl HubState {
@@ -153,7 +153,7 @@ impl GuestHub {
         link: Arc<ChatLink>,
         reset: Arc<AtomicBool>,
         host_out: mpsc::Sender<Outgoing>,
-        session: Arc<dyn Fn(irss_screen::SessionWant) + Send + Sync>,
+        session: Arc<dyn Fn(ters_screen::SessionWant) + Send + Sync>,
     ) {
         let mut s = self.state();
         s.host_out = Some(host_out);
@@ -164,7 +164,7 @@ impl GuestHub {
     }
 
     /// Applica un comando di sessione arrivato da un tecnico.
-    pub fn apply_session(&self, want: irss_screen::SessionWant) {
+    pub fn apply_session(&self, want: ters_screen::SessionWant) {
         if let Some(f) = self.state().session.clone() {
             f(want);
         }
@@ -178,7 +178,7 @@ impl GuestHub {
     /// Allinea all'elenco del centralino. Restituisce vero se il comando è
     /// passato di mano (mouse e tastiera sono già bloccati) e gli invitati con
     /// il canale da aprire.
-    pub fn sync(&self, party: &irss_proto::PartyView) -> (bool, Vec<([u8; 16], String)>) {
+    pub fn sync(&self, party: &ters_proto::PartyView) -> (bool, Vec<([u8; 16], String)>) {
         let mut s = self.state();
         let listed: HashSet<[u8; 16]> = party.participants.iter().map(|p| p.session_id).collect();
         let gone: Vec<[u8; 16]> = s
@@ -336,7 +336,7 @@ pub fn tech_input_recent() -> bool {
     last != 0 && now_ms().saturating_sub(last) < 1000
 }
 
-fn session_text(s: irss_screen::SessionWant) -> String {
+fn session_text(s: ters_screen::SessionWant) -> String {
     format!(
         "session controls: video {}, privacy {}, local mouse {}, files {}",
         if s.video { "on" } else { "paused" },
@@ -359,7 +359,7 @@ pub enum ScreenMode {
 fn open_source(mode: ScreenMode) -> Result<Box<dyn FrameSource>, String> {
     #[cfg(windows)]
     if mode == ScreenMode::Real {
-        return irss_screen::WindowsSource::primary()
+        return ters_screen::WindowsSource::primary()
             .map(|s| Box::new(s) as Box<dyn FrameSource>)
             .map_err(|e| e.to_string());
     }
@@ -370,7 +370,7 @@ fn open_source(mode: ScreenMode) -> Result<Box<dyn FrameSource>, String> {
 fn open_injector(mode: ScreenMode) -> Result<Box<dyn Injector>, String> {
     #[cfg(windows)]
     if mode == ScreenMode::Real {
-        return irss_input::WindowsInjector::new()
+        return ters_input::WindowsInjector::new()
             .map(|i| Box::new(i) as Box<dyn Injector>)
             .map_err(|e| e.to_string());
     }
@@ -408,19 +408,19 @@ pub(crate) enum InputMsg {
 /// Dati per rientrare nella sessione già accettata se cade la rete.
 pub struct Rejoin {
     /// Collegamento al centralino.
-    pub client: irss_transport::RelayClient,
+    pub client: ters_transport::RelayClient,
     /// Login della macchina.
     pub token: [u8; 16],
     /// Sessione.
     pub session_id: [u8; 16],
     /// Radice.
-    pub anchor: irss_proto::TrustAnchor,
+    pub anchor: ters_proto::TrustAnchor,
     /// Revoche.
-    pub crl: irss_proto::RevocationList,
+    pub crl: ters_proto::RevocationList,
     /// Certificato della macchina.
-    pub cert: irss_proto::Certificate,
+    pub cert: ters_proto::Certificate,
     /// Chiave della macchina.
-    pub signer: Arc<dyn irss_core_crypto::Signer + Send + Sync>,
+    pub signer: Arc<dyn ters_core_crypto::Signer + Send + Sync>,
     /// Nome del tecnico atteso.
     pub expect_subject: String,
     /// Differenza tra l'ora del centralino e quella di questo PC.
@@ -438,13 +438,13 @@ pub struct Front {
     /// Righe della chat da mostrare.
     pub show: Show,
     /// Dati per il rapporto PDF del tecnico (`None`: nessun PDF).
-    pub report: Option<irss_ui_common::report::ReportContext>,
+    pub report: Option<ters_ui_common::report::ReportContext>,
     /// Stato dei file per la finestra (`None`: terminale).
-    pub files_ui: Option<std::sync::Arc<std::sync::Mutex<irss_ui_common::FilesUi>>>,
+    pub files_ui: Option<std::sync::Arc<std::sync::Mutex<ters_ui_common::FilesUi>>>,
     /// Tecnici invitati (`None`: sessione 1 a 1, hub interno).
     pub hub: Option<GuestHub>,
     /// Stato dei comandi di sessione per la finestra (`None`: terminale).
-    pub session_ui: Option<Arc<dyn Fn(irss_screen::SessionWant) + Send + Sync>>,
+    pub session_ui: Option<Arc<dyn Fn(ters_screen::SessionWant) + Send + Sync>>,
 }
 
 /// Interfaccia da terminale.
@@ -484,7 +484,7 @@ pub fn console_front(peer: &str) -> Front {
 
 /// Fa girare la sessione finché si chiude.
 pub async fn machine_session(
-    channel: SecureChannel<irss_transport::RelayStream>,
+    channel: SecureChannel<ters_transport::RelayStream>,
     presence: Box<dyn FnMut() -> bool + Send>,
     profile: Profile,
     mode: ScreenMode,
@@ -501,7 +501,7 @@ pub async fn machine_session(
 /// Come [`machine_session`], con riconnessione sulla sessione già accettata.
 #[allow(clippy::too_many_arguments)]
 pub async fn machine_session_rejoin(
-    channel: SecureChannel<irss_transport::RelayStream>,
+    channel: SecureChannel<ters_transport::RelayStream>,
     presence: Box<dyn FnMut() -> bool + Send>,
     profile: Profile,
     mode: ScreenMode,
@@ -525,7 +525,7 @@ pub async fn machine_session_rejoin(
 
 #[allow(clippy::too_many_arguments)]
 async fn machine_session_inner(
-    mut channel: SecureChannel<irss_transport::RelayStream>,
+    mut channel: SecureChannel<ters_transport::RelayStream>,
     presence: Box<dyn FnMut() -> bool + Send>,
     profile: Profile,
     mode: ScreenMode,
@@ -541,7 +541,7 @@ async fn machine_session_inner(
     let (wire_tx, out_rx) = mpsc::channel(8);
     let (out_tx, mut fan_rx) = mpsc::channel(8);
     let (ev_tx, mut ev_rx) = mpsc::channel(64);
-    let flow = irss_transport::Flow::new();
+    let flow = ters_transport::Flow::new();
     // File: consentiti solo se il cliente li ha concessi.
     let link = ChatLink::start(
         LinkConfig {
@@ -574,7 +574,7 @@ async fn machine_session_inner(
     let stop = Arc::new(AtomicBool::new(false));
     let video_on = Arc::new(AtomicBool::new(true));
     let (sel_tx, sel_rx) = std::sync::mpsc::channel::<u32>();
-    let session_now = Arc::new(Mutex::new(irss_screen::SessionWant::start(profile.files)));
+    let session_now = Arc::new(Mutex::new(ters_screen::SessionWant::start(profile.files)));
     let apply_session = {
         let video_on = video_on.clone();
         let reset_enc = reset_enc.clone();
@@ -585,8 +585,8 @@ async fn machine_session_inner(
         let session_ui = front.session_ui.clone();
         let session_now = session_now.clone();
         let files_granted = profile.files;
-        Arc::new(move |want: irss_screen::SessionWant| {
-            let applied = irss_screen::SessionWant {
+        Arc::new(move |want: ters_screen::SessionWant| {
+            let applied = ters_screen::SessionWant {
                 video: want.video,
                 privacy: want.privacy,
                 local_lock: want.local_lock,
@@ -606,12 +606,12 @@ async fn machine_session_inner(
                 ui(applied);
             }
             if changed {
-                show(irss_ui_common::Line::System(session_text(applied)));
+                show(ters_ui_common::Line::System(session_text(applied)));
             }
             let _ = out.try_send(Outgoing::Ctrl(
-                irss_screen::ScreenCtrl::SessionState(applied).to_bytes(),
+                ters_screen::ScreenCtrl::SessionState(applied).to_bytes(),
             ));
-        }) as Arc<dyn Fn(irss_screen::SessionWant) + Send + Sync>
+        }) as Arc<dyn Fn(ters_screen::SessionWant) + Send + Sync>
     };
     hub.start(
         in_tx.clone(),
@@ -620,7 +620,7 @@ async fn machine_session_inner(
         wire_tx.clone(),
         apply_session.clone(),
     );
-    apply_session(irss_screen::SessionWant::start(profile.files));
+    apply_session(ters_screen::SessionWant::start(profile.files));
     // Solo per il primo tecnico: gli invitati hanno già avuto la loro copia.
     let host_tx = wire_tx;
     let ctl_tx = in_tx.clone();
@@ -694,14 +694,14 @@ async fn machine_session_inner(
             let mut enc = if LOSSLESS.load(Ordering::Relaxed) {
                 Encoder::new()
             } else {
-                Encoder::video(irss_ui_common::MAX_FPS, flow.bitrate())
+                Encoder::video(ters_ui_common::MAX_FPS, flow.bitrate())
             };
-            irss_ui_common::send_screen(
+            ters_ui_common::send_screen(
                 &mut *source,
                 &mut enc,
                 &flow,
                 &out,
-                &irss_ui_common::ScreenCtl {
+                &ters_ui_common::ScreenCtl {
                     stop: &stop,
                     reset: &reset_enc,
                     select: &sel_rx,
@@ -733,7 +733,7 @@ async fn machine_session_inner(
                 let Some(mut open) = api.take() else {
                     continue;
                 };
-                match irss_transport::client_api::session_pulse(&mut open, token, session_id).await
+                match ters_transport::client_api::session_pulse(&mut open, token, session_id).await
                 {
                     Ok(None) => api = Some(open),
                     Ok(Some(reason)) => {
@@ -779,7 +779,7 @@ async fn machine_session_inner(
                     continue;
                 }
                 InputMsg::LocalLock(on) => {
-                    if let Err(e) = irss_input::set_local_blocked(on) {
+                    if let Err(e) = ters_input::set_local_blocked(on) {
                         eprintln!("{e}");
                     }
                     continue;
@@ -806,7 +806,7 @@ async fn machine_session_inner(
         for ev in gate.release_all() {
             let _ = inj.inject(&ev);
         }
-        let _ = irss_input::set_local_blocked(false);
+        let _ = ters_input::set_local_blocked(false);
     });
 
     let events = {
@@ -835,7 +835,7 @@ async fn machine_session_inner(
                         }
                         match ScreenCtrl::from_bytes(&b) {
                             Some(ScreenCtrl::Select(id)) => {
-                                show(irss_ui_common::Line::System(format!(
+                                show(ters_ui_common::Line::System(format!(
                                     "technician selected screen {id}"
                                 )));
                                 let _ = sel_tx.send(id);
@@ -894,7 +894,7 @@ async fn machine_session_inner(
         };
         link.lost();
         reset_enc.store(true, Ordering::Relaxed);
-        (front.show)(irss_ui_common::Line::System(
+        (front.show)(ters_ui_common::Line::System(
             "Network lost: reconnecting to the same session…".into(),
         ));
         // Intanto la coda si svuota: gli invitati continuano a vedere.
@@ -908,7 +908,7 @@ async fn machine_session_inner(
         };
         match again {
             Ok(ch) => {
-                (front.show)(irss_ui_common::Line::System("Reconnected.".into()));
+                (front.show)(ters_ui_common::Line::System("Reconnected.".into()));
                 channel = ch;
                 // Conferma e consenso forse persi nella caduta.
                 let state = ChatWire::Control {
@@ -917,20 +917,20 @@ async fn machine_session_inner(
                 let session = session_now
                     .lock()
                     .map(|s| *s)
-                    .unwrap_or_else(|_| irss_screen::SessionWant::start(profile.files));
+                    .unwrap_or_else(|_| ters_screen::SessionWant::start(profile.files));
                 let lost = link.resync();
                 let tx = host_tx.clone();
                 tokio::spawn(async move {
                     let state = Outgoing::Chat(state.to_bytes());
                     let session =
-                        Outgoing::Ctrl(irss_screen::ScreenCtrl::SessionState(session).to_bytes());
+                        Outgoing::Ctrl(ters_screen::ScreenCtrl::SessionState(session).to_bytes());
                     for m in held.into_iter().chain(lost).chain([state, session]) {
                         let _ = tx.send(m).await;
                     }
                 });
             }
             Err(_) => {
-                (front.show)(irss_ui_common::Line::System("Reconnect failed.".into()));
+                (front.show)(ters_ui_common::Line::System("Reconnect failed.".into()));
                 break reason;
             }
         }
@@ -1000,28 +1000,28 @@ async fn cut(
 /// caduto di nuovo, aspettarlo i due minuti del relay bloccherebbe tutto.
 const REJOIN_ATTEMPT: std::time::Duration = std::time::Duration::from_secs(15);
 
-async fn try_rejoin(r: &Rejoin) -> Result<SecureChannel<irss_transport::RelayStream>, String> {
+async fn try_rejoin(r: &Rejoin) -> Result<SecureChannel<ters_transport::RelayStream>, String> {
     let start = Instant::now();
     loop {
         let attempt = tokio::time::timeout(REJOIN_ATTEMPT, async {
             let io = r
                 .client
-                .open(r.session_id, irss_transport::Role::Machine.code(), r.token)
+                .open(r.session_id, ters_transport::Role::Machine.code(), r.token)
                 .await
                 .map_err(|e| e.to_string())?;
-            let me = irss_transport::PeerIdentity {
+            let me = ters_transport::PeerIdentity {
                 anchor: &r.anchor,
                 crl: &r.crl,
                 my_cert: &r.cert,
                 signer: &*r.signer,
                 expect_subject: &r.expect_subject,
             };
-            irss_transport::establish_on_relay(
+            ters_transport::establish_on_relay(
                 io,
-                irss_transport::Role::Machine,
+                ters_transport::Role::Machine,
                 r.session_id,
                 &me,
-                irss_transport::client_api::server_now(r.offset),
+                ters_transport::client_api::server_now(r.offset),
             )
             .await
             .map_err(|e| e.to_string())
@@ -1040,7 +1040,7 @@ async fn try_rejoin(r: &Rejoin) -> Result<SecureChannel<irss_transport::RelayStr
 /// Sessione di un tecnico invitato: stesso schermo, mouse e tastiera solo se ha
 /// il comando. Finisce quando il cliente o il centralino lo tolgono.
 pub async fn guest_session(
-    channel: SecureChannel<irss_transport::RelayStream>,
+    channel: SecureChannel<ters_transport::RelayStream>,
     hub: GuestHub,
     session_id: [u8; 16],
     name: String,
@@ -1083,8 +1083,8 @@ pub async fn guest_session(
                 }
                 Event::Ctrl(b) if b == b"need-full" => hub_ev.state().want_full(),
                 Event::Ctrl(b) => {
-                    if let Some(irss_screen::ScreenCtrl::Session(want)) =
-                        irss_screen::ScreenCtrl::from_bytes(&b)
+                    if let Some(ters_screen::ScreenCtrl::Session(want)) =
+                        ters_screen::ScreenCtrl::from_bytes(&b)
                     {
                         hub_ev.apply_session(want);
                     }
@@ -1094,7 +1094,7 @@ pub async fn guest_session(
         }
     });
     let reason = tokio::select! {
-        r = run_session(channel, None, &mut out_rx, ev_tx, irss_transport::Flow::new()) => r,
+        r = run_session(channel, None, &mut out_rx, ev_tx, ters_transport::Flow::new()) => r,
         () = async {
             stop.notified().await;
             tokio::time::sleep(CUT_GRACE).await;
@@ -1117,9 +1117,9 @@ pub async fn guest_session(
 
 async fn close_on_broker(r: &Rejoin) -> Result<(), String> {
     let mut api = r.client.api().await.map_err(|e| e.to_string())?;
-    irss_transport::client_api::call(
+    ters_transport::client_api::call(
         &mut api,
-        &irss_proto::ApiRequest::SessionClosed {
+        &ters_proto::ApiRequest::SessionClosed {
             token: r.token,
             session_id: r.session_id,
         },

@@ -1,21 +1,21 @@
-//! Misura di una sessione IRSS su rete simulata: tempo dal movimento del mouse
+//! Misura di una sessione TERS su rete simulata: tempo dal movimento del mouse
 //! del tecnico allo schermo aggiornato, immagini al secondo, banda.
 //! Passa dal relay vero, dal canale cifrato vero e dal controllo del flusso vero.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::rete::{self, Link};
-use irss_core_crypto::{Signer, SoftKey};
-use irss_proto::{
-    CertBody, CertKind, Certificate, Env, FORMAT_VERSION, RevocationList, TrustAnchor,
-};
-use irss_screen::{Decoder, Encoder, Frame};
-use irss_transport::{
-    Event, Flow, OpenRelay, Outgoing, PeerIdentity, RelayClient, RelayServer, Role,
-    establish_on_relay, run_session,
-};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use ters_core_crypto::{Signer, SoftKey};
+use ters_proto::{
+    CertBody, CertKind, Certificate, Env, FORMAT_VERSION, RevocationList, TrustAnchor,
+};
+use ters_screen::{Decoder, Encoder, Frame};
+use ters_transport::{
+    Event, Flow, OpenRelay, Outgoing, PeerIdentity, RelayClient, RelayServer, Role,
+    establish_on_relay, run_session,
+};
 use tokio::sync::mpsc;
 
 pub(crate) const DAY: u64 = 86_400;
@@ -96,8 +96,8 @@ struct Scena {
     moving: bool,
 }
 
-impl irss_screen::FrameSource for Scena {
-    fn capture(&mut self) -> Result<Frame, irss_screen::ScreenError> {
+impl ters_screen::FrameSource for Scena {
+    fn capture(&mut self) -> Result<Frame, ters_screen::ScreenError> {
         let c = (
             self.cursor.0.load(Ordering::SeqCst),
             self.cursor.1.load(Ordering::SeqCst),
@@ -198,8 +198,8 @@ pub async fn prova(w: u32, h: u32, link: Link, secondi: u64, moving: bool) -> Ri
             while let Some(ev) = m_ev.recv().await {
                 match ev {
                     Event::Input(b) => {
-                        if let Ok(irss_input::InputEvent::MouseMove { x, y }) =
-                            irss_input::InputEvent::from_bytes(&b)
+                        if let Ok(ters_input::InputEvent::MouseMove { x, y }) =
+                            ters_input::InputEvent::from_bytes(&b)
                         {
                             cursor.0.store(x as u32, Ordering::SeqCst);
                             cursor.1.store(y as u32, Ordering::SeqCst);
@@ -229,15 +229,15 @@ pub async fn prova(w: u32, h: u32, link: Link, secondi: u64, moving: bool) -> Ri
                 cursor,
                 moving,
             };
-            let mut enc = Encoder::video(irss_ui_common::MAX_FPS, flow.bitrate());
+            let mut enc = Encoder::video(ters_ui_common::MAX_FPS, flow.bitrate());
             let (_sel_tx, sel_rx) = std::sync::mpsc::channel();
             let video = AtomicBool::new(true);
-            irss_ui_common::send_screen(
+            ters_ui_common::send_screen(
                 &mut src,
                 &mut enc,
                 &flow,
                 &out,
-                &irss_ui_common::ScreenCtl {
+                &ters_ui_common::ScreenCtl {
                     stop: &stop,
                     reset: &reset,
                     select: &sel_rx,
@@ -290,7 +290,7 @@ pub async fn prova(w: u32, h: u32, link: Link, secondi: u64, moving: bool) -> Ri
     while misura.elapsed() < Duration::from_secs(secondi) {
         k += 1;
         let pos = (100 + (k * 397) % (w - 200), 100 + (k * 211) % (h - 200));
-        let ev = irss_input::InputEvent::MouseMove {
+        let ev = ters_input::InputEvent::MouseMove {
             x: pos.0 as u16,
             y: pos.1 as u16,
         };

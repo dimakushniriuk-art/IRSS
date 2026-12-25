@@ -1,9 +1,9 @@
 # Informativa privacy (bozza)
 
-IRSS serve all'assistenza remota su macchine. Questa bozza va riletta prima del pilota.
+TERS serve all'assistenza remota su macchine. Questa bozza va riletta prima del pilota.
 
 ## Chi
-Titolare: Dima Kushniriuk. IRSS è un progetto personale.
+Titolare: Dima Kushniriuk. TERS è un progetto personale.
 
 ## Quali dati
 - Nome della macchina, del cliente e del tecnico, dai certificati.

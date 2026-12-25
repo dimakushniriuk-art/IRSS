@@ -1,4 +1,4 @@
-//! IRSS - modulo `screen`: cattura dello schermo e trasmissione delle parti cambiate.
+//! TERS - modulo `screen`: cattura dello schermo e trasmissione delle parti cambiate.
 //!
 //! Due modi:
 //! - **senza perdita**: schermo diviso in riquadri di 64×64 pixel, si inviano

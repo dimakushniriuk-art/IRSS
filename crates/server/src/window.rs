@@ -3,16 +3,10 @@
 //! finestra ferma il centralino.
 
 use crate::config::{self, Config};
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, RichText};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-
-const BG: Color32 = Color32::from_rgb(0xEE, 0xF1, 0xF7);
-const TEXT: Color32 = Color32::from_rgb(0x15, 0x23, 0x3D);
-const MUTED: Color32 = Color32::from_rgb(0x50, 0x5F, 0x78);
-const OK: Color32 = Color32::from_rgb(0x0B, 0x7A, 0x5A);
-const DANGER: Color32 = Color32::from_rgb(0xB4, 0x23, 0x18);
-const PANEL: Color32 = Color32::WHITE;
+use ters_ui_common::{brand, theme};
 
 /// Stato condiviso fra il centralino e la finestra.
 #[derive(Clone)]
@@ -22,7 +16,7 @@ pub struct Live {
 
 struct LiveInner {
     phase: Phase,
-    broker: Option<Arc<Mutex<irss_server::Broker>>>,
+    broker: Option<Arc<Mutex<ters_server::Broker>>>,
 }
 
 #[derive(Clone)]
@@ -44,7 +38,7 @@ impl Live {
     }
 
     /// Il centralino è in ascolto.
-    pub fn listening(&self, addr: String, dati: String, broker: Arc<Mutex<irss_server::Broker>>) {
+    pub fn listening(&self, addr: String, dati: String, broker: Arc<Mutex<ters_server::Broker>>) {
         if let Ok(mut g) = self.inner.lock() {
             g.phase = Phase::Listening { addr, dati };
             g.broker = Some(broker);
@@ -88,7 +82,7 @@ pub fn run(cfg_path: PathBuf) -> Result<(), String> {
     let live_bg = live.clone();
     let cfg_bg = cfg_path.clone();
     std::thread::Builder::new()
-        .name("irss-server".into())
+        .name("ters-server".into())
         .spawn(move || {
             if let Err(e) = boot(&cfg_bg, &live_bg) {
                 live_bg.failed(e);
@@ -98,25 +92,25 @@ pub fn run(cfg_path: PathBuf) -> Result<(), String> {
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("IRSS - Server")
+            .with_title("TERS - Server")
             .with_inner_size([640.0, 560.0])
             .with_min_inner_size([480.0, 400.0]),
         ..Default::default()
     };
     let fonts = system_fonts().ok_or("nessun carattere di sistema per la finestra")?;
     eframe::run_native(
-        "IRSS-server",
+        "TERS-server",
         options,
         Box::new(move |cc| {
             cc.egui_ctx.set_fonts(fonts);
-            cc.egui_ctx.set_visuals(egui::Visuals::light());
+            theme::apply(&cc.egui_ctx);
             Ok(Box::new(ServerApp { live }))
         }),
     )
     .map_err(|e| format!("finestra: {e}"))
 }
 
-/// Caratteri di sistema: quelli di egui hanno licenze fuori dall'elenco IRSS.
+/// Caratteri di sistema: quelli di egui hanno licenze fuori dall'elenco TERS.
 fn system_fonts() -> Option<egui::FontDefinitions> {
     const REGULAR: &[&str] = &[
         "C:\\Windows\\Fonts\\segoeui.ttf",
@@ -161,7 +155,7 @@ fn prepare_lab(cfg: &Config) -> Result<(), String> {
     if !cfg.radice.is_file() {
         let tool = config::find_ca_tool(&dir).ok_or_else(|| {
             format!(
-                "Manca {}. Metti irss-ca-tool.exe nella stessa cartella, oppure crea la CA e riapri.",
+                "Manca {}. Metti ters-ca-tool.exe nella stessa cartella, oppure crea la CA e riapri.",
                 cfg.radice.display()
             )
         })?;
@@ -170,7 +164,7 @@ fn prepare_lab(cfg: &Config) -> Result<(), String> {
     if !cfg.revoche.is_file() {
         let tool = config::find_ca_tool(&dir).ok_or_else(|| {
             format!(
-                "Manca {}. Metti irss-ca-tool.exe nella stessa cartella e riapri.",
+                "Manca {}. Metti ters-ca-tool.exe nella stessa cartella e riapri.",
                 cfg.revoche.display()
             )
         })?;
@@ -214,34 +208,39 @@ impl eframe::App for ServerApp {
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::NONE
-                    .fill(BG)
+                    .fill(theme::bg())
                     .inner_margin(egui::Margin::same(24)),
             )
             .show(ui, |ui| {
-                ui.label(RichText::new("IRSS").size(14.0).color(MUTED));
-                ui.label(RichText::new("Server").size(28.0).color(TEXT).strong());
+                ui.horizontal(|ui| {
+                    brand::paint_lockup(ui, 28.0);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        theme::theme_toggle(ui);
+                    });
+                });
+                ui.label(RichText::new("Server").size(28.0).color(theme::text()).strong());
                 ui.add_space(8.0);
                 match &phase {
                     Phase::Starting => {
-                        ui.label(RichText::new("Avvio del centralino…").size(18.0).color(TEXT));
+                        ui.label(RichText::new("Avvio del centralino…").size(18.0).color(theme::text()));
                     }
                     Phase::Listening { addr, dati } => {
                         ui.label(
                             RichText::new("Centralino acceso")
                                 .size(20.0)
-                                .color(OK)
+                                .color(theme::ok())
                                 .strong(),
                         );
                         ui.add_space(6.0);
                         ui.label(
                             RichText::new(format!("In ascolto su {addr}"))
                                 .size(16.0)
-                                .color(TEXT),
+                                .color(theme::text()),
                         );
                         ui.label(
                             RichText::new(format!("Dati: {dati}"))
                                 .size(14.0)
-                                .color(MUTED),
+                                .color(theme::muted()),
                         );
                         ui.add_space(8.0);
                         ui.label(
@@ -249,33 +248,34 @@ impl eframe::App for ServerApp {
                                 "Lascia aperta questa finestra. Cliente e tecnico si collegano a questo server. Se la chiudi, il server si spegne.",
                             )
                             .size(14.0)
-                            .color(MUTED),
+                            .color(theme::muted()),
                         );
                     }
                     Phase::Failed(msg) => {
                         ui.label(
                             RichText::new("Il server non è partito")
                                 .size(20.0)
-                                .color(DANGER)
+                                .color(theme::danger())
                                 .strong(),
                         );
                         ui.add_space(6.0);
-                        ui.label(RichText::new(msg).size(14.0).color(TEXT));
+                        ui.label(RichText::new(msg).size(14.0).color(theme::text()));
                     }
                 }
                 if !rows.is_empty() {
                     ui.add_space(16.0);
                     egui::Frame::NONE
-                        .fill(PANEL)
+                        .fill(theme::panel())
+                        .stroke(egui::Stroke::new(1.0, theme::line()))
                         .inner_margin(egui::Margin::same(16))
-                        .corner_radius(egui::CornerRadius::same(12))
+                        .corner_radius(egui::CornerRadius::same(8))
                         .show(ui, |ui| {
-                            ui.label(RichText::new("Stato").size(16.0).color(TEXT).strong());
+                            ui.label(RichText::new("Stato").size(16.0).color(theme::text()).strong());
                             ui.add_space(8.0);
                             for (k, v) in &rows {
                                 ui.horizontal(|ui| {
-                                    ui.label(RichText::new(k).color(MUTED));
-                                    ui.label(RichText::new(v).color(TEXT));
+                                    ui.label(RichText::new(k).color(theme::muted()));
+                                    ui.label(RichText::new(v).color(theme::text()));
                                 });
                             }
                         });

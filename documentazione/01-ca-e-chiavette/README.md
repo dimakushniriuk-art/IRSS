@@ -1,8 +1,8 @@
 # CA e chiavette USB
 
-La CA IRSS firma i certificati delle macchine, dei tecnici e dell’amministratore della console. Ogni sessione parte solo se la chiave è presente e il certificato è valido, non revocato e firmato dalla CA attesa.
+La CA TERS firma i certificati delle macchine, dei tecnici e dell’amministratore della console. Ogni sessione parte solo se la chiave è presente e il certificato è valido, non revocato e firmato dalla CA attesa.
 
-In laboratorio si usa la CA di sviluppo (`irss-ca-tool init --ca DIR --dev`) e chiavette simulate (`sim-usb`). La simulazione non entra nei rilasci. In produzione le chiavi vere restano dietro `HwKey` / `TechKey`; senza YubiKey `open()` rifiuta.
+In laboratorio si usa la CA di sviluppo (`ters-ca-tool init --ca DIR --dev`) e chiavette simulate (`sim-usb`). La simulazione non entra nei rilasci. In produzione le chiavi vere restano dietro `HwKey` / `TechKey`; senza YubiKey `open()` rifiuta.
 
 Su Unix i file delle chiavi private (CA, aggiornamenti, registri, firme del registro, chiave del centralino, chiave simulata) restano leggibili solo dal proprietario (`0600`). Su Windows valgono le ACL della cartella.
 
@@ -19,7 +19,7 @@ Togliere la chiavetta del cliente chiude la sessione in circa un secondo.
 
 ## Schermate
 
-Comandi di `irss-ca-tool`:
+Comandi di `ters-ca-tool`:
 
 ![Comandi della CA](comandi-ca-tool.png)
 
@@ -41,14 +41,14 @@ La chiave simulata è un file copiabile; il PIN non la cifra. La CA di sviluppo 
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `bf64aafae0e6ad71b09a2dd3de2bf9a1bff31c8b32b507376166101100b10439`
+- Impronta dei sorgenti: `367fe445770d6f4374e9c42c2d5a8bdcef2ae01f31bfc8365a4f8300fc965016`
 - Sorgenti: `crates/ca-tool`, `crates/hwkey-client`, `crates/hwkey-tech`, `crates/core-crypto`, `crates/proto`
-- Programmi: `irss-ca-tool`
+- Programmi: `ters-ca-tool`
 
-### Comandi di `irss-ca-tool`
+### Comandi di `ters-ca-tool`
 
 ```
-irss-ca-tool: CA IRSS di sviluppo
+ters-ca-tool: CA TERS di sviluppo
 
 Comandi:
   init --ca DIR --dev                     crea la CA di sviluppo
@@ -75,7 +75,7 @@ Comandi:
   firma-modelli --dir DIR --pacchetto DIR  firma PACCHETTO.sha256 dei modelli (stessa chiave degli aggiornamenti)
   chiave-registri --dir DIR --dev         crea la chiave (di sviluppo) che apre i registri di sessione;
                                           la chiave pubblica (registri.pub) va ai programmi
-  leggi-registro --dir DIR --radice FILE --file REGISTRO.irsslog
+  leggi-registro --dir DIR --radice FILE --file REGISTRO.terslog
                                           apre un registro di sessione e ne verifica la firma
 ```
 

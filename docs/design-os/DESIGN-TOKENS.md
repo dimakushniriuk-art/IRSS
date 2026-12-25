@@ -1,25 +1,22 @@
 # Token
 
-Da `theme.rs` (24/12/2026):
+Da `theme.rs` e `assets/ters/design_tokens.json` (25/12/2026). Tema scuro predefinito; tema chiaro commutabile.
 
-| Token | Valore | Ruolo |
-|---|---|---|
-| BG | `#EEF1F7` | fondo finestra |
-| BG_DEEP | `#F5F7FB` | campi |
-| PANEL | `#FFFFFF` | schede |
-| LINE | `#DDE3EE` | bordi |
-| TEXT / NAVY | `#15233D` | testo |
-| MUTED | `#505F78` | testo secondario |
-| ACCENT | `#D94A1E` | azione principale |
-| OK | `#0B7A5A` | a posto |
-| DANGER | `#E5484D` | sicurezza / Termina |
-| INFO | `#2F6FEB` | vedere |
-| FILES | `#0E8C67` | file |
-| SHADOW | offset 0,4 blur 22 | schede |
-| raggio widget | 12 | controlli |
-| raggio scheda | 16–20 | card / sheet |
-| spazio | 8 | item_spacing |
-| Body | 14.5 | testo |
-| Heading | 22 | titoli |
+| Token | Scuro | Chiaro | Ruolo |
+|---|---|---|---|
+| bg | `#101417` | `#F4F6F8` | fondo finestra |
+| surface | `#191D21` | `#FFFFFF` | superficie |
+| panel | `#22292E` | `#FFFFFF` | schede |
+| bg_deep | `#293238` | `#E9EDF0` | campi |
+| line | `#343D44` | `#D5DCE1` | bordi |
+| text | `#F4F6F8` | `#191D21` | testo |
+| muted | `#89939D` | `#59656D` | testo secondario |
+| accent | `#B5FF00` | `#527500` | testo/linee accento |
+| accent_fill | `#B5FF00` | `#B5FF00` | pulsante principale |
+| on_accent | `#191D21` | `#191D21` | testo sul lime |
+| danger | `#FF5C62` | `#B4232D` | sicurezza / Termina |
+| info | `#63B3FF` | `#075EA8` | informazione |
+| raggio widget | 6 | 6 | controlli |
+| raggio scheda | 8 | 8 | card / sheet |
 
-Pagina telefono (propri token, da riallineare solo se Dima lo chiede): fondo `#FBF7F4`, accento `#E8604C`.
+Pagina telefono e console HTTPS usano gli stessi ruoli, tema scuro predefinito.

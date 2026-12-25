@@ -1,0 +1,6 @@
+TERS — Design Handoff v1.0
+Aprire TERS_Design_System_Implementation.md come specifica principale.
+Consegnare questo ZIP all'AI insieme ad accesso al repository.
+design_tokens.json contiene i token strutturati; assets/brand i due master; assets/icons le 141 icone SVG e manifest; assets/previews contiene la tavola vettoriale e il rendering PNG.
+I due render UI sono riferimenti Library indicati nella sezione 10, non inclusi nel pacchetto. Allegarli separatamente se utile. Le immagini non sono sorgenti funzionali.
+Non cambiare la sicurezza, la logica di consenso o i protocolli per replicare un mockup.

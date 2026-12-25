@@ -83,7 +83,7 @@ impl MarianEngine {
         )
         .map_err(|e| bad(format!("config.json: {e}")))?;
         let vocab = Vocab::from_json(
-            &std::fs::read(dir.join("vocab.irss.json")).map_err(|e| bad(e.to_string()))?,
+            &std::fs::read(dir.join("vocab.ters.json")).map_err(|e| bad(e.to_string()))?,
         )?;
         let weights =
             std::fs::read(dir.join("model.safetensors")).map_err(|e| bad(e.to_string()))?;

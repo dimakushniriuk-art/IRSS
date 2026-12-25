@@ -5,14 +5,14 @@
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
-use irss_phone::invito::impronta_sdp;
-use irss_phone::opus::{self, Encoder as OpusEncoder};
-use irss_phone::{Certificato, Collegamento, Evento, Invito, PhoneError, cripto};
 use str0m::change::{SdpAnswer, SdpPendingOffer};
 use str0m::format::Codec;
 use str0m::media::{Direction, Frequency, MediaKind, MediaTime, Mid};
 use str0m::net::{Protocol, Receive};
 use str0m::{Candidate, Event, Input, Output, Rtc, RtcConfig};
+use ters_phone::invito::impronta_sdp;
+use ters_phone::opus::{self, Encoder as OpusEncoder};
+use ters_phone::{Certificato, Collegamento, Evento, Invito, PhoneError, cripto};
 
 const TELEFONO: &str = "10.0.0.2:5000";
 const TECNICO: &str = "192.0.2.1:3478";

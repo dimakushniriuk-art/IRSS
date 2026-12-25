@@ -22,7 +22,7 @@ use crate::PhoneError;
 /// Versione del formato dell'invito.
 pub const VERSIONE: &str = "1";
 /// Prefisso del messaggio firmato dal telefono (separazione dei domini).
-pub const DOMINIO_MAC: &[u8] = b"IRSS-telefono-offerta-1";
+pub const DOMINIO_MAC: &[u8] = b"TERS-telefono-offerta-1";
 /// Durata di un invito non usato (secondi).
 pub const DURATA_SECONDI: u64 = 300;
 
@@ -221,8 +221,8 @@ mod tests {
         assert!(Invito::da_frammento(&f.replacen('1', "2", 1)).is_err());
         assert!(Invito::da_frammento(&format!("{f}.x")).is_err());
         assert!(
-            i.indirizzo("https://irss.example/")
-                .starts_with("https://irss.example/t#1.")
+            i.indirizzo("https://ters.example/")
+                .starts_with("https://ters.example/t#1.")
         );
     }
 

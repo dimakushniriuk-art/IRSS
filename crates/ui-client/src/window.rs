@@ -5,15 +5,15 @@
 use crate::session::{UserCmd, tech_input_recent};
 use eframe::egui;
 use egui::RichText;
-use irss_proto::Profile;
-use irss_ui_common::art::{self, Icon};
-use irss_ui_common::party::PartyClick;
-use irss_ui_common::testi::{EN, Testi, f1, f2};
-use irss_ui_common::{
-    ChatAction, ChatLog, ChatWindow, PhoneStatus, Role, bold, save_pasted_image, theme,
-};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use ters_proto::Profile;
+use ters_ui_common::art::{self, Icon};
+use ters_ui_common::party::PartyClick;
+use ters_ui_common::testi::{EN, Testi, f1, f2};
+use ters_ui_common::{
+    ChatAction, ChatLog, ChatWindow, PhoneStatus, Role, bold, save_pasted_image, theme,
+};
 use tokio::sync::mpsc;
 
 /// Stato condiviso tra la sessione e la finestra.
@@ -26,19 +26,19 @@ pub struct ClientShared {
     /// Per ridisegnare la finestra.
     pub ctx: Option<egui::Context>,
     /// Stato dei file della sessione.
-    pub files: Arc<Mutex<irss_ui_common::FilesUi>>,
+    pub files: Arc<Mutex<ters_ui_common::FilesUi>>,
     /// Partecipanti della sessione condivisa.
-    pub party: Option<irss_proto::PartyView>,
+    pub party: Option<ters_proto::PartyView>,
     /// Richiesta di un collega in attesa di «Accetta».
-    pub pending: Option<irss_proto::PendingView>,
+    pub pending: Option<ters_proto::PendingView>,
     /// Risposta all'invito, con la richiesta che il cliente aveva davanti.
-    pub invite_answer: Option<(irss_proto::PendingView, bool)>,
+    pub invite_answer: Option<(ters_proto::PendingView, bool)>,
     /// Azione dell'operatore sulla barra partecipanti.
     pub party_click: Option<PartyClick>,
     /// Canali dei tecnici invitati.
     pub hub: Option<crate::session::GuestHub>,
     /// Comandi di sessione applicati (video, privacy, mouse locale, file).
-    pub session: irss_screen::SessionWant,
+    pub session: ters_screen::SessionWant,
 }
 
 impl ClientShared {
@@ -174,7 +174,7 @@ impl SessionView {
             rect.center_bottom() - egui::vec2(0.0, 48.0),
             egui::vec2(120.0, 36.0),
         );
-        if ui.put(end, theme::danger("End")).clicked() {
+        if ui.put(end, theme::danger_button("End")).clicked() {
             self.end();
         }
         ui.ctx().request_repaint_after(Duration::from_millis(250));
@@ -259,17 +259,17 @@ impl SessionView {
         egui::Panel::top("barra-cliente")
             .frame(
                 egui::Frame::new()
-                    .fill(theme::SIDE)
+                    .fill(theme::side())
                     .inner_margin(egui::Margin::symmetric(16, 10)),
             )
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    theme::dot(ui, theme::OK, 5.0);
-                    ui.label(bold(t.sessione_attiva, 15.0).color(theme::OK));
+                    theme::dot(ui, theme::ok(), 5.0);
+                    ui.label(bold(t.sessione_attiva, 15.0).color(theme::ok()));
                     ui.label(
                         RichText::new(clock(elapsed))
                             .monospace()
-                            .color(theme::MUTED),
+                            .color(theme::muted()),
                     )
                     .on_hover_text(t.durata_aiuto);
                     let command_label = if ui.ctx().content_rect().width() < 560.0 {
@@ -277,15 +277,15 @@ impl SessionView {
                     } else {
                         format!("Command: {}", self.commander)
                     };
-                    ui.label(RichText::new(command_label).small().color(theme::ACCENT));
+                    ui.label(RichText::new(command_label).small().color(theme::accent()));
                     art::icon(
                         ui,
                         Icon::Cursor,
                         16.0,
                         if control_on {
-                            theme::ACCENT
+                            theme::accent()
                         } else {
-                            theme::MUTED
+                            theme::muted()
                         },
                     )
                     .on_hover_text(if control_on {
@@ -299,9 +299,9 @@ impl SessionView {
                             Icon::Folder,
                             16.0,
                             if session.files {
-                                theme::FILES
+                                theme::files()
                             } else {
-                                theme::MUTED
+                                theme::muted()
                             },
                         )
                         .on_hover_text(if session.files {
@@ -311,21 +311,21 @@ impl SessionView {
                         });
                     }
                     if !session.video {
-                        ui.label(RichText::new("Video paused").small().color(theme::MUTED));
+                        ui.label(RichText::new("Video paused").small().color(theme::muted()));
                     }
                     if session.local_lock {
                         ui.label(
                             RichText::new("Local mouse locked")
                                 .small()
-                                .color(theme::ACCENT),
+                                .color(theme::accent()),
                         );
                     }
                     if phone.connected {
-                        art::icon(ui, Icon::Phone, 16.0, theme::OK).on_hover_text("Phone");
+                        art::icon(ui, Icon::Phone, 16.0, theme::ok()).on_hover_text("Phone");
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
-                            .add(theme::danger(t.termina).min_size(egui::vec2(90.0, 34.0)))
+                            .add(theme::danger_button(t.termina).min_size(egui::vec2(90.0, 34.0)))
                             .on_hover_text(t.termina_aiuto)
                             .clicked()
                         {
@@ -340,14 +340,14 @@ impl SessionView {
                             ui,
                             Icon::Chat,
                             if self.chat.open {
-                                theme::NAVY
+                                theme::navy()
                             } else {
-                                theme::BG_DEEP
+                                theme::bg_deep()
                             },
                             if self.chat.open {
                                 egui::Color32::WHITE
                             } else {
-                                theme::TEXT
+                                theme::text()
                             },
                             &chat_tip,
                         )
@@ -366,7 +366,7 @@ impl SessionView {
                 // potrebbe essere suo.
                 let click = ui
                     .add_enabled_ui(!locked, |ui| {
-                        irss_ui_common::party::bar(ui, &party, true, &self.info.machine)
+                        ters_ui_common::party::bar(ui, &party, true, &self.info.machine)
                     })
                     .inner;
                 if let Some(click) = click {
@@ -416,7 +416,7 @@ impl SessionView {
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
-                    .fill(theme::BG)
+                    .fill(theme::bg())
                     .inner_margin(egui::Margin::same(24)),
             )
             .show(ui, |ui| {
@@ -430,7 +430,7 @@ impl SessionView {
                     phone_ui = self.phone_card(ui, &phone, locked);
                     if pending > 0 {
                         ui.add_space(12.0);
-                        theme::card(theme::DANGER_SOFT, theme::DANGER).show(ui, |ui| {
+                        theme::card(theme::danger_soft(), theme::danger()).show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             ui.label(
                                 bold(
@@ -441,7 +441,7 @@ impl SessionView {
                                     },
                                     15.0,
                                 )
-                                .color(theme::DANGER_TEXT),
+                                .color(theme::danger_text()),
                             );
                             if !self.chat.open && ui.button(t.apri_chat).clicked() {
                                 self.chat.open = true;
@@ -449,7 +449,11 @@ impl SessionView {
                         });
                     }
                     ui.add_space(14.0);
-                    ui.label(RichText::new(t.piede_sessione).small().color(theme::MUTED));
+                    ui.label(
+                        RichText::new(t.piede_sessione)
+                            .small()
+                            .color(theme::muted()),
+                    );
                 });
             });
         match phone_ui {
@@ -482,23 +486,23 @@ impl SessionView {
         None
     }
 
-    /// Chi è collegato, verificato dal certificato IRSS.
+    /// Chi è collegato, verificato dal certificato TERS.
     fn who(&self, ui: &mut egui::Ui) {
         let t = self.t;
         ui.horizontal(|ui| {
-            art::icon(ui, Icon::Shield, 22.0, theme::ACCENT);
+            art::icon(ui, Icon::Shield, 22.0, theme::accent());
             ui.vertical(|ui| {
-                ui.label(theme::kicker(t.assistenza_remota, theme::ACCENT));
+                ui.label(theme::kicker(t.assistenza_remota, theme::accent()));
                 ui.label(bold(self.info.technician.clone(), 26.0));
             });
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(&self.info.technician_org).color(theme::MUTED));
-            art::icon(ui, Icon::Check, 14.0, theme::OK);
-            ui.label(RichText::new(t.identita).color(theme::OK))
+            ui.label(RichText::new(&self.info.technician_org).color(theme::muted()));
+            art::icon(ui, Icon::Check, 14.0, theme::ok());
+            ui.label(RichText::new(t.identita).color(theme::ok()))
                 .on_hover_text(t.identita_aiuto);
         });
-        ui.label(RichText::new(f1(t.sta_assistendo, &self.info.machine)).color(theme::TEXT));
+        ui.label(RichText::new(f1(t.sta_assistendo, &self.info.machine)).color(theme::text()));
     }
 
     /// Scheda grande: mouse e tastiera del tecnico, con il solo pulsante che
@@ -506,18 +510,18 @@ impl SessionView {
     fn control_card(&mut self, ui: &mut egui::Ui, on: bool, locked: bool) {
         let t = self.t;
         if !self.info.profile.control {
-            theme::card(theme::PANEL, theme::LINE).show(ui, |ui| {
+            theme::card(theme::panel(), theme::line()).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(theme::kicker(t.mouse_tastiera, theme::MUTED));
+                ui.label(theme::kicker(t.mouse_tastiera, theme::muted()));
                 ui.label(bold(t.solo_vista, 22.0));
-                ui.label(RichText::new(t.solo_vista_spiega).color(theme::MUTED));
+                ui.label(RichText::new(t.solo_vista_spiega).color(theme::muted()));
             });
             return;
         }
         let (fill, stroke, title) = if on {
-            (theme::ACCENT_SOFT, theme::ACCENT, theme::ACCENT)
+            (theme::accent_soft(), theme::accent(), theme::accent())
         } else {
-            (theme::PANEL, theme::LINE, theme::MUTED)
+            (theme::panel(), theme::line(), theme::muted())
         };
         egui::Frame::new()
             .fill(fill)
@@ -528,7 +532,7 @@ impl SessionView {
                 ui.set_width(ui.available_width());
                 ui.label(theme::kicker(t.mouse_tastiera_tecnico, title));
                 if on {
-                    ui.label(bold(t.abilitati, 30.0).color(theme::ACCENT));
+                    ui.label(bold(t.abilitati, 30.0).color(theme::accent()));
                     ui.label(f1(t.puo_muovere, &self.commander));
                     ui.add_space(8.0);
                     let r = ui
@@ -538,7 +542,7 @@ impl SessionView {
                                 bold(t.blocca, 18.0).color(egui::Color32::WHITE),
                                 egui::Atom::grow(),
                             ))
-                            .fill(theme::DANGER)
+                            .fill(theme::danger())
                             .corner_radius(egui::CornerRadius::same(12))
                             .min_size(egui::vec2(ui.available_width(), 54.0)),
                         )
@@ -547,11 +551,11 @@ impl SessionView {
                         self.set_control(false);
                     }
                     if locked {
-                        ui.label(RichText::new(t.sta_usando).small().color(theme::ACCENT));
+                        ui.label(RichText::new(t.sta_usando).small().color(theme::accent()));
                     }
                 } else {
                     ui.label(bold(t.bloccati, 30.0));
-                    ui.label(RichText::new(t.bloccati_spiega).color(theme::MUTED));
+                    ui.label(RichText::new(t.bloccati_spiega).color(theme::muted()));
                     ui.add_space(8.0);
                     if ui
                         .add(
@@ -571,28 +575,28 @@ impl SessionView {
         let t = self.t;
         let mut out = None;
         let (fill, stroke) = if st.connected {
-            (theme::OK_SOFT, theme::OK)
+            (theme::ok_soft(), theme::ok())
         } else {
-            (theme::PANEL, theme::LINE)
+            (theme::panel(), theme::line())
         };
         theme::card(fill, stroke).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(theme::kicker(t.tel_titolo, theme::INFO));
+            ui.label(theme::kicker(t.tel_titolo, theme::info()));
             if st.connected {
                 ui.horizontal(|ui| {
-                    theme::dot(ui, theme::OK, 5.0);
-                    ui.label(bold(t.tel_collegato, 17.0).color(theme::OK));
+                    theme::dot(ui, theme::ok(), 5.0);
+                    ui.label(bold(t.tel_collegato, 17.0).color(theme::ok()));
                 });
                 ui.add_space(6.0);
                 if ui
-                    .add_enabled(!locked, theme::danger(t.tel_stacca))
+                    .add_enabled(!locked, theme::danger_button(t.tel_stacca))
                     .clicked()
                 {
                     out = Some(PhoneUi::Stop);
                 }
                 return;
             }
-            ui.label(RichText::new(t.tel_spiega).color(theme::MUTED));
+            ui.label(RichText::new(t.tel_spiega).color(theme::muted()));
             ui.add_space(8.0);
             if let Some(url) = &st.url {
                 let new_code = self.phone_qr.as_ref().is_none_or(|(u, _)| u != url);
@@ -620,7 +624,7 @@ impl SessionView {
                 ui.label(
                     RichText::new(f1(t.tel_pagina, host))
                         .small()
-                        .color(theme::MUTED),
+                        .color(theme::muted()),
                 );
                 if ui.button(t.tel_nascondi).clicked() {
                     out = Some(PhoneUi::Hide);
@@ -643,7 +647,7 @@ impl SessionView {
     fn permissions(&self, ui: &mut egui::Ui, control_on: bool) {
         let p = self.info.profile;
         let t = self.t;
-        ui.label(theme::kicker(t.permessi, theme::MUTED));
+        ui.label(theme::kicker(t.permessi, theme::muted()));
         let control_sub = if !p.control {
             t.non_concesso
         } else if control_on {
@@ -652,14 +656,14 @@ impl SessionView {
             t.bloccato
         };
         if theme::stacked(ui, 640.0) {
-            tile(ui, Icon::Eye, t.vedere, t.lo_schermo, true, theme::OK);
+            tile(ui, Icon::Eye, t.vedere, t.lo_schermo, true, theme::ok());
             tile(
                 ui,
                 Icon::Cursor,
                 t.comandare,
                 control_sub,
                 p.control && control_on,
-                theme::ACCENT,
+                theme::accent(),
             );
             tile(
                 ui,
@@ -667,7 +671,7 @@ impl SessionView {
                 t.file,
                 if p.files { t.concessi } else { t.non_concessi },
                 p.files,
-                theme::INFO,
+                theme::info(),
             );
         } else {
             ui.columns(3, |cols| {
@@ -677,7 +681,7 @@ impl SessionView {
                     t.vedere,
                     t.lo_schermo,
                     true,
-                    theme::OK,
+                    theme::ok(),
                 );
                 tile(
                     &mut cols[1],
@@ -685,7 +689,7 @@ impl SessionView {
                     t.comandare,
                     control_sub,
                     p.control && control_on,
-                    theme::ACCENT,
+                    theme::accent(),
                 );
                 tile(
                     &mut cols[2],
@@ -693,7 +697,7 @@ impl SessionView {
                     t.file,
                     if p.files { t.concessi } else { t.non_concessi },
                     p.files,
-                    theme::INFO,
+                    theme::info(),
                 );
             });
         }
@@ -706,8 +710,8 @@ impl SessionView {
         egui::Modal::new(egui::Id::unique("consenso-comando"))
             .frame(
                 egui::Frame::new()
-                    .fill(theme::PANEL)
-                    .stroke(egui::Stroke::new(2.0, theme::ACCENT))
+                    .fill(theme::panel())
+                    .stroke(egui::Stroke::new(2.0, theme::accent()))
                     .corner_radius(egui::CornerRadius::same(18))
                     .inner_margin(egui::Margin::same(24)),
             )
@@ -716,13 +720,13 @@ impl SessionView {
                 ui.set_max_height((ctx.content_rect().height() - 48.0).max(200.0));
                 theme::modal_body(ui, |ui| {
                     ui.horizontal(|ui| {
-                        art::icon(ui, Icon::Cursor, 22.0, theme::ACCENT);
-                        ui.label(theme::kicker(t.richiesta_tecnico, theme::ACCENT));
+                        art::icon(ui, Icon::Cursor, 22.0, theme::accent());
+                        ui.label(theme::kicker(t.richiesta_tecnico, theme::accent()));
                     });
                     ui.label(bold(f1(t.chiede_mouse, &self.commander), 22.0));
                     ui.add_space(6.0);
                     ui.label(t.potra);
-                    ui.label(RichText::new(t.puoi_bloccarlo).color(theme::MUTED));
+                    ui.label(RichText::new(t.puoi_bloccarlo).color(theme::muted()));
                     ui.add_space(14.0);
                     if ui
                         .add_enabled(
@@ -767,26 +771,26 @@ impl SessionView {
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
-                    .fill(theme::BG)
+                    .fill(theme::bg())
                     .inner_margin(egui::Margin::same(28)),
             )
             .show(ui, |ui| {
                 theme::page(ui, |ui| {
                     ui.add_space(12.0);
                     ui.horizontal(|ui| {
-                        art::icon(ui, Icon::Check, 24.0, theme::OK);
+                        art::icon(ui, Icon::Check, 24.0, theme::ok());
                         ui.vertical(|ui| {
-                            ui.label(theme::kicker(t.sessione_terminata, theme::MUTED));
+                            ui.label(theme::kicker(t.sessione_terminata, theme::muted()));
                             ui.label(bold(t.finita, 28.0));
                         });
                     });
-                    ui.label(RichText::new(reason).color(theme::MUTED));
+                    ui.label(RichText::new(reason).color(theme::muted()));
                     ui.add_space(10.0);
-                    theme::card(theme::PANEL, theme::LINE).show(ui, |ui| {
+                    theme::card(theme::panel(), theme::line()).show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         let row = |ui: &mut egui::Ui, k: &str, v: String| {
                             ui.horizontal_wrapped(|ui| {
-                                ui.label(RichText::new(k).color(theme::MUTED));
+                                ui.label(RichText::new(k).color(theme::muted()));
                                 ui.label(bold(v, 14.5));
                             });
                         };
@@ -814,12 +818,12 @@ impl SessionView {
                         None => {
                             ui.horizontal(|ui| {
                                 ui.spinner();
-                                ui.label(RichText::new(t.salvo_registro).color(theme::MUTED));
+                                ui.label(RichText::new(t.salvo_registro).color(theme::muted()));
                             });
                         }
                         Some(n) => {
                             for m in n {
-                                ui.label(RichText::new(m).small().color(theme::MUTED));
+                                ui.label(RichText::new(m).small().color(theme::muted()));
                             }
                         }
                     }
@@ -841,7 +845,7 @@ impl SessionView {
                         if ui
                             .add_enabled(
                                 self.notes.is_some(),
-                                egui::Button::new(t.chiudi_irss).min_size(egui::vec2(
+                                egui::Button::new(t.chiudi_ters).min_size(egui::vec2(
                                     theme::fit_width(160.0, ui.available_width()),
                                     48.0,
                                 )),
@@ -861,17 +865,17 @@ impl SessionView {
 /// Riquadro di un permesso.
 fn tile(ui: &mut egui::Ui, icon: Icon, title: &str, sub: &str, on: bool, color: egui::Color32) {
     let (fill, stroke) = if on {
-        (theme::PANEL, color)
+        (theme::panel(), color)
     } else {
-        (theme::PANEL, theme::LINE)
+        (theme::panel(), theme::line())
     };
     theme::card(fill, stroke).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
-            art::icon(ui, icon, 20.0, if on { color } else { theme::MUTED });
-            ui.label(bold(title, 15.0).color(if on { theme::TEXT } else { theme::MUTED }));
+            art::icon(ui, icon, 20.0, if on { color } else { theme::muted() });
+            ui.label(bold(title, 15.0).color(if on { theme::text() } else { theme::muted() }));
         });
-        ui.label(RichText::new(sub).small().color(theme::MUTED));
+        ui.label(RichText::new(sub).small().color(theme::muted()));
     });
 }
 

@@ -1,7 +1,7 @@
 {
-  "name": "irss-design-os-tools",
+  "name": "ters-design-os-tools",
   "private": true,
-  "description": "Strumenti di Design OS per IRSS. Non fanno parte del prodotto.",
+  "description": "Strumenti di Design OS per TERS. Non fanno parte del prodotto.",
   "license": "UNLICENSED",
   "engines": {
     "node": ">=20"

@@ -4,7 +4,7 @@
 //! quando ci sarà l'hardware. Fino ad allora [`PivKey::open`] rifiuta.
 
 use crate::{HwKey, HwKeyError};
-use irss_core_crypto::{CryptoError, PublicKey, Signer};
+use ters_core_crypto::{CryptoError, PublicKey, Signer};
 
 /// Chiave PIV. Oggi non si può aprire: manca l'hardware.
 #[allow(dead_code)]

@@ -1,19 +1,19 @@
 //! Chiave simulata su chiavetta USB (solo sviluppo).
 //!
-//! Sulla chiavetta viene creata la cartella `IRSS-SIM/` con:
+//! Sulla chiavetta viene creata la cartella `TERS-SIM/` con:
 //! - `key.cbor`: numero di serie, sale, hash del PIN e chiave privata;
 //! - `machine.cert`: certificato della macchina (scritto dal `ca-tool`).
 //!
 //! Il PIN qui è solo un controllo di flusso: non cifra la chiave, che resta copiabile.
 
 use crate::{HwKey, HwKeyError};
-use irss_core_crypto::{CryptoError, PublicKey, Signer, SoftKey};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use ters_core_crypto::{CryptoError, PublicKey, Signer, SoftKey};
 use zeroize::Zeroizing;
 
 /// Cartella della simulazione sulla chiavetta.
-pub const SIM_DIR: &str = "IRSS-SIM";
+pub const SIM_DIR: &str = "TERS-SIM";
 const KEY_FILE: &str = "key.cbor";
 /// Nome del file del certificato macchina sulla chiavetta.
 pub const CERT_FILE: &str = "machine.cert";
@@ -34,12 +34,12 @@ struct KeyFile {
     secret: Vec<u8>,
 }
 
-const MARKER: &str = "IRSS SIMULATED KEY - DEVELOPMENT ONLY";
+const MARKER: &str = "TERS SIMULATED KEY - DEVELOPMENT ONLY";
 
 fn pin_hash(salt: &[u8], pin: &str) -> Vec<u8> {
     // Hash semplice: basta per la simulazione, la YubiKey gestisce il PIN in hardware.
-    irss_core_crypto::prehash(
-        irss_core_crypto::Domain::PresenceChallenge,
+    ters_core_crypto::prehash(
+        ters_core_crypto::Domain::PresenceChallenge,
         &[salt, pin.as_bytes()].concat(),
     )
     .to_vec()
@@ -73,7 +73,7 @@ impl SimUsbKey {
         }
         std::fs::create_dir_all(&dir)?;
         let key = SoftKey::generate()?;
-        let salt = irss_core_crypto::random_nonce()?.to_vec();
+        let salt = ters_core_crypto::random_nonce()?.to_vec();
         let file = KeyFile {
             marker: MARKER.into(),
             serial: serial.into(),
@@ -84,7 +84,7 @@ impl SimUsbKey {
         let mut bytes = Zeroizing::new(Vec::new());
         ciborium::into_writer(&file, &mut *bytes)
             .map_err(|e| HwKeyError::Corrupt(e.to_string()))?;
-        irss_core_crypto::write_secret_file(&dir.join(KEY_FILE), &bytes)?;
+        ters_core_crypto::write_secret_file(&dir.join(KEY_FILE), &bytes)?;
         Ok(SimUsbKey {
             root: usb_root.to_path_buf(),
             serial: serial.into(),
@@ -98,13 +98,13 @@ impl SimUsbKey {
         if !path.exists() {
             return Err(HwKeyError::NotPresent);
         }
-        irss_core_crypto::restrict_secret_file(&path)?;
+        ters_core_crypto::restrict_secret_file(&path)?;
         let bytes = Zeroizing::new(std::fs::read(&path)?);
         let file: KeyFile =
             ciborium::from_reader(&bytes[..]).map_err(|e| HwKeyError::Corrupt(e.to_string()))?;
         let secret = Zeroizing::new(file.secret);
         if file.marker != MARKER {
-            return Err(HwKeyError::Corrupt("non è una chiave simulata IRSS".into()));
+            return Err(HwKeyError::Corrupt("non è una chiave simulata TERS".into()));
         }
         if pin_hash(&file.salt, pin) != file.pin_hash {
             return Err(HwKeyError::WrongPin);
@@ -168,8 +168,8 @@ mod tests {
 
     fn tmp(name: &str) -> PathBuf {
         let p = std::env::temp_dir().join(format!(
-            "irss-test-{name}-{}",
-            irss_core_crypto::hex(&irss_core_crypto::random_nonce().unwrap())
+            "ters-test-{name}-{}",
+            ters_core_crypto::hex(&ters_core_crypto::random_nonce().unwrap())
         ));
         std::fs::create_dir_all(&p).unwrap();
         p
@@ -202,7 +202,7 @@ mod tests {
         std::fs::remove_dir_all(&usb).unwrap();
         assert!(!k.is_present());
         assert!(matches!(presence_check(&k), Err(HwKeyError::NotPresent)));
-        assert!(k.sign(irss_core_crypto::Domain::QrToken, b"x").is_err());
+        assert!(k.sign(ters_core_crypto::Domain::QrToken, b"x").is_err());
     }
 
     #[test]

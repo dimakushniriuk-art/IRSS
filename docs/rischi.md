@@ -1,4 +1,4 @@
-# IRSS: analisi dei rischi (passo 2)
+# TERS: analisi dei rischi (passo 2)
 
 Versione 0.1, 21 dicembre 2026. Bozza di lavoro nello stile IEC 62443-3-2 (zone, condotti, rischio)
 e CRA (Allegato I). Va rivista da una persona competente prima della certificazione.
@@ -6,7 +6,7 @@ I riferimenti ai numeri delle norme sono a memoria e **vanno verificati sul test
 che non abbiamo ancora.
 
 ## 1. Sistema in esame
-IRSS collega un **tecnico** a una **macchina** (PC Windows del cliente) attraverso un **centralino**
+TERS collega un **tecnico** a una **macchina** (PC Windows del cliente) attraverso un **centralino**
 (API + relay QUIC/443). Le chiavi sono firmate da una **CA offline**. Nessun capo ascolta porte in ingresso.
 
 ## 2. Zone e condotti
@@ -17,7 +17,7 @@ IRSS collega un **tecnico** a una **macchina** (PC Windows del cliente) attraver
 | Z2 Postazione tecnico | PC del tecnico, programma tecnico, chiave FIDO2, modelli di traduzione | Tecnico | **SL 3** (autenticazione), SL 2 resto |
 | Z3 Centralino | API, relay, codici usati, registri cifrati | Dima (fornitore) | SL 2 — non è fidato per i contenuti |
 | Z4 CA offline | Radice, chiave aggiornamenti, chiave registri | Dima + secondo custode | SL 3 (fisicamente isolata) |
-| Z5 Rete del cliente / OT | Macchina e impianto collegati al PC | Cliente | fuori dal perimetro IRSS |
+| Z5 Rete del cliente / OT | Macchina e impianto collegati al PC | Cliente | fuori dal perimetro TERS |
 
 | Condotto | Da → a | Protezione |
 |---|---|---|
@@ -54,14 +54,14 @@ Le minacce di dettaglio sono in [minacce.md](minacce.md); qui si valutano gli sc
 | R13 | Video del telefono deviato da un centralino compromesso (pagina web modificata) | 2 | 2 | 4 | Verifica reciproca con segreto e impronta nel frammento del QR; pagina statica con CSP e impronta dello script; video solo dentro una sessione aperta ([video-telefono.md](video-telefono.md)) | 1×2 = 2 | Una pagina servita dal server non si può rendere fidata del tutto: rischio accettato, il telefono non comanda la macchina |
 
 ## 5. Regolamento Macchine (UE) 2023/1230
-Si applica dal 20 gennaio 2027 alle macchine immesse sul mercato. IRSS non è una macchina, ma un
+Si applica dal 20 gennaio 2027 alle macchine immesse sul mercato. TERS non è una macchina, ma un
 software che **comanda a distanza** il PC di una macchina può rientrare nei requisiti di protezione
 contro la corruzione e di sicurezza dei sistemi di comando (Allegato III, punti 1.1.9 e 1.2.1, da verificare).
 Scelte di progetto conseguenti:
-- IRSS non scavalca mai le sicurezze della macchina: lavora solo sul PC (mouse, tastiera, file), non su PLC o circuiti di sicurezza.
+- TERS non scavalca mai le sicurezze della macchina: lavora solo sul PC (mouse, tastiera, file), non su PLC o circuiti di sicurezza.
 - La persona presente vede sempre cosa succede e può fermare tutto (Termina, rimozione della chiave).
 - Le istruzioni che riguardano la sicurezza delle persone devono essere confermate.
-- Il costruttore della macchina che integra IRSS deve includerlo nella **sua** valutazione dei rischi: va scritto nel manuale.
+- Il costruttore della macchina che integra TERS deve includerlo nella **sua** valutazione dei rischi: va scritto nel manuale.
 
 ## 6. Aperti
 - Confermare gli SL-T con una persona competente (passo 2 chiuso solo dopo).

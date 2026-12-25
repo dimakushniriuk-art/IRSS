@@ -1,9 +1,10 @@
-//! Icone e disegni IRSS, tracciati con le primitive di egui (linee, cerchi,
-//! rettangoli): nessun carattere di icone né immagine inclusa, quindi nessuna
-//! licenza in più. Le icone sono pensate su una griglia di 24 unità.
+//! Icone e disegni TERS dagli SVG del pacchetto. `signal` e `ring` restano
+//! dinamici: il livello segue i valori veri, non un disegno fisso.
 
 use egui::{Color32, CornerRadius, Painter, Pos2, Rect, Shape, Stroke, Vec2, pos2, vec2};
 
+use crate::icons_data;
+use crate::svg;
 use crate::theme;
 
 /// Icone disponibili.
@@ -69,234 +70,117 @@ pub enum Icon {
     Pause,
 }
 
-/// Disegna un'icona nel riquadro `rect` con il colore `color`.
-pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
-    let k = rect.width().min(rect.height()) / 24.0;
-    let o = rect.center() - vec2(12.0, 12.0) * k;
-    let at = |x: f32, y: f32| o + vec2(x, y) * k;
-    let w = (2.0 * k).max(1.2);
-    let s = Stroke::new(w, color);
-    let line = |pts: &[(f32, f32)]| {
-        p.add(Shape::line(pts.iter().map(|&(x, y)| at(x, y)).collect(), s));
-    };
-    let closed = |pts: &[(f32, f32)]| {
-        p.add(Shape::closed_line(
-            pts.iter().map(|&(x, y)| at(x, y)).collect(),
-            s,
-        ));
-    };
-    let circle = |x: f32, y: f32, r: f32| p.circle_stroke(at(x, y), r * k, s);
-    let rrect = |x0: f32, y0: f32, x1: f32, y1: f32, r: f32| {
-        p.rect_stroke(
-            Rect::from_min_max(at(x0, y0), at(x1, y1)),
-            CornerRadius::same((r * k) as u8),
-            s,
-            egui::StrokeKind::Middle,
-        );
-    };
-    match icon {
-        Icon::Home => {
-            closed(&[
-                (4.0, 11.0),
-                (12.0, 4.0),
-                (20.0, 11.0),
-                (20.0, 20.0),
-                (4.0, 20.0),
-            ]);
-            line(&[(10.0, 20.0), (10.0, 14.0), (14.0, 14.0), (14.0, 20.0)]);
-        }
-        Icon::Clock => {
-            circle(12.0, 12.0, 9.0);
-            line(&[(12.0, 7.0), (12.0, 12.0), (15.0, 14.0)]);
-        }
-        Icon::Key => {
-            circle(8.0, 15.0, 4.0);
-            line(&[(11.0, 12.0), (20.0, 3.0)]);
-            line(&[(17.0, 6.0), (20.0, 9.0)]);
-            line(&[(15.0, 8.0), (17.0, 10.0)]);
-        }
-        Icon::Eye => {
-            let mut top = Vec::new();
-            let mut bottom = Vec::new();
-            for i in 0..=16 {
-                let t = i as f32 / 16.0;
-                let x = 2.0 + 20.0 * t;
-                let h = 7.0 * (std::f32::consts::PI * t).sin();
-                top.push(at(x, 12.0 - h));
-                bottom.push(at(x, 12.0 + h));
-            }
-            p.add(Shape::line(top, s));
-            p.add(Shape::line(bottom, s));
-            circle(12.0, 12.0, 3.0);
-        }
-        Icon::Cursor => {
-            p.add(Shape::convex_polygon(
-                vec![at(5.0, 3.0), at(19.0, 10.0), at(13.0, 12.0), at(11.0, 18.0)],
-                color,
-                Stroke::NONE,
-            ));
-        }
-        Icon::Folder => closed(&[
-            (3.0, 6.0),
-            (9.0, 6.0),
-            (11.0, 8.0),
-            (21.0, 8.0),
-            (21.0, 19.0),
-            (3.0, 19.0),
-        ]),
-        Icon::Lock => {
-            rrect(5.0, 10.0, 19.0, 21.0, 2.0);
-            line(&[(8.0, 10.0), (8.0, 7.0)]);
-            line(&[(16.0, 10.0), (16.0, 7.0)]);
-            let arc: Vec<Pos2> = (0..=12)
-                .map(|i| {
-                    let a = std::f32::consts::PI * (1.0 + i as f32 / 12.0);
-                    at(12.0 + 4.0 * a.cos(), 7.0 + 4.0 * a.sin())
-                })
-                .collect();
-            p.add(Shape::line(arc, s));
-        }
-        Icon::Check => line(&[(5.0, 12.0), (10.0, 17.0), (19.0, 7.0)]),
-        Icon::Shield => {
-            closed(&[
-                (12.0, 3.0),
-                (20.0, 6.0),
-                (20.0, 12.0),
-                (17.0, 18.0),
-                (12.0, 21.0),
-                (7.0, 18.0),
-                (4.0, 12.0),
-                (4.0, 6.0),
-            ]);
-            line(&[(12.0, 8.0), (12.0, 13.0)]);
-            p.circle_filled(at(12.0, 16.0), 1.2 * k, color);
-        }
-        Icon::Alert => {
-            line(&[(12.0, 6.0), (12.0, 14.0)]);
-            p.circle_filled(at(12.0, 18.0), 1.4 * k, color);
-        }
-        Icon::Search => {
-            circle(11.0, 11.0, 7.0);
-            line(&[(16.0, 16.0), (20.0, 20.0)]);
-        }
-        Icon::Power => {
-            line(&[(12.0, 3.0), (12.0, 12.0)]);
-            let arc: Vec<Pos2> = (0..=20)
-                .map(|i| {
-                    let a = -std::f32::consts::FRAC_PI_2
-                        + 0.75
-                        + (std::f32::consts::TAU - 1.5) * i as f32 / 20.0;
-                    at(12.0 + 8.0 * a.cos(), 13.0 + 8.0 * a.sin())
-                })
-                .collect();
-            p.add(Shape::line(arc, s));
-        }
-        Icon::Upload => {
-            line(&[(12.0, 16.0), (12.0, 4.0)]);
-            line(&[(7.0, 9.0), (12.0, 4.0), (17.0, 9.0)]);
-            line(&[(4.0, 20.0), (20.0, 20.0)]);
-        }
-        Icon::Expand => {
-            line(&[(4.0, 9.0), (4.0, 4.0), (9.0, 4.0)]);
-            line(&[(15.0, 4.0), (20.0, 4.0), (20.0, 9.0)]);
-            line(&[(4.0, 15.0), (4.0, 20.0), (9.0, 20.0)]);
-            line(&[(15.0, 20.0), (20.0, 20.0), (20.0, 15.0)]);
-        }
-        Icon::File => {
-            closed(&[
-                (6.0, 2.0),
-                (15.0, 2.0),
-                (20.0, 7.0),
-                (20.0, 22.0),
-                (6.0, 22.0),
-            ]);
-            line(&[(15.0, 2.0), (15.0, 7.0), (20.0, 7.0)]);
-        }
-        Icon::Send => closed(&[(4.0, 12.0), (20.0, 4.0), (14.0, 20.0), (12.0, 13.0)]),
-        Icon::Clip => {
-            line(&[(8.0, 13.0), (14.0, 7.0)]);
-            line(&[(7.0, 17.0), (17.0, 7.0)]);
-            circle(17.0, 9.0, 2.5);
-            circle(8.0, 15.0, 2.5);
-        }
-        Icon::Close => {
-            line(&[(6.0, 6.0), (18.0, 18.0)]);
-            line(&[(18.0, 6.0), (6.0, 18.0)]);
-        }
-        Icon::Plus => {
-            line(&[(12.0, 5.0), (12.0, 19.0)]);
-            line(&[(5.0, 12.0), (19.0, 12.0)]);
-        }
-        Icon::Chat => {
-            closed(&[
-                (4.0, 5.0),
-                (20.0, 5.0),
-                (20.0, 16.0),
-                (10.0, 16.0),
-                (5.0, 20.0),
-                (5.0, 16.0),
-                (4.0, 16.0),
-            ]);
-        }
-        Icon::Qr => {
-            rrect(3.0, 3.0, 10.0, 10.0, 1.0);
-            rrect(14.0, 3.0, 21.0, 10.0, 1.0);
-            rrect(3.0, 14.0, 10.0, 21.0, 1.0);
-            line(&[(14.0, 14.0), (17.0, 14.0), (17.0, 17.0)]);
-            line(&[(21.0, 17.0), (21.0, 21.0), (17.0, 21.0)]);
-            line(&[(14.0, 18.0), (14.0, 21.0)]);
-        }
-        Icon::Arrow => {
-            line(&[(5.0, 12.0), (19.0, 12.0)]);
-            line(&[(13.0, 6.0), (19.0, 12.0), (13.0, 18.0)]);
-        }
-        Icon::Phone => {
-            rrect(7.0, 2.0, 17.0, 22.0, 2.5);
-            line(&[(10.5, 5.0), (13.5, 5.0)]);
-            p.circle_filled(at(12.0, 18.5), 1.2 * k, color);
-        }
-        Icon::Mic => {
-            rrect(9.0, 3.0, 15.0, 14.0, 3.0);
-            line(&[
-                (6.0, 11.0),
-                (6.0, 12.0),
-                (8.0, 16.0),
-                (12.0, 17.5),
-                (16.0, 16.0),
-                (18.0, 12.0),
-                (18.0, 11.0),
-            ]);
-            line(&[(12.0, 17.5), (12.0, 21.0)]);
-        }
-        Icon::Copy => {
-            rrect(8.0, 8.0, 20.0, 21.0, 2.0);
-            rrect(4.0, 3.0, 16.0, 16.0, 2.0);
-        }
-        Icon::Mail => {
-            rrect(3.0, 6.0, 21.0, 18.0, 2.0);
-            line(&[(3.0, 6.0), (12.0, 13.0), (21.0, 6.0)]);
-        }
-        Icon::Refresh => {
-            let arc: Vec<Pos2> = (0..=18)
-                .map(|i| {
-                    let a = -0.4 + (std::f32::consts::TAU - 1.1) * i as f32 / 18.0;
-                    at(12.0 + 7.5 * a.cos(), 12.0 + 7.5 * a.sin())
-                })
-                .collect();
-            p.add(Shape::line(arc, s));
-            line(&[(16.5, 4.5), (19.5, 7.5), (15.5, 8.5)]);
-        }
-        Icon::Camera => {
-            rrect(3.0, 7.0, 21.0, 19.0, 2.0);
-            circle(12.0, 13.0, 3.5);
-            line(&[(8.0, 7.0), (10.0, 4.0), (14.0, 4.0), (16.0, 7.0)]);
-            line(&[(9.0, 21.0), (15.0, 21.0)]);
-        }
-        Icon::Pause => {
-            line(&[(8.0, 5.0), (8.0, 19.0)]);
-            line(&[(16.0, 5.0), (16.0, 19.0)]);
-        }
+fn icon_svg(icon: Icon, mono: bool) -> &'static str {
+    let dark = theme::is_dark();
+    match (icon, mono, dark) {
+        (Icon::Home, true, _) => icons_data::UI_HOME_MONO,
+        (Icon::Home, false, true) => icons_data::UI_HOME_DARK,
+        (Icon::Home, false, false) => icons_data::UI_HOME_LIGHT,
+        (Icon::Clock, true, _) => icons_data::UI_CLOCK_MONO,
+        (Icon::Clock, false, true) => icons_data::UI_CLOCK_DARK,
+        (Icon::Clock, false, false) => icons_data::UI_CLOCK_LIGHT,
+        (Icon::Key, true, _) => icons_data::UI_KEY_MONO,
+        (Icon::Key, false, true) => icons_data::UI_KEY_DARK,
+        (Icon::Key, false, false) => icons_data::UI_KEY_LIGHT,
+        (Icon::Eye, true, _) => icons_data::UI_EYE_MONO,
+        (Icon::Eye, false, true) => icons_data::UI_EYE_DARK,
+        (Icon::Eye, false, false) => icons_data::UI_EYE_LIGHT,
+        (Icon::Cursor, true, _) => icons_data::UI_CURSOR_MONO,
+        (Icon::Cursor, false, true) => icons_data::UI_CURSOR_DARK,
+        (Icon::Cursor, false, false) => icons_data::UI_CURSOR_LIGHT,
+        (Icon::Folder, true, _) => icons_data::UI_FOLDER_MONO,
+        (Icon::Folder, false, true) => icons_data::UI_FOLDER_DARK,
+        (Icon::Folder, false, false) => icons_data::UI_FOLDER_LIGHT,
+        (Icon::Lock, true, _) => icons_data::UI_LOCK_MONO,
+        (Icon::Lock, false, true) => icons_data::UI_LOCK_DARK,
+        (Icon::Lock, false, false) => icons_data::UI_LOCK_LIGHT,
+        (Icon::Check, true, _) => icons_data::UI_CHECK_MONO,
+        (Icon::Check, false, true) => icons_data::UI_CHECK_DARK,
+        (Icon::Check, false, false) => icons_data::UI_CHECK_LIGHT,
+        (Icon::Shield, true, _) => icons_data::UI_SHIELD_MONO,
+        (Icon::Shield, false, true) => icons_data::UI_SHIELD_DARK,
+        (Icon::Shield, false, false) => icons_data::UI_SHIELD_LIGHT,
+        (Icon::Search, true, _) => icons_data::UI_SEARCH_MONO,
+        (Icon::Search, false, true) => icons_data::UI_SEARCH_DARK,
+        (Icon::Search, false, false) => icons_data::UI_SEARCH_LIGHT,
+        (Icon::Power, true, _) => icons_data::UI_POWER_MONO,
+        (Icon::Power, false, true) => icons_data::UI_POWER_DARK,
+        (Icon::Power, false, false) => icons_data::UI_POWER_LIGHT,
+        (Icon::Upload, true, _) => icons_data::UI_UPLOAD_MONO,
+        (Icon::Upload, false, true) => icons_data::UI_UPLOAD_DARK,
+        (Icon::Upload, false, false) => icons_data::UI_UPLOAD_LIGHT,
+        (Icon::Expand, true, _) => icons_data::UI_EXPAND_MONO,
+        (Icon::Expand, false, true) => icons_data::UI_EXPAND_DARK,
+        (Icon::Expand, false, false) => icons_data::UI_EXPAND_LIGHT,
+        (Icon::File, true, _) => icons_data::UI_FILE_MONO,
+        (Icon::File, false, true) => icons_data::UI_FILE_DARK,
+        (Icon::File, false, false) => icons_data::UI_FILE_LIGHT,
+        (Icon::Send, true, _) => icons_data::UI_SEND_MONO,
+        (Icon::Send, false, true) => icons_data::UI_SEND_DARK,
+        (Icon::Send, false, false) => icons_data::UI_SEND_LIGHT,
+        (Icon::Clip, true, _) => icons_data::UI_CLIP_MONO,
+        (Icon::Clip, false, true) => icons_data::UI_CLIP_DARK,
+        (Icon::Clip, false, false) => icons_data::UI_CLIP_LIGHT,
+        (Icon::Close, true, _) => icons_data::UI_CLOSE_MONO,
+        (Icon::Close, false, true) => icons_data::UI_CLOSE_DARK,
+        (Icon::Close, false, false) => icons_data::UI_CLOSE_LIGHT,
+        (Icon::Plus, true, _) => icons_data::UI_PLUS_MONO,
+        (Icon::Plus, false, true) => icons_data::UI_PLUS_DARK,
+        (Icon::Plus, false, false) => icons_data::UI_PLUS_LIGHT,
+        (Icon::Chat, true, _) => icons_data::UI_CHAT_MONO,
+        (Icon::Chat, false, true) => icons_data::UI_CHAT_DARK,
+        (Icon::Chat, false, false) => icons_data::UI_CHAT_LIGHT,
+        (Icon::Qr, true, _) => icons_data::UI_QR_MONO,
+        (Icon::Qr, false, true) => icons_data::UI_QR_DARK,
+        (Icon::Qr, false, false) => icons_data::UI_QR_LIGHT,
+        (Icon::Arrow, true, _) => icons_data::UI_ARROW_MONO,
+        (Icon::Arrow, false, true) => icons_data::UI_ARROW_DARK,
+        (Icon::Arrow, false, false) => icons_data::UI_ARROW_LIGHT,
+        (Icon::Alert, true, _) => icons_data::UI_ALERT_MONO,
+        (Icon::Alert, false, true) => icons_data::UI_ALERT_DARK,
+        (Icon::Alert, false, false) => icons_data::UI_ALERT_LIGHT,
+        (Icon::Phone, true, _) => icons_data::UI_PHONE_MONO,
+        (Icon::Phone, false, true) => icons_data::UI_PHONE_DARK,
+        (Icon::Phone, false, false) => icons_data::UI_PHONE_LIGHT,
+        (Icon::Mic, true, _) => icons_data::UI_MIC_MONO,
+        (Icon::Mic, false, true) => icons_data::UI_MIC_DARK,
+        (Icon::Mic, false, false) => icons_data::UI_MIC_LIGHT,
+        (Icon::Copy, true, _) => icons_data::UI_COPY_MONO,
+        (Icon::Copy, false, true) => icons_data::UI_COPY_DARK,
+        (Icon::Copy, false, false) => icons_data::UI_COPY_LIGHT,
+        (Icon::Mail, true, _) => icons_data::UI_MAIL_MONO,
+        (Icon::Mail, false, true) => icons_data::UI_MAIL_DARK,
+        (Icon::Mail, false, false) => icons_data::UI_MAIL_LIGHT,
+        (Icon::Refresh, true, _) => icons_data::UI_REFRESH_MONO,
+        (Icon::Refresh, false, true) => icons_data::UI_REFRESH_DARK,
+        (Icon::Refresh, false, false) => icons_data::UI_REFRESH_LIGHT,
+        (Icon::Camera, true, _) => icons_data::UI_CAMERA_MONO,
+        (Icon::Camera, false, true) => icons_data::UI_CAMERA_DARK,
+        (Icon::Camera, false, false) => icons_data::UI_CAMERA_LIGHT,
+        (Icon::Pause, true, _) => icons_data::UI_PAUSE_MONO,
+        (Icon::Pause, false, true) => icons_data::UI_PAUSE_DARK,
+        (Icon::Pause, false, false) => icons_data::UI_PAUSE_LIGHT,
     }
+}
+
+fn tint_for(color: Color32) -> Option<Color32> {
+    if color == theme::text()
+        || color == theme::navy()
+        || color == Color32::WHITE
+        || color == theme::accent()
+        || color == theme::accent_fill()
+    {
+        None
+    } else {
+        Some(color)
+    }
+}
+
+/// Disegna un'icona TERS nel riquadro `rect`. Il colore pieno si usa per gli
+/// stati semantici; altrimenti restano i due colori del tema.
+pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
+    let tint = tint_for(color);
+    svg::paint(p, rect, icon_svg(icon, tint.is_some()), tint);
 }
 
 /// Icona in linea con il testo.
@@ -335,110 +219,64 @@ pub fn icon_button(
         .on_hover_text(tip)
 }
 
-/// Cerchio verde con il segno di spunta.
+fn illustration(name: &str) -> &'static str {
+    let dark = theme::is_dark();
+    match (name, dark) {
+        ("person", true) => icons_data::ILLUSTRATIONS_PERSON_DARK,
+        ("person", false) => icons_data::ILLUSTRATIONS_PERSON_LIGHT,
+        ("vault", true) => icons_data::ILLUSTRATIONS_VAULT_DARK,
+        ("vault", false) => icons_data::ILLUSTRATIONS_VAULT_LIGHT,
+        ("machine", true) => icons_data::ILLUSTRATIONS_MACHINE_DARK,
+        ("machine", false) => icons_data::ILLUSTRATIONS_MACHINE_LIGHT,
+        ("check_badge", true) => icons_data::ILLUSTRATIONS_CHECK_BADGE_DARK,
+        ("check_badge", false) => icons_data::ILLUSTRATIONS_CHECK_BADGE_LIGHT,
+        _ => icons_data::ILLUSTRATIONS_CHECK_BADGE_DARK,
+    }
+}
+
+/// Cerchio con il segno di spunta TERS.
 pub fn check_badge(p: &Painter, c: Pos2, r: f32) {
-    p.circle_filled(c, r, theme::OK_BRIGHT);
-    paint_icon(
+    svg::paint(
         p,
-        Rect::from_center_size(c, Vec2::splat(r * 1.3)),
-        Icon::Check,
-        Color32::WHITE,
+        Rect::from_center_size(c, Vec2::splat(r * 2.0)),
+        illustration("check_badge"),
+        None,
     );
 }
 
 /// Disegno del tecnico con le cuffie, dentro un cerchio di fondo.
 pub fn person(p: &Painter, c: Pos2, r: f32, ground: Color32) {
     p.circle_filled(c, r, ground);
-    let head = c + vec2(0.0, -r * 0.27);
-    p.circle_filled(head, r * 0.3, theme::NAVY);
-    // Spalle: mezzo disco tagliato dal cerchio di fondo.
-    let n = 24;
-    let base = c.y + r * 0.62;
-    let mut pts = Vec::new();
-    for i in 0..=n {
-        let a = std::f32::consts::PI * (1.0 + i as f32 / n as f32);
-        pts.push(pos2(c.x + r * 0.58 * a.cos(), base + r * 0.52 * a.sin()));
-    }
-    p.add(Shape::convex_polygon(pts, theme::NAVY, Stroke::NONE));
-    // Cuffie.
-    let arc: Vec<Pos2> = (0..=16)
-        .map(|i| {
-            let a = std::f32::consts::PI * (1.0 + i as f32 / 16.0);
-            head + vec2(r * 0.38 * a.cos(), r * 0.38 * a.sin())
-        })
-        .collect();
-    p.add(Shape::line(arc, Stroke::new(r * 0.09, theme::ACCENT)));
-    p.rect_filled(
-        Rect::from_center_size(head + vec2(r * 0.38, r * 0.02), vec2(r * 0.16, r * 0.26)),
-        CornerRadius::same((r * 0.07) as u8),
-        theme::ACCENT,
+    svg::paint(
+        p,
+        Rect::from_center_size(c, Vec2::splat(r * 1.7)),
+        illustration("person"),
+        None,
     );
 }
 
-/// Disegno del centralino (lucchetto), dentro un cerchio di fondo.
+/// Disegno del centralino, dentro un cerchio di fondo.
 pub fn vault(p: &Painter, c: Pos2, r: f32, ground: Color32) {
     p.circle_filled(c, r, ground);
-    let body = Rect::from_center_size(c + vec2(0.0, r * 0.18), vec2(r * 0.95, r * 0.7));
-    let arc: Vec<Pos2> = (0..=16)
-        .map(|i| {
-            let a = std::f32::consts::PI * (1.0 + i as f32 / 16.0);
-            pos2(c.x + r * 0.3 * a.cos(), body.top() + r * 0.3 * a.sin())
-        })
-        .collect();
-    p.add(Shape::line(arc, Stroke::new(r * 0.12, theme::NAVY)));
-    p.rect_filled(body, CornerRadius::same((r * 0.16) as u8), theme::NAVY);
-    p.circle_filled(body.center(), r * 0.1, Color32::WHITE);
+    svg::paint(
+        p,
+        Rect::from_center_size(c, Vec2::splat(r * 1.7)),
+        illustration("vault"),
+        None,
+    );
 }
 
-/// Disegno della macchina del cliente (fabbrica con pannello), dentro un
-/// cerchio di fondo (`ground` trasparente per la sola macchina).
+/// Disegno della macchina del cliente, dentro un cerchio di fondo
+/// (`ground` trasparente per la sola macchina).
 pub fn machine(p: &Painter, c: Pos2, r: f32, ground: Color32) {
     if ground != Color32::TRANSPARENT {
         p.circle_filled(c, r, ground);
     }
-    let w = r * 1.35;
-    let h = r * 0.75;
-    let body = Rect::from_min_size(c + vec2(-w / 2.0, -h * 0.05), vec2(w, h));
-    // Tetto a denti di sega e camino.
-    let t = body.top();
-    let l = body.left();
-    let roof = [
-        pos2(l, t),
-        pos2(l, t - h * 0.5),
-        pos2(l + w * 0.22, t - h * 0.2),
-        pos2(l + w * 0.22, t - h * 0.5),
-        pos2(l + w * 0.44, t - h * 0.2),
-        pos2(l + w * 0.44, t - h * 0.7),
-        pos2(l + w * 0.62, t - h * 0.7),
-        pos2(l + w * 0.62, t),
-    ];
-    p.add(Shape::convex_polygon(
-        roof[0..3].to_vec(),
-        theme::NAVY,
-        Stroke::NONE,
-    ));
-    p.add(Shape::convex_polygon(
-        vec![roof[0], roof[2], roof[4], roof[7]],
-        theme::NAVY,
-        Stroke::NONE,
-    ));
-    p.add(Shape::convex_polygon(
-        vec![roof[2], roof[3], roof[4]],
-        theme::NAVY,
-        Stroke::NONE,
-    ));
-    p.rect_filled(
-        Rect::from_min_max(roof[5], pos2(roof[6].x, t + 1.0)),
-        CornerRadius::ZERO,
-        theme::NAVY,
-    );
-    p.rect_filled(body, CornerRadius::same((r * 0.1) as u8), theme::NAVY);
-    let screen = Rect::from_min_size(body.min + vec2(w * 0.12, h * 0.22), vec2(w * 0.42, h * 0.5));
-    p.rect_filled(screen, CornerRadius::same((r * 0.05) as u8), theme::SCREEN);
-    p.circle_stroke(
-        pos2(body.left() + w * 0.75, body.center().y),
-        h * 0.18,
-        Stroke::new(r * 0.07, theme::AMBER),
+    svg::paint(
+        p,
+        Rect::from_center_size(c, Vec2::splat(r * 1.7)),
+        illustration("machine"),
+        None,
     );
 }
 

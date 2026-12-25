@@ -10,7 +10,7 @@ use aes_gcm::{Aes256Gcm, KeyInit, Nonce};
 use std::collections::BTreeMap;
 
 /// Etichetta dell'exporter TLS per la chiave dei datagrammi.
-pub const DATAGRAM_LABEL: &[u8] = b"EXPORTER-IRSS-datagram";
+pub const DATAGRAM_LABEL: &[u8] = b"EXPORTER-TERS-datagram";
 const NONCE_LEN: usize = 12;
 const HDR: usize = 8;
 const MAX_FRAGS: u16 = 4096;
@@ -63,7 +63,7 @@ pub fn seal_screen(
                 &nonce,
                 Payload {
                     msg: &plain,
-                    aad: b"irss-dgram",
+                    aad: b"ters-dgram",
                 },
             )
             .map_err(|_| TransportError::Protocol("datagram encryption".into()))?;
@@ -94,7 +94,7 @@ pub fn open_datagram(
             &nonce,
             Payload {
                 msg: &data[NONCE_LEN..],
-                aad: b"irss-dgram",
+                aad: b"ters-dgram",
             },
         )
         .ok()?;

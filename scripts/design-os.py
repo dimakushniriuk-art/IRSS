@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Design OS di IRSS: installazione, stato, audit e controlli visivi.
+"""Design OS di TERS: installazione, stato, audit e controlli visivi.
 
 Idempotente. Non tocca il prodotto Rust. Non installa React, shadcn o Storybook.
 Uso: python scripts/design-os.py <comando>
@@ -39,7 +39,7 @@ SKILLS = [
     "animation-performance",
     "interrupt-ui",
     "better-design",
-    "irss-ui",
+    "ters-ui",
 ]
 RULES = [f"{i:02d}-" for i in range(0, 23)]
 COMMANDS = [
@@ -215,7 +215,7 @@ def mcp_initialize(command: list[str], timeout: float = 20.0) -> tuple[bool, str
         "params": {
             "protocolVersion": "2024-11-05",
             "capabilities": {},
-            "clientInfo": {"name": "irss-design-os", "version": "1.0.0"},
+            "clientInfo": {"name": "ters-design-os", "version": "1.0.0"},
         },
     }
     # I server MCP usati qui rispondono in NDJSON su stdio.
@@ -642,7 +642,7 @@ def cmd_status() -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Design OS IRSS")
+    parser = argparse.ArgumentParser(description="Design OS TERS")
     parser.add_argument(
         "comando",
         choices=[

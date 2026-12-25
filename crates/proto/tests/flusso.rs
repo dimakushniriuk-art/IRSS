@@ -1,8 +1,8 @@
 //! Prove del flusso completo: CA → certificato macchina → QR → verifica server.
 #![allow(clippy::unwrap_used, missing_docs)]
 
-use irss_core_crypto::{Signer, SoftKey};
-use irss_proto::*;
+use ters_core_crypto::{Signer, SoftKey};
+use ters_proto::*;
 
 const NOW: u64 = 1_800_000_000;
 const DAY: u64 = 86_400;
@@ -71,11 +71,11 @@ fn forme_testo_e_qr_andata_e_ritorno() {
     let m = mondo();
     let qr = SignedQr::create("MAC-0001", NOW, 600, &m.cliente).unwrap();
     let text = qr.to_text().unwrap();
-    assert!(text.starts_with("IRSS1-"));
+    assert!(text.starts_with("TERS1-"));
     assert!(text.len() < 260, "testo troppo lungo: {}", text.len());
     assert_eq!(SignedQr::parse(&text).unwrap(), qr);
     assert_eq!(
-        SignedQr::parse(&text.to_lowercase().replace("irss1-", "IRSS1-")).unwrap(),
+        SignedQr::parse(&text.to_lowercase().replace("ters1-", "TERS1-")).unwrap(),
         qr
     );
     assert_eq!(SignedQr::parse(&qr.to_qr_string().unwrap()).unwrap(), qr);

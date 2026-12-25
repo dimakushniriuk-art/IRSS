@@ -10,12 +10,12 @@ use std::collections::VecDeque;
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
-use irss_screen::Frame;
 use str0m::change::SdpOffer;
 use str0m::format::Codec;
 use str0m::media::{Direction, Frequency, KeyframeRequestKind, MediaKind, MediaTime, Mid};
 use str0m::net::{Protocol, Receive};
 use str0m::{Candidate, Event, IceConnectionState, Input, Output, Rtc, RtcConfig};
+use ters_screen::Frame;
 
 use crate::cripto::{Certificato, fornitore};
 use crate::invito::{Invito, impronta_sdp};
@@ -329,7 +329,7 @@ impl Collegamento {
         match dec.decode(data) {
             Ok(Some(p)) => {
                 let mut f = Frame::black(p.width, p.height);
-                irss_screen::video::picture_to_rgba(&p, &mut f);
+                ters_screen::video::picture_to_rgba(&p, &mut f);
                 self.immagini += 1;
                 self.eventi.push_back(Evento::Immagine(f));
             }

@@ -1,4 +1,4 @@
-//! IRSS - chiave del tecnico.
+//! TERS - chiave del tecnico.
 //!
 //! Tutto il codice passa dall'interfaccia [`TechKey`]. Implementazioni:
 //! - `sim` (feature `sim-usb`): chiavetta USB normale, solo sviluppo.
@@ -10,7 +10,7 @@ compile_error!(
     "La feature `sim-usb` è vietata nei rilasci: le chiavi simulate non danno nessuna protezione."
 );
 
-use irss_core_crypto::{CryptoError, PublicKey, Signer};
+use ters_core_crypto::{CryptoError, PublicKey, Signer};
 
 pub mod fido2;
 

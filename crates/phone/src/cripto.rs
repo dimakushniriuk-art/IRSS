@@ -3,7 +3,7 @@
 //! `str0m` chiede un «fornitore» di crittografia. Quello pronto in Rust puro
 //! (`str0m-rust-crypto`) si porta dietro `aws-lc` (codice C) solo per creare il
 //! certificato DTLS: qui lo stesso lavoro è fatto con `dimpl` (RustCrypto) e il
-//! certificato con `rcgen` + `ring`, già usati dal resto di IRSS.
+//! certificato con `rcgen` + `ring`, già usati dal resto di TERS.
 //! Adattato da `str0m-rust-crypto` 0.7.0 (MIT OR Apache-2.0), vedi
 //! `docs/attribuzioni.md`.
 
@@ -50,7 +50,7 @@ impl Certificato {
         let mut params = rcgen::CertificateParams::new(Vec::<String>::new())
             .map_err(|_| PhoneError::Crypto("DTLS certificate"))?;
         let mut dn = rcgen::DistinguishedName::new();
-        dn.push(rcgen::DnType::CommonName, "IRSS tecnico");
+        dn.push(rcgen::DnType::CommonName, "TERS tecnico");
         params.distinguished_name = dn;
         // Numero di serie diverso per ogni certificato (Firefox lo richiede).
         let mut serial = [0u8; 16];

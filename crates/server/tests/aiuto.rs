@@ -4,7 +4,7 @@
 use std::process::Command;
 
 fn esegui(arg: &str) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_irss-server"))
+    Command::new(env!("CARGO_BIN_EXE_ters-server"))
         .arg(arg)
         .output()
         .unwrap()
@@ -22,7 +22,7 @@ fn help_esce_con_zero() {
             out.status.code()
         );
         assert!(
-            stdout.contains("irss-server: centralino"),
+            stdout.contains("ters-server: centralino"),
             "{arg} non ha stampato l'aiuto:\n{stdout}"
         );
         assert!(

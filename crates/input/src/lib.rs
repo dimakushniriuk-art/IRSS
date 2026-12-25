@@ -1,4 +1,4 @@
-//! IRSS - modulo `input`: mouse e tastiera del tecnico, filtrati sulla macchina.
+//! TERS - modulo `input`: mouse e tastiera del tecnico, filtrati sulla macchina.
 //!
 //! Il tecnico invia eventi; la macchina li fa passare da [`InputGate`], che
 //! applica il profilo accettato dal cliente (senza «controllo» nessun evento
@@ -7,10 +7,10 @@
 //! rilascia tutti i tasti premuti a fine sessione.
 #![forbid(unsafe_code)]
 
-use irss_proto::session::Profile;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
+use ters_proto::session::Profile;
 
 /// Massimo di eventi al secondo accettati dal tecnico.
 pub const MAX_EVENTS_PER_SECOND: u32 = 400;

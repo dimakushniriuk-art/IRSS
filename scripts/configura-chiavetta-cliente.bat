@@ -1,5 +1,5 @@
 @echo off
-rem IRSS - configura completamente la chiavetta del CLIENTE:
+rem TERS - configura completamente la chiavetta del CLIENTE:
 rem licenza, programma del cliente e AVVIA-CLIENTE.bat (solo sviluppo).
 rem ATTENZIONE: la chiavetta scelta viene FORMATTATA.
 net session >nul 2>&1

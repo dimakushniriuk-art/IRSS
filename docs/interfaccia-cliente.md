@@ -1,19 +1,19 @@
 # Interfaccia del cliente
 
-Programma `irss-ui-client`: senza argomenti apre la finestra completa. I comandi `qr` e `attendi` restano per le prove automatiche e gli script.
+Programma `ters-ui-client`: senza argomenti apre la finestra completa. I comandi `qr` e `attendi` restano per le prove automatiche e gli script.
 
 ## Da chi e per cosa
 
 Il cliente è l'operatore davanti alla macchina: spesso non è un informatico, ha poco tempo e deve sentirsi padrone del suo PC. La finestra deve quindi:
 
-1. **Dire in ogni momento chi è collegato e cosa può fare.** Nome e ruolo del tecnico vengono dal suo certificato IRSS verificato, non da un testo scritto a mano.
+1. **Dire in ogni momento chi è collegato e cosa può fare.** Nome e ruolo del tecnico vengono dal suo certificato TERS verificato, non da un testo scritto a mano.
 2. **Chiedere il consenso due volte, per due cose diverse.** Prima «Accetta / Rifiuta» per far entrare il tecnico (vede lo schermo). Poi, a sessione aperta, un secondo consenso per **mouse e tastiera**: partono sempre bloccati.
 3. **Rendere facile togliere i permessi.** «Blocca mouse e tastiera» e «Termina» sono sempre in vista, grandi; togliere la chiave chiude tutto all'istante.
-4. **Pochi passi.** Chiave, PIN, dare il codice al tecnico. Indirizzi e file di fiducia sono in `irss-cliente.cfg`, preparato da chi installa.
+4. **Pochi passi.** Chiave, PIN, dare il codice al tecnico. Indirizzi e file di fiducia sono in `ters-cliente.cfg`, preparato da chi installa.
 
 ## Schermate
 
-Schermate vere (Linux, Xvfb, schermo di prova): cartella del progetto `irss/interfaccia-cliente/`.
+Schermate vere (Linux, Xvfb, schermo di prova): cartella del progetto `ters/interfaccia-cliente/`.
 
 | Schermata | Cosa mostra | Come si esce |
 |---|---|---|
@@ -22,7 +22,7 @@ Schermate vere (Linux, Xvfb, schermo di prova): cartella del progetto `irss/inte
 | 3. Richiesta | Finestra in primo piano (e richiamo dell'attenzione): scudo, nome del tecnico, ruolo con spunta, macchina. Tre riquadri: **View** sempre acceso, **Control** e **Files** spenti finché il cliente non li accende. **ACCEPT** / **Refuse**, orologio di 2 minuti; dietro il QR diventa un lucchetto. | Accetta → 4. Rifiuta o tempo scaduto → 2 con un codice nuovo |
 | 4. Sessione | Barra: «Sessione attiva», durata, Chat, **Termina** (subito, senza domande). Al centro: chi assiste; la scheda **Mouse e tastiera del tecnico**: BLOCCATI con «ABILITA MOUSE E TASTIERA», oppure ABILITATI (bordo ambra) con «BLOCCA MOUSE E TASTIERA» (rosso); i permessi; le istruzioni critiche da confermare. Appena il tecnico entra compare la chat comune a comparsa (`ChatWindow`). I messaggi sono gli stessi del tecnico; sul tecnico la finestra è un popup con il menu Session. | Termina, chiave tolta o tecnico che chiude → 5 |
 | 4a. Consenso | Appena la sessione si apre (se il tecnico ha chiesto il comando) e ogni volta che il tecnico preme «Chiedi comando»: «Mario Rossi chiede di usare mouse e tastiera di questo PC.» **ABILITA** / **Non ora**. | — |
-| 5. Riepilogo | Tecnico, durata, mouse e tastiera (mai abilitati / abilitati da te), file, dove è il registro. **NUOVA ASSISTENZA** (nuovo codice, senza rifare il PIN) o **Chiudi IRSS**. | — |
+| 5. Riepilogo | Tecnico, durata, mouse e tastiera (mai abilitati / abilitati da te), file, dove è il registro. **NUOVA ASSISTENZA** (nuovo codice, senza rifare il PIN) o **Chiudi TERS**. | — |
 
 ## Mouse e tastiera: come funziona il secondo consenso
 
@@ -35,7 +35,7 @@ Schermate vere (Linux, Xvfb, schermo di prova): cartella del progetto `irss/inte
 
 Nel terminale (`attendi --senza-finestra`): `/comando si`, `/comando no`; il tecnico in terminale: `/comando` per chiedere.
 
-## Configurazione `irss-cliente.cfg`
+## Configurazione `ters-cliente.cfg`
 
 ```
 server = 203.0.113.10:4433
@@ -46,7 +46,7 @@ revoche = revoche.crl
 # facoltative
 chiave-registri = registri.pub
 lingua = en                     # lingua iniziale della chat (una delle 15); la finestra è sempre in inglese
-cartella-file = C:\IRSS-ricevuti
+cartella-file = C:\TERS-ricevuti
 chiave = E:\
 schermo-finto = no
 senza-perdita = no
@@ -57,6 +57,6 @@ Voci sconosciute, ripetute o senza valore fermano il programma con il numero di 
 ## Limiti noti
 
 - Finestra sempre in inglese (decisione di Dima del 22/12; testi in `ui-common/src/testi.rs`): da far rileggere, soprattutto consenso a mouse e tastiera e conferme. `lingua` decide solo la lingua iniziale della chat, che il cliente può cambiare dal menu «Language».
-- Il tecnico, quando ha mouse e tastiera, può anche scrivere nella finestra IRSS del cliente (per esempio nella chat). Le conferme restano protette dalla sospensione di 1 secondo.
+- Il tecnico, quando ha mouse e tastiera, può anche scrivere nella finestra TERS del cliente (per esempio nella chat). Le conferme restano protette dalla sospensione di 1 secondo.
 - «E-mail» usa il programma di posta predefinito del sistema; senza programma di posta resta «Copy».
 - Lettura del QR dal lato tecnico: per ora con il telefono o un lettore (il testo letto si incolla nel programma del tecnico, che accetta anche la forma QR); fotocamera nel programma del tecnico da fare.

@@ -89,7 +89,7 @@ fn frasi_divise_e_spazi_tenuti() {
 fn termini_protetti() {
     let g = Glossary::parse("quadro elettrico | en=electrical cabinet\nProfinet");
     let p = protect(
-        "Premi S3 sul Quadro Elettrico Q12, imposta 24 V e 3,5 bar, poi apri C:\\IRSS\\log.txt su 192.168.1.10:502 via Profinet e il PLC «Avvio».",
+        "Premi S3 sul Quadro Elettrico Q12, imposta 24 V e 3,5 bar, poi apri C:\\TERS\\log.txt su 192.168.1.10:502 via Profinet e il PLC «Avvio».",
         &g,
         "it",
         "en",
@@ -110,7 +110,7 @@ fn termini_protetti() {
             "Q12",
             "24 V",
             "3,5 bar",
-            "C:\\IRSS\\log.txt",
+            "C:\\TERS\\log.txt",
             "192.168.1.10:502",
             "Profinet",
             "PLC",
@@ -434,11 +434,11 @@ fn marian_senza_shared_usa_embed_tokens() {
     assert!(err.to_string().contains("model.shared.weight"), "{}", err);
 }
 
-/// Prova con i modelli veri (CI): `IRSS_MODELLI=cartella cargo test -- --ignored`.
+/// Prova con i modelli veri (CI): `TERS_MODELLI=cartella cargo test -- --ignored`.
 #[test]
 #[ignore = "richiede i modelli OPUS-MT (scripts/prepara-modelli-traduzione.py)"]
 fn modelli_veri() {
-    let root = std::env::var("IRSS_MODELLI").unwrap();
+    let root = std::env::var("TERS_MODELLI").unwrap();
     verify_package(Path::new(&root)).unwrap();
     let store = ModelStore::open(Path::new(&root));
     assert!(store.has("it", "en"), "manca it-en");
@@ -460,7 +460,7 @@ fn modelli_veri() {
         (
             "it",
             "en",
-            "Ciao, mi vedi? Apri il file C:\\IRSS\\log.txt per favore.",
+            "Ciao, mi vedi? Apri il file C:\\TERS\\log.txt per favore.",
         ),
         (
             "en",
@@ -511,7 +511,7 @@ fn modelli_veri() {
             "10",
             "6 bar",
             "PLC",
-            "C:\\IRSS\\log.txt",
+            "C:\\TERS\\log.txt",
             "M2",
             "E-4021",
             "HMI",

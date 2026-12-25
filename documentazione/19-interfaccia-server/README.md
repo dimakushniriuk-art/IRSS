@@ -1,12 +1,12 @@
 # Interfaccia del server
 
-`irss-server` senza argomenti apre la finestra del centralino e lo accende. Non serve la riga di comando. La finestra dice se il centralino è acceso, su quale indirizzo ascolta e lo stato di registro, archivio ed elenco di revoca.
+`ters-server` senza argomenti apre la finestra del centralino e lo accende. Non serve la riga di comando. La finestra dice se il centralino è acceso, su quale indirizzo ascolta e lo stato di registro, archivio ed elenco di revoca.
 
 Lasciare aperta la finestra: se si chiude, il server si spegne. Cliente e tecnico si collegano a questo centralino.
 
-Senza `irss-server.cfg` usa la cartella del programma: `ca/`, `dati/` e `server.der`, in ascolto su `127.0.0.1:4433`. Se manca la CA di sviluppo e nella stessa cartella c’è `irss-ca-tool`, la crea. Il file di configurazione rifiuta chiavi ripetute, valori vuoti e chiavi sconosciute, come i file del cliente e del tecnico. Il comando `avvia` resta per chi lavora da terminale.
+Senza `ters-server.cfg` usa la cartella del programma: `ca/`, `dati/` e `server.der`, in ascolto su `127.0.0.1:4433`. Se manca la CA di sviluppo e nella stessa cartella c’è `ters-ca-tool`, la crea. Il file di configurazione rifiuta chiavi ripetute, valori vuoti e chiavi sconosciute, come i file del cliente e del tecnico. Il comando `avvia` resta per chi lavora da terminale.
 
-I testi della finestra del server sono in italiano, come gli altri comandi di `irss-server`.
+I testi della finestra del server sono in italiano, come gli altri comandi di `ters-server`.
 
 ## Schermate
 
@@ -20,23 +20,23 @@ Finestra del server acceso in laboratorio:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `a3143d28023d5d67f815fe552890029efa1a372023cd14816287e59f57b43190`
+- Impronta dei sorgenti: `7973e3e7b64022131bc4301516255c8ac44d8365efdbe6a61f58ddd46e6e5a6c`
 - Sorgenti: `crates/server`
-- Programmi: `irss-server`
+- Programmi: `ters-server`
 
-### Comandi di `irss-server`
+### Comandi di `ters-server`
 
 ```
-irss-server: centralino (fase 0)
+ters-server: centralino (fase 0)
 
 Comandi:
   (nessuno) | finestra [--config FILE]
       apre la finestra del centralino e lo accende. Senza --config legge
-      irss-server.cfg accanto al programma; se manca, usa ca/, dati/ e
+      ters-server.cfg accanto al programma; se manca, usa ca/, dati/ e
       server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
-      Se manca la CA e c'e' irss-ca-tool, crea la CA di sviluppo.
+      Se manca la CA e c'e' ters-ca-tool, crea la CA di sviluppo.
   verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
-      verifica un codice di assistenza (testo IRSS1-... o base45)
+      verifica un codice di assistenza (testo TERS1-... o base45)
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR
       avvia centralino + relay (QUIC e TCP sulla stessa porta). Il certificato e la
       chiave restano gli stessi ai riavvii (chiave: FILE.key, oppure --chiave-server).

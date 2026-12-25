@@ -3,19 +3,19 @@
 
 use crate::rapporto::{ReportForm, open_folder};
 use eframe::egui;
-use irss_input::{Button, InputEvent, KeyCode, NamedKey};
-use irss_proto::Profile;
-use irss_screen::Decoder;
-use irss_transport::Outgoing;
-use irss_ui_common::art::{self, Icon};
+use ters_input::{Button, InputEvent, KeyCode, NamedKey};
+use ters_proto::Profile;
+use ters_screen::Decoder;
+use ters_transport::Outgoing;
+use ters_ui_common::art::{self, Icon};
 
 use crate::cellulare::{PhoneLink, PhonePanel};
-use irss_ui_common::{
-    ChatAction, ChatLink, ChatLog, ChatWindow, Line, Role, save_pasted_image, theme,
-};
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use ters_ui_common::{
+    ChatAction, ChatLink, ChatLog, ChatWindow, Line, Role, save_pasted_image, theme,
+};
 use tokio::sync::mpsc;
 
 /// Stato condiviso tra la rete e la finestra.
@@ -34,23 +34,23 @@ pub struct Shared {
     /// Byte dello schermo ricevuti dall'ultima misura.
     pub rx_bytes: u64,
     /// Schermi della macchina.
-    pub monitors: Vec<irss_screen::MonitorInfo>,
+    pub monitors: Vec<ters_screen::MonitorInfo>,
     /// Schermo scelto.
     pub monitor: u32,
     /// Partecipanti, se la sessione è condivisa.
-    pub party: Option<irss_proto::PartyView>,
+    pub party: Option<ters_proto::PartyView>,
     /// Ultimo invito creato.
     pub invite: Option<String>,
     /// Il tecnico ha chiesto un invito.
     pub invite_wanted: bool,
     /// Azione sul gettone da mandare al centralino.
-    pub party_click: Option<irss_ui_common::party::PartyClick>,
+    pub party_click: Option<ters_ui_common::party::PartyClick>,
     /// Nome di questo tecnico.
     pub me: String,
     /// Rete caduta, riconnessione in corso: mouse e tastiera non partono.
     pub reconnecting: bool,
     /// Comandi di sessione confermati dalla macchina.
-    pub session: irss_screen::SessionWant,
+    pub session: ters_screen::SessionWant,
     rx_since: Option<Instant>,
     rx_bps: u64,
 }
@@ -135,7 +135,7 @@ pub struct Viewer {
     /// Cartella dove salvare screenshot e registrazioni, senza chiedere il percorso.
     save_dir: std::path::PathBuf,
     /// Registrazione in corso di ciò che il tecnico vede.
-    recording: Option<irss_screen::ScreenRecord>,
+    recording: Option<ters_screen::ScreenRecord>,
     /// Ultimo fotogramma preso per la registrazione.
     record_at: Option<Instant>,
     /// Il cliente ha abilitato mouse e tastiera.
@@ -152,7 +152,7 @@ pub struct Viewer {
     /// Rapporto PDF di fine sessione.
     report: ReportForm,
     /// Registro della sessione, per gli eventi della finestra.
-    rec: Option<irss_ui_common::Recorder>,
+    rec: Option<ters_ui_common::Recorder>,
     /// Altezza della barra di sessione, misurata al disegno precedente.
     bar_h: f32,
     /// Alto del riquadro centrale, dove parte la barra.
@@ -201,7 +201,7 @@ impl Viewer {
             real_size: false,
             confirm_end: false,
             show_summary: true,
-            save_dir: std::env::temp_dir().join("IRSS-ricevuti"),
+            save_dir: std::env::temp_dir().join("TERS-ricevuti"),
             recording: None,
             record_at: None,
             control_on: false,
@@ -223,7 +223,7 @@ impl Viewer {
 
     /// Titolo della finestra: dice sempre su quale macchina si lavora.
     pub fn title(&self) -> String {
-        format!("IRSS - {} · {}", self.info.customer, self.info.machine)
+        format!("TERS - {} · {}", self.info.customer, self.info.machine)
     }
 
     /// La sessione passa in una scheda non visibile.
@@ -275,7 +275,7 @@ impl Viewer {
     }
 
     /// Collega il registro di sessione agli eventi della finestra.
-    pub fn with_recorder(mut self, rec: irss_ui_common::Recorder) -> Self {
+    pub fn with_recorder(mut self, rec: ters_ui_common::Recorder) -> Self {
         self.rec = Some(rec);
         self
     }
@@ -324,7 +324,7 @@ impl Viewer {
             self.finish_record();
             return;
         }
-        let mut rec = irss_screen::ScreenRecord::new(irss_ui_common::MAX_FPS);
+        let mut rec = ters_screen::ScreenRecord::new(ters_ui_common::MAX_FPS);
         if let Some(frame) = self
             .shared
             .lock()
@@ -345,7 +345,7 @@ impl Viewer {
         if self.recording.is_none() {
             return;
         }
-        let step = Duration::from_millis(1000 / u64::from(irss_ui_common::MAX_FPS.max(1)));
+        let step = Duration::from_millis(1000 / u64::from(ters_ui_common::MAX_FPS.max(1)));
         if let Some(at) = self.record_at
             && at.elapsed() < step
         {
@@ -373,9 +373,9 @@ impl Viewer {
         let _ = std::fs::create_dir_all(&self.save_dir);
         let path = self
             .save_dir
-            .join(format!("irss-registrazione-{}.webm", Self::stamp()));
+            .join(format!("ters-registrazione-{}.webm", Self::stamp()));
         match rec.finish().and_then(|b| {
-            std::fs::write(&path, b).map_err(|_| irss_screen::ScreenError::Capture("write".into()))
+            std::fs::write(&path, b).map_err(|_| ters_screen::ScreenError::Capture("write".into()))
         }) {
             Ok(()) => {
                 if let Ok(mut s) = self.shared.lock() {
@@ -414,7 +414,7 @@ impl Viewer {
     fn send_all(&self, msgs: Vec<Outgoing>) {
         let out = self.out.clone();
         let _ = std::thread::Builder::new()
-            .name("irss-fine".into())
+            .name("ters-fine".into())
             .spawn(move || {
                 for m in msgs {
                     if out.blocking_send(m).is_err() {
@@ -690,13 +690,13 @@ impl Viewer {
     }
 
     /// Cambia un comando di sessione e lo manda alla macchina.
-    fn toggle_session(&mut self, change: impl FnOnce(&mut irss_screen::SessionWant)) {
+    fn toggle_session(&mut self, change: impl FnOnce(&mut ters_screen::SessionWant)) {
         let mut want = self
             .shared
             .lock()
             .ok()
             .map(|s| s.session)
-            .unwrap_or_else(|| irss_screen::SessionWant::start(self.info.granted.files));
+            .unwrap_or_else(|| ters_screen::SessionWant::start(self.info.granted.files));
         change(&mut want);
         if !self.info.granted.files {
             want.files = false;
@@ -706,8 +706,8 @@ impl Viewer {
             s.repaint();
         }
         self.link.set_files_allowed(want.files);
-        let _ = self.out.try_send(irss_transport::Outgoing::Ctrl(
-            irss_screen::ScreenCtrl::Session(want).to_bytes(),
+        let _ = self.out.try_send(ters_transport::Outgoing::Ctrl(
+            ters_screen::ScreenCtrl::Session(want).to_bytes(),
         ));
         if !want.video {
             self.take_back();
@@ -782,7 +782,7 @@ impl Viewer {
                     .default_open(true)
                     .show(ui, |ui| {
                         if let Some(party) = &party {
-                            party_click = irss_ui_common::party::bar(ui, party, false, &me);
+                            party_click = ters_ui_common::party::bar(ui, party, false, &me);
                         }
                         if let Some(code) = &invite {
                             ui.label(format!("Invite code: {code}"));
@@ -790,9 +790,9 @@ impl Viewer {
                         ui.label(
                             egui::RichText::new(format!("Customer speaks {}", self.info.language))
                                 .small()
-                                .color(theme::MUTED),
+                                .color(theme::muted()),
                         );
-                        ui.label(egui::RichText::new(&hint).small().color(theme::MUTED));
+                        ui.label(egui::RichText::new(&hint).small().color(theme::muted()));
                         if active && may && !ctl && ui.button("Ask for control").clicked() {
                             ask = true;
                         }
@@ -810,7 +810,7 @@ impl Viewer {
             && let Ok(mut s) = self.shared.lock()
         {
             match click {
-                irss_ui_common::party::PartyClick::Invite => {
+                ters_ui_common::party::PartyClick::Invite => {
                     s.invite_wanted = true;
                 }
                 other => {
@@ -897,7 +897,7 @@ impl Viewer {
         let mut central = None;
         let mut page_top = ctx.content_rect().top();
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(theme::BG_DEEP))
+            .frame(egui::Frame::new().fill(theme::bg_deep()))
             .show(ui, |ui| {
                 let full = ui.max_rect();
                 page_top = full.top();
@@ -919,7 +919,7 @@ impl Viewer {
                             } else {
                                 "No image received."
                             })
-                            .color(theme::MUTED),
+                            .color(theme::muted()),
                         )
                     });
                     central = Some((panel, panel, panel, ui.layer_id(), false));
@@ -958,9 +958,9 @@ impl Viewer {
                 };
                 let visible = resp.rect.intersect(clip);
                 let (w, c) = if self.remote_focus {
-                    (3.0, theme::ACCENT)
+                    (3.0, theme::accent())
                 } else {
-                    (1.0, theme::LINE)
+                    (1.0, theme::line())
                 };
                 ui.painter().rect_stroke(
                     visible.expand(w),
@@ -1067,19 +1067,19 @@ impl Viewer {
                             let (r, _) = ui
                                 .allocate_exact_size(egui::vec2(48.0, 48.0), egui::Sense::hover());
                             ui.painter()
-                                .circle_filled(r.center(), 24.0, theme::DANGER_SOFT);
+                                .circle_filled(r.center(), 24.0, theme::danger_soft());
                             art::paint_icon(
                                 ui.painter(),
                                 r.shrink(13.0),
                                 Icon::Power,
-                                theme::DANGER,
+                                theme::danger(),
                             );
                             ui.vertical(|ui| {
-                                ui.label(irss_ui_common::bold("End the session?", 21.0));
+                                ui.label(ters_ui_common::bold("End the session?", 21.0));
                                 ui.label(
                                     egui::RichText::new("PDF report in Documents\\Assistenza.")
                                         .small()
-                                        .color(theme::MUTED),
+                                        .color(theme::muted()),
                                 );
                             });
                         });
@@ -1090,9 +1090,9 @@ impl Viewer {
                         ui.horizontal_wrapped(|ui| {
                             if ui
                                 .add(
-                                    egui::Button::new(irss_ui_common::bold("Continue", 14.0))
-                                        .fill(theme::PANEL)
-                                        .stroke(egui::Stroke::new(2.0, theme::LINE))
+                                    egui::Button::new(ters_ui_common::bold("Continue", 14.0))
+                                        .fill(theme::panel())
+                                        .stroke(egui::Stroke::new(2.0, theme::line()))
                                         .corner_radius(egui::CornerRadius::same(16))
                                         .min_size(egui::vec2(110.0, 46.0)),
                                 )
@@ -1103,11 +1103,11 @@ impl Viewer {
                             if ui
                             .add(
                                 egui::Button::new(
-                                    irss_ui_common::bold("End without report", 14.0)
-                                        .color(theme::DANGER_TEXT),
+                                    ters_ui_common::bold("End without report", 14.0)
+                                        .color(theme::danger_text()),
                                 )
-                                .fill(theme::PANEL)
-                                .stroke(egui::Stroke::new(2.0, theme::LINE))
+                                .fill(theme::panel())
+                                .stroke(egui::Stroke::new(2.0, theme::line()))
                                 .corner_radius(egui::CornerRadius::same(16))
                                 .min_size(egui::vec2(170.0, 46.0)),
                             )
@@ -1123,10 +1123,10 @@ impl Viewer {
                             if ui
                                 .add(
                                     egui::Button::new(
-                                        irss_ui_common::bold("Save report and end", 14.0)
+                                        ters_ui_common::bold("Save report and end", 14.0)
                                             .color(egui::Color32::WHITE),
                                     )
-                                    .fill(theme::DANGER)
+                                    .fill(theme::danger())
                                     .stroke(egui::Stroke::NONE)
                                     .corner_radius(egui::CornerRadius::same(16))
                                     .min_size(egui::vec2(ui.available_width(), 46.0)),
@@ -1174,7 +1174,7 @@ impl Viewer {
             .show(ctx, |ui| {
                 ui.set_max_width((panel.width() - 16.0).max(200.0));
                 egui::Frame::new()
-                    .fill(theme::PANEL)
+                    .fill(theme::panel())
                     .corner_radius(egui::CornerRadius::same(26))
                     .inner_margin(egui::Margin { left: 10, right: 8, top: 7, bottom: 7 })
                     .shadow(egui::Shadow {
@@ -1195,19 +1195,19 @@ impl Viewer {
                             );
                             ui.vertical(|ui| {
                                 ui.horizontal(|ui| {
-                                    ui.label(irss_ui_common::bold(
+                                    ui.label(ters_ui_common::bold(
                                         format!("{} · {}", self.info.customer, self.info.machine),
                                         14.5,
                                     ))
                                     .on_hover_text(
-                                        "Customer and machine verified by the machine certificate (IRSS CA)",
+                                        "Customer and machine verified by the machine certificate (TERS CA)",
                                     );
                                     let (r, _) = ui
                                         .allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
                                     if active {
                                         art::check_badge(ui.painter(), r.center(), 8.0);
                                     } else {
-                                        ui.painter().circle_filled(r.center(), 8.0, theme::DANGER);
+                                        ui.painter().circle_filled(r.center(), 8.0, theme::danger());
                                     }
                                 });
                                 let net = if active {
@@ -1218,7 +1218,7 @@ impl Viewer {
                                 ui.label(
                                     egui::RichText::new(format!("{} · {net}", clock(elapsed)))
                                         .small()
-                                        .color(theme::MUTED),
+                                        .color(theme::muted()),
                                 );
                             });
                             ui.separator();
@@ -1227,7 +1227,7 @@ impl Viewer {
                                 .lock()
                                 .ok()
                                 .map(|s| s.session)
-                                .unwrap_or_else(|| irss_screen::SessionWant::start(g.files));
+                                .unwrap_or_else(|| ters_screen::SessionWant::start(g.files));
                             let perm_icon = |ui: &mut egui::Ui,
                                              icon: Icon,
                                              on: bool,
@@ -1237,9 +1237,9 @@ impl Viewer {
                                              clickable: bool| {
                                 // Anche senza permesso l'icona resta visibile: bordo e tratto, non un fantasma.
                                 let (fill, fg, stroke) = match (on, strong) {
-                                    (false, _) => (theme::BG_DEEP, theme::MUTED, theme::LINE),
+                                    (false, _) => (theme::bg_deep(), theme::muted(), theme::line()),
                                     (true, true) => (color, egui::Color32::WHITE, color),
-                                    (true, false) => (theme::PANEL, color, color),
+                                    (true, false) => (theme::panel(), color, color),
                                 };
                                 let sense = if clickable {
                                     egui::Sense::click()
@@ -1278,11 +1278,11 @@ impl Viewer {
                                 ui.label(
                                     egui::RichText::new(if command { "Command" } else { "View only" })
                                         .small()
-                                        .color(if command { theme::ACCENT } else { theme::MUTED }),
+                                        .color(if command { theme::accent() } else { theme::muted() }),
                                 );
                             }
                             if self.phone.connected() {
-                                art::icon(ui, Icon::Phone, 16.0, theme::OK).on_hover_text("Phone");
+                                art::icon(ui, Icon::Phone, 16.0, theme::ok()).on_hover_text("Phone");
                             }
                             ui.separator();
                             if perm_icon(
@@ -1290,7 +1290,7 @@ impl Viewer {
                                 Icon::Pause,
                                 active,
                                 !session.video,
-                                theme::NAVY,
+                                theme::navy(),
                                 if session.video {
                                     "Pause video: stop the screen transfer, keep the connection"
                                 } else {
@@ -1307,7 +1307,7 @@ impl Viewer {
                                 Icon::Eye,
                                 active,
                                 session.privacy,
-                                theme::INFO,
+                                theme::info(),
                                 if session.privacy {
                                     "Privacy screen on: click to show the customer's desktop again"
                                 } else {
@@ -1324,7 +1324,7 @@ impl Viewer {
                                 Icon::Lock,
                                 active,
                                 session.local_lock,
-                                theme::ACCENT,
+                                theme::accent(),
                                 if session.local_lock {
                                     "Local mouse and touch locked: click to unlock"
                                 } else {
@@ -1341,7 +1341,7 @@ impl Viewer {
                                 Icon::Folder,
                                 g.files,
                                 g.files && session.files,
-                                theme::FILES,
+                                theme::files(),
                                 if !g.files {
                                     "Files: not granted"
                                 } else if session.files {
@@ -1392,8 +1392,8 @@ impl Viewer {
                                                 }
                                                 self.note(&format!("screen selected: {}", m.name));
                                                 let _ = self.out.try_send(
-                                                    irss_transport::Outgoing::Ctrl(
-                                                        irss_screen::ScreenCtrl::Select(m.id)
+                                                    ters_transport::Outgoing::Ctrl(
+                                                        ters_screen::ScreenCtrl::Select(m.id)
                                                             .to_bytes(),
                                                     ),
                                                 );
@@ -1406,7 +1406,7 @@ impl Viewer {
                                     ui,
                                     Icon::Expand,
                                     false,
-                                    theme::TEXT,
+                                    theme::text(),
                                     if self.real_size {
                                         "Fit to window"
                                     } else {
@@ -1418,10 +1418,10 @@ impl Viewer {
                                 self.real_size = !self.real_size;
                             }
                             ui.separator();
-                            let chat = bar_tool(ui, Icon::Chat, self.chat.open, theme::NAVY, "Chat");
+                            let chat = bar_tool(ui, Icon::Chat, self.chat.open, theme::navy(), "Chat");
                             if unread > 0 && !self.chat.open {
                                 let c = chat.rect.right_top() + egui::vec2(-4.0, 4.0);
-                                ui.painter().circle_filled(c, 9.0, theme::ACCENT);
+                                ui.painter().circle_filled(c, 9.0, theme::accent());
                                 ui.painter().text(
                                     c,
                                     egui::Align2::CENTER_CENTER,
@@ -1440,7 +1440,7 @@ impl Viewer {
                                     ui,
                                     Icon::Phone,
                                     on || open,
-                                    if on { theme::OK } else { theme::NAVY },
+                                    if on { theme::ok() } else { theme::navy() },
                                     if on {
                                         "Customer's phone connected: show or hide the video"
                                     } else {
@@ -1459,7 +1459,7 @@ impl Viewer {
                                         ui,
                                         Icon::Upload,
                                         false,
-                                        theme::TEXT,
+                                        theme::text(),
                                         "Send a file",
                                     )
                                     .clicked()
@@ -1473,7 +1473,7 @@ impl Viewer {
                                             ui,
                                             Icon::Cursor,
                                             false,
-                                            theme::ACCENT,
+                                            theme::accent(),
                                             "Ask for control",
                                         )
                                         .clicked()
@@ -1482,10 +1482,10 @@ impl Viewer {
                                         }
                                     } else {
                                         let b = egui::Button::new(
-                                            irss_ui_common::bold("Ask for control", 14.0)
-                                                .color(theme::ACCENT),
+                                            ters_ui_common::bold("Ask for control", 14.0)
+                                                .color(theme::accent()),
                                         )
-                                        .fill(theme::ACCENT_SOFT)
+                                        .fill(theme::accent_soft())
                                         .stroke(egui::Stroke::NONE)
                                         .corner_radius(egui::CornerRadius::same(13))
                                         .min_size(egui::vec2(0.0, 40.0));
@@ -1502,9 +1502,9 @@ impl Viewer {
                                 }
                                 let b = egui::Button::new((
                                     egui::Atom::custom(egui::IdSalt::new("ico-fine"), egui::vec2(16.0, 16.0)),
-                                    irss_ui_common::bold("End", 14.0).color(egui::Color32::WHITE),
+                                    ters_ui_common::bold("End", 14.0).color(egui::Color32::WHITE),
                                 ))
-                                .fill(theme::DANGER)
+                                .fill(theme::danger())
                                 .stroke(egui::Stroke::NONE)
                                 .corner_radius(egui::CornerRadius::same(13))
                                 .min_size(egui::vec2(0.0, 40.0));
@@ -1534,7 +1534,7 @@ impl Viewer {
     /// salvarlo ora (solo su questo PC: la sessione è già chiusa).
     fn report_card(&mut self, ui: &mut egui::Ui) {
         egui::Frame::new()
-            .fill(theme::BG_DEEP)
+            .fill(theme::bg_deep())
             .corner_radius(egui::CornerRadius::same(16))
             .inner_margin(egui::Margin::same(14))
             .show(ui, |ui| {
@@ -1543,13 +1543,13 @@ impl Viewer {
                     Some(Ok(path)) => {
                         let path = path.clone();
                         ui.horizontal(|ui| {
-                            art::icon(ui, Icon::File, 22.0, theme::OK);
+                            art::icon(ui, Icon::File, 22.0, theme::ok());
                             ui.vertical(|ui| {
-                                ui.label(irss_ui_common::bold("PDF report saved", 15.0));
+                                ui.label(ters_ui_common::bold("PDF report saved", 15.0));
                                 ui.label(
                                     egui::RichText::new(path.display().to_string())
                                         .small()
-                                        .color(theme::MUTED),
+                                        .color(theme::muted()),
                                 );
                             });
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1563,21 +1563,21 @@ impl Viewer {
                         if let Some(Err(e)) = other {
                             ui.label(
                                 egui::RichText::new(format!("Report not saved: {e}"))
-                                    .color(theme::DANGER_TEXT),
+                                    .color(theme::danger_text()),
                             );
                             ui.add_space(6.0);
                         }
                         self.report.prefill(self.link.first_peer_message());
                         ui.horizontal(|ui| {
-                            art::icon(ui, Icon::File, 22.0, theme::ACCENT);
+                            art::icon(ui, Icon::File, 22.0, theme::accent());
                             ui.vertical(|ui| {
-                                ui.label(irss_ui_common::bold("PDF report", 15.0));
+                                ui.label(ters_ui_common::bold("PDF report", 15.0));
                                 ui.label(
                                     egui::RichText::new(
                                         "The session is closed: the report is saved on your PC only.",
                                     )
                                     .small()
-                                    .color(theme::MUTED),
+                                    .color(theme::muted()),
                                 );
                             });
                         });
@@ -1606,7 +1606,7 @@ impl Viewer {
     ) -> Option<EndChoice> {
         let mut choice = None;
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(theme::BG))
+            .frame(egui::Frame::new().fill(theme::bg()))
             .show(ui, |ui| {
                 theme::page(ui, |ui| {
                     let width = ui.available_width().min(860.0);
@@ -1630,9 +1630,9 @@ impl Viewer {
                                     c,
                                     62.0,
                                     if ended_well {
-                                        theme::OK_SOFT
+                                        theme::ok_soft()
                                     } else {
-                                        theme::ACCENT_SOFT
+                                        theme::accent_soft()
                                     },
                                 );
                                 if ended_well {
@@ -1641,7 +1641,7 @@ impl Viewer {
                                     p.circle_filled(
                                         c + egui::vec2(52.0, -48.0),
                                         22.0,
-                                        theme::ACCENT,
+                                        theme::accent(),
                                     );
                                     art::paint_icon(
                                         p,
@@ -1654,13 +1654,13 @@ impl Viewer {
                                     );
                                 }
                                 ui.add_space(6.0);
-                                ui.label(irss_ui_common::bold("Support finished", 34.0));
+                                ui.label(ters_ui_common::bold("Support finished", 34.0));
                                 ui.label(
                                     egui::RichText::new(format!(
                                         "{} · {} · {reason}",
                                         self.info.customer, self.info.machine
                                     ))
-                                    .color(theme::MUTED),
+                                    .color(theme::muted()),
                                 );
                             });
                             ui.add_space(16.0);
@@ -1679,11 +1679,11 @@ impl Viewer {
                                         ui.horizontal(|ui| {
                                             art::icon(ui, icon, 34.0, color);
                                             ui.vertical(|ui| {
-                                                ui.label(irss_ui_common::bold(big, 24.0));
+                                                ui.label(ters_ui_common::bold(big, 24.0));
                                                 ui.label(
                                                     egui::RichText::new(small)
                                                         .small()
-                                                        .color(theme::TEXT),
+                                                        .color(theme::text()),
                                                 );
                                             });
                                         });
@@ -1693,16 +1693,16 @@ impl Viewer {
                                 stat(
                                     ui,
                                     Icon::Clock,
-                                    theme::INFO,
-                                    theme::INFO_SOFT,
+                                    theme::info(),
+                                    theme::info_soft(),
                                     clock(elapsed),
                                     "duration".into(),
                                 );
                                 stat(
                                     ui,
                                     Icon::File,
-                                    theme::ACCENT,
-                                    theme::ACCENT_SOFT,
+                                    theme::accent(),
+                                    theme::accent_soft(),
                                     (files_in + files_out).to_string(),
                                     format!("{files_in} in · {files_out} out"),
                                 );
@@ -1711,16 +1711,16 @@ impl Viewer {
                                     stat(
                                         &mut cols[0],
                                         Icon::Clock,
-                                        theme::INFO,
-                                        theme::INFO_SOFT,
+                                        theme::info(),
+                                        theme::info_soft(),
                                         clock(elapsed),
                                         "duration".into(),
                                     );
                                     stat(
                                         &mut cols[1],
                                         Icon::File,
-                                        theme::ACCENT,
-                                        theme::ACCENT_SOFT,
+                                        theme::accent(),
+                                        theme::accent_soft(),
                                         (files_in + files_out).to_string(),
                                         format!("files: {files_in} received, {files_out} sent"),
                                     );
@@ -1728,13 +1728,13 @@ impl Viewer {
                             }
                             ui.add_space(12.0);
                             egui::Frame::new()
-                                .fill(theme::BG_DEEP)
+                                .fill(theme::bg_deep())
                                 .corner_radius(egui::CornerRadius::same(16))
                                 .inner_margin(egui::Margin::same(14))
                                 .show(ui, |ui| {
                                     ui.set_width(ui.available_width());
                                     ui.horizontal(|ui| {
-                                        art::icon(ui, Icon::Lock, 22.0, theme::OK);
+                                        art::icon(ui, Icon::Lock, 22.0, theme::ok());
                                         ui.vertical(|ui| match &self.notes {
                                             None => {
                                                 ui.horizontal(|ui| {
@@ -1770,9 +1770,9 @@ impl Viewer {
                                     }
                                 }
                                 let plain = |t: &str, w: f32| {
-                                    egui::Button::new(irss_ui_common::bold(t, 14.5))
-                                        .fill(theme::PANEL)
-                                        .stroke(egui::Stroke::new(2.0, theme::LINE))
+                                    egui::Button::new(ters_ui_common::bold(t, 14.5))
+                                        .fill(theme::panel())
+                                        .stroke(egui::Stroke::new(2.0, theme::line()))
                                         .corner_radius(egui::CornerRadius::same(18))
                                         .min_size(egui::vec2(w, 58.0))
                                 };
@@ -1815,7 +1815,7 @@ fn bar_tool(
     let (fill, fg, stroke) = if on {
         (color, egui::Color32::WHITE, color)
     } else {
-        (theme::PANEL, theme::TEXT, theme::LINE)
+        (theme::panel(), theme::text(), theme::line())
     };
     let (r, resp) = ui.allocate_exact_size(egui::vec2(40.0, 40.0), egui::Sense::click());
     let fill = if resp.hovered() {
@@ -1845,9 +1845,9 @@ fn rec_button(ui: &mut egui::Ui, on: bool, clickable: bool) -> egui::Response {
     };
     let (r, resp) = ui.allocate_exact_size(egui::vec2(86.0, 40.0), sense);
     let (fill, fg) = if on {
-        (theme::DANGER, egui::Color32::WHITE)
+        (theme::danger(), egui::Color32::WHITE)
     } else {
-        (theme::PANEL, theme::DANGER)
+        (theme::panel(), theme::danger())
     };
     let fill = if clickable && resp.hovered() {
         fill.gamma_multiply(0.92)
@@ -1859,7 +1859,7 @@ fn rec_button(ui: &mut egui::Ui, on: bool, clickable: bool) -> egui::Response {
     ui.painter().rect_stroke(
         r,
         egui::CornerRadius::same(13),
-        egui::Stroke::new(1.5, theme::DANGER),
+        egui::Stroke::new(1.5, theme::danger()),
         egui::StrokeKind::Inside,
     );
     art::paint_icon(
@@ -1916,11 +1916,11 @@ mod tests {
     fn viewer() -> (Viewer, mpsc::Receiver<Outgoing>) {
         let (out, rx) = mpsc::channel(64);
         let link = ChatLink::start(
-            irss_ui_common::LinkConfig {
-                side: irss_chat::Side::Technician,
+            ters_ui_common::LinkConfig {
+                side: ters_chat::Side::Technician,
                 lang: "it".into(),
                 files_allowed: false,
-                dest: std::env::temp_dir().join("irss-test-viewer"),
+                dest: std::env::temp_dir().join("ters-test-viewer"),
                 translator: None,
                 flow: None,
                 report: None,
@@ -2095,11 +2095,11 @@ mod tests {
             ..Default::default()
         };
         assert!(!may_command(&s, Profile::VIEW_ONLY));
-        let party = |commander| irss_proto::PartyView {
+        let party = |commander| ters_proto::PartyView {
             room: [0; 16],
             machine: "MAC-1".into(),
             commander,
-            participants: vec![irss_proto::Participant {
+            participants: vec![ters_proto::Participant {
                 name: "Anna".into(),
                 org: String::new(),
                 session_id: [0; 16],

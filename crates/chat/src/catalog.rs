@@ -6,7 +6,7 @@
 /// Lingue con i testi di sicurezza approvati (e i testi del programma).
 pub const LANGUAGES: [&str; 5] = ["it", "en", "de", "fr", "es"];
 
-/// Lingue che si possono scegliere nella chat (stesse di `irss_translate::LANGS`).
+/// Lingue che si possono scegliere nella chat (stesse di `ters_translate::LANGS`).
 /// Per quelle senza testi approvati i testi di sicurezza arrivano in inglese.
 pub const CHAT_LANGUAGES: [&str; 15] = [
     "en", "it", "de", "fr", "es", "pt", "pl", "ro", "nl", "ru", "uk", "tr", "zh", "hi", "sw",

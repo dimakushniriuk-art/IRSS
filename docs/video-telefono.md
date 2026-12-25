@@ -1,4 +1,4 @@
-# IRSS: video e audio dal cellulare del cliente
+# TERS: video e audio dal cellulare del cliente
 
 Richiesta di Dima (22/12/2026): durante una sessione il cliente mostra la macchina al tecnico con la fotocamera del telefono e i due parlano. Niente app da installare.
 
@@ -15,7 +15,7 @@ Richiesta di Dima (22/12/2026): durante una sessione il cliente mostra la macchi
 ```
 Telefono (browser)  ── HTTPS: pagina + offerta/risposta ──►  Centralino  ◄── QUIC (già esistente) ──  Tecnico
 Telefono (browser)  ══ WebRTC DTLS-SRTP, UDP ════════════►  Relay media (cieco) ══ dentro QUIC ═══►  Tecnico (str0m)
-PC della macchina   ◄── canale IRSS cifrato da capo a capo: invito (id, segreto, impronta) ──────────  Tecnico
+PC della macchina   ◄── canale TERS cifrato da capo a capo: invito (id, segreto, impronta) ──────────  Tecnico
 ```
 
 1. Il cliente (o il tecnico) preme «Collega il cellulare». Il programma del tecnico crea un **certificato DTLS nuovo** e un **invito**: `id` casuale (16 byte), `segreto` (32 byte), `impronta` SHA-256 del certificato. L'invito arriva al PC della macchina nel canale cifrato già esistente; il centralino riceve solo `id`.
@@ -35,7 +35,7 @@ Il centralino quindi non può fingersi né il telefono (non conosce il segreto) 
 | Crittografia | Fornitore proprio (`crates/phone/src/cripto.rs`) con `dimpl` + RustCrypto; certificato con `rcgen` + `ring` | Il fornitore pronto in Rust si porta dietro `aws-lc` (codice C) solo per creare il certificato |
 | Video | VP8, decodificato con `vp8-decoder` (lo stesso dello schermo) | Tutti i browser lo inviano in WebRTC; niente codice C |
 | Audio | Opus 48 kHz se il telefono lo offre; altrimenti G.711 µ-law 8 kHz | Opus è la qualità normale di WebRTC. G.711 resta il ripiego obbligatorio dei browser |
-| Codec Opus | `opus-rs` 0.1.42 (BSD-3) dietro involucro IRSS senza `unsafe` | Le prove a dati casuali passano; l'`unsafe` resta nella dipendenza, non nei crate IRSS |
+| Codec Opus | `opus-rs` 0.1.42 (BSD-3) dietro involucro TERS senza `unsafe` | Le prove a dati casuali passano; l'`unsafe` resta nella dipendenza, non nei crate TERS |
 | WebTransport | Scartato | Safari lo ha solo da marzo 2026 (26.4); mancano eco, jitter e controllo della congestione |
 | App nativa | Rimandata | Più attrito per il cliente; si valuta se servono funzioni che il browser non ha |
 
@@ -51,7 +51,7 @@ Il centralino quindi non può fingersi né il telefono (non conosce il segreto) 
 ## Come avviarlo
 
 ```
-irss-server avvia ... --web 0.0.0.0:443 --web-cert fullchain.pem --web-chiave privkey.pem \
+ters-server avvia ... --web 0.0.0.0:443 --web-cert fullchain.pem --web-chiave privkey.pem \
                       --media 0.0.0.0:3478 [--media-pubblico IP:3478] \
                       --web-indirizzo https://assistenza.dominio
 ```
@@ -61,7 +61,7 @@ irss-server avvia ... --web 0.0.0.0:443 --web-cert fullchain.pem --web-chiave pr
 Uso nella sessione:
 
 - **Cliente**: nella finestra della sessione, scheda «Mostra la macchina con il cellulare» → «Collega il cellulare». Compare il QR (con il nome della pagina sotto); a telefono collegato, «Stacca il cellulare». I pulsanti sono fermi mentre il tecnico usa mouse e tastiera.
-- **Tecnico**: pulsante con il telefono nella barra: il QR compare sul PC del cliente. Serve il centralino con `--web` e `--media`; la finestra del server e `IRSS-server.bat` da soli non li accendono. Se è il cliente a chiederlo, il tecnico risponde da solo. Finestra «Cellulare del cliente» spostabile e ridimensionabile, microfono acceso/spento, «Stacca». Meglio la cuffia: il PC del tecnico non cancella l'eco.
+- **Tecnico**: pulsante con il telefono nella barra: il QR compare sul PC del cliente. Serve il centralino con `--web` e `--media`; la finestra del server e `TERS-server.bat` da soli non li accendono. Se è il cliente a chiederlo, il tecnico risponde da solo. Finestra «Cellulare del cliente» spostabile e ridimensionabile, microfono acceso/spento, «Stacca». Meglio la cuffia: il PC del tecnico non cancella l'eco.
 - Fine sessione, «Termina» o chiave tolta chiudono anche il telefono.
 
 Senza `--web-cert` la pagina va in HTTP solo su un indirizzo locale (prove). Prova completa senza telefono: `scripts/prova-telefono.sh` (centralino vero, tecnico in rete, Chromium con fotocamera finta).

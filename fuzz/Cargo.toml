@@ -1,20 +1,20 @@
 [package]
-name = "irss-fuzz"
+name = "ters-fuzz"
 version = "0.0.0"
 edition = "2024"
 publish = false
-license = "LicenseRef-IRSS-Proprietary"
+license = "LicenseRef-TERS-Proprietary"
 
 [package.metadata]
 cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4.13"
-irss-proto = { path = "../crates/proto" }
-irss-screen = { path = "../crates/screen" }
-irss-files = { path = "../crates/files" }
-irss-input = { path = "../crates/input" }
-irss-chat = { path = "../crates/chat" }
+ters-proto = { path = "../crates/proto" }
+ters-screen = { path = "../crates/screen" }
+ters-files = { path = "../crates/files" }
+ters-input = { path = "../crates/input" }
+ters-chat = { path = "../crates/chat" }
 
 [[bin]]
 name = "formati"

@@ -19,8 +19,8 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, Join, ReadBu
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Mutex;
 
-const ALPN: &[u8] = b"irss-relay/1";
-const MAGIC: &[u8; 4] = b"IRSS";
+const ALPN: &[u8] = b"ters-relay/1";
+const MAGIC: &[u8; 4] = b"TERS";
 const KIND_JOIN: u8 = b'J';
 const KIND_API: u8 = b'A';
 const JOIN_LEN: usize = 16 + 1 + 16;
@@ -62,7 +62,7 @@ impl ServerHandler for OpenRelay {
     }
 }
 /// Nome nel certificato del relay.
-pub const RELAY_NAME: &str = "irss-relay";
+pub const RELAY_NAME: &str = "ters-relay";
 /// Tempo massimo di attesa dell'altro capo.
 pub const PAIR_TIMEOUT: Duration = Duration::from_secs(120);
 /// Tempo per presentarsi dopo la connessione.

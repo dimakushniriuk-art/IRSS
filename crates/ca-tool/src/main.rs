@@ -1,13 +1,13 @@
-//! IRSS - strumento della CA offline.
+//! TERS - strumento della CA offline.
 //!
 //! In fase 0 esiste solo la CA di **sviluppo**, con chiave in un file. La CA di
 //! produzione userà una chiave hardware e una cerimonia a due persone.
 #![forbid(unsafe_code)]
 
-use irss_core_crypto::{Domain, Signer, SoftKey, hex};
-use irss_proto::{Env, RevocationList, TrustAnchor};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use ters_core_crypto::{Domain, Signer, SoftKey, hex};
+use ters_proto::{Env, RevocationList, TrustAnchor};
 
 const CA_KEY: &str = "ca-dev.key";
 const ANCHOR: &str = "radice.anchor";
@@ -16,7 +16,7 @@ const CRL: &str = "revoche.crl";
 const CRL_DAYS: u64 = 7;
 const DAY: u64 = 86_400;
 
-const HELP: &str = "irss-ca-tool: CA IRSS di sviluppo
+const HELP: &str = "ters-ca-tool: CA TERS di sviluppo
 
 Comandi:
   init --ca DIR --dev                     crea la CA di sviluppo
@@ -43,7 +43,7 @@ Comandi:
   firma-modelli --dir DIR --pacchetto DIR  firma PACCHETTO.sha256 dei modelli (stessa chiave degli aggiornamenti)
   chiave-registri --dir DIR --dev         crea la chiave (di sviluppo) che apre i registri di sessione;
                                           la chiave pubblica (registri.pub) va ai programmi
-  leggi-registro --dir DIR --radice FILE --file REGISTRO.irsslog
+  leggi-registro --dir DIR --radice FILE --file REGISTRO.terslog
                                           apre un registro di sessione e ne verifica la firma";
 
 fn main() -> ExitCode {
@@ -125,7 +125,7 @@ fn init(args: &[String]) -> Result<(), String> {
     }
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let key = SoftKey::generate().map_err(|e| e.to_string())?;
-    irss_core_crypto::write_secret_file(&dir.join(CA_KEY), &key.secret())
+    ters_core_crypto::write_secret_file(&dir.join(CA_KEY), &key.secret())
         .map_err(|e| e.to_string())?;
     let anchor = TrustAnchor::new(Env::Dev, &key.public_key());
     std::fs::write(
@@ -151,7 +151,7 @@ fn load_ca(dir: &Path) -> Result<SoftKey, String> {
     if !key_path.is_file() {
         return Err(format!("CA non trovata: {}", key_path.display()));
     }
-    irss_core_crypto::restrict_secret_file(&key_path).map_err(|e| e.to_string())?;
+    ters_core_crypto::restrict_secret_file(&key_path).map_err(|e| e.to_string())?;
     let secret = zeroize::Zeroizing::new(
         std::fs::read(&key_path).map_err(|e| format!("CA non trovata: {e}"))?,
     );
@@ -235,10 +235,10 @@ fn revoke(args: &[String]) -> Result<(), String> {
 #[cfg(feature = "sim-usb")]
 mod sim {
     use super::*;
-    use irss_core_crypto::Signer;
-    use irss_hwkey_client::HwKey;
-    use irss_hwkey_client::sim::SimUsbKey;
-    use irss_proto::{CertBody, CertKind, Certificate, FORMAT_VERSION};
+    use ters_core_crypto::Signer;
+    use ters_hwkey_client::HwKey;
+    use ters_hwkey_client::sim::SimUsbKey;
+    use ters_proto::{CertBody, CertKind, Certificate, FORMAT_VERSION};
 
     pub fn provision(args: &[String]) -> Result<(), String> {
         let usb = PathBuf::from(req(args, "--usb")?);
@@ -315,7 +315,7 @@ mod sim {
             v: FORMAT_VERSION,
             env: Env::Dev,
             kind,
-            serial: irss_core_crypto::random_nonce().map_err(|e| e.to_string())?,
+            serial: ters_core_crypto::random_nonce().map_err(|e| e.to_string())?,
             subject,
             organization,
             customers,
@@ -350,7 +350,7 @@ mod sim {
         dir: &Path,
         ca: &SoftKey,
         key: &SimUsbKey,
-    ) -> Result<(CertKind, irss_proto::CertBody), String> {
+    ) -> Result<(CertKind, ters_proto::CertBody), String> {
         let (kind, cert) = stored_cert(key)?;
         let body = cert
             .verify_issued(&TrustAnchor::new(Env::Dev, &ca.public_key()))
@@ -629,7 +629,7 @@ fn seal_key(args: &[String]) -> Result<(), String> {
     }
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let key = SoftKey::generate().map_err(|e| e.to_string())?;
-    irss_core_crypto::write_secret_file(&dir.join(SEAL_KEY), &key.secret())
+    ters_core_crypto::write_secret_file(&dir.join(SEAL_KEY), &key.secret())
         .map_err(|e| e.to_string())?;
     std::fs::write(dir.join(SEAL_PUB), key.public_key().to_sec1()).map_err(|e| e.to_string())?;
     println!(
@@ -659,7 +659,7 @@ fn update_key(args: &[String]) -> Result<(), String> {
     }
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let key = SoftKey::generate().map_err(|e| e.to_string())?;
-    irss_core_crypto::write_secret_file(&dir.join(UPDATE_KEY), &key.secret())
+    ters_core_crypto::write_secret_file(&dir.join(UPDATE_KEY), &key.secret())
         .map_err(|e| e.to_string())?;
     std::fs::write(dir.join(UPDATE_PUB), key.public_key().to_sec1()).map_err(|e| e.to_string())?;
     println!(
@@ -674,12 +674,12 @@ fn update_key(args: &[String]) -> Result<(), String> {
 fn sign_update(args: &[String]) -> Result<(), String> {
     let dir = PathBuf::from(req(args, "--dir")?);
     let key_path = dir.join(UPDATE_KEY);
-    irss_core_crypto::restrict_secret_file(&key_path).map_err(|e| e.to_string())?;
+    ters_core_crypto::restrict_secret_file(&key_path).map_err(|e| e.to_string())?;
     let secret = std::fs::read(&key_path).map_err(|e| e.to_string())?;
     let key = SoftKey::from_secret(&secret).map_err(|e| e.to_string())?;
     let version = req(args, "--versione")?
         .parse()
-        .map_err(|e: irss_updater::UpdateError| e.to_string())?;
+        .map_err(|e: ters_updater::UpdateError| e.to_string())?;
     let days = opt(args, "--giorni")
         .map(|d| {
             d.parse::<u64>()
@@ -688,7 +688,7 @@ fn sign_update(args: &[String]) -> Result<(), String> {
         .transpose()?
         .unwrap_or(30);
     valid_until(now()?, days)?;
-    let m = irss_updater::Manifest::for_dir(
+    let m = ters_updater::Manifest::for_dir(
         Path::new(&req(args, "--cartella")?),
         &req(args, "--componente")?,
         "dev",
@@ -715,7 +715,7 @@ fn sign_models(args: &[String]) -> Result<(), String> {
     let dir = PathBuf::from(req(args, "--dir")?);
     let pack = PathBuf::from(req(args, "--pacchetto")?);
     let key_path = dir.join(UPDATE_KEY);
-    irss_core_crypto::restrict_secret_file(&key_path).map_err(|e| e.to_string())?;
+    ters_core_crypto::restrict_secret_file(&key_path).map_err(|e| e.to_string())?;
     let secret = std::fs::read(&key_path).map_err(|e| e.to_string())?;
     let key = SoftKey::from_secret(&secret).map_err(|e| e.to_string())?;
     let manifesto = pack.join("PACCHETTO.sha256");
@@ -750,7 +750,7 @@ fn audit_key(args: &[String]) -> Result<(), String> {
     }
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let key = SoftKey::generate().map_err(|e| e.to_string())?;
-    irss_core_crypto::write_secret_file(&dir.join(AUDIT_KEY), &key.secret())
+    ters_core_crypto::write_secret_file(&dir.join(AUDIT_KEY), &key.secret())
         .map_err(|e| e.to_string())?;
     std::fs::write(dir.join(AUDIT_PUB), key.public_key().to_sec1()).map_err(|e| e.to_string())?;
     println!(
@@ -775,13 +775,13 @@ fn plain(s: &str) -> String {
 fn read_log(args: &[String]) -> Result<(), String> {
     let dir = PathBuf::from(req(args, "--dir")?);
     let key_path = dir.join(AUDIT_KEY);
-    irss_core_crypto::restrict_secret_file(&key_path).map_err(|e| e.to_string())?;
+    ters_core_crypto::restrict_secret_file(&key_path).map_err(|e| e.to_string())?;
     let key = SoftKey::from_secret(&std::fs::read(&key_path).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
     let anchor =
         TrustAnchor::from_bytes(&std::fs::read(req(args, "--radice")?).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
-    let sealed = irss_proto::SealedLog::from_bytes(
+    let sealed = ters_proto::SealedLog::from_bytes(
         &std::fs::read(req(args, "--file")?).map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
@@ -806,14 +806,14 @@ fn read_log(args: &[String]) -> Result<(), String> {
 #[allow(clippy::unwrap_used)]
 mod prove {
     use super::*;
-    use irss_hwkey_client::sim::SimUsbKey;
-    use irss_proto::Certificate;
+    use ters_hwkey_client::sim::SimUsbKey;
+    use ters_proto::Certificate;
 
     struct Banco(PathBuf);
 
     impl Banco {
         fn new(nome: &str) -> Self {
-            let d = std::env::temp_dir().join(format!("irss-ca-{nome}-{}", std::process::id()));
+            let d = std::env::temp_dir().join(format!("ters-ca-{nome}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&d);
             let b = Banco(d);
             b.run("init --ca CA --dev").unwrap();
@@ -844,7 +844,7 @@ mod prove {
             SimUsbKey::open(&self.0.join(usb), "123456").unwrap()
         }
 
-        fn tecnico(&self) -> irss_proto::CertBody {
+        fn tecnico(&self) -> ters_proto::CertBody {
             Certificate::from_bytes(&std::fs::read(self.chiave("USB").tech_cert_path()).unwrap())
                 .unwrap()
                 .peek()

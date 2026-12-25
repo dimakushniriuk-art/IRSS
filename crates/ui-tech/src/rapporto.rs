@@ -3,9 +3,9 @@
 //! programma.
 
 use eframe::egui;
-use irss_chat::ReportText;
-use irss_ui_common::theme;
 use std::path::{Path, PathBuf};
+use ters_chat::ReportText;
+use ters_ui_common::theme;
 
 /// Testi del rapporto mentre il tecnico li scrive.
 #[derive(Debug, Clone)]
@@ -42,7 +42,7 @@ impl ReportForm {
         if self.text.problem.is_empty()
             && let Some(f) = first
         {
-            self.text.problem = f.chars().take(irss_chat::MAX_REPORT_FIELD).collect();
+            self.text.problem = f.chars().take(ters_chat::MAX_REPORT_FIELD).collect();
         }
     }
 
@@ -50,13 +50,13 @@ impl ReportForm {
     pub fn fields(&mut self, ui: &mut egui::Ui) {
         let w = ui.available_width();
         let field = |ui: &mut egui::Ui, label: &str, hint: &str, text: &mut String, rows| {
-            ui.label(theme::kicker(label, theme::MUTED));
+            ui.label(theme::kicker(label, theme::muted()));
             ui.add(
                 egui::TextEdit::multiline(text)
                     .hint_text(hint)
                     .desired_rows(rows)
                     .desired_width(w)
-                    .char_limit(irss_chat::MAX_REPORT_FIELD)
+                    .char_limit(ters_chat::MAX_REPORT_FIELD)
                     .margin(egui::Margin::symmetric(10, 8)),
             );
             ui.add_space(6.0);
@@ -71,27 +71,30 @@ impl ReportForm {
         field(ui, "CAUSE", "Why it happened", &mut self.text.cause, 2);
         field(ui, "SOLUTION", "What you did", &mut self.text.solution, 2);
         ui.horizontal(|ui| {
-            ui.label(theme::kicker("OUTCOME", theme::MUTED));
+            ui.label(theme::kicker("OUTCOME", theme::muted()));
             ui.add_space(8.0);
             let pill = |ui: &mut egui::Ui, on: bool, text: &str, color: egui::Color32| {
                 let (fill, fg) = if on {
                     (color, egui::Color32::WHITE)
                 } else {
-                    (theme::PANEL, theme::TEXT)
+                    (theme::panel(), theme::text())
                 };
                 ui.add(
-                    egui::Button::new(irss_ui_common::bold(text, 13.5).color(fg))
+                    egui::Button::new(ters_ui_common::bold(text, 13.5).color(fg))
                         .fill(fill)
-                        .stroke(egui::Stroke::new(1.5, if on { color } else { theme::LINE }))
+                        .stroke(egui::Stroke::new(
+                            1.5,
+                            if on { color } else { theme::line() },
+                        ))
                         .corner_radius(egui::CornerRadius::same(14))
                         .min_size(egui::vec2(110.0, 32.0)),
                 )
                 .clicked()
             };
-            if pill(ui, self.text.solved, "Solved", theme::OK) {
+            if pill(ui, self.text.solved, "Solved", theme::ok()) {
                 self.text.solved = true;
             }
-            if pill(ui, !self.text.solved, "Not solved", theme::ACCENT) {
+            if pill(ui, !self.text.solved, "Not solved", theme::accent()) {
                 self.text.solved = false;
             }
         });

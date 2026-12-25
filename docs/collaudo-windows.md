@@ -1,4 +1,4 @@
-# IRSS: collaudo su PC Windows e cellulare (versione di sviluppo)
+# TERS: collaudo su PC Windows e cellulare (versione di sviluppo)
 
 Procedura passo per passo, da eseguire in ordine, con le caselle da spuntare. Ogni prova ha un codice (es. **P7.4**): nel resoconto basta scrivere il codice e l'esito.
 
@@ -14,7 +14,7 @@ Procedura passo per passo, da eseguire in ordine, con le caselle da spuntare. Og
 | | Cosa | Obbligatorio |
 |---|---|---|
 | ☐ | PC con Windows 10 o 11, utente con diritti di amministratore | sì |
-| ☐ | Account GitHub con accesso al repository privato `dimakushniriuk-art/irss` (per scaricare il pacchetto) | sì |
+| ☐ | Account GitHub con accesso al repository privato `dimakushniriuk-art/ters` (per scaricare il pacchetto) | sì |
 | ☐ | Connessione a Internet (solo per scaricare il pacchetto, `cloudflared` e i modelli di traduzione) | sì |
 | ☐ | Cellulare (iPhone o Android) sulla **stessa rete Wi-Fi** del PC, non la rete «ospiti» | per P8 |
 | ☐ | Cuffia con microfono collegata al PC | consigliata per P8 |
@@ -25,14 +25,14 @@ Procedura passo per passo, da eseguire in ordine, con le caselle da spuntare. Og
 
 ## 1. Scaricare il pacchetto
 
-Il pacchetto `irss-prova-windows` viene creato da GitHub Actions a ogni modifica di `main` e resta scaricabile **14 giorni**.
+Il pacchetto `ters-prova-windows` viene creato da GitHub Actions a ogni modifica di `main` e resta scaricabile **14 giorni**.
 
 1. ☐ Aprire (da collegati a GitHub) l'elenco delle esecuzioni della CI su `main`:
-   https://github.com/dimakushniriuk-art/irss/actions/workflows/ci.yml?query=branch%3Amain
+   https://github.com/dimakushniriuk-art/ters/actions/workflows/ci.yml?query=branch%3Amain
 2. ☐ Cliccare sull'esecuzione più recente con il **segno verde** (in corso = cerchio giallo: aspettare o prendere la precedente verde).
-3. ☐ In fondo alla pagina, sezione **Artifacts**, cliccare **irss-prova-windows**: si scarica `irss-prova-windows.zip`.
-4. ☐ In Esplora file: tasto destro sullo zip → **Estrai tutto…** → per esempio `Desktop\irss-prova` → Estrai.
-5. ☐ Nella cartella estratta devono esserci: `irss-server.exe`, `irss-ui-client.exe`, `irss-ui-tech.exe`, `irss-ca-tool.exe`, `prova-windows.ps1`, `programma-chiavetta.ps1`, `configura-chiavetta.ps1`, `configura-chiavetta-cliente.bat`, `configura-chiavetta-tecnico.bat`, `prepara-modelli-traduzione.py`, i file `.bat` numerati da 1 a 9 e questo documento (`LEGGIMI-collaudo.md`).
+3. ☐ In fondo alla pagina, sezione **Artifacts**, cliccare **ters-prova-windows**: si scarica `ters-prova-windows.zip`.
+4. ☐ In Esplora file: tasto destro sullo zip → **Estrai tutto…** → per esempio `Desktop\ters-prova` → Estrai.
+5. ☐ Nella cartella estratta devono esserci: `ters-server.exe`, `ters-ui-client.exe`, `ters-ui-tech.exe`, `ters-ca-tool.exe`, `prova-windows.ps1`, `programma-chiavetta.ps1`, `configura-chiavetta.ps1`, `configura-chiavetta-cliente.bat`, `configura-chiavetta-tecnico.bat`, `prepara-modelli-traduzione.py`, i file `.bat` numerati da 1 a 9 e questo documento (`LEGGIMI-collaudo.md`).
 
 Annotare: data e numero dell'esecuzione scaricata (si legge in cima alla pagina, es. «ci #123») → ______________
 
@@ -40,7 +40,7 @@ Link usati dagli script (non serve aprirli a mano):
 
 | Cosa | Link | Chi lo usa |
 |---|---|---|
-| `cloudflared` (tunnel HTTPS temporaneo di Cloudflare) | https://github.com/cloudflare/cloudflared/releases/latest | `prova-windows.ps1 -Telefono` lo scarica da solo la prima volta in `%USERPROFILE%\IRSS-prova` |
+| `cloudflared` (tunnel HTTPS temporaneo di Cloudflare) | https://github.com/cloudflare/cloudflared/releases/latest | `prova-windows.ps1 -Telefono` lo scarica da solo la prima volta in `%USERPROFILE%\TERS-prova` |
 | Python 3 per Windows | https://www.python.org/downloads/windows/ | installare a mano solo per P4 |
 | Modelli di traduzione OPUS-MT (Helsinki-NLP) | https://huggingface.co/Helsinki-NLP | `prepara-modelli-traduzione.py` li scarica da solo |
 
@@ -57,20 +57,20 @@ Tutti si avviano con **doppio clic** nella cartella estratta. Ognuno richiama gl
 | `3-chiavetta-tecnico.bat` | Programma una chiavetta USB come chiave del **tecnico** (la **formatta**). | Solo con le chiavette |
 | `configura-chiavetta-cliente.bat` | Configura tutta la chiavetta del **cliente**: licenza, programma e `AVVIA-CLIENTE.bat` (la **formatta**). | Per usare la chiavetta da sola |
 | `configura-chiavetta-tecnico.bat` | Configura tutta la chiavetta del **tecnico**: licenza, centralino, programma e `AVVIA-TECNICO.bat`, che avvia **insieme** centralino e tecnico (la **formatta**). | Per usare la chiavetta da sola |
-| `4-modelli-traduzione.bat` | Installa le librerie Python e prepara i modelli di traduzione in `%USERPROFILE%\IRSS-prova\modelli-traduzione`. | Facoltativo, prima di P7 |
+| `4-modelli-traduzione.bat` | Installa le librerie Python e prepara i modelli di traduzione in `%USERPROFILE%\TERS-prova\modelli-traduzione`. | Facoltativo, prima di P7 |
 | `5-prova-base.bat` | Centralino + cliente (risposta nel terminale) + tecnico con lo schermo. | P5 |
 | `6-prova-finestra-tecnico.bat` | Come P5 ma con la finestra completa del tecnico. | P6 |
 | `7-prova-completa.bat` | Finestre complete di cliente e tecnico: QR, Accetta, consenso, chat, file, rapporto PDF. | P7 |
 | `8-prova-cellulare.bat` | Come P7 più video e audio dal cellulare (tunnel `cloudflared`). | P8 |
 | `9-chiudi-tutto.bat` | Chiude centralino, cliente, tecnico e `cloudflared`. | Fra una prova e l'altra e alla fine |
 
-Gli script da 5 a 8 chiedono all'inizio la **lettera della chiavetta del cliente e del tecnico**: con **Invio** senza scrivere nulla si usano le chiavi simulate in cartelle (`%USERPROFILE%\IRSS-prova\chiave-cliente` e `chiave-tecnico`). Ogni script lancia comunque prima la chiusura dei programmi IRSS ancora aperti.
+Gli script da 5 a 8 chiedono all'inizio la **lettera della chiavetta del cliente e del tecnico**: con **Invio** senza scrivere nulla si usano le chiavi simulate in cartelle (`%USERPROFILE%\TERS-prova\chiave-cliente` e `chiave-tecnico`). Ogni script lancia comunque prima la chiusura dei programmi TERS ancora aperti.
 
 PIN di prova: **cliente `123456`**, **tecnico `222222`**. Cliente di prova «Cliente Prova», macchina `MAC-0001`, tecnico «Mario Rossi».
 
 Avvisi di Windows che possono comparire (i programmi di sviluppo non sono firmati):
 - **SmartScreen** «Windows ha protetto il PC»: **Ulteriori informazioni** → **Esegui comunque**.
-- **Firewall** per `irss-server`: per P5-P7 basta «Annulla» (lavora solo su `127.0.0.1`); per **P8** spuntare **Reti private** e **Consenti accesso**.
+- **Firewall** per `ters-server`: per P5-P7 basta «Annulla» (lavora solo su `127.0.0.1`); per **P8** spuntare **Reti private** e **Consenti accesso**.
 
 ---
 
@@ -90,9 +90,9 @@ Se si saltano, tutte le prove funzionano con le cartelle simulate; manca solo la
 - [ ] **P2.3** Riscrivere la lettera per conferma; Invio alla domanda cliente/tecnico (propone C). Atteso: formattazione, chiave e certificato creati, controllo riuscito con un codice di assistenza di prova.
 - [ ] **P3.1** Seconda chiavetta, `3-chiavetta-tecnico.bat`, stessi passi (propone T). Atteso: controllo riuscito.
 - [ ] **P3.2** Annotare le lettere: cliente ____ tecnico ____ (se Windows le cambia al reinserimento, usare quelle nuove).
-- [ ] **P3.3** In alternativa a P2-P3: `configura-chiavetta-cliente.bat` e `configura-chiavetta-tecnico.bat`. Atteso: su ogni chiavetta licenza in `IRSS-SIM\`, programmi in `IRSS\`, avvio con `IRSS\AVVIA-CLIENTE.bat` oppure `IRSS\AVVIA-TECNICO.bat`. Sulla chiavetta del tecnico, `AVVIA-TECNICO.bat` apre il centralino e poi la finestra del tecnico.
+- [ ] **P3.3** In alternativa a P2-P3: `configura-chiavetta-cliente.bat` e `configura-chiavetta-tecnico.bat`. Atteso: su ogni chiavetta licenza in `TERS-SIM\`, programmi in `TERS\`, avvio con `TERS\AVVIA-CLIENTE.bat` oppure `TERS\AVVIA-TECNICO.bat`. Sulla chiavetta del tecnico, `AVVIA-TECNICO.bat` apre il centralino e poi la finestra del tecnico.
 
-Registro delle operazioni: `%USERPROFILE%\IRSS-prova\registro-chiavette.log`.
+Registro delle operazioni: `%USERPROFILE%\TERS-prova\registro-chiavette.log`.
 
 ## P4. Modelli di traduzione (facoltativo)
 
@@ -100,7 +100,7 @@ Senza modelli la chat funziona ma **non traduce**.
 
 - [ ] **P4.1** Se manca Python: installarlo da https://www.python.org/downloads/windows/ spuntando **Add python.exe to PATH**.
 - [ ] **P4.2** Doppio clic su `4-modelli-traduzione.bat`; Invio = italiano, inglese e tedesco (consigliato; `TUTTE` = 15 lingue, molti GB).
-- [ ] **P4.3** Atteso: per ogni coppia una riga di preparazione, alla fine «Modelli pronti». Da quel momento gli script 6-8 li passano da soli al tecnico (voce `modelli` in `irss-tecnico.cfg`).
+- [ ] **P4.3** Atteso: per ogni coppia una riga di preparazione, alla fine «Modelli pronti». Da quel momento gli script 6-8 li passano da soli al tecnico (voce `modelli` in `ters-tecnico.cfg`).
 
 Nota: la traduzione è stata provata in CI su Linux, mai su Windows.
 
@@ -108,7 +108,7 @@ Nota: la traduzione è stata provata in CI su Linux, mai su Windows.
 
 - [ ] **P5.1** Aprire il **Blocco note**. Doppio clic su `5-prova-base.bat`, Invio due volte (o le lettere delle chiavette).
 - [ ] **P5.2** Atteso: si aprono il centralino, il cliente e il tecnico. Nella finestra del **cliente** (terminale) rispondere `v` e Invio.
-- [ ] **P5.3** Atteso: finestra «IRSS - Cliente Prova · MAC-0001» con lo schermo (effetto specchio: normale su un solo PC). I clic nella finestra non fanno nulla (solo visualizzazione).
+- [ ] **P5.3** Atteso: finestra «TERS - Cliente Prova · MAC-0001» con lo schermo (effetto specchio: normale su un solo PC). I clic nella finestra non fanno nulla (solo visualizzazione).
 - [ ] **P5.4** Fluidità quando si muove una finestra: fluido / a scatti / lento → ______
 - [ ] **P5.5** `9-chiudi-tutto.bat`, poi di nuovo `5-prova-base.bat` e nel cliente rispondere `a`. Atteso: mouse e tastiera del tecnico **bloccati** (clic senza effetto).
 - [ ] **P5.6** Nella finestra della sessione del cliente premere **ENABLE MOUSE AND KEYBOARD**. Clic nella finestra del tecnico sul Blocco note → il mouse vero va lì; scrivere `ciao` → compare nel Blocco note.
@@ -119,7 +119,7 @@ Nota: la traduzione è stata provata in CI su Linux, mai su Windows.
 
 ## P6. Finestra completa del tecnico
 
-- [ ] **P6.1** `6-prova-finestra-tecnico.bat`. Atteso: si apre «IRSS - Technician».
+- [ ] **P6.1** `6-prova-finestra-tecnico.bat`. Atteso: si apre «TERS - Technician».
 - [ ] **P6.2** PIN `222222` e Invio (o **Unlock**). Atteso: chiave sbloccata, colonna a sinistra con tecnico e giorni del certificato.
 - [ ] **P6.3** PIN sbagliato (rilanciando la prova): atteso un messaggio chiaro, nessun blocco del programma.
 - [ ] **P6.4** Ctrl+V nel campo del codice (lo script lo ha messo negli appunti). Atteso: bordo verde, «Code verified», macchina `MAC-0001`, tempo di scadenza.
@@ -130,7 +130,7 @@ Nota: la traduzione è stata provata in CI su Linux, mai su Windows.
 
 ## P7. Prova completa: cliente e tecnico con le finestre
 
-- [ ] **P7.1** `7-prova-completa.bat`. Atteso: si aprono «IRSS remote support» (cliente) e «IRSS - Technician».
+- [ ] **P7.1** `7-prova-completa.bat`. Atteso: si aprono «TERS remote support» (cliente) e «TERS - Technician».
 
 Codice e consenso
 - [ ] **P7.2** Cliente: PIN `123456` e Invio. Atteso: **QR** grande al centro, tempo, nome macchina, icone copia / e-mail / nuovo codice, testo del codice in piccolo.
@@ -143,9 +143,9 @@ Codice e consenso
 
 Chat, lingue e file
 - [ ] **P7.9** Appena la sessione è aperta, sul cliente compare da sola la chat a comparsa. Sul tecnico aprirla dalla barra. Scrivere più messaggi nei due sensi. La finestra della chat si sposta, si allarga, si riduce.
-- [ ] **P7.9a** Tecnico: **REC** in barra (fotocamera e scritta). Atteso: il pulsante diventa rosso. Dopo qualche secondo di nuovo **REC**. Atteso: file `irss-registrazione-….webm` in `%USERPROFILE%\IRSS-ricevuti`, apribile come video, con durata vicina al tempo vero anche se il video è in pausa. Lo schermo riempie la finestra, senza fascia chiara. Chat e telefono aperti insieme non si coprono.
+- [ ] **P7.9a** Tecnico: **REC** in barra (fotocamera e scritta). Atteso: il pulsante diventa rosso. Dopo qualche secondo di nuovo **REC**. Atteso: file `ters-registrazione-….webm` in `%USERPROFILE%\TERS-ricevuti`, apribile come video, con durata vicina al tempo vero anche se il video è in pausa. Lo schermo riempie la finestra, senza fascia chiara. Chat e telefono aperti insieme non si coprono.
 - [ ] **P7.10** Incollare un'immagine con Ctrl+V (es. fatta con Win+Shift+S). Atteso: anteprima nella chat; clic sull'anteprima = immagine a grandezza piena.
-- [ ] **P7.11** Trascinare un file nella finestra (cliente→tecnico e tecnico→cliente). Atteso: arriva in `%USERPROFILE%\IRSS-ricevuti`. Annotare se il trascinamento funziona: sì / no.
+- [ ] **P7.11** Trascinare un file nella finestra (cliente→tecnico e tecnico→cliente). Atteso: arriva in `%USERPROFILE%\TERS-ricevuti`. Annotare se il trascinamento funziona: sì / no.
 - [ ] **P7.12** File grande (es. 500 MB-1 GB): tempo impiegato ______
 - [ ] **P7.13** Cliente: menu **Language** della chat → Deutsch. Atteso: il tecnico lo vede subito. Con i modelli di P4: i messaggi tradotti, con l'originale sempre visibile. Senza modelli: messaggi non tradotti (annotare cosa mostra).
 - [ ] **P7.14** Tecnico: in barra e nella chat non ci sono **Safety**, istruzione critica né testo di sicurezza. Atteso: solo messaggi liberi.
@@ -154,7 +154,7 @@ Fine sessione e rapporto PDF
 - [ ] **P7.15** Tecnico: **End** → **End the session?** con il modulo del rapporto: il **problema** è già proposto dal primo messaggio del cliente. Scrivere causa e soluzione, scegliere l'esito, **Save report and end**.
 - [ ] **P7.16** Atteso tecnico: PDF in `Documenti\Assistenza\Cliente Prova\` (nome con data, ora e macchina), con data, problema, causa, soluzione e immagini della chat. Con OneDrive la cartella Documenti può essere dentro OneDrive: annotare dove finisce → ______
 - [ ] **P7.17** Atteso cliente: PDF in `Documenti\Assistenza\` nella lingua del cliente.
-- [ ] **P7.18** Atteso: schermata di riepilogo da tutti e due i lati (durata, file, registro). Il tecnico ha **New session**, **Review the chat**, **Exit**; il cliente **NEW SUPPORT SESSION** e **Close IRSS**.
+- [ ] **P7.18** Atteso: schermata di riepilogo da tutti e due i lati (durata, file, registro). Il tecnico ha **New session**, **Review the chat**, **Exit**; il cliente **NEW SUPPORT SESSION** e **Close TERS**.
 - [ ] **P7.19** Cronologia: nella schermata iniziale del tecnico «Recent sessions» mostra la sessione appena fatta.
 - [ ] **P7.20** Rifiuto: nuova assistenza, il cliente preme **Refuse**. Atteso nel tecnico un messaggio chiaro e il campo del codice vuoto (il codice non vale più).
 - [ ] **P7.21** Scadenza: tecnico invia la richiesta e il cliente non risponde per 2 minuti. Atteso: rifiuto automatico.
@@ -166,10 +166,10 @@ Fine sessione e rapporto PDF
 Il PC e il telefono devono essere sulla **stessa rete Wi-Fi**. Con il telefono in 4G/5G il video non arriva (limite noto: il PC non è raggiungibile da Internet).
 
 - [ ] **P8.1** `8-prova-cellulare.bat`. Atteso: riga «Indirizzo di questo PC in rete», poi «Pagina del telefono: https://….trycloudflare.com/t» (la prima volta scarica `cloudflared`).
-- [ ] **P8.2** Se Windows chiede il permesso per `irss-server`: spuntare **Reti private** → **Consenti accesso**.
+- [ ] **P8.2** Se Windows chiede il permesso per `ters-server`: spuntare **Reti private** → **Consenti accesso**.
 - [ ] **P8.3** Fare P7.2, P7.5 e P7.6 (PIN, codice, **ACCEPT**).
 - [ ] **P8.4** Cliente: **Connect phone** (scheda «Show the machine with your phone»), oppure tecnico: pulsante con il telefono nella barra → **Show the QR to the customer**. Atteso: compare il QR.
-- [ ] **P8.5** Telefono: inquadrare il QR con la fotocamera, aprire il link. Atteso: pagina IRSS con certificato valido (nessun avviso del browser).
+- [ ] **P8.5** Telefono: inquadrare il QR con la fotocamera, aprire il link. Atteso: pagina TERS con certificato valido (nessun avviso del browser).
 - [ ] **P8.6** **Avvia fotocamera** / **Start camera**, consentire fotocamera e microfono.
 - [ ] **P8.7** Atteso nel tecnico: finestra «Customer's phone» con «Live video and audio» e il video. Video: fluido / a scatti / fermo → ______
 - [ ] **P8.8** Voce telefono → PC: sì / no. Voce PC → telefono: sì / no. Ritardo stimato: ______
@@ -189,18 +189,18 @@ Per ogni prova: il codice (es. P7.11) e `[x]`, `[!]` o `[-]`; per ogni `[!]` cos
 - Esecuzione CI del pacchetto scaricato (punto 1).
 - Fluidità (P5.4), precisione del clic (P5.7), tempo del file grande (P7.12).
 - Telefono: modello, sistema, browser, esito di P8.7 e P8.8, messaggi della pagina del telefono.
-- In caso di errore: il messaggio rosso nella finestra dello script e, se c'è, `%USERPROFILE%\IRSS-prova\cloudflared.log` (P8).
+- In caso di errore: il messaggio rosso nella finestra dello script e, se c'è, `%USERPROFILE%\TERS-prova\cloudflared.log` (P8).
 
 ## Dove stanno i file della prova
 
 | Cosa | Dove |
 |---|---|
-| CA di sviluppo, chiavi simulate, configurazioni, dati del centralino | `%USERPROFILE%\IRSS-prova` |
-| File ricevuti, registri di sessione, cronologia del tecnico | `%USERPROFILE%\IRSS-ricevuti` |
+| CA di sviluppo, chiavi simulate, configurazioni, dati del centralino | `%USERPROFILE%\TERS-prova` |
+| File ricevuti, registri di sessione, cronologia del tecnico | `%USERPROFILE%\TERS-ricevuti` |
 | Rapporti PDF | `Documenti\Assistenza` (tecnico: sottocartella per cliente) |
-| Registro delle chiavette | `%USERPROFILE%\IRSS-prova\registro-chiavette.log` |
+| Registro delle chiavette | `%USERPROFILE%\TERS-prova\registro-chiavette.log` |
 
-Per ricominciare da zero: `9-chiudi-tutto.bat` e cancellare la cartella `%USERPROFILE%\IRSS-prova` (le chiavette vanno poi riprogrammate, perché la CA di sviluppo cambia).
+Per ricominciare da zero: `9-chiudi-tutto.bat` e cancellare la cartella `%USERPROFILE%\TERS-prova` (le chiavette vanno poi riprogrammate, perché la CA di sviluppo cambia).
 
 ## Cosa questa versione non può ancora provare
 

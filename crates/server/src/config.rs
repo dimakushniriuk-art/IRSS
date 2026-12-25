@@ -1,10 +1,10 @@
-//! Configurazione della finestra del centralino: `irss-server.cfg` accanto
+//! Configurazione della finestra del centralino: `ters-server.cfg` accanto
 //! al programma. Senza file si usano i percorsi della cartella del programma.
 
 use std::path::{Path, PathBuf};
 
 /// Nome del file di configurazione.
-pub const FILE_NAME: &str = "irss-server.cfg";
+pub const FILE_NAME: &str = "ters-server.cfg";
 
 /// Impostazioni della finestra del centralino.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13,7 +13,7 @@ pub struct Config {
     pub ascolta: String,
     /// Certificato del centralino.
     pub cert_server: PathBuf,
-    /// Radice di fiducia IRSS.
+    /// Radice di fiducia TERS.
     pub radice: PathBuf,
     /// Elenco di revoca.
     pub revoche: PathBuf,
@@ -110,9 +110,9 @@ pub fn exe_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-/// Programma `irss-ca-tool` accanto al centralino, se c'è.
+/// Programma `ters-ca-tool` accanto al centralino, se c'è.
 pub fn find_ca_tool(dir: &Path) -> Option<PathBuf> {
-    for name in ["irss-ca-tool.exe", "irss-ca-tool"] {
+    for name in ["ters-ca-tool.exe", "ters-ca-tool"] {
         let p = dir.join(name);
         if p.is_file() {
             return Some(p);
@@ -128,7 +128,7 @@ mod tests {
 
     #[test]
     fn parse_relativo_e_commenti() {
-        let base = Path::new("/tmp/irss");
+        let base = Path::new("/tmp/ters");
         let cfg = Config::parse(
             "# prova\nascolta = 127.0.0.1:4433\ncert-server = server.der\nradice = ca/radice.anchor\n",
             base,

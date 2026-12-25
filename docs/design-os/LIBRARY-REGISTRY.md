@@ -1,6 +1,6 @@
 # Registro librerie
 
-Nessuna di queste librerie è stata aggiunta al prodotto. Restano riferimenti. IRSS usa egui 0.38.
+Nessuna di queste librerie è stata aggiunta al prodotto. Restano riferimenti. TERS usa egui 0.38.
 
 | Libreria | Licenza | Compatibile col prodotto | Uso |
 |---|---|---|---|
@@ -16,7 +16,7 @@ Nessuna di queste librerie è stata aggiunta al prodotto. Restano riferimenti. I
 | Base UI | MIT | no | riferimento |
 | React Aria | Apache-2.0 | no | riferimento |
 | Tremor | Apache-2.0 | no | riferimento |
-| Lucide / Tabler | ISC / MIT | no nel binario | IRSS disegna icone in egui |
+| Lucide / Tabler | ISC / MIT | no nel binario | TERS disegna icone in egui |
 | Recharts / ECharts | MIT / Apache-2.0 | no | riferimento |
 | TanStack Table / Virtual | MIT | no | riferimento |
 | Floating UI | MIT | no | riferimento |

@@ -509,7 +509,7 @@ fn registri_e_parziali_non_si_vedono_e_non_si_prelevano() {
     let b_dir = tempfile::tempdir().unwrap();
     let logs = b_dir.path().join("registri-sessione");
     std::fs::create_dir_all(&logs).unwrap();
-    std::fs::write(logs.join("sessione.irsslog"), b"altra ditta").unwrap();
+    std::fs::write(logs.join("sessione.terslog"), b"altra ditta").unwrap();
     std::fs::write(b_dir.path().join("registro-file.log"), b"x").unwrap();
     std::fs::write(b_dir.path().join("nota.txt"), b"x").unwrap();
     let (a, b, an, bn) = pair(true, true, a_dir.path(), b_dir.path());
@@ -523,16 +523,16 @@ fn registri_e_parziali_non_si_vedono_e_non_si_prelevano() {
     a.list_remote("Registri-Sessione".into());
     wait_for(&an, |n| matches!(n, Notice::ListFailed { .. }));
     for p in [
-        "registri-sessione/sessione.irsslog",
+        "registri-sessione/sessione.terslog",
         "REGISTRI-SESSIONE",
         "registro-file.log",
-        ".irss-parziali",
+        ".ters-parziali",
         "",
     ] {
         b.incoming(FileMsg::Pull { path: p.into() }.to_bytes());
         wait_for(&bn, |n| matches!(n, Notice::Failed { .. }));
     }
-    assert!(!a_dir.path().join("sessione.irsslog").exists());
+    assert!(!a_dir.path().join("sessione.terslog").exists());
 }
 
 #[cfg(unix)]

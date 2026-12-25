@@ -1,7 +1,7 @@
 @echo off
-rem IRSS - passo 4 (facoltativo): scarica e prepara i modelli di traduzione della chat.
+rem TERS - passo 4 (facoltativo): scarica e prepara i modelli di traduzione della chat.
 rem Serve Python 3 (https://www.python.org/downloads/windows/) e Internet.
-rem I modelli vanno in %USERPROFILE%\IRSS-prova\modelli-traduzione, dove
+rem I modelli vanno in %USERPROFILE%\TERS-prova\modelli-traduzione, dove
 rem prova-windows.ps1 li trova da solo. Usa prepara-modelli-traduzione.py.
 cd /d "%~dp0"
 set "PY=py -3"
@@ -22,11 +22,11 @@ echo TUTTE = tutte le 15 lingue (molti GB, molto tempo)
 set "COPPIE="
 set /p "COPPIE=Scelta: "
 if /i "%COPPIE%"=="TUTTE" (
-  %PY% "%~dp0prepara-modelli-traduzione.py" "%USERPROFILE%\IRSS-prova\modelli-traduzione"
+  %PY% "%~dp0prepara-modelli-traduzione.py" "%USERPROFILE%\TERS-prova\modelli-traduzione"
 ) else (
-  %PY% "%~dp0prepara-modelli-traduzione.py" "%USERPROFILE%\IRSS-prova\modelli-traduzione" it-en en-it it-de de-it en-de de-en
+  %PY% "%~dp0prepara-modelli-traduzione.py" "%USERPROFILE%\TERS-prova\modelli-traduzione" it-en en-it it-de de-it en-de de-en
 )
 if %errorlevel% neq 0 ( echo Preparazione non riuscita: copia il messaggio qui sopra. & pause & exit /b 1 )
 echo.
-echo Modelli pronti in %USERPROFILE%\IRSS-prova\modelli-traduzione
+echo Modelli pronti in %USERPROFILE%\TERS-prova\modelli-traduzione
 pause

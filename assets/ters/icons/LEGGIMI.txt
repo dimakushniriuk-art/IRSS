@@ -1,0 +1,17 @@
+TERS — Icon system
+
+47 simboli: 29 dell'interfaccia, 6 simboli illustrativi, 4 della pagina telefono e 8 della console HTTPS.
+141 SVG individuali in tre varianti, sfondo trasparente.
+I nomi del gruppo ui corrispondono esattamente agli identificatori enum Icon indicati per art.rs.
+I simboli illustrativi hanno viewBox 32x32; le altre icone hanno viewBox 24x24.
+
+dark: #F4F6F8 e #B5FF00 su sfondo grafite #191D21.
+light: #191D21 e verde #527500, scelto per migliore visibilità su bianco.
+mono: currentColor, per SVG inline e tint dinamico (nero predefinito se aperto come file autonomo).
+Gli SVG sono disegnati con tracciati, senza testi visibili, font o immagini raster.
+
+Le varianti Gira/Luce/Microfono/Chiudi corrispondono ai nomi della pagina telefono.
+Salute/Macchine/Tecnici/Sessioni/Richieste/Revoche/Registro/Esci corrispondono alle voci della console.
+signal e ring sono stati disegnati come esempi statici: per dati live/animazioni mantenere la logica originale.
+Le palette possono essere adattate dal prodotto per stati di errore, avviso e disabilitato.
+Importare in Rust via un renderer SVG compatibile (es. caricamento rasterizzato) oppure riportare le geometrie al disegno nativo esistente. Nessun file del repository è stato modificato.

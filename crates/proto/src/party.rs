@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 pub const MAX_TECHS: usize = 10;
 
 /// Prefisso del codice di invito (testo).
-pub const INVITE_PREFIX: &str = "IRSSJ-";
+pub const INVITE_PREFIX: &str = "TERSJ-";
 
 /// Un partecipante visto da macchina, tecnici e console.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,7 +71,7 @@ pub enum PartyOp {
     },
 }
 
-/// Codifica un invito in testo `IRSSJ-…`.
+/// Codifica un invito in testo `TERSJ-…`.
 pub fn invite_to_text(id: &[u8; 16]) -> String {
     format!("{INVITE_PREFIX}{}", data_encoding::BASE32_NOPAD.encode(id))
 }

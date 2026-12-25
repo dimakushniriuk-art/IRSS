@@ -51,7 +51,7 @@ impl NonceStore {
         {
             let mut f = File::create(&tmp)?;
             for (n, exp) in &seen {
-                writeln!(f, "{} {exp}", irss_core_crypto::hex(n))?;
+                writeln!(f, "{} {exp}", ters_core_crypto::hex(n))?;
             }
             f.sync_all()?;
         }
@@ -71,7 +71,7 @@ impl NonceStore {
             return Ok(false);
         }
         if let Some((_, f)) = self.journal.as_mut() {
-            writeln!(f, "{} {expires_at}", irss_core_crypto::hex(&nonce))?;
+            writeln!(f, "{} {expires_at}", ters_core_crypto::hex(&nonce))?;
             f.sync_data()?;
         }
         self.seen.insert(nonce, expires_at);
@@ -115,8 +115,8 @@ mod tests {
     #[test]
     fn sopravvive_al_riavvio() {
         let dir = std::env::temp_dir().join(format!(
-            "irss-nonce-{}",
-            irss_core_crypto::hex(&irss_core_crypto::random_nonce().unwrap())
+            "ters-nonce-{}",
+            ters_core_crypto::hex(&ters_core_crypto::random_nonce().unwrap())
         ));
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("nonces.txt");

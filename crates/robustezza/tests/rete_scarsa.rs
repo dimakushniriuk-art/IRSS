@@ -3,9 +3,9 @@
 //! (Misura completa a 1920×1080: `examples/rete-scarsa.rs`.)
 #![allow(clippy::unwrap_used, missing_docs)]
 
-use irss_robustezza::misura::{prova, stampa};
-use irss_robustezza::rete::Link;
 use std::time::Duration;
+use ters_robustezza::misura::{prova, stampa};
+use ters_robustezza::rete::Link;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn rete_scarsa_sessione_reattiva() {

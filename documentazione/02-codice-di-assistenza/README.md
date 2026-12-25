@@ -36,20 +36,20 @@ Stesso codice con anche il permesso file:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `1b0fd52f507f946fb24cc16f3561ad5e686099b6acecaa3b946bd2d9c8387bd3`
+- Impronta dei sorgenti: `7a4c3e5c317e81adfb897e082ad6259b6761981de021655a199c9309b7d5f564`
 - Sorgenti: `crates/proto`, `crates/ui-client/src/qr.rs`, `crates/ui-tech/src/codice.rs`
-- Programmi: `irss-ui-client`, `irss-server`
+- Programmi: `ters-ui-client`, `ters-server`
 
-### Comandi di `irss-ui-client`
+### Comandi di `ters-ui-client`
 
 ```
-irss-ui-client: customer program
+ters-ui-client: customer program
 
 Commands:
   (none) | finestra [--config FILE]
       full window: insert the key and the PIN, give the technician the code (QR or text),
       accept or reject their request, enable mouse and keyboard only when needed.
-      Settings in irss-cliente.cfg next to the program (or --config FILE).
+      Settings in ters-cliente.cfg next to the program (or --config FILE).
   qr --usb DIR --pin P [--server IP:PORT --cert-server FILE]
       creates the support code signed by the key (with --server it uses the broker clock)
   attendi --server IP:PORT --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE [--schermo-finto] [--senza-perdita] [--cartella-file DIR] [--senza-finestra] [--lingua CODE] [--chiave-registri FILE]
@@ -58,7 +58,7 @@ Commands:
       removing the key closes everything at once. --schermo-finto: test image and input
       only printed (automatic outside Windows). Screen: VP8 video while moving, sharp
       as soon as it stops; --senza-perdita: always sharp (more bandwidth). Received files and file
-      log in --cartella-file (default: IRSS-ricevuti in the user's folder).
+      log in --cartella-file (default: TERS-ricevuti in the user's folder).
       During the session a window opens with chat and «End»
       (--senza-finestra: everything in the terminal). --lingua: customer's chat language
       (default en): the technician translates their messages into it; safety texts arrive
@@ -67,19 +67,19 @@ Commands:
       delivered to the broker (without it: readable copy only on this PC)
 ```
 
-### Comandi di `irss-server`
+### Comandi di `ters-server`
 
 ```
-irss-server: centralino (fase 0)
+ters-server: centralino (fase 0)
 
 Comandi:
   (nessuno) | finestra [--config FILE]
       apre la finestra del centralino e lo accende. Senza --config legge
-      irss-server.cfg accanto al programma; se manca, usa ca/, dati/ e
+      ters-server.cfg accanto al programma; se manca, usa ca/, dati/ e
       server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
-      Se manca la CA e c'e' irss-ca-tool, crea la CA di sviluppo.
+      Se manca la CA e c'e' ters-ca-tool, crea la CA di sviluppo.
   verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
-      verifica un codice di assistenza (testo IRSS1-... o base45)
+      verifica un codice di assistenza (testo TERS1-... o base45)
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR
       avvia centralino + relay (QUIC e TCP sulla stessa porta). Il certificato e la
       chiave restano gli stessi ai riavvii (chiave: FILE.key, oppure --chiave-server).

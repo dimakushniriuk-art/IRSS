@@ -110,7 +110,7 @@ pub enum ApiRequest {
     JoinInvite {
         /// Token di login del tecnico invitato.
         token: [u8; 16],
-        /// Codice `IRSSJ-…`.
+        /// Codice `TERSJ-…`.
         invite: String,
     },
     /// Elenco dei partecipanti della stanza.

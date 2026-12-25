@@ -1,8 +1,14 @@
-# IRSS: piano di lavoro
+# TERS: piano di lavoro
 
 Lista unica dei lavori, da aggiornare a ogni passo chiuso. Le scelte e il loro perché sono in [decisioni.md](decisioni.md); lo stato attuale e da dove ripartire in [stato.md](stato.md). Versione grafica delle fasi: [fasi-di-sviluppo.md](fasi-di-sviluppo.md).
 
 Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per la sicurezza
+
+## Cosa resta da fare (riepilogo, 25 dicembre 2026)
+
+- [x] Design system TERS e rinomina completa IRSS → TERS (richiesta di Dima, 25/12): tema scuro/chiaro, logo, icone, console, telefono, crate, prefissi, documenti. Pull request da mergiare quando Dima lo dice. Dettaglio: [piano-ters.md](piano-ters.md).
+- [ ] Collaudo Windows, DPI, chiavette vere e telefoni veri sul nuovo aspetto TERS.
+- [ ] Rifare le schermate di `documentazione/` delle sessioni (Accetta, barra, chat, file) con il tema TERS.
 
 ## Cosa resta da fare (riepilogo, 24 dicembre 2026)
 
@@ -11,7 +17,7 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [x] Controlli di sessione del tecnico: pausa video, schermo privacy, blocco mouse locale, pausa file; REC automatico; niente ricerca né safety; chat a comparsa e video a tutta finestra (richiesta di Dima, 24/12). Su `main`.
 - [x] Sessione del tecnico, secondo giro: video senza fascia, pulsante REC che salva WebM, barra a gruppi con icone cliccabili anche da spente, chat nel riquadro, riepilogo senza «istruzioni confermate» (richiesta di Dima, 24/12).
 - [x] Controllo di bug: REC a tempo vero anche in pausa, WebM salvato da scheda nascosta, chat e telefono senza sovrapposizione, telefono che resta dove l’ha messo il tecnico, chat che scorre da sola, niente «phone disconnected» se il telefono non è partito (richiesta di Dima, 24/12). Su `main` dopo la PR #41.
-- [x] CONFIG-Sicurezza/coerenza su tutto il progetto: chiavi private `0600` su Unix, ricontrollo USB prima di formattare, modelli fuori pacchetto rifiutati, impronta SDP anomala rifiutata, tetto 32 connessioni per IP sulla pagina del telefono, `irss-server.cfg` come gli altri `.cfg`, CI senza `sim-usb` e rifiuto di `sim-usb` in rilascio anche per ca-tool, cliente, tecnico e centralino. Esito in [audit-sicurezza-coerenza-2026-12-24.md](audit-sicurezza-coerenza-2026-12-24.md). Pull request da mergiare quando Dima lo dice.
+- [x] CONFIG-Sicurezza/coerenza su tutto il progetto: chiavi private `0600` su Unix, ricontrollo USB prima di formattare, modelli fuori pacchetto rifiutati, impronta SDP anomala rifiutata, tetto 32 connessioni per IP sulla pagina del telefono, `ters-server.cfg` come gli altri `.cfg`, CI senza `sim-usb` e rifiuto di `sim-usb` in rilascio anche per ca-tool, cliente, tecnico e centralino. Esito in [audit-sicurezza-coerenza-2026-12-24.md](audit-sicurezza-coerenza-2026-12-24.md). Pull request da mergiare quando Dima lo dice.
 
 ## Cosa resta da fare (riepilogo, 23 dicembre 2026)
 
@@ -54,7 +60,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Aggiornamento automatico della documentazione quando cambia una funzione (`scripts/documentazione.py`, controllo in CI)
 - [x] Layout adattabile di tutte le pagine: contenuto nel riquadro, scorrimento, icone e testi corti (richiesta di Dima, 23/12)
 - [x] Avvio semplice su Windows: un `.bat` per server, cliente, tecnico e aggiornamento (richiesta di Dima, 24/12)
-- [x] Finestra del server: `irss-server` senza argomenti apre l’interfaccia e accende il centralino (richiesta di Dima, 24/12)
+- [x] Finestra del server: `ters-server` senza argomenti apre l’interfaccia e accende il centralino (richiesta di Dima, 24/12)
 - [x] Cliente: prima pagina ridotta a QR e icone; chat comune a comparsa aperta all’avvio della sessione (richiesta di Dima, 24/12). Su `main`.
 - [x] CI Windows: tolto l’import inutilizzato `prelude::*` in `privacy.rs` (24/12). Su `main`.
 - [x] Due `.bat` che configurano le chiavette complete (licenza, programmi, avvio); sulla chiavetta del tecnico il centralino parte insieme al programma del tecnico
@@ -113,9 +119,9 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 ### 5. Chiave del cliente e QR **(c)** `[~]`
 - [x] Interfaccia `HwKey` + prova di presenza con sfida firmata
 - [x] Simulazione su chiavetta USB (`sim-usb`, solo sviluppo, PIN, rilevazione rimozione)
-- [x] Token QR firmato `[v, m, n, iat, exp]`, forma testo `IRSS1-…` (base32) e QR (base45)
+- [x] Token QR firmato `[v, m, n, iat, exp]`, forma testo `TERS1-…` (base32) e QR (base45)
 - [x] Verifica lato server: firma, certificato, revoca, macchina, durata ≤ 10 min, tolleranza orologio, anti-riuso
-- [x] `irss-ui-client qr` e `irss-server verifica-qr` da riga di comando
+- [x] `ters-ui-client qr` e `ters-server verifica-qr` da riga di comando
 - [x] Immagine QR sullo schermo del cliente (`qrcodegen`, MIT; contenuto base45 in modo alfanumerico, correzione media), con codice in testo, icone copia / e-mail / nuovo codice e rinnovo automatico prima della scadenza. Pagina ridotta a QR e icone (24/12). Provato: QR letto da `zbarimg` e incollato nel programma del tecnico → sessione aperta
 - [ ] Controllo di presenza continuo ogni 500 ms durante la sessione
 - [x] Interfaccia `piv` pronta: `PivKey::open` rifiuta finché manca la YubiKey
@@ -125,19 +131,19 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 ## C. Prodotto prima versione
 
 ### 6. Server centralino **(c)** `[~]` (fase 0 fatta; restano FIDO2, monitoraggio, backup)
-- [x] Logica del centralino (`irss_server::Broker`), in memoria: registrazione macchine, login tecnico, richieste, risposte, registro eventi con i motivi di rifiuto
+- [x] Logica del centralino (`ters_server::Broker`), in memoria: registrazione macchine, login tecnico, richieste, risposte, registro eventi con i motivi di rifiuto
 - [x] Autorizzazione tecnico → cliente dal certificato del tecnico; revoca ricontrollata a ogni azione
 - [x] Login del tecnico con sfida monouso (60 s) firmata dalla sua chiave (fase 0: chiave simulata)
-- [x] Centralino di rete `irss-server avvia`: API sullo stesso collegamento QUIC del relay (un solo protocollo, una sola porta), TLS 1.3 con certificato fissato
+- [x] Centralino di rete `ters-server avvia`: API sullo stesso collegamento QUIC del relay (un solo protocollo, una sola porta), TLS 1.3 con certificato fissato
 - [x] **Registro anti-riuso persistente** (in `centralino.sqlite`, scritto prima di accettare; i file `codici-usati.txt` della fase 0 si migrano al primo avvio; errore di scrittura → codice rifiutato). Provato: dopo il riavvio lo stesso codice è rifiutato
 - [x] Verifica QR via API (richiesta di sessione del tecnico)
 - [x] Login della macchina con sfida firmata dalla sua chiave; la macchina resta collegata in uscita e riceve le richieste
 - [x] Ora del centralino per il QR (`qr --server`): niente dipendenza dall'orologio del PC del cliente
-- [x] Registro eventi a catena di hash (`registro.log`); `irss-server verifica-registro`; il server non parte se il registro è alterato; nessuna nuova sessione se il registro non si può scrivere
+- [x] Registro eventi a catena di hash (`registro.log`); `ters-server verifica-registro`; il server non parte se il registro è alterato; nessuna nuova sessione se il registro non si può scrivere
 - [x] Elenco di revoca ricaricato quando il file cambia, senza riavvio
 - [x] Archivio SQLite sul centralino (`centralino.sqlite`): macchine, tecnici, certificati, revoche, richieste, sessioni, blocchi, registri, codici usati. PostgreSQL solo se SQLite non basta
 - [ ] Login FIDO2 vero dei tecnici (webauthn-rs), chiave di riserva
-- [x] Backup automatico dell'archivio (all'avvio e ogni ora, ultime 14 copie) e ripristino (`irss-server ripristina`)
+- [x] Backup automatico dell'archivio (all'avvio e ogni ora, ultime 14 copie) e ripristino (`ters-server ripristina`)
 - [x] Monitoraggio e firma periodica del registro con chiave separata (`registro.firme`, ogni 15 minuti)
 - [x] Console HTTPS (`--console`): login amministratore con chiave, pagine macchine/tecnici/sessioni/richieste/revoche/registro, salute, niente lettura dei contenuti di sessione
 - [x] Certificato del centralino stabile (certificato e chiave restano ai riavvii; `--nome` per il dominio)
@@ -146,13 +152,13 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Richiesta di sessione: tecnico autenticato + QR valido + tecnico abilitato per quel cliente
 - [x] Risposta «Accetta / Rifiuta» firmata dalla chiave del cliente: il centralino non può falsificarla
 - [x] Il cliente può solo ridurre il profilo (vista / controllo / file); rifiuto automatico dopo 2 minuti
-- [x] Prova a riga di comando: `irss-server prova-sessione` (finestra testuale)
+- [x] Prova a riga di comando: `ters-server prova-sessione` (finestra testuale)
 - [x] Interfaccia `hwkey-tech` (`TechKey`) con stub FIDO2 e simulazione `sim-usb`
 - [ ] `hwkey-tech` via webauthn.dll (chiave FIDO2 vera)
 - [x] Finestra grafica «Accetta» (egui) con nome verificato, ruolo, cosa chiede, file da spuntare apposta, conto alla rovescia; lingua della configurazione nella decisione firmata ([interfaccia-cliente.md](interfaccia-cliente.md))
 - [x] **Secondo consenso per mouse e tastiera (richiesta di Dima):** a sessione aperta mouse e tastiera del tecnico partono **bloccati**; il cliente li abilita con un clic e li blocca quando vuole; il tecnico può solo chiederli («Chiedi comando»). Filtro sulla macchina cambiato prima dell'avviso al tecnico, tasti rilasciati al blocco, conferme critiche sospese 1 s dopo ogni evento del tecnico, tutto nel registro di sessione
-- [x] Programma del cliente, finestra completa senza riga di comando: chiave trovata da sola + PIN, certificato della macchina verificato sul PC, codice QR, richiesta, sessione, riepilogo con «Nuova assistenza»; impostazioni in `irss-cliente.cfg`; riconnessione automatica al centralino; chiave tolta → torna inerte
-- [x] App tecnico, finestra completa ([interfaccia-tecnico.md](interfaccia-tecnico.md)): chiave trovata da sola + PIN, certificato del tecnico verificato sul PC, codice incollato (anche da e-mail su più righe) con primo controllo di macchina e scadenza, permessi da chiedere (predefinito: vedere + controllo, file solo se spuntati), stato della richiesta in 4 passi con conto alla rovescia, «Annulla», configurazione `irss-tecnico.cfg`
+- [x] Programma del cliente, finestra completa senza riga di comando: chiave trovata da sola + PIN, certificato della macchina verificato sul PC, codice QR, richiesta, sessione, riepilogo con «Nuova assistenza»; impostazioni in `ters-cliente.cfg`; riconnessione automatica al centralino; chiave tolta → torna inerte
+- [x] App tecnico, finestra completa ([interfaccia-tecnico.md](interfaccia-tecnico.md)): chiave trovata da sola + PIN, certificato del tecnico verificato sul PC, codice incollato (anche da e-mail su più righe) con primo controllo di macchina e scadenza, permessi da chiedere (predefinito: vedere + controllo, file solo se spuntati), stato della richiesta in 4 passi con conto alla rovescia, «Annulla», configurazione `ters-tecnico.cfg`
 - [x] Nuovo stile dell'interfaccia del tecnico (richiesta di Dima: come TeamViewer/AnyDesk ma più deciso e più semplice): tema scuro con accento ambra, schermata unica per collegarsi, attesa con conto alla rovescia, barra mobile, chat a fumetti in colonna, Ctrl+K con tutte le funzioni, riepilogo, cronologia delle sessioni, ritardo del centralino
 - [x] Versione grafica dell'interfaccia (richiesta di Dima: «più grafica e meno stile IT»): tema chiaro con accento corallo per tecnico e cliente, disegni e icone tracciati in egui (`ui-common/art.rs`), colonna di navigazione, anello del certificato, tacche del centralino, attesa animata, barra della sessione a icone, riepilogo illustrato
 - [x] Sessione del tecnico: cliente e macchina verificati sempre visibili, durata, permessi concessi, banda, dove vanno mouse e tastiera, «Termina» e chiusura con conferma, riepilogo con esito del registro, «Nuova assistenza»
@@ -161,13 +167,13 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Profilo predefinito «solo visualizzazione» nella finestra «Accetta»
 
 ### 8. Canale cifrato e relay **(c)** `[~]`
-- [x] Relay QUIC «cieco» (`irss-server relay`): unisce i due capi per ID di sessione, certificato del relay fissato nei client
+- [x] Relay QUIC «cieco» (`ters-server relay`): unisce i due capi per ID di sessione, certificato del relay fissato nei client
 - [x] TLS 1.3 da capo a capo dentro il relay, chiavi temporanee per ogni sessione
 - [x] Legame alle chiavi hardware: firma dell'exporter TLS + ID sessione + ruolo, verificata con il certificato CA e con il nome accettato
 - [x] Test: relay passivo non vede testo né certificati; relay intermediario scoperto da entrambi i capi; tecnico diverso o revocato rifiutato
 - [x] Battito ogni 1 s, chiusura dopo 3 s di silenzio, «Termina» (`/fine`)
 - [x] Chiave tolta → sessione chiusa e tecnico avvisato (misurato ~250 ms nel caso medio, massimo ~500 ms + rete)
-- [x] Prova a tre processi: `irss-server avvia`, `irss-ui-client attendi`, `irss-ui-tech assisti`
+- [x] Prova a tre processi: `ters-server avvia`, `ters-ui-client attendi`, `ters-ui-tech assisti`
 - [x] Il relay accetta solo sessioni accettate dal centralino: ID + login dei due capi, entro 2 minuti dall'«Accetta» per il primo ingresso; poi lo stesso capo può rientrare sulla sessione già accettata (fino a 8 ore, finché non è chiusa)
 - [x] Riconnessione automatica per 60 secondi se cade la rete, sulla sessione già accettata
 - [x] Revoca, durata massima e inattività comunicate dal centralino durante la sessione (`SessionPulse`)
@@ -197,7 +203,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 
 #### 9.2 Video e audio dal cellulare del cliente `[~]` (richiesta di Dima, 22/12) → [video-telefono.md](video-telefono.md)
 - [x] Scelta della tecnica: pagina web WebRTC sul telefono, `str0m` sul tecnico, relay cieco sul centralino
-- [x] Librerie controllate: `str0m` 0.26 sì (MIT/Apache, senza `unsafe`); `opus-rs` usato dietro involucro IRSS senza `unsafe`
+- [x] Librerie controllate: `str0m` 0.26 sì (MIT/Apache, senza `unsafe`); `opus-rs` usato dietro involucro TERS senza `unsafe`
 - [x] Crittografia WebRTC solo Rust (DTLS `dimpl` + SRTP RustCrypto, certificato `rcgen`/`ring`), senza `aws-lc`
 - [x] Invito nel QR (id, segreto, impronta) con verifica reciproca telefono/tecnico: il centralino non può sostituirsi a nessuno dei due
 - [x] Collegamento lato tecnico (crate `phone`): video VP8 decodificato, audio Opus nei due sensi (G.711 di ripiego), richiesta di immagine chiave, chiusura dopo 5 s di silenzio
@@ -205,9 +211,9 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Prova con Chromium vero e fotocamera finta (`prova-telefono` + `scripts/prova-telefono.mjs`): video decodificato dal tecnico, audio nei due sensi
 - [x] Prova automatica in Rust (telefono simulato con `str0m`): video, audio, firme sbagliate rifiutate, chiusura per silenzio
 - [x] Centralino: pagina HTTPS (`--web`, CSP con impronte, limiti per IP e sul corpo), offerta/risposta verso il tecnico in un tunnel QUIC (tipo `T`), porta media UDP (`--media`) inoltrata «cieca», invito monouso 5 min; tunnel solo per il tecnico già entrato nella sessione (`Broker::authorize_phone`)
-- [x] Lato tecnico in rete (`irss_phone::tecnico::avvia`): certificato, invito, tunnel e guida del collegamento
+- [x] Lato tecnico in rete (`ters_phone::tecnico::avvia`): certificato, invito, tunnel e guida del collegamento
 - [x] Prova a browser vero attraverso il centralino (`prova-telefono-centralino`, job CI `telefono`) e prove Rust dell'inoltro: invito monouso, pacchetti solo da/verso l'indirizzo che si è presentato con il nome ICE del tecnico, CSP
-- [ ] Certificato HTTPS pubblico: con Let's Encrypt fuori da IRSS (file PEM in `--web-cert`/`--web-chiave`); rinnovo automatico da valutare
+- [ ] Certificato HTTPS pubblico: con Let's Encrypt fuori da TERS (file PEM in `--web-cert`/`--web-chiave`); rinnovo automatico da valutare
 - [x] Messaggi nel canale cifrato: `PhoneAsk`/`PhoneStop` (cliente → tecnico), `PhoneInvite`/`PhoneState` (tecnico → cliente); indirizzo controllato da entrambi i lati (HTTPS, pagina `/t`, invito nel frammento; HTTP solo verso questo PC)
 - [x] Programma del cliente: scheda «Mostra la macchina con il cellulare» con «Collega il cellulare», QR, pagina mostrata sotto il QR, «Stacca il cellulare»; testi in 5 lingue (bozza); l'indirizzo con il segreto non va mai nella chat né nel registro
 - [x] Il tecnico fa comparire il QR da remoto (pulsante cellulare nella barra e Ctrl+K) e risponde da solo alla richiesta del cliente; il centralino dichiara l'indirizzo della pagina (`--web-indirizzo`)
@@ -219,14 +225,14 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [ ] Audio del tecnico provato con microfono e cuffia veri (nel contenitore di prova non ci sono schede audio)
 - [x] Prova con telefoni veri preparata senza dominio: `prova-windows.ps1 -Telefono` (tunnel HTTPS temporaneo per la pagina, media in Wi-Fi)
 - [ ] Prova su telefoni veri: iPhone (Safari), Android (Chrome, Samsung Internet, Firefox) ← tocca a Dima
-- [x] Audio migliore con Opus: il collegamento usa Opus se il telefono lo offre; G.711 resta come ripiego. Il crate `opus-rs` ha `unsafe` interno; il codice IRSS resta senza `unsafe`
+- [x] Audio migliore con Opus: il collegamento usa Opus se il telefono lo offre; G.711 resta come ripiego. Il crate `opus-rs` ha `unsafe` interno; il codice TERS resta senza `unsafe`
 - [ ] Dominio e certificato HTTPS pubblico (serve da Dima)
 
 ### 10. File e chat `[~]`
 - [x] File a blocchi, SHA-256 del file intero confrontato prima di renderlo visibile; contenuto alterato → scartato
-- [x] Ripresa: il parziale resta (`.irss-parziali`) e lo stesso file riparte dal blocco a cui era arrivato
+- [x] Ripresa: il parziale resta (`.ters-parziali`) e lo stesso file riparte dal blocco a cui era arrivato
 - [x] Nomi resi sicuri (niente cartelle, caratteri vietati, nomi riservati di Windows), nessuna sovrascrittura («nome (1).ext»), avviso per i file eseguibili
-- [x] **File veloci di ogni dimensione (22/12, richiesta di Dima):** si parte subito senza leggere prima tutto il file (chiave di ripresa da nome, dimensione, data, primo e ultimo blocco), SHA-256 calcolato mentre i dati passano su entrambi i capi, blocchi da 1 MiB, compressione LZ4 di ogni blocco solo se risparmia almeno il 10% (mai per zip, video, foto), limite da 4 GiB a 16 TiB, coda dei file da 4 MiB. Misura `cargo run --release -p irss-robustezza --example misura-file [MB] [casuale]`: file misto 100 MB a 100 Mbit/s da 9,1 s a 4,8 s, su 4G da 28,9 s a 15,2 s; file non comprimibile invariato (88 Mbit/s su 100). Nella chat sotto ogni file: dimensione, tempo, MB/s e SHA-256
+- [x] **File veloci di ogni dimensione (22/12, richiesta di Dima):** si parte subito senza leggere prima tutto il file (chiave di ripresa da nome, dimensione, data, primo e ultimo blocco), SHA-256 calcolato mentre i dati passano su entrambi i capi, blocchi da 1 MiB, compressione LZ4 di ogni blocco solo se risparmia almeno il 10% (mai per zip, video, foto), limite da 4 GiB a 16 TiB, coda dei file da 4 MiB. Misura `cargo run --release -p ters-robustezza --example misura-file [MB] [casuale]`: file misto 100 MB a 100 Mbit/s da 9,1 s a 4,8 s, su 4G da 28,9 s a 15,2 s; file non comprimibile invariato (88 Mbit/s su 100). Nella chat sotto ogni file: dimensione, tempo, MB/s e SHA-256
 - [x] File in entrambe le direzioni solo se il cliente ha concesso «file»; controllo su entrambi i capi
 - [x] Registro dei file su entrambi i capi (`registro-file.log`: ora, direzione, nome, dimensione, SHA-256, esito)
 - [x] Chat cifrata nel canale, con lingua di chi scrive (per il passo 11)
@@ -276,7 +282,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Prova con i modelli veri nel job CI `traduzione` (it-en, en-it): 5 frasi corrette, tutti i termini protetti mantenuti, 0,3-0,9 s a frase su CPU
 - [x] **Lingua scelta da ciascuno nella chat (22/12, richiesta di Dima):** menu «Lingua» nella chat del cliente e del tecnico, anche a sessione aperta; l'altro capo lo sa subito (`Hello` ripetuto) e la traduzione si adegua; ognuno sceglie solo la propria; il menu del cliente è sospeso mentre il tecnico usa mouse e tastiera; `/lingua CODICE` nel terminale; cambio scritto nel registro di sessione
 - [x] **15 lingue della chat:** en, it, de, fr, es, pt, pl, ro, nl, ru, uk, tr, zh, hi, sw (scelta di Dima: le più parlate in Europa, Asia, America, più l'Africa). Il programma resta nella sua lingua: cambiare la lingua della chat non cambia i testi della finestra
-- [x] Modelli con più lingue di arrivo: simbolo `>>pol<<`, `>>cmn_Hans<<`, `>>por<<` scritto nel vocabolario e aggiunto da IRSS; lo script rifiuta un modello che lo chiede senza averlo (`--controlla` in CI per tutte le coppie)
+- [x] Modelli con più lingue di arrivo: simbolo `>>pol<<`, `>>cmn_Hans<<`, `>>por<<` scritto nel vocabolario e aggiunto da TERS; lo script rifiuta un modello che lo chiede senza averlo (`--controlla` in CI per tutte le coppie)
 - [x] Testi di sicurezza in inglese per le lingue senza testo approvato (mai tradotti in automatico), con avviso al tecnico
 - [x] Caratteri di riserva per cinese e hindi (Windows: Microsoft YaHei, Nirmala UI); provato a vista su Linux
 - [ ] Arabo: modelli pronti, ma egui mostra male il testo misto da destra a sinistra (un codice «M2» diventa «2M»): da aggiungere quando il testo è riordinato correttamente
@@ -301,10 +307,10 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] `ca-tool chiave-registri` e `ca-tool leggi-registro` (apre e verifica firma e certificato); provato a tre processi
 - [x] Aggiornamenti: manifesto firmato con chiave offline separata dalla CA (componente, canale, versione, scadenza max 90 giorni, SHA-256 dei file)
 - [x] Niente downgrade né ripetizioni (versione più alta mai installata ricordata), manifesto scaduto rifiutato, file riverificati dopo la copia, versione attiva cambiata in modo atomico, versione precedente conservata
-- [x] `ca-tool chiave-aggiornamenti`, `ca-tool firma-aggiornamento`, `irss-updater installa|stato`
-- [x] Scaricamento degli aggiornamenti dal centralino (`irss-updater scarica`), sempre con manifesto firmato
+- [x] `ca-tool chiave-aggiornamenti`, `ca-tool firma-aggiornamento`, `ters-updater installa|stato`
+- [x] Scaricamento degli aggiornamenti dal centralino (`ters-updater scarica`), sempre con manifesto firmato
 - [ ] Chiave dei registri e chiave degli aggiornamenti su hardware offline (oggi: file di sviluppo)
-- [x] Installatore del pilota senza firma (`irss-installer`)
+- [x] Installatore del pilota senza firma (`ters-installer`)
 - [ ] Installatore Windows (MSI) con firma Authenticode: **decisione di Dima: «Aspettare»** (prove e pilota senza firma; certificato Certum o SSL.com prima della vendita, Azure Artifact Signing se nasce una società)
 - [x] Decisione provvisoria: nessun servizio a riposo; il programma del cliente gira solo quando l'operatore lo avvia (vedi decisioni)
 - [ ] Servizio SYSTEM per finestre UAC e schermata di accesso: rimandato alla V2, da rivalutare dopo il pilota
@@ -322,7 +328,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Fuzzing breve guidato dalla copertura in CI (`cargo-fuzz`, 30 s per bersaglio)
 - [ ] Fuzzing prolungato (ore) su macchina dedicata e analisi statica
 - [x] Limite di connessioni sul relay (minaccia D3): indirizzo verificato, 32 aperte e 60 nuove ogni 10 s per IP, 10 000 in tutto, 20 richieste API/s
-- [~] Misure: mouse→schermo su rete buona 103 ms (obiettivo < 150 ms raggiunto); scarsa 611 ms (andata e ritorno 300 ms); pessima 1,6 s (andata e ritorno 600 ms). RAM di `irss-server --help` sotto 150 MB. Client sotto 15 MB: non ancora (finestra di laboratorio dopo strip: cliente ~26 MB, tecnico ~36 MB)
+- [~] Misure: mouse→schermo su rete buona 103 ms (obiettivo < 150 ms raggiunto); scarsa 611 ms (andata e ritorno 300 ms); pessima 1,6 s (andata e ritorno 600 ms). RAM di `ters-server --help` sotto 150 MB. Client sotto 15 MB: non ancora (finestra di laboratorio dopo strip: cliente ~26 MB, tecnico ~36 MB)
 
 ### 14. Penetration test e pilota **(c)** `[ ]`
 - [ ] Penetration test esterno e correzioni

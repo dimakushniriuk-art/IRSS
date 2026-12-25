@@ -1,4 +1,4 @@
-# IRSS: fasi di sviluppo
+# TERS: fasi di sviluppo
 
 16 passi in 5 blocchi, dalla prima decisione al prodotto certificato. Durate indicative prese dal documento di progetto iniziale, non verificate. **(critico)** = passo critico per la sicurezza.
 
@@ -47,11 +47,11 @@ Durata indicativa: 3–4 settimane
 
 **Finito quando:** Una modifica di prova passa tutta la catena: revisione, controlli automatici, SBOM e binario firmato.
 
-### 4. CA IRSS offline e nucleo crittografico (critico)
+### 4. CA TERS offline e nucleo crittografico (critico)
 
 Durata indicativa: 3–4 settimane
 
-- ca-tool: programma offline per creare la radice IRSS (su YubiKey o HSM, cerimonia a due persone) e firmare i certificati.
+- ca-tool: programma offline per creare la radice TERS (su YubiKey o HSM, cerimonia a due persone) e firmare i certificati.
 - Formato dei certificati di macchina (ID, seriale chiave, chiave pubblica P-256, cliente) e di tecnico (nome, ruolo, chiave FIDO2, clienti, scadenza).
 - Elenco di revoca firmato con scadenza breve.
 - core-crypto e proto: messaggi in CBOR, firme e verifiche P-256, test con vettori noti e fuzzing dei parser.
@@ -137,7 +137,7 @@ Durata indicativa: 4–6 settimane
 
 - OPUS-MT in locale sul PC del tecnico (candle, modelli int8) per italiano, inglese, tedesco, francese, spagnolo.
 - Termini protetti: codici errore, ricambi, parametri sostituiti con segnaposto e rimessi identici.
-- Glossario IRSS dei termini tecnici per lingua.
+- Glossario TERS dei termini tecnici per lingua.
 - Originale sempre visibile sotto la traduzione; attribuzione CC-BY dei modelli.
 
 **Finito quando:** Su un set di frasi tecniche di prova nessun termine protetto viene alterato e la qualità è accettata da un madrelingua.
@@ -148,7 +148,7 @@ Durata indicativa: 3–4 settimane
 
 - Registro di sessione creato dagli endpoint (chat in due versioni, file, motivo di chiusura), cifrato e caricato sul server.
 - Installatore Windows firmato; nessun servizio attivo a riposo.
-- Updater: pacchetti firmati con chiave IRSS offline, verifica prima dell'installazione, niente ritorno a versioni vulnerabili.
+- Updater: pacchetti firmati con chiave TERS offline, verifica prima dell'installazione, niente ritorno a versioni vulnerabili.
 - Decisione su un servizio SYSTEM per UAC e schermata di login (oppure limite documentato).
 
 **Finito quando:** Un aggiornamento con firma sbagliata viene rifiutato; ogni sessione chiusa ha il suo registro completo.

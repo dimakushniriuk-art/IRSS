@@ -2651,21 +2651,21 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-ca-tool"
+name = "ters-ca-tool"
 version = "0.0.0"
 dependencies = [
  "ciborium",
- "irss-core-crypto",
- "irss-hwkey-client",
- "irss-proto",
- "irss-updater",
+ "ters-core-crypto",
+ "ters-hwkey-client",
+ "ters-proto",
+ "ters-updater",
  "serde",
  "serde_bytes",
  "zeroize",
 ]
 
 [[package]]
-name = "irss-chat"
+name = "ters-chat"
 version = "0.0.0"
 dependencies = [
  "ciborium",
@@ -2674,7 +2674,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-core-crypto"
+name = "ters-core-crypto"
 version = "0.0.0"
 dependencies = [
  "aes-gcm",
@@ -2687,7 +2687,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-files"
+name = "ters-files"
 version = "0.0.0"
 dependencies = [
  "ciborium",
@@ -2701,11 +2701,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-hwkey-client"
+name = "ters-hwkey-client"
 version = "0.0.0"
 dependencies = [
  "ciborium",
- "irss-core-crypto",
+ "ters-core-crypto",
  "serde",
  "serde_bytes",
  "thiserror 2.0.21",
@@ -2713,32 +2713,32 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-hwkey-tech"
+name = "ters-hwkey-tech"
 version = "0.0.0"
 dependencies = [
- "irss-core-crypto",
- "irss-hwkey-client",
+ "ters-core-crypto",
+ "ters-hwkey-client",
  "thiserror 2.0.21",
 ]
 
 [[package]]
-name = "irss-input"
+name = "ters-input"
 version = "0.0.0"
 dependencies = [
  "ciborium",
  "enigo",
- "irss-proto",
+ "ters-proto",
  "serde",
  "thiserror 2.0.21",
  "winsafe",
 ]
 
 [[package]]
-name = "irss-installer"
+name = "ters-installer"
 version = "0.0.0"
 
 [[package]]
-name = "irss-phone"
+name = "ters-phone"
 version = "0.0.0"
 dependencies = [
  "aes",
@@ -2747,8 +2747,8 @@ dependencies = [
  "dimpl",
  "getrandom 0.4.4",
  "hmac",
- "irss-screen",
- "irss-transport",
+ "ters-screen",
+ "ters-transport",
  "opus-rs",
  "rcgen",
  "serde_json",
@@ -2762,32 +2762,32 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-proto"
+name = "ters-proto"
 version = "0.0.0"
 dependencies = [
  "ciborium",
  "data-encoding",
- "irss-core-crypto",
+ "ters-core-crypto",
  "serde",
  "serde_bytes",
  "thiserror 2.0.21",
 ]
 
 [[package]]
-name = "irss-robustezza"
+name = "ters-robustezza"
 version = "0.0.0"
 dependencies = [
- "irss-chat",
- "irss-core-crypto",
- "irss-files",
- "irss-input",
- "irss-proto",
- "irss-screen",
- "irss-server",
- "irss-translate",
- "irss-transport",
- "irss-ui-common",
- "irss-updater",
+ "ters-chat",
+ "ters-core-crypto",
+ "ters-files",
+ "ters-input",
+ "ters-proto",
+ "ters-screen",
+ "ters-server",
+ "ters-translate",
+ "ters-transport",
+ "ters-ui-common",
+ "ters-updater",
  "lz4_flex",
  "proptest",
  "sha2",
@@ -2796,7 +2796,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-screen"
+name = "ters-screen"
 version = "0.0.0"
 dependencies = [
  "ciborium",
@@ -2812,7 +2812,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-server"
+name = "ters-server"
 version = "0.0.0"
 dependencies = [
  "bytes",
@@ -2821,11 +2821,12 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
- "irss-core-crypto",
- "irss-hwkey-client",
- "irss-phone",
- "irss-proto",
- "irss-transport",
+ "ters-core-crypto",
+ "ters-hwkey-client",
+ "ters-phone",
+ "ters-proto",
+ "ters-transport",
+ "ters-ui-common",
  "rcgen",
  "rusqlite",
  "rustls",
@@ -2837,7 +2838,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-translate"
+name = "ters-translate"
 version = "0.0.0"
 dependencies = [
  "candle-core",
@@ -2853,14 +2854,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-transport"
+name = "ters-transport"
 version = "0.0.0"
 dependencies = [
  "aes-gcm",
  "bytes",
  "ciborium",
- "irss-core-crypto",
- "irss-proto",
+ "ters-core-crypto",
+ "ters-proto",
  "quinn",
  "rcgen",
  "rustls",
@@ -2872,20 +2873,20 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-ui-client"
+name = "ters-ui-client"
 version = "0.0.0"
 dependencies = [
  "eframe",
- "irss-chat",
- "irss-core-crypto",
- "irss-files",
- "irss-hwkey-client",
- "irss-input",
- "irss-proto",
- "irss-screen",
- "irss-server",
- "irss-transport",
- "irss-ui-common",
+ "ters-chat",
+ "ters-core-crypto",
+ "ters-files",
+ "ters-hwkey-client",
+ "ters-input",
+ "ters-proto",
+ "ters-screen",
+ "ters-server",
+ "ters-transport",
+ "ters-ui-common",
  "qrcodegen",
  "tempfile",
  "tokio",
@@ -2893,18 +2894,18 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-ui-common"
+name = "ters-ui-common"
 version = "0.0.0"
 dependencies = [
  "egui",
  "image",
- "irss-chat",
- "irss-core-crypto",
- "irss-files",
- "irss-proto",
- "irss-screen",
- "irss-translate",
- "irss-transport",
+ "ters-chat",
+ "ters-core-crypto",
+ "ters-files",
+ "ters-proto",
+ "ters-screen",
+ "ters-translate",
+ "ters-transport",
  "jiff",
  "krilla",
  "rfd",
@@ -2916,22 +2917,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-ui-tech"
+name = "ters-ui-tech"
 version = "0.0.0"
 dependencies = [
  "cpal",
  "eframe",
  "image",
- "irss-chat",
- "irss-core-crypto",
- "irss-hwkey-client",
- "irss-input",
- "irss-phone",
- "irss-proto",
- "irss-screen",
- "irss-translate",
- "irss-transport",
- "irss-ui-common",
+ "ters-chat",
+ "ters-core-crypto",
+ "ters-hwkey-client",
+ "ters-input",
+ "ters-phone",
+ "ters-proto",
+ "ters-screen",
+ "ters-translate",
+ "ters-transport",
+ "ters-ui-common",
  "rfd",
  "rqrr",
  "tempfile",
@@ -2939,13 +2940,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-updater"
+name = "ters-updater"
 version = "0.0.0"
 dependencies = [
  "ciborium",
- "irss-core-crypto",
- "irss-proto",
- "irss-transport",
+ "ters-core-crypto",
+ "ters-proto",
+ "ters-transport",
  "serde",
  "serde_bytes",
  "tempfile",

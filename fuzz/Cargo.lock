@@ -1061,7 +1061,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-chat"
+name = "ters-chat"
 version = "0.0.0"
 dependencies = [
  "ciborium",
@@ -1070,7 +1070,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-core-crypto"
+name = "ters-core-crypto"
 version = "0.0.0"
 dependencies = [
  "aes-gcm",
@@ -1083,7 +1083,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-files"
+name = "ters-files"
 version = "0.0.0"
 dependencies = [
  "ciborium",
@@ -1096,42 +1096,42 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-fuzz"
+name = "ters-fuzz"
 version = "0.0.0"
 dependencies = [
- "irss-chat",
- "irss-files",
- "irss-input",
- "irss-proto",
- "irss-screen",
+ "ters-chat",
+ "ters-files",
+ "ters-input",
+ "ters-proto",
+ "ters-screen",
  "libfuzzer-sys",
 ]
 
 [[package]]
-name = "irss-input"
+name = "ters-input"
 version = "0.0.0"
 dependencies = [
  "ciborium",
  "enigo",
- "irss-proto",
+ "ters-proto",
  "serde",
  "thiserror",
 ]
 
 [[package]]
-name = "irss-proto"
+name = "ters-proto"
 version = "0.0.0"
 dependencies = [
  "ciborium",
  "data-encoding",
- "irss-core-crypto",
+ "ters-core-crypto",
  "serde",
  "serde_bytes",
  "thiserror",
 ]
 
 [[package]]
-name = "irss-screen"
+name = "ters-screen"
 version = "0.0.0"
 dependencies = [
  "ciborium",

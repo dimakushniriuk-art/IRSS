@@ -1,8 +1,8 @@
 //! Dati casuali contro ogni lettore di formati: nessun panico, solo errori.
 #![allow(clippy::unwrap_used, clippy::panic, missing_docs)]
 
-use irss_proto::*;
 use proptest::prelude::*;
+use ters_proto::*;
 
 fn cfg() -> ProptestConfig {
     ProptestConfig {
@@ -52,26 +52,26 @@ proptest! {
 
     #[test]
     fn messaggi_del_canale(b in bytes()) {
-        if let Ok(w) = irss_chat::ChatWire::from_bytes(&b) {
-            let mut t = irss_chat::Chat::new(irss_chat::Side::Technician, "it");
-            let mut m = irss_chat::Chat::new(irss_chat::Side::Machine, "de");
+        if let Ok(w) = ters_chat::ChatWire::from_bytes(&b) {
+            let mut t = ters_chat::Chat::new(ters_chat::Side::Technician, "it");
+            let mut m = ters_chat::Chat::new(ters_chat::Side::Machine, "de");
             let _ = t.receive(w.clone());
             let _ = m.receive(w);
         }
-        let _ = irss_files::FileMsg::from_bytes(&b);
-        if let Ok(ev) = irss_input::InputEvent::from_bytes(&b) {
-            let mut g = irss_input::InputGate::new(Profile::FULL);
+        let _ = ters_files::FileMsg::from_bytes(&b);
+        if let Ok(ev) = ters_input::InputEvent::from_bytes(&b) {
+            let mut g = ters_input::InputGate::new(Profile::FULL);
             let _ = g.check(ev, std::time::Instant::now());
             let _ = g.release_all();
         }
-        let mut d = irss_screen::Decoder::new();
+        let mut d = ters_screen::Decoder::new();
         let _ = d.apply(&b);
     }
 
     #[test]
     fn schermo_dati_casuali(msgs in prop::collection::vec(bytes(), 1..4)) {
         // Più messaggi di fila sullo stesso decodificatore: lo stato non deve rompersi.
-        let mut d = irss_screen::Decoder::new();
+        let mut d = ters_screen::Decoder::new();
         for m in &msgs {
             let _ = d.apply(m);
         }
@@ -79,29 +79,29 @@ proptest! {
 
     #[test]
     fn aggiornamenti_e_cifratura(b in bytes()) {
-        let k = irss_core_crypto::SoftKey::generate().unwrap();
-        use irss_core_crypto::Signer;
-        let _ = irss_updater::Manifest::open(&b, &k.public_key());
-        let _ = irss_core_crypto::open_sealed(&k, b"x", &b);
-        let _ = irss_core_crypto::PublicKey::from_sec1(&b);
+        let k = ters_core_crypto::SoftKey::generate().unwrap();
+        use ters_core_crypto::Signer;
+        let _ = ters_updater::Manifest::open(&b, &k.public_key());
+        let _ = ters_core_crypto::open_sealed(&k, b"x", &b);
+        let _ = ters_core_crypto::PublicKey::from_sec1(&b);
     }
 
     #[test]
     fn testi(s in ".{0,400}") {
         let _ = SignedQr::parse(&s);
-        let _ = irss_proto::base45::decode(&s);
-        let _ = irss_ui_common::parse_console(&s);
-        let _ = irss_files::safe_name(&s);
-        let _ = irss_files::safe_rel_path(&s);
-        let _ = irss_files::is_executable(&s);
-        let _ = irss_translate::Glossary::parse(&s);
-        let _ = s.parse::<irss_updater::Version>();
+        let _ = ters_proto::base45::decode(&s);
+        let _ = ters_ui_common::parse_console(&s);
+        let _ = ters_files::safe_name(&s);
+        let _ = ters_files::safe_rel_path(&s);
+        let _ = ters_files::is_executable(&s);
+        let _ = ters_translate::Glossary::parse(&s);
+        let _ = s.parse::<ters_updater::Version>();
     }
 
     /// I nomi dei file ricevuti, una volta ripuliti, non escono mai dalla cartella.
     #[test]
     fn nomi_di_file_sicuri(s in ".{0,300}") {
-        if let Ok(n) = irss_files::safe_name(&s) {
+        if let Ok(n) = ters_files::safe_name(&s) {
             prop_assert!(!n.is_empty());
             prop_assert!(!n.contains('/') && !n.contains('\\') && !n.contains(':'));
             prop_assert!(n != "." && n != "..");
@@ -113,11 +113,11 @@ proptest! {
     #[test]
     fn termini_protetti_tornano_uguali(s in "[ -~àèéìòù«»\n]{0,300}") {
         prop_assume!(!s.contains("ZQ"));
-        let g = irss_translate::Glossary::default();
-        let p = irss_translate::protect(&s, &g, "it", "en");
-        prop_assert_eq!(irss_translate::restore(&p.masked, &p), s.clone());
+        let g = ters_translate::Glossary::default();
+        let p = ters_translate::protect(&s, &g, "it", "en");
+        prop_assert_eq!(ters_translate::restore(&p.masked, &p), s.clone());
         prop_assert!(p.restore_checked(&p.masked).is_some());
-        let all: String = irss_translate::split_sentences(&s).into_iter().map(|x| x.0).collect();
+        let all: String = ters_translate::split_sentences(&s).into_iter().map(|x| x.0).collect();
         prop_assert_eq!(all, s);
     }
 }

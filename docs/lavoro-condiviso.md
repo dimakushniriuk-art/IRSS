@@ -1,6 +1,6 @@
-# IRSS: lavoro da Claude Code e da Cursor
+# TERS: lavoro da Claude Code e da Cursor
 
-Dima può lavorare su IRSS da Claude Code e da Cursor. I due strumenti non condividono la chat, la memoria interna né i file non salvati. Condividono solo ciò che è nel repository GitHub.
+Dima può lavorare su TERS da Claude Code e da Cursor. I due strumenti non condividono la chat, la memoria interna né i file non salvati. Condividono solo ciò che è nel repository GitHub.
 
 Repository: https://github.com/dimakushniriuk-art/IRSS  
 Ramo ufficiale: `main`

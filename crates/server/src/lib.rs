@@ -1,4 +1,4 @@
-//! IRSS - logica del centralino.
+//! TERS - logica del centralino.
 //!
 //! Il centralino mette in contatto tecnico e macchina, ma **non può aprire
 //! sessioni da solo**: servono il certificato del tecnico emesso dalla CA, il QR
@@ -13,13 +13,13 @@ pub mod store;
 pub mod web;
 
 use audit::AuditLog;
-use irss_core_crypto::{Domain, NONCE_LEN, hex, random_nonce};
-use irss_proto::{
+use std::collections::HashMap;
+use std::path::Path;
+use ters_core_crypto::{Domain, NONCE_LEN, hex, random_nonce};
+use ters_proto::{
     ApiRequest, ApiResponse, ApiState, CertBody, CertKind, Certificate, NonceStore, PendingView,
     Profile, ProtoError, QrPolicy, RevocationList, SignedDecision, SignedQr, TrustAnchor,
 };
-use std::collections::HashMap;
-use std::path::Path;
 
 /// Validità di una sfida di login (secondi).
 pub const LOGIN_CHALLENGE_TTL: u64 = 60;
@@ -54,7 +54,7 @@ pub enum BrokerError {
     Proto(#[from] ProtoError),
     /// Errore crittografico.
     #[error(transparent)]
-    Crypto(#[from] irss_core_crypto::CryptoError),
+    Crypto(#[from] ters_core_crypto::CryptoError),
     /// Sfida di login sconosciuta, già usata o scaduta.
     #[error("login challenge invalid or expired")]
     BadChallenge,
@@ -516,7 +516,7 @@ impl Broker {
     }
 
     /// Elenco in uso se la firma è della CA, anche quando è scaduto.
-    fn authentic_crl(&self, now: u64) -> Option<irss_proto::RevocationBody> {
+    fn authentic_crl(&self, now: u64) -> Option<ters_proto::RevocationBody> {
         match self.crl.verify(&self.anchor, now) {
             Ok(b) => Some(b),
             Err(ProtoError::StaleRevocationList) => self.crl.peek().ok(),
@@ -827,7 +827,7 @@ impl Broker {
             self.log_parts.remove(token);
             return self.fail(now, "registro di sessione", BrokerError::NotLoggedIn);
         }
-        let max = (irss_proto::session_log::MAX_SEALED + 256) as u64;
+        let max = (ters_proto::session_log::MAX_SEALED + 256) as u64;
         let (t, buf) = self
             .log_parts
             .entry(*token)
@@ -835,7 +835,7 @@ impl Broker {
         let ok = total <= max
             && *t == total
             && offset == buf.len() as u64
-            && data.len() <= irss_proto::api::LOG_PART
+            && data.len() <= ters_proto::api::LOG_PART
             && offset + data.len() as u64 <= total
             && (!data.is_empty() || offset == total);
         if !ok {
@@ -843,7 +843,7 @@ impl Broker {
             return self.fail(
                 now,
                 "registro di sessione",
-                BrokerError::Proto(irss_proto::ProtoError::Decode(
+                BrokerError::Proto(ters_proto::ProtoError::Decode(
                     "pezzo di registro non valido".into(),
                 )),
             );
@@ -870,7 +870,7 @@ impl Broker {
             .filter(|s| s.expires >= now)
             .map(|s| s.cert.clone())
             .ok_or(BrokerError::NotLoggedIn)?;
-        let sealed = irss_proto::SealedLog::from_bytes(bytes)?;
+        let sealed = ters_proto::SealedLog::from_bytes(bytes)?;
         let acc = self
             .accepted
             .get(&sealed.session)
@@ -886,11 +886,11 @@ impl Broker {
         if acc.stored[slot] {
             return Err(BrokerError::LogAlreadyStored);
         }
-        let hash = irss_core_crypto::sha256(bytes);
+        let hash = ters_core_crypto::sha256(bytes);
         let mut log_path = None;
         if let Some(dir) = &self.logs_dir {
             std::fs::create_dir_all(dir).map_err(|e| BrokerError::LogStorage(e.to_string()))?;
-            let path = dir.join(format!("{}-{}.irsslog", hex(&sealed.session), sealed.role));
+            let path = dir.join(format!("{}-{}.terslog", hex(&sealed.session), sealed.role));
             std::fs::write(&path, bytes).map_err(|e| BrokerError::LogStorage(e.to_string()))?;
             log_path = Some(path);
         }
@@ -1014,7 +1014,7 @@ impl Broker {
         }
         if let Some(room) = req.room {
             let room = self.rooms.get(&room).ok_or(BrokerError::UnknownRequest)?;
-            if room.members.len() >= irss_proto::MAX_TECHS {
+            if room.members.len() >= ters_proto::MAX_TECHS {
                 return Err(BrokerError::RoomFull);
             }
         }
@@ -1701,7 +1701,7 @@ impl Broker {
             let Some(name) = name.to_str() else {
                 continue;
             };
-            if !name.ends_with(".irsslog") {
+            if !name.ends_with(".terslog") {
                 continue;
             }
             let Ok(bytes) = std::fs::read(e.path()) else {
@@ -1709,7 +1709,7 @@ impl Broker {
             };
             v.push((
                 name.to_owned(),
-                hex(&irss_core_crypto::sha256(&bytes)),
+                hex(&ters_core_crypto::sha256(&bytes)),
                 format!("{} byte", bytes.len()),
             ));
         }
@@ -1773,7 +1773,7 @@ impl Broker {
     /// Firma periodica della catena, se il registro è su disco.
     pub fn seal_audit(
         &mut self,
-        key: &dyn irss_core_crypto::Signer,
+        key: &dyn ters_core_crypto::Signer,
         now: u64,
     ) -> Result<(), String> {
         let Some(dir) = self.logs_dir.as_ref().and_then(|p| p.parent()) else {

@@ -1,5 +1,5 @@
 ---
-description: Sistema colore IRSS e contrasto
+description: Sistema colore TERS e contrasto
 alwaysApply: false
 globs:
   - crates/ui-*/**

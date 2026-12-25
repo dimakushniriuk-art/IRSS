@@ -1,7 +1,7 @@
 //! Simulatore di rete scarsa: un inoltro UDP tra un programma e il relay che
 //! aggiunge ritardo, limite di banda, coda limitata e perdita di pacchetti.
 //!
-//! Serve a misurare IRSS in condizioni realistiche (4G debole, ADSL lontana,
+//! Serve a misurare TERS in condizioni realistiche (4G debole, ADSL lontana,
 //! satellite) senza strumenti di sistema: funziona su Linux, Windows e in CI.
 
 use std::collections::HashMap;

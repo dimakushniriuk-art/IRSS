@@ -1,4 +1,4 @@
-﻿# IRSS - prova di schermo e controllo su un solo PC Windows (solo sviluppo).
+﻿# TERS - prova di schermo e controllo su un solo PC Windows (solo sviluppo).
 #
 # Uso (nella cartella con gli .exe):
 #   powershell -ExecutionPolicy Bypass -File .\prova-windows.ps1
@@ -18,7 +18,7 @@
 # valido); video e audio vanno diretti dal telefono a questo PC sulla rete
 # Wi-Fi (porta UDP 3478). Il telefono deve essere sulla stessa rete Wi-Fi.
 #
-# Senza parametri le due "chiavi" sono cartelle in %USERPROFILE%\IRSS-prova.
+# Senza parametri le due "chiavi" sono cartelle in %USERPROFILE%\TERS-prova.
 # Con le chiavette USB, togliendo quella del cliente la sessione si chiude.
 param(
     [string]$ChiaveCliente = "",
@@ -31,7 +31,7 @@ param(
 if ($Telefono) { $FinestraCliente = $true }
 $ErrorActionPreference = "Stop"
 $B = $PSScriptRoot
-$D = Join-Path $env:USERPROFILE "IRSS-prova"
+$D = Join-Path $env:USERPROFILE "TERS-prova"
 New-Item -ItemType Directory -Force $D | Out-Null
 Set-Location $D
 if (-not $ChiaveCliente) { $ChiaveCliente = Join-Path $D "chiave-cliente" }
@@ -58,23 +58,23 @@ function Esegui([string]$exe, [string[]]$argomenti) {
 }
 function Q([string]$s) { '"' + $s + '"' }
 
-Write-Host "== IRSS: preparazione della prova in $D"
-Get-Process irss-server, irss-ui-client, irss-ui-tech -ErrorAction SilentlyContinue | Stop-Process -Force
+Write-Host "== TERS: preparazione della prova in $D"
+Get-Process ters-server, ters-ui-client, ters-ui-tech -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Milliseconds 500
 
 if (-not (Test-Path (Join-Path $D "ca\radice.anchor"))) {
-    Esegui "irss-ca-tool.exe" @("init", "--ca", "ca", "--dev")
+    Esegui "ters-ca-tool.exe" @("init", "--ca", "ca", "--dev")
 }
 # Elenco di revoca sempre fresco (vale 7 giorni).
-Esegui "irss-ca-tool.exe" @("revoca", "--ca", "ca")
+Esegui "ters-ca-tool.exe" @("revoca", "--ca", "ca")
 
-if (-not (Test-Path (Join-Path $ChiaveCliente "IRSS-SIM\machine.cert"))) {
-    Esegui "irss-ca-tool.exe" @("prepara-chiavetta", "--usb", $ChiaveCliente, "--seriale", "SIM-0001", "--pin", $PinCliente)
-    Esegui "irss-ca-tool.exe" @("emetti-macchina", "--ca", "ca", "--usb", $ChiaveCliente, "--pin", $PinCliente, "--macchina", "MAC-0001", "--cliente", "Cliente Prova")
+if (-not (Test-Path (Join-Path $ChiaveCliente "TERS-SIM\machine.cert"))) {
+    Esegui "ters-ca-tool.exe" @("prepara-chiavetta", "--usb", $ChiaveCliente, "--seriale", "SIM-0001", "--pin", $PinCliente)
+    Esegui "ters-ca-tool.exe" @("emetti-macchina", "--ca", "ca", "--usb", $ChiaveCliente, "--pin", $PinCliente, "--macchina", "MAC-0001", "--cliente", "Cliente Prova")
 }
-if (-not (Test-Path (Join-Path $ChiaveTecnico "IRSS-SIM\technician.cert"))) {
-    Esegui "irss-ca-tool.exe" @("prepara-chiavetta", "--usb", $ChiaveTecnico, "--seriale", "SIM-T1", "--pin", $PinTecnico)
-    Esegui "irss-ca-tool.exe" @("emetti-tecnico", "--ca", "ca", "--usb", $ChiaveTecnico, "--pin", $PinTecnico, "--nome", "Mario Rossi", "--ruolo", "Tecnico IRSS", "--clienti", "Cliente Prova")
+if (-not (Test-Path (Join-Path $ChiaveTecnico "TERS-SIM\technician.cert"))) {
+    Esegui "ters-ca-tool.exe" @("prepara-chiavetta", "--usb", $ChiaveTecnico, "--seriale", "SIM-T1", "--pin", $PinTecnico)
+    Esegui "ters-ca-tool.exe" @("emetti-tecnico", "--ca", "ca", "--usb", $ChiaveTecnico, "--pin", $PinTecnico, "--nome", "Mario Rossi", "--ruolo", "Tecnico TERS", "--clienti", "Cliente Prova")
 }
 
 $ExtraServer = @()
@@ -125,14 +125,14 @@ if ($Telefono) {
 
 Write-Host "== Avvio del centralino (finestra 1)"
 Remove-Item -ErrorAction SilentlyContinue (Join-Path $D "server.der")
-Start-Process -FilePath (Join-Path $B "irss-server.exe") -WorkingDirectory $D -ArgumentList (@(
+Start-Process -FilePath (Join-Path $B "ters-server.exe") -WorkingDirectory $D -ArgumentList (@(
     "avvia", "--ascolta", $Server, "--cert-server", "server.der",
     "--radice", (Q "ca\radice.anchor"), "--revoche", (Q "ca\revoche.crl"), "--dati", "dati") + $ExtraServer)
 for ($i = 0; $i -lt 50 -and -not (Test-Path (Join-Path $D "server.der")); $i++) { Start-Sleep -Milliseconds 200 }
 if (-not (Test-Path (Join-Path $D "server.der"))) { throw "il centralino non è partito" }
 
 if ($FinestraCliente) {
-    ScriviUtf8SenzaBom (Join-Path $D "irss-cliente.cfg") @(
+    ScriviUtf8SenzaBom (Join-Path $D "ters-cliente.cfg") @(
         "# Scritto da prova-windows.ps1",
         "server = $Server",
         "cert-server = server.der",
@@ -140,7 +140,7 @@ if ($FinestraCliente) {
         "revoche = ca\revoche.crl",
         "chiave = $ChiaveCliente"
     )
-    ScriviUtf8SenzaBom (Join-Path $D "irss-tecnico.cfg") (@(
+    ScriviUtf8SenzaBom (Join-Path $D "ters-tecnico.cfg") (@(
         "# Scritto da prova-windows.ps1",
         "server = $Server",
         "cert-server = server.der",
@@ -149,10 +149,10 @@ if ($FinestraCliente) {
         "chiave = $ChiaveTecnico"
     ) + $RigaModelli)
     Write-Host "== Avvio della finestra del cliente e della finestra del tecnico"
-    Start-Process -FilePath (Join-Path $B "irss-ui-client.exe") -WorkingDirectory $D -ArgumentList @(
-        "finestra", "--config", (Q (Join-Path $D "irss-cliente.cfg")))
-    Start-Process -FilePath (Join-Path $B "irss-ui-tech.exe") -WorkingDirectory $D -ArgumentList @(
-        "finestra", "--config", (Q (Join-Path $D "irss-tecnico.cfg")))
+    Start-Process -FilePath (Join-Path $B "ters-ui-client.exe") -WorkingDirectory $D -ArgumentList @(
+        "finestra", "--config", (Q (Join-Path $D "ters-cliente.cfg")))
+    Start-Process -FilePath (Join-Path $B "ters-ui-tech.exe") -WorkingDirectory $D -ArgumentList @(
+        "finestra", "--config", (Q (Join-Path $D "ters-tecnico.cfg")))
     Write-Host ""
     Write-Host "Cliente: PIN $PinCliente e Invio, poi «Copia codice»."
     Write-Host "Tecnico: PIN $PinTecnico e Invio, Ctrl+V nel campo del codice, «COLLEGATI»."
@@ -160,7 +160,7 @@ if ($FinestraCliente) {
     if ($Telefono) {
         Write-Host ""
         Write-Host "CELLULARE (stessa rete Wi-Fi del PC):"
-        Write-Host " - Se Windows chiede il permesso per irss-server: spunta «Reti private» e consenti."
+        Write-Host " - Se Windows chiede il permesso per ters-server: spunta «Reti private» e consenti."
         Write-Host " - Cliente: «Collega il cellulare» (oppure il tecnico: pulsante col telefono nella barra)."
         Write-Host " - Inquadra il QR con la fotocamera del telefono, apri il link, «Avvia fotocamera», consenti fotocamera e microfono."
         Write-Host " - Il video compare nella finestra «Cellulare del cliente» del tecnico. Meglio con la cuffia sul PC."
@@ -169,21 +169,21 @@ if ($FinestraCliente) {
 }
 
 Write-Host "== Avvio del programma del cliente (finestra 2)"
-Start-Process -FilePath (Join-Path $B "irss-ui-client.exe") -WorkingDirectory $D -ArgumentList @(
+Start-Process -FilePath (Join-Path $B "ters-ui-client.exe") -WorkingDirectory $D -ArgumentList @(
     "attendi", "--server", $Server, "--cert-server", "server.der",
     "--usb", (Q $ChiaveCliente), "--pin", $PinCliente,
     "--radice", (Q "ca\radice.anchor"), "--revoche", (Q "ca\revoche.crl"))
 Start-Sleep -Seconds 3
 
 $ErrorActionPreference = "Continue"
-$qr = & (Join-Path $B "irss-ui-client.exe") qr --usb $ChiaveCliente --pin $PinCliente --server $Server --cert-server server.der 2>&1 | Out-String
-$m = [regex]::Match($qr, "IRSS1-[A-Z0-9]+")
+$qr = & (Join-Path $B "ters-ui-client.exe") qr --usb $ChiaveCliente --pin $PinCliente --server $Server --cert-server server.der 2>&1 | Out-String
+$m = [regex]::Match($qr, "TERS1-[A-Z0-9]+")
 $ErrorActionPreference = "Stop"
 if (-not $m.Success) { throw "codice di assistenza non generato:`n$qr" }
 Write-Host "== Codice di assistenza: $($m.Value.Substring(0, 20))..."
 
 if ($FinestraTecnico) {
-    $cfg = Join-Path $D "irss-tecnico.cfg"
+    $cfg = Join-Path $D "ters-tecnico.cfg"
     ScriviUtf8SenzaBom $cfg (@(
         "# Scritto da prova-windows.ps1",
         "server = $Server",
@@ -194,7 +194,7 @@ if ($FinestraTecnico) {
     ) + $RigaModelli)
     Set-Clipboard -Value $m.Value
     Write-Host "== Avvio della finestra del tecnico (il codice è negli appunti: Ctrl+V)"
-    Start-Process -FilePath (Join-Path $B "irss-ui-tech.exe") -WorkingDirectory $D -ArgumentList @(
+    Start-Process -FilePath (Join-Path $B "ters-ui-tech.exe") -WorkingDirectory $D -ArgumentList @(
         "finestra", "--config", (Q $cfg))
     Write-Host ""
     Write-Host "Nella finestra del tecnico: PIN $PinTecnico, Invio, Ctrl+V nel campo del codice, «Invia richiesta»."
@@ -204,7 +204,7 @@ if ($FinestraTecnico) {
 }
 
 Write-Host "== Avvio del programma del tecnico (finestra 3 e finestra con lo schermo)"
-Start-Process -FilePath (Join-Path $B "irss-ui-tech.exe") -WorkingDirectory $D -ArgumentList @(
+Start-Process -FilePath (Join-Path $B "ters-ui-tech.exe") -WorkingDirectory $D -ArgumentList @(
     "assisti", "--server", $Server, "--cert-server", "server.der",
     "--usb", (Q $ChiaveTecnico), "--pin", $PinTecnico,
     "--radice", (Q "ca\radice.anchor"), "--revoche", (Q "ca\revoche.crl"), "--codice", $m.Value)

@@ -1,4 +1,4 @@
-# IRSS: blocchi di lavoro (22 dicembre 2026)
+# TERS: blocchi di lavoro (22 dicembre 2026)
 
 Elenco unico di ciò che resta da fare in codice, dati e documenti, diviso in 13 blocchi. L’ordine consigliato è **1 → 13**. Le prove su Windows vero, chiavette, telefoni e dominio restano fuori da questi blocchi.
 

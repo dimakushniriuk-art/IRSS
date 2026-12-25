@@ -1,10 +1,10 @@
 //! Invio dello schermo dalla macchina, regolato dal flusso della sessione.
 
-use irss_screen::{Encoder, FrameSource, MonitorInfo, ScreenCtrl};
-use irss_transport::{Flow, Outgoing};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
+use ters_screen::{Encoder, FrameSource, MonitorInfo, ScreenCtrl};
+use ters_transport::{Flow, Outgoing};
 use tokio::sync::mpsc;
 
 /// Immagini al secondo massime.

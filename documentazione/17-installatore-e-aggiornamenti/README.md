@@ -1,14 +1,14 @@
 # Installatore e aggiornamenti firmati
 
-`irss-installer` copia i programmi del pilota, gli script e i modelli di traduzione se presenti. Non chiede privilegi di amministratore se la destinazione è scrivibile. Un file `.cfg` già presente non viene sostituito. Per ora l’installatore del pilota può stare senza firma Authenticode: Dima ha detto di aspettare il certificato.
+`ters-installer` copia i programmi del pilota, gli script e i modelli di traduzione se presenti. Non chiede privilegi di amministratore se la destinazione è scrivibile. Un file `.cfg` già presente non viene sostituito. Per ora l’installatore del pilota può stare senza firma Authenticode: Dima ha detto di aspettare il certificato.
 
-Gli aggiornamenti passano da un manifesto firmato offline. `irss-updater` verifica firma, scadenza, versione (niente downgrade) e SHA-256 di ogni file. `scarica` prende manifesto e file dal centralino. I file vanno in `versioni/` e la nuova versione diventa attiva.
+Gli aggiornamenti passano da un manifesto firmato offline. `ters-updater` verifica firma, scadenza, versione (niente downgrade) e SHA-256 di ogni file. `scarica` prende manifesto e file dal centralino. I file vanno in `versioni/` e la nuova versione diventa attiva.
 
 La chiave degli aggiornamenti in sviluppo è un file. In produzione deve stare offline, su hardware. Su Unix quel file resta leggibile solo dal proprietario (`0600`).
 
 ## Schermate
 
-Comandi di `irss-installer` e `irss-updater`:
+Comandi di `ters-installer` e `ters-updater`:
 
 ![Comandi installatore e aggiornamenti](comandi.png)
 
@@ -20,26 +20,26 @@ L’installazione sul PC Windows di Dima resta da collaudare. L’obiettivo clie
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `808f7bb59384659635f062274010adbdb7e896eac2309e426b07abeed1a04204`
+- Impronta dei sorgenti: `95c2de4ebd05210e9d75b143c693e721ac131242671458f1343e24c91153086d`
 - Sorgenti: `crates/installer`, `crates/updater`, `crates/ca-tool`
-- Programmi: `irss-installer`, `irss-updater`, `irss-ca-tool`
+- Programmi: `ters-installer`, `ters-updater`, `ters-ca-tool`
 
-### Comandi di `irss-installer`
+### Comandi di `ters-installer`
 
 ```
-irss-installer: installatore del pilota IRSS (anche senza firma)
+ters-installer: installatore del pilota TERS (anche senza firma)
 
 Uso:
-  irss-installer --origine DIR --destinazione DIR
-      copia irss-*.exe (o i programmi senza estensione), gli script e
+  ters-installer --origine DIR --destinazione DIR
+      copia ters-*.exe (o i programmi senza estensione), gli script e
       modelli-traduzione se presenti. Non chiede privilegi di amministratore
       se la destinazione è scrivibile.
 ```
 
-### Comandi di `irss-updater`
+### Comandi di `ters-updater`
 
 ```
-irss-updater: aggiornamenti firmati
+ters-updater: aggiornamenti firmati
 
 Comandi:
   installa --chiave-pubblica FILE --componente tecnico|cliente|centralino [--canale dev|prod]
@@ -53,10 +53,10 @@ Comandi:
       scarica manifesto e file dal centralino, verifica la firma e li salva in DIR
 ```
 
-### Comandi di `irss-ca-tool`
+### Comandi di `ters-ca-tool`
 
 ```
-irss-ca-tool: CA IRSS di sviluppo
+ters-ca-tool: CA TERS di sviluppo
 
 Comandi:
   init --ca DIR --dev                     crea la CA di sviluppo
@@ -83,7 +83,7 @@ Comandi:
   firma-modelli --dir DIR --pacchetto DIR  firma PACCHETTO.sha256 dei modelli (stessa chiave degli aggiornamenti)
   chiave-registri --dir DIR --dev         crea la chiave (di sviluppo) che apre i registri di sessione;
                                           la chiave pubblica (registri.pub) va ai programmi
-  leggi-registro --dir DIR --radice FILE --file REGISTRO.irsslog
+  leggi-registro --dir DIR --radice FILE --file REGISTRO.terslog
                                           apre un registro di sessione e ne verifica la firma
 ```
 

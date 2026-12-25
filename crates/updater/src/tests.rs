@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use super::*;
-use irss_core_crypto::SoftKey;
+use ters_core_crypto::SoftKey;
 
 const NOW: u64 = 1_800_000_000;
 
@@ -9,7 +9,7 @@ fn setup(version: &str) -> (tempfile::TempDir, SoftKey, Vec<u8>) {
     let d = tempfile::tempdir().unwrap();
     let src = d.path().join("src");
     std::fs::create_dir_all(&src).unwrap();
-    std::fs::write(src.join("irss-ui-tech.exe"), b"programma nuovo").unwrap();
+    std::fs::write(src.join("ters-ui-tech.exe"), b"programma nuovo").unwrap();
     std::fs::write(src.join("glossario.txt"), b"PLC").unwrap();
     let key = SoftKey::generate().unwrap();
     let m = Manifest::for_dir(
@@ -44,7 +44,7 @@ fn installa_e_rifiuta_downgrade_e_ripetizione() {
     assert_eq!(m.version, Version(1, 2, 0));
     assert_eq!(inst.active(), Some(Version(1, 2, 0)));
     assert_eq!(
-        std::fs::read(inst.version_dir(m.version).join("irss-ui-tech.exe")).unwrap(),
+        std::fs::read(inst.version_dir(m.version).join("ters-ui-tech.exe")).unwrap(),
         b"programma nuovo"
     );
     // Lo stesso manifesto una seconda volta: rifiutato.
@@ -127,10 +127,10 @@ fn file_alterato_non_attiva_nulla() {
     let (d, key, bytes) = setup("2.0.0");
     let inst = Install::new(&d.path().join("inst"));
     let src = d.path().join("src");
-    std::fs::write(src.join("irss-ui-tech.exe"), b"programma alterato").unwrap();
+    std::fs::write(src.join("ters-ui-tech.exe"), b"programma alterato").unwrap();
     assert!(matches!(
         inst.apply(&bytes, &src, &policy(&key), NOW),
-        Err(UpdateError::BadFile(n)) if n == "irss-ui-tech.exe"
+        Err(UpdateError::BadFile(n)) if n == "ters-ui-tech.exe"
     ));
     assert_eq!(inst.active(), None);
     std::fs::remove_file(src.join("glossario.txt")).unwrap();
@@ -139,7 +139,7 @@ fn file_alterato_non_attiva_nulla() {
 
 #[test]
 fn nomi_e_versioni() {
-    assert!(safe_name("irss-ui-tech.exe"));
+    assert!(safe_name("ters-ui-tech.exe"));
     for bad in ["", "..", "a/b", "a\\b", "C:x", "con fine spazio "] {
         assert!(!safe_name(bad), "{bad}");
     }
@@ -166,18 +166,18 @@ fn fermato_a_meta_la_versione_nuova_e_attiva() {
 /// Centralino finto: `len` byte di file, a pezzi da 1000.
 struct Pezzi(usize);
 
-impl irss_transport::ServerHandler for Pezzi {
+impl ters_transport::ServerHandler for Pezzi {
     fn authorize_join(&self, _: [u8; 16], _: u8, _: [u8; 16]) -> Result<(), String> {
         Err("no".into())
     }
     fn api(&self, request: &[u8]) -> Vec<u8> {
-        let Ok(irss_proto::ApiRequest::FetchUpdateFile { offset, .. }) =
-            irss_proto::ApiRequest::from_bytes(request)
+        let Ok(ters_proto::ApiRequest::FetchUpdateFile { offset, .. }) =
+            ters_proto::ApiRequest::from_bytes(request)
         else {
             panic!()
         };
         let n = (self.0 - offset as usize).min(1000);
-        irss_proto::ApiResponse::UpdateChunk {
+        ters_proto::ApiResponse::UpdateChunk {
             data: vec![7; n],
             last: offset as usize + n == self.0,
         }
@@ -187,14 +187,14 @@ impl irss_transport::ServerHandler for Pezzi {
 }
 
 async fn scarica(len: usize, size: u64) -> Result<Vec<u8>, String> {
-    let relay = irss_transport::RelayServer::bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let relay = ters_transport::RelayServer::bind("127.0.0.1:0".parse().unwrap()).unwrap();
     let addr = relay.local_addr().unwrap();
     let cert = relay.certificate_der();
     tokio::spawn(relay.serve(std::sync::Arc::new(Pezzi(len))));
-    let client = irss_transport::RelayClient::new(addr, &cert).unwrap();
+    let client = ters_transport::RelayClient::new(addr, &cert).unwrap();
     let mut api = client.api().await.unwrap();
     let file = FileEntry {
-        name: "irss-ui-tech.exe".into(),
+        name: "ters-ui-tech.exe".into(),
         size,
         sha256: vec![0; 32],
     };

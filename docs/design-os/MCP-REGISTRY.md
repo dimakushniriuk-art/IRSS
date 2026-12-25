@@ -8,7 +8,7 @@ Versioni fissate il 24/12/2026. Config: `.cursor/mcp.json`. Ultima verifica: `do
 | Chrome DevTools | `chrome-devtools-mcp` | 1.17.0 | BSD-3-Clause | verificato: `initialize` ok |
 | Context7 | `@upstash/context7-mcp` | 4.9.19 | MIT | verificato: `initialize` ok |
 | Figma | `https://mcp.figma.com/mcp` | remoto | servizio Figma | configurato, attende autenticazione |
-| shadcn | `shadcn mcp` | — | MIT | non attivato su IRSS |
+| shadcn | `shadcn mcp` | — | MIT | non attivato su TERS |
 | Better Design | `better-design` | — | MIT | skill presente, MCP non collegato |
 
 Flag Chrome DevTools: `--headless --no-performance-crux --no-usage-statistics`.

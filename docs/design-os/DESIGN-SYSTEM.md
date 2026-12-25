@@ -1,11 +1,11 @@
-# Design system IRSS
+# Design system TERS
 
 Fonte unica: `crates/ui-common/src/theme.rs`.
 
-Stile approvato da Dima il 21/12/2026: chiaro, schede bianche, blu notte, accento corallo.
+Stile chiesto da Dima il 25/12/2026: tema scuro grafite/lime predefinito, tema chiaro coerente, logo e icone TERS.
 
-Funzioni condivise: `apply`, `primary`, `danger`, `card`, `sheet`, `kicker`, `page`, `page_both`, `modal_body`, `stacked`, `fit_width`.
+Funzioni condivise: `apply`, `primary`, `danger_button`, `card`, `sheet`, `kicker`, `page`, `page_both`, `modal_body`, `stacked`, `fit_width`, `theme_toggle`.
 
-Disegni: `crates/ui-common/src/art.rs`.
+Disegni: `crates/ui-common/src/art.rs`, `brand.rs`, SVG in `assets/ters/`.
 
 Console e telefono ripetono i ruoli di colore, non il layout desktop.

@@ -1,6 +1,6 @@
 # Interfaccia del tecnico
 
-Programma `irss-ui-tech`: senza argomenti apre la finestra completa. Il comando `assisti` resta per le prove automatiche e gli script.
+Programma `ters-ui-tech`: senza argomenti apre la finestra completa. Il comando `assisti` resta per le prove automatiche e gli script.
 
 ## Da chi e per cosa
 
@@ -16,10 +16,10 @@ Volutamente **non** c'è una rubrica di macchine da aprire con un clic (come in 
 
 ## Stile
 
-**Versione grafica (21/12, approvata da Dima: «Mi piace tutto»).** Richiesta: «più grafica e meno stile IT». Bozza: [IRSS: interfaccia del tecnico, versione grafica](https://claude.ai/artifact/CBF4QJFFLsMRh2aUQ1XxKs). Sostituisce lo stile scuro precedente ([bozza](https://claude.ai/artifact/V2aLudvcgRH2DogsLXgFXJ)).
+**Sistema TERS (25/12, richiesta di Dima).** Specifica e asset in `assets/ters/`. Sostituisce il tema chiaro con accento corallo del 21/12.
 
-- **Chiaro e caldo:** fondo grigio-azzurro chiaro, schede bianche con angoli molto arrotondati e ombra leggera, blu notte per testi e disegni, **un solo accento corallo** per l'azione principale. Verde = verificato/confermato, rosso = sicurezza e «Termina», blu = vedere, verde acqua = file. Lo stile è in `irss-ui-common::theme` ed è lo stesso anche per il programma del cliente.
-- **Disegni al posto delle parole** (`irss-ui-common::art`, tracciati con le primitive di egui: nessuna immagine né carattere di icone incluso, quindi nessuna licenza in più): tu, il centralino e la macchina del cliente collegati da una linea che diventa verde passo per passo; chiavetta con la chiave; anello dei giorni di certificato; tacche del segnale per il centralino; macchina sistemata a fine sessione.
+- **Scuro predefinito:** fondo `#101417`, superfici grafite, testo chiaro, **un solo accento lime** `#B5FF00` per l'azione principale. Tema chiaro coerente, commutabile. Rosso = sicurezza e «Termina». Lo stile è in `ters-ui-common::theme` ed è lo stesso anche per il programma del cliente.
+- **Logo e icone TERS** (`ters-ui-common::brand` e `art`, SVG locali in `assets/ters/`): lockup in alto, icone dark/light/mono. `signal` e `ring` restano dinamici.
 - **Icone**: permessi come grandi riquadri con icona (occhio, mouse, cartella), barra della sessione fatta di pulsanti a icona con spiegazione al passaggio del mouse.
 - **Caratteri di sistema** (Segoe UI su Windows, DejaVu su Linux): nessun carattere incluso (licenze OFL/UFL vietate).
 - **Pochi pulsanti, nessuna funzione nascosta:** i comandi di sessione stanno nella barra e nel menu Session della chat.
@@ -40,18 +40,18 @@ File `cronologia-sessioni.txt` nella cartella dei file ricevuti: una riga per se
 
 ## Configurazione
 
-File `irss-tecnico.cfg` accanto al programma (oppure `irss-ui-tech finestra --config FILE`). Una voce per riga, `#` per i commenti, percorsi relativi alla cartella del file.
+File `ters-tecnico.cfg` accanto al programma (oppure `ters-ui-tech finestra --config FILE`). Una voce per riga, `#` per i commenti, percorsi relativi alla cartella del file.
 
 ```
 server = 203.0.113.10:4433      # centralino (obbligatorio; anche nome:porta)
 cert-server = server.der        # certificato del centralino (obbligatorio)
 # proxy = proxy.azienda:8080    # facoltativo: HTTP CONNECT, passa da TCP
-radice = radice.anchor          # radice di fiducia IRSS (obbligatorio)
+radice = radice.anchor          # radice di fiducia TERS (obbligatorio)
 revoche = revoche.crl           # elenco di revoca (obbligatorio, riletto a ogni richiesta)
 chiave-registri = registri.pub  # chiave pubblica dei registri (facoltativa)
 modelli = modelli-traduzione    # modelli di traduzione (facoltativa)
 lingua = it                     # lingua iniziale della chat (una delle 15); il programma è in inglese
-cartella-file = D:\IRSS         # file ricevuti e registri (predefinita: IRSS-ricevuti)
+cartella-file = D:\TERS         # file ricevuti e registri (predefinita: TERS-ricevuti)
 chiave = E:\                    # solo se la chiave non va cercata da sola
 ```
 

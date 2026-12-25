@@ -1,11 +1,11 @@
-//! Misura IRSS su rete scarsa (vedi `irss_robustezza::misura`).
+//! Misura TERS su rete scarsa (vedi `ters_robustezza::misura`).
 //!
-//! `cargo run --release -p irss-robustezza --example rete-scarsa [secondi]`
+//! `cargo run --release -p ters-robustezza --example rete-scarsa [secondi]`
 #![forbid(unsafe_code)]
 #![allow(missing_docs)]
 
-use irss_robustezza::misura::{prova, stampa};
-use irss_robustezza::rete::Link;
+use ters_robustezza::misura::{prova, stampa};
+use ters_robustezza::rete::Link;
 
 #[tokio::main]
 async fn main() {

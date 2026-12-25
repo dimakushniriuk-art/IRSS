@@ -1,15 +1,15 @@
-//! irss-updater: installa un aggiornamento firmato.
+//! ters-updater: installa un aggiornamento firmato.
 #![forbid(unsafe_code)]
 
-use irss_core_crypto::PublicKey;
-use irss_proto::{ApiRequest, ApiResponse};
-use irss_transport::RelayClient;
-use irss_transport::client_api::call;
-use irss_updater::{Install, Manifest, Policy};
 use std::path::Path;
 use std::process::ExitCode;
+use ters_core_crypto::PublicKey;
+use ters_proto::{ApiRequest, ApiResponse};
+use ters_transport::RelayClient;
+use ters_transport::client_api::call;
+use ters_updater::{Install, Manifest, Policy};
 
-const HELP: &str = "irss-updater: aggiornamenti firmati
+const HELP: &str = "ters-updater: aggiornamenti firmati
 
 Comandi:
   installa --chiave-pubblica FILE --componente tecnico|cliente|centralino [--canale dev|prod]
@@ -60,7 +60,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 )
                 .map_err(|e| e.to_string())?;
             println!(
-                "Installata la versione {} di IRSS {} ({} file verificati).",
+                "Installata la versione {} di TERS {} ({} file verificati).",
                 m.version,
                 m.component,
                 m.files.len()
@@ -73,7 +73,7 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("stato") => {
             let inst = Install::new(Path::new(&req(args, "--installazione")?));
             let show =
-                |v: Option<irss_updater::Version>| v.map_or("nessuna".into(), |v| v.to_string());
+                |v: Option<ters_updater::Version>| v.map_or("nessuna".into(), |v| v.to_string());
             println!("Versione attiva: {}", show(inst.active()));
             println!(
                 "Versione più alta installata: {}",
@@ -120,13 +120,13 @@ fn scarica(args: &[String]) -> Result<(), String> {
         let opened = Manifest::open(&manifest, &policy.key).map_err(|e| e.to_string())?;
         let mut files = Vec::new();
         for f in &opened.files {
-            let data = irss_updater::fetch::download(&mut api, &policy.component, f).await?;
+            let data = ters_updater::fetch::download(&mut api, &policy.component, f).await?;
             files.push((f.name.clone(), data));
         }
-        irss_updater::fetch::save_verified(&manifest, &files, Path::new(&dest), &policy)
+        ters_updater::fetch::save_verified(&manifest, &files, Path::new(&dest), &policy)
             .map_err(|e| e.to_string())?;
         println!(
-            "Scaricato IRSS {} {} ({} file verificati) in {dest}.",
+            "Scaricato TERS {} {} ({} file verificati) in {dest}.",
             opened.component,
             opened.version,
             opened.files.len()

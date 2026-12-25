@@ -4,7 +4,7 @@ Data: 24 dicembre 2026, ora di Roma.
 
 ## Ambiente
 
-IRSS è Rust + egui. Superfici web: console HTTPS e `telefono.html`. Node 22.24.0, npm 10.9.9, Python 3.12.3, Chrome 157, cargo 1.97.0.
+TERS è Rust + egui. Superfici web: console HTTPS e `telefono.html`. Node 22.24.0, npm 10.9.9, Python 3.12.3, Chrome 157, cargo 1.97.0.
 
 ## Verifica eseguita
 
@@ -19,7 +19,7 @@ IRSS è Rust + egui. Superfici web: console HTTPS e `telefono.html`. Node 22.24.
 | MCP Better Design | skill presente, server **non collegato**: serve chiave |
 | Audit contrasto token egui | TEXT/MUTED/OK/DANGER AA sì; bianco su accento `#D94A1E` = 4,24:1, sotto 4,5:1 |
 | Pagina telefono, 5 viewport | nessuno overflow orizzontale, console vuota |
-| axe pagina telefono | 1 violazione serious: contrasto logo IRSS bianco su `#E8604C` = 3,38:1 |
+| axe pagina telefono | 1 violazione serious: contrasto logo TERS bianco su `#E8604C` = 3,38:1 |
 | Lighthouse pagina telefono | performance 100, accessibility 89, best-practices 96 |
 | `npm audit` strumenti | 0 vulnerabilità |
 

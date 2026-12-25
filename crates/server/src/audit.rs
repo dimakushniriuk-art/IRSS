@@ -7,10 +7,10 @@
 //! Una firma periodica (`registro.firme`) copre numero di eventi e ultimo hash:
 //! se qualcuno taglia la coda, l'ultima firma non torna più.
 
-use irss_core_crypto::{Domain, PublicKey, Signer, SoftKey, hex, sha256};
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::Path;
+use ters_core_crypto::{Domain, PublicKey, Signer, SoftKey, hex, sha256};
 
 /// Intervallo predefinito tra due firme della catena (secondi).
 pub const SEAL_EVERY: u64 = 15 * 60;
@@ -323,7 +323,7 @@ pub fn export(log_path: &Path, seals_path: &Path, out: &Path) -> Result<(), Stri
         Vec::new()
     };
     let mut body = Vec::new();
-    body.extend_from_slice(b"IRSS-REGISTRO-EXPORT\n");
+    body.extend_from_slice(b"TERS-REGISTRO-EXPORT\n");
     body.extend_from_slice(
         format!("eventi {}\n", log.iter().filter(|b| **b == b'\n').count()).as_bytes(),
     );
@@ -339,7 +339,7 @@ pub fn export(log_path: &Path, seals_path: &Path, out: &Path) -> Result<(), Stri
 
 /// Carica la chiave privata delle firme (file di sviluppo).
 pub fn load_seal_key(path: &Path) -> Result<SoftKey, String> {
-    irss_core_crypto::restrict_secret_file(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    ters_core_crypto::restrict_secret_file(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let secret = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     SoftKey::from_secret(&secret).map_err(|e| e.to_string())
 }
@@ -356,7 +356,7 @@ pub fn ensure_dev_seal_key(dir: &Path) -> Result<(std::path::PathBuf, std::path:
     let pub_path = dir.join("firme-registro.pub");
     if !key_path.exists() {
         let key = SoftKey::generate().map_err(|e| e.to_string())?;
-        irss_core_crypto::write_secret_file(&key_path, &key.secret()).map_err(|e| e.to_string())?;
+        ters_core_crypto::write_secret_file(&key_path, &key.secret()).map_err(|e| e.to_string())?;
         std::fs::write(&pub_path, key.public_key().to_sec1()).map_err(|e| e.to_string())?;
     } else if !pub_path.exists() {
         let key = load_seal_key(&key_path)?;
@@ -402,8 +402,8 @@ mod tests {
 
     fn tmp() -> std::path::PathBuf {
         let d = std::env::temp_dir().join(format!(
-            "irss-audit-{}",
-            hex(&irss_core_crypto::random_nonce().unwrap())
+            "ters-audit-{}",
+            hex(&ters_core_crypto::random_nonce().unwrap())
         ));
         std::fs::create_dir_all(&d).unwrap();
         d.join("registro.log")

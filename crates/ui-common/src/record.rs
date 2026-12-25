@@ -6,10 +6,10 @@
 //! cifrato per la chiave dei registri, poi consegnato al centralino.
 
 use crate::{Line, Show};
-use irss_core_crypto::{PublicKey, Signer, hex};
-use irss_proto::{Certificate, SealedLog, SessionLog};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use ters_core_crypto::{PublicKey, Signer, hex};
+use ters_proto::{Certificate, SealedLog, SessionLog};
 
 fn now() -> u64 {
     std::time::SystemTime::now()
@@ -30,7 +30,7 @@ struct State {
 }
 
 /// Testo massimo nel registro: il registro firmato e cifrato deve restare
-/// sotto `irss_proto::session_log::MAX_SEALED` (8 MiB).
+/// sotto `ters_proto::session_log::MAX_SEALED` (8 MiB).
 const TEXT_BUDGET: usize = 6 << 20;
 
 impl State {
@@ -39,7 +39,7 @@ impl State {
             return;
         }
         if self.bytes + text.len() > TEXT_BUDGET
-            || self.log.events.len() + 2 >= irss_proto::session_log::MAX_EVENTS
+            || self.log.events.len() + 2 >= ters_proto::session_log::MAX_EVENTS
         {
             self.full = true;
             self.log.push(at, "log full: later events not recorded");
@@ -213,7 +213,7 @@ fn one_line(s: &str) -> String {
 }
 
 /// Salva il registro chiuso in `dir`:
-/// - con la chiave dei registri: firmato e cifrato (`.irsslog`), pronto da consegnare;
+/// - con la chiave dei registri: firmato e cifrato (`.terslog`), pronto da consegnare;
 /// - senza: solo una copia leggibile su questo PC (`.txt`).
 ///
 /// Restituisce il messaggio per l'utente.
@@ -229,7 +229,7 @@ pub fn save_log(
     match audit {
         Some(k) => {
             let sealed = SealedLog::seal(log, signer, cert, k).map_err(|e| e.to_string())?;
-            let p = dir.join(format!("{base}.irsslog"));
+            let p = dir.join(format!("{base}.terslog"));
             // Accanto e poi al suo posto: la copia precedente resta intera.
             let tmp = p.with_extension("tmp");
             std::fs::write(&tmp, sealed.to_bytes().map_err(|e| e.to_string())?)
@@ -320,16 +320,16 @@ mod tests {
         assert!(all.iter().any(|t| t.starts_with("log full")));
         assert!(all.last().unwrap().contains("messages 700 sent"));
         // Sta nel limite del registro firmato e cifrato.
-        let k = irss_core_crypto::SoftKey::generate().unwrap();
-        let ca = irss_core_crypto::SoftKey::generate().unwrap();
+        let k = ters_core_crypto::SoftKey::generate().unwrap();
+        let ca = ters_core_crypto::SoftKey::generate().unwrap();
         let cert = test_cert(&ca, &k);
-        let audit = irss_core_crypto::SoftKey::generate().unwrap();
+        let audit = ters_core_crypto::SoftKey::generate().unwrap();
         let sealed = SealedLog::seal(&log, &k, &cert, &audit.public_key()).unwrap();
-        assert!(sealed.to_bytes().unwrap().len() <= irss_proto::session_log::MAX_SEALED);
+        assert!(sealed.to_bytes().unwrap().len() <= ters_proto::session_log::MAX_SEALED);
     }
 
-    fn test_cert(ca: &irss_core_crypto::SoftKey, k: &irss_core_crypto::SoftKey) -> Certificate {
-        use irss_proto::{CertBody, CertKind, Env, FORMAT_VERSION};
+    fn test_cert(ca: &ters_core_crypto::SoftKey, k: &ters_core_crypto::SoftKey) -> Certificate {
+        use ters_proto::{CertBody, CertKind, Env, FORMAT_VERSION};
         Certificate::issue(
             CertBody {
                 v: FORMAT_VERSION,
@@ -337,7 +337,7 @@ mod tests {
                 kind: CertKind::Technician,
                 serial: [1; 16],
                 subject: "Mario Rossi".into(),
-                organization: "IRSS".into(),
+                organization: "TERS".into(),
                 customers: vec![],
                 key_serial: "SIM".into(),
                 public_key: k.public_key().to_sec1(),

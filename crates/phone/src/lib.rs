@@ -1,4 +1,4 @@
-//! IRSS - modulo `phone`: video e audio dal cellulare del cliente.
+//! TERS - modulo `phone`: video e audio dal cellulare del cliente.
 //!
 //! Il cliente scansiona un QR (mostrato dal programma del PC della macchina)
 //! e apre una pagina web: il telefono invia la fotocamera e l'audio al

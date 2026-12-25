@@ -1,5 +1,5 @@
 //! Cartella dei modelli: una sottocartella per coppia (`it-en`, `en-it`, ...)
-//! con `config.json`, `model.safetensors`, `vocab.irss.json`,
+//! con `config.json`, `model.safetensors`, `vocab.ters.json`,
 //! `ATTRIBUZIONE.txt` e `MANIFEST.sha256`. Prima di caricare un modello si
 //! ricalcola lo SHA-256 di ogni file: un file alterato non viene usato.
 
@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 pub const REQUIRED: [&str; 4] = [
     "config.json",
     "model.safetensors",
-    "vocab.irss.json",
+    "vocab.ters.json",
     "ATTRIBUZIONE.txt",
 ];
 

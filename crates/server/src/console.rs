@@ -16,9 +16,9 @@ use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::Incoming;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
-use irss_core_crypto::hex;
-use irss_proto::{Certificate, RevocationList};
-use irss_transport::{RelayHealth, RelayLimits};
+use ters_core_crypto::hex;
+use ters_proto::{Certificate, RevocationList};
+use ters_transport::{RelayHealth, RelayLimits};
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 use tokio_rustls::TlsAcceptor;
@@ -124,20 +124,44 @@ fn esc(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
+fn icona_console(nome: &str) -> &'static str {
+    match nome {
+        "Salute" => include_str!("../../../assets/ters/icons/mono/console/Salute.svg"),
+        "Macchine" => include_str!("../../../assets/ters/icons/mono/console/Macchine.svg"),
+        "Tecnici" => include_str!("../../../assets/ters/icons/mono/console/Tecnici.svg"),
+        "Sessioni" => include_str!("../../../assets/ters/icons/mono/console/Sessioni.svg"),
+        "Richieste" => include_str!("../../../assets/ters/icons/mono/console/Richieste.svg"),
+        "Revoche" => include_str!("../../../assets/ters/icons/mono/console/Revoche.svg"),
+        "Registro" => include_str!("../../../assets/ters/icons/mono/console/Registro.svg"),
+        "Esci" => include_str!("../../../assets/ters/icons/mono/console/Esci.svg"),
+        _ => "",
+    }
+}
+
 fn pagina(titolo: &str, corpo: &str, who: Option<&str>) -> String {
     let nav = if who.is_some() {
-        "<nav>\
-         <a href=\"/console\">◉ Salute</a>\
-         <a href=\"/console/macchine\">▣ Macchine</a>\
-         <a href=\"/console/tecnici\">☺ Tecnici</a>\
-         <a href=\"/console/sessioni\">▶ Sessioni</a>\
-         <a href=\"/console/richieste\">✉ Richieste</a>\
-         <a href=\"/console/revoche\">⊘ Revoche</a>\
-         <a href=\"/console/registro\">☰ Registro</a>\
-         <a href=\"/console/esci\">⎋ Esci</a>\
-         </nav>"
+        format!(
+            "<nav>\
+             <a href=\"/console\">{} Salute</a>\
+             <a href=\"/console/macchine\">{} Macchine</a>\
+             <a href=\"/console/tecnici\">{} Tecnici</a>\
+             <a href=\"/console/sessioni\">{} Sessioni</a>\
+             <a href=\"/console/richieste\">{} Richieste</a>\
+             <a href=\"/console/revoche\">{} Revoche</a>\
+             <a href=\"/console/registro\">{} Registro</a>\
+             <a href=\"/console/esci\">{} Esci</a>\
+             </nav>",
+            icona_console("Salute"),
+            icona_console("Macchine"),
+            icona_console("Tecnici"),
+            icona_console("Sessioni"),
+            icona_console("Richieste"),
+            icona_console("Revoche"),
+            icona_console("Registro"),
+            icona_console("Esci"),
+        )
     } else {
-        ""
+        String::new()
     };
     let chi = who
         .map(|w| format!("<p class=\"chi\">Amministratore: {}</p>", esc(w)))
@@ -145,36 +169,40 @@ fn pagina(titolo: &str, corpo: &str, who: Option<&str>) -> String {
     format!(
         "<!DOCTYPE html><html lang=\"it\"><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
-         <title>IRSS · {titolo}</title>\
+         <title>TERS · {titolo}</title>\
          <style>\
-         :root{{--bg:#eef1f7;--panel:#fff;--text:#15233d;--muted:#505f78;--line:#dde3ee;--accent:#d94a1e;--ok:#0b7a5a}}\
+         :root{{--bg:#101417;--panel:#22292E;--text:#F4F6F8;--muted:#89939D;--line:#343D44;\
+         --accent:#B5FF00;--on-accent:#191D21;--ok:#B5FF00;--danger:#FF5C62;--surface:#191D21}}\
          *{{box-sizing:border-box}}\
          html,body{{margin:0;min-height:100%;background:var(--bg);color:var(--text);\
          font:15px/1.45 system-ui,-apple-system,\"Segoe UI\",sans-serif}}\
          body{{padding:1rem;overflow:auto}}\
          main{{max-width:1100px;margin:0 auto}}\
-         h1{{margin:.2rem 0 .6rem;font-size:1.6rem;display:flex;align-items:center;gap:.5rem}}\
-         h1::before{{content:\"\";width:1.6rem;height:1.6rem;border-radius:.5rem;background:var(--accent);flex:0 0 auto}}\
+         h1{{margin:.2rem 0 .6rem;font-size:1.6rem;display:flex;align-items:center;gap:.6rem}}\
+         h1 svg{{width:1.7rem;height:1.7rem;flex:0 0 auto}}\
          .chi{{color:var(--muted);margin:.2rem 0 .8rem}}\
          nav{{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 1rem}}\
-         nav a{{background:var(--panel);border:1px solid var(--line);border-radius:999px;\
-         padding:.35rem .75rem;color:var(--text);text-decoration:none}}\
+         nav a{{background:var(--panel);border:1px solid var(--line);border-radius:6px;\
+         padding:.35rem .75rem;color:var(--text);text-decoration:none;display:inline-flex;align-items:center;gap:.4rem}}\
+         nav a svg{{width:1.1rem;height:1.1rem}}\
          nav a:hover{{border-color:var(--accent);color:var(--accent)}}\
-         .tabella{{overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px}}\
+         .tabella{{overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px}}\
          table{{border-collapse:collapse;width:100%;min-width:520px}}\
          th,td{{border-bottom:1px solid var(--line);padding:.55rem .7rem;text-align:left;vertical-align:top}}\
          th{{color:var(--muted);font-weight:600}}\
-         .avviso{{background:#fff1f1;padding:.7rem .9rem;border:1px solid #f0c2c2;border-radius:12px;margin-top:1rem}}\
+         .avviso{{background:#3A1C20;padding:.7rem .9rem;border:1px solid #C93645;border-radius:8px;margin-top:1rem}}\
          button,input,textarea{{font:inherit;max-width:100%}}\
-         textarea,input[name=firma]{{width:100%;border:1px solid var(--line);border-radius:10px;padding:.5rem}}\
-         button{{background:var(--accent);color:#fff;border:0;border-radius:12px;padding:.55rem 1rem;cursor:pointer}}\
+         textarea,input[name=firma]{{width:100%;border:1px solid #65727C;border-radius:6px;padding:.5rem;background:#293238;color:var(--text)}}\
+         button{{background:var(--accent);color:var(--on-accent);border:0;border-radius:6px;padding:.55rem 1rem;cursor:pointer;font-weight:600}}\
          code{{word-break:break-all}}\
          @media (max-width:640px){{body{{padding:.7rem}} h1{{font-size:1.3rem}}}}\
          </style></head><body><main>\
-         <h1>IRSS · {titolo}</h1>{chi}{nav}{corpo}\
+         <h1>{logo} TERS · {titolo}</h1>{chi}{nav}{corpo}\
          <p class=\"avviso\">La console governa il servizio. Non legge schermo, chat, file né i registri di sessione cifrati.</p>\
          </main></body></html>",
         titolo = esc(titolo),
+        logo =
+            include_str!("../../../assets/ters/brand/TERS_Icon.svg").replace("#191D21", "#293238"),
     )
 }
 
@@ -232,7 +260,7 @@ fn cookie_sessione(req: &Request<Incoming>) -> Option<String> {
     let raw = req.headers().get("cookie")?.to_str().ok()?;
     for part in raw.split(';') {
         let part = part.trim();
-        if let Some(v) = part.strip_prefix("irss_console=") {
+        if let Some(v) = part.strip_prefix("ters_console=") {
             return Some(v.to_owned());
         }
     }
@@ -368,7 +396,7 @@ fn login_page(c: &Console, err: Option<&str>) -> String {
         &format!(
             "{err}<p>Accesso con la chiave dell'amministratore, non con una password.</p>\
              <p>Sfida (valida 60 secondi): <code>{hex_c}</code></p>\
-             <p>Firma: <code>irss-server firma-console --usb CHIAVE --pin PIN --sfida {hex_c}</code></p>\
+             <p>Firma: <code>ters-server firma-console --usb CHIAVE --pin PIN --sfida {hex_c}</code></p>\
              <form method=\"post\" action=\"/console/accedi\">\
              <input type=\"hidden\" name=\"sfida\" value=\"{hex_c}\">\
              <p>Certificato (esadecimale del file <code>admin.cert</code>)<br>\
@@ -498,8 +526,8 @@ fn sessioni(c: &Console, who: &str) -> String {
         Some(who),
     );
     html = html.replace(
-        "<title>IRSS · Sessioni attive</title>",
-        "<title>IRSS · Sessioni attive</title><meta http-equiv=\"refresh\" content=\"5\">",
+        "<title>TERS · Sessioni attive</title>",
+        "<title>TERS · Sessioni attive</title><meta http-equiv=\"refresh\" content=\"5\">",
     );
     html
 }
@@ -660,7 +688,7 @@ pub async fn rispondi(
         let esito = broker(c).admin_login(&cert, challenge, &sig, now);
         match esito {
             Ok(who) => {
-                let Ok(nonce) = irss_core_crypto::random_nonce() else {
+                let Ok(nonce) = ters_core_crypto::random_nonce() else {
                     return html(
                         StatusCode::OK,
                         login_page(c, Some("generatore casuale non disponibile")),
@@ -677,7 +705,7 @@ pub async fn rispondi(
                     },
                 );
                 let cookie = format!(
-                    "irss_console={token}; HttpOnly; Secure; SameSite=Strict; Path=/console"
+                    "ters_console={token}; HttpOnly; Secure; SameSite=Strict; Path=/console"
                 );
                 redirect("/console", Some(&cookie))
             }
@@ -723,7 +751,7 @@ pub async fn rispondi(
                 redirect(
                     "/console",
                     Some(
-                        "irss_console=; HttpOnly; Secure; SameSite=Strict; Path=/console; Max-Age=0",
+                        "ters_console=; HttpOnly; Secure; SameSite=Strict; Path=/console; Max-Age=0",
                     ),
                 )
             }

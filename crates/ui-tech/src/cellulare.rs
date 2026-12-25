@@ -5,10 +5,10 @@
 use std::sync::Arc;
 
 use eframe::egui;
-use irss_phone::tecnico::{self, Cellulare, Notizia};
-use irss_transport::RelayClient;
-use irss_ui_common::art::{self, Icon};
-use irss_ui_common::{ChatAction, ChatLog, theme};
+use ters_phone::tecnico::{self, Cellulare, Notizia};
+use ters_transport::RelayClient;
+use ters_ui_common::art::{self, Icon};
+use ters_ui_common::{ChatAction, ChatLog, theme};
 use tokio::sync::oneshot;
 
 use crate::audio::Audio;
@@ -95,7 +95,7 @@ impl PhonePanel {
             return vec![ChatAction::PhoneState(true)];
         }
         if let Some(u) = &self.url {
-            let life = std::time::Duration::from_secs(irss_phone::invito::DURATA_SECONDI - 30);
+            let life = std::time::Duration::from_secs(ters_phone::invito::DURATA_SECONDI - 30);
             if self.url_since.is_some_and(|t| t.elapsed() < life) {
                 return vec![ChatAction::PhoneInvite(u.clone())];
             }
@@ -168,7 +168,7 @@ impl PhonePanel {
                 Ok(Ok(c)) => {
                     self.starting = None;
                     match c.indirizzo() {
-                        Some(u) if irss_chat::valid_phone_url(&u) => {
+                        Some(u) if ters_chat::valid_phone_url(&u) => {
                             out.push(ChatAction::PhoneInvite(u.clone()));
                             self.url = Some(u);
                             self.url_since = Some(std::time::Instant::now());
@@ -304,11 +304,11 @@ impl PhonePanel {
         window.show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
                 let (txt, col) = if self.connected {
-                    ("Live video and audio", theme::OK)
+                    ("Live video and audio", theme::ok())
                 } else if self.pending() {
-                    ("The customer must scan the QR", theme::MUTED)
+                    ("The customer must scan the QR", theme::muted())
                 } else {
-                    ("Not connected", theme::MUTED)
+                    ("Not connected", theme::muted())
                 };
                 ui.label(egui::RichText::new(txt).color(col));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -316,10 +316,10 @@ impl PhonePanel {
                         if ui
                             .add(
                                 egui::Button::new(
-                                    irss_ui_common::bold("Disconnect", 13.0)
-                                        .color(theme::DANGER_TEXT),
+                                    ters_ui_common::bold("Disconnect", 13.0)
+                                        .color(theme::danger_text()),
                                 )
-                                .fill(theme::DANGER_SOFT),
+                                .fill(theme::danger_soft()),
                             )
                             .clicked()
                         {
@@ -335,12 +335,12 @@ impl PhonePanel {
                         let muto = a.muto();
                         let (fill, fg, tip) = if muto {
                             (
-                                theme::DANGER_SOFT,
-                                theme::DANGER_TEXT,
+                                theme::danger_soft(),
+                                theme::danger_text(),
                                 "Turn the microphone back on",
                             )
                         } else {
-                            (theme::OK_SOFT, theme::OK, "Turn the microphone off")
+                            (theme::ok_soft(), theme::ok(), "Turn the microphone off")
                         };
                         if art::icon_button(ui, Icon::Mic, fill, fg, tip).clicked() {
                             a.imposta_muto(!muto);
@@ -349,7 +349,7 @@ impl PhonePanel {
                 });
             });
             if let Some(n) = &self.note {
-                ui.label(egui::RichText::new(n).small().color(theme::MUTED));
+                ui.label(egui::RichText::new(n).small().color(theme::muted()));
             }
             let r = ui.available_rect_before_wrap();
             match (&self.tex, self.connected) {
@@ -363,7 +363,7 @@ impl PhonePanel {
                 _ => {
                     ui.allocate_ui(r.size(), |ui| {
                         ui.centered_and_justified(|ui| {
-                            art::icon(ui, Icon::Phone, 64.0, theme::LINE);
+                            art::icon(ui, Icon::Phone, 64.0, theme::line());
                         });
                     });
                 }

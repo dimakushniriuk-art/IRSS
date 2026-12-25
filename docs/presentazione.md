@@ -1,14 +1,14 @@
-# IRSS – Industrial Remote Support System
+# TERS – Technical Remote Support
 
 ## Che cos'è
-IRSS è un programma per l'assistenza a distanza sulle macchine industriali.
+TERS è un programma per l'assistenza a distanza sulle macchine industriali.
 Un tecnico può vedere lo schermo del PC di una macchina, usarne mouse e
 tastiera, scambiare file e scrivere in chat con l'operatore, anche se i due
 parlano lingue diverse. È pensato per essere **il più sicuro possibile, veloce,
 chiaro e leggero**.
 
 ## Chi lo usa
-- **Il cliente**: l'operatore davanti alla macchina, con una chiave di sicurezza IRSS inserita nel PC.
+- **Il cliente**: l'operatore davanti alla macchina, con una chiave di sicurezza TERS inserita nel PC.
 - **Il tecnico**: l'assistenza, con la sua chiave personale.
 - **Il centralino**: un server che mette in contatto i due, ma non può leggere niente di ciò che si scambiano.
 

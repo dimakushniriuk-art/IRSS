@@ -1,5 +1,5 @@
 @echo off
-rem IRSS - programma una chiavetta USB come chiave simulata del TECNICO (solo sviluppo).
+rem TERS - programma una chiavetta USB come chiave simulata del TECNICO (solo sviluppo).
 rem Chiede i permessi di amministratore (servono per formattare), poi avvia lo script.
 net session >nul 2>&1
 if %errorlevel% neq 0 (

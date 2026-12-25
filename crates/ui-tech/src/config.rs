@@ -1,4 +1,4 @@
-//! Configurazione del programma del tecnico: file `irss-tecnico.cfg` accanto
+//! Configurazione del programma del tecnico: file `ters-tecnico.cfg` accanto
 //! al programma, preparato da chi installa. Il tecnico non deve scrivere
 //! percorsi né indirizzi: inserisce la chiave, il PIN e il codice del cliente.
 //!
@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 
 /// Nome del file di configurazione.
-pub const FILE_NAME: &str = "irss-tecnico.cfg";
+pub const FILE_NAME: &str = "ters-tecnico.cfg";
 
 /// Impostazioni del programma del tecnico.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,7 +17,7 @@ pub struct Config {
     pub server: String,
     /// Certificato del centralino (fissato).
     pub cert_server: PathBuf,
-    /// Radice di fiducia IRSS.
+    /// Radice di fiducia TERS.
     pub radice: PathBuf,
     /// Elenco di revoca.
     pub revoche: PathBuf,
@@ -50,7 +50,7 @@ impl Config {
     pub fn load(path: &Path) -> Result<Self, String> {
         let text = std::fs::read_to_string(path).map_err(|e| {
             format!(
-                "Configuration {} not found ({e}). Ask whoever installed IRSS to prepare it.",
+                "Configuration {} not found ({e}). Ask whoever installed TERS to prepare it.",
                 path.display()
             )
         })?;
@@ -104,10 +104,10 @@ impl Config {
         };
         let need = |k: &str| get.get(k).ok_or_else(|| format!("missing «{k} = ...»"));
         let lingua = get.get("lingua").cloned().unwrap_or_else(|| "it".into());
-        if !irss_translate::is_supported(&lingua) {
+        if !ters_translate::is_supported(&lingua) {
             return Err(format!(
                 "unsupported chat language: {lingua} ({})",
-                irss_translate::LANGS.join(", ")
+                ters_translate::LANGS.join(", ")
             ));
         }
         Ok(Config {
@@ -125,7 +125,7 @@ impl Config {
         })
     }
 
-    /// Cartella dei file ricevuti (predefinita: `IRSS-ricevuti` nella
+    /// Cartella dei file ricevuti (predefinita: `TERS-ricevuti` nella
     /// cartella dell'utente).
     pub fn files_dir(&self) -> PathBuf {
         self.cartella_file.clone().unwrap_or_else(default_files_dir)
@@ -135,16 +135,16 @@ impl Config {
     pub fn reports_dir(&self) -> PathBuf {
         self.cartella_rapporti
             .clone()
-            .unwrap_or_else(irss_ui_common::report::documents_folder)
+            .unwrap_or_else(ters_ui_common::report::documents_folder)
     }
 }
 
-/// `IRSS-ricevuti` nella cartella dell'utente.
+/// `TERS-ricevuti` nella cartella dell'utente.
 pub fn default_files_dir() -> PathBuf {
     let home = std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
         .unwrap_or_else(|| ".".into());
-    PathBuf::from(home).join("IRSS-ricevuti")
+    PathBuf::from(home).join("TERS-ricevuti")
 }
 
 #[cfg(test)]
@@ -156,10 +156,10 @@ mod tests {
 
     #[test]
     fn minimo_con_percorsi_relativi() {
-        let c = Config::parse(BASE, Path::new("/opt/irss")).unwrap();
+        let c = Config::parse(BASE, Path::new("/opt/ters")).unwrap();
         assert_eq!(c.server, "127.0.0.1:4433");
-        assert_eq!(c.cert_server, Path::new("/opt/irss/server.der"));
-        assert_eq!(c.radice, Path::new("/opt/irss/ca/radice.anchor"));
+        assert_eq!(c.cert_server, Path::new("/opt/ters/server.der"));
+        assert_eq!(c.radice, Path::new("/opt/ters/ca/radice.anchor"));
         assert_eq!(c.lingua, "it");
         assert_eq!(c.chiave, None);
     }

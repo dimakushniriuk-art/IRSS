@@ -1,5 +1,5 @@
 ---
-description: Accessibilità WCAG 2.2 AA sulle superfici IRSS
+description: Accessibilità WCAG 2.2 AA sulle superfici TERS
 alwaysApply: false
 globs:
   - crates/ui-*/**

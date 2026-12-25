@@ -2,7 +2,7 @@
 
 ## Modelli di traduzione OPUS-MT
 
-IRSS usa, sul PC del tecnico, i modelli di traduzione **OPUS-MT** del gruppo
+TERS usa, sul PC del tecnico, i modelli di traduzione **OPUS-MT** del gruppo
 Language Technology dell'Università di Helsinki (Helsinki-NLP):
 
 - Jörg Tiedemann e Santhosh Thottingal, «OPUS-MT – Building open translation
@@ -13,11 +13,11 @@ Language Technology dell'Università di Helsinki (Helsinki-NLP):
   Verificato il 21/12/2026: `opus-mt-it-en` e `opus-mt-en-it` sono Apache-2.0;
   per gli altri modelli del progetto OPUS-MT può valere CC-BY 4.0. In ogni
   caso si citano autori e fonte.
-- Modifiche fatte per IRSS: pesi convertiti in float16, vocabolario esportato
+- Modifiche fatte per TERS: pesi convertiti in float16, vocabolario esportato
   in JSON (`scripts/prepara-modelli-traduzione.py`).
 
-I modelli non fanno parte del codice di IRSS e non sono coperti dalla licenza
-proprietaria di IRSS.
+I modelli non fanno parte del codice di TERS e non sono coperti dalla licenza
+proprietaria di TERS.
 
 ## Generatore di QR
 

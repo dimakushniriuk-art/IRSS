@@ -1,5 +1,5 @@
 ---
-description: Tipografia IRSS: caratteri di sistema, scala già definita
+description: Tipografia TERS: caratteri di sistema, scala già definita
 alwaysApply: false
 globs:
   - crates/ui-*/**

@@ -3,11 +3,11 @@
 use crate::{
     Broker, BrokerError, DECISION_TIMEOUT, Id, REQUEST_TTL, Request, RequestState, RequestView,
 };
-use irss_core_crypto::random_nonce;
-use irss_proto::{
+use std::io::{Read, Seek, SeekFrom};
+use ters_core_crypto::random_nonce;
+use ters_proto::{
     CertKind, MAX_TECHS, Participant, PartyOp, PartyView, Profile, invite_from_text, invite_to_text,
 };
-use std::io::{Read, Seek, SeekFrom};
 
 /// Validità di un invito (secondi).
 pub const INVITE_TTL: u64 = 10 * 60;
@@ -119,7 +119,7 @@ impl Broker {
                 format!(
                     "{} entra in sola visione nella sessione {}",
                     req.view.technician,
-                    irss_core_crypto::hex(&room_id)
+                    ters_core_crypto::hex(&room_id)
                 ),
             );
         } else {
@@ -535,7 +535,7 @@ impl Broker {
         let Some(dir) = &self.updates_dir else {
             return Ok(None);
         };
-        let path = dir.join(component).join("manifesto.irss");
+        let path = dir.join(component).join("manifesto.ters");
         match std::fs::read(&path) {
             Ok(b) => Ok(Some(b)),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -575,7 +575,7 @@ impl Broker {
             }
             f.seek(SeekFrom::Start(offset))?;
             let mut data = Vec::new();
-            f.take(irss_proto::api::LOG_PART as u64)
+            f.take(ters_proto::api::LOG_PART as u64)
                 .read_to_end(&mut data)?;
             let last = offset + data.len() as u64 >= len;
             Ok(Some((data, last)))

@@ -1,9 +1,9 @@
 //! Prove del flusso: login tecnico → richiesta → «Accetta» / «Rifiuta».
 #![allow(clippy::unwrap_used, missing_docs)]
 
-use irss_core_crypto::{Domain, Signer, SoftKey};
-use irss_proto::*;
-use irss_server::*;
+use ters_core_crypto::{Domain, Signer, SoftKey};
+use ters_proto::*;
+use ters_server::*;
 
 const NOW: u64 = 1_800_000_000;
 const DAY: u64 = 86_400;
@@ -74,7 +74,7 @@ fn mondo() -> Mondo {
         CertKind::Technician,
         &tecnico,
         "Mario Rossi",
-        "Tecnico IRSS",
+        "Tecnico TERS",
         &["Cliente Srl"],
         2,
     );
@@ -493,8 +493,8 @@ fn cert_fn(ca: &SoftKey, key: &SoftKey) -> Certificate {
 #[test]
 fn codici_usati_ricordati_dopo_il_riavvio() {
     let dir = std::env::temp_dir().join(format!(
-        "irss-broker-{}",
-        irss_core_crypto::hex(&irss_core_crypto::random_nonce().unwrap())
+        "ters-broker-{}",
+        ters_core_crypto::hex(&ters_core_crypto::random_nonce().unwrap())
     ));
     let m = mondo();
     let anchor = TrustAnchor::new(Env::Dev, &m.ca.public_key());
@@ -517,7 +517,7 @@ fn codici_usati_ricordati_dopo_il_riavvio() {
         b.request_session(&t, &q, Profile::FULL, NOW + 6),
         Err(BrokerError::Proto(ProtoError::Replay))
     );
-    let (n, _) = irss_server::audit::verify(&dir.join("registro.log")).unwrap();
+    let (n, _) = ters_server::audit::verify(&dir.join("registro.log")).unwrap();
     assert!(n >= 6, "eventi registrati: {n}");
 }
 
@@ -555,7 +555,7 @@ fn registro_di_sessione_conservato_solo_dai_due_capi() {
         Err(BrokerError::WrongRole)
     );
     let h = m.broker.store_log(&t, &tech_log, NOW + 10).unwrap();
-    assert_eq!(h, irss_core_crypto::sha256(&tech_log));
+    assert_eq!(h, ters_core_crypto::sha256(&tech_log));
     assert_eq!(
         m.broker.store_log(&t, &tech_log, NOW + 11),
         Err(BrokerError::LogAlreadyStored)
@@ -613,7 +613,7 @@ fn registro_grande_consegnato_a_pezzi() {
         .unwrap()
         .to_bytes()
         .unwrap();
-    let part = irss_proto::api::LOG_PART;
+    let part = ters_proto::api::LOG_PART;
     assert!(bytes.len() > part * 2);
     // Un pezzo fuori ordine annulla la consegna.
     assert!(
@@ -648,9 +648,9 @@ fn registro_grande_consegnato_a_pezzi() {
             }
         }
     };
-    assert_eq!(h, irss_core_crypto::sha256(&bytes));
+    assert_eq!(h, ters_core_crypto::sha256(&bytes));
     // Il registro è leggibile con la chiave dei registri.
-    let anchor = irss_proto::TrustAnchor::new(irss_proto::Env::Dev, &m.ca.public_key());
+    let anchor = ters_proto::TrustAnchor::new(ters_proto::Env::Dev, &m.ca.public_key());
     let (aperto, _) = SealedLog::from_bytes(&bytes)
         .unwrap()
         .open(&audit, &anchor)
@@ -747,8 +747,8 @@ fn battito_chiude_per_durata_inattivita_e_revoca() {
 
 fn dir_prova(nome: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!(
-        "irss-{nome}-{}",
-        irss_core_crypto::hex(&irss_core_crypto::random_nonce().unwrap())
+        "ters-{nome}-{}",
+        ters_core_crypto::hex(&ters_core_crypto::random_nonce().unwrap())
     ))
 }
 
@@ -777,7 +777,7 @@ fn migra_i_codici_dal_file_della_fase_0() {
     let nonce = [0xabu8; 16];
     std::fs::write(
         dir.join("codici-usati.txt"),
-        format!("{} {}\n", irss_core_crypto::hex(&nonce), NOW + 600),
+        format!("{} {}\n", ters_core_crypto::hex(&nonce), NOW + 600),
     )
     .unwrap();
     let m = mondo();
@@ -850,7 +850,7 @@ fn cento_sessioni_e_la_centunesima_rifiutata() {
         CertKind::Technician,
         &tecnico,
         "Mario Rossi",
-        "Tecnico IRSS",
+        "Tecnico TERS",
         &["Cliente Srl"],
         2,
     );

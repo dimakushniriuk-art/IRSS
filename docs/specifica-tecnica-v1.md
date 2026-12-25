@@ -1,4 +1,4 @@
-# IRSS (Industrial Remote Support System): specifica tecnica v1
+# TERS (Technical Remote Support): specifica tecnica v1
 
 21 dicembre 2026 · copia nel repository della specifica su https://claude.ai/artifact/A3ZnfCUuBmwvP2fcShfS9W
 
@@ -17,7 +17,7 @@ Complemento al documento di progetto iniziale. Fissa le scelte tecniche per una 
 |---|---|---|
 | Sistema operativo cliente | Windows (confermato) | Copre le macchine dei clienti |
 | Trasporto | Solo relay, QUIC su UDP/443 in uscita, ripiego TLS su TCP/443 | Nessun socket raggiungibile; passa i firewall |
-| Garante delle chiavi | CA IRSS offline | Il server distribuisce ma non può inventare tecnici o macchine |
+| Garante delle chiavi | CA TERS offline | Il server distribuisce ma non può inventare tecnici o macchine |
 | Legame canale-chiavi | TLS 1.3 con chiavi temporanee + firma hardware dell'exporter TLS | Il relay non può leggere né sostituirsi |
 | Video | VP8 (poi VP9) con libvpx | Nessun costo di brevetto H.264 *(inferenza, verificare col legale)* |
 | Interfaccia | egui | Licenza MIT/Apache, leggera |
@@ -25,7 +25,7 @@ Complemento al documento di progetto iniziale. Fissa le scelte tecniche per una 
 
 ## Modello di fiducia
 
-- **CA IRSS offline** (radice su HSM o YubiKey in cassaforte, cerimonia a due persone). Firma certificati brevi per:
+- **CA TERS offline** (radice su HSM o YubiKey in cassaforte, cerimonia a due persone). Firma certificati brevi per:
   - macchina: ID macchina, seriale chiave, chiave pubblica PIV P-256, cliente;
   - tecnico: nome, ruolo, chiave pubblica FIDO2, clienti autorizzati, scadenza (es. 90 giorni).
 - I software contengono solo la chiave pubblica della radice. Il server fornisce i certificati e l'elenco di revoca firmato dalla CA con scadenza breve; senza elenco fresco la sessione non parte.
@@ -46,7 +46,7 @@ Complemento al documento di progetto iniziale. Fissa le scelte tecniche per una 
 - Nessun servizio a riposo. Con la chiave inserita e dopo «Accetta» parte un processo per la sola sessione.
 - Cattura: Windows.Graphics.Capture / DXGI Desktop Duplication. Input: SendInput, filtrato dal profilo.
 - Limite v1 da accettare o no: senza servizio SYSTEM non si controllano UAC, finestre elevate e schermata di login *(inferenza)*.
-- Binari firmati (Authenticode), aggiornamenti firmati con chiave IRSS offline.
+- Binari firmati (Authenticode), aggiornamenti firmati con chiave TERS offline.
 
 ## Prestazioni e leggerezza (obiettivi da misurare)
 

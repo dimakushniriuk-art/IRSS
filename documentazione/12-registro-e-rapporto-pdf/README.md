@@ -1,6 +1,6 @@
 # Registro di sessione e rapporto PDF
 
-Ogni capo scrive un registro di sessione firmato e cifrato. Il centralino lo conserva senza leggerlo: in console si vedono solo nome, dimensione e SHA-256. `irss-ca-tool leggi-registro` apre un registro con la chiave dei registri.
+Ogni capo scrive un registro di sessione firmato e cifrato. Il centralino lo conserva senza leggerlo: in console si vedono solo nome, dimensione e SHA-256. `ters-ca-tool leggi-registro` apre un registro con la chiave dei registri.
 
 Il registro contiene gli eventi e il testo dei messaggi, i file con dimensione, durata e SHA-256, la durata della sessione. Durante la sessione se ne salva una copia firmata ogni 10 secondi: togliere la chiave o chiudere il programma non lo fa perdere.
 
@@ -34,14 +34,14 @@ La prova a vista del PDF su Windows resta a Dima.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `1014ab771b1cf44c0642468d223fe752211508a254688b50c2a56bdb5c59da4c`
+- Impronta dei sorgenti: `636bc946307526d74c02d89fb565b9838edafa065af55031b69a2b01af83ceea`
 - Sorgenti: `crates/ui-common/src/report.rs`, `crates/ca-tool`, `crates/server`
-- Programmi: `irss-ca-tool`, `irss-server`
+- Programmi: `ters-ca-tool`, `ters-server`
 
-### Comandi di `irss-ca-tool`
+### Comandi di `ters-ca-tool`
 
 ```
-irss-ca-tool: CA IRSS di sviluppo
+ters-ca-tool: CA TERS di sviluppo
 
 Comandi:
   init --ca DIR --dev                     crea la CA di sviluppo
@@ -68,23 +68,23 @@ Comandi:
   firma-modelli --dir DIR --pacchetto DIR  firma PACCHETTO.sha256 dei modelli (stessa chiave degli aggiornamenti)
   chiave-registri --dir DIR --dev         crea la chiave (di sviluppo) che apre i registri di sessione;
                                           la chiave pubblica (registri.pub) va ai programmi
-  leggi-registro --dir DIR --radice FILE --file REGISTRO.irsslog
+  leggi-registro --dir DIR --radice FILE --file REGISTRO.terslog
                                           apre un registro di sessione e ne verifica la firma
 ```
 
-### Comandi di `irss-server`
+### Comandi di `ters-server`
 
 ```
-irss-server: centralino (fase 0)
+ters-server: centralino (fase 0)
 
 Comandi:
   (nessuno) | finestra [--config FILE]
       apre la finestra del centralino e lo accende. Senza --config legge
-      irss-server.cfg accanto al programma; se manca, usa ca/, dati/ e
+      ters-server.cfg accanto al programma; se manca, usa ca/, dati/ e
       server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
-      Se manca la CA e c'e' irss-ca-tool, crea la CA di sviluppo.
+      Se manca la CA e c'e' ters-ca-tool, crea la CA di sviluppo.
   verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
-      verifica un codice di assistenza (testo IRSS1-... o base45)
+      verifica un codice di assistenza (testo TERS1-... o base45)
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR
       avvia centralino + relay (QUIC e TCP sulla stessa porta). Il certificato e la
       chiave restano gli stessi ai riavvii (chiave: FILE.key, oppure --chiave-server).

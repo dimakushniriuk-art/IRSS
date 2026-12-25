@@ -1,15 +1,15 @@
-//! Installatore del pilota: copia i programmi IRSS in una cartella.
+//! Installatore del pilota: copia i programmi TERS in una cartella.
 //! Non firma i file: la firma Authenticode resta una scelta successiva.
 #![forbid(unsafe_code)]
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-const HELP: &str = "irss-installer: installatore del pilota IRSS (anche senza firma)
+const HELP: &str = "ters-installer: installatore del pilota TERS (anche senza firma)
 
 Uso:
-  irss-installer --origine DIR --destinazione DIR
-      copia irss-*.exe (o i programmi senza estensione), gli script e
+  ters-installer --origine DIR --destinazione DIR
+      copia ters-*.exe (o i programmi senza estensione), gli script e
       modelli-traduzione se presenti. Non chiede privilegi di amministratore
       se la destinazione è scrivibile.";
 
@@ -65,7 +65,7 @@ fn run(args: &[String]) -> Result<(), String> {
             copied += copy_dir(&path, &dst.join("modelli-traduzione"))?;
             continue;
         }
-        let keep = name_s.starts_with("irss-")
+        let keep = name_s.starts_with("ters-")
             || name_s.ends_with(".cfg")
             // I `.bat` chiamano gli script accanto a loro.
             || name_s.ends_with(".bat")
@@ -86,12 +86,12 @@ fn run(args: &[String]) -> Result<(), String> {
         }
     }
     if copied == 0 {
-        return Err("nessun file IRSS da copiare".into());
+        return Err("nessun file TERS da copiare".into());
     }
     let stamp = dst.join("installato.txt");
     std::fs::write(
         &stamp,
-        format!("IRSS pilota\norigine {}\nfile {copied}\n", src.display()),
+        format!("TERS pilota\norigine {}\nfile {copied}\n", src.display()),
     )
     .map_err(|e| e.to_string())?;
     println!("Installati {copied} file in {}.", dst.display());
@@ -118,12 +118,12 @@ mod tests {
     fn copia_i_programmi_del_pilota() {
         let src = tempfile_dir("src");
         let dst = tempfile_dir("dst");
-        std::fs::write(src.join("irss-ui-tech.exe"), b"tech").unwrap();
+        std::fs::write(src.join("ters-ui-tech.exe"), b"tech").unwrap();
         std::fs::write(src.join("note.txt"), b"no").unwrap();
         std::fs::write(src.join("prova-windows.ps1"), b"ps").unwrap();
         std::fs::write(src.join("prepara-modelli-traduzione.py"), b"py").unwrap();
-        std::fs::write(src.join("irss-tecnico.cfg"), b"pacchetto").unwrap();
-        std::fs::write(dst.join("irss-tecnico.cfg"), b"del posto").unwrap();
+        std::fs::write(src.join("ters-tecnico.cfg"), b"pacchetto").unwrap();
+        std::fs::write(dst.join("ters-tecnico.cfg"), b"del posto").unwrap();
         std::fs::create_dir_all(src.join("modelli-traduzione")).unwrap();
         std::fs::write(
             src.join("modelli-traduzione").join("PACCHETTO.sha256"),
@@ -137,12 +137,12 @@ mod tests {
             dst.display().to_string(),
         ])
         .unwrap();
-        assert!(dst.join("irss-ui-tech.exe").is_file());
+        assert!(dst.join("ters-ui-tech.exe").is_file());
         assert!(!dst.join("note.txt").is_file());
         assert!(dst.join("prova-windows.ps1").is_file());
         assert!(dst.join("prepara-modelli-traduzione.py").is_file());
         assert_eq!(
-            std::fs::read(dst.join("irss-tecnico.cfg")).unwrap(),
+            std::fs::read(dst.join("ters-tecnico.cfg")).unwrap(),
             b"del posto"
         );
         assert!(
@@ -155,7 +155,7 @@ mod tests {
     }
 
     fn tempfile_dir(tag: &str) -> PathBuf {
-        let p = std::env::temp_dir().join(format!("irss-installer-{tag}-{}", std::process::id()));
+        let p = std::env::temp_dir().join(format!("ters-installer-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&p);
         std::fs::create_dir_all(&p).unwrap();
         p

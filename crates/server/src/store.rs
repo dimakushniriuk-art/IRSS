@@ -6,9 +6,9 @@
 //! `registro.log`.
 
 use crate::{AcceptedSession, Broker, Request, RequestState};
-use irss_proto::{Certificate, NonceStore, Profile, RevocationList};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::path::{Path, PathBuf};
+use ters_proto::{Certificate, NonceStore, Profile, RevocationList};
 
 /// Quante copie di sicurezza tenere in `backup/`.
 const KEEP_BACKUPS: usize = 14;
@@ -162,7 +162,7 @@ impl Store {
                 };
                 let bytes = std::fs::read(entry.path())
                     .map_err(|e| format!("{}: {e}", entry.path().display()))?;
-                let hash = irss_core_crypto::sha256(&bytes);
+                let hash = ters_core_crypto::sha256(&bytes);
                 self.conn
                     .execute(
                         "INSERT OR IGNORE INTO registri
@@ -219,7 +219,7 @@ impl Store {
                 continue;
             };
             match body.kind {
-                irss_proto::CertKind::Machine => {
+                ters_proto::CertKind::Machine => {
                     self.conn
                         .execute(
                             "INSERT OR REPLACE INTO macchine
@@ -235,7 +235,7 @@ impl Store {
                         )
                         .map_err(|e| format!("migrazione certificati: {e}"))?;
                 }
-                irss_proto::CertKind::Technician | irss_proto::CertKind::Administrator => {
+                ters_proto::CertKind::Technician | ters_proto::CertKind::Administrator => {
                     self.conn
                         .execute(
                             "INSERT OR REPLACE INTO tecnici
@@ -253,9 +253,9 @@ impl Store {
                 }
             }
             let tipo = match body.kind {
-                irss_proto::CertKind::Machine => "macchina",
-                irss_proto::CertKind::Technician => "tecnico",
-                irss_proto::CertKind::Administrator => "amministratore",
+                ters_proto::CertKind::Machine => "macchina",
+                ters_proto::CertKind::Technician => "tecnico",
+                ters_proto::CertKind::Administrator => "amministratore",
             };
             self.conn
                 .execute(
@@ -809,7 +809,7 @@ fn prune_backups(dir: &Path) -> Result<(), String> {
 }
 
 fn parse_log_name(name: &str) -> Option<([u8; 16], &str)> {
-    let name = name.strip_suffix(".irsslog")?;
+    let name = name.strip_suffix(".terslog")?;
     let (hex_id, role) = name.rsplit_once('-')?;
     if hex_id.len() != 32 || (role != "tecnico" && role != "cliente") {
         return None;

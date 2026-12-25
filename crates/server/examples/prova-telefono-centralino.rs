@@ -3,7 +3,7 @@
 //! sostituita da `OpenRelay` (accetta tutto): il resto è il codice di prodotto.
 //!
 //! ```text
-//! cargo run -p irss-server --example prova-telefono-centralino -- [secondi]
+//! cargo run -p ters-server --example prova-telefono-centralino -- [secondi]
 //! node scripts/prova-telefono.mjs <INDIRIZZO stampato>
 //! ```
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -11,9 +11,9 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use irss_phone::g711;
-use irss_phone::tecnico::{self, Notizia};
-use irss_transport::{OpenRelay, PhoneHub, RelayClient, RelayServer};
+use ters_phone::g711;
+use ters_phone::tecnico::{self, Notizia};
+use ters_transport::{OpenRelay, PhoneHub, RelayClient, RelayServer};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -31,7 +31,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tokio::spawn(relay.serve(Arc::new(OpenRelay)));
     let web = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let web_addr = web.local_addr()?;
-    tokio::spawn(irss_server::web::serve(web, None, hub.clone()));
+    tokio::spawn(ters_server::web::serve(web, None, hub.clone()));
     hub.imposta_pagina(&format!("http://{web_addr}"));
 
     let client = RelayClient::new(relay_addr, &cert)?;

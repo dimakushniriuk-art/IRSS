@@ -1,16 +1,16 @@
 //! Simulatore di carico in laboratorio: 100 sessioni sul centralino e 100
 //! coppie aperte sul relay, senza clienti veri.
 //!
-//! `cargo run --release -p irss-robustezza --example carico`
+//! `cargo run --release -p ters-robustezza --example carico`
 #![forbid(unsafe_code)]
 #![allow(missing_docs, clippy::unwrap_used)]
 
 use std::sync::Arc;
 
-use irss_core_crypto::{Domain, Signer, SoftKey};
-use irss_proto::*;
-use irss_server::*;
-use irss_transport::{OpenRelay, RelayClient, RelayLimits, RelayServer};
+use ters_core_crypto::{Domain, Signer, SoftKey};
+use ters_proto::*;
+use ters_server::*;
+use ters_transport::{OpenRelay, RelayClient, RelayLimits, RelayServer};
 
 const NOW: u64 = 1_800_000_000;
 const DAY: u64 = 86_400;

@@ -7,112 +7,112 @@ esclusi = ["crates/robustezza"]
 cartella = "01-ca-e-chiavette"
 titolo = "CA di sviluppo e chiavette USB"
 sorgenti = ["crates/ca-tool", "crates/hwkey-client", "crates/hwkey-tech", "crates/core-crypto", "crates/proto"]
-programmi = ["irss-ca-tool"]
+programmi = ["ters-ca-tool"]
 
 [[funzione]]
 cartella = "02-codice-di-assistenza"
 titolo = "Codice di assistenza (QR e testo)"
 sorgenti = ["crates/proto", "crates/ui-client/src/qr.rs", "crates/ui-tech/src/codice.rs"]
-programmi = ["irss-ui-client", "irss-server"]
+programmi = ["ters-ui-client", "ters-server"]
 
 [[funzione]]
 cartella = "03-programma-cliente"
 titolo = "Programma del cliente"
 sorgenti = ["crates/ui-client"]
-programmi = ["irss-ui-client"]
+programmi = ["ters-ui-client"]
 
 [[funzione]]
 cartella = "04-programma-tecnico"
 titolo = "Programma del tecnico"
 sorgenti = ["crates/ui-tech"]
-programmi = ["irss-ui-tech"]
+programmi = ["ters-ui-tech"]
 
 [[funzione]]
 cartella = "05-consenso-e-sessione"
 titolo = "Accetta / Rifiuta e sessione"
 sorgenti = ["crates/ui-client/src/window.rs", "crates/ui-tech/src/viewer.rs", "crates/server", "crates/input"]
-programmi = ["irss-ui-client", "irss-ui-tech"]
+programmi = ["ters-ui-client", "ters-ui-tech"]
 
 [[funzione]]
 cartella = "06-centralino-e-canale"
 titolo = "Centralino e canale cifrato"
 sorgenti = ["crates/server", "crates/transport"]
-programmi = ["irss-server"]
+programmi = ["ters-server"]
 
 [[funzione]]
 cartella = "07-schermo-mouse-tastiera"
 titolo = "Schermo, mouse e tastiera"
 sorgenti = ["crates/screen", "crates/input", "crates/ui-tech/src/viewer.rs", "crates/ui-client/src/window.rs"]
-programmi = ["irss-ui-client", "irss-ui-tech"]
+programmi = ["ters-ui-client", "ters-ui-tech"]
 
 [[funzione]]
 cartella = "08-file"
 titolo = "Trasferimento file"
 sorgenti = ["crates/files", "crates/ui-common"]
-programmi = ["irss-ui-client", "irss-ui-tech"]
+programmi = ["ters-ui-client", "ters-ui-tech"]
 
 [[funzione]]
 cartella = "09-chat-e-istruzioni"
 titolo = "Chat e istruzioni critiche"
 sorgenti = ["crates/chat", "crates/ui-common"]
-programmi = ["irss-ui-client", "irss-ui-tech"]
+programmi = ["ters-ui-client", "ters-ui-tech"]
 
 [[funzione]]
 cartella = "10-traduzione"
 titolo = "Traduzione della chat"
 sorgenti = ["crates/translate", "scripts/prepara-modelli-traduzione.py"]
-programmi = ["irss-ui-tech"]
+programmi = ["ters-ui-tech"]
 
 [[funzione]]
 cartella = "11-telefono"
 titolo = "Video e audio dal telefono"
 sorgenti = ["crates/phone", "crates/server/src/web.rs"]
-programmi = ["irss-server", "irss-ui-client", "irss-ui-tech"]
+programmi = ["ters-server", "ters-ui-client", "ters-ui-tech"]
 
 [[funzione]]
 cartella = "12-registro-e-rapporto-pdf"
 titolo = "Registro di sessione e rapporto PDF"
 sorgenti = ["crates/ui-common/src/report.rs", "crates/ca-tool", "crates/server"]
-programmi = ["irss-ca-tool", "irss-server"]
+programmi = ["ters-ca-tool", "ters-server"]
 
 [[funzione]]
 cartella = "13-console-https"
 titolo = "Console HTTPS del centralino"
 sorgenti = ["crates/server/src/console.rs", "crates/server"]
-programmi = ["irss-server"]
+programmi = ["ters-server"]
 
 [[funzione]]
 cartella = "14-postazione-ca"
 titolo = "Postazione CA"
 sorgenti = ["crates/ca-tool"]
-programmi = ["irss-ca-tool"]
+programmi = ["ters-ca-tool"]
 
 [[funzione]]
 cartella = "15-piu-tecnici"
 titolo = "Fino a 10 tecnici sulla stessa macchina"
 sorgenti = ["crates/server", "crates/ui-common", "crates/ui-tech", "crates/ui-client"]
-programmi = ["irss-ui-tech", "irss-ui-client"]
+programmi = ["ters-ui-tech", "ters-ui-client"]
 
 [[funzione]]
 cartella = "16-sessioni-e-schede"
 titolo = "Fino a 100 sessioni e schede"
 sorgenti = ["crates/server", "crates/transport", "crates/ui-tech"]
-programmi = ["irss-server", "irss-ui-tech"]
+programmi = ["ters-server", "ters-ui-tech"]
 
 [[funzione]]
 cartella = "17-installatore-e-aggiornamenti"
 titolo = "Installatore e aggiornamenti firmati"
 sorgenti = ["crates/installer", "crates/updater", "crates/ca-tool"]
-programmi = ["irss-installer", "irss-updater", "irss-ca-tool"]
+programmi = ["ters-installer", "ters-updater", "ters-ca-tool"]
 
 [[funzione]]
 cartella = "18-rete-tcp-e-proxy"
 titolo = "Rete: QUIC, TCP e proxy"
 sorgenti = ["crates/transport", "crates/server"]
-programmi = ["irss-server"]
+programmi = ["ters-server"]
 
 [[funzione]]
 cartella = "19-interfaccia-server"
 titolo = "Interfaccia del server"
 sorgenti = ["crates/server"]
-programmi = ["irss-server"]
+programmi = ["ters-server"]

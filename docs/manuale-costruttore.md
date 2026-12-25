@@ -1,6 +1,6 @@
 # Manuale per il costruttore della macchina (bozza)
 
-IRSS è uno strumento di assistenza remota. Non è un dispositivo di sicurezza della macchina e non sostituisce i ripari, gli arresti di emergenza né la valutazione dei rischi del costruttore.
+TERS è uno strumento di assistenza remota. Non è un dispositivo di sicurezza della macchina e non sostituisce i ripari, gli arresti di emergenza né la valutazione dei rischi del costruttore.
 
 ## Cosa fa
 - Mostra lo schermo del PC della macchina a un tecnico abilitato.
@@ -15,11 +15,11 @@ IRSS è uno strumento di assistenza remota. Non è un dispositivo di sicurezza d
 - Non resta in ascolto se l'operatore non ha avviato il programma.
 
 ## Cosa deve fare il costruttore
-1. Includere IRSS nella valutazione dei rischi della macchina (vedi `docs/rischi.md` §5).
+1. Includere TERS nella valutazione dei rischi della macchina (vedi `docs/rischi.md` §5).
 2. Dire all'operatore quando può accettare e quando deve rifiutare.
-3. Tenere il PC della macchina aggiornato e con la chiavetta IRSS custodita.
+3. Tenere il PC della macchina aggiornato e con la chiavetta TERS custodita.
 4. Non lasciare mouse e tastiera abilitati se nessuno è davanti alla macchina.
-5. Usare solo il centralino e i certificati IRSS previsti per quel cliente.
+5. Usare solo il centralino e i certificati TERS previsti per quel cliente.
 
 ## Aggiornamenti
 Gli aggiornamenti arrivano con manifesto firmato. Un manifesto alterato o scaduto viene rifiutato.

@@ -3,9 +3,9 @@
 
 use std::time::Instant;
 
-use irss_screen::Frame;
-use irss_transport::telefono::{Tunnel, TunnelUscita};
-use irss_transport::{RelayClient, TransportError};
+use ters_screen::Frame;
+use ters_transport::telefono::{Tunnel, TunnelUscita};
+use ters_transport::{RelayClient, TransportError};
 use tokio::sync::mpsc;
 
 use crate::collegamento::{Collegamento, Evento};
@@ -94,7 +94,7 @@ pub async fn avvia(
 }
 
 async fn guida(
-    tunnel: irss_transport::TunnelTecnico,
+    tunnel: ters_transport::TunnelTecnico,
     cert: Certificato,
     invito: Invito,
     notizie: mpsc::Sender<Notizia>,

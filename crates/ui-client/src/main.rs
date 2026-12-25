@@ -1,6 +1,6 @@
-//! IRSS - programma sulla macchina del cliente.
+//! TERS - programma sulla macchina del cliente.
 //!
-//! Senza argomenti apre la finestra completa: chiave IRSS e PIN, codice di
+//! Senza argomenti apre la finestra completa: chiave TERS e PIN, codice di
 //! assistenza con immagine QR, «Accetta / Rifiuta» della richiesta del
 //! tecnico, sessione con mouse e tastiera del tecnico abilitati solo dal
 //! cliente. Senza chiave il programma non fa nulla e non apre nessuna porta:
@@ -27,13 +27,13 @@ mod session;
 mod window;
 
 #[cfg_attr(not(feature = "sim-usb"), allow(dead_code))]
-const HELP: &str = "irss-ui-client: customer program
+const HELP: &str = "ters-ui-client: customer program
 
 Commands:
   (none) | finestra [--config FILE]
       full window: insert the key and the PIN, give the technician the code (QR or text),
       accept or reject their request, enable mouse and keyboard only when needed.
-      Settings in irss-cliente.cfg next to the program (or --config FILE).
+      Settings in ters-cliente.cfg next to the program (or --config FILE).
   qr --usb DIR --pin P [--server IP:PORT --cert-server FILE]
       creates the support code signed by the key (with --server it uses the broker clock)
   attendi --server IP:PORT --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE [--schermo-finto] [--senza-perdita] [--cartella-file DIR] [--senza-finestra] [--lingua CODE] [--chiave-registri FILE]
@@ -42,7 +42,7 @@ Commands:
       removing the key closes everything at once. --schermo-finto: test image and input
       only printed (automatic outside Windows). Screen: VP8 video while moving, sharp
       as soon as it stops; --senza-perdita: always sharp (more bandwidth). Received files and file
-      log in --cartella-file (default: IRSS-ricevuti in the user's folder).
+      log in --cartella-file (default: TERS-ricevuti in the user's folder).
       During the session a window opens with chat and «End»
       (--senza-finestra: everything in the terminal). --lingua: customer's chat language
       (default en): the technician translates their messages into it; safety texts arrive
@@ -78,12 +78,12 @@ fn gui(args: &[String]) -> Result<(), String> {
         .map(std::path::PathBuf::from)
         .unwrap_or_else(config::Config::default_path);
     let cfg = config::Config::load(&path);
-    let fonts = irss_ui_common::system_fonts().ok_or("no system font found for the window")?;
+    let fonts = ters_ui_common::system_fonts().ok_or("no system font found for the window")?;
     let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     let handle = rt.handle().clone();
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_title("IRSS - Remote support")
+            .with_title("TERS - Remote support")
             .with_inner_size([1000.0, 720.0])
             .with_min_inner_size([480.0, 400.0]),
         ..Default::default()
@@ -91,7 +91,7 @@ fn gui(args: &[String]) -> Result<(), String> {
     let busy = std::sync::Arc::new(());
     let app_busy = busy.clone();
     let result = eframe::run_native(
-        "IRSS-cliente",
+        "TERS-cliente",
         options,
         Box::new(move |cc| {
             cc.egui_ctx.set_fonts(fonts);
@@ -137,16 +137,16 @@ fn ask(prompt: &str, timeout: std::time::Duration) -> Option<String> {
 
 #[cfg(feature = "sim-usb")]
 async fn run(args: &[String]) -> Result<(), String> {
-    use irss_hwkey_client::sim::SimUsbKey;
-    use irss_hwkey_client::{HwKey, presence_check};
-    use irss_proto::{
+    use session::ScreenMode;
+    use std::time::Duration;
+    use ters_hwkey_client::sim::SimUsbKey;
+    use ters_hwkey_client::{HwKey, presence_check};
+    use ters_proto::{
         ApiRequest, ApiResponse, ApiState, Certificate, DecisionBody, FORMAT_VERSION, Profile,
         RevocationList, SignedDecision, SignedQr, TrustAnchor,
     };
-    use irss_transport::client_api::{call, login, server_now};
-    use irss_transport::{PeerIdentity, RelayClient, Role};
-    use session::ScreenMode;
-    use std::time::Duration;
+    use ters_transport::client_api::{call, login, server_now};
+    use ters_transport::{PeerIdentity, RelayClient, Role};
 
     let opt = |n: &str| {
         args.iter()
@@ -205,10 +205,10 @@ async fn run(args: &[String]) -> Result<(), String> {
     }
 
     let lang = opt("--lingua").unwrap_or_else(|| "en".into());
-    if !irss_chat::CHAT_LANGUAGES.contains(&lang.as_str()) {
+    if !ters_chat::CHAT_LANGUAGES.contains(&lang.as_str()) {
         return Err(format!(
             "unsupported chat language: {lang} ({})",
-            irss_chat::CHAT_LANGUAGES.join(", ")
+            ters_chat::CHAT_LANGUAGES.join(", ")
         ));
     }
     let anchor = TrustAnchor::from_bytes(&read("--radice")?).map_err(|e| e.to_string())?;
@@ -223,20 +223,20 @@ async fn run(args: &[String]) -> Result<(), String> {
             let home = std::env::var_os("USERPROFILE")
                 .or_else(|| std::env::var_os("HOME"))
                 .unwrap_or_else(|| ".".into());
-            irss_ui_common::session_files_dir(std::path::PathBuf::from(home).join("IRSS-ricevuti"))
+            ters_ui_common::session_files_dir(std::path::PathBuf::from(home).join("TERS-ricevuti"))
         });
     let logs_dir = files_dir.join("registri-sessione");
     let audit = match opt("--chiave-registri") {
         Some(p) => Some(
             std::fs::read(&p)
                 .map_err(|e| e.to_string())
-                .and_then(|b| irss_core_crypto::PublicKey::from_sec1(&b).map_err(|e| e.to_string()))
+                .and_then(|b| ters_core_crypto::PublicKey::from_sec1(&b).map_err(|e| e.to_string()))
                 .map_err(|e| format!("--chiave-registri {p}: {e}"))?,
         ),
         None => None,
     };
     // Registri rimasti indietro dalle sessioni precedenti.
-    for m in irss_transport::client_api::send_pending_logs(&mut api, token, &logs_dir).await {
+    for m in ters_transport::client_api::send_pending_logs(&mut api, token, &logs_dir).await {
         println!("{m}");
     }
     println!("Waiting for support requests. Remove the key to exit.");
@@ -256,7 +256,7 @@ async fn run(args: &[String]) -> Result<(), String> {
     println!("+--------------------------------------------------------------+");
     println!("|  REMOTE SUPPORT REQUEST");
     println!(
-        "|  Technician: {}  (verified by the IRSS certificate)",
+        "|  Technician: {}  (verified by the TERS certificate)",
         view.technician
     );
     println!("|  Role:       {}", view.technician_org);
@@ -327,7 +327,7 @@ async fn run(args: &[String]) -> Result<(), String> {
         expect_subject: &technician,
     };
     let channel =
-        irss_transport::establish_on_relay(io, Role::Machine, session_id, &me, server_now(offset))
+        ters_transport::establish_on_relay(io, Role::Machine, session_id, &me, server_now(offset))
             .await
             .map_err(|e| e.to_string())?;
     let customer = cert.peek().map_err(|e| e.to_string())?.organization;
@@ -362,7 +362,7 @@ async fn run(args: &[String]) -> Result<(), String> {
         let key = key.clone();
         Box::new(move || presence_check(&*key).is_ok())
     };
-    let rec = irss_ui_common::Recorder::new(session_id, "cliente", &machine, &technician);
+    let rec = ters_ui_common::Recorder::new(session_id, "cliente", &machine, &technician);
     rec.event(&format!("accepted {technician}: {}", profile.describe()));
     let rejoin = session::Rejoin {
         client: client.clone(),
@@ -371,7 +371,7 @@ async fn run(args: &[String]) -> Result<(), String> {
         anchor: anchor.clone(),
         crl: crl.clone(),
         cert: cert.clone(),
-        signer: key.clone() as std::sync::Arc<dyn irss_core_crypto::Signer + Send + Sync>,
+        signer: key.clone() as std::sync::Arc<dyn ters_core_crypto::Signer + Send + Sync>,
         expect_subject: technician.clone(),
         offset,
     };
@@ -404,7 +404,7 @@ async fn run(args: &[String]) -> Result<(), String> {
     };
     println!("Session closed: {reason}");
     if let Some(log) = rec.finish(&reason.to_string()) {
-        match irss_ui_common::save_log(&log, &*key, &cert, audit.as_ref(), &logs_dir) {
+        match ters_ui_common::save_log(&log, &*key, &cert, audit.as_ref(), &logs_dir) {
             Ok((p, msg)) => println!("{msg} ({})", p.display()),
             Err(e) => println!("Session log not saved: {e}"),
         }
@@ -414,7 +414,7 @@ async fn run(args: &[String]) -> Result<(), String> {
                 let mut api = client.api().await.map_err(|e| e.to_string())?;
                 let (token, _, _) = login(&mut api, &cert, &*key, server_now(0)).await?;
                 Ok::<_, String>(
-                    irss_transport::client_api::send_pending_logs(&mut api, token, &logs_dir).await,
+                    ters_transport::client_api::send_pending_logs(&mut api, token, &logs_dir).await,
                 )
             }
             .await;
@@ -432,19 +432,19 @@ async fn run(args: &[String]) -> Result<(), String> {
 /// principale (obbligatorio su macOS), la sessione nei thread di tokio.
 #[cfg(feature = "sim-usb")]
 async fn session_window(
-    channel: irss_transport::SecureChannel<irss_transport::RelayStream>,
+    channel: ters_transport::SecureChannel<ters_transport::RelayStream>,
     presence: Box<dyn FnMut() -> bool + Send>,
     (technician, technician_org, machine): (String, String, String),
-    profile: irss_proto::Profile,
+    profile: ters_proto::Profile,
     (mode, files_dir, lang): (session::ScreenMode, std::path::PathBuf, String),
-    rec: irss_ui_common::Recorder,
+    rec: ters_ui_common::Recorder,
     rejoin: session::Rejoin,
-) -> Result<irss_transport::CloseReason, String> {
+) -> Result<ters_transport::CloseReason, String> {
     use session::{Front, UserCmd, machine_session_rejoin};
     use std::sync::{Arc, Mutex};
     use window::{ClientShared, SessionApp, SessionView};
 
-    let fonts = irss_ui_common::system_fonts().ok_or("no system font found for the window")?;
+    let fonts = ters_ui_common::system_fonts().ok_or("no system font found for the window")?;
     let shared = Arc::new(Mutex::new(ClientShared::default()));
     let (cmd_tx, cmds) = tokio::sync::mpsc::channel::<UserCmd>(64);
     let show = {
@@ -459,7 +459,7 @@ async fn session_window(
     let sh = shared.clone();
     let files_ui = shared.lock().ok().map(|s| s.files.clone());
     let lang_ui = lang.clone();
-    let tl = &irss_ui_common::testi::EN;
+    let tl = &ters_ui_common::testi::EN;
     let session = tokio::spawn(async move {
         let reason = machine_session_rejoin(
             channel,
@@ -482,7 +482,7 @@ async fn session_window(
                             s.repaint();
                         }
                     })
-                        as Arc<dyn Fn(irss_screen::SessionWant) + Send + Sync>)
+                        as Arc<dyn Fn(ters_screen::SessionWant) + Send + Sync>)
                 },
             },
             rejoin,
@@ -503,7 +503,7 @@ async fn session_window(
     };
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_title("IRSS - Support session")
+            .with_title("TERS - Support session")
             .with_inner_size([1000.0, 720.0])
             .with_min_inner_size([480.0, 400.0]),
         ..Default::default()
@@ -512,14 +512,14 @@ async fn session_window(
     let tx = cmd_tx.clone();
     let result = tokio::task::block_in_place(|| {
         eframe::run_native(
-            "IRSS",
+            "TERS",
             options,
             Box::new(move |cc| {
                 cc.egui_ctx.set_fonts(fonts);
                 if let Ok(mut s) = sh.lock() {
                     s.ctx = Some(cc.egui_ctx.clone());
                 }
-                irss_ui_common::theme::apply(&cc.egui_ctx);
+                ters_ui_common::theme::apply(&cc.egui_ctx);
                 Ok(Box::new(SessionApp::new(SessionView::new(
                     sh, tx, info, &lang_ui,
                 ))))

@@ -4,9 +4,9 @@ Queste risposte servono prima di scrivere codice di produzione. Per ognuna c'è 
 
 ## Proprietà e uso
 
-1. **Chi è il titolare legale di IRSS?** Tu come persona fisica, una tua società, o altro? Serve per LICENSE, firma dei binari (certificato Authenticode) e dichiarazione UE di conformità.
-2. **Uso:** IRSS sarà venduto o fornito a clienti/aziende terze, o usato solo da te/un'azienda per i propri clienti? *Parere legale:* decide il ruolo di "fabbricante" nel Cyber Resilience Act.
-3. **Rapporto con MEI:** IRSS è nato da un documento MEI. Serve un accordo scritto che chiarisca che il codice e il nome sono tuoi (rischio di rivendicazioni da parte del datore di lavoro o committente). *Parere legale.*
+1. **Chi è il titolare legale di TERS?** Tu come persona fisica, una tua società, o altro? Serve per LICENSE, firma dei binari (certificato Authenticode) e dichiarazione UE di conformità.
+2. **Uso:** TERS sarà venduto o fornito a clienti/aziende terze, o usato solo da te/un'azienda per i propri clienti? *Parere legale:* decide il ruolo di "fabbricante" nel Cyber Resilience Act.
+3. **Rapporto con MEI:** TERS è nato da un documento MEI. Serve un accordo scritto che chiarisca che il codice e il nome sono tuoi (rischio di rivendicazioni da parte del datore di lavoro o committente). *Parere legale.*
 
 ## Conformità
 
@@ -16,25 +16,25 @@ Queste risposte servono prima di scrivere codice di produzione. Per ognuna c'è 
 
 ## Clean room
 
-7. **Chi studia il codice open source** (RustDesk e altri) e **chi scrive il codice IRSS** devono essere persone diverse, oppure si studiano solo documentazione e protocolli pubblici. Proposta: nessuno che scrive IRSS legge codice AGPL; si studiano solo documenti, RFC e API.
+7. **Chi studia il codice open source** (RustDesk e altri) e **chi scrive il codice TERS** devono essere persone diverse, oppure si studiano solo documentazione e protocolli pubblici. Proposta: nessuno che scrive TERS legge codice AGPL; si studiano solo documenti, RFC e API.
 8. **Registro clean room:** proposta: file `docs/clean-room.md` nel repository con chi ha consultato cosa e quando.
 
 ## Persone e organizzazione
 
 9. **Chi sviluppa:** solo tu con l'aiuto di Claude, team interno, esterno o misto?
 10. **Revisione del codice:** IEC 62443-4-1 richiede revisione indipendente. Chi è il secondo revisore?
-11. **Chi custodisce la CA IRSS offline** (due persone per la cerimonia di firma) e dove (cassaforte)?
+11. **Chi custodisce la CA TERS offline** (due persone per la cerimonia di firma) e dove (cassaforte)?
 
 ## Infrastruttura
 
 12. **Dove gira il server/relay:** DMZ aziendale o VPS europeo? Proposta: VPS in UE (es. Hetzner o OVH) per la fase 0, con dati solo in UE.
-13. **Dominio** per server e aggiornamenti (es. irss.eu / irss-support.com): da registrare?
+13. **Dominio** per server e aggiornamenti (es. ters.eu / ters-support.com): da registrare?
 14. **Chiavi hardware:** chi le compra e le consegna ai clienti, e come si gestiscono smarrimento e sostituzione? Proposta: YubiKey 5 (PIV) per le macchine, YubiKey 5 o Security Key per i tecnici, 2 per tecnico.
 
 ## Privacy
 
 15. **Registrazione video** (seconda versione): sempre, opzionale o mai? Proposta: opzionale con consenso nella finestra «Accetta».
-16. **Valutazione d'impatto GDPR** per registri, chat e video: chi la fa? Il titolare del trattamento è chi usa IRSS per assistere i clienti.
+16. **Valutazione d'impatto GDPR** per registri, chat e video: chi la fa? Il titolare del trattamento è chi usa TERS per assistere i clienti.
 17. **DeepL come riserva per la traduzione:** sì o no? Proposta: no nella prima versione.
 
 ## Per la fase 0 (prototipo)

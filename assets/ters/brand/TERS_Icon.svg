@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="448 23 640 640" role="img" aria-labelledby="title desc">
+<title id="title">TERS — Icona</title>
+<desc id="desc">Scudo grafite con monogramma T e due terminali di connessione in verde lime.</desc>
+<path fill="#191D21" d="M768 66 C857 66 944 83 1009 112 Q1032 122 1032 145 L1032 236 C1032 411 930 530 768 620 C606 530 504 411 504 236 L504 145 Q504 122 527 112 C592 83 679 66 768 66 Z"/>
+<path fill="#B5FF00" fill-rule="evenodd" d="M609 162 H927 V239 H809 V307 H889 V288 Q889 284 893 284 H961 Q965 284 965 288 V355 Q965 359 961 359 H893 Q889 359 889 355 V337 H809 V479 H726 V337 H647 V355 Q647 359 643 359 H575 Q571 359 571 355 V288 Q571 284 575 284 H643 Q647 284 647 288 V307 H726 V239 H609 Z M591 305 H625 V338 H591 Z M910 305 H944 V338 H910 Z"/>
+</svg>

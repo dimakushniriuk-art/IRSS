@@ -16,5 +16,5 @@ globs:
 
 - Per scelte di layout, gerarchia, accessibilità: skill `ui-ux-pro-max` e `docs/design-os/DESIGN-PRINCIPLES.md`.
 - Query di ricerca: `python .cursor/skills/ui-ux-pro-max/scripts/search.py "<termini>" --domain ux`.
-- Se la ricerca non trova risultati, dirlo e usare i principi IRSS. Non inventare un match.
-- Le raccomandazioni generiche (glassmorphism, hero SaaS, palette viola) si scartano se contraddicono `irss-ui`.
+- Se la ricerca non trova risultati, dirlo e usare i principi TERS. Non inventare un match.
+- Le raccomandazioni generiche (glassmorphism, hero SaaS, palette viola) si scartano se contraddicono `ters-ui`.

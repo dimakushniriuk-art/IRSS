@@ -1,4 +1,4 @@
-//! IRSS - aggiornamenti firmati.
+//! TERS - aggiornamenti firmati.
 //!
 //! - Ogni aggiornamento ha un **manifesto** firmato con la chiave offline degli
 //!   aggiornamenti (diversa dalla chiave della CA): prodotto, componente,
@@ -12,9 +12,9 @@
 //!   La versione precedente resta su disco: nulla si perde se qualcosa fallisce.
 #![forbid(unsafe_code)]
 
-use irss_core_crypto::{Domain, PublicKey, Signer, sha256};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use ters_core_crypto::{Domain, PublicKey, Signer, sha256};
 
 pub mod fetch;
 
@@ -105,7 +105,7 @@ pub struct FileEntry {
 pub struct Manifest {
     /// Formato.
     pub v: u8,
-    /// Sempre `IRSS`.
+    /// Sempre `TERS`.
     pub product: String,
     /// `tecnico`, `cliente` o `centralino`.
     pub component: String,
@@ -178,7 +178,7 @@ impl Manifest {
         }
         let m = Manifest {
             v: 1,
-            product: "IRSS".into(),
+            product: "TERS".into(),
             component: component.into(),
             channel: channel.into(),
             version,
@@ -312,7 +312,7 @@ impl Install {
         now: u64,
     ) -> Result<Manifest, UpdateError> {
         let m = Manifest::open(manifest_bytes, &policy.key)?;
-        if m.product != "IRSS" {
+        if m.product != "TERS" {
             return Err(UpdateError::Mismatch("prodotto"));
         }
         if m.component != policy.component {
@@ -348,7 +348,7 @@ impl Install {
                 f.sync_all().map_err(io)?;
             }
         }
-        std::fs::write(dir.join("manifesto.irss"), manifest_bytes).map_err(io)?;
+        std::fs::write(dir.join("manifesto.ters"), manifest_bytes).map_err(io)?;
         // Prima l'attiva: vale già come massima vista. Al contrario, fermandosi a
         // metà, la versione nuova non sarebbe attiva né più installabile.
         write_atomic(&self.root.join("attiva.txt"), &m.version.to_string())?;

@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 env:
-  DEV_FEATURES: irss-ca-tool/sim-usb,irss-ui-client/sim-usb,irss-server/sim-usb,irss-ui-tech/sim-usb
+  DEV_FEATURES: ters-ca-tool/sim-usb,ters-ui-client/sim-usb,ters-server/sim-usb,ters-ui-tech/sim-usb
 jobs:
   check:
     strategy:
@@ -30,22 +30,22 @@ jobs:
       - name: La simulazione non deve compilare in rilascio
         shell: bash
         run: |
-          if cargo build --release --locked -p irss-hwkey-client --features sim-usb 2>/dev/null; then
+          if cargo build --release --locked -p ters-hwkey-client --features sim-usb 2>/dev/null; then
             echo "ERRORE: sim-usb compila in modalità rilascio"; exit 1
           fi
-          if cargo build --release --locked -p irss-hwkey-tech --features sim-usb 2>/dev/null; then
+          if cargo build --release --locked -p ters-hwkey-tech --features sim-usb 2>/dev/null; then
             echo "ERRORE: sim-usb del tecnico compila in modalità rilascio"; exit 1
           fi
-          if cargo build --release --locked -p irss-ca-tool --features sim-usb 2>/dev/null; then
+          if cargo build --release --locked -p ters-ca-tool --features sim-usb 2>/dev/null; then
             echo "ERRORE: sim-usb di ca-tool compila in modalità rilascio"; exit 1
           fi
-          if cargo build --release --locked -p irss-ui-client --features sim-usb 2>/dev/null; then
+          if cargo build --release --locked -p ters-ui-client --features sim-usb 2>/dev/null; then
             echo "ERRORE: sim-usb del cliente compila in modalità rilascio"; exit 1
           fi
-          if cargo build --release --locked -p irss-ui-tech --features sim-usb 2>/dev/null; then
+          if cargo build --release --locked -p ters-ui-tech --features sim-usb 2>/dev/null; then
             echo "ERRORE: sim-usb del tecnico (finestra) compila in modalità rilascio"; exit 1
           fi
-          if cargo build --release --locked -p irss-server --features sim-usb 2>/dev/null; then
+          if cargo build --release --locked -p ters-server --features sim-usb 2>/dev/null; then
             echo "ERRORE: sim-usb del centralino compila in modalità rilascio"; exit 1
           fi
   pacchetto-prova-windows:
@@ -68,11 +68,11 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory pacchetto | Out-Null
-          Copy-Item target\prova\irss-*.exe pacchetto\
+          Copy-Item target\prova\ters-*.exe pacchetto\
           Copy-Item scripts\prova-windows.ps1, scripts\programma-chiavetta.ps1, scripts\configura-chiavetta.ps1, scripts\*.bat, scripts\prepara-modelli-traduzione.py pacchetto\
           Copy-Item docs\collaudo-windows.md pacchetto\LEGGIMI-collaudo.md
           Copy-Item scripts\LEGGIMI-prove.txt pacchetto\LEGGIMI.txt
-          Copy-Item scripts\irss-cliente.cfg, scripts\irss-tecnico.cfg pacchetto\
+          Copy-Item scripts\ters-cliente.cfg, scripts\ters-tecnico.cfg pacchetto\
       - name: Prova delle chiavette senza formattare (elenco e cartelle al posto delle chiavette)
         shell: powershell
         run: |
@@ -83,26 +83,26 @@ jobs:
             powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\programma-chiavetta.ps1 -CartellaProva "$env:RUNNER_TEMP\chiave-$r" -Ruolo $r
             if ($LASTEXITCODE -ne 0) { exit 1 }
           }
-          if (-not (Test-Path "$env:RUNNER_TEMP\chiave-cliente\IRSS-SIM\machine.cert")) { exit 1 }
-          if (-not (Test-Path "$env:RUNNER_TEMP\chiave-tecnico\IRSS-SIM\technician.cert")) { exit 1 }
+          if (-not (Test-Path "$env:RUNNER_TEMP\chiave-cliente\TERS-SIM\machine.cert")) { exit 1 }
+          if (-not (Test-Path "$env:RUNNER_TEMP\chiave-tecnico\TERS-SIM\technician.cert")) { exit 1 }
           powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\configura-chiavetta.ps1 -SoloElenco
           if ($LASTEXITCODE -ne 0) { exit 1 }
           powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\configura-chiavetta.ps1 -CartellaProva "$env:RUNNER_TEMP\completa-cliente" -Ruolo cliente
           if ($LASTEXITCODE -ne 0) { exit 1 }
           powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\configura-chiavetta.ps1 -CartellaProva "$env:RUNNER_TEMP\completa-tecnico" -Ruolo tecnico
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          foreach ($f in "IRSS-SIM\machine.cert", "IRSS\irss-ui-client.exe", "IRSS\AVVIA-CLIENTE.bat", "IRSS\licenza\server.der", "IRSS\licenza\radice.anchor") {
+          foreach ($f in "TERS-SIM\machine.cert", "TERS\ters-ui-client.exe", "TERS\AVVIA-CLIENTE.bat", "TERS\licenza\server.der", "TERS\licenza\radice.anchor") {
             if (-not (Test-Path "$env:RUNNER_TEMP\completa-cliente\$f")) { throw "manca $f sulla chiavetta cliente completa" }
           }
-          foreach ($f in "IRSS-SIM\technician.cert", "IRSS\irss-server.exe", "IRSS\irss-ui-tech.exe", "IRSS\AVVIA-TECNICO.bat", "IRSS\licenza\server.der", "IRSS\licenza\server.key") {
+          foreach ($f in "TERS-SIM\technician.cert", "TERS\ters-server.exe", "TERS\ters-ui-tech.exe", "TERS\AVVIA-TECNICO.bat", "TERS\licenza\server.der", "TERS\licenza\server.key") {
             if (-not (Test-Path "$env:RUNNER_TEMP\completa-tecnico\$f")) { throw "manca $f sulla chiavetta tecnico completa" }
           }
-          $avvia = Get-Content "$env:RUNNER_TEMP\completa-tecnico\IRSS\AVVIA-TECNICO.bat" -Raw
-          if ($avvia -notmatch "irss-server.exe" -or $avvia -notmatch "irss-ui-tech.exe") { throw "AVVIA-TECNICO.bat non avvia centralino e tecnico" }
-          Get-Content "$env:USERPROFILE\IRSS-prova\registro-chiavette.log"
+          $avvia = Get-Content "$env:RUNNER_TEMP\completa-tecnico\TERS\AVVIA-TECNICO.bat" -Raw
+          if ($avvia -notmatch "ters-server.exe" -or $avvia -notmatch "ters-ui-tech.exe") { throw "AVVIA-TECNICO.bat non avvia centralino e tecnico" }
+          Get-Content "$env:USERPROFILE\TERS-prova\registro-chiavette.log"
       - uses: actions/upload-artifact@v4
         with:
-          name: irss-prova-windows
+          name: ters-prova-windows
           path: pacchetto
           retention-days: 14
   bat-collaudo:
@@ -119,7 +119,7 @@ jobs:
           $err = $null
           [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\configura-chiavetta.ps1", [ref]$null, [ref]$err) | Out-Null
           if ($err) { $err | Out-String | Write-Host; throw "configura-chiavetta.ps1 non e' PowerShell valido" }
-          foreach ($f in "irss-server", "irss-ui-client", "irss-ui-tech", "irss-ca-tool") { Set-Content "prova-bat\$f.exe" "" }
+          foreach ($f in "ters-server", "ters-ui-client", "ters-ui-tech", "ters-ca-tool") { Set-Content "prova-bat\$f.exe" "" }
           Set-Content invio.txt "" -Encoding ascii
           Set-Content risposte.txt "Q", "", "" -Encoding ascii
           $out = cmd /c "prova-bat\1-controlla-pc.bat < invio.txt" | Out-String
@@ -130,7 +130,7 @@ jobs:
           if ($out -notmatch "Q: non e' una chiave del cliente") { throw "_avvia-prova.bat non controlla la chiavetta" }
           $out = cmd /c "prova-bat\9-chiudi-tutto.bat < invio.txt" | Out-String
           Write-Host $out
-          if ($out -notmatch "Programmi IRSS chiusi") { throw "9-chiudi-tutto.bat non riuscito" }
+          if ($out -notmatch "Programmi TERS chiusi") { throw "9-chiudi-tutto.bat non riuscito" }
   riproducibile:
     # Due compilazioni in cartelle diverse devono dare programmi identici, byte per byte.
     if: github.event_name == 'push'
@@ -145,12 +145,12 @@ jobs:
       - name: Due compilazioni di rilascio
         run: |
           for d in a b; do
-            (cd "$d" && RUSTFLAGS="--remap-path-prefix=$PWD=/irss --remap-path-prefix=$HOME/.cargo=/cargo" \
+            (cd "$d" && RUSTFLAGS="--remap-path-prefix=$PWD=/ters --remap-path-prefix=$HOME/.cargo=/cargo" \
               cargo build --workspace --release --locked)
           done
       - name: Confronto delle impronte
         run: |
-          cd a/target/release && sha256sum irss-* | grep -v '\.d$' | tee ../../../impronte.txt
+          cd a/target/release && sha256sum ters-* | grep -v '\.d$' | tee ../../../impronte.txt
           cd ../../../b/target/release && sha256sum -c ../../../impronte.txt
       - uses: actions/upload-artifact@v4
         with:
@@ -242,8 +242,8 @@ jobs:
         run: python scripts/prepara-modelli-traduzione.py modelli-traduzione it-en en-it de-en en-de fr-en en-fr es-en en-es pt-en en-pt pl-en en-pl ro-en en-ro nl-en en-nl ru-en en-ru uk-en en-uk tr-en en-tr zh-en en-zh hi-en en-hi sw-en en-sw
       - name: Traduzione con i modelli veri
         env:
-          IRSS_MODELLI: ${{ github.workspace }}/modelli-traduzione
-        run: cargo test --release --locked -p irss-translate -- --ignored --nocapture
+          TERS_MODELLI: ${{ github.workspace }}/modelli-traduzione
+        run: cargo test --release --locked -p ters-translate -- --ignored --nocapture
   riproducibile-windows:
     # Due compilazioni in cartelle diverse devono dare programmi identici.
     # Gira anche sulle pull request: il merge aspetta la CI verde, e questo
@@ -266,14 +266,14 @@ jobs:
               cd "$d"
               WIN=$(cygpath -w "$PWD")
               CARGO_HOME_WIN=$(cygpath -w "${CARGO_HOME:-$HOME/.cargo}")
-              RUSTFLAGS="--remap-path-prefix=$PWD=/irss --remap-path-prefix=$WIN=/irss --remap-path-prefix=$HOME/.cargo=/cargo --remap-path-prefix=$CARGO_HOME_WIN=/cargo -C link-arg=/Brepro" \
+              RUSTFLAGS="--remap-path-prefix=$PWD=/ters --remap-path-prefix=$WIN=/ters --remap-path-prefix=$HOME/.cargo=/cargo --remap-path-prefix=$CARGO_HOME_WIN=/cargo -C link-arg=/Brepro" \
                 cargo build --workspace --release --locked
             )
           done
       - name: Confronto delle impronte
         shell: bash
         run: |
-          cd a/target/release && sha256sum irss-*.exe | tee ../../../impronte-win.txt
+          cd a/target/release && sha256sum ters-*.exe | tee ../../../impronte-win.txt
           cd ../../../b/target/release && sha256sum -c ../../../impronte-win.txt
       - uses: actions/upload-artifact@v4
         with:
@@ -292,30 +292,30 @@ jobs:
       - name: Dimensione e memoria
         run: |
           mkdir -p misure
-          for f in target/release/irss-*; do
+          for f in target/release/ters-*; do
             [ -f "$f" ] || continue
             case "$f" in *.d) continue ;; esac
             sz=$(stat -c%s "$f")
             echo "rilascio $(basename "$f") $sz" | tee -a misure/dimensioni.txt
             if [ "$sz" -gt 15000000 ]; then echo "troppo grande: $f (tetto 15 MB)"; exit 1; fi
           done
-          strip target/prova/irss-ui-client target/prova/irss-ui-tech
-          for f in target/prova/irss-ui-client target/prova/irss-ui-tech; do
+          strip target/prova/ters-ui-client target/prova/ters-ui-tech
+          for f in target/prova/ters-ui-client target/prova/ters-ui-tech; do
             sz=$(stat -c%s "$f")
             echo "prova $(basename "$f") $sz" | tee -a misure/dimensioni.txt
           done
           # Obiettivo prodotto: client < 15 MB. Oggi la finestra di laboratorio è più grande:
           # si ferma solo una regressione oltre 40 MB (cliente) e 50 MB (tecnico).
-          c=$(stat -c%s target/prova/irss-ui-client)
-          t=$(stat -c%s target/prova/irss-ui-tech)
-          if [ "$c" -gt 40000000 ]; then echo "troppo grande: irss-ui-client $c"; exit 1; fi
-          if [ "$t" -gt 50000000 ]; then echo "troppo grande: irss-ui-tech $t"; exit 1; fi
-          if ! target/release/irss-server --help > misure/aiuto.txt; then
-            echo "irss-server --help deve uscire con 0"
+          c=$(stat -c%s target/prova/ters-ui-client)
+          t=$(stat -c%s target/prova/ters-ui-tech)
+          if [ "$c" -gt 40000000 ]; then echo "troppo grande: ters-ui-client $c"; exit 1; fi
+          if [ "$t" -gt 50000000 ]; then echo "troppo grande: ters-ui-tech $t"; exit 1; fi
+          if ! target/release/ters-server --help > misure/aiuto.txt; then
+            echo "ters-server --help deve uscire con 0"
             cat misure/aiuto.txt
             exit 1
           fi
-          /usr/bin/time -f "rss_kb %M" -o misure/memoria.txt target/release/irss-server --help
+          /usr/bin/time -f "rss_kb %M" -o misure/memoria.txt target/release/ters-server --help
           rss=$(awk '/rss_kb/ {print $2}' misure/memoria.txt)
           echo "memoria_kb $rss"
           if [ "$rss" -gt 153600 ]; then echo "troppa memoria: ${rss} KiB (tetto 150 MB)"; exit 1; fi
@@ -334,9 +334,9 @@ jobs:
         env:
           PROPTEST_CASES: "256"
         run: |
-          cargo test --locked -p irss-robustezza
-          cargo test --locked -p irss-phone
-          cargo run --locked --release -p irss-robustezza --example carico
+          cargo test --locked -p ters-robustezza
+          cargo test --locked -p ters-phone
+          cargo run --locked --release -p ters-robustezza --example carico
   fuzz:
     # Fuzzing guidato dalla copertura, senza hardware. Nightly solo in questo job.
     needs: check
@@ -355,4 +355,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: cargo test --locked -p irss-phone opus
+      - run: cargo test --locked -p ters-phone opus

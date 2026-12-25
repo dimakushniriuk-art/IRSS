@@ -1,4 +1,4 @@
-//! IRSS - parti comuni delle finestre di cliente e tecnico: caratteri di
+//! TERS - parti comuni delle finestre di cliente e tecnico: caratteri di
 //! sistema e chat in stile «finestra libera» (spostabile, nascondibile,
 //! ridimensionabile, con immagini e file).
 #![forbid(unsafe_code)]
@@ -8,12 +8,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub mod art;
+pub mod brand;
 mod capture;
 mod files_panel;
+mod icons_data;
 mod link;
 pub mod party;
 mod record;
 pub mod report;
+mod svg;
 pub mod testi;
 pub mod theme;
 pub use capture::{MAX_FPS, ScreenCtl, send_screen};
@@ -192,7 +195,7 @@ pub enum PhoneLine {
 }
 
 /// Lingue della chat, con il nome nella lingua stessa (stesso ordine di
-/// `irss_chat::CHAT_LANGUAGES`).
+/// `ters_chat::CHAT_LANGUAGES`).
 pub const LANG_CHOICES: [(&str, &str); 15] = [
     ("en", "English"),
     ("it", "Italiano"),
@@ -329,7 +332,7 @@ impl Line {
     }
 }
 
-/// Cartelle in cui può trovarsi una chiavetta IRSS (unità rimovibili):
+/// Cartelle in cui può trovarsi una chiavetta TERS (unità rimovibili):
 /// D:\\ ... Z:\\ su Windows, `/media`, `/run/media`, `/mnt`, `/Volumes` altrove.
 pub fn removable_roots() -> Vec<PathBuf> {
     let mut out = Vec::new();
@@ -409,7 +412,7 @@ pub fn save_pasted_image(img: &egui::ColorImage) -> Option<PathBuf> {
     static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
     let n = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let dir = std::env::temp_dir()
-        .join("irss-incollate")
+        .join("ters-incollate")
         .join(std::process::id().to_string());
     let [w, h] = img.resolution();
     let mut rgba = Vec::with_capacity(w * h * 4);
@@ -954,8 +957,8 @@ impl ChatWindow {
                     if art::icon_button(
                         ui,
                         art::Icon::File,
-                        theme::BG_DEEP,
-                        theme::TEXT,
+                        theme::bg_deep(),
+                        theme::text(),
                         "Choose file",
                     )
                     .clicked()
@@ -968,8 +971,8 @@ impl ChatWindow {
                     if art::icon_button(
                         ui,
                         art::Icon::Folder,
-                        theme::BG_DEEP,
-                        theme::TEXT,
+                        theme::bg_deep(),
+                        theme::text(),
                         "Choose folder",
                     )
                     .clicked()
@@ -980,8 +983,8 @@ impl ChatWindow {
                     if art::icon_button(
                         ui,
                         art::Icon::Upload,
-                        theme::BG_DEEP,
-                        theme::TEXT,
+                        theme::bg_deep(),
+                        theme::text(),
                         "Receive folder",
                     )
                     .clicked()
@@ -989,8 +992,14 @@ impl ChatWindow {
                     {
                         actions.push(ChatAction::SetDest(p));
                     }
-                    if art::icon_button(ui, art::Icon::Clip, theme::BG_DEEP, theme::TEXT, "Files")
-                        .clicked()
+                    if art::icon_button(
+                        ui,
+                        art::Icon::Clip,
+                        theme::bg_deep(),
+                        theme::text(),
+                        "Files",
+                    )
+                    .clicked()
                     {
                         self.panel.open = !self.panel.open;
                     }
@@ -1050,8 +1059,8 @@ impl ChatWindow {
     ) {
         let mut chosen = self.lang.clone();
         ui.horizontal_wrapped(|ui| {
-            art::icon(ui, art::Icon::Chat, 14.0, theme::MUTED);
-            ui.label(RichText::new(self.tx.lingua).small().color(theme::MUTED));
+            art::icon(ui, art::Icon::Chat, 14.0, theme::muted());
+            ui.label(RichText::new(self.tx.lingua).small().color(theme::muted()));
             ui.add_enabled_ui(enabled, |ui| {
                 egui::ComboBox::from_id_salt("lingua-chat")
                     .selected_text(lang_native(&self.lang))
@@ -1070,7 +1079,7 @@ impl ChatWindow {
                 ui.label(
                     RichText::new(format!("customer: {}", lang_native(p)))
                         .small()
-                        .color(theme::MUTED),
+                        .color(theme::muted()),
                 );
             }
         });
@@ -1091,7 +1100,7 @@ fn bubble(ui: &mut egui::Ui, mine: bool, add: impl FnOnce(&mut egui::Ui)) {
     ui.with_layout(layout, |ui| {
         let max = (ui.available_width() * 0.85).max(120.0);
         egui::Frame::new()
-            .fill(if mine { theme::MINE } else { theme::THEIRS })
+            .fill(if mine { theme::mine() } else { theme::theirs() })
             .corner_radius(if mine {
                 egui::CornerRadius {
                     nw: 18,
@@ -1132,16 +1141,16 @@ fn entry_ui(
             ui.label(t);
         }),
         Line::Peer(t) => bubble(ui, false, |ui| {
-            ui.label(RichText::new(peer).small().color(theme::MUTED));
+            ui.label(RichText::new(peer).small().color(theme::muted()));
             ui.label(t);
         }),
         Line::Guest { name, text } => bubble(ui, false, |ui| {
-            ui.label(RichText::new(name).small().color(theme::ACCENT));
+            ui.label(RichText::new(name).small().color(theme::accent()));
             ui.label(text);
         }),
         Line::System(t) => {
             ui.vertical_centered(|ui| {
-                ui.label(RichText::new(t).small().italics().color(theme::MUTED));
+                ui.label(RichText::new(t).small().italics().color(theme::muted()));
             });
         }
         Line::Lang { code, .. } => {
@@ -1150,12 +1159,12 @@ fn entry_ui(
                 Role::Technician => format!("You now write in {}.", lang_native(code)),
             };
             ui.vertical_centered(|ui| {
-                ui.label(RichText::new(t).small().italics().color(theme::MUTED));
+                ui.label(RichText::new(t).small().italics().color(theme::muted()));
             });
         }
         Line::Note(t) => {
             ui.add_space(-4.0);
-            ui.label(RichText::new(t).small().italics().color(theme::MUTED));
+            ui.label(RichText::new(t).small().italics().color(theme::muted()));
         }
         Line::Critical {
             id,
@@ -1169,9 +1178,9 @@ fn entry_ui(
                 tx.istruzione_critica
             };
             let (fill, stroke) = if e.confirmed {
-                (theme::OK_SOFT, theme::OK)
+                (theme::ok_soft(), theme::ok())
             } else {
-                (theme::DANGER_SOFT, theme::DANGER)
+                (theme::danger_soft(), theme::danger())
             };
             egui::Frame::new()
                 .fill(fill)
@@ -1185,9 +1194,9 @@ fn entry_ui(
                         let (r, _) =
                             ui.allocate_exact_size(egui::vec2(30.0, 30.0), egui::Sense::hover());
                         let fill_c = if e.confirmed {
-                            theme::OK_BRIGHT
+                            theme::ok_bright()
                         } else {
-                            theme::DANGER
+                            theme::danger()
                         };
                         ui.painter()
                             .rect_filled(r, egui::CornerRadius::same(10), fill_c);
@@ -1204,22 +1213,22 @@ fn entry_ui(
                         ui.label(theme::kicker(
                             &format!("{kind} no. {id}"),
                             if e.confirmed {
-                                theme::OK
+                                theme::ok()
                             } else {
-                                theme::DANGER_TEXT
+                                theme::danger_text()
                             },
                         ));
                     });
                     ui.label(bold(text.clone(), 14.5));
                     if e.confirmed {
-                        ui.label(RichText::new(tx.confermata).color(theme::OK));
+                        ui.label(RichText::new(tx.confermata).color(theme::ok()));
                     } else if *mine {
                         ui.horizontal(|ui| {
-                            theme::dot(ui, theme::ACCENT, 4.0);
+                            theme::dot(ui, theme::accent(), 4.0);
                             ui.label(
                                 RichText::new("Waiting for the customer's confirmation")
                                     .small()
-                                    .color(theme::ACCENT),
+                                    .color(theme::accent()),
                             );
                         });
                     } else if role == Role::Customer
@@ -1233,19 +1242,19 @@ fn entry_ui(
                 });
         }
         Line::Confirmed(id) => {
-            ui.label(RichText::new(testi::f1(tx.istruzione_confermata, id)).color(theme::OK));
+            ui.label(RichText::new(testi::f1(tx.istruzione_confermata, id)).color(theme::ok()));
         }
         Line::Control(on) => {
             let (t, c) = match (role, *on) {
-                (Role::Customer, true) => (tx.ctl_on, theme::ACCENT),
-                (Role::Customer, false) => (tx.ctl_off, theme::MUTED),
+                (Role::Customer, true) => (tx.ctl_on, theme::accent()),
+                (Role::Customer, false) => (tx.ctl_off, theme::muted()),
                 (Role::Technician, true) => (
                     "Technician's mouse and keyboard enabled by the customer",
-                    theme::ACCENT,
+                    theme::accent(),
                 ),
                 (Role::Technician, false) => (
                     "Technician's mouse and keyboard blocked by the customer",
-                    theme::MUTED,
+                    theme::muted(),
                 ),
             };
             ui.vertical_centered(|ui| {
@@ -1258,7 +1267,7 @@ fn entry_ui(
                 Role::Technician => "You asked the customer for mouse and keyboard".into(),
             };
             ui.vertical_centered(|ui| {
-                ui.label(RichText::new(t).small().strong().color(theme::ACCENT));
+                ui.label(RichText::new(t).small().strong().color(theme::accent()));
             });
         }
         Line::Phone(p) => {
@@ -1273,7 +1282,7 @@ fn entry_ui(
                 (Role::Technician, PhoneLine::Stop) => "The customer disconnected the phone",
             };
             ui.vertical_centered(|ui| {
-                ui.label(RichText::new(t).small().strong().color(theme::INFO));
+                ui.label(RichText::new(t).small().strong().color(theme::info()));
             });
         }
         Line::FileIn(p) | Line::FileOut(p) => {
@@ -1306,8 +1315,8 @@ fn entry_ui(
                 None
             };
             bubble(ui, !incoming, |ui| {
-                ui.label(RichText::new(who).small().color(theme::MUTED));
-                ui.label(RichText::new(&name).color(theme::INFO));
+                ui.label(RichText::new(who).small().color(theme::muted()));
+                ui.label(RichText::new(&name).color(theme::info()));
                 if let Some(t) = &tex {
                     let r = ui
                         .add(
@@ -1324,7 +1333,7 @@ fn entry_ui(
                     ui.label(
                         RichText::new(p.display().to_string())
                             .small()
-                            .color(theme::MUTED),
+                            .color(theme::muted()),
                     );
                 }
             });
@@ -1362,8 +1371,8 @@ mod tests {
         assert_eq!(lang_native("de"), "Deutsch");
         assert_eq!(lang_native("xx"), "xx");
         let codes: Vec<&str> = LANG_CHOICES.iter().map(|(c, _)| *c).collect();
-        assert_eq!(codes, irss_chat::CHAT_LANGUAGES);
-        assert_eq!(codes, irss_translate::LANGS);
+        assert_eq!(codes, ters_chat::CHAT_LANGUAGES);
+        assert_eq!(codes, ters_translate::LANGS);
     }
 
     #[test]

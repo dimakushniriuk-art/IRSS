@@ -1,4 +1,4 @@
-//! IRSS - formati del protocollo: certificati, elenco di revoca, token del QR.
+//! TERS - formati del protocollo: certificati, elenco di revoca, token del QR.
 //!
 //! Tutti i formati sono CBOR. Ogni oggetto firmato è `[corpo, firma]`, dove
 //! `corpo` sono i byte CBOR esatti che sono stati firmati: la verifica non
@@ -43,7 +43,7 @@ pub enum ProtoError {
     Version(u8),
     /// Errore crittografico.
     #[error(transparent)]
-    Crypto(#[from] irss_core_crypto::CryptoError),
+    Crypto(#[from] ters_core_crypto::CryptoError),
     /// Certificato emesso da un'altra CA.
     #[error("certificate not issued by this CA")]
     WrongIssuer,

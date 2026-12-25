@@ -1,4 +1,4 @@
-# IRSS: analisi delle minacce (STRIDE)
+# TERS: analisi delle minacce (STRIDE)
 
 Versione 0.1, 21 dicembre 2026. Base per il passo 13 e per il penetration test (passo 14).
 Si aggiorna a ogni cambiamento di architettura.

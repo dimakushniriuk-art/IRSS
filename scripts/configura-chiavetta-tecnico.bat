@@ -1,5 +1,5 @@
 @echo off
-rem IRSS - configura completamente la chiavetta del TECNICO:
+rem TERS - configura completamente la chiavetta del TECNICO:
 rem licenza, centralino, programma del tecnico e AVVIA-TECNICO.bat
 rem (il centralino parte insieme al tecnico). Solo sviluppo.
 rem ATTENZIONE: la chiavetta scelta viene FORMATTATA.

@@ -13,7 +13,7 @@ use zeroize::Zeroizing;
 
 const VERSION: u8 = 1;
 const PUB_LEN: usize = 33;
-const INFO: &[u8] = b"IRSS/v1/seal";
+const INFO: &[u8] = b"TERS/v1/seal";
 
 fn derive(shared: &[u8], eph_pub: &[u8], recipient: &[u8]) -> Result<Aes256Gcm, CryptoError> {
     let mut salt = eph_pub.to_vec();

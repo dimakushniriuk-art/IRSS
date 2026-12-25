@@ -1,9 +1,9 @@
 //! Prove della sessione condivisa: invito, Accetta, gettone, caccia.
 #![allow(clippy::unwrap_used, missing_docs)]
 
-use irss_core_crypto::{Domain, Signer, SoftKey};
-use irss_proto::*;
-use irss_server::*;
+use ters_core_crypto::{Domain, Signer, SoftKey};
+use ters_proto::*;
+use ters_server::*;
 
 const NOW: u64 = 1_800_000_000;
 const DAY: u64 = 86_400;
@@ -93,7 +93,7 @@ fn mondo() -> Mondo {
         CertKind::Technician,
         &tecnico,
         "Mario Rossi",
-        "Tecnico IRSS",
+        "Tecnico TERS",
         &["Cliente Srl"],
         2,
     );
@@ -102,7 +102,7 @@ fn mondo() -> Mondo {
         CertKind::Technician,
         &collega,
         "Luca Bianchi",
-        "Tecnico IRSS",
+        "Tecnico TERS",
         &["Cliente Srl"],
         3,
     );
@@ -294,5 +294,5 @@ fn codice_invito_andata_e_ritorno() {
     let id = [7u8; 16];
     let text = invite_to_text(&id);
     assert_eq!(invite_from_text(&text), Some(id));
-    assert_eq!(invite_from_text("IRSS1-ABC"), None);
+    assert_eq!(invite_from_text("TERS1-ABC"), None);
 }

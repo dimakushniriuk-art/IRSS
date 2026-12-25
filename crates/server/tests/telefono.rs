@@ -5,8 +5,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use irss_transport::telefono::{ErroreTelefono, Tunnel};
-use irss_transport::{OpenRelay, PhoneHub, RelayClient, RelayServer, ServerHandler};
+use ters_transport::telefono::{ErroreTelefono, Tunnel};
+use ters_transport::{OpenRelay, PhoneHub, RelayClient, RelayServer, ServerHandler};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UdpSocket;
 
@@ -25,7 +25,7 @@ async fn centralino(
     tokio::spawn(relay.serve(h));
     let web = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let web_addr = web.local_addr().unwrap();
-    tokio::spawn(irss_server::web::serve(web, None, hub.clone()));
+    tokio::spawn(ters_server::web::serve(web, None, hub.clone()));
     (hub, client, web_addr)
 }
 
@@ -58,10 +58,10 @@ async fn http(addr: std::net::SocketAddr, richiesta: String) -> String {
 async fn invito_monouso_e_pacchetti_solo_verso_il_telefono() {
     let (hub, client, _) = centralino(Arc::new(OpenRelay)).await;
     let invito = [5u8; 16];
-    hub.imposta_pagina("https://irss.example/");
+    hub.imposta_pagina("https://ters.example/");
     let tunnel = client.phone([1; 16], [2; 16], invito).await.unwrap();
     assert_eq!(tunnel.media, hub.indirizzo_media());
-    assert_eq!(tunnel.pagina, "https://irss.example");
+    assert_eq!(tunnel.pagina, "https://ters.example");
     let mut uscita = tunnel.uscita;
     let mut entrata = tunnel.entrata;
 
@@ -209,7 +209,7 @@ async fn tunnel_rifiutato_senza_autorizzazione_e_pagina_con_csp() {
     assert!(r.starts_with("HTTP/1.1 200"));
     assert!(r.contains("content-security-policy: default-src 'none'; script-src 'sha256-"));
     assert!(r.contains("cache-control: no-store"));
-    assert!(r.contains("<title>IRSS</title>"));
+    assert!(r.contains("<title>TERS</title>"));
 
     let corpo = r#"{"id":"BQUFBQUFBQUFBQUFBQUFBQ","sdp":"v=0","mac":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}"#;
     let r = http(

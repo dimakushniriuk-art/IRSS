@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Aggiorna e controlla la documentazione delle funzioni IRSS.
+"""Aggiorna e controlla la documentazione delle funzioni TERS.
 
   python scripts/documentazione.py --aggiorna
   python scripts/documentazione.py --controlla
@@ -294,7 +294,7 @@ def controlla(base: str | None) -> int:
 
 
 def main() -> int:
-    p = argparse.ArgumentParser(description="Documentazione delle funzioni IRSS")
+    p = argparse.ArgumentParser(description="Documentazione delle funzioni TERS")
     p.add_argument("--aggiorna", action="store_true")
     p.add_argument("--controlla", action="store_true")
     p.add_argument("--base", help="ramo o commit di confronto, per esempio origin/main")

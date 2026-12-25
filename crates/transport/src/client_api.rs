@@ -1,8 +1,8 @@
 //! Aiuti per parlare con il centralino dai programmi del tecnico e del cliente.
 
 use crate::ApiClient;
-use irss_core_crypto::{Domain, Signer};
-use irss_proto::{ApiRequest, ApiResponse, Certificate};
+use ters_core_crypto::{Domain, Signer};
+use ters_proto::{ApiRequest, ApiResponse, Certificate};
 
 /// Battito a sessione aperta. `Ok(None)` se la sessione può continuare;
 /// `Ok(Some(motivo))` se il centralino l'ha chiusa.
@@ -80,13 +80,13 @@ pub fn server_now(offset: i64) -> u64 {
 }
 
 /// Consegna un registro chiuso: in un messaggio solo se è piccolo, altrimenti
-/// a pezzi di [`irss_proto::api::LOG_PART`] byte.
+/// a pezzi di [`ters_proto::api::LOG_PART`] byte.
 pub async fn upload_log(
     api: &mut ApiClient,
     token: [u8; 16],
     bytes: Vec<u8>,
 ) -> Result<ApiResponse, String> {
-    let part = irss_proto::api::LOG_PART;
+    let part = ters_proto::api::LOG_PART;
     if bytes.len() <= part {
         return call(api, &ApiRequest::UploadLog { token, log: bytes }).await;
     }
@@ -112,7 +112,7 @@ pub async fn upload_log(
 }
 
 /// Consegna al centralino i registri di sessione chiusi che aspettano in
-/// `dir` (`*.irsslog`). Quelli consegnati, o che il centralino ha già,
+/// `dir` (`*.terslog`). Quelli consegnati, o che il centralino ha già,
 /// passano in `dir/consegnati/`. Restituisce un messaggio per ciascuno.
 pub async fn send_pending_logs(
     api: &mut ApiClient,
@@ -126,7 +126,7 @@ pub async fn send_pending_logs(
     let mut files: Vec<_> = entries
         .filter_map(Result::ok)
         .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "irsslog"))
+        .filter(|p| p.extension().is_some_and(|x| x == "terslog"))
         .collect();
     files.sort();
     for p in files {
@@ -141,7 +141,7 @@ pub async fn send_pending_logs(
             Ok(ApiResponse::LogStored(h)) => {
                 out.push(format!(
                     "Session log delivered to the broker: {name} (SHA-256 {})",
-                    irss_core_crypto::hex(&h)
+                    ters_core_crypto::hex(&h)
                 ));
                 true
             }

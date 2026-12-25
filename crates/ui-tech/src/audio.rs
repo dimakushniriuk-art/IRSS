@@ -13,9 +13,9 @@ use cpal::{FromSample, SampleFormat, SizedSample, StreamConfig};
 use tokio::sync::mpsc;
 
 /// Frequenza dell'audio del telefono.
-pub const FREQUENZA: u32 = irss_phone::g711::FREQUENZA;
+pub const FREQUENZA: u32 = ters_phone::g711::FREQUENZA;
 /// Campioni in un pacchetto (20 ms).
-const BLOCCO: usize = irss_phone::g711::CAMPIONI_20MS;
+const BLOCCO: usize = ters_phone::g711::CAMPIONI_20MS;
 /// Ritardo massimo dell'altoparlante: oltre, si scarta il più vecchio.
 const MAX_CODA: usize = FREQUENZA as usize * 3 / 10;
 /// Riserva prima di cominciare a suonare (contro i salti della rete).

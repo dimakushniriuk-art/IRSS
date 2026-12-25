@@ -1,4 +1,4 @@
-//! IRSS - modulo `chat`: messaggi, istruzioni critiche con conferma e testi di
+//! TERS - modulo `chat`: messaggi, istruzioni critiche con conferma e testi di
 //! sicurezza pre-approvati.
 //!
 //! - Ogni messaggio porta la lingua di chi scrive (per la traduzione, passo 11).
@@ -692,7 +692,7 @@ mod tests {
     fn cellulare_solo_nei_sensi_previsti() {
         let mut m = Chat::new(Side::Machine, "it");
         let mut t = Chat::new(Side::Technician, "it");
-        let url = "https://irss.example.com/t#1.abc.def.ghi";
+        let url = "https://ters.example.com/t#1.abc.def.ghi";
         assert_eq!(
             t.receive(m.phone_ask().unwrap()).unwrap(),
             ChatEvent::PhoneAsk
@@ -720,13 +720,13 @@ mod tests {
         assert!(t.receive(ChatWire::PhoneState { connected: true }).is_err());
         // Indirizzi non ammessi, anche se arrivano dal tecnico.
         for bad in [
-            "http://irss.example.com/t#1.a",
-            "https://irss.example.com/altro#1.a",
-            "https://user@irss.example.com/t#1.a",
-            "https://irss.example.com/t#1.a b",
+            "http://ters.example.com/t#1.a",
+            "https://ters.example.com/altro#1.a",
+            "https://user@ters.example.com/t#1.a",
+            "https://ters.example.com/t#1.a b",
             "javascript:alert(1)//t#1.a",
             "https:///t#1.a",
-            "https://irss.example.com/t#1.",
+            "https://ters.example.com/t#1.",
         ] {
             assert!(!valid_phone_url(bad), "{bad}");
             assert!(
@@ -735,7 +735,7 @@ mod tests {
             );
         }
         assert!(valid_phone_url("http://127.0.0.1:8080/t#1.a.b.c"));
-        assert!(valid_phone_url("https://irss.example.com:8443/t#1.a.b.c"));
+        assert!(valid_phone_url("https://ters.example.com:8443/t#1.a.b.c"));
         assert!(!valid_phone_url(&format!(
             "https://x/t#1.{}",
             "a".repeat(400)

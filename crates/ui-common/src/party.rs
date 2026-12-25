@@ -2,7 +2,7 @@
 
 use crate::{bold, theme};
 use egui;
-use irss_proto::PartyView;
+use ters_proto::PartyView;
 
 /// Cosa ha premuto l'utente sulla barra.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,14 +29,14 @@ pub enum PartyClick {
 pub fn bar(ui: &mut egui::Ui, party: &PartyView, operator: bool, me: &str) -> Option<PartyClick> {
     let mut click = None;
     ui.horizontal_wrapped(|ui| {
-        ui.label(bold("Participants", 13.0).color(theme::MUTED));
+        ui.label(bold("Participants", 13.0).color(theme::muted()));
         for p in &party.participants {
             let role = if p.command { "command" } else { "view only" };
             let label = format!("{} · {role}", p.name);
             ui.label(egui::RichText::new(label).color(if p.command {
-                theme::ACCENT
+                theme::accent()
             } else {
-                theme::TEXT
+                theme::text()
             }));
             if operator {
                 if !p.command && ui.small_button("Give command").clicked() {

@@ -37,7 +37,7 @@ await page.waitForSelector("#stato.on", { timeout: 15000 });
 console.log("STATO collegato");
 await page.waitForTimeout(secondi * 1000);
 const s = await page.evaluate(async () => {
-  const r = await window.irssStatistiche();
+  const r = await window.tersStatistiche();
   const out = {};
   r.forEach((v) => {
     if (v.type === "inbound-rtp" && v.kind === "audio") out.audioRicevuto = v.packetsReceived;

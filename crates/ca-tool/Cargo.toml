@@ -1,5 +1,5 @@
 [package]
-name = "irss-ca-tool"
+name = "ters-ca-tool"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,13 +11,13 @@ workspace = true
 
 [dependencies]
 ciborium = "0.2.2"
-irss-core-crypto = { version = "0.0.0", path = "../core-crypto" }
-irss-hwkey-client = { version = "0.0.0", path = "../hwkey-client" }
-irss-proto = { version = "0.0.0", path = "../proto" }
-irss-updater = { version = "0.0.0", path = "../updater" }
+ters-core-crypto = { version = "0.0.0", path = "../core-crypto" }
+ters-hwkey-client = { version = "0.0.0", path = "../hwkey-client" }
+ters-proto = { version = "0.0.0", path = "../proto" }
+ters-updater = { version = "0.0.0", path = "../updater" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_bytes = "0.11.19"
 zeroize = "1.9.2"
 
 [features]
-sim-usb = ["irss-hwkey-client/sim-usb"]
+sim-usb = ["ters-hwkey-client/sim-usb"]

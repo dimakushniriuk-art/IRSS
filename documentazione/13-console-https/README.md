@@ -1,6 +1,6 @@
 # Console HTTPS
 
-La console del centralino è solo HTTPS. Si entra con il certificato dell’amministratore e la firma della sfida (`irss-server firma-console`), non con una password.
+La console del centralino è solo HTTPS. Si entra con il certificato dell’amministratore e la firma della sfida (`ters-server firma-console`), non con una password.
 
 Pagine: salute, macchine, tecnici, sessioni, richieste, revoche, registro. Azioni: chiudere una sessione, bloccare o sbloccare, caricare certificati e revoche già firmati.
 
@@ -32,23 +32,23 @@ In laboratorio: `https://127.0.0.1:8443/console` con un certificato PEM di prova
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `d7bcc6826eb3c5d82020db470172b060f726e715532c1b555346d9a7efce4fa2`
+- Impronta dei sorgenti: `f2faf351370e512401698731e4eac9c23182542205c6428212d06365ea25c70b`
 - Sorgenti: `crates/server/src/console.rs`, `crates/server`
-- Programmi: `irss-server`
+- Programmi: `ters-server`
 
-### Comandi di `irss-server`
+### Comandi di `ters-server`
 
 ```
-irss-server: centralino (fase 0)
+ters-server: centralino (fase 0)
 
 Comandi:
   (nessuno) | finestra [--config FILE]
       apre la finestra del centralino e lo accende. Senza --config legge
-      irss-server.cfg accanto al programma; se manca, usa ca/, dati/ e
+      ters-server.cfg accanto al programma; se manca, usa ca/, dati/ e
       server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
-      Se manca la CA e c'e' irss-ca-tool, crea la CA di sviluppo.
+      Se manca la CA e c'e' ters-ca-tool, crea la CA di sviluppo.
   verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
-      verifica un codice di assistenza (testo IRSS1-... o base45)
+      verifica un codice di assistenza (testo TERS1-... o base45)
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR
       avvia centralino + relay (QUIC e TCP sulla stessa porta). Il certificato e la
       chiave restano gli stessi ai riavvii (chiave: FILE.key, oppure --chiave-server).

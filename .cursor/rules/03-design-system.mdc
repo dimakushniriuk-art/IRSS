@@ -1,5 +1,5 @@
 ---
-description: Design system IRSS: un solo tema condiviso
+description: Design system TERS: un solo tema condiviso
 alwaysApply: false
 globs:
   - crates/ui-*/**

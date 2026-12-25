@@ -1,5 +1,5 @@
 [package]
-name = "irss-proto"
+name = "ters-proto"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,7 +12,7 @@ workspace = true
 [dependencies]
 ciborium = "0.2.2"
 data-encoding = "2.11.1"
-irss-core-crypto = { version = "0.0.0", path = "../core-crypto" }
+ters-core-crypto = { version = "0.0.0", path = "../core-crypto" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_bytes = "0.11.19"
 thiserror = "2.0.21"

@@ -2,7 +2,7 @@
 //! da tecnico e da piccolo server web su 127.0.0.1.
 //!
 //! ```text
-//! cargo run -p irss-phone --example prova-telefono -- [secondi]
+//! cargo run -p ters-phone --example prova-telefono -- [secondi]
 //! ```
 //!
 //! Stampa l'indirizzo da aprire (con un browser vero o con
@@ -15,7 +15,7 @@ use std::net::{TcpListener, TcpStream, UdpSocket};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use irss_phone::{Certificato, Collegamento, Evento, Invito, PAGINA, g711};
+use ters_phone::{Certificato, Collegamento, Evento, Invito, PAGINA, g711};
 
 type Offerta = (String, Vec<u8>, mpsc::Sender<Result<String, String>>);
 
@@ -155,7 +155,7 @@ fn http(
             ("404 Not Found", "text/plain", "id".into())
         } else {
             let (rtx, rrx) = mpsc::channel();
-            tx.send((sdp.to_string(), irss_phone::invito::da_base64url(mac)?, rtx))?;
+            tx.send((sdp.to_string(), ters_phone::invito::da_base64url(mac)?, rtx))?;
             match rrx.recv_timeout(Duration::from_secs(10))? {
                 Ok(a) => (
                     "200 OK",

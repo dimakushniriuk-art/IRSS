@@ -1,4 +1,4 @@
-# IRSS: Industrial Remote Support System
+# TERS: Technical Remote Support
 
 Software di assistenza remota sicura per macchine industriali. Una sessione si apre solo con tre prove fisiche: la chiave hardware del cliente nella macchina, la chiave FIDO2 del tecnico e il clic «Accetta» del cliente. Nessuna porta in ascolto sulla macchina; il server fa da centralino e relay ma non legge i contenuti.
 
@@ -30,7 +30,7 @@ Codice 100% proprietario in Rust, sviluppato per la certificazione IEC 62443-4-1
 | `crates/updater` | Aggiornamenti firmati |
 | `crates/ui-client`, `crates/ui-tech` | Programmi del cliente e del tecnico |
 | `crates/server` | Centralino e relay |
-| `crates/ca-tool` | Strumento offline della CA IRSS |
+| `crates/ca-tool` | Strumento offline della CA TERS |
 | `documentazione/` | Una cartella per ogni funzione completa, con schermate |
 
 ## Regole

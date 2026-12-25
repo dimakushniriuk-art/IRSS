@@ -1,4 +1,4 @@
-# IRSS: requisiti di sicurezza tracciabili (passo 2)
+# TERS: requisiti di sicurezza tracciabili (passo 2)
 
 Versione 0.1, 21 dicembre 2026. Ogni requisito ha un ID `REQ-xxx`, il riferimento IEC 62443-4-2
 (CR = requisito di componente; numeri a memoria, **da verificare sul testo della norma**), lo SL-T
@@ -9,7 +9,7 @@ Stato: ✅ fatto e provato · 🟡 fatto in sviluppo, manca un pezzo · ⬜ da f
 ## Identità e accesso
 | ID | Requisito | 62443-4-2 | SL | Prova | Stato |
 |---|---|---|---|---|---|
-| REQ-001 | Nessun programma IRSS ascolta porte in ingresso: solo connessioni in uscita verso il centralino | CR 5.1 | 3 | revisione del codice (`RelayClient` unico punto di rete) | ✅ |
+| REQ-001 | Nessun programma TERS ascolta porte in ingresso: solo connessioni in uscita verso il centralino | CR 5.1 | 3 | revisione del codice (`RelayClient` unico punto di rete) | ✅ |
 | REQ-002 | La macchina si identifica con una chiave hardware certificata dalla CA | CR 1.2, CR 1.8 | 3 | `chiavetta_della_macchina_trovata_solo_con_il_certificato`, `certificato_di_altra_ca` | 🟡 YubiKey vera |
 | REQ-003 | Il codice QR scade dopo al massimo 10 minuti | CR 1.5 | 3 | `qr_scaduto`, `qr_con_validita_troppo_lunga`, `qr_dal_futuro_oltre_tolleranza` | ✅ |
 | REQ-004 | Il codice QR vale una sola volta, anche dopo il riavvio del centralino | CR 1.5 | 3 | `qr_valido_accettato_una_sola_volta`, `codici_usati_ricordati_dopo_il_riavvio` | ✅ |

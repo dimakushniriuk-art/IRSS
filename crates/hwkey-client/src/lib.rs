@@ -1,4 +1,4 @@
-//! IRSS - chiave hardware del cliente.
+//! TERS - chiave hardware del cliente.
 //!
 //! Tutto il codice passa dall'interfaccia [`HwKey`]. Implementazioni:
 //! - `sim` (feature `sim-usb`): chiavetta USB normale che simula la chiave.
@@ -11,7 +11,7 @@ compile_error!(
     "La feature `sim-usb` è vietata nei rilasci: le chiavi simulate non danno nessuna protezione."
 );
 
-use irss_core_crypto::{CryptoError, Signer};
+use ters_core_crypto::{CryptoError, Signer};
 
 pub mod piv;
 
@@ -51,7 +51,7 @@ pub trait HwKey: Signer {
 /// Prova di presenza: la chiave firma una sfida casuale e la firma viene verificata.
 /// Più forte che leggere il numero di serie, che si può falsificare.
 pub fn presence_check(key: &dyn HwKey) -> Result<(), HwKeyError> {
-    use irss_core_crypto::{Domain, random_nonce};
+    use ters_core_crypto::{Domain, random_nonce};
     if !key.is_present() {
         return Err(HwKeyError::NotPresent);
     }

@@ -1,6 +1,6 @@
 # Centralino e canale cifrato
 
-`irss-server` senza argomenti apre la finestra e accende centralino e relay sulla stessa porta. `irss-server avvia` fa lo stesso da terminale. Il centralino fa incontrare tecnico e macchina. Il relay inoltra i pacchetti e non legge schermo, chat, file né registri di sessione.
+`ters-server` senza argomenti apre la finestra e accende centralino e relay sulla stessa porta. `ters-server avvia` fa lo stesso da terminale. Il centralino fa incontrare tecnico e macchina. Il relay inoltra i pacchetti e non legge schermo, chat, file né registri di sessione.
 
 Dopo «Accetta» i due capi aprono un canale TLS 1.3 da capo a capo, legato alle chiavi hardware (firma dell’exporter TLS). Il relay resta cieco.
 
@@ -12,7 +12,7 @@ Un elenco di revoca più vecchio di quello in uso si rifiuta. Una cartella dei d
 
 Il certificato del centralino resta lo stesso ai riavvii. I codici usati e l’archivio stanno in SQLite (`dati/centralino.sqlite`). Il registro eventi è a catena di hash.
 
-Su Unix la chiave del centralino (`server.key`) e la chiave delle firme del registro restano leggibili solo dal proprietario (`0600`). Il file `irss-server.cfg` rifiuta chiavi ripetute, valori vuoti e chiavi sconosciute.
+Su Unix la chiave del centralino (`server.key`) e la chiave delle firme del registro restano leggibili solo dal proprietario (`0600`). Il file `ters-server.cfg` rifiuta chiavi ripetute, valori vuoti e chiavi sconosciute.
 
 ## Schermate
 
@@ -20,7 +20,7 @@ Avvio del centralino di laboratorio:
 
 ![Avvio centralino](avvio-centralino.png)
 
-Comandi di `irss-server`:
+Comandi di `ters-server`:
 
 ![Comandi server](comandi-server.png)
 
@@ -38,23 +38,23 @@ Sessioni viste dalla console (il centralino vede i nomi, non i contenuti):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `90159d7485104f849e91c86660474a025e65ed1f0bea4c7741acadc17dd1b3cb`
+- Impronta dei sorgenti: `f051a72e484873afecdbb7e9bdac3b60ea855ca0555f330a83e9fb86809f66ec`
 - Sorgenti: `crates/server`, `crates/transport`
-- Programmi: `irss-server`
+- Programmi: `ters-server`
 
-### Comandi di `irss-server`
+### Comandi di `ters-server`
 
 ```
-irss-server: centralino (fase 0)
+ters-server: centralino (fase 0)
 
 Comandi:
   (nessuno) | finestra [--config FILE]
       apre la finestra del centralino e lo accende. Senza --config legge
-      irss-server.cfg accanto al programma; se manca, usa ca/, dati/ e
+      ters-server.cfg accanto al programma; se manca, usa ca/, dati/ e
       server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
-      Se manca la CA e c'e' irss-ca-tool, crea la CA di sviluppo.
+      Se manca la CA e c'e' ters-ca-tool, crea la CA di sviluppo.
   verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
-      verifica un codice di assistenza (testo IRSS1-... o base45)
+      verifica un codice di assistenza (testo TERS1-... o base45)
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR
       avvia centralino + relay (QUIC e TCP sulla stessa porta). Il certificato e la
       chiave restano gli stessi ai riavvii (chiave: FILE.key, oppure --chiave-server).

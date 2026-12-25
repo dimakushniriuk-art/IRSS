@@ -3,7 +3,7 @@
 # pagina web con CSP) + tecnico in rete + Chromium con fotocamera e microfono
 # finti. Esce con errore se video o audio non passano.
 set -euo pipefail
-cargo build --locked -p irss-server --example prova-telefono-centralino
+cargo build --locked -p ters-server --example prova-telefono-centralino
 LOG=$(mktemp)
 # Firefox non usa 127.0.0.1 per ICE: la porta media va su un'interfaccia vera.
 if [ "${BROWSER:-chromium}" = firefox ] && [ -z "${MEDIA_IP:-}" ]; then

@@ -1,5 +1,5 @@
 ---
-description: Adattamento delle finestre e delle pagine web IRSS
+description: Adattamento delle finestre e delle pagine web TERS
 alwaysApply: false
 globs:
   - crates/ui-*/**

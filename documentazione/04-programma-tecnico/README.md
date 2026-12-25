@@ -1,8 +1,8 @@
 # Programma del tecnico
 
-`irss-ui-tech` senza argomenti apre la finestra completa. Il tecnico inserisce la chiave, scrive il PIN, incolla il codice del cliente, sceglie i permessi e attende «Accetta».
+`ters-ui-tech` senza argomenti apre la finestra completa. Il tecnico inserisce la chiave, scrive il PIN, incolla il codice del cliente, sceglie i permessi e attende «Accetta».
 
-Impostazioni in `irss-tecnico.cfg`. Il comando `assisti` resta per le prove.
+Impostazioni in `ters-tecnico.cfg`. Il comando `assisti` resta per le prove.
 
 La finestra è in inglese. Sotto i 640 px la colonna di sinistra sparisce; sotto i 1100 px sparisce la colonna di destra. Ogni pagina si scorre. In sessione lo schermo del cliente riempie la finestra; la barra sta sopra, in primo piano. Chat e telefono sono finestre a comparsa. Nel menu Session della chat stanno i partecipanti, l’invito, lo stato del mouse e «Ask for control».
 
@@ -56,24 +56,24 @@ La ricerca Ctrl+K non c’è più. La schermata sotto è della versione preceden
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `63475f8b9d6a98c96bb807288478ed63a99ea6efca38ea66b0982421e101d636`
+- Impronta dei sorgenti: `ef2cc7d704acdf91657555211a9f0a12943e12995b138d6c844764b3bff7d409`
 - Sorgenti: `crates/ui-tech`
-- Programmi: `irss-ui-tech`
+- Programmi: `ters-ui-tech`
 
-### Comandi di `irss-ui-tech`
+### Comandi di `ters-ui-tech`
 
 ```
-irss-ui-tech: technician program (phase 0)
+ters-ui-tech: technician program (phase 0)
 
 Commands:
   (none) | finestra [--config FILE]
       full window: insert the key and the PIN, paste the customer's code,
       choose the permissions, wait for «Accept» and work on the customer's screen.
-      Settings in irss-tecnico.cfg next to the program (see docs/interfaccia-tecnico.md).
+      Settings in ters-tecnico.cfg next to the program (see docs/interfaccia-tecnico.md).
   assisti --server IP:PORT --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE --codice CODE [--profilo vista|controllo|completo] [--senza-finestra] [--cartella-file DIR] [--lingua CODE] [--modelli DIR] [--chiave-registri FILE]
       like the window, but all from the command line (automatic tests).
       --senza-finestra: chat and files only in the terminal. Received files and file
-      log in --cartella-file (default: IRSS-ricevuti in the user's folder).
+      log in --cartella-file (default: TERS-ricevuti in the user's folder).
       --lingua: technician's chat language (default it). --modelli: folder of the OPUS-MT
       translation models (default: modelli-traduzione next to the program).
       --chiave-registri: public log key; at the end of the session the log is signed,

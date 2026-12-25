@@ -6,7 +6,7 @@
 - Node.js 20+ e npm
 - Git
 - Chrome o Chromium
-- Rust 1.97 (già richiesto da IRSS)
+- Rust 1.97 (già richiesto da TERS)
 
 ## Passi
 
@@ -25,4 +25,4 @@ React, shadcn nel prodotto, Storybook, ESLint, Prettier, Vitest, BackstopJS, GSA
 
 - Figma MCP remoto è in `.cursor/mcp.json`. Serve l'accesso Figma di Dima. Finché non autentica, il server non è operativo.
 - Better Design MCP richiede `npx better-design` e una chiave. Non eseguito: serve autorizzazione. La skill è installata come guida, con fallback locale.
-- shadcn MCP non è attivo su IRSS: spingerebbe componenti React.
+- shadcn MCP non è attivo su TERS: spingerebbe componenti React.

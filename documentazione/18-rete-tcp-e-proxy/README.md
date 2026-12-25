@@ -16,7 +16,7 @@ Centralino di laboratorio in ascolto su UDP e TCP, con console, pagina telefono 
 
 ![Porte UDP e TCP](porte-udp-tcp.png)
 
-Comandi di rete di `irss-server`:
+Comandi di rete di `ters-server`:
 
 ![Comandi rete](comandi-rete.png)
 
@@ -30,23 +30,23 @@ Il programma del tecnico mostra se il centralino è raggiungibile e il ritardo:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `2a63509effda913ddedd540760e31d40c84bbd75b22992d43d13f22eac865369`
+- Impronta dei sorgenti: `3f8186352cd8ae92b394be75c224d30bad81b2905d8ab1da54787f6b51414937`
 - Sorgenti: `crates/transport`, `crates/server`
-- Programmi: `irss-server`
+- Programmi: `ters-server`
 
-### Comandi di `irss-server`
+### Comandi di `ters-server`
 
 ```
-irss-server: centralino (fase 0)
+ters-server: centralino (fase 0)
 
 Comandi:
   (nessuno) | finestra [--config FILE]
       apre la finestra del centralino e lo accende. Senza --config legge
-      irss-server.cfg accanto al programma; se manca, usa ca/, dati/ e
+      ters-server.cfg accanto al programma; se manca, usa ca/, dati/ e
       server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
-      Se manca la CA e c'e' irss-ca-tool, crea la CA di sviluppo.
+      Se manca la CA e c'e' ters-ca-tool, crea la CA di sviluppo.
   verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
-      verifica un codice di assistenza (testo IRSS1-... o base45)
+      verifica un codice di assistenza (testo TERS1-... o base45)
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR
       avvia centralino + relay (QUIC e TCP sulla stessa porta). Il certificato e la
       chiave restano gli stessi ai riavvii (chiave: FILE.key, oppure --chiave-server).

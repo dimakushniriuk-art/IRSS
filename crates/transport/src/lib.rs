@@ -1,4 +1,4 @@
-//! IRSS - trasporto: relay QUIC «cieco» e canale cifrato da capo a capo.
+//! TERS - trasporto: relay QUIC «cieco» e canale cifrato da capo a capo.
 //!
 //! Strati, dall'esterno verso l'interno:
 //! 1. **QUIC verso il relay** (solo connessioni in uscita). Il relay unisce i
@@ -54,7 +54,7 @@ pub enum TransportError {
     PeerRejected(String),
     /// Errore crittografico.
     #[error(transparent)]
-    Crypto(#[from] irss_core_crypto::CryptoError),
+    Crypto(#[from] ters_core_crypto::CryptoError),
 }
 
 #[cfg(test)]

@@ -1,5 +1,5 @@
 ---
-description: Componenti IRSS e stati obbligatori
+description: Componenti TERS e stati obbligatori
 alwaysApply: false
 globs:
   - crates/ui-*/**

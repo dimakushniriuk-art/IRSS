@@ -4,7 +4,7 @@ Due livelli.
 
 ## Progetto (prevale)
 
-Regole, skill, MCP, token, script e documenti nel repository IRSS. È la memoria che Cursor e Claude Code vedono dopo il pull.
+Regole, skill, MCP, token, script e documenti nel repository TERS. È la memoria che Cursor e Claude Code vedono dopo il pull.
 
 ## Globale Cursor
 

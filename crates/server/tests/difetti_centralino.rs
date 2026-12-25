@@ -2,9 +2,9 @@
 //! difetto trovato nel centralino.
 #![allow(clippy::unwrap_used, missing_docs)]
 
-use irss_core_crypto::{Domain, Signer, SoftKey};
-use irss_proto::*;
-use irss_server::*;
+use ters_core_crypto::{Domain, Signer, SoftKey};
+use ters_proto::*;
+use ters_server::*;
 
 const NOW: u64 = 1_800_000_000;
 const DAY: u64 = 86_400;
@@ -117,8 +117,8 @@ fn ospite(m: &mut Mondo, host: &Id, stanza: &Id, nome: &str, serial: u8) -> (Id,
 
 fn dir_prova(nome: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!(
-        "irss-{nome}-{}",
-        irss_core_crypto::hex(&irss_core_crypto::random_nonce().unwrap())
+        "ters-{nome}-{}",
+        ters_core_crypto::hex(&ters_core_crypto::random_nonce().unwrap())
     ))
 }
 
@@ -267,13 +267,13 @@ fn due_centralini_sulla_stessa_cartella_non_rompono_il_registro() {
     let m = mondo();
     let lista = crl(&m.ca, vec![], NOW - 60);
     let mut primo = Broker::with_storage(m.anchor.clone(), lista.clone(), &dir, NOW).unwrap();
-    // `irss-server blocca` mentre il centralino è acceso.
+    // `ters-server blocca` mentre il centralino è acceso.
     if let Ok(mut secondo) = Broker::with_storage(m.anchor.clone(), lista.clone(), &dir, NOW + 1) {
         secondo.block("Mario Rossi", "prova", NOW + 1).unwrap();
     }
     primo.register_machine(m.cert_m.clone(), NOW + 2).unwrap();
     drop(primo);
-    irss_server::audit::verify(&dir.join("registro.log")).unwrap();
+    ters_server::audit::verify(&dir.join("registro.log")).unwrap();
     Broker::with_storage(m.anchor.clone(), lista, &dir, NOW + 3).unwrap();
 }
 
@@ -291,7 +291,7 @@ fn riga_troncata_da_mancanza_di_corrente_non_impedisce_l_avvio() {
         .write_all(b"1800000001\tmacchina regis")
         .unwrap();
     Broker::with_storage(m.anchor.clone(), lista, &dir, NOW + 5).unwrap();
-    irss_server::audit::verify(&dir.join("registro.log")).unwrap();
+    ters_server::audit::verify(&dir.join("registro.log")).unwrap();
 }
 
 #[test]

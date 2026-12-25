@@ -1,9 +1,9 @@
 //! Prove della console, del registro firmato e del login amministratore.
 #![allow(clippy::unwrap_used, missing_docs)]
 
-use irss_core_crypto::{Domain, Signer, SoftKey};
-use irss_proto::*;
-use irss_server::*;
+use ters_core_crypto::{Domain, Signer, SoftKey};
+use ters_proto::*;
+use ters_server::*;
 
 const NOW: u64 = 1_800_000_000;
 const DAY: u64 = 86_400;
@@ -45,7 +45,7 @@ fn login_console_con_chiave_non_con_password() {
     let ca = SoftKey::generate().unwrap();
     let admin = SoftKey::generate().unwrap();
     let mut broker = Broker::new(TrustAnchor::new(Env::Dev, &ca.public_key()), crl(&ca));
-    let cert = cert(&ca, CertKind::Administrator, &admin, "Dima", "IRSS", 9);
+    let cert = cert(&ca, CertKind::Administrator, &admin, "Dima", "TERS", 9);
     let challenge = broker.login_challenge(NOW).unwrap();
     let sig = admin.sign(Domain::AdminLogin, &challenge).unwrap();
     assert_eq!(
@@ -99,7 +99,7 @@ fn amministratore_non_fa_login_da_tecnico() {
     let ca = SoftKey::generate().unwrap();
     let admin = SoftKey::generate().unwrap();
     let mut broker = Broker::new(TrustAnchor::new(Env::Dev, &ca.public_key()), crl(&ca));
-    let cert = cert(&ca, CertKind::Administrator, &admin, "Dima", "IRSS", 9);
+    let cert = cert(&ca, CertKind::Administrator, &admin, "Dima", "TERS", 9);
     let challenge = broker.login_challenge(NOW).unwrap();
     let sig = admin.sign(Domain::TechLogin, &challenge).unwrap();
     assert!(broker.login(&cert, challenge, &sig, NOW).is_err());
@@ -275,8 +275,8 @@ async fn console_https_login_con_chiave() {
     let crl = RevocationList::issue(Env::Dev, vec![], now - 60, now + 7 * DAY, &ca).unwrap();
     let broker = Broker::new(TrustAnchor::new(Env::Dev, &ca.public_key()), crl);
     let dir = std::env::temp_dir().join(format!(
-        "irss-console-{}",
-        irss_core_crypto::hex(&irss_core_crypto::random_nonce().unwrap())
+        "ters-console-{}",
+        ters_core_crypto::hex(&ters_core_crypto::random_nonce().unwrap())
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let key_pair = rcgen::KeyPair::generate().unwrap();
@@ -287,18 +287,18 @@ async fn console_https_login_con_chiave() {
     std::fs::write(&cert_path, pem("CERTIFICATE", tls_cert.der())).unwrap();
     std::fs::write(&key_path, pem("PRIVATE KEY", &key_pair.serialize_der())).unwrap();
     let tls =
-        irss_server::web::tls_da_file(cert_path.to_str().unwrap(), key_path.to_str().unwrap())
+        ters_server::web::tls_da_file(cert_path.to_str().unwrap(), key_path.to_str().unwrap())
             .unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let console = std::sync::Arc::new(irss_server::console::Console::new(
+    let console = std::sync::Arc::new(ters_server::console::Console::new(
         std::sync::Arc::new(std::sync::Mutex::new(broker)),
         dir.clone(),
         dir.join("revoche.crl"),
-        irss_transport::RelayHealth::default(),
-        irss_transport::RelayLimits::default(),
+        ters_transport::RelayHealth::default(),
+        ters_transport::RelayLimits::default(),
     ));
-    tokio::spawn(irss_server::console::serve(listener, tls, console));
+    tokio::spawn(ters_server::console::serve(listener, tls, console));
     let der = tls_cert.der().clone();
     let login = https_exchange(
         addr,
@@ -309,7 +309,7 @@ async fn console_https_login_con_chiave() {
     assert!(login.contains("Accesso con la chiave"), "{login}");
     assert!(!login.contains("password semplice"));
     let challenge = html_field(&login, "Sfida (valida 60 secondi): <code>");
-    let admin_cert = live_cert(&ca, CertKind::Administrator, &admin, "Dima", "IRSS", 9);
+    let admin_cert = live_cert(&ca, CertKind::Administrator, &admin, "Dima", "TERS", 9);
     let mut challenge_bytes = [0u8; 16];
     for (i, slot) in challenge_bytes.iter_mut().enumerate() {
         *slot = u8::from_str_radix(&challenge[i * 2..i * 2 + 2], 16).unwrap();
@@ -317,8 +317,8 @@ async fn console_https_login_con_chiave() {
     let sig = admin.sign(Domain::AdminLogin, &challenge_bytes).unwrap();
     let body = format!(
         "sfida={challenge}&cert={}&firma={}",
-        irss_core_crypto::hex(&admin_cert.to_bytes().unwrap()),
-        irss_core_crypto::hex(&sig)
+        ters_core_crypto::hex(&admin_cert.to_bytes().unwrap()),
+        ters_core_crypto::hex(&sig)
     );
     let posted = https_exchange(
         addr,
@@ -335,7 +335,7 @@ async fn console_https_login_con_chiave() {
         .find(|l| l.to_ascii_lowercase().starts_with("set-cookie:"))
         .unwrap();
     let token = cookie
-        .split("irss_console=")
+        .split("ters_console=")
         .nth(1)
         .unwrap()
         .split(';')
@@ -345,7 +345,7 @@ async fn console_https_login_con_chiave() {
         addr,
         der,
         &format!(
-            "GET /console HTTP/1.1\r\nHost: localhost\r\nCookie: irss_console={token}\r\nConnection: close\r\n\r\n"
+            "GET /console HTTP/1.1\r\nHost: localhost\r\nCookie: ters_console={token}\r\nConnection: close\r\n\r\n"
         ),
     )
     .await;
@@ -365,8 +365,8 @@ async fn console_di_prova(
     std::path::PathBuf,
 ) {
     let dir = std::env::temp_dir().join(format!(
-        "irss-console-{}",
-        irss_core_crypto::hex(&irss_core_crypto::random_nonce().unwrap())
+        "ters-console-{}",
+        ters_core_crypto::hex(&ters_core_crypto::random_nonce().unwrap())
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let key_pair = rcgen::KeyPair::generate().unwrap();
@@ -375,24 +375,24 @@ async fn console_di_prova(
     let (c, k) = (dir.join("console.pem"), dir.join("console.key"));
     std::fs::write(&c, pem("CERTIFICATE", tls_cert.der())).unwrap();
     std::fs::write(&k, pem("PRIVATE KEY", &key_pair.serialize_der())).unwrap();
-    let tls = irss_server::web::tls_da_file(c.to_str().unwrap(), k.to_str().unwrap()).unwrap();
+    let tls = ters_server::web::tls_da_file(c.to_str().unwrap(), k.to_str().unwrap()).unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let broker = std::sync::Arc::new(std::sync::Mutex::new(broker));
-    let console = std::sync::Arc::new(irss_server::console::Console::new(
+    let console = std::sync::Arc::new(ters_server::console::Console::new(
         broker.clone(),
         dir.clone(),
         dir.join("revoche.crl"),
-        irss_transport::RelayHealth::default(),
-        irss_transport::RelayLimits::default(),
+        ters_transport::RelayHealth::default(),
+        ters_transport::RelayLimits::default(),
     ));
-    tokio::spawn(irss_server::console::serve(listener, tls, console));
+    tokio::spawn(ters_server::console::serve(listener, tls, console));
     (addr, tls_cert.der().clone(), broker, dir)
 }
 
 fn post(path: &str, token: &str, body: &str) -> String {
     format!(
-        "POST {path} HTTP/1.1\r\nHost: localhost\r\nCookie: irss_console={token}\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        "POST {path} HTTP/1.1\r\nHost: localhost\r\nCookie: ters_console={token}\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     )
 }
@@ -431,17 +431,17 @@ async fn entra(
     ca: &SoftKey,
 ) -> String {
     let admin = SoftKey::generate().unwrap();
-    let cert = live_cert(ca, CertKind::Administrator, &admin, "Dima", "IRSS", 9);
+    let cert = live_cert(ca, CertKind::Administrator, &admin, "Dima", "TERS", 9);
     let ch = broker.lock().unwrap().login_challenge(now_unix()).unwrap();
     let sig = admin.sign(Domain::AdminLogin, &ch).unwrap();
     let body = format!(
         "sfida={}&cert={}&firma={}",
-        irss_core_crypto::hex(&ch),
-        irss_core_crypto::hex(&cert.to_bytes().unwrap()),
-        irss_core_crypto::hex(&sig)
+        ters_core_crypto::hex(&ch),
+        ters_core_crypto::hex(&cert.to_bytes().unwrap()),
+        ters_core_crypto::hex(&sig)
     );
     let r = risponde(addr, der, broker, &post("/console/accedi", "", &body)).await;
-    r.split("irss_console=")
+    r.split("ters_console=")
         .nth(1)
         .unwrap()
         .split(';')
@@ -466,7 +466,7 @@ async fn accesso_fallito_non_blocca_il_centralino() {
     let body = format!(
         "sfida={}&cert={}&firma={}",
         "00".repeat(16),
-        irss_core_crypto::hex(&cert.to_bytes().unwrap()),
+        ters_core_crypto::hex(&cert.to_bytes().unwrap()),
         "00".repeat(64)
     );
     let r = risponde(addr, der, &broker, &post("/console/accedi", "", &body)).await;
@@ -481,7 +481,7 @@ async fn caricare_un_certificato_non_blocca_il_centralino() {
     let token = entra(addr, der.clone(), &broker, &ca).await;
     let k = SoftKey::generate().unwrap();
     let cert = live_cert(&ca, CertKind::Machine, &k, "MAC-7", "Cliente", 7);
-    let body = format!("cert={}", irss_core_crypto::hex(&cert.to_bytes().unwrap()));
+    let body = format!("cert={}", ters_core_crypto::hex(&cert.to_bytes().unwrap()));
     let r = risponde(
         addr,
         der,
@@ -501,7 +501,7 @@ async fn caricare_le_revoche_non_blocca_il_centralino_e_chiude_la_console_del_re
     let now = now_unix();
     // Il seriale 9 è quello dell'amministratore appena entrato.
     let nuovo = RevocationList::issue(Env::Dev, vec![[9; 16]], now, now + DAY, &ca).unwrap();
-    let body = format!("crl={}", irss_core_crypto::hex(&nuovo.to_bytes().unwrap()));
+    let body = format!("crl={}", ters_core_crypto::hex(&nuovo.to_bytes().unwrap()));
     let r = risponde(
         addr,
         der.clone(),
@@ -514,7 +514,7 @@ async fn caricare_le_revoche_non_blocca_il_centralino_e_chiude_la_console_del_re
         addr,
         der,
         &broker,
-        &format!("GET /console/tecnici HTTP/1.1\r\nHost: localhost\r\nCookie: irss_console={token}\r\nConnection: close\r\n\r\n"),
+        &format!("GET /console/tecnici HTTP/1.1\r\nHost: localhost\r\nCookie: ters_console={token}\r\nConnection: close\r\n\r\n"),
     )
     .await;
     assert!(

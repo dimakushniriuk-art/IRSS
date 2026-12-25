@@ -2,7 +2,7 @@
 
 La postazione CA è separata dal centralino. Qui si firmano certificati e revoche; sul centralino si caricano solo file già firmati. La chiave della CA non deve stare sul server.
 
-Comando: `irss-ca-tool postazione --ca DIR --dev`.
+Comando: `ters-ca-tool postazione --ca DIR --dev`.
 
 Si rinnova solo un certificato emesso da questa CA e non revocato. Se l'elenco dei revocati non si legge, il comando si ferma.
 
@@ -18,7 +18,7 @@ Menu della postazione di sviluppo:
 
 ![Menu postazione](menu-postazione.png)
 
-Comandi di `irss-ca-tool`, compreso `postazione`:
+Comandi di `ters-ca-tool`, compreso `postazione`:
 
 ![Comandi CA](comandi-ca-tool.png)
 
@@ -28,14 +28,14 @@ Comandi di `irss-ca-tool`, compreso `postazione`:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `ee29e1d5164d656579f7128ee29ed1ecfeeb334f564b8a9d4363fa8b756edbea`
+- Impronta dei sorgenti: `a5ead75b847aaf1022f0b345f6d31a9c83493101455d0b9e596cf31e84589ecc`
 - Sorgenti: `crates/ca-tool`
-- Programmi: `irss-ca-tool`
+- Programmi: `ters-ca-tool`
 
-### Comandi di `irss-ca-tool`
+### Comandi di `ters-ca-tool`
 
 ```
-irss-ca-tool: CA IRSS di sviluppo
+ters-ca-tool: CA TERS di sviluppo
 
 Comandi:
   init --ca DIR --dev                     crea la CA di sviluppo
@@ -62,7 +62,7 @@ Comandi:
   firma-modelli --dir DIR --pacchetto DIR  firma PACCHETTO.sha256 dei modelli (stessa chiave degli aggiornamenti)
   chiave-registri --dir DIR --dev         crea la chiave (di sviluppo) che apre i registri di sessione;
                                           la chiave pubblica (registri.pub) va ai programmi
-  leggi-registro --dir DIR --radice FILE --file REGISTRO.irsslog
+  leggi-registro --dir DIR --radice FILE --file REGISTRO.terslog
                                           apre un registro di sessione e ne verifica la firma
 ```
 

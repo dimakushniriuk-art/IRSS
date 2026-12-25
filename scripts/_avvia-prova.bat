@@ -1,5 +1,5 @@
 @echo off
-rem IRSS - parte comune dei passi 5-8: chiede le lettere delle chiavette e avvia
+rem TERS - parte comune dei passi 5-8: chiede le lettere delle chiavette e avvia
 rem prova-windows.ps1 con le opzioni ricevute (%*). Non va lanciato da solo.
 cd /d "%~dp0"
 echo.
@@ -11,11 +11,11 @@ set "EXTRA="
 set /p "LC=Lettera della chiavetta del CLIENTE: "
 if not "%LC%"=="" set /p "LT=Lettera della chiavetta del TECNICO: "
 if not "%LC%"=="" (
-  if not exist "%LC%:\IRSS-SIM\machine.cert" ( echo La chiavetta %LC%: non e' una chiave del cliente: rifai il passo 2. & pause & exit /b 1 )
+  if not exist "%LC%:\TERS-SIM\machine.cert" ( echo La chiavetta %LC%: non e' una chiave del cliente: rifai il passo 2. & pause & exit /b 1 )
   set "EXTRA=-ChiaveCliente %LC%:\"
 )
 if not "%LT%"=="" (
-  if not exist "%LT%:\IRSS-SIM\technician.cert" ( echo La chiavetta %LT%: non e' una chiave del tecnico: rifai il passo 3. & pause & exit /b 1 )
+  if not exist "%LT%:\TERS-SIM\technician.cert" ( echo La chiavetta %LT%: non e' una chiave del tecnico: rifai il passo 3. & pause & exit /b 1 )
   call set "EXTRA=%%EXTRA%% -ChiaveTecnico %LT%:\"
 )
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0prova-windows.ps1" %* %EXTRA%

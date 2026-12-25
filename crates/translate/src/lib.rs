@@ -1,4 +1,4 @@
-//! IRSS - traduzione locale della chat (passo 11).
+//! TERS - traduzione locale della chat (passo 11).
 //!
 //! - Gira **solo sul PC del tecnico**: il PC del cliente non riceve modelli.
 //! - Modelli OPUS-MT (Helsinki-NLP) eseguiti in Rust puro con `candle`,

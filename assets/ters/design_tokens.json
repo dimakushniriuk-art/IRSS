@@ -1,0 +1,395 @@
+{
+  "schema": "ters.design-tokens/1.0",
+  "brand": {
+    "name": "TERS",
+    "descriptor": "Technical Remote Support",
+    "graphite": "#191D21",
+    "lime": "#B5FF00",
+    "masterLogo": "assets/brand/TERS_Logo.svg",
+    "masterIcon": "assets/brand/TERS_Icon.svg"
+  },
+  "units": "logical px / DIP; CSS px or equivalent rem on web; scale with DPI and user font size",
+  "defaultThemeProposal": "dark",
+  "themes": {
+    "dark": {
+      "bg.canvas": "#101417",
+      "bg.surface": "#191D21",
+      "bg.panel": "#22292E",
+      "bg.elevated": "#293238",
+      "bg.selected": "#26351A",
+      "border.subtle": "#343D44",
+      "border.control": "#65727C",
+      "text.primary": "#F4F6F8",
+      "text.secondary": "#B9C1C7",
+      "text.muted": "#89939D",
+      "text.inverse": "#191D21",
+      "accent.fg": "#B5FF00",
+      "accent.fill": "#B5FF00",
+      "accent.hover": "#C6FF40",
+      "accent.pressed": "#9DE000",
+      "focus.ring": "#B5FF00",
+      "status.success.fg": "#B5FF00",
+      "status.warning.fg": "#FFC857",
+      "status.danger.fg": "#FF5C62",
+      "status.danger.fill": "#C93645",
+      "status.info.fg": "#63B3FF",
+      "status.offline.fg": "#89939D",
+      "state.disabled.bg": "#293238",
+      "state.disabled.fg": "#89939D",
+      "overlay.scrim": {
+        "color": "#000000",
+        "opacity": 0.56
+      }
+    },
+    "light": {
+      "bg.canvas": "#F4F6F8",
+      "bg.surface": "#FFFFFF",
+      "bg.panel": "#FFFFFF",
+      "bg.elevated": "#E9EDF0",
+      "bg.selected": "#EAF3D7",
+      "border.subtle": "#D5DCE1",
+      "border.control": "#68747D",
+      "text.primary": "#191D21",
+      "text.secondary": "#48535B",
+      "text.muted": "#59656D",
+      "text.inverse": "#191D21",
+      "accent.fg": "#527500",
+      "accent.fill": "#B5FF00",
+      "accent.hover": "#C6FF40",
+      "accent.pressed": "#9DE000",
+      "focus.ring": "#527500",
+      "status.success.fg": "#527500",
+      "status.warning.fg": "#825500",
+      "status.danger.fg": "#B4232D",
+      "status.danger.fill": "#B4232D",
+      "status.info.fg": "#075EA8",
+      "status.offline.fg": "#59656D",
+      "state.disabled.bg": "#E9EDF0",
+      "state.disabled.fg": "#59656D",
+      "overlay.scrim": {
+        "color": "#191D21",
+        "opacity": 0.4
+      }
+    }
+  },
+  "typography": {
+    "fontFamilyDesktop": [
+      "Segoe UI Variable",
+      "Segoe UI",
+      "system-ui",
+      "sans-serif"
+    ],
+    "fontFamilyWeb": [
+      "Segoe UI",
+      "system-ui",
+      "sans-serif"
+    ],
+    "fontFamilyMono": [
+      "Consolas",
+      "monospace"
+    ],
+    "roles": {
+      "display": {
+        "size": [
+          32,
+          36
+        ],
+        "weight": 700,
+        "lineHeight": [
+          1.15,
+          1.25
+        ]
+      },
+      "h1": {
+        "size": [
+          26,
+          28
+        ],
+        "weight": [
+          650,
+          700
+        ],
+        "lineHeight": 1.2
+      },
+      "h2": {
+        "size": 20,
+        "weight": [
+          600,
+          650
+        ],
+        "lineHeight": 1.3
+      },
+      "h3": {
+        "size": 16,
+        "weight": 600,
+        "lineHeight": 1.35
+      },
+      "body": {
+        "size": 14,
+        "weight": 400,
+        "lineHeight": 1.45
+      },
+      "operatorBody": {
+        "size": 16,
+        "weight": [
+          400,
+          500
+        ],
+        "lineHeight": 1.45
+      },
+      "label": {
+        "size": [
+          13,
+          14
+        ],
+        "weight": [
+          500,
+          600
+        ],
+        "lineHeight": 1.35
+      },
+      "table": {
+        "size": [
+          13,
+          14
+        ],
+        "weight": [
+          400,
+          500
+        ],
+        "lineHeight": 1.4
+      },
+      "metadata": {
+        "size": 12,
+        "weight": [
+          400,
+          500
+        ],
+        "lineHeight": 1.4
+      },
+      "operationalValue": {
+        "size": [
+          18,
+          24
+        ],
+        "weight": 600,
+        "lineHeight": 1.25
+      }
+    }
+  },
+  "spacing": {
+    "scale": [
+      4,
+      8,
+      12,
+      16,
+      20,
+      24,
+      32,
+      40,
+      48
+    ],
+    "desktopContentPadding": 24,
+    "compactContentPadding": 16,
+    "sectionGap": 24,
+    "panelGap": [
+      12,
+      16
+    ],
+    "cardPadding": 16,
+    "operatorCardPadding": 20,
+    "iconTextGap": 8,
+    "labelFieldGap": [
+      6,
+      8
+    ],
+    "controlGap": [
+      8,
+      12
+    ],
+    "titleContentGap": [
+      12,
+      16
+    ]
+  },
+  "radius": {
+    "small": 4,
+    "control": 6,
+    "panel": 8,
+    "overlay": [
+      10,
+      12
+    ]
+  },
+  "stroke": {
+    "divider": 1,
+    "focusRing": 2,
+    "focusOffset": [
+      1,
+      2
+    ]
+  },
+  "sizes": {
+    "buttonHeight": {
+      "desktop": [
+        36,
+        40
+      ],
+      "operator": [
+        44,
+        48
+      ],
+      "mobileMin": 48
+    },
+    "operatorPrimaryHeight": [
+      48,
+      56
+    ],
+    "inputHeight": {
+      "desktop": [
+        36,
+        40
+      ],
+      "operator": [
+        44,
+        48
+      ],
+      "mobile": 48
+    },
+    "iconHitAreaMin": {
+      "desktop": 36,
+      "operator": 44,
+      "mobile": 44
+    },
+    "tableRowHeight": [
+      40,
+      44
+    ],
+    "titleBarHeight": [
+      48,
+      56
+    ],
+    "sessionToolbarHeight": [
+      40,
+      48
+    ],
+    "desktopSidebarWidth": [
+      208,
+      224
+    ],
+    "collapsedSidebarWidth": [
+      56,
+      64
+    ],
+    "consoleSidebarWidth": [
+      220,
+      240
+    ],
+    "detailPaneWidth": [
+      320,
+      360
+    ],
+    "sessionSidePaneWidth": [
+      300,
+      360
+    ],
+    "qrSizeProposal": [
+      180,
+      240
+    ],
+    "dialogWidthDesktop": [
+      400,
+      560
+    ],
+    "progressHeight": [
+      4,
+      6
+    ],
+    "statusBadgeHeight": [
+      20,
+      24
+    ]
+  },
+  "icons": {
+    "manifest": "assets/icons/manifest.json",
+    "variants": [
+      "dark",
+      "light",
+      "mono"
+    ],
+    "iconViewBox": "0 0 24 24",
+    "iconStroke": 1.8,
+    "illustrationViewBox": "0 0 32 32",
+    "illustrationStroke": 2.2,
+    "sizes": {
+      "inline": 16,
+      "toolbar": 20,
+      "navigation": 24,
+      "illustration": [
+        32,
+        48
+      ]
+    },
+    "counts": {
+      "ui": 29,
+      "illustrations": 6,
+      "phone": 4,
+      "console": 8,
+      "uniqueTotal": 47,
+      "svgTotal": 141
+    },
+    "palette": {
+      "dark": {
+        "primary": "#F4F6F8",
+        "accent": "#B5FF00"
+      },
+      "light": {
+        "primary": "#191D21",
+        "accent": "#527500"
+      },
+      "mono": {
+        "primary": "currentColor",
+        "accent": "currentColor"
+      }
+    },
+    "dynamicNames": [
+      "signal",
+      "ring"
+    ]
+  },
+  "motion": {
+    "transitionMs": [
+      120,
+      180
+    ],
+    "hoverMs": [
+      100,
+      140
+    ],
+    "reducedMotion": true,
+    "securityStateAnimationDelayMs": 0
+  },
+  "accessibilityTargets": {
+    "normalTextContrast": 4.5,
+    "functionalControlContrast": 3,
+    "noColorOnlyState": true,
+    "testDpiPercent": [
+      100,
+      125,
+      150,
+      175,
+      200
+    ],
+    "testDesktopResolution": [
+      "1920x1080",
+      "1366x768",
+      "1280x720"
+    ]
+  },
+  "notes": [
+    "Brand and SVGs approved; other values are implementation baselines to validate.",
+    "UI state must reflect real permissions, never confer them.",
+    "All files local; avoid remote fonts/CDNs.",
+    "Light accent foreground differs from brand lime for contrast."
+  ]
+}

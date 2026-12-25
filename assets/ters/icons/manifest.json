@@ -1,0 +1,429 @@
+{
+  "brand": "TERS",
+  "total_unique_concepts": 47,
+  "colors": {
+    "graphite": "#191D21",
+    "electric_lime": "#B5FF00",
+    "ice_white": "#F4F6F8",
+    "light_accent": "#527500"
+  },
+  "variants": {
+    "dark": {
+      "primary": "#F4F6F8",
+      "accent": "#B5FF00",
+      "background": "#191D21"
+    },
+    "light": {
+      "primary": "#191D21",
+      "accent": "#527500",
+      "background": "#FFFFFF"
+    },
+    "mono": {
+      "primary": "currentColor",
+      "accent": "currentColor",
+      "background": "transparent"
+    }
+  },
+  "groups": {
+    "ui": {
+      "count": 29,
+      "viewBox": "0 0 24 24",
+      "icons": [
+        {
+          "name": "Home",
+          "files": {
+            "dark": "dark/ui/Home.svg",
+            "light": "light/ui/Home.svg",
+            "mono": "mono/ui/Home.svg"
+          }
+        },
+        {
+          "name": "Clock",
+          "files": {
+            "dark": "dark/ui/Clock.svg",
+            "light": "light/ui/Clock.svg",
+            "mono": "mono/ui/Clock.svg"
+          }
+        },
+        {
+          "name": "Key",
+          "files": {
+            "dark": "dark/ui/Key.svg",
+            "light": "light/ui/Key.svg",
+            "mono": "mono/ui/Key.svg"
+          }
+        },
+        {
+          "name": "Eye",
+          "files": {
+            "dark": "dark/ui/Eye.svg",
+            "light": "light/ui/Eye.svg",
+            "mono": "mono/ui/Eye.svg"
+          }
+        },
+        {
+          "name": "Cursor",
+          "files": {
+            "dark": "dark/ui/Cursor.svg",
+            "light": "light/ui/Cursor.svg",
+            "mono": "mono/ui/Cursor.svg"
+          }
+        },
+        {
+          "name": "Folder",
+          "files": {
+            "dark": "dark/ui/Folder.svg",
+            "light": "light/ui/Folder.svg",
+            "mono": "mono/ui/Folder.svg"
+          }
+        },
+        {
+          "name": "Lock",
+          "files": {
+            "dark": "dark/ui/Lock.svg",
+            "light": "light/ui/Lock.svg",
+            "mono": "mono/ui/Lock.svg"
+          }
+        },
+        {
+          "name": "Check",
+          "files": {
+            "dark": "dark/ui/Check.svg",
+            "light": "light/ui/Check.svg",
+            "mono": "mono/ui/Check.svg"
+          }
+        },
+        {
+          "name": "Shield",
+          "files": {
+            "dark": "dark/ui/Shield.svg",
+            "light": "light/ui/Shield.svg",
+            "mono": "mono/ui/Shield.svg"
+          }
+        },
+        {
+          "name": "Search",
+          "files": {
+            "dark": "dark/ui/Search.svg",
+            "light": "light/ui/Search.svg",
+            "mono": "mono/ui/Search.svg"
+          }
+        },
+        {
+          "name": "Power",
+          "files": {
+            "dark": "dark/ui/Power.svg",
+            "light": "light/ui/Power.svg",
+            "mono": "mono/ui/Power.svg"
+          }
+        },
+        {
+          "name": "Upload",
+          "files": {
+            "dark": "dark/ui/Upload.svg",
+            "light": "light/ui/Upload.svg",
+            "mono": "mono/ui/Upload.svg"
+          }
+        },
+        {
+          "name": "Expand",
+          "files": {
+            "dark": "dark/ui/Expand.svg",
+            "light": "light/ui/Expand.svg",
+            "mono": "mono/ui/Expand.svg"
+          }
+        },
+        {
+          "name": "File",
+          "files": {
+            "dark": "dark/ui/File.svg",
+            "light": "light/ui/File.svg",
+            "mono": "mono/ui/File.svg"
+          }
+        },
+        {
+          "name": "Send",
+          "files": {
+            "dark": "dark/ui/Send.svg",
+            "light": "light/ui/Send.svg",
+            "mono": "mono/ui/Send.svg"
+          }
+        },
+        {
+          "name": "Clip",
+          "files": {
+            "dark": "dark/ui/Clip.svg",
+            "light": "light/ui/Clip.svg",
+            "mono": "mono/ui/Clip.svg"
+          }
+        },
+        {
+          "name": "Close",
+          "files": {
+            "dark": "dark/ui/Close.svg",
+            "light": "light/ui/Close.svg",
+            "mono": "mono/ui/Close.svg"
+          }
+        },
+        {
+          "name": "Plus",
+          "files": {
+            "dark": "dark/ui/Plus.svg",
+            "light": "light/ui/Plus.svg",
+            "mono": "mono/ui/Plus.svg"
+          }
+        },
+        {
+          "name": "Chat",
+          "files": {
+            "dark": "dark/ui/Chat.svg",
+            "light": "light/ui/Chat.svg",
+            "mono": "mono/ui/Chat.svg"
+          }
+        },
+        {
+          "name": "Qr",
+          "files": {
+            "dark": "dark/ui/Qr.svg",
+            "light": "light/ui/Qr.svg",
+            "mono": "mono/ui/Qr.svg"
+          }
+        },
+        {
+          "name": "Arrow",
+          "files": {
+            "dark": "dark/ui/Arrow.svg",
+            "light": "light/ui/Arrow.svg",
+            "mono": "mono/ui/Arrow.svg"
+          }
+        },
+        {
+          "name": "Alert",
+          "files": {
+            "dark": "dark/ui/Alert.svg",
+            "light": "light/ui/Alert.svg",
+            "mono": "mono/ui/Alert.svg"
+          }
+        },
+        {
+          "name": "Phone",
+          "files": {
+            "dark": "dark/ui/Phone.svg",
+            "light": "light/ui/Phone.svg",
+            "mono": "mono/ui/Phone.svg"
+          }
+        },
+        {
+          "name": "Mic",
+          "files": {
+            "dark": "dark/ui/Mic.svg",
+            "light": "light/ui/Mic.svg",
+            "mono": "mono/ui/Mic.svg"
+          }
+        },
+        {
+          "name": "Copy",
+          "files": {
+            "dark": "dark/ui/Copy.svg",
+            "light": "light/ui/Copy.svg",
+            "mono": "mono/ui/Copy.svg"
+          }
+        },
+        {
+          "name": "Mail",
+          "files": {
+            "dark": "dark/ui/Mail.svg",
+            "light": "light/ui/Mail.svg",
+            "mono": "mono/ui/Mail.svg"
+          }
+        },
+        {
+          "name": "Refresh",
+          "files": {
+            "dark": "dark/ui/Refresh.svg",
+            "light": "light/ui/Refresh.svg",
+            "mono": "mono/ui/Refresh.svg"
+          }
+        },
+        {
+          "name": "Camera",
+          "files": {
+            "dark": "dark/ui/Camera.svg",
+            "light": "light/ui/Camera.svg",
+            "mono": "mono/ui/Camera.svg"
+          }
+        },
+        {
+          "name": "Pause",
+          "files": {
+            "dark": "dark/ui/Pause.svg",
+            "light": "light/ui/Pause.svg",
+            "mono": "mono/ui/Pause.svg"
+          }
+        }
+      ]
+    },
+    "illustrations": {
+      "count": 6,
+      "viewBox": "0 0 32 32",
+      "icons": [
+        {
+          "name": "person",
+          "files": {
+            "dark": "dark/illustrations/person.svg",
+            "light": "light/illustrations/person.svg",
+            "mono": "mono/illustrations/person.svg"
+          }
+        },
+        {
+          "name": "vault",
+          "files": {
+            "dark": "dark/illustrations/vault.svg",
+            "light": "light/illustrations/vault.svg",
+            "mono": "mono/illustrations/vault.svg"
+          }
+        },
+        {
+          "name": "machine",
+          "files": {
+            "dark": "dark/illustrations/machine.svg",
+            "light": "light/illustrations/machine.svg",
+            "mono": "mono/illustrations/machine.svg"
+          }
+        },
+        {
+          "name": "check_badge",
+          "files": {
+            "dark": "dark/illustrations/check_badge.svg",
+            "light": "light/illustrations/check_badge.svg",
+            "mono": "mono/illustrations/check_badge.svg"
+          }
+        },
+        {
+          "name": "signal",
+          "files": {
+            "dark": "dark/illustrations/signal.svg",
+            "light": "light/illustrations/signal.svg",
+            "mono": "mono/illustrations/signal.svg"
+          }
+        },
+        {
+          "name": "ring",
+          "files": {
+            "dark": "dark/illustrations/ring.svg",
+            "light": "light/illustrations/ring.svg",
+            "mono": "mono/illustrations/ring.svg"
+          }
+        }
+      ]
+    },
+    "phone": {
+      "count": 4,
+      "viewBox": "0 0 24 24",
+      "icons": [
+        {
+          "name": "Gira",
+          "files": {
+            "dark": "dark/phone/Gira.svg",
+            "light": "light/phone/Gira.svg",
+            "mono": "mono/phone/Gira.svg"
+          }
+        },
+        {
+          "name": "Luce",
+          "files": {
+            "dark": "dark/phone/Luce.svg",
+            "light": "light/phone/Luce.svg",
+            "mono": "mono/phone/Luce.svg"
+          }
+        },
+        {
+          "name": "Microfono",
+          "files": {
+            "dark": "dark/phone/Microfono.svg",
+            "light": "light/phone/Microfono.svg",
+            "mono": "mono/phone/Microfono.svg"
+          }
+        },
+        {
+          "name": "Chiudi",
+          "files": {
+            "dark": "dark/phone/Chiudi.svg",
+            "light": "light/phone/Chiudi.svg",
+            "mono": "mono/phone/Chiudi.svg"
+          }
+        }
+      ]
+    },
+    "console": {
+      "count": 8,
+      "viewBox": "0 0 24 24",
+      "icons": [
+        {
+          "name": "Salute",
+          "files": {
+            "dark": "dark/console/Salute.svg",
+            "light": "light/console/Salute.svg",
+            "mono": "mono/console/Salute.svg"
+          }
+        },
+        {
+          "name": "Macchine",
+          "files": {
+            "dark": "dark/console/Macchine.svg",
+            "light": "light/console/Macchine.svg",
+            "mono": "mono/console/Macchine.svg"
+          }
+        },
+        {
+          "name": "Tecnici",
+          "files": {
+            "dark": "dark/console/Tecnici.svg",
+            "light": "light/console/Tecnici.svg",
+            "mono": "mono/console/Tecnici.svg"
+          }
+        },
+        {
+          "name": "Sessioni",
+          "files": {
+            "dark": "dark/console/Sessioni.svg",
+            "light": "light/console/Sessioni.svg",
+            "mono": "mono/console/Sessioni.svg"
+          }
+        },
+        {
+          "name": "Richieste",
+          "files": {
+            "dark": "dark/console/Richieste.svg",
+            "light": "light/console/Richieste.svg",
+            "mono": "mono/console/Richieste.svg"
+          }
+        },
+        {
+          "name": "Revoche",
+          "files": {
+            "dark": "dark/console/Revoche.svg",
+            "light": "light/console/Revoche.svg",
+            "mono": "mono/console/Revoche.svg"
+          }
+        },
+        {
+          "name": "Registro",
+          "files": {
+            "dark": "dark/console/Registro.svg",
+            "light": "light/console/Registro.svg",
+            "mono": "mono/console/Registro.svg"
+          }
+        },
+        {
+          "name": "Esci",
+          "files": {
+            "dark": "dark/console/Esci.svg",
+            "light": "light/console/Esci.svg",
+            "mono": "mono/console/Esci.svg"
+          }
+        }
+      ]
+    }
+  }
+}

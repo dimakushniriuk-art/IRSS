@@ -1,5 +1,5 @@
 [package]
-name = "irss-phone"
+name = "ters-phone"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -16,8 +16,8 @@ ctr = "0.10"
 # Solo il protocollo e la parte RustCrypto: niente aws-lc (codice C) né rcgen di dimpl.
 dimpl = { version = "0.9.0", default-features = false, features = ["rust-crypto"] }
 hmac = "0.13"
-irss-transport = { version = "0.0.0", path = "../transport" }
-irss-screen = { version = "0.0.0", path = "../screen" }
+ters-transport = { version = "0.0.0", path = "../transport" }
+ters-screen = { version = "0.0.0", path = "../screen" }
 getrandom = "0.4.4"
 rcgen = { version = "0.14.12", default-features = false, features = ["ring", "crypto"] }
 sha1 = "0.11"
