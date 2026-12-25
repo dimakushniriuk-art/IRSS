@@ -50,7 +50,7 @@ impl Config {
     pub fn load(path: &Path) -> Result<Self, String> {
         let text = std::fs::read_to_string(path).map_err(|e| {
             format!(
-                "Configuration {} not found ({e}). Ask whoever installed IRSS to prepare it.",
+                "Configuration {} not found ({e}). Ask whoever installed TERS to prepare it.",
                 path.display()
             )
         })?;

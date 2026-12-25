@@ -14,7 +14,7 @@ globs:
 
 # Colore
 
-- Ruoli: BG, PANEL, TEXT, MUTED, ACCENT, OK, DANGER, INFO, FILES. Vedi `theme.rs`.
-- Un solo accento per l'azione principale.
-- Verde, rosso, blu e verde acqua hanno un significato fisso: non riusarli come decorazione.
+- Ruoli: bg, side, soft, hi, ink, mut, line, green, mint, red, warning, focus. Vedi `theme.rs`.
+- L'azione principale è inchiostro, non un colore decorativo.
+- Verde = conferma e stato. Rosso = errore e arresto. Non riusarli come decorazione.
 - Verifica contrasto: `python scripts/design-os.py audit`.

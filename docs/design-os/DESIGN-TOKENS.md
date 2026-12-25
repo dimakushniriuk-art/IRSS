@@ -1,25 +1,46 @@
 # Token
 
-Da `theme.rs` (24/12/2026):
+Da `theme.rs` (25/12/2026), TERS Design System 1.0.
+
+## Chiaro
 
 | Token | Valore | Ruolo |
 |---|---|---|
-| BG | `#EEF1F7` | fondo finestra |
-| BG_DEEP | `#F5F7FB` | campi |
-| PANEL | `#FFFFFF` | schede |
-| LINE | `#DDE3EE` | bordi |
-| TEXT / NAVY | `#15233D` | testo |
-| MUTED | `#505F78` | testo secondario |
-| ACCENT | `#D94A1E` | azione principale |
-| OK | `#0B7A5A` | a posto |
-| DANGER | `#E5484D` | sicurezza / Termina |
-| INFO | `#2F6FEB` | vedere |
-| FILES | `#0E8C67` | file |
-| SHADOW | offset 0,4 blur 22 | schede |
-| raggio widget | 12 | controlli |
-| raggio scheda | 16–20 | card / sheet |
-| spazio | 8 | item_spacing |
-| Body | 14.5 | testo |
-| Heading | 22 | titoli |
+| bg | `#FFFFFF` | fondo |
+| side | `#F9F9F9` | menu laterale |
+| soft | `#F4F4F4` | superficie secondaria |
+| hi | `#EAEAEA` | selezione |
+| ink / text | `#0D0D0D` | testo e azione primaria |
+| mut | `#676767` | testo secondario |
+| line | `#E5E5E5` | separatore |
+| outline | `#858585` | contorno controllo |
+| green / ok | `#108462` | conferma |
+| mint | `#E7F7F0` | fondo conferma |
+| red / danger | `#C52E32` | errore e arresto |
+| warning | `#895100` | avviso |
+| focus | `#146B57` | focus |
+| surfaceVideo | `#141C25` | video |
+| onVideo | `#EFF8FF` | testo su video |
+| avatar | `#236E61` | avatar |
 
-Pagina telefono (propri token, da riallineare solo se Dima lo chiede): fondo `#FBF7F4`, accento `#E8604C`.
+## Scuro
+
+| Token | Valore |
+|---|---|
+| bg | `#212121` |
+| side | `#171717` |
+| soft | `#303030` |
+| hi | `#383838` |
+| ink | `#F3F3F3` |
+| mut | `#B4B4B4` |
+| line | `#414141` |
+| green | `#6BDFB9` |
+| mint | `#183E33` |
+| red | `#FF8888` |
+| warning | `#FFCA80` |
+| focus | `#6BDFB9` |
+| outline | `#929292` |
+
+Misure: pulsante 40 px, touch 48 px, raggio scheda 20, compositore 28, dialogo 24. Body 14. Heading 29.
+
+I nomi storici `BG()`, `ACCENT()`, `OK()` restano funzioni e seguono il tema attivo. `ACCENT` è l'inchiostro, non un colore decorativo.

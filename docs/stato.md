@@ -2,6 +2,10 @@
 
 Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a ogni sessione di lavoro.
 
+## Dove siamo (25 dicembre 2026)
+
+- **Design TERS (25/12, richiesta di Dima):** il prodotto usa solo TERS Design System 1.0. Token in `crates/ui-common/src/theme.rs` (chiaro predefinito, scuro disponibile). Finestre cliente/tecnico/server, chat, console HTTPS e pagina telefono allineate. Anche `irss-ui-tech assisti` applica `theme::apply`. Marchio visibile TERS; codici `IRSS1-`/`IRSSJ-` invariati. Consensi di sicurezza invariati. Schermate di `documentazione/` ricatturate sul tema TERS. Prove locali: `cargo fmt`, clippy e test con e senza `sim-usb`, `cargo deny check`, `sim-usb` rifiutato in rilascio, `documentazione.py --controlla`. Pull request da mergiare quando Dima lo dice.
+
 ## Dove siamo (24 dicembre 2026)
 
 - **CONFIG-Sicurezza/coerenza (24/12, intero progetto):** audit di sicurezza e coerenza su tutto IRSS. Corretti i problemi verificati e reversibili: chiavi private `0600` su Unix; ricontrollo del disco USB prima di formattare; modello di traduzione fuori da `PACCHETTO.sha256` rifiuta il pacchetto; pagina del telefono rifiuta un’impronta SDP anomala e accetta al massimo 32 connessioni per IP; `irss-server.cfg` rifiuta chiavi ripetute e valori vuoti; la CI prova anche senza `sim-usb` e verifica che `sim-usb` non compili in rilascio per ca-tool, cliente, tecnico e centralino. Dettaglio e aperti in [audit-sicurezza-coerenza-2026-12-24.md](audit-sicurezza-coerenza-2026-12-24.md). Pull request da mergiare quando Dima lo dice. Nessuna PR aperta di altri lavori al momento dell’audit (`main` a `0454cb6`, PR #41 e #42 già mergiate).
@@ -85,6 +89,7 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 
 | Data | Fatto | Perché |
 |---|---|---|
+| 2026-12-25 | Design TERS 1.0 su token, finestre, console e telefono; tema corallo sostituito | Dima ha consegnato il Design System TERS e ha chiesto di usarlo come unico sistema visivo |
 | 2026-12-24 | Audit sicurezza e coerenza: chiavi `0600`, USB ricontrollato, pacchetto traduzione chiuso, limiti pagina telefono, cfg del server, CI senza simulazione | Dima ha chiesto CONFIG-Sicurezza/coerenza su tutto il progetto; i file di chiave erano leggibili da altri utenti Unix e alcuni controlli non erano allineati |
 | 2026-12-24 | Controllo: REC a tempo vero, chat e telefono senza sovrapposizione, WebM salvato anche da scheda nascosta | A schermo fermo il file durava 0,06 s; chat e telefono si toccavano; una sessione chiusa in secondo piano perdeva la registrazione |
 | 2026-12-24 | Sessione del tecnico: video a tutta finestra, pulsante REC in WebM, barra a gruppi | Dima non vedeva la registrazione, le icone erano disordinate o sembravano spente, e restavano fascia del video, chat tagliata e «istruzioni confermate» |

@@ -50,7 +50,7 @@ impl ReportForm {
     pub fn fields(&mut self, ui: &mut egui::Ui) {
         let w = ui.available_width();
         let field = |ui: &mut egui::Ui, label: &str, hint: &str, text: &mut String, rows| {
-            ui.label(theme::kicker(label, theme::MUTED));
+            ui.label(theme::kicker(label, theme::MUTED()));
             ui.add(
                 egui::TextEdit::multiline(text)
                     .hint_text(hint)
@@ -71,27 +71,30 @@ impl ReportForm {
         field(ui, "CAUSE", "Why it happened", &mut self.text.cause, 2);
         field(ui, "SOLUTION", "What you did", &mut self.text.solution, 2);
         ui.horizontal(|ui| {
-            ui.label(theme::kicker("OUTCOME", theme::MUTED));
+            ui.label(theme::kicker("OUTCOME", theme::MUTED()));
             ui.add_space(8.0);
             let pill = |ui: &mut egui::Ui, on: bool, text: &str, color: egui::Color32| {
                 let (fill, fg) = if on {
                     (color, egui::Color32::WHITE)
                 } else {
-                    (theme::PANEL, theme::TEXT)
+                    (theme::PANEL(), theme::TEXT())
                 };
                 ui.add(
                     egui::Button::new(irss_ui_common::bold(text, 13.5).color(fg))
                         .fill(fill)
-                        .stroke(egui::Stroke::new(1.5, if on { color } else { theme::LINE }))
+                        .stroke(egui::Stroke::new(
+                            1.5,
+                            if on { color } else { theme::LINE() },
+                        ))
                         .corner_radius(egui::CornerRadius::same(14))
                         .min_size(egui::vec2(110.0, 32.0)),
                 )
                 .clicked()
             };
-            if pill(ui, self.text.solved, "Solved", theme::OK) {
+            if pill(ui, self.text.solved, "Solved", theme::OK()) {
                 self.text.solved = true;
             }
-            if pill(ui, !self.text.solved, "Not solved", theme::ACCENT) {
+            if pill(ui, !self.text.solved, "Not solved", theme::ACCENT()) {
                 self.text.solved = false;
             }
         });

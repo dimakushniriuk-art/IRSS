@@ -15,6 +15,6 @@ globs:
 # Layout
 
 - Ogni pagina resta nel riquadro e si scorre (`theme::page`, `page_both`, `modal_body`).
-- Spaziatura base 8 px. Padding pulsante 12×6. Altezza interazione 30.
+- Spaziatura base 8 px. Padding pulsante 16×8. Altezza interazione 40.
 - Colonne laterali si impilano sotto la soglia (`theme::stacked`).
 - Niente contenuto fuori dalla finestra. Barre di scorrimento afferrabili.

@@ -209,7 +209,7 @@ async fn tunnel_rifiutato_senza_autorizzazione_e_pagina_con_csp() {
     assert!(r.starts_with("HTTP/1.1 200"));
     assert!(r.contains("content-security-policy: default-src 'none'; script-src 'sha256-"));
     assert!(r.contains("cache-control: no-store"));
-    assert!(r.contains("<title>IRSS</title>"));
+    assert!(r.contains("<title>TERS</title>"));
 
     let corpo = r#"{"id":"BQUFBQUFBQUFBQUFBQUFBQ","sdp":"v=0","mac":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}"#;
     let r = http(

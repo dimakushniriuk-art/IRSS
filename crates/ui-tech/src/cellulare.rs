@@ -259,7 +259,7 @@ impl PhonePanel {
             egui::pos2(area.right() - 8.0, area.bottom() - 8.0),
         );
         let beside_chat = chat_w > 0.0;
-        let phone_w = 360.0_f32.min((phone_area.width() - 8.0).max(200.0));
+        let phone_w = 420.0_f32.min((phone_area.width() - 8.0).max(200.0));
         // Stesso bordo destro della chat: area.right()-8, poi 4 px di margine
         // della chat e 8 px di spazio tra le due finestre.
         let chat_left = area.right() - 8.0 - chat_w - 4.0;
@@ -304,11 +304,11 @@ impl PhonePanel {
         window.show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
                 let (txt, col) = if self.connected {
-                    ("Live video and audio", theme::OK)
+                    ("Live video and audio", theme::OK())
                 } else if self.pending() {
-                    ("The customer must scan the QR", theme::MUTED)
+                    ("The customer must scan the QR", theme::MUTED())
                 } else {
-                    ("Not connected", theme::MUTED)
+                    ("Not connected", theme::MUTED())
                 };
                 ui.label(egui::RichText::new(txt).color(col));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -317,9 +317,9 @@ impl PhonePanel {
                             .add(
                                 egui::Button::new(
                                     irss_ui_common::bold("Disconnect", 13.0)
-                                        .color(theme::DANGER_TEXT),
+                                        .color(theme::DANGER_TEXT()),
                                 )
-                                .fill(theme::DANGER_SOFT),
+                                .fill(theme::DANGER_SOFT()),
                             )
                             .clicked()
                         {
@@ -335,12 +335,12 @@ impl PhonePanel {
                         let muto = a.muto();
                         let (fill, fg, tip) = if muto {
                             (
-                                theme::DANGER_SOFT,
-                                theme::DANGER_TEXT,
+                                theme::DANGER_SOFT(),
+                                theme::DANGER_TEXT(),
                                 "Turn the microphone back on",
                             )
                         } else {
-                            (theme::OK_SOFT, theme::OK, "Turn the microphone off")
+                            (theme::OK_SOFT(), theme::OK(), "Turn the microphone off")
                         };
                         if art::icon_button(ui, Icon::Mic, fill, fg, tip).clicked() {
                             a.imposta_muto(!muto);
@@ -349,7 +349,7 @@ impl PhonePanel {
                 });
             });
             if let Some(n) = &self.note {
-                ui.label(egui::RichText::new(n).small().color(theme::MUTED));
+                ui.label(egui::RichText::new(n).small().color(theme::MUTED()));
             }
             let r = ui.available_rect_before_wrap();
             match (&self.tex, self.connected) {
@@ -363,7 +363,7 @@ impl PhonePanel {
                 _ => {
                     ui.allocate_ui(r.size(), |ui| {
                         ui.centered_and_justified(|ui| {
-                            art::icon(ui, Icon::Phone, 64.0, theme::LINE);
+                            art::icon(ui, Icon::Phone, 64.0, theme::LINE());
                         });
                     });
                 }

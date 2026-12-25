@@ -223,7 +223,7 @@ impl Viewer {
 
     /// Titolo della finestra: dice sempre su quale macchina si lavora.
     pub fn title(&self) -> String {
-        format!("IRSS - {} · {}", self.info.customer, self.info.machine)
+        format!("TERS - {} · {}", self.info.customer, self.info.machine)
     }
 
     /// La sessione passa in una scheda non visibile.
@@ -261,12 +261,34 @@ impl Viewer {
 
     /// Mentre si comanda la macchina i tasti sono suoi: egui li userebbe per
     /// spostarsi tra i pulsanti (Tab, frecce) e premerli (Spazio, Invio).
+    /// Il puntatore resta alla finestra: Termina, chat e «clic fuori» devono
+    /// funzionare anche mentre si comanda.
     pub fn take_keys(&mut self, raw: &mut egui::RawInput) {
         self.captured = None;
         if !self.remote_focus || self.confirm_end {
             return;
         }
-        self.captured = Some(std::mem::take(&mut raw.events));
+        let mut keys = Vec::new();
+        raw.events.retain(|ev| {
+            let steal = matches!(
+                ev,
+                egui::Event::Key { .. }
+                    | egui::Event::Text(_)
+                    | egui::Event::Ime(_)
+                    | egui::Event::ModifiersChanged(_)
+                    | egui::Event::Copy
+                    | egui::Event::Cut
+                    | egui::Event::Paste(_)
+                    | egui::Event::PasteImage(_)
+            );
+            if steal {
+                keys.push(ev.clone());
+                false
+            } else {
+                true
+            }
+        });
+        self.captured = Some(keys);
     }
 
     /// Nome della macchina di questa sessione.
@@ -733,8 +755,8 @@ impl Viewer {
         let mut open = true;
         let area = ctx.content_rect();
         let top = popup_top(self.page_top.max(area.top()), self.bar_h);
-        let max_w = (area.width() - 24.0).clamp(280.0, 420.0);
-        let chat_w = 380.0_f32.min(max_w);
+        let max_w = (area.width() - 24.0).clamp(280.0, 560.0);
+        let chat_w = 500.0_f32.min(max_w);
         let max_h = (area.bottom() - top - 12.0).max(160.0);
         let chat_area = egui::Rect::from_min_max(
             egui::pos2(area.left() + 8.0, top),
@@ -790,9 +812,9 @@ impl Viewer {
                         ui.label(
                             egui::RichText::new(format!("Customer speaks {}", self.info.language))
                                 .small()
-                                .color(theme::MUTED),
+                                .color(theme::MUTED()),
                         );
-                        ui.label(egui::RichText::new(&hint).small().color(theme::MUTED));
+                        ui.label(egui::RichText::new(&hint).small().color(theme::MUTED()));
                         if active && may && !ctl && ui.button("Ask for control").clicked() {
                             ask = true;
                         }
@@ -897,7 +919,7 @@ impl Viewer {
         let mut central = None;
         let mut page_top = ctx.content_rect().top();
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(theme::BG_DEEP))
+            .frame(egui::Frame::new().fill(theme::BG_DEEP()))
             .show(ui, |ui| {
                 let full = ui.max_rect();
                 page_top = full.top();
@@ -919,7 +941,7 @@ impl Viewer {
                             } else {
                                 "No image received."
                             })
-                            .color(theme::MUTED),
+                            .color(theme::MUTED()),
                         )
                     });
                     central = Some((panel, panel, panel, ui.layer_id(), false));
@@ -958,9 +980,9 @@ impl Viewer {
                 };
                 let visible = resp.rect.intersect(clip);
                 let (w, c) = if self.remote_focus {
-                    (3.0, theme::ACCENT)
+                    (3.0, theme::ACCENT())
                 } else {
-                    (1.0, theme::LINE)
+                    (1.0, theme::LINE())
                 };
                 ui.painter().rect_stroke(
                     visible.expand(w),
@@ -1004,7 +1026,8 @@ impl Viewer {
         if active {
             let top = popup_top(self.page_top.max(ctx.content_rect().top()), self.bar_h);
             let chat_w = if self.chat.open {
-                380.0_f32.min((ctx.content_rect().width() - 24.0).clamp(280.0, 420.0))
+                let max_w = (ctx.content_rect().width() - 24.0).clamp(280.0, 560.0);
+                500.0_f32.min(max_w)
             } else {
                 0.0
             };
@@ -1020,10 +1043,10 @@ impl Viewer {
         }
 
         let typing = ctx.egui_wants_keyboard_input();
-        let events = self
-            .captured
-            .take()
-            .unwrap_or_else(|| ctx.input(|i| i.events.clone()));
+        let mut events = ctx.input(|i| i.events.clone());
+        if let Some(keys) = self.captured.take() {
+            events.extend(keys);
+        }
         // Immagine incollata (Ctrl+V) mentre si scrive in chat: si invia come file.
         if active && (typing || !self.remote_focus) {
             for ev in &events {
@@ -1067,19 +1090,19 @@ impl Viewer {
                             let (r, _) = ui
                                 .allocate_exact_size(egui::vec2(48.0, 48.0), egui::Sense::hover());
                             ui.painter()
-                                .circle_filled(r.center(), 24.0, theme::DANGER_SOFT);
+                                .circle_filled(r.center(), 24.0, theme::DANGER_SOFT());
                             art::paint_icon(
                                 ui.painter(),
                                 r.shrink(13.0),
                                 Icon::Power,
-                                theme::DANGER,
+                                theme::DANGER(),
                             );
                             ui.vertical(|ui| {
                                 ui.label(irss_ui_common::bold("End the session?", 21.0));
                                 ui.label(
                                     egui::RichText::new("PDF report in Documents\\Assistenza.")
                                         .small()
-                                        .color(theme::MUTED),
+                                        .color(theme::MUTED()),
                                 );
                             });
                         });
@@ -1091,8 +1114,8 @@ impl Viewer {
                             if ui
                                 .add(
                                     egui::Button::new(irss_ui_common::bold("Continue", 14.0))
-                                        .fill(theme::PANEL)
-                                        .stroke(egui::Stroke::new(2.0, theme::LINE))
+                                        .fill(theme::PANEL())
+                                        .stroke(egui::Stroke::new(2.0, theme::LINE()))
                                         .corner_radius(egui::CornerRadius::same(16))
                                         .min_size(egui::vec2(110.0, 46.0)),
                                 )
@@ -1104,10 +1127,10 @@ impl Viewer {
                             .add(
                                 egui::Button::new(
                                     irss_ui_common::bold("End without report", 14.0)
-                                        .color(theme::DANGER_TEXT),
+                                        .color(theme::DANGER_TEXT()),
                                 )
-                                .fill(theme::PANEL)
-                                .stroke(egui::Stroke::new(2.0, theme::LINE))
+                                .fill(theme::PANEL())
+                                .stroke(egui::Stroke::new(2.0, theme::LINE()))
                                 .corner_radius(egui::CornerRadius::same(16))
                                 .min_size(egui::vec2(170.0, 46.0)),
                             )
@@ -1126,7 +1149,7 @@ impl Viewer {
                                         irss_ui_common::bold("Save report and end", 14.0)
                                             .color(egui::Color32::WHITE),
                                     )
-                                    .fill(theme::DANGER)
+                                    .fill(theme::DANGER())
                                     .stroke(egui::Stroke::NONE)
                                     .corner_radius(egui::CornerRadius::same(16))
                                     .min_size(egui::vec2(ui.available_width(), 46.0)),
@@ -1164,9 +1187,9 @@ impl Viewer {
         unread: usize,
     ) -> f32 {
         let g = self.info.granted;
-        // Sotto ~1220 px «Ask for control» diventa icona: altrimenti End e il telefono
-        // finiscono sulla riga sotto o escono dalla barra.
-        let compact = panel.width() < 1220.0;
+        // Sotto ~1400 px «Ask for control» diventa icona: i pulsanti TERS sono più
+        // larghi e, altrimenti, End finisce sulla riga sotto.
+        let compact = panel.width() < 1400.0;
         let bar = egui::Area::new(egui::Id::unique("barra-sessione"))
             .order(egui::Order::Foreground)
             .pivot(egui::Align2::CENTER_TOP)
@@ -1174,14 +1197,14 @@ impl Viewer {
             .show(ctx, |ui| {
                 ui.set_max_width((panel.width() - 16.0).max(200.0));
                 egui::Frame::new()
-                    .fill(theme::PANEL)
+                    .fill(theme::PANEL())
                     .corner_radius(egui::CornerRadius::same(26))
                     .inner_margin(egui::Margin { left: 10, right: 8, top: 7, bottom: 7 })
                     .shadow(egui::Shadow {
                         offset: [0, 8],
                         blur: 28,
                         spread: 0,
-                        color: egui::Color32::from_rgba_premultiplied(0x15, 0x23, 0x3D, 0x30),
+                        color: egui::Color32::from_rgba_premultiplied(0x0D, 0x0D, 0x0D, 0x30),
                     })
                     .show(ui, |ui| {
                         ui.horizontal_wrapped(|ui| {
@@ -1200,14 +1223,14 @@ impl Viewer {
                                         14.5,
                                     ))
                                     .on_hover_text(
-                                        "Customer and machine verified by the machine certificate (IRSS CA)",
+                                        "Customer and machine verified by the machine certificate (TERS CA)",
                                     );
                                     let (r, _) = ui
                                         .allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
                                     if active {
                                         art::check_badge(ui.painter(), r.center(), 8.0);
                                     } else {
-                                        ui.painter().circle_filled(r.center(), 8.0, theme::DANGER);
+                                        ui.painter().circle_filled(r.center(), 8.0, theme::DANGER());
                                     }
                                 });
                                 let net = if active {
@@ -1218,7 +1241,7 @@ impl Viewer {
                                 ui.label(
                                     egui::RichText::new(format!("{} · {net}", clock(elapsed)))
                                         .small()
-                                        .color(theme::MUTED),
+                                        .color(theme::MUTED()),
                                 );
                             });
                             ui.separator();
@@ -1237,9 +1260,9 @@ impl Viewer {
                                              clickable: bool| {
                                 // Anche senza permesso l'icona resta visibile: bordo e tratto, non un fantasma.
                                 let (fill, fg, stroke) = match (on, strong) {
-                                    (false, _) => (theme::BG_DEEP, theme::MUTED, theme::LINE),
-                                    (true, true) => (color, egui::Color32::WHITE, color),
-                                    (true, false) => (theme::PANEL, color, color),
+                                    (false, _) => (theme::BG_DEEP(), theme::MUTED(), theme::LINE()),
+                                    (true, true) => (color, theme::on_fill(color), color),
+                                    (true, false) => (theme::PANEL(), color, color),
                                 };
                                 let sense = if clickable {
                                     egui::Sense::click()
@@ -1278,11 +1301,11 @@ impl Viewer {
                                 ui.label(
                                     egui::RichText::new(if command { "Command" } else { "View only" })
                                         .small()
-                                        .color(if command { theme::ACCENT } else { theme::MUTED }),
+                                        .color(if command { theme::ACCENT() } else { theme::MUTED() }),
                                 );
                             }
                             if self.phone.connected() {
-                                art::icon(ui, Icon::Phone, 16.0, theme::OK).on_hover_text("Phone");
+                                art::icon(ui, Icon::Phone, 16.0, theme::OK()).on_hover_text("Phone");
                             }
                             ui.separator();
                             if perm_icon(
@@ -1290,7 +1313,7 @@ impl Viewer {
                                 Icon::Pause,
                                 active,
                                 !session.video,
-                                theme::NAVY,
+                                theme::NAVY(),
                                 if session.video {
                                     "Pause video: stop the screen transfer, keep the connection"
                                 } else {
@@ -1307,7 +1330,7 @@ impl Viewer {
                                 Icon::Eye,
                                 active,
                                 session.privacy,
-                                theme::INFO,
+                                theme::INFO(),
                                 if session.privacy {
                                     "Privacy screen on: click to show the customer's desktop again"
                                 } else {
@@ -1324,7 +1347,7 @@ impl Viewer {
                                 Icon::Lock,
                                 active,
                                 session.local_lock,
-                                theme::ACCENT,
+                                theme::ACCENT(),
                                 if session.local_lock {
                                     "Local mouse and touch locked: click to unlock"
                                 } else {
@@ -1341,7 +1364,7 @@ impl Viewer {
                                 Icon::Folder,
                                 g.files,
                                 g.files && session.files,
-                                theme::FILES,
+                                theme::FILES(),
                                 if !g.files {
                                     "Files: not granted"
                                 } else if session.files {
@@ -1406,7 +1429,7 @@ impl Viewer {
                                     ui,
                                     Icon::Expand,
                                     false,
-                                    theme::TEXT,
+                                    theme::TEXT(),
                                     if self.real_size {
                                         "Fit to window"
                                     } else {
@@ -1418,16 +1441,16 @@ impl Viewer {
                                 self.real_size = !self.real_size;
                             }
                             ui.separator();
-                            let chat = bar_tool(ui, Icon::Chat, self.chat.open, theme::NAVY, "Chat");
+                            let chat = bar_tool(ui, Icon::Chat, self.chat.open, theme::NAVY(), "Chat");
                             if unread > 0 && !self.chat.open {
                                 let c = chat.rect.right_top() + egui::vec2(-4.0, 4.0);
-                                ui.painter().circle_filled(c, 9.0, theme::ACCENT);
+                                ui.painter().circle_filled(c, 9.0, theme::ACCENT());
                                 ui.painter().text(
                                     c,
                                     egui::Align2::CENTER_CENTER,
                                     unread.min(99).to_string(),
                                     egui::FontId::proportional(11.0),
-                                    egui::Color32::WHITE,
+                                    theme::ON_ACCENT(),
                                 );
                             }
                             if chat.clicked() {
@@ -1440,7 +1463,7 @@ impl Viewer {
                                     ui,
                                     Icon::Phone,
                                     on || open,
-                                    if on { theme::OK } else { theme::NAVY },
+                                    if on { theme::OK() } else { theme::NAVY() },
                                     if on {
                                         "Customer's phone connected: show or hide the video"
                                     } else {
@@ -1459,7 +1482,7 @@ impl Viewer {
                                         ui,
                                         Icon::Upload,
                                         false,
-                                        theme::TEXT,
+                                        theme::TEXT(),
                                         "Send a file",
                                     )
                                     .clicked()
@@ -1473,7 +1496,7 @@ impl Viewer {
                                             ui,
                                             Icon::Cursor,
                                             false,
-                                            theme::ACCENT,
+                                            theme::ACCENT(),
                                             "Ask for control",
                                         )
                                         .clicked()
@@ -1483,9 +1506,9 @@ impl Viewer {
                                     } else {
                                         let b = egui::Button::new(
                                             irss_ui_common::bold("Ask for control", 14.0)
-                                                .color(theme::ACCENT),
+                                                .color(theme::ACCENT()),
                                         )
-                                        .fill(theme::ACCENT_SOFT)
+                                        .fill(theme::ACCENT_SOFT())
                                         .stroke(egui::Stroke::NONE)
                                         .corner_radius(egui::CornerRadius::same(13))
                                         .min_size(egui::vec2(0.0, 40.0));
@@ -1504,7 +1527,7 @@ impl Viewer {
                                     egui::Atom::custom(egui::IdSalt::new("ico-fine"), egui::vec2(16.0, 16.0)),
                                     irss_ui_common::bold("End", 14.0).color(egui::Color32::WHITE),
                                 ))
-                                .fill(theme::DANGER)
+                                .fill(theme::DANGER())
                                 .stroke(egui::Stroke::NONE)
                                 .corner_radius(egui::CornerRadius::same(13))
                                 .min_size(egui::vec2(0.0, 40.0));
@@ -1534,7 +1557,7 @@ impl Viewer {
     /// salvarlo ora (solo su questo PC: la sessione è già chiusa).
     fn report_card(&mut self, ui: &mut egui::Ui) {
         egui::Frame::new()
-            .fill(theme::BG_DEEP)
+            .fill(theme::BG_DEEP())
             .corner_radius(egui::CornerRadius::same(16))
             .inner_margin(egui::Margin::same(14))
             .show(ui, |ui| {
@@ -1543,13 +1566,13 @@ impl Viewer {
                     Some(Ok(path)) => {
                         let path = path.clone();
                         ui.horizontal(|ui| {
-                            art::icon(ui, Icon::File, 22.0, theme::OK);
+                            art::icon(ui, Icon::File, 22.0, theme::OK());
                             ui.vertical(|ui| {
                                 ui.label(irss_ui_common::bold("PDF report saved", 15.0));
                                 ui.label(
                                     egui::RichText::new(path.display().to_string())
                                         .small()
-                                        .color(theme::MUTED),
+                                        .color(theme::MUTED()),
                                 );
                             });
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1563,13 +1586,13 @@ impl Viewer {
                         if let Some(Err(e)) = other {
                             ui.label(
                                 egui::RichText::new(format!("Report not saved: {e}"))
-                                    .color(theme::DANGER_TEXT),
+                                    .color(theme::DANGER_TEXT()),
                             );
                             ui.add_space(6.0);
                         }
                         self.report.prefill(self.link.first_peer_message());
                         ui.horizontal(|ui| {
-                            art::icon(ui, Icon::File, 22.0, theme::ACCENT);
+                            art::icon(ui, Icon::File, 22.0, theme::ACCENT());
                             ui.vertical(|ui| {
                                 ui.label(irss_ui_common::bold("PDF report", 15.0));
                                 ui.label(
@@ -1577,7 +1600,7 @@ impl Viewer {
                                         "The session is closed: the report is saved on your PC only.",
                                     )
                                     .small()
-                                    .color(theme::MUTED),
+                                    .color(theme::MUTED()),
                                 );
                             });
                         });
@@ -1606,7 +1629,7 @@ impl Viewer {
     ) -> Option<EndChoice> {
         let mut choice = None;
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(theme::BG))
+            .frame(egui::Frame::new().fill(theme::BG()))
             .show(ui, |ui| {
                 theme::page(ui, |ui| {
                     let width = ui.available_width().min(860.0);
@@ -1630,9 +1653,9 @@ impl Viewer {
                                     c,
                                     62.0,
                                     if ended_well {
-                                        theme::OK_SOFT
+                                        theme::OK_SOFT()
                                     } else {
-                                        theme::ACCENT_SOFT
+                                        theme::ACCENT_SOFT()
                                     },
                                 );
                                 if ended_well {
@@ -1641,7 +1664,7 @@ impl Viewer {
                                     p.circle_filled(
                                         c + egui::vec2(52.0, -48.0),
                                         22.0,
-                                        theme::ACCENT,
+                                        theme::ACCENT(),
                                     );
                                     art::paint_icon(
                                         p,
@@ -1660,7 +1683,7 @@ impl Viewer {
                                         "{} · {} · {reason}",
                                         self.info.customer, self.info.machine
                                     ))
-                                    .color(theme::MUTED),
+                                    .color(theme::MUTED()),
                                 );
                             });
                             ui.add_space(16.0);
@@ -1683,7 +1706,7 @@ impl Viewer {
                                                 ui.label(
                                                     egui::RichText::new(small)
                                                         .small()
-                                                        .color(theme::TEXT),
+                                                        .color(theme::TEXT()),
                                                 );
                                             });
                                         });
@@ -1693,16 +1716,16 @@ impl Viewer {
                                 stat(
                                     ui,
                                     Icon::Clock,
-                                    theme::INFO,
-                                    theme::INFO_SOFT,
+                                    theme::INFO(),
+                                    theme::INFO_SOFT(),
                                     clock(elapsed),
                                     "duration".into(),
                                 );
                                 stat(
                                     ui,
                                     Icon::File,
-                                    theme::ACCENT,
-                                    theme::ACCENT_SOFT,
+                                    theme::ACCENT(),
+                                    theme::ACCENT_SOFT(),
                                     (files_in + files_out).to_string(),
                                     format!("{files_in} in · {files_out} out"),
                                 );
@@ -1711,16 +1734,16 @@ impl Viewer {
                                     stat(
                                         &mut cols[0],
                                         Icon::Clock,
-                                        theme::INFO,
-                                        theme::INFO_SOFT,
+                                        theme::INFO(),
+                                        theme::INFO_SOFT(),
                                         clock(elapsed),
                                         "duration".into(),
                                     );
                                     stat(
                                         &mut cols[1],
                                         Icon::File,
-                                        theme::ACCENT,
-                                        theme::ACCENT_SOFT,
+                                        theme::ACCENT(),
+                                        theme::ACCENT_SOFT(),
                                         (files_in + files_out).to_string(),
                                         format!("files: {files_in} received, {files_out} sent"),
                                     );
@@ -1728,13 +1751,13 @@ impl Viewer {
                             }
                             ui.add_space(12.0);
                             egui::Frame::new()
-                                .fill(theme::BG_DEEP)
+                                .fill(theme::BG_DEEP())
                                 .corner_radius(egui::CornerRadius::same(16))
                                 .inner_margin(egui::Margin::same(14))
                                 .show(ui, |ui| {
                                     ui.set_width(ui.available_width());
                                     ui.horizontal(|ui| {
-                                        art::icon(ui, Icon::Lock, 22.0, theme::OK);
+                                        art::icon(ui, Icon::Lock, 22.0, theme::OK());
                                         ui.vertical(|ui| match &self.notes {
                                             None => {
                                                 ui.horizontal(|ui| {
@@ -1771,8 +1794,8 @@ impl Viewer {
                                 }
                                 let plain = |t: &str, w: f32| {
                                     egui::Button::new(irss_ui_common::bold(t, 14.5))
-                                        .fill(theme::PANEL)
-                                        .stroke(egui::Stroke::new(2.0, theme::LINE))
+                                        .fill(theme::PANEL())
+                                        .stroke(egui::Stroke::new(2.0, theme::LINE()))
                                         .corner_radius(egui::CornerRadius::same(18))
                                         .min_size(egui::vec2(w, 58.0))
                                 };
@@ -1813,9 +1836,9 @@ fn bar_tool(
     tip: &str,
 ) -> egui::Response {
     let (fill, fg, stroke) = if on {
-        (color, egui::Color32::WHITE, color)
+        (color, theme::on_fill(color), color)
     } else {
-        (theme::PANEL, theme::TEXT, theme::LINE)
+        (theme::PANEL(), theme::TEXT(), theme::LINE())
     };
     let (r, resp) = ui.allocate_exact_size(egui::vec2(40.0, 40.0), egui::Sense::click());
     let fill = if resp.hovered() {
@@ -1845,9 +1868,9 @@ fn rec_button(ui: &mut egui::Ui, on: bool, clickable: bool) -> egui::Response {
     };
     let (r, resp) = ui.allocate_exact_size(egui::vec2(86.0, 40.0), sense);
     let (fill, fg) = if on {
-        (theme::DANGER, egui::Color32::WHITE)
+        (theme::DANGER(), egui::Color32::WHITE)
     } else {
-        (theme::PANEL, theme::DANGER)
+        (theme::PANEL(), theme::DANGER())
     };
     let fill = if clickable && resp.hovered() {
         fill.gamma_multiply(0.92)
@@ -1859,7 +1882,7 @@ fn rec_button(ui: &mut egui::Ui, on: bool, clickable: bool) -> egui::Response {
     ui.painter().rect_stroke(
         r,
         egui::CornerRadius::same(13),
-        egui::Stroke::new(1.5, theme::DANGER),
+        egui::Stroke::new(1.5, theme::DANGER()),
         egui::StrokeKind::Inside,
     );
     art::paint_icon(
@@ -1983,9 +2006,13 @@ mod tests {
         assert_eq!(r.events.len(), 4);
         v.remote_focus = true;
         let mut r = raw();
+        r.events
+            .push(egui::Event::PointerMoved(egui::pos2(10.0, 10.0)));
         v.take_keys(&mut r);
-        assert!(r.events.is_empty());
+        assert_eq!(r.events.len(), 1);
+        assert!(matches!(r.events[0], egui::Event::PointerMoved(_)));
         let events = v.captured.take().unwrap();
+        assert_eq!(events.len(), 4);
         v.forward(&events, RECT, &|_| true, false);
         let sent = inputs(&mut rx);
         assert!(sent.contains(&InputEvent::Key {

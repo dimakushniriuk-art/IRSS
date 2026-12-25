@@ -1,6 +1,6 @@
-//! Icone e disegni IRSS, tracciati con le primitive di egui (linee, cerchi,
+//! Icone e disegni TERS, tracciati con le primitive di egui (linee, cerchi,
 //! rettangoli): nessun carattere di icone né immagine inclusa, quindi nessuna
-//! licenza in più. Le icone sono pensate su una griglia di 24 unità.
+//! licenza in più. Le icone sono pensate su una griglia di 24 unità, tratto 1,75.
 
 use egui::{Color32, CornerRadius, Painter, Pos2, Rect, Shape, Stroke, Vec2, pos2, vec2};
 
@@ -9,6 +9,8 @@ use crate::theme;
 /// Icone disponibili.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
+    /// Scudo TERS.
+    Logo,
     /// Casa (schermata iniziale).
     Home,
     /// Orologio (durata, cronologia).
@@ -74,7 +76,7 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
     let k = rect.width().min(rect.height()) / 24.0;
     let o = rect.center() - vec2(12.0, 12.0) * k;
     let at = |x: f32, y: f32| o + vec2(x, y) * k;
-    let w = (2.0 * k).max(1.2);
+    let w = (1.75 * k).max(1.2);
     let s = Stroke::new(w, color);
     let line = |pts: &[(f32, f32)]| {
         p.add(Shape::line(pts.iter().map(|&(x, y)| at(x, y)).collect(), s));
@@ -95,6 +97,19 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
         );
     };
     match icon {
+        Icon::Logo => {
+            // Scudo 24×24: M12 2 21 5 v6 q0 7-9 11 Q3 18 3 11 V5 Z, più T.
+            closed(&[
+                (12.0, 2.0),
+                (21.0, 5.0),
+                (21.0, 11.0),
+                (12.0, 22.0),
+                (3.0, 11.0),
+                (3.0, 5.0),
+            ]);
+            line(&[(7.0, 8.0), (17.0, 8.0)]);
+            line(&[(12.0, 8.0), (12.0, 17.0)]);
+        }
         Icon::Home => {
             closed(&[
                 (4.0, 11.0),
@@ -329,7 +344,13 @@ pub fn icon_button(
     } else {
         fill
     };
-    ui.painter().rect_filled(rect, CornerRadius::same(13), fill);
+    ui.painter().rect_filled(rect, CornerRadius::same(20), fill);
+    ui.painter().rect_stroke(
+        rect,
+        CornerRadius::same(20),
+        Stroke::new(1.0, theme::LINE()),
+        egui::StrokeKind::Inside,
+    );
     paint_icon(ui.painter(), rect.shrink(10.0), icon, color);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(tip)
@@ -337,12 +358,12 @@ pub fn icon_button(
 
 /// Cerchio verde con il segno di spunta.
 pub fn check_badge(p: &Painter, c: Pos2, r: f32) {
-    p.circle_filled(c, r, theme::OK_BRIGHT);
+    p.circle_filled(c, r, theme::OK_BRIGHT());
     paint_icon(
         p,
         Rect::from_center_size(c, Vec2::splat(r * 1.3)),
         Icon::Check,
-        Color32::WHITE,
+        theme::on_fill(theme::OK_BRIGHT()),
     );
 }
 
@@ -350,7 +371,7 @@ pub fn check_badge(p: &Painter, c: Pos2, r: f32) {
 pub fn person(p: &Painter, c: Pos2, r: f32, ground: Color32) {
     p.circle_filled(c, r, ground);
     let head = c + vec2(0.0, -r * 0.27);
-    p.circle_filled(head, r * 0.3, theme::NAVY);
+    p.circle_filled(head, r * 0.3, theme::NAVY());
     // Spalle: mezzo disco tagliato dal cerchio di fondo.
     let n = 24;
     let base = c.y + r * 0.62;
@@ -359,7 +380,7 @@ pub fn person(p: &Painter, c: Pos2, r: f32, ground: Color32) {
         let a = std::f32::consts::PI * (1.0 + i as f32 / n as f32);
         pts.push(pos2(c.x + r * 0.58 * a.cos(), base + r * 0.52 * a.sin()));
     }
-    p.add(Shape::convex_polygon(pts, theme::NAVY, Stroke::NONE));
+    p.add(Shape::convex_polygon(pts, theme::NAVY(), Stroke::NONE));
     // Cuffie.
     let arc: Vec<Pos2> = (0..=16)
         .map(|i| {
@@ -367,11 +388,11 @@ pub fn person(p: &Painter, c: Pos2, r: f32, ground: Color32) {
             head + vec2(r * 0.38 * a.cos(), r * 0.38 * a.sin())
         })
         .collect();
-    p.add(Shape::line(arc, Stroke::new(r * 0.09, theme::ACCENT)));
+    p.add(Shape::line(arc, Stroke::new(r * 0.09, theme::ACCENT())));
     p.rect_filled(
         Rect::from_center_size(head + vec2(r * 0.38, r * 0.02), vec2(r * 0.16, r * 0.26)),
         CornerRadius::same((r * 0.07) as u8),
-        theme::ACCENT,
+        theme::ACCENT(),
     );
 }
 
@@ -385,8 +406,8 @@ pub fn vault(p: &Painter, c: Pos2, r: f32, ground: Color32) {
             pos2(c.x + r * 0.3 * a.cos(), body.top() + r * 0.3 * a.sin())
         })
         .collect();
-    p.add(Shape::line(arc, Stroke::new(r * 0.12, theme::NAVY)));
-    p.rect_filled(body, CornerRadius::same((r * 0.16) as u8), theme::NAVY);
+    p.add(Shape::line(arc, Stroke::new(r * 0.12, theme::NAVY())));
+    p.rect_filled(body, CornerRadius::same((r * 0.16) as u8), theme::NAVY());
     p.circle_filled(body.center(), r * 0.1, Color32::WHITE);
 }
 
@@ -414,31 +435,35 @@ pub fn machine(p: &Painter, c: Pos2, r: f32, ground: Color32) {
     ];
     p.add(Shape::convex_polygon(
         roof[0..3].to_vec(),
-        theme::NAVY,
+        theme::NAVY(),
         Stroke::NONE,
     ));
     p.add(Shape::convex_polygon(
         vec![roof[0], roof[2], roof[4], roof[7]],
-        theme::NAVY,
+        theme::NAVY(),
         Stroke::NONE,
     ));
     p.add(Shape::convex_polygon(
         vec![roof[2], roof[3], roof[4]],
-        theme::NAVY,
+        theme::NAVY(),
         Stroke::NONE,
     ));
     p.rect_filled(
         Rect::from_min_max(roof[5], pos2(roof[6].x, t + 1.0)),
         CornerRadius::ZERO,
-        theme::NAVY,
+        theme::NAVY(),
     );
-    p.rect_filled(body, CornerRadius::same((r * 0.1) as u8), theme::NAVY);
+    p.rect_filled(body, CornerRadius::same((r * 0.1) as u8), theme::NAVY());
     let screen = Rect::from_min_size(body.min + vec2(w * 0.12, h * 0.22), vec2(w * 0.42, h * 0.5));
-    p.rect_filled(screen, CornerRadius::same((r * 0.05) as u8), theme::SCREEN);
+    p.rect_filled(
+        screen,
+        CornerRadius::same((r * 0.05) as u8),
+        theme::SCREEN(),
+    );
     p.circle_stroke(
         pos2(body.left() + w * 0.75, body.center().y),
         h * 0.18,
-        Stroke::new(r * 0.07, theme::AMBER),
+        Stroke::new(r * 0.07, theme::OK()),
     );
 }
 

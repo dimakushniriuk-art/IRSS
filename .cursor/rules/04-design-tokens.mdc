@@ -16,5 +16,5 @@ globs:
 
 - Colori, ombra, raggi, spaziature di base stanno in `theme.rs`.
 - Nuovo colore: aggiungerlo come costante nominata, con ruolo semantico, poi usarlo.
-- Vietato ripetere `#D94A1E` o altri hex nei widget se esiste già la costante.
+- Vietato ripetere hex TERS nei widget se esiste già la funzione in `theme.rs`.
 - Elenco: `docs/design-os/DESIGN-TOKENS.md`.

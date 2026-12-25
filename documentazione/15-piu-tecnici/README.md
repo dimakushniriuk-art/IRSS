@@ -16,9 +16,9 @@ Finestra del cliente durante la stessa sessione:
 
 ![Cliente in sessione](cliente-in-sessione.png)
 
-La ricerca Ctrl+K non c’è più. La schermata sotto è della versione precedente.
+L’invito al collega parte dal menu Session della chat (`Invite colleague`).
 
-![Ricerca, versione precedente](invito-da-ctrlk.png)
+![Invito dal menu Session](invito-da-ctrlk.png)
 
 La prova con due tecnici veri insieme resta da fare sul PC.
 
@@ -28,7 +28,7 @@ La prova con due tecnici veri insieme resta da fare sul PC.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `540e70a4e03d69c5d9767a638c77a8cce525e9e034ce19fc3d6a42d96ce4c344`
+- Impronta dei sorgenti: `e2ff344122f06bb62c47c179161ccb2a91e04dc812af57cf6accc8e091b65796`
 - Sorgenti: `crates/server`, `crates/ui-common`, `crates/ui-tech`, `crates/ui-client`
 - Programmi: `irss-ui-tech`, `irss-ui-client`
 

@@ -20,9 +20,9 @@ Chat del tecnico a comparsa, con il menu Session:
 
 ![Chat del tecnico](chat-tecnico.png)
 
-Ricerca dei testi di sicurezza, versione precedente:
+Chat del tecnico con il menu Session; i testi di sicurezza non si inviano più:
 
-![Ricerca, versione precedente](ctrlk-sicurezza.png)
+![Chat senza testi di sicurezza](ctrlk-sicurezza.png)
 
 <!-- inizio-auto -->
 ## Aggiornamento automatico
@@ -30,7 +30,7 @@ Ricerca dei testi di sicurezza, versione precedente:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `4edf2a21d505456d5cad6d9c67910d55feca08e19e355f860022e925f1efcf53`
+- Impronta dei sorgenti: `acae7b28c877fd99afee17a4b7895233ede09154fb8dfab4859d3bc833176a55`
 - Sorgenti: `crates/chat`, `crates/ui-common`
 - Programmi: `irss-ui-client`, `irss-ui-tech`
 

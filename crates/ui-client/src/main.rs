@@ -83,7 +83,7 @@ fn gui(args: &[String]) -> Result<(), String> {
     let handle = rt.handle().clone();
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_title("IRSS - Remote support")
+            .with_title("TERS - Remote support")
             .with_inner_size([1000.0, 720.0])
             .with_min_inner_size([480.0, 400.0]),
         ..Default::default()
@@ -256,7 +256,7 @@ async fn run(args: &[String]) -> Result<(), String> {
     println!("+--------------------------------------------------------------+");
     println!("|  REMOTE SUPPORT REQUEST");
     println!(
-        "|  Technician: {}  (verified by the IRSS certificate)",
+        "|  Technician: {}  (verified by the TERS certificate)",
         view.technician
     );
     println!("|  Role:       {}", view.technician_org);
@@ -503,7 +503,7 @@ async fn session_window(
     };
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_title("IRSS - Support session")
+            .with_title("TERS - Support session")
             .with_inner_size([1000.0, 720.0])
             .with_min_inner_size([480.0, 400.0]),
         ..Default::default()

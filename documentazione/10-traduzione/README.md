@@ -22,9 +22,9 @@ Menu lingua nella chat del cliente:
 
 ![Lingua chat cliente](lingua-chat-cliente.png)
 
-I testi di sicurezza e la ricerca Ctrl+K non ci sono più. La schermata sotto è della versione precedente.
+I testi di sicurezza e la ricerca Ctrl+K non ci sono più. La chat tiene l’originale e la traduzione.
 
-![Testi di sicurezza, versione precedente](testi-sicurezza.png)
+![Chat del tecnico](testi-sicurezza.png)
 
 In questa prova di laboratorio i modelli di traduzione non erano installati: la chat mostra l’avviso e tiene l’originale. La CI prova i modelli veri.
 
