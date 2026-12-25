@@ -784,6 +784,28 @@ mod tests {
     }
 
     #[test]
+    fn delta_senza_chiave_si_ignora() {
+        // Dopo un reset i delta non devono far fallire il decoder: la chiave
+        // arriva dopo, e chiedere un fotogramma intero a ogni delta riempirebbe
+        // la rete scarsa.
+        let mut enc = video::VideoState::new(640, 360, 2, 15, 300_000).unwrap();
+        let first = con_cursore(moving(640, 360, 0), 80, 60);
+        let key = enc.encode(&first).unwrap().unwrap();
+        let second = con_cursore(moving(640, 360, 1), 90, 70);
+        let delta = enc.encode(&second).unwrap().unwrap();
+        let mut dec = Decoder::new();
+        dec.apply(&video_msg(640, 360, key)).unwrap();
+        dec.reset();
+        assert!(!dec.apply(&video_msg(640, 360, delta)).unwrap());
+        assert!(dec.frame().is_none());
+        let mut recover = video::VideoState::new(640, 360, 2, 15, 300_000).unwrap();
+        let again = con_cursore(moving(640, 360, 2), 100, 80);
+        let key2 = recover.encode(&again).unwrap().unwrap();
+        assert!(dec.apply(&video_msg(640, 360, key2)).unwrap());
+        assert!(cursore_visibile(dec.frame().unwrap(), 100, 80));
+    }
+
+    #[test]
     fn video_malformato_rifiutato() {
         let mut dec = Decoder::new();
         let m = |width, height, data: Vec<u8>| {
@@ -794,8 +816,8 @@ mod tests {
             })
             .unwrap()
         };
-        // Interframe senza immagine chiave.
-        assert!(dec.apply(&m(64, 64, vec![1, 0, 0, 0, 0])).is_err());
+        // Delta senza immagine chiave: si ignora e si aspetta la chiave.
+        assert!(!dec.apply(&m(64, 64, vec![1, 0, 0, 0, 0])).unwrap());
         // Troppo grande.
         assert!(dec.apply(&m(8000, 8000, vec![0; 20])).is_err());
         // Spazzatura dopo un'intestazione di immagine chiave.

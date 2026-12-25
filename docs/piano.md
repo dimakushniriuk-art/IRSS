@@ -15,6 +15,7 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [x] Design TERS 1.0 su tutto il prodotto: token, finestre, console, telefono. Il tema corallo è sostituito. Su `main` dopo la PR #44.
 - [x] Galleria delle schermate TERS 1.0 in [`documentazione/ters-pagine/`](../documentazione/ters-pagine/README.md) (richiesta di Dima, 25/12). Su `main` dopo la PR #45.
 - [x] CI Windows: la prova di riconnessione TCP non resta più appesa 135 s; il relay chiude l’attesa TCP sostituita (25/12). Pull request da mergiare quando Dima lo dice.
+- [x] CI Windows: `rete_scarsa_sessione_reattiva` non cade più per i delta senza chiave; tetto mediana 1500 ms invariato (25/12).
 
 ## Cosa resta da fare (riepilogo, 23 dicembre 2026)
 
@@ -61,6 +62,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Cliente: prima pagina ridotta a QR e icone; chat comune a comparsa aperta all’avvio della sessione (richiesta di Dima, 24/12). Su `main`.
 - [x] CI Windows: tolto l’import inutilizzato `prelude::*` in `privacy.rs` (24/12). Su `main`.
 - [x] CI Windows: riconnessione TCP della prova di trasporto e chiusura dell’attesa sostituita sul relay (25/12).
+- [x] CI Windows: rete scarsa, i delta senza immagine chiave non chiedono più un fotogramma intero a ogni messaggio (25/12).
 - [x] Due `.bat` che configurano le chiavette complete (licenza, programmi, avvio); sulla chiavetta del tecnico il centralino parte insieme al programma del tecnico
 
 ### Serve qualcuno di esterno
