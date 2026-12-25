@@ -90,7 +90,7 @@ fn gui(args: &[String]) -> Result<(), String> {
     let app_busy = busy.clone();
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_title("IRSS - Technician")
+            .with_title("TERS - Technician")
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([520.0, 420.0]),
         ..Default::default()
@@ -386,7 +386,7 @@ fn windowed(
     let out_tx = running.out.clone();
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_title(format!("IRSS - {} · {}", info.customer, info.machine))
+            .with_title(format!("TERS - {} · {}", info.customer, info.machine))
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([520.0, 420.0]),
         ..Default::default()

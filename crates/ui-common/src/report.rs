@@ -464,12 +464,12 @@ impl Fonts {
 #[derive(Clone, Copy, PartialEq)]
 struct Color(u8, u8, u8);
 
-const INK: Color = Color(0x22, 0x26, 0x2e);
-const MUTED: Color = Color(0x6b, 0x72, 0x80);
-const ACCENT: Color = Color(0xe8, 0x5d, 0x4a);
-const OK: Color = Color(0x1f, 0x8a, 0x5b);
-const SOFT: Color = Color(0xf4, 0xf1, 0xec);
-const LINE: Color = Color(0xdd, 0xd8, 0xd0);
+const INK: Color = Color(0x0d, 0x0d, 0x0d);
+const MUTED: Color = Color(0x67, 0x67, 0x67);
+const ACCENT: Color = Color(0x0d, 0x0d, 0x0d);
+const OK: Color = Color(0x10, 0x84, 0x62);
+const SOFT: Color = Color(0xf4, 0xf4, 0xf4);
+const LINE: Color = Color(0xe5, 0xe5, 0xe5);
 
 /// Cosa disegnare su una pagina (prima si impagina, poi si disegna).
 enum Op {
@@ -589,7 +589,7 @@ pub fn render(r: &ReportData) -> Result<Vec<u8>, String> {
 
     // Intestazione: titolo, data e problema.
     l.rect(0.0, 0.0, PAGE_W, 6.0, ACCENT);
-    l.text(MARGIN, 11.0, true, ACCENT, "IRSS");
+    l.text(MARGIN, 11.0, true, ACCENT, "TERS");
     l.y += 20.0;
     l.text(MARGIN, 24.0, true, INK, lb.title);
     l.y += 34.0;
@@ -797,7 +797,7 @@ fn draw(
         );
     }
     let footer = format!(
-        "IRSS · Industrial Remote Support System · {} · {}",
+        "TERS · Technical Remote Support · {} · {}",
         r.ctx.customer, r.ctx.machine
     );
     for (n, ops) in pages.into_iter().enumerate() {

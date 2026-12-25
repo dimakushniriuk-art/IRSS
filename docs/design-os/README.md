@@ -1,4 +1,4 @@
-# Design OS IRSS
+# Design OS TERS
 
 Sistema permanente per qualità visiva, UX e verifica delle interfacce IRSS.
 

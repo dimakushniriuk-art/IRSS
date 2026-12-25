@@ -378,12 +378,14 @@ def cmd_audit() -> int:
     findings = []
     theme = (ROOT / "crates" / "ui-common" / "src" / "theme.rs").read_text(encoding="utf-8")
     pairs = [
-        ("TEXT su PANEL", "#15233d", "#ffffff"),
-        ("MUTED su PANEL", "#505f78", "#ffffff"),
-        ("MUTED su BG", "#505f78", "#eef1f7"),
-        ("ON_ACCENT su ACCENT", "#ffffff", "#d94a1e"),
-        ("OK su PANEL", "#0b7a5a", "#ffffff"),
-        ("DANGER_TEXT su PANEL", "#b42318", "#ffffff"),
+        ("TEXT su PANEL", "#0d0d0d", "#ffffff"),
+        ("MUTED su PANEL", "#676767", "#ffffff"),
+        ("MUTED su BG", "#676767", "#ffffff"),
+        ("ON_ACCENT su ACCENT", "#ffffff", "#0d0d0d"),
+        ("OK su PANEL", "#108462", "#ffffff"),
+        ("DANGER_TEXT su PANEL", "#c52e32", "#ffffff"),
+        ("TEXT scuro su PANEL", "#f3f3f3", "#212121"),
+        ("MUTED scuro su PANEL", "#b4b4b4", "#212121"),
     ]
     for name, fg, bg in pairs:
         ratio = contrast(fg, bg)
@@ -397,9 +399,9 @@ def cmd_audit() -> int:
         )
     phone = PHONE.read_text(encoding="utf-8")
     phone_pairs = [
-        ("telefono testo", "#2b2520", "#fbf7f4"),
-        ("telefono tenue", "#7a6f66", "#fbf7f4"),
-        ("telefono accento", "#ffffff", "#e8604c"),
+        ("telefono testo", "#0d0d0d", "#ffffff"),
+        ("telefono tenue", "#676767", "#ffffff"),
+        ("telefono accento", "#ffffff", "#0d0d0d"),
     ]
     for name, fg, bg in phone_pairs:
         ratio = contrast(fg, bg)

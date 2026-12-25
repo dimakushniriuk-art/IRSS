@@ -1,116 +1,360 @@
-//! Stile IRSS «grafico»: fondo chiaro, schede bianche, blu notte per testi e
-//! disegni, un solo accento corallo per l'azione principale; verde = tutto a
-//! posto, rosso = sicurezza e «Termina», blu = vedere, verde acqua = file.
+//! Stile TERS: fondo chiaro o scuro, testo inchiostro, azione primaria nera
+//! (chiara sul tema scuro), verde solo per conferma e stato, rosso per errore
+//! e arresto. Token da TERS Design System 1.0.
+
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use egui::{Color32, CornerRadius, Stroke, Visuals};
 
-/// Fondo della finestra.
-pub const BG: Color32 = Color32::from_rgb(0xEE, 0xF1, 0xF7);
-/// Fondo dei campi di testo e dei riquadri spenti.
-pub const BG_DEEP: Color32 = Color32::from_rgb(0xF5, 0xF7, 0xFB);
-/// Schede.
-pub const PANEL: Color32 = Color32::WHITE;
-/// Pannelli laterali.
-pub const SIDE: Color32 = Color32::WHITE;
-/// Linee e bordi.
-pub const LINE: Color32 = Color32::from_rgb(0xDD, 0xE3, 0xEE);
-/// Testo.
-pub const TEXT: Color32 = Color32::from_rgb(0x15, 0x23, 0x3D);
-/// Blu notte di disegni, barra laterale e miei fumetti.
-pub const NAVY: Color32 = TEXT;
-/// Testo secondario (contrasto ≥ 4,5:1 su bianco e sul fondo).
-pub const MUTED: Color32 = Color32::from_rgb(0x50, 0x5F, 0x78);
-/// Accento: azione principale, «stai comandando».
-pub const ACCENT: Color32 = Color32::from_rgb(0xD9, 0x4A, 0x1E);
-/// Testo sopra l'accento.
-pub const ON_ACCENT: Color32 = Color32::WHITE;
-/// Fondo tenue dell'accento.
-pub const ACCENT_SOFT: Color32 = Color32::from_rgb(0xFF, 0xE7, 0xDE);
-/// Tutto a posto (testo leggibile su bianco).
-pub const OK: Color32 = Color32::from_rgb(0x0B, 0x7A, 0x5A);
-/// Verde pieno di spunte e tacche.
-pub const OK_BRIGHT: Color32 = Color32::from_rgb(0x19, 0xB9, 0x8A);
-/// Fondo tenue del verde.
-pub const OK_SOFT: Color32 = Color32::from_rgb(0xD9, 0xF5, 0xEC);
-/// Sicurezza, errori, «Termina».
-pub const DANGER: Color32 = Color32::from_rgb(0xE5, 0x48, 0x4D);
-/// Testo rosso leggibile su bianco.
-pub const DANGER_TEXT: Color32 = Color32::from_rgb(0xB4, 0x23, 0x18);
-/// Fondo tenue del rosso.
-pub const DANGER_SOFT: Color32 = Color32::from_rgb(0xFF, 0xF1, 0xF1);
-/// Vedere, informazioni.
-pub const INFO: Color32 = Color32::from_rgb(0x2F, 0x6F, 0xEB);
-/// Fondo tenue del blu.
-pub const INFO_SOFT: Color32 = Color32::from_rgb(0xE3, 0xEC, 0xFD);
-/// File.
-pub const FILES: Color32 = Color32::from_rgb(0x0E, 0x8C, 0x67);
-/// Schermo del pannello nei disegni.
-pub const SCREEN: Color32 = Color32::from_rgb(0x7E, 0xE2, 0xC3);
-/// Giallo delle manopole nei disegni.
-pub const AMBER: Color32 = Color32::from_rgb(0xFF, 0xB2, 0x24);
-/// Fumetto dei miei messaggi (testo bianco).
-pub const MINE: Color32 = NAVY;
-/// Fumetto dei messaggi dell'altro capo.
-pub const THEIRS: Color32 = Color32::from_rgb(0xF0, 0xF3, 0xF8);
-/// Ombra delle schede.
-pub const SHADOW: egui::Shadow = egui::Shadow {
-    offset: [0, 4],
-    blur: 22,
-    spread: 0,
-    color: Color32::from_rgba_premultiplied(0x15, 0x23, 0x3D, 0x14),
-};
+static DARK: AtomicBool = AtomicBool::new(false);
 
-/// Applica lo stile IRSS.
+/// Tema scuro attivo.
+pub fn is_dark() -> bool {
+    DARK.load(Ordering::Relaxed)
+}
+
+/// Imposta il tema e lo applica al contesto.
+pub fn set_dark(ctx: &egui::Context, dark: bool) {
+    DARK.store(dark, Ordering::Relaxed);
+    apply(ctx);
+}
+
+/// Inverte chiaro e scuro.
+pub fn toggle(ctx: &egui::Context) {
+    set_dark(ctx, !is_dark());
+}
+
+fn pair(light: Color32, dark: Color32) -> Color32 {
+    if is_dark() { dark } else { light }
+}
+
+fn rgb(r: u8, g: u8, b: u8) -> Color32 {
+    Color32::from_rgb(r, g, b)
+}
+
+/// Fondo della finestra.
+pub fn bg() -> Color32 {
+    pair(rgb(0xFF, 0xFF, 0xFF), rgb(0x21, 0x21, 0x21))
+}
+/// Superficie secondaria e campi.
+pub fn bg_deep() -> Color32 {
+    pair(rgb(0xF4, 0xF4, 0xF4), rgb(0x30, 0x30, 0x30))
+}
+/// Schede.
+pub fn panel() -> Color32 {
+    bg()
+}
+/// Menu laterale.
+pub fn side() -> Color32 {
+    pair(rgb(0xF9, 0xF9, 0xF9), rgb(0x17, 0x17, 0x17))
+}
+/// Superficie secondaria.
+pub fn soft() -> Color32 {
+    bg_deep()
+}
+/// Selezione.
+pub fn hi() -> Color32 {
+    pair(rgb(0xEA, 0xEA, 0xEA), rgb(0x38, 0x38, 0x38))
+}
+/// Linee e bordi decorativi.
+pub fn line() -> Color32 {
+    pair(rgb(0xE5, 0xE5, 0xE5), rgb(0x41, 0x41, 0x41))
+}
+/// Contorno dei controlli.
+pub fn outline() -> Color32 {
+    pair(rgb(0x85, 0x85, 0x85), rgb(0x92, 0x92, 0x92))
+}
+/// Testo e azione primaria.
+pub fn text() -> Color32 {
+    pair(rgb(0x0D, 0x0D, 0x0D), rgb(0xF3, 0xF3, 0xF3))
+}
+/// Testo secondario.
+pub fn muted() -> Color32 {
+    pair(rgb(0x67, 0x67, 0x67), rgb(0xB4, 0xB4, 0xB4))
+}
+/// Azione principale: inchiostro sul chiaro, chiaro sullo scuro.
+pub fn accent() -> Color32 {
+    text()
+}
+/// Testo sopra l'azione principale.
+pub fn on_accent() -> Color32 {
+    bg()
+}
+/// Testo o icona sopra un riempimento pieno (inchiostro, verde, rosso).
+pub fn on_fill(fill: Color32) -> Color32 {
+    let [r, g, b, _] = fill.to_array();
+    let lum = 0.2126 * f32::from(r) + 0.7152 * f32::from(g) + 0.0722 * f32::from(b);
+    if lum > 160.0 { text() } else { Color32::WHITE }
+}
+/// Fondo tenue dell'azione principale.
+pub fn accent_soft() -> Color32 {
+    hi()
+}
+/// Conferma.
+pub fn ok() -> Color32 {
+    pair(rgb(0x10, 0x84, 0x62), rgb(0x6B, 0xDF, 0xB9))
+}
+/// Verde di stato (punto).
+pub fn ok_bright() -> Color32 {
+    ok()
+}
+/// Fondo conferma.
+pub fn ok_soft() -> Color32 {
+    pair(rgb(0xE7, 0xF7, 0xF0), rgb(0x18, 0x3E, 0x33))
+}
+/// Menta di stato.
+pub fn mint() -> Color32 {
+    ok_soft()
+}
+/// Errore e arresto.
+pub fn danger_color() -> Color32 {
+    pair(rgb(0xC5, 0x2E, 0x32), rgb(0xFF, 0x88, 0x88))
+}
+/// Testo di errore.
+pub fn danger_text() -> Color32 {
+    danger_color()
+}
+/// Fondo tenue dell'errore.
+pub fn danger_soft() -> Color32 {
+    pair(rgb(0xF8, 0xE8, 0xE8), rgb(0x3A, 0x22, 0x22))
+}
+/// Avviso.
+pub fn warning() -> Color32 {
+    pair(rgb(0x89, 0x51, 0x00), rgb(0xFF, 0xCA, 0x80))
+}
+/// Anello di focus.
+pub fn focus() -> Color32 {
+    pair(rgb(0x14, 0x6B, 0x57), rgb(0x6B, 0xDF, 0xB9))
+}
+/// Informazioni: in TERS restano inchiostro, senza blu decorativo.
+pub fn info() -> Color32 {
+    text()
+}
+/// Fondo tenue informazioni.
+pub fn info_soft() -> Color32 {
+    soft()
+}
+/// File.
+pub fn files() -> Color32 {
+    text()
+}
+/// Superficie video.
+pub fn screen() -> Color32 {
+    rgb(0x14, 0x1C, 0x25)
+}
+/// Testo sul video.
+pub fn on_video() -> Color32 {
+    rgb(0xEF, 0xF8, 0xFF)
+}
+/// Avatar.
+pub fn avatar() -> Color32 {
+    rgb(0x23, 0x6E, 0x61)
+}
+/// Avviso (alias storico).
+pub fn amber() -> Color32 {
+    warning()
+}
+/// Fumetto dei propri messaggi.
+pub fn mine() -> Color32 {
+    hi()
+}
+/// Fumetto dell'altro capo.
+pub fn theirs() -> Color32 {
+    soft()
+}
+/// Ombra del compositore.
+pub fn shadow() -> egui::Shadow {
+    egui::Shadow {
+        offset: [0, 3],
+        blur: 14,
+        spread: 0,
+        color: Color32::from_rgba_premultiplied(0, 0, 0, 12),
+    }
+}
+
+/// Compatibilità: i nomi storici restano funzioni, così il tema scuro cambia i colori.
+/// Fondo.
+#[allow(non_snake_case)]
+pub fn BG() -> Color32 {
+    bg()
+}
+/// Superficie secondaria.
+#[allow(non_snake_case)]
+pub fn BG_DEEP() -> Color32 {
+    bg_deep()
+}
+/// Schede.
+#[allow(non_snake_case)]
+pub fn PANEL() -> Color32 {
+    panel()
+}
+/// Menu laterale.
+#[allow(non_snake_case)]
+pub fn SIDE() -> Color32 {
+    side()
+}
+/// Bordi.
+#[allow(non_snake_case)]
+pub fn LINE() -> Color32 {
+    line()
+}
+/// Testo.
+#[allow(non_snake_case)]
+pub fn TEXT() -> Color32 {
+    text()
+}
+/// Testo (alias storico).
+#[allow(non_snake_case)]
+pub fn NAVY() -> Color32 {
+    text()
+}
+/// Testo secondario.
+#[allow(non_snake_case)]
+pub fn MUTED() -> Color32 {
+    muted()
+}
+/// Azione principale.
+#[allow(non_snake_case)]
+pub fn ACCENT() -> Color32 {
+    accent()
+}
+/// Testo sull'azione principale.
+#[allow(non_snake_case)]
+pub fn ON_ACCENT() -> Color32 {
+    on_accent()
+}
+/// Fondo tenue.
+#[allow(non_snake_case)]
+pub fn ACCENT_SOFT() -> Color32 {
+    accent_soft()
+}
+/// Conferma.
+#[allow(non_snake_case)]
+pub fn OK() -> Color32 {
+    ok()
+}
+/// Verde di stato.
+#[allow(non_snake_case)]
+pub fn OK_BRIGHT() -> Color32 {
+    ok_bright()
+}
+/// Fondo conferma.
+#[allow(non_snake_case)]
+pub fn OK_SOFT() -> Color32 {
+    ok_soft()
+}
+/// Errore.
+#[allow(non_snake_case)]
+pub fn DANGER() -> Color32 {
+    danger_color()
+}
+/// Testo di errore.
+#[allow(non_snake_case)]
+pub fn DANGER_TEXT() -> Color32 {
+    danger_text()
+}
+/// Fondo errore.
+#[allow(non_snake_case)]
+pub fn DANGER_SOFT() -> Color32 {
+    danger_soft()
+}
+/// Informazioni.
+#[allow(non_snake_case)]
+pub fn INFO() -> Color32 {
+    info()
+}
+/// Fondo informazioni.
+#[allow(non_snake_case)]
+pub fn INFO_SOFT() -> Color32 {
+    info_soft()
+}
+/// File.
+#[allow(non_snake_case)]
+pub fn FILES() -> Color32 {
+    files()
+}
+/// Superficie video.
+#[allow(non_snake_case)]
+pub fn SCREEN() -> Color32 {
+    screen()
+}
+/// Avviso.
+#[allow(non_snake_case)]
+pub fn AMBER() -> Color32 {
+    amber()
+}
+/// Fumetto proprio.
+#[allow(non_snake_case)]
+pub fn MINE() -> Color32 {
+    mine()
+}
+/// Fumetto dell'altro capo.
+#[allow(non_snake_case)]
+pub fn THEIRS() -> Color32 {
+    theirs()
+}
+/// Ombra.
+#[allow(non_snake_case)]
+pub fn SHADOW() -> egui::Shadow {
+    shadow()
+}
+
+/// Applica lo stile TERS.
 pub fn apply(ctx: &egui::Context) {
-    let mut v = Visuals::light();
-    v.panel_fill = BG;
-    v.window_fill = PANEL;
-    v.extreme_bg_color = BG_DEEP;
-    v.faint_bg_color = PANEL;
-    v.window_stroke = Stroke::new(1.0, LINE);
+    let mut v = if is_dark() {
+        Visuals::dark()
+    } else {
+        Visuals::light()
+    };
+    v.panel_fill = bg();
+    v.window_fill = panel();
+    v.extreme_bg_color = bg_deep();
+    v.faint_bg_color = side();
+    v.window_stroke = Stroke::new(1.0, line());
     v.window_corner_radius = CornerRadius::same(20);
-    v.window_shadow = SHADOW;
-    v.popup_shadow = SHADOW;
-    v.menu_corner_radius = CornerRadius::same(10);
-    v.override_text_color = Some(TEXT);
-    v.hyperlink_color = ACCENT;
-    v.selection.bg_fill = Color32::from_rgb(0xFF, 0xD3, 0xC2);
-    v.selection.stroke = Stroke::new(1.0, ACCENT);
-    v.text_cursor.stroke = Stroke::new(2.0, ACCENT);
-    let r = CornerRadius::same(12);
-    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, LINE);
-    v.widgets.noninteractive.corner_radius = r;
-    v.widgets.inactive.bg_fill = BG_DEEP;
-    v.widgets.inactive.weak_bg_fill = BG_DEEP;
-    v.widgets.inactive.bg_stroke = Stroke::new(1.0, LINE);
-    v.widgets.inactive.corner_radius = r;
-    v.widgets.hovered.bg_fill = Color32::from_rgb(0xE9, 0xEE, 0xF6);
-    v.widgets.hovered.weak_bg_fill = Color32::from_rgb(0xE9, 0xEE, 0xF6);
-    v.widgets.hovered.bg_stroke = Stroke::new(1.0, Color32::from_rgb(0xB8, 0xC4, 0xD8));
-    v.widgets.hovered.corner_radius = r;
-    v.widgets.active.bg_fill = Color32::from_rgb(0xDD, 0xE5, 0xF1);
-    v.widgets.active.weak_bg_fill = Color32::from_rgb(0xDD, 0xE5, 0xF1);
-    v.widgets.active.bg_stroke = Stroke::new(1.0, ACCENT);
-    v.widgets.active.corner_radius = r;
-    v.widgets.open.corner_radius = r;
+    v.window_shadow = shadow();
+    v.popup_shadow = shadow();
+    v.menu_corner_radius = CornerRadius::same(16);
+    v.override_text_color = Some(text());
+    v.hyperlink_color = text();
+    v.selection.bg_fill = hi();
+    v.selection.stroke = Stroke::new(1.0, text());
+    v.text_cursor.stroke = Stroke::new(2.0, text());
+    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, line());
+    v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, text());
+    v.widgets.noninteractive.corner_radius = CornerRadius::same(16);
+    v.widgets.inactive.bg_fill = bg();
+    v.widgets.inactive.weak_bg_fill = bg();
+    v.widgets.inactive.bg_stroke = Stroke::new(1.0, outline());
+    v.widgets.inactive.fg_stroke = Stroke::new(1.0, text());
+    v.widgets.inactive.corner_radius = CornerRadius::same(16);
+    v.widgets.hovered.bg_fill = soft();
+    v.widgets.hovered.weak_bg_fill = soft();
+    v.widgets.hovered.bg_stroke = Stroke::new(1.0, outline());
+    v.widgets.hovered.fg_stroke = Stroke::new(1.0, text());
+    v.widgets.hovered.corner_radius = CornerRadius::same(16);
+    v.widgets.active.bg_fill = hi();
+    v.widgets.active.weak_bg_fill = hi();
+    v.widgets.active.bg_stroke = Stroke::new(1.0, text());
+    v.widgets.active.fg_stroke = Stroke::new(1.0, text());
+    v.widgets.active.corner_radius = CornerRadius::same(16);
+    v.widgets.open.corner_radius = CornerRadius::same(16);
     ctx.set_visuals(v);
     ctx.global_style_mut(|s| {
         s.spacing.item_spacing = egui::vec2(8.0, 8.0);
-        s.spacing.button_padding = egui::vec2(12.0, 6.0);
-        s.spacing.interact_size.y = 30.0;
-        // Barre sempre visibili e afferrabili: non restano nascoste finché
-        // il puntatore non le sfiora.
-        s.spacing.scroll.floating = false;
-        s.spacing.scroll.bar_width = 10.0;
+        s.spacing.button_padding = egui::vec2(16.0, 8.0);
+        s.spacing.interact_size.y = 40.0;
+        // Barra sottile TERS: il preset floating di egui colora il cursore
+        // con l'inchiostro e, se resta `foreground_color`, diventa una fascia nera.
+        s.spacing.scroll = egui::style::ScrollStyle::thin();
+        s.spacing.scroll.bar_width = 8.0;
         s.spacing.scroll.handle_min_length = 28.0;
-        s.spacing.scroll.bar_inner_margin = 4.0;
-        s.spacing.scroll.bar_outer_margin = 2.0;
         use egui::{FontFamily, FontId, TextStyle};
         s.text_styles
-            .insert(TextStyle::Body, FontId::new(14.5, FontFamily::Proportional));
+            .insert(TextStyle::Body, FontId::new(14.0, FontFamily::Proportional));
         s.text_styles.insert(
             TextStyle::Button,
-            FontId::new(14.5, FontFamily::Proportional),
+            FontId::new(14.0, FontFamily::Proportional),
         );
         s.text_styles.insert(
             TextStyle::Small,
@@ -118,39 +362,45 @@ pub fn apply(ctx: &egui::Context) {
         );
         s.text_styles.insert(
             TextStyle::Monospace,
-            FontId::new(14.0, FontFamily::Monospace),
+            FontId::new(12.0, FontFamily::Monospace),
         );
         s.text_styles.insert(
             TextStyle::Heading,
-            FontId::new(22.0, FontFamily::Name(crate::BOLD.into())),
+            FontId::new(29.0, FontFamily::Name(crate::BOLD.into())),
         );
     });
 }
 
-/// Pulsante pieno dell'accento (azione principale); testo sempre al centro,
-/// anche quando il pulsante è largo quanto la colonna.
-pub fn primary(text: &str, size: f32) -> egui::Button<'static> {
+/// Pulsante pieno dell'azione principale.
+pub fn primary(label: &str, size: f32) -> egui::Button<'static> {
     egui::Button::new((
         egui::Atom::grow(),
-        crate::bold(text.to_string(), size).color(ON_ACCENT),
+        crate::bold(label.to_string(), size).color(on_accent()),
         egui::Atom::grow(),
     ))
-    .fill(ACCENT)
+    .fill(accent())
     .stroke(Stroke::NONE)
-    .corner_radius(CornerRadius::same(18))
+    .corner_radius(CornerRadius::same(255))
+    .min_size(egui::vec2(0.0, 40.0))
 }
 
-/// Pulsante rosso («Termina»).
-pub fn danger(text: &str) -> egui::Button<'static> {
-    egui::Button::new(crate::bold(text.to_string(), 14.0).color(Color32::WHITE))
-        .fill(DANGER)
-        .stroke(Stroke::NONE)
-        .corner_radius(CornerRadius::same(16))
+/// Pulsante di arresto: testo rosso su superficie neutra.
+pub fn danger_button(label: &str) -> egui::Button<'static> {
+    egui::Button::new(crate::bold(label.to_string(), 14.0).color(danger_color()))
+        .fill(bg())
+        .stroke(Stroke::new(1.0, line()))
+        .corner_radius(CornerRadius::same(255))
+        .min_size(egui::vec2(0.0, 40.0))
+}
+
+/// Pulsante rosso («Termina»). Resta il nome storico `danger`.
+pub fn danger(label: &str) -> egui::Button<'static> {
+    danger_button(label)
 }
 
 /// Etichetta piccola in maiuscolo sopra una sezione.
-pub fn kicker(text: &str, color: Color32) -> egui::RichText {
-    crate::bold(text.to_uppercase(), 11.5).color(color)
+pub fn kicker(label: &str, color: Color32) -> egui::RichText {
+    crate::bold(label.to_uppercase(), 11.0).color(color)
 }
 
 /// Scheda con fondo e angoli arrotondati.
@@ -158,8 +408,8 @@ pub fn card(fill: Color32, stroke: Color32) -> egui::Frame {
     egui::Frame::new()
         .fill(fill)
         .stroke(Stroke::new(1.0, stroke))
-        .corner_radius(CornerRadius::same(16))
-        .inner_margin(egui::Margin::same(14))
+        .corner_radius(CornerRadius::same(20))
+        .inner_margin(egui::Margin::same(20))
 }
 
 /// Pallino colorato in linea con il testo.
@@ -169,13 +419,43 @@ pub fn dot(ui: &mut egui::Ui, color: Color32, radius: f32) {
     ui.painter().circle_filled(rect.center(), radius, color);
 }
 
-/// Scheda bianca grande con ombra leggera (blocchi principali).
+/// Scheda con bordo TERS. L'ombra resta solo per superfici sollevate.
 pub fn sheet(radius: u8, margin: i8) -> egui::Frame {
     egui::Frame::new()
-        .fill(PANEL)
-        .corner_radius(CornerRadius::same(radius))
+        .fill(panel())
+        .stroke(Stroke::new(1.0, line()))
+        .corner_radius(CornerRadius::same(radius.max(16)))
         .inner_margin(egui::Margin::same(margin))
-        .shadow(SHADOW)
+}
+
+/// Compositore di connessione: raggio 28 e ombra TERS.
+pub fn composer() -> egui::Frame {
+    egui::Frame::new()
+        .fill(panel())
+        .stroke(Stroke::new(1.0, line()))
+        .corner_radius(CornerRadius::same(28))
+        .inner_margin(egui::Margin::symmetric(16, 14))
+        .shadow(shadow())
+}
+
+/// Pulsante per cambiare tema.
+pub fn theme_toggle(ui: &mut egui::Ui) {
+    let label = if is_dark() {
+        "Light theme"
+    } else {
+        "Dark theme"
+    };
+    if ui
+        .add(
+            egui::Button::new(label)
+                .fill(bg())
+                .stroke(Stroke::new(1.0, line()))
+                .corner_radius(CornerRadius::same(255)),
+        )
+        .clicked()
+    {
+        toggle(ui.ctx());
+    }
 }
 
 /// Larghezza da usare: mai oltre lo spazio disponibile.
@@ -194,7 +474,7 @@ pub fn fit_side(want: f32, avail_w: f32, win_h: f32, height_share: f32) -> f32 {
 /// Larghezza di un dialogo: resta dentro la finestra, con un minimo utile.
 pub fn modal_width(ctx: &egui::Context, want: f32) -> f32 {
     let avail = (ctx.content_rect().width() - 40.0).max(0.0);
-    fit_width(want, avail).max(240.0_f32.min(avail))
+    fit_width(want.min(420.0), avail).max(240.0_f32.min(avail))
 }
 
 /// Pagina che resta nel riquadro e si scorre in verticale.
@@ -251,5 +531,16 @@ mod tests {
         assert_eq!(fit_width(50.0, -1.0), 0.0);
         assert!(fit_side(340.0, 400.0, 400.0, 0.42) <= 400.0);
         assert!(fit_side(340.0, 200.0, 800.0, 0.42) <= 200.0);
+    }
+
+    #[test]
+    fn token_chiari_ters() {
+        DARK.store(false, Ordering::Relaxed);
+        assert_eq!(bg(), rgb(0xFF, 0xFF, 0xFF));
+        assert_eq!(text(), rgb(0x0D, 0x0D, 0x0D));
+        assert_eq!(ok(), rgb(0x10, 0x84, 0x62));
+        assert_eq!(danger_color(), rgb(0xC5, 0x2E, 0x32));
+        assert_eq!(on_fill(accent()), Color32::WHITE);
+        assert_eq!(on_fill(ok()), Color32::WHITE);
     }
 }

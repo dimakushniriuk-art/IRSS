@@ -2,6 +2,8 @@
 
 Data: 24 dicembre 2026, ora di Roma.
 
+Il 25 dicembre 2026 Dima ha sostituito il tema corallo con TERS Design System 1.0. I numeri di contrasto e di axe di questo rapporto restano quelli misurati il 24 dicembre sul tema precedente.
+
 ## Ambiente
 
 IRSS è Rust + egui. Superfici web: console HTTPS e `telefono.html`. Node 22.24.0, npm 10.9.9, Python 3.12.3, Chrome 157, cargo 1.97.0.

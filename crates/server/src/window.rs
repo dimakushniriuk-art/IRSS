@@ -7,12 +7,13 @@ use eframe::egui::{self, Color32, RichText};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-const BG: Color32 = Color32::from_rgb(0xEE, 0xF1, 0xF7);
-const TEXT: Color32 = Color32::from_rgb(0x15, 0x23, 0x3D);
-const MUTED: Color32 = Color32::from_rgb(0x50, 0x5F, 0x78);
-const OK: Color32 = Color32::from_rgb(0x0B, 0x7A, 0x5A);
-const DANGER: Color32 = Color32::from_rgb(0xB4, 0x23, 0x18);
-const PANEL: Color32 = Color32::WHITE;
+const BG: Color32 = Color32::from_rgb(0xFF, 0xFF, 0xFF);
+const TEXT: Color32 = Color32::from_rgb(0x0D, 0x0D, 0x0D);
+const MUTED: Color32 = Color32::from_rgb(0x67, 0x67, 0x67);
+const OK: Color32 = Color32::from_rgb(0x10, 0x84, 0x62);
+const DANGER: Color32 = Color32::from_rgb(0xC5, 0x2E, 0x32);
+const PANEL: Color32 = Color32::from_rgb(0xF9, 0xF9, 0xF9);
+const LINE: Color32 = Color32::from_rgb(0xE5, 0xE5, 0xE5);
 
 /// Stato condiviso fra il centralino e la finestra.
 #[derive(Clone)]
@@ -98,7 +99,7 @@ pub fn run(cfg_path: PathBuf) -> Result<(), String> {
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("IRSS - Server")
+            .with_title("TERS - Server")
             .with_inner_size([640.0, 560.0])
             .with_min_inner_size([480.0, 400.0]),
         ..Default::default()
@@ -109,7 +110,14 @@ pub fn run(cfg_path: PathBuf) -> Result<(), String> {
         options,
         Box::new(move |cc| {
             cc.egui_ctx.set_fonts(fonts);
-            cc.egui_ctx.set_visuals(egui::Visuals::light());
+            let mut visuals = egui::Visuals::light();
+            visuals.panel_fill = BG;
+            visuals.window_fill = BG;
+            visuals.override_text_color = Some(TEXT);
+            visuals.widgets.inactive.corner_radius = egui::CornerRadius::same(16);
+            visuals.widgets.hovered.corner_radius = egui::CornerRadius::same(16);
+            visuals.widgets.active.corner_radius = egui::CornerRadius::same(16);
+            cc.egui_ctx.set_visuals(visuals);
             Ok(Box::new(ServerApp { live }))
         }),
     )
@@ -218,8 +226,8 @@ impl eframe::App for ServerApp {
                     .inner_margin(egui::Margin::same(24)),
             )
             .show(ui, |ui| {
-                ui.label(RichText::new("IRSS").size(14.0).color(MUTED));
-                ui.label(RichText::new("Server").size(28.0).color(TEXT).strong());
+                ui.label(RichText::new("TERS").size(14.0).color(MUTED));
+                ui.label(RichText::new("Server").size(29.0).color(TEXT).strong());
                 ui.add_space(8.0);
                 match &phase {
                     Phase::Starting => {
@@ -267,8 +275,9 @@ impl eframe::App for ServerApp {
                     ui.add_space(16.0);
                     egui::Frame::NONE
                         .fill(PANEL)
-                        .inner_margin(egui::Margin::same(16))
-                        .corner_radius(egui::CornerRadius::same(12))
+                        .stroke(egui::Stroke::new(1.0, LINE))
+                        .inner_margin(egui::Margin::same(20))
+                        .corner_radius(egui::CornerRadius::same(20))
                         .show(ui, |ui| {
                             ui.label(RichText::new("Stato").size(16.0).color(TEXT).strong());
                             ui.add_space(8.0);

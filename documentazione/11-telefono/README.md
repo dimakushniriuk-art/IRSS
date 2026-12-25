@@ -32,7 +32,7 @@ Porte web e media del centralino di laboratorio:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `03f20d8c61250bf34656870367977d6224243232199f5ad3a585b56282235c71`
+- Impronta dei sorgenti: `7c15fec62a194bdb0cf893c0b517317635c66066ec8a84da5dc1baf38dbccd1e`
 - Sorgenti: `crates/phone`, `crates/server/src/web.rs`
 - Programmi: `irss-server`, `irss-ui-client`, `irss-ui-tech`
 

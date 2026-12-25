@@ -3,6 +3,7 @@
 
 use crate::ChatAction;
 use crate::link::FilesUi;
+use crate::theme;
 use egui::RichText;
 use irss_files::{DirEntry, list_dir};
 use std::path::PathBuf;
@@ -175,7 +176,7 @@ fn remote_col(
         }
     });
     if let Some(err) = &files.list_error {
-        ui.colored_label(egui::Color32::from_rgb(180, 40, 40), err);
+        ui.colored_label(theme::DANGER_TEXT(), err);
     }
     let entries = if files.listed_path == *remote {
         files.listed.clone()

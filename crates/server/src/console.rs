@@ -145,33 +145,33 @@ fn pagina(titolo: &str, corpo: &str, who: Option<&str>) -> String {
     format!(
         "<!DOCTYPE html><html lang=\"it\"><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
-         <title>IRSS · {titolo}</title>\
+         <title>TERS · {titolo}</title>\
          <style>\
-         :root{{--bg:#eef1f7;--panel:#fff;--text:#15233d;--muted:#505f78;--line:#dde3ee;--accent:#d94a1e;--ok:#0b7a5a}}\
+         :root{{--bg:#fff;--side:#f9f9f9;--panel:#fff;--text:#0d0d0d;--muted:#676767;--line:#e5e5e5;--accent:#0d0d0d;--ok:#108462;--hi:#eaeaea}}\
          *{{box-sizing:border-box}}\
          html,body{{margin:0;min-height:100%;background:var(--bg);color:var(--text);\
-         font:15px/1.45 system-ui,-apple-system,\"Segoe UI\",sans-serif}}\
+         font:14px/1.5 system-ui,-apple-system,\"Segoe UI\",sans-serif;letter-spacing:-.12px}}\
          body{{padding:1rem;overflow:auto}}\
          main{{max-width:1100px;margin:0 auto}}\
-         h1{{margin:.2rem 0 .6rem;font-size:1.6rem;display:flex;align-items:center;gap:.5rem}}\
-         h1::before{{content:\"\";width:1.6rem;height:1.6rem;border-radius:.5rem;background:var(--accent);flex:0 0 auto}}\
+         h1{{margin:.2rem 0 .6rem;font-size:1.8rem;letter-spacing:-1px;display:flex;align-items:center;gap:.5rem}}\
+         h1 svg{{width:1.5rem;height:1.5rem;flex:0 0 auto}}\
          .chi{{color:var(--muted);margin:.2rem 0 .8rem}}\
          nav{{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 1rem}}\
          nav a{{background:var(--panel);border:1px solid var(--line);border-radius:999px;\
-         padding:.35rem .75rem;color:var(--text);text-decoration:none}}\
-         nav a:hover{{border-color:var(--accent);color:var(--accent)}}\
-         .tabella{{overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px}}\
+         padding:.45rem .9rem;color:var(--text);text-decoration:none;min-height:40px;display:inline-flex;align-items:center}}\
+         nav a:hover{{background:var(--hi)}}\
+         .tabella{{overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:20px}}\
          table{{border-collapse:collapse;width:100%;min-width:520px}}\
-         th,td{{border-bottom:1px solid var(--line);padding:.55rem .7rem;text-align:left;vertical-align:top}}\
-         th{{color:var(--muted);font-weight:600}}\
-         .avviso{{background:#fff1f1;padding:.7rem .9rem;border:1px solid #f0c2c2;border-radius:12px;margin-top:1rem}}\
+         th,td{{border-bottom:1px solid var(--line);padding:.7rem .7rem;text-align:left;vertical-align:top}}\
+         th{{color:var(--muted);font-weight:500;background:var(--side)}}\
+         .avviso{{background:var(--side);padding:.9rem 1rem;border:1px solid var(--line);border-radius:16px;margin-top:1rem}}\
          button,input,textarea{{font:inherit;max-width:100%}}\
-         textarea,input[name=firma]{{width:100%;border:1px solid var(--line);border-radius:10px;padding:.5rem}}\
-         button{{background:var(--accent);color:#fff;border:0;border-radius:12px;padding:.55rem 1rem;cursor:pointer}}\
-         code{{word-break:break-all}}\
-         @media (max-width:640px){{body{{padding:.7rem}} h1{{font-size:1.3rem}}}}\
+         textarea,input[name=firma]{{width:100%;border:1px solid #858585;border-radius:16px;padding:.75rem .9rem;min-height:46px}}\
+         button{{background:var(--accent);color:#fff;border:0;border-radius:999px;padding:0 16px;min-height:40px;cursor:pointer;font-weight:500}}\
+         code{{word-break:break-all;background:var(--hi);padding:.1rem .35rem;border-radius:5px}}\
+         @media (max-width:640px){{body{{padding:.7rem}} h1{{font-size:1.4rem}}}}\
          </style></head><body><main>\
-         <h1>IRSS · {titolo}</h1>{chi}{nav}{corpo}\
+         <h1><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 2 21 5v6q0 7-9 11Q3 18 3 11V5Z\"/><path d=\"M7 8h10m-5 0v9\"/></svg>TERS · {titolo}</h1>{chi}{nav}{corpo}\
          <p class=\"avviso\">La console governa il servizio. Non legge schermo, chat, file né i registri di sessione cifrati.</p>\
          </main></body></html>",
         titolo = esc(titolo),
@@ -498,8 +498,8 @@ fn sessioni(c: &Console, who: &str) -> String {
         Some(who),
     );
     html = html.replace(
-        "<title>IRSS · Sessioni attive</title>",
-        "<title>IRSS · Sessioni attive</title><meta http-equiv=\"refresh\" content=\"5\">",
+        "<title>TERS · Sessioni attive</title>",
+        "<title>TERS · Sessioni attive</title><meta http-equiv=\"refresh\" content=\"5\">",
     );
     html
 }

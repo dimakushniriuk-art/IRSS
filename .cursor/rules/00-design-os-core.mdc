@@ -8,7 +8,7 @@ alwaysApply: true
 Prima di ogni modifica a finestre, console, pagina telefono o documentazione visiva:
 
 1. Leggere `docs/design-os/README.md` e `.cursor/skills/irss-ui/SKILL.md`.
-2. Conservare l'identità approvata: tema chiaro, accento corallo, token in `crates/ui-common/src/theme.rs`.
+2. Conservare l'identità approvata: TERS Design System 1.0, token in `crates/ui-common/src/theme.rs`.
 3. Non introdurre React, shadcn, Tailwind, GSAP, Three.js nel prodotto.
 4. Non togliere i consensi di sicurezza.
 5. Dopo una modifica visiva: renderizzare, verificare, criticare, correggere. Non dichiarare finito con overflow o regressione visibile.

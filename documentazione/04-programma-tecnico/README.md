@@ -44,9 +44,9 @@ Chat a comparsa, con il menu Session (partecipanti e stato del mouse):
 
 ![Chat a comparsa](09-chat-sessione.png)
 
-La ricerca Ctrl+K non c’è più. La schermata sotto è della versione precedente.
+La ricerca Ctrl+K non c’è più. Chat e telefono restano finestre a comparsa, una accanto all’altra.
 
-![Ricerca, versione precedente](07-ctrlk.png)
+![Chat e telefono](07-ctrlk.png)
 
 ![Fine sessione](08-fine.png)
 
@@ -56,7 +56,7 @@ La ricerca Ctrl+K non c’è più. La schermata sotto è della versione preceden
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `63475f8b9d6a98c96bb807288478ed63a99ea6efca38ea66b0982421e101d636`
+- Impronta dei sorgenti: `2e239a510c047c7b08cd9b2a23018f34024c683c8710fa6fee0e07388cb145f6`
 - Sorgenti: `crates/ui-tech`
 - Programmi: `irss-ui-tech`
 

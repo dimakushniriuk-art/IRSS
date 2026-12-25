@@ -436,14 +436,14 @@ impl ClientApp {
 
     fn draw_setup(ui: &mut egui::Ui, error: &str) {
         ui.horizontal(|ui| {
-            art::icon(ui, Icon::Alert, 28.0, theme::ACCENT);
+            art::icon(ui, Icon::Alert, 28.0, theme::ACCENT());
             ui.vertical(|ui| {
-                ui.label(theme::kicker("Configuration", theme::ACCENT));
+                ui.label(theme::kicker("Configuration", theme::ACCENT()));
                 ui.label(bold("Program not configured", 28.0));
             });
         });
         ui.add_space(8.0);
-        ui.label(RichText::new(error).color(theme::DANGER_TEXT));
+        ui.label(RichText::new(error).color(theme::DANGER_TEXT()));
         ui.add_space(8.0);
         ui.label(format!(
             "Put {} next to the program. Example:",
@@ -474,9 +474,9 @@ impl ClientApp {
                 r.center(),
                 side * 0.46,
                 if found.is_empty() {
-                    theme::BG_DEEP
+                    theme::BG_DEEP()
                 } else {
-                    theme::ACCENT_SOFT
+                    theme::ACCENT_SOFT()
                 },
             );
             art::paint_icon(
@@ -484,12 +484,12 @@ impl ClientApp {
                 r.shrink(side * 0.28),
                 Icon::Key,
                 if found.is_empty() {
-                    theme::MUTED
+                    theme::MUTED()
                 } else {
-                    theme::ACCENT
+                    theme::ACCENT()
                 },
             );
-            ui.label(theme::kicker(t.assistenza_remota, theme::ACCENT));
+            ui.label(theme::kicker(t.assistenza_remota, theme::ACCENT()));
             ui.label(bold(
                 if found.is_empty() {
                     t.inserisci_chiave
@@ -498,24 +498,24 @@ impl ClientApp {
                 },
                 if narrow { 26.0 } else { 34.0 },
             ));
-            art::icon(ui, Icon::Lock, 16.0, theme::MUTED).on_hover_text(t.senza_chiave);
+            art::icon(ui, Icon::Lock, 16.0, theme::MUTED()).on_hover_text(t.senza_chiave);
         });
         ui.add_space(8.0);
         let mut go = false;
         ui.vertical_centered(|ui| {
             if let Some(e) = error {
-                ui.label(RichText::new(e.as_str()).color(theme::DANGER_TEXT));
+                ui.label(RichText::new(e.as_str()).color(theme::DANGER_TEXT()));
             }
             if found.is_empty() {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label(RichText::new(t.chiave_da_sola).color(theme::MUTED));
+                    ui.label(RichText::new(t.chiave_da_sola).color(theme::MUTED()));
                 });
                 return;
             }
             if found.len() == 1 {
                 ui.label(
-                    RichText::new(f1(t.chiave_trovata, found[0].display())).color(theme::MUTED),
+                    RichText::new(f1(t.chiave_trovata, found[0].display())).color(theme::MUTED()),
                 );
             } else {
                 egui::ComboBox::from_label(t.chiave)
@@ -593,13 +593,13 @@ impl ClientApp {
         ui.add_space(4.0);
         ui.vertical_centered(|ui| {
             let (dot, tip) = match &w.online {
-                None => (theme::ACCENT, t.mi_collego.to_string()),
-                Some(Ok(())) => (theme::OK, t.collegato.to_string()),
-                Some(Err(e)) => (theme::DANGER, f1(t.riprovo, e)),
+                None => (theme::ACCENT(), t.mi_collego.to_string()),
+                Some(Ok(())) => (theme::OK(), t.collegato.to_string()),
+                Some(Err(e)) => (theme::DANGER(), f1(t.riprovo, e)),
             };
             center_row(ui, 56.0, 28.0, |ui| {
                 theme::dot(ui, dot, 7.0);
-                art::icon(ui, Icon::Qr, 22.0, theme::ACCENT)
+                art::icon(ui, Icon::Qr, 22.0, theme::ACCENT())
                     .on_hover_text(format!("{}\n{}", t.dai_codice, t.spiega_codice));
             });
             ui.add_space(8.0);
@@ -607,7 +607,7 @@ impl ClientApp {
                 320.0,
                 ui.available_width() - 32.0,
                 ui.ctx().content_rect().height(),
-                0.42,
+                0.36,
             );
             egui::Frame::new()
                 .fill(egui::Color32::WHITE)
@@ -619,7 +619,7 @@ impl ClientApp {
                         (Some(_), _) if w.request.is_some() => {
                             ui.allocate_ui(egui::vec2(side, side), |ui| {
                                 ui.centered_and_justified(|ui| {
-                                    art::icon(ui, Icon::Lock, 56.0, theme::MUTED)
+                                    art::icon(ui, Icon::Lock, 56.0, theme::MUTED())
                                         .on_hover_text(t.codice_usato);
                                 });
                             });
@@ -631,7 +631,7 @@ impl ClientApp {
                         (None, Some(Err(_))) => {
                             ui.allocate_ui(egui::vec2(side, side), |ui| {
                                 ui.centered_and_justified(|ui| {
-                                    art::icon(ui, Icon::Alert, 48.0, theme::DANGER)
+                                    art::icon(ui, Icon::Alert, 48.0, theme::DANGER())
                                         .on_hover_text(t.centralino_ko);
                                 });
                             });
@@ -650,25 +650,29 @@ impl ClientApp {
                     egui::ProgressBar::new(frac)
                         .desired_width(side)
                         .desired_height(6.0)
-                        .fill(if left > 60 { theme::OK } else { theme::ACCENT }),
+                        .fill(if left > 60 {
+                            theme::OK()
+                        } else {
+                            theme::ACCENT()
+                        }),
                 )
                 .on_hover_text(f1(
                     t.valido_ancora,
                     format!("{}:{:02}", left / 60, left % 60),
                 ));
                 center_row(ui, 72.0, 22.0, |ui| {
-                    art::icon(ui, Icon::Clock, 16.0, theme::MUTED);
+                    art::icon(ui, Icon::Clock, 16.0, theme::MUTED());
                     ui.label(
                         RichText::new(format!("{}:{:02}", left / 60, left % 60))
                             .monospace()
-                            .color(theme::MUTED),
+                            .color(theme::MUTED()),
                     );
                 });
             }
             ui.add_space(6.0);
             center_row(ui, 140.0, 24.0, |ui| {
                 ui.label(bold(machine.0.clone(), 16.0));
-                art::icon(ui, Icon::Check, 16.0, theme::OK).on_hover_text(t.cert_verificato);
+                art::icon(ui, Icon::Check, 16.0, theme::OK()).on_hover_text(t.cert_verificato);
             });
             if let Some(code) = &w.code {
                 ui.add_space(8.0);
@@ -679,8 +683,8 @@ impl ClientApp {
                     if art::icon_button(
                         ui,
                         Icon::Copy,
-                        theme::ACCENT,
-                        theme::ON_ACCENT,
+                        theme::ACCENT(),
+                        theme::ON_ACCENT(),
                         if copied { t.copiato } else { t.copia_codice },
                     )
                     .clicked()
@@ -688,9 +692,15 @@ impl ClientApp {
                         ui.ctx().copy_text(code.text.clone());
                         w.copied = Some(Instant::now());
                     }
-                    if art::icon_button(ui, Icon::Mail, theme::BG_DEEP, theme::TEXT, t.invia_email)
-                        .on_hover_text(t.invia_email_aiuto)
-                        .clicked()
+                    if art::icon_button(
+                        ui,
+                        Icon::Mail,
+                        theme::BG_DEEP(),
+                        theme::TEXT(),
+                        t.invia_email,
+                    )
+                    .on_hover_text(t.invia_email_aiuto)
+                    .clicked()
                         && let Err(e) = open_mail(t, &code.text, &machine.0)
                     {
                         w.notice = Some(f1(t.posta_ko, e));
@@ -698,8 +708,8 @@ impl ClientApp {
                     if art::icon_button(
                         ui,
                         Icon::Refresh,
-                        theme::BG_DEEP,
-                        theme::TEXT,
+                        theme::BG_DEEP(),
+                        theme::TEXT(),
                         t.nuovo_codice,
                     )
                     .on_hover_text(t.nuovo_codice_aiuto)
@@ -714,15 +724,15 @@ impl ClientApp {
                 ui.label(
                     RichText::new(grouped(&code.text, cols))
                         .font(egui::FontId::new(12.0, egui::FontFamily::Monospace))
-                        .color(theme::MUTED),
+                        .color(theme::MUTED()),
                 );
             }
             if let Some(n) = &w.notice {
                 ui.add_space(6.0);
-                ui.label(RichText::new(n).color(theme::ACCENT));
+                ui.label(RichText::new(n).color(theme::ACCENT()));
             }
             ui.add_space(8.0);
-            art::icon(ui, Icon::Key, 18.0, theme::MUTED).on_hover_text(t.togli_chiave);
+            art::icon(ui, Icon::Key, 18.0, theme::MUTED()).on_hover_text(t.togli_chiave);
         });
         if w.request.is_some() {
             Self::request_modal(t, &self.ctx, w, &machine.0);
@@ -738,8 +748,8 @@ impl ClientApp {
         egui::Modal::new(egui::Id::unique("richiesta-tecnico"))
             .frame(
                 egui::Frame::new()
-                    .fill(theme::PANEL)
-                    .stroke(egui::Stroke::new(2.0, theme::ACCENT))
+                    .fill(theme::PANEL())
+                    .stroke(egui::Stroke::new(2.0, theme::ACCENT()))
                     .corner_radius(egui::CornerRadius::same(18))
                     .inner_margin(egui::Margin::same(24)),
             )
@@ -748,11 +758,13 @@ impl ClientApp {
                 ui.set_max_height((ctx.content_rect().height() - 48.0).max(200.0));
                 theme::modal_body(ui, |ui| {
                     ui.vertical_centered(|ui| {
-                        art::icon(ui, Icon::Shield, 28.0, theme::ACCENT).on_hover_text(t.richiesta);
+                        art::icon(ui, Icon::Shield, 28.0, theme::ACCENT())
+                            .on_hover_text(t.richiesta);
                         ui.label(bold(r.view.technician.clone(), 28.0));
                         center_row(ui, 180.0, 22.0, |ui| {
-                            ui.label(RichText::new(&r.view.technician_org).color(theme::MUTED));
-                            art::icon(ui, Icon::Check, 16.0, theme::OK).on_hover_text(t.verificato);
+                            ui.label(RichText::new(&r.view.technician_org).color(theme::MUTED()));
+                            art::icon(ui, Icon::Check, 16.0, theme::OK())
+                                .on_hover_text(t.verificato);
                         });
                         ui.label(bold(machine, 16.0))
                             .on_hover_text(f1(t.vuole_collegarsi, machine));
@@ -760,13 +772,13 @@ impl ClientApp {
                     ui.add_space(12.0);
                     ui.vertical_centered(|ui| {
                         ui.horizontal(|ui| {
-                            perm_tile(ui, Icon::Eye, theme::OK, true, t.vedere, t.vedere_schermo);
+                            perm_tile(ui, Icon::Eye, theme::OK(), true, t.vedere, t.vedere_schermo);
                             if r.view.requested.control {
                                 let mut on = r.control;
                                 if perm_tile(
                                     ui,
                                     Icon::Cursor,
-                                    theme::ACCENT,
+                                    theme::ACCENT(),
                                     on,
                                     t.comandare,
                                     t.dopo_consenso,
@@ -780,7 +792,7 @@ impl ClientApp {
                                 if perm_tile(
                                     ui,
                                     Icon::Folder,
-                                    theme::INFO,
+                                    theme::INFO(),
                                     on,
                                     t.file,
                                     t.permetti_file,
@@ -801,14 +813,14 @@ impl ClientApp {
                     }
                     ui.vertical_centered(|ui| {
                         center_row(ui, 72.0, 22.0, |ui| {
-                            art::icon(ui, Icon::Clock, 16.0, theme::MUTED).on_hover_text(f1(
+                            art::icon(ui, Icon::Clock, 16.0, theme::MUTED()).on_hover_text(f1(
                                 t.rifiutata_tra,
                                 format!("{}:{:02}", left / 60, left % 60),
                             ));
                             ui.label(
                                 RichText::new(format!("{}:{:02}", left / 60, left % 60))
                                     .monospace()
-                                    .color(theme::MUTED),
+                                    .color(theme::MUTED()),
                             );
                         });
                     });
@@ -829,7 +841,7 @@ impl ClientApp {
                         ui.add(
                             egui::Button::new((
                                 egui::Atom::grow(),
-                                bold(t.rifiuta, 17.0).color(theme::DANGER_TEXT),
+                                bold(t.rifiuta, 17.0).color(theme::DANGER_TEXT()),
                                 egui::Atom::grow(),
                             ))
                             .min_size(egui::vec2(ui.available_width(), 52.0)),
@@ -899,8 +911,8 @@ fn perm_tile(
     title: &str,
     tip: &str,
 ) -> bool {
-    let fill = if on { theme::PANEL } else { theme::BG_DEEP };
-    let stroke = if on { color } else { theme::LINE };
+    let fill = if on { theme::PANEL() } else { theme::BG_DEEP() };
+    let stroke = if on { color } else { theme::LINE() };
     let resp = ui
         .add(
             egui::Button::new("")
@@ -920,14 +932,14 @@ fn perm_tile(
         ui.painter(),
         icon_rect,
         icon,
-        if on { color } else { theme::MUTED },
+        if on { color } else { theme::MUTED() },
     );
     ui.painter().text(
         rect.center() + egui::vec2(0.0, 22.0),
         egui::Align2::CENTER_CENTER,
         title,
         egui::FontId::proportional(12.0),
-        if on { theme::TEXT } else { theme::MUTED },
+        if on { theme::TEXT() } else { theme::MUTED() },
     );
     resp.clicked()
 }
@@ -998,10 +1010,18 @@ impl eframe::App for ClientApp {
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
-                    .fill(theme::BG)
+                    .fill(theme::BG())
                     .inner_margin(egui::Margin::same(20)),
             )
             .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    art::icon(ui, Icon::Logo, 28.0, theme::TEXT());
+                    ui.label(bold("TERS", 20.0));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        theme::theme_toggle(ui);
+                    });
+                });
+                ui.add_space(8.0);
                 theme::page(ui, |ui| match &self.phase {
                     Phase::Setup(e) => Self::draw_setup(ui, e),
                     Phase::Key { .. } => self.draw_key(ui),
