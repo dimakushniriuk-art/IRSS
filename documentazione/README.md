@@ -32,6 +32,8 @@ Le schermate vengono da una prova su Linux (Xvfb), con chiavi USB simulate (`sim
 | [19-interfaccia-server](19-interfaccia-server/README.md) | Interfaccia del server |
 <!-- fine-indice -->
 
+La galleria completa delle pagine con TERS Design System 1.0 è in [ters-pagine](ters-pagine/README.md).
+
 ## Come aggiornare
 
 Il catalogo è [funzioni.toml](funzioni.toml): ogni funzione elenca i sorgenti e i programmi.
