@@ -6,7 +6,7 @@ Il codice è firmato dalla chiave della macchina, vale pochi minuti e una sola v
 
 ## Cosa fa
 
-- Il cliente mostra il QR al centro, il tempo, la macchina e tre icone: copia, e-mail, nuovo codice. Il testo del codice resta sotto, in piccolo. Le frasi lunghe stanno al passaggio del mouse.
+- Il cliente mostra lo stato di attesa, il QR al centro, il tempo, la macchina con etichetta, la chiave collegata e tre icone: copia, e-mail, nuovo codice. Il testo del codice resta sotto, in piccolo. Le frasi lunghe stanno al passaggio del mouse.
 - Il tecnico incolla il testo (anche da un’e-mail) o legge il QR da file immagine.
 - Il centralino verifica firma, scadenza, revoca e riuso.
 

@@ -4,7 +4,7 @@
 
 Impostazioni in `ters-cliente.cfg` (centralino, certificato, radice, revoche, cartella file). I comandi `qr` e `attendi` restano per le prove.
 
-La finestra è in inglese. Ogni pagina resta nel riquadro: si scorre se la finestra è bassa o stretta. La pagina del PIN mostra il lockup TERS, Operator, l’icona della chiave, lo stato della chiave e il PIN. La pagina del codice è ridotta all’indispensabile: QR grande, tempo, macchina, icone per copiare, e-mail e nuovo codice. I testi lunghi restano al passaggio del mouse.
+La finestra è in inglese. Ogni pagina resta nel riquadro: si scorre se la finestra è bassa o stretta. La pagina del PIN mostra il lockup TERS, Operator, l’icona della chiave, lo stato della chiave e il PIN. La pagina del codice mostra lo stato di attesa, l’istruzione visibile, il QR bianco, il tempo, la macchina con etichetta, la chiave collegata, le icone per copiare, e-mail e nuovo codice, e il testo del codice. I testi lunghi restano al passaggio del mouse.
 
 ## Passi
 
@@ -36,7 +36,7 @@ Togliere la chiave chiude tutto. Termina chiude subito, senza domande.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `01ee13da6b68499a5599482748b8fe772f9e56d060ff923573bc96c562c4ac90`
+- Impronta dei sorgenti: `4733b0fd1cc16f550398376d8b73c0fc2d426590efb9d92091db23216805d5ab`
 - Sorgenti: `crates/ui-client`
 - Programmi: `ters-ui-client`
 

@@ -32,8 +32,9 @@ Dopo ogni blocco: schermata vera della superficie toccata.
 
 Dima ha chiesto di correggere logo e icone e di rifare il design una pagina alla volta. Si parte dalla prima pagina del cliente (chiave e PIN). Le pagine successive si toccano solo dopo la sua conferma.
 
-- [x] Prima pagina cliente: lockup master, icone Key/Lock, stato chiave.
-- [ ] Pagine successive, dopo conferma di Dima.
+- [x] Prima pagina cliente: lockup master, icone Key/Lock, stato chiave. Confermata da Dima.
+- [x] Pagina QR cliente: stato, istruzione, QR, macchina, chiave, codice. In attesa di conferma.
+- [ ] Accetta/Rifiuta e pagine successive, dopo conferma di Dima.
 
 ## Fuori da questa sessione cloud
 

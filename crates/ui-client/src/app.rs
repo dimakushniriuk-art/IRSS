@@ -612,22 +612,26 @@ impl ClientApp {
         let left = w.code.as_ref().map_or(0, Code::remaining);
         ui.add_space(4.0);
         ui.vertical_centered(|ui| {
-            let (dot, tip) = match &w.online {
+            let (dot, status) = match &w.online {
                 None => (theme::accent(), t.mi_collego.to_string()),
                 Some(Ok(())) => (theme::ok(), t.collegato.to_string()),
                 Some(Err(e)) => (theme::danger(), f1(t.riprovo, e)),
             };
-            center_row(ui, 56.0, 28.0, |ui| {
+            let status_w = 14.0 + 8.0 + text_width(ui, &status, egui::FontId::proportional(15.0));
+            center_cluster(ui, status_w, 28.0, |ui| {
                 theme::dot(ui, dot, 7.0);
-                art::icon(ui, Icon::Qr, 22.0, theme::accent())
-                    .on_hover_text(format!("{}\n{}", t.dai_codice, t.spiega_codice));
+                ui.add_space(8.0);
+                ui.label(RichText::new(status).color(theme::text()).size(15.0));
             });
             ui.add_space(8.0);
+            ui.label(bold(t.dai_codice, 20.0))
+                .on_hover_text(t.spiega_codice);
+            ui.add_space(8.0);
             let side = theme::fit_side(
-                320.0,
-                ui.available_width() - 32.0,
+                248.0,
+                ui.available_width() - 48.0,
                 ui.ctx().content_rect().height(),
-                0.42,
+                0.32,
             );
             egui::Frame::new()
                 .fill(egui::Color32::WHITE)
@@ -646,7 +650,7 @@ impl ClientApp {
                         }
                         (Some(tex), _) => {
                             ui.add(egui::Image::new((tex.id(), egui::vec2(side, side))))
-                                .on_hover_text(tip.as_str());
+                                .on_hover_text(t.spiega_codice);
                         }
                         (None, Some(Err(_))) => {
                             ui.allocate_ui(egui::vec2(side, side), |ui| {
@@ -680,23 +684,59 @@ impl ClientApp {
                     t.valido_ancora,
                     format!("{}:{:02}", left / 60, left % 60),
                 ));
-                center_row(ui, 72.0, 22.0, |ui| {
-                    art::icon(ui, Icon::Clock, 16.0, theme::muted());
-                    ui.label(
-                        RichText::new(format!("{}:{:02}", left / 60, left % 60))
-                            .monospace()
-                            .color(theme::muted()),
-                    );
+                let time = if left == 0 {
+                    "Expired".to_string()
+                } else {
+                    format!("{}:{:02}", left / 60, left % 60)
+                };
+                let time_w = 20.0 + 6.0 + text_width(ui, &time, egui::FontId::monospace(14.0));
+                center_cluster(ui, time_w, 24.0, |ui| {
+                    art::icon(ui, Icon::Clock, 20.0, theme::text());
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(time).monospace().color(if left == 0 {
+                        theme::danger()
+                    } else {
+                        theme::text_secondary()
+                    }));
                 });
             }
-            ui.add_space(6.0);
-            center_row(ui, 140.0, 24.0, |ui| {
+            ui.add_space(8.0);
+            let machine_w = text_width(ui, "Machine", egui::FontId::proportional(14.0))
+                + 8.0
+                + text_width(
+                    ui,
+                    &machine.0,
+                    egui::FontId::new(16.0, egui::FontFamily::Name(ters_ui_common::BOLD.into())),
+                )
+                + 6.0
+                + 18.0;
+            center_cluster(ui, machine_w, 26.0, |ui| {
+                ui.label(
+                    RichText::new("Machine")
+                        .color(theme::text_secondary())
+                        .size(14.0),
+                );
+                ui.add_space(8.0);
                 ui.label(bold(machine.0.clone(), 16.0));
-                art::icon(ui, Icon::Check, 16.0, theme::ok()).on_hover_text(t.cert_verificato);
+                ui.add_space(6.0);
+                art::icon(ui, Icon::Check, 18.0, theme::ok()).on_hover_text(t.cert_verificato);
+            });
+            let key_w =
+                20.0 + 6.0 + text_width(ui, "Key connected", egui::FontId::proportional(14.0));
+            center_cluster(ui, key_w, 24.0, |ui| {
+                art::icon(ui, Icon::Key, 20.0, theme::text());
+                ui.add_space(6.0);
+                ui.label(
+                    RichText::new("Key connected")
+                        .color(theme::text_secondary())
+                        .size(14.0),
+                )
+                .on_hover_text(t.togli_chiave);
             });
             if let Some(code) = &w.code {
                 ui.add_space(8.0);
-                center_row(ui, 136.0, 44.0, |ui| {
+                let gap = ui.spacing().item_spacing.x;
+                center_cluster(ui, 40.0 * 3.0 + gap * 2.0, 44.0, |ui| {
                     let copied = w
                         .copied
                         .is_some_and(|c| c.elapsed() < Duration::from_secs(3));
@@ -739,20 +779,18 @@ impl ClientApp {
                     }
                 });
                 ui.add_space(6.0);
-                ui.set_max_width((side + 24.0).min(ui.available_width()));
-                let cols = ((side / 8.0) as usize).clamp(16, 40);
+                ui.set_max_width((side + 72.0).min(ui.available_width()));
+                let cols = (((side + 72.0) / 7.2) as usize).clamp(22, 48);
                 ui.label(
                     RichText::new(grouped(&code.text, cols))
                         .font(egui::FontId::new(12.0, egui::FontFamily::Monospace))
-                        .color(theme::muted()),
+                        .color(theme::text_secondary()),
                 );
             }
             if let Some(n) = &w.notice {
                 ui.add_space(6.0);
                 ui.label(RichText::new(n).color(theme::accent()));
             }
-            ui.add_space(8.0);
-            art::icon(ui, Icon::Key, 18.0, theme::muted()).on_hover_text(t.togli_chiave);
         });
         if w.request.is_some() {
             Self::request_modal(t, &self.ctx, w, &machine.0);
@@ -919,6 +957,22 @@ fn center_row(ui: &mut egui::Ui, width: f32, height: f32, add: impl FnOnce(&mut 
         egui::Layout::left_to_right(egui::Align::Center),
         add,
     );
+}
+
+/// Gruppo della larghezza misurata: `vertical_centered` lo mette in asse.
+fn center_cluster(ui: &mut egui::Ui, width: f32, height: f32, add: impl FnOnce(&mut egui::Ui)) {
+    ui.allocate_ui_with_layout(
+        egui::vec2(width.min(ui.available_width()), height),
+        egui::Layout::left_to_right(egui::Align::Center),
+        add,
+    );
+}
+
+fn text_width(ui: &egui::Ui, text: &str, font: egui::FontId) -> f32 {
+    ui.ctx()
+        .fonts_mut(|f| f.layout_no_wrap(text.to_owned(), font, theme::text()))
+        .size()
+        .x
 }
 
 /// Riquadro di un permesso: icona grande, clic per accendere o spegnere.
