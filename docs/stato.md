@@ -4,7 +4,8 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 
 ## Dove siamo (25 dicembre 2026)
 
-- **Design TERS (25/12, richiesta di Dima):** il prodotto usa solo TERS Design System 1.0. Token in `crates/ui-common/src/theme.rs` (chiaro predefinito, scuro disponibile). Finestre cliente/tecnico/server, chat, console HTTPS e pagina telefono allineate. Anche `irss-ui-tech assisti` applica `theme::apply`. Marchio visibile TERS; codici `IRSS1-`/`IRSSJ-` invariati. Consensi di sicurezza invariati. Schermate di `documentazione/` ricatturate sul tema TERS. Prove locali: `cargo fmt`, clippy e test con e senza `sim-usb`, `cargo deny check`, `sim-usb` rifiutato in rilascio, `documentazione.py --controlla`. Pull request da mergiare quando Dima lo dice.
+- **Schermate TERS (25/12, richiesta di Dima):** le 41 schermate della galleria TERS 1.0 sono in [`documentazione/ters-pagine/`](../documentazione/ters-pagine/README.md). Pull request da mergiare quando Dima lo dice.
+- **Design TERS (25/12, richiesta di Dima):** il prodotto usa solo TERS Design System 1.0. Token in `crates/ui-common/src/theme.rs` (chiaro predefinito, scuro disponibile). Finestre cliente/tecnico/server, chat, console HTTPS e pagina telefono allineate. Anche `irss-ui-tech assisti` applica `theme::apply`. Marchio visibile TERS; codici `IRSS1-`/`IRSSJ-` invariati. Consensi di sicurezza invariati. Schermate di `documentazione/` ricatturate sul tema TERS. Prove locali: `cargo fmt`, clippy e test con e senza `sim-usb`, `cargo deny check`, `sim-usb` rifiutato in rilascio, `documentazione.py --controlla`. Su `main` dopo la PR #44.
 
 ## Dove siamo (24 dicembre 2026)
 
