@@ -607,14 +607,7 @@ pub fn start_session(
                                 Ok(false) => {}
                                 Err(e) => {
                                     s.decoder.reset();
-                                    // Atteso dopo un'immagine persa: quella
-                                    // intera è già chiesta, niente avviso.
-                                    if !matches!(
-                                        e,
-                                        irss_screen::ScreenError::Invalid("video without keyframe")
-                                    ) {
-                                        s.push_chat(format!("Screen: {e}"));
-                                    }
+                                    s.push_chat(format!("Screen: {e}"));
                                     let _ = out.try_send(Outgoing::Ctrl(b"need-full".to_vec()));
                                 }
                             }

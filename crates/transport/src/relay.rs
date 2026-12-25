@@ -110,9 +110,19 @@ enum Pipe {
 }
 
 impl Pipe {
-    fn close(&self) {
-        if let Pipe::Quic { conn, .. } = self {
-            conn.close(3u32.into(), b"no other peer");
+    fn close(self) {
+        match self {
+            Pipe::Quic { conn, send, recv } => {
+                conn.close(3u32.into(), b"no other peer");
+                drop((send, recv));
+            }
+            // Su TCP `close` deve chiudere davvero il socket: altrimenti
+            // un'attesa sostituita o scaduta resta aperta e l'handshake
+            // dell'altro capo non vede né dati né EOF.
+            Pipe::Tcp { stream, slot } => {
+                drop(stream);
+                drop(slot);
+            }
         }
     }
 }

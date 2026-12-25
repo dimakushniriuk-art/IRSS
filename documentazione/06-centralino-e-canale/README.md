@@ -6,7 +6,7 @@ Dopo «Accetta» i due capi aprono un canale TLS 1.3 da capo a capo, legato alle
 
 Lo schermo viaggia su datagrammi cifrati. I pezzi possono arrivare fuori ordine: si ricompongono e si consegnano in sequenza. Un datagramma più vecchio dell’ultimo consegnato si ignora. Se un pezzo manca davvero, oltre la finestra di riordino, si chiede un fotogramma intero, al più ogni 250 ms. Se i datagrammi continuano a non arrivare interi, o uno dei due capi è su TCP, lo schermo passa al flusso ordinato.
 
-Dopo una caduta la stessa sessione riprende: chat e file continuano, i comandi del tecnico dati nel frattempo si scartano.
+Dopo una caduta la stessa sessione riprende: chat e file continuano, i comandi del tecnico dati nel frattempo si scartano. Sul ripiego TCP, se un capo rientra mentre la sua attesa precedente è ancora nel relay, il relay chiude il socket vecchio: resta valida solo la connessione nuova.
 
 Un elenco di revoca più vecchio di quello in uso si rifiuta. Una cartella dei dati può essere usata da un solo centralino alla volta.
 
@@ -38,7 +38,7 @@ Sessioni viste dalla console (il centralino vede i nomi, non i contenuti):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `8a62bbc360b8d5ca908b350f5713d81680f9b1af6abacfd1ea0064f8e6ecfcc6`
+- Impronta dei sorgenti: `83a4cc8fc9f87972d83ad5686d123877922f2d5ec56b2f7455887d46f01ba584`
 - Sorgenti: `crates/server`, `crates/transport`
 - Programmi: `irss-server`
 

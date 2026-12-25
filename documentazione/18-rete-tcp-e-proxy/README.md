@@ -2,7 +2,7 @@
 
 Il centralino ascolta la stessa porta in UDP (QUIC) e TCP (TLS). Il client prova QUIC per circa 2 secondi; se UDP è bloccato passa a TLS/TCP. Con `proxy` usa solo TCP e HTTP CONNECT.
 
-Molte reti industriali lasciano passare solo TCP/443 o un proxy in uscita. Sul ripiego TCP lo schermo passa sul flusso ordinato. Il telefono resta su QUIC/UDP per il media.
+Molte reti industriali lasciano passare solo TCP/443 o un proxy in uscita. Sul ripiego TCP lo schermo passa sul flusso ordinato. Il telefono resta su QUIC/UDP per il media. Se lo stesso capo rientra prima che arrivi l’altro, il relay chiude l’attesa TCP precedente.
 
 Se il centralino non risponde, il cliente riprova con attesa 1-2-4-8 secondi e lo mostra in finestra. Il certificato del centralino è fissato: se cambia, i programmi lo rifiutano.
 
@@ -30,7 +30,7 @@ Il programma del tecnico mostra se il centralino è raggiungibile e il ritardo:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `447edf9a183eca101641fabf0ef73fedc7fd1a7a71eed397cae07ecfd7d4fa19`
+- Impronta dei sorgenti: `9c4904dbfaabe8fe8d6e52b8c74a959d2bcf840ec4a968035a534597a5989f5a`
 - Sorgenti: `crates/transport`, `crates/server`
 - Programmi: `irss-server`
 

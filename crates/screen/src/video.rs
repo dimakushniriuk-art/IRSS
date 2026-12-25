@@ -280,10 +280,12 @@ impl VideoDecoder {
             self.dec = Some(vp8_decoder::Decoder::new());
             self.pic = None;
         }
-        let dec = self
-            .dec
-            .as_mut()
-            .ok_or(ScreenError::Invalid("video without keyframe"))?;
+        // Un delta senza immagine chiave: il decoder è già in attesa
+        // (reset o pezzo perso). Ignorarlo evita di chiedere un fotogramma
+        // intero a ogni delta, che sulla rete scarsa riempirebbe il canale.
+        let Some(dec) = self.dec.as_mut() else {
+            return Ok(false);
+        };
         match dec.decode(data) {
             Ok(Some(p)) => {
                 // Un delta del flusso precedente, arrivato in ritardo, ha
