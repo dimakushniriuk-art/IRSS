@@ -30,7 +30,7 @@ Ricerca dei testi di sicurezza, versione precedente:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `fd5dc49637f6efb6ff513d83c9be456595a5d03cc19f67518a527d7663f76c62`
+- Impronta dei sorgenti: `3a0d5fd2a3713a14d1e7feaa19f9a55188f55cc551f3f85306f5bd5d0b3e81cd`
 - Sorgenti: `crates/chat`, `crates/ui-common`
 - Programmi: `ters-ui-client`, `ters-ui-tech`
 

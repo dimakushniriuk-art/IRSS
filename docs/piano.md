@@ -7,6 +7,7 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 ## Cosa resta da fare (riepilogo, 25 dicembre 2026)
 
 - [x] Design system TERS e rinomina completa IRSS → TERS (richiesta di Dima, 25/12): tema scuro/chiaro, logo, icone, console, telefono, crate, prefissi, documenti. Pull request da mergiare quando Dima lo dice. Dettaglio: [piano-ters.md](piano-ters.md).
+- [~] Revisione visiva pagina per pagina (richiesta di Dima, 25/12): prima pagina cliente (PIN) rifatta; si aspetta la conferma prima delle altre.
 - [ ] Collaudo Windows, DPI, chiavette vere e telefoni veri sul nuovo aspetto TERS.
 - [ ] Rifare le schermate di `documentazione/` delle sessioni (Accetta, barra, chat, file) con il tema TERS.
 

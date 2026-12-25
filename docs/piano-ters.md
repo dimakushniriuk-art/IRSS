@@ -28,6 +28,13 @@ Checklist di collaudo: [collaudo-ters.md](collaudo-ters.md).
 
 Dopo ogni blocco: schermata vera della superficie toccata.
 
+## Revisione pagina per pagina (25/12, richiesta di Dima)
+
+Dima ha chiesto di correggere logo e icone e di rifare il design una pagina alla volta. Si parte dalla prima pagina del cliente (chiave e PIN). Le pagine successive si toccano solo dopo la sua conferma.
+
+- [x] Prima pagina cliente: lockup master, icone Key/Lock, stato chiave.
+- [ ] Pagine successive, dopo conferma di Dima.
+
 ## Fuori da questa sessione cloud
 
 Collaudo su PC Windows di Dima, DPI 125–200%, chiavette già programmate, telefoni veri. Si dichiarano non provati.

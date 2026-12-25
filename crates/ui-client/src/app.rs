@@ -466,13 +466,13 @@ impl ClientApp {
             return;
         };
         let narrow = theme::stacked(ui, 560.0);
-        ui.add_space(if narrow { 8.0 } else { 24.0 });
+        ui.add_space(if narrow { 12.0 } else { 36.0 });
         ui.vertical_centered(|ui| {
-            let side = if narrow { 88.0 } else { 120.0 };
+            let side = if narrow { 56.0 } else { 72.0 };
             let (r, _) = ui.allocate_exact_size(egui::vec2(side, side), egui::Sense::hover());
             ui.painter().circle_filled(
                 r.center(),
-                side * 0.46,
+                side * 0.48,
                 if found.is_empty() {
                     theme::bg_deep()
                 } else {
@@ -481,50 +481,70 @@ impl ClientApp {
             );
             art::paint_icon(
                 ui.painter(),
-                r.shrink(side * 0.28),
+                r.shrink(side * 0.22),
                 Icon::Key,
-                if found.is_empty() {
-                    theme::muted()
-                } else {
-                    theme::accent()
-                },
+                theme::text(),
             );
-            ui.label(theme::kicker(t.assistenza_remota, theme::accent()));
+            ui.add_space(16.0);
             ui.label(bold(
                 if found.is_empty() {
                     t.inserisci_chiave
                 } else {
                     t.scrivi_pin
                 },
-                if narrow { 26.0 } else { 34.0 },
+                if narrow { 26.0 } else { 32.0 },
             ));
-            art::icon(ui, Icon::Lock, 16.0, theme::muted()).on_hover_text(t.senza_chiave);
         });
-        ui.add_space(8.0);
+        ui.add_space(12.0);
         let mut go = false;
         ui.vertical_centered(|ui| {
             if let Some(e) = error {
                 ui.label(RichText::new(e.as_str()).color(theme::danger_text()));
+                ui.add_space(8.0);
             }
             if found.is_empty() {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label(RichText::new(t.chiave_da_sola).color(theme::muted()));
+                    ui.label(RichText::new(t.chiave_da_sola).color(theme::text_secondary()));
                 });
                 return;
             }
             if found.len() == 1 {
-                ui.label(
-                    RichText::new(f1(t.chiave_trovata, found[0].display())).color(theme::muted()),
+                let label = f1(t.chiave_trovata, found[0].display());
+                let text_w = ui
+                    .ctx()
+                    .fonts_mut(|f| {
+                        f.layout_no_wrap(
+                            label.clone(),
+                            egui::FontId::proportional(14.0),
+                            theme::text_secondary(),
+                        )
+                    })
+                    .size()
+                    .x;
+                let row_w = (20.0 + 6.0 + text_w).min(ui.available_width());
+                ui.allocate_ui_with_layout(
+                    egui::vec2(row_w, 24.0),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        art::icon(ui, Icon::Lock, 20.0, theme::text())
+                            .on_hover_text(t.senza_chiave);
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(label).color(theme::text_secondary()));
+                    },
                 );
             } else {
-                egui::ComboBox::from_label(t.chiave)
-                    .selected_text(found[*chosen].display().to_string())
-                    .show_ui(ui, |ui| {
-                        for (i, f) in found.iter().enumerate() {
-                            ui.selectable_value(chosen, i, f.display().to_string());
-                        }
-                    });
+                ui.horizontal(|ui| {
+                    art::icon(ui, Icon::Lock, 20.0, theme::text()).on_hover_text(t.senza_chiave);
+                    ui.add_space(6.0);
+                    egui::ComboBox::from_label(t.chiave)
+                        .selected_text(found[*chosen].display().to_string())
+                        .show_ui(ui, |ui| {
+                            for (i, f) in found.iter().enumerate() {
+                                ui.selectable_value(chosen, i, f.display().to_string());
+                            }
+                        });
+                });
             }
             ui.add_space(10.0);
             let row_w = theme::fit_width(400.0, ui.available_width());
@@ -1016,6 +1036,12 @@ impl eframe::App for ClientApp {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     brand::paint_lockup(ui, 28.0);
+                    ui.add_space(12.0);
+                    ui.label(
+                        RichText::new("Operator")
+                            .color(theme::text_secondary())
+                            .size(14.0),
+                    );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         theme::theme_toggle(ui);
                     });
