@@ -4,7 +4,7 @@ Prova su un solo PC Windows 10/11, con chiavi simulate (solo sviluppo).
 
 **Procedura completa con caselle da spuntare e script `.bat` numerati: [collaudo-windows.md](collaudo-windows.md).** Qui sotto i dettagli degli script PowerShell.
 
-Pacchetto da usare (solo sviluppo): scaricare `irss-prova-windows` da GitHub Actions, estrarlo, poi `PREPARA-CHIAVETTE.bat` e `AVVIA-SERVER.bat`. Sulle chiavette: `IRSS\AVVIA-TECNICO.bat` (PIN `222222`) e `IRSS\AVVIA-CLIENTE.bat` (PIN `123456`). Il server resta acceso sul PC del tecnico.
+Pacchetto da usare (solo sviluppo): scaricare `irss-prova-windows` da GitHub Actions, estrarlo, poi `PREPARA-CHIAVETTE.bat` e `AVVIA-SERVER.bat`. Non incollare `configura-chiavetta.ps1` in PowerShell. Sulle chiavette: `IRSS\AVVIA-TECNICO.bat` (PIN `222222`) e `IRSS\AVVIA-CLIENTE.bat` (PIN `123456`). Il server resta acceso sul PC del tecnico.
 
 Gli script numerati e `IRSS-server.bat` / `IRSS-cliente.bat` / `IRSS-tecnico.bat` restano nel repository per il collaudo lungo; non stanno più nel pacchetto scaricabile.
 

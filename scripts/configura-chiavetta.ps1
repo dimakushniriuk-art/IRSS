@@ -21,6 +21,13 @@ param(
     [string]$CartellaProva = ""
 )
 $ErrorActionPreference = "Stop"
+# Incollato in una finestra PowerShell, $PSScriptRoot e' vuoto: la cartella
+# del pacchetto non si trova e il registro non si puo' scrivere.
+if ([string]::IsNullOrWhiteSpace($PSScriptRoot)) {
+    Write-Host "Non incollare questo file in PowerShell."
+    Write-Host "Chiudi questa finestra, apri la cartella del pacchetto e avvia PREPARA-CHIAVETTE.bat."
+    exit 1
+}
 $B = $PSScriptRoot
 $D = $B
 New-Item -ItemType Directory -Force $D | Out-Null
@@ -350,7 +357,7 @@ if ($CartellaProva) {
     exit 0
 }
 
-if (-not $Ruolo) { throw "serve -Ruolo cliente|tecnico|entrambe" }
+if (-not $Ruolo) { throw "Avvia PREPARA-CHIAVETTE.bat nella cartella del pacchetto." }
 
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) { throw "serve l'amministratore per formattare: avvia il file .bat (lo chiede da solo)" }

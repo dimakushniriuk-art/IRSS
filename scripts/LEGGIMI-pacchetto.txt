@@ -8,6 +8,7 @@ Nella cartella usa solo questi due file:
    Prepara le due chiavette USB (prima il tecnico, poi il cliente).
    Ogni chiavetta viene formattata: tutti i dati sulla chiavetta si cancellano.
    Windows chiede i permessi di amministratore.
+   Avvia solo questo file. Non aprire e non incollare configura-chiavetta.ps1.
 
 2. AVVIA-SERVER.bat
    Accende il server sul PC principale del tecnico.
