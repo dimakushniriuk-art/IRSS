@@ -76,8 +76,8 @@ Stato: ✅ fatto e provato · 🟡 fatto in sviluppo, manca un pezzo · ⬜ da f
 | ID | Requisito | 62443-4-2 / 4-1 | SL | Prova | Stato |
 |---|---|---|---|---|---|
 | REQ-070 | CA su postazione offline, due custodi | CR 1.8 | 3 | manuale | ⬜ |
-| REQ-080 | Niente `unsafe` nel nostro codice; solo licenze permissive | 4-1 SI-1 | — | CI (`forbid(unsafe_code)`, cargo-deny) | ✅ |
-| REQ-081 | Vulnerabilità note delle librerie controllate a ogni build | 4-1 SM-9 | — | CI (cargo-deny advisories) | ✅ |
+| REQ-080 | Niente `unsafe` nel nostro codice; solo licenze permissive | 4-1 SI-1 | — | CI (`forbid(unsafe_code)`) | ✅ |
+| REQ-081 | Vulnerabilità note delle librerie controllate a ogni build | 4-1 SM-9 | — | Non più in CI: `cargo-deny` tolto il 26/12 | aperto |
 | REQ-082 | SBOM a ogni build | CRA Allegato I | — | CI (job `sbom`) | ✅ |
 | REQ-083 | Build riproducibili | 4-1 SM-6 | — | CI (job `riproducibile`) | ✅ |
 

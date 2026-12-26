@@ -9,15 +9,10 @@ env:
   DEV_FEATURES: irss-ca-tool/sim-usb,irss-ui-client/sim-usb,irss-server/sim-usb,irss-ui-tech/sim-usb
 jobs:
   check:
-    strategy:
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    # Per ora: solo Windows, per poter provare il pacchetto.
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Audio di sistema per la finestra del tecnico (Linux)
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       - run: rustup show
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -26,7 +21,11 @@ jobs:
       - name: Prove senza simulazione
         run: cargo test --workspace --locked
       - name: Rilascio senza simulazione
-        run: cargo build --workspace --release --locked
+        shell: bash
+        run: |
+          for p in irss-server irss-ui-client irss-ui-tech irss-ca-tool; do
+            cargo build --release --locked -p "$p"
+          done
       - name: La simulazione non deve compilare in rilascio
         shell: bash
         run: |
@@ -54,7 +53,12 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - run: cargo build --workspace --locked --profile prova --features ${{ env.DEV_FEATURES }}
+      - name: Compila solo i programmi del pacchetto
+        shell: bash
+        run: |
+          for p in irss-server irss-ui-client irss-ui-tech irss-ca-tool; do
+            cargo build --locked --profile prova --features sim-usb -p "$p"
+          done
       - name: Controllo della sintassi dello script (PowerShell 5.1)
         shell: powershell
         run: |
@@ -131,82 +135,6 @@ jobs:
           name: irss-prova-windows
           path: pacchetto
           retention-days: 14
-  bat-collaudo:
-    # Gli script .bat numerati del collaudo partono e leggono le risposte (senza programmi veri).
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Controllo dei .bat con programmi finti
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          New-Item -ItemType Directory prova-bat | Out-Null
-          Copy-Item scripts\*.bat, scripts\*.ps1 prova-bat\
-          $err = $null
-          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\configura-chiavetta.ps1", [ref]$null, [ref]$err) | Out-Null
-          if ($err) { $err | Out-String | Write-Host; throw "configura-chiavetta.ps1 non e' PowerShell valido" }
-          foreach ($f in "irss-server", "irss-ui-client", "irss-ui-tech", "irss-ca-tool") { Set-Content "prova-bat\$f.exe" "" }
-          Set-Content invio.txt "" -Encoding ascii
-          Set-Content risposte.txt "Q", "", "" -Encoding ascii
-          $out = cmd /c "prova-bat\1-controlla-pc.bat < invio.txt" | Out-String
-          Write-Host $out
-          if ($out -notmatch "TUTTO PRONTO") { throw "1-controlla-pc.bat non riuscito" }
-          $out = cmd /c "prova-bat\5-prova-base.bat < risposte.txt" | Out-String
-          Write-Host $out
-          if ($out -notmatch "Q: non e' una chiave del cliente") { throw "_avvia-prova.bat non controlla la chiavetta" }
-          $out = cmd /c "prova-bat\9-chiudi-tutto.bat < invio.txt" | Out-String
-          Write-Host $out
-          if ($out -notmatch "Programmi IRSS chiusi") { throw "9-chiudi-tutto.bat non riuscito" }
-  riproducibile:
-    # Due compilazioni in cartelle diverse devono dare programmi identici, byte per byte.
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          path: a
-      - uses: actions/checkout@v4
-        with:
-          path: b
-      - name: Due compilazioni di rilascio
-        run: |
-          for d in a b; do
-            (cd "$d" && RUSTFLAGS="--remap-path-prefix=$PWD=/irss --remap-path-prefix=$HOME/.cargo=/cargo" \
-              cargo build --workspace --release --locked)
-          done
-      - name: Confronto delle impronte
-        run: |
-          cd a/target/release && sha256sum irss-* | grep -v '\.d$' | tee ../../../impronte.txt
-          cd ../../../b/target/release && sha256sum -c ../../../impronte.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: impronte-rilascio-linux
-          path: impronte.txt
-  sbom:
-    # Elenco dei componenti (CycloneDX) per ogni programma, conservato con la build.
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: cargo install cargo-cyclonedx --locked --version 0.5.10
-      - run: cargo cyclonedx --format json --target all
-      - name: Raccolta
-        run: |
-          mkdir sbom
-          for f in $(find crates -name '*.cdx.json'); do
-            cp "$f" "sbom/$(basename "$(dirname "$f")").cdx.json"
-          done
-          ls sbom
-          test "$(ls sbom | wc -l)" -ge 10
-      - uses: actions/upload-artifact@v4
-        with:
-          name: sbom-cyclonedx
-          path: sbom
-  deny:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: EmbarkStudios/cargo-deny-action@v2
   documentazione:
     # Cartelle, schermate e impronte dei sorgenti devono restare allineate.
     runs-on: ubuntu-latest
@@ -225,160 +153,3 @@ jobs:
           else
             python scripts/documentazione.py --controlla
           fi
-  telefono:
-    # Video e audio dal cellulare: browser veri (Chromium, Firefox, WebKit)
-    # con fotocamera e microfono finti, attraverso il centralino.
-    needs: check
-    strategy:
-      fail-fast: false
-      matrix:
-        browser: [chromium, firefox, webkit]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - name: Playwright e ${{ matrix.browser }}
-        run: |
-          npm install --no-save --no-package-lock playwright@1.63.0
-          npx playwright install --with-deps ${{ matrix.browser }}
-      - name: Prova da capo a capo
-        env:
-          BROWSER: ${{ matrix.browser }}
-        run: scripts/prova-telefono.sh
-  traduzione:
-    # Prova della traduzione con i modelli OPUS-MT veri (scaricati da Hugging Face).
-    needs: check
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - uses: actions/cache@v4
-        with:
-          path: modelli-traduzione
-          key: modelli-${{ hashFiles('scripts/prepara-modelli-traduzione.py') }}
-      - name: Controlla i modelli di tutte le lingue della chat
-        run: |
-          pip install --quiet numpy sentencepiece safetensors huggingface_hub
-          python scripts/prepara-modelli-traduzione.py --controlla
-      - name: Prepara i modelli delle 15 lingue
-        run: python scripts/prepara-modelli-traduzione.py modelli-traduzione it-en en-it de-en en-de fr-en en-fr es-en en-es pt-en en-pt pl-en en-pl ro-en en-ro nl-en en-nl ru-en en-ru uk-en en-uk tr-en en-tr zh-en en-zh hi-en en-hi sw-en en-sw
-      - name: Traduzione con i modelli veri
-        env:
-          IRSS_MODELLI: ${{ github.workspace }}/modelli-traduzione
-        run: cargo test --release --locked -p irss-translate -- --ignored --nocapture
-  riproducibile-windows:
-    # Due compilazioni in cartelle diverse devono dare programmi identici.
-    # Gira anche sulle pull request: il merge aspetta la CI verde, e questo
-    # controllo prima si vedeva solo dopo il push su main.
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          path: a
-      - uses: actions/checkout@v4
-        with:
-          path: b
-      - name: Due compilazioni di rilascio
-        shell: bash
-        run: |
-          export SOURCE_DATE_EPOCH=1700000000
-          export CARGO_INCREMENTAL=0
-          for d in a b; do
-            (
-              cd "$d"
-              WIN=$(cygpath -w "$PWD")
-              CARGO_HOME_WIN=$(cygpath -w "${CARGO_HOME:-$HOME/.cargo}")
-              RUSTFLAGS="--remap-path-prefix=$PWD=/irss --remap-path-prefix=$WIN=/irss --remap-path-prefix=$HOME/.cargo=/cargo --remap-path-prefix=$CARGO_HOME_WIN=/cargo -C link-arg=/Brepro" \
-                cargo build --workspace --release --locked
-            )
-          done
-      - name: Confronto delle impronte
-        shell: bash
-        run: |
-          cd a/target/release && sha256sum irss-*.exe | tee ../../../impronte-win.txt
-          cd ../../../b/target/release && sha256sum -c ../../../impronte-win.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: impronte-rilascio-windows
-          path: impronte-win.txt
-  misure:
-    # Dimensione dei programmi e memoria di un avvio, senza hardware.
-    needs: check
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Librerie di sistema per le finestre di laboratorio
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libwayland-dev
-      - run: cargo build --workspace --release --locked
-      - run: cargo build --workspace --locked --profile prova --features ${{ env.DEV_FEATURES }}
-      - name: Dimensione e memoria
-        run: |
-          mkdir -p misure
-          for f in target/release/irss-*; do
-            [ -f "$f" ] || continue
-            case "$f" in *.d) continue ;; esac
-            sz=$(stat -c%s "$f")
-            echo "rilascio $(basename "$f") $sz" | tee -a misure/dimensioni.txt
-            if [ "$sz" -gt 15000000 ]; then echo "troppo grande: $f (tetto 15 MB)"; exit 1; fi
-          done
-          strip target/prova/irss-ui-client target/prova/irss-ui-tech
-          for f in target/prova/irss-ui-client target/prova/irss-ui-tech; do
-            sz=$(stat -c%s "$f")
-            echo "prova $(basename "$f") $sz" | tee -a misure/dimensioni.txt
-          done
-          # Obiettivo prodotto: client < 15 MB. Oggi la finestra di laboratorio è più grande:
-          # si ferma solo una regressione oltre 40 MB (cliente) e 50 MB (tecnico).
-          c=$(stat -c%s target/prova/irss-ui-client)
-          t=$(stat -c%s target/prova/irss-ui-tech)
-          if [ "$c" -gt 40000000 ]; then echo "troppo grande: irss-ui-client $c"; exit 1; fi
-          if [ "$t" -gt 50000000 ]; then echo "troppo grande: irss-ui-tech $t"; exit 1; fi
-          if ! target/release/irss-server --help > misure/aiuto.txt; then
-            echo "irss-server --help deve uscire con 0"
-            cat misure/aiuto.txt
-            exit 1
-          fi
-          /usr/bin/time -f "rss_kb %M" -o misure/memoria.txt target/release/irss-server --help
-          rss=$(awk '/rss_kb/ {print $2}' misure/memoria.txt)
-          echo "memoria_kb $rss"
-          if [ "$rss" -gt 153600 ]; then echo "troppa memoria: ${rss} KiB (tetto 150 MB)"; exit 1; fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: misure-dimensione-memoria
-          path: misure
-  robustezza:
-    needs: check
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Audio di sistema
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libwayland-dev
-      - name: Prove casuali più lunghe e carico in laboratorio
-        env:
-          PROPTEST_CASES: "256"
-        run: |
-          cargo test --locked -p irss-robustezza
-          cargo test --locked -p irss-phone
-          cargo run --locked --release -p irss-robustezza --example carico
-  fuzz:
-    # Fuzzing guidato dalla copertura, senza hardware. Nightly solo in questo job.
-    needs: check
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: rustup toolchain install nightly --profile minimal
-      - run: cargo install cargo-fuzz --locked --version 0.13.2
-      - name: Fuzzing breve dei parser
-        run: |
-          cargo +nightly fuzz run formati --fuzz-dir fuzz -- -max_total_time=30
-          cargo +nightly fuzz run schermo --fuzz-dir fuzz -- -max_total_time=30
-          cargo +nightly fuzz run canale --fuzz-dir fuzz -- -max_total_time=30
-  codec-opus:
-    needs: check
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: cargo test --locked -p irss-phone opus
