@@ -12,6 +12,8 @@ Il codice è firmato dalla chiave della macchina, vale pochi minuti e una sola v
 
 La lettura del QR dalla fotocamera non è ancora fatta.
 
+Nel crate `proto` c’è già la logica del codice monouso del nuovo collegamento (6 o 8 caratteri, stati in memoria). Le finestre usano ancora il QR `IRSS1-` finché non arriva la fase interfaccia.
+
 ## Schermate
 
 Codice sul PC del cliente:
@@ -36,7 +38,7 @@ Stesso codice con anche il permesso file:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `1b0fd52f507f946fb24cc16f3561ad5e686099b6acecaa3b946bd2d9c8387bd3`
+- Impronta dei sorgenti: `3c3d0257674955776130b218c11f4550c087ae9d65b103b09f883b574f03aafe`
 - Sorgenti: `crates/proto`, `crates/ui-client/src/qr.rs`, `crates/ui-tech/src/codice.rs`
 - Programmi: `irss-ui-client`, `irss-server`
 
