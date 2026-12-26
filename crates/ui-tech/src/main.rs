@@ -15,6 +15,8 @@ mod audio;
 mod cellulare;
 #[cfg_attr(not(feature = "sim-usb"), allow(dead_code))]
 mod codice;
+#[cfg(feature = "sim-usb")]
+mod collega;
 #[cfg_attr(not(feature = "sim-usb"), allow(dead_code))]
 mod config;
 #[cfg_attr(not(feature = "sim-usb"), allow(dead_code))]
@@ -43,7 +45,11 @@ Commands:
       --lingua: technician's chat language (default it). --modelli: folder of the OPUS-MT
       translation models (default: modelli-traduzione next to the program).
       --chiave-registri: public log key; at the end of the session the log is signed,
-      encrypted and delivered to the broker (without it: readable copy only on this PC)";
+      encrypted and delivered to the broker (without it: readable copy only on this PC)
+  collega --server IP:PORT --cert-server FILE --usb DIR --radice FILE --revoche FILE --codice CODE
+      new connection with the customer's one-time code and simulated keys, no PIN.
+      Looks up the code, sends the signed request, waits for consent and opens
+      the encrypted channel. Windows stay as they are until the interface phase.";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -69,6 +75,10 @@ fn run(args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
         None | Some("finestra") => gui(args),
         Some("assisti") => assisti(args),
+        Some("collega") => {
+            let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+            rt.block_on(collega::cli(args))
+        }
         _ => Err(HELP.into()),
     }
 }

@@ -12,7 +12,7 @@ Il codice è firmato dalla chiave della macchina, vale pochi minuti e una sola v
 
 La lettura del QR dalla fotocamera non è ancora fatta.
 
-Nel crate `proto` c’è la logica del codice monouso del nuovo collegamento (6 o 8 caratteri, stati in memoria). Il centralino lo verifica, lo prenota e lo consuma. Le finestre usano ancora il QR `IRSS1-` finché non arriva la fase interfaccia.
+Nel crate `proto` c’è la logica del codice monouso del nuovo collegamento (6 o 8 caratteri, stati in memoria). Il centralino lo verifica, lo prenota e lo consuma. I comandi `collega` di cliente e tecnico usano già quel codice. Le finestre usano ancora il QR `IRSS1-` finché non arriva la fase interfaccia.
 
 ## Schermate
 
@@ -38,7 +38,7 @@ Stesso codice con anche il permesso file:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `df214d027fa84039f6596acec46125ea557f761dc6c5654c106d67afdb0bc8ff`
+- Impronta dei sorgenti: `788490941d071980654252cd768b150504495005be032dcd9add680fd50e31b2`
 - Sorgenti: `crates/proto`, `crates/ui-client/src/qr.rs`, `crates/ui-tech/src/codice.rs`
 - Programmi: `irss-ui-client`, `irss-server`
 
@@ -67,6 +67,10 @@ Commands:
       in it when approved, otherwise in English.
       --chiave-registri: public log key; the session log is signed, encrypted and
       delivered to the broker (without it: readable copy only on this PC)
+  collega --server IP:PORT --cert-server FILE --usb DIR --radice FILE --revoche FILE [--consenti completo|parziale] [--mouse] [--tastiera] [--file] [--si]
+      new connection with a one-time code and simulated keys, no PIN. Prints the
+      first part, waits for the technician, verifies the certificate alone, then
+      opens the encrypted channel. Windows stay as they are until the interface phase.
 ```
 
 ### Comandi di `irss-server`

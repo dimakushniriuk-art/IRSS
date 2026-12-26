@@ -2,6 +2,7 @@
 //! Viaggiano sullo stesso canale QUIC del relay, in CBOR.
 
 use crate::ProtoError;
+use crate::connect::ConsentGrant;
 use crate::party::{PartyOp, PartyView};
 use crate::session::Profile;
 use crate::signed::{from_cbor, to_cbor};
@@ -201,6 +202,51 @@ pub enum ApiRequest {
         /// Firma della chiave di installazione.
         #[serde(with = "serde_bytes")]
         install_sig: Vec<u8>,
+        /// Identificativo di sessione creato dal tecnico.
+        session_id: [u8; 16],
+        /// Certificato del tecnico, CBOR.
+        #[serde(with = "serde_bytes")]
+        cert: Vec<u8>,
+        /// Dati effimeri del tecnico per il nuovo canale.
+        ephemeral: [u8; 32],
+    },
+    /// La macchina chiede se c'è una richiesta del nuovo collegamento.
+    PendingConnect {
+        /// Token di login della macchina.
+        token: [u8; 16],
+    },
+    /// Il cliente consente o rifiuta, con firma di approvazione.
+    ConsentResponse {
+        /// Token di login della macchina.
+        token: [u8; 16],
+        /// Sessione.
+        session_id: [u8; 16],
+        /// Vero = Consenti.
+        accept: bool,
+        /// Completo o parziale.
+        grant: ConsentGrant,
+        /// Certificato della macchina, CBOR.
+        #[serde(with = "serde_bytes")]
+        cert: Vec<u8>,
+        /// Dati effimeri del cliente.
+        ephemeral: [u8; 32],
+        /// Identificativo dell'installazione.
+        install_id: String,
+        /// Numero casuale del server.
+        nonce: [u8; 32],
+        /// Firma della chiave hardware.
+        #[serde(with = "serde_bytes")]
+        hw_sig: Vec<u8>,
+        /// Firma della chiave di installazione.
+        #[serde(with = "serde_bytes")]
+        install_sig: Vec<u8>,
+    },
+    /// Il tecnico chiede l'esito del consenso.
+    ConnectState {
+        /// Token di login del tecnico.
+        token: [u8; 16],
+        /// Sessione.
+        session_id: [u8; 16],
     },
     /// Il cliente consente: il codice si brucia.
     ConsumeCode {
@@ -378,6 +424,81 @@ pub enum ApiResponse {
         /// Macchina.
         machine: String,
     },
+    /// Richiesta di collegamento inoltrata, con sessione.
+    ConnectOffered {
+        /// Sessione.
+        session_id: [u8; 16],
+    },
+    /// Richiesta in attesa per la macchina, se c'è.
+    PendingConnect(Option<PendingConnectView>),
+    /// Esito del consenso, visto dal tecnico.
+    ConnectWait(ConnectWait),
+}
+
+/// Richiesta del nuovo collegamento vista dal cliente.
+/// Il cliente verifica da solo certificato e firma: non si fida del server.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingConnectView {
+    /// Sessione.
+    pub session_id: [u8; 16],
+    /// Prima parte.
+    pub first: SecretCode,
+    /// Seconda parte.
+    pub second: SecretCode,
+    /// Certificato del tecnico.
+    #[serde(with = "serde_bytes")]
+    pub cert: Vec<u8>,
+    /// Dati effimeri del tecnico.
+    pub ephemeral: [u8; 32],
+    /// Numero casuale firmato dal tecnico.
+    pub nonce: [u8; 32],
+    /// Firma hardware del tecnico.
+    #[serde(with = "serde_bytes")]
+    pub hw_sig: Vec<u8>,
+    /// Installazione del tecnico.
+    pub install_id: String,
+    /// Seriale della chiave del tecnico.
+    pub key_serial: String,
+    /// Nome del tecnico, dal certificato verificato dal centralino.
+    pub technician: String,
+    /// Ruolo o azienda.
+    pub technician_org: String,
+    /// Entro quando rispondere.
+    pub answer_by: u64,
+}
+
+/// Stato della richiesta di collegamento, visto dal tecnico.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ConnectWait {
+    /// In attesa del cliente.
+    Pending,
+    /// Il cliente ha consentito.
+    Accepted {
+        /// Consenso firmato.
+        grant: ConsentGrant,
+        /// Profilo della sessione.
+        profile: Profile,
+        /// Certificato della macchina.
+        #[serde(with = "serde_bytes")]
+        cert: Vec<u8>,
+        /// Dati effimeri del cliente.
+        ephemeral: [u8; 32],
+        /// Numero casuale firmato dal cliente.
+        nonce: [u8; 32],
+        /// Firma hardware del cliente.
+        #[serde(with = "serde_bytes")]
+        hw_sig: Vec<u8>,
+        /// Installazione del cliente.
+        install_id: String,
+        /// Seriale della chiave del cliente.
+        key_serial: String,
+        /// Macchina.
+        machine: String,
+    },
+    /// Il cliente ha rifiutato.
+    Rejected,
+    /// Nessuna risposta in tempo.
+    TimedOut,
 }
 
 /// `Option<Vec<u8>>` come byte CBOR.

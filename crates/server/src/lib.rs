@@ -9,6 +9,7 @@
 pub mod assoc;
 pub mod audit;
 pub mod codici;
+pub mod collegamento;
 pub mod console;
 pub mod party;
 pub mod store;
@@ -247,6 +248,8 @@ pub struct Broker {
     pub(crate) connect_nonces: HashMap<[u8; 32], codici::ConnectNonce>,
     /// Tentativi errati per seriale della chiave tecnico.
     pub(crate) attempts: HashMap<String, codici::Attempt>,
+    /// Richieste del nuovo collegamento: solo RAM.
+    pub(crate) connects: HashMap<Id, collegamento::LiveConnect>,
 }
 
 /// Sessione accettata: chi può consegnarne il registro (per 7 giorni).
@@ -296,6 +299,7 @@ impl Broker {
             assoc: assoc::AssocBook::default(),
             connect_nonces: HashMap::new(),
             attempts: HashMap::new(),
+            connects: collegamento::empty_connects(),
         }
     }
 
@@ -819,6 +823,7 @@ impl Broker {
         let logins = &self.logins;
         self.log_parts
             .retain(|k, _| logins.get(k).is_some_and(|s| s.expires >= now));
+        self.expire_connects(now);
         if changed || !self.store_ok {
             self.persist_or_flag();
         }
@@ -1511,20 +1516,67 @@ impl Broker {
                 nonce,
                 hw_sig,
                 install_sig,
-            } => match self.connect_code(
-                &token,
-                &first,
-                &second,
-                &install_id,
-                &nonce,
-                &hw_sig,
-                &install_sig,
+                session_id,
+                cert,
+                ephemeral,
+            } => match self.connect_request(
+                collegamento::ConnectOffer {
+                    token: &token,
+                    first: &first,
+                    second: &second,
+                    install_id: &install_id,
+                    nonce: &nonce,
+                    hw_sig: &hw_sig,
+                    install_sig: &install_sig,
+                    session_id,
+                    cert: &cert,
+                    ephemeral,
+                },
                 now,
             ) {
-                Ok(()) => ApiResponse::Done,
+                Ok(session_id) => ApiResponse::ConnectOffered { session_id },
                 Err(BrokerError::TooManyAttempts) => err(BrokerError::TooManyAttempts),
                 Err(_) => ApiResponse::Error(codici::INVALID_CODE.into()),
             },
+            ApiRequest::PendingConnect { token } => match self.pending_connect(&token, now) {
+                Ok(view) => ApiResponse::PendingConnect(view),
+                Err(e) => err(e),
+            },
+            ApiRequest::ConsentResponse {
+                token,
+                session_id,
+                accept,
+                grant,
+                cert,
+                ephemeral,
+                install_id,
+                nonce,
+                hw_sig,
+                install_sig,
+            } => match self.consent_response(
+                collegamento::ConsentOffer {
+                    token: &token,
+                    session_id,
+                    accept,
+                    grant,
+                    cert: &cert,
+                    ephemeral,
+                    install_id: &install_id,
+                    nonce: &nonce,
+                    hw_sig: &hw_sig,
+                    install_sig: &install_sig,
+                },
+                now,
+            ) {
+                Ok(_) => ApiResponse::Done,
+                Err(e) => err(e),
+            },
+            ApiRequest::ConnectState { token, session_id } => {
+                match self.connect_state(&token, &session_id, now) {
+                    Ok(wait) => ApiResponse::ConnectWait(wait),
+                    Err(e) => err(e),
+                }
+            }
             ApiRequest::ConsumeCode {
                 token,
                 first,
