@@ -28,7 +28,7 @@ La prova con due tecnici veri insieme resta da fare sul PC.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `8a69c43e4148bbd9db1c77073301026ff108c99ee38ea4c3431ba91dec378729`
+- Impronta dei sorgenti: `c30a58abbea38ab6e1ce27c114bf106917a771c720e0151ebbadc21bb3ada718`
 - Sorgenti: `crates/server`, `crates/ui-common`, `crates/ui-tech`, `crates/ui-client`
 - Programmi: `irss-ui-tech`, `irss-ui-client`
 
@@ -50,6 +50,10 @@ Commands:
       translation models (default: modelli-traduzione next to the program).
       --chiave-registri: public log key; at the end of the session the log is signed,
       encrypted and delivered to the broker (without it: readable copy only on this PC)
+  collega --server IP:PORT --cert-server FILE --usb DIR --radice FILE --revoche FILE --codice CODE
+      new connection with the customer's one-time code and simulated keys, no PIN.
+      Looks up the code, sends the signed request, waits for consent and opens
+      the encrypted channel. Windows stay as they are until the interface phase.
 ```
 
 ### Comandi di `irss-ui-client`
@@ -77,6 +81,10 @@ Commands:
       in it when approved, otherwise in English.
       --chiave-registri: public log key; the session log is signed, encrypted and
       delivered to the broker (without it: readable copy only on this PC)
+  collega --server IP:PORT --cert-server FILE --usb DIR --radice FILE --revoche FILE [--consenti completo|parziale] [--mouse] [--tastiera] [--file] [--si]
+      new connection with a one-time code and simulated keys, no PIN. Prints the
+      first part, waits for the technician, verifies the certificate alone, then
+      opens the encrypted channel. Windows stay as they are until the interface phase.
 ```
 
 <!-- fine-auto -->

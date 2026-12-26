@@ -4,6 +4,7 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 
 ## Dove siamo (26 dicembre 2026)
 
+- **Collegamento chiave e codice, fase 3 (26/12, ok di Dima):** sul ramo `cursor/collegamento-fase3-81ca`, sopra la fase 2 (PR #53), due programmi si collegano con chiavi simulate. Il tecnico preme Collegati; il centralino inoltra; il cliente verifica da solo certificato e firma; il consenso è completo o parziale (video sempre, mouse/tastiera/file a parte). Dopo il consenso il codice si brucia e i due capi aprono il canale TLS 1.3 già presente, legato alle chiavi. Togliere la chiave chiude. Una caduta di rete riprende entro 2 minuti con chiavi nuove, senza nuovo codice né nuovo consenso, solo se le chiavi restano inserite. Comandi di prova: `irss-ui-client collega` e `irss-ui-tech collega`. Le finestre e il QR `IRSS1-` restano. Da qui si riparte con la fase 4, dopo l’ok di Dima. Pull request da mergiare quando Dima lo dice.
 - **Collegamento chiave e codice, fase 2 (26/12, ok di Dima):** sul ramo `cursor/collegamento-fase2-81ca`, sopra la fase 1 (PR #52), il centralino verifica il nuovo codice. I codici stanno solo in RAM e spariscono al riavvio. Associazioni e autorizzazioni si leggono da `dati/associazioni.txt`, modificabile solo da chi è seduto a quella macchina. Servono due firme (chiave hardware e installazione). Il tecnico vede sempre «invalid code»; il motivo vero va nel registro senza il codice. Dopo 5 errori in 15 minuti la chiave del tecnico resta ferma 15 minuti. Il QR `IRSS1-` e `RequestSession` restano. Le finestre non cambiano. Da qui si riparte con la fase 3, dopo l’ok di Dima. Pull request da mergiare quando Dima lo dice.
 - **Collegamento chiave e codice, fase 1 (26/12, richiesta di Dima):** sul ramo `cursor/collegamento-fase1-81ca`, sopra l’ultimo stack (`cursor/windows-sessione-02d9`, PR #51), c’è la logica del nuovo collegamento. Codice monouso di 6 o 8 caratteri, alfabeto senza 0/1/I/O, stati in sola memoria, firme `IRSS/v1/connect`, controllo locale di certificato e ruolo, chiavi simulate apribili senza PIN. Le finestre e il QR `IRSS1-` restano come oggi. Pull request da mergiare quando Dima lo dice.
 - **Sessione Windows (26/12, richiesta di Dima):** si lavora sulla prova Windows con tecnico, cliente, server, pagina del telefono e traduttore della chat. Lo schermo su QUIC misura i datagrammi arrivati: la banda del video non resta più a circa 300 kbit/s. La cattura Windows aspetta un fotogramma intero (80 ms) invece di riusare troppo spesso l’immagine precedente. Mouse e tastiera restano dietro Accetta con Control acceso e ENABLE MOUSE AND KEYBOARD. La finestra del server accende la pagina HTTPS 8443 e il media UDP 3478 con certificato di prova. I modelli delle 15 lingue vanno nel pacchetto e sulla chiavetta del tecnico. Il job `pacchetto-prova-windows` compila ogni programma con `--features sim-usb` del solo pacchetto: con `-p` Cargo 1.97 rifiuta le feature degli altri programmi. Da provare sui due PC Windows: questa sessione non vede quelle macchine.
@@ -102,6 +103,7 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 
 | Data | Fatto | Perché |
 |---|---|---|
+| 2026-12-26 | Fase 3 del nuovo collegamento: inoltro, consenso completo/parziale, canale TLS esistente, chiusura e ripresa con chiavi nuove | Ok di Dima: due programmi si collegano con chiavi simulate, senza cambiare ancora le finestre |
 | 2026-12-25 | Relay: chiudere un’attesa TCP chiude il socket; prova di riconnessione più larga | La CI Windows cadeva sull’handshake dopo una caduta TCP, appesa fino al tetto di 135 s |
 | 2026-12-25 | Un delta VP8 senza immagine chiave si ignora, invece di far fallire il decoder | Sulla rete scarsa ogni delta dopo un reset chiedeva un fotogramma intero; la CI Windows cadeva su `rete_scarsa` con mediana oltre 1,5 s |
 | 2026-12-25 | Design TERS 1.0 su token, finestre, console e telefono; tema corallo sostituito | Dima ha consegnato il Design System TERS e ha chiesto di usarlo come unico sistema visivo |
@@ -179,6 +181,9 @@ $B/irss-server avvia --ascolta 127.0.0.1:4433 --cert-server server.der --radice 
 $B/irss-ui-client attendi --server 127.0.0.1:4433 --cert-server server.der --usb /percorso/chiavetta --pin 123456 --radice ca/radice.anchor --revoche ca/revoche.crl
 $B/irss-ui-client qr --usb /percorso/chiavetta --pin 123456 --server 127.0.0.1:4433 --cert-server server.der
 $B/irss-ui-tech assisti --server 127.0.0.1:4433 --cert-server server.der --usb /percorso/chiavetta-tecnico --pin 222222 --radice ca/radice.anchor --revoche ca/revoche.crl --codice IRSS1-...
+# Nuovo collegamento (fase 3), chiavi simulate senza PIN. Prima: associazioni.txt in ./dati
+$B/irss-ui-client collega --server 127.0.0.1:4433 --cert-server server.der --usb /percorso/chiavetta --radice ca/radice.anchor --revoche ca/revoche.crl --si --consenti completo
+$B/irss-ui-tech collega --server 127.0.0.1:4433 --cert-server server.der --usb /percorso/chiavetta-tecnico --radice ca/radice.anchor --revoche ca/revoche.crl --codice CODICE
 # Il tecnico apre una finestra con lo schermo del cliente (--senza-finestra: solo terminale).
 # Fuori da Windows il cliente invia uno schermo sintetico e stampa gli eventi invece di eseguirli.
 # Il cliente risponde a/v/c/r. Nella chat: /invia PERCORSO, /ok N (cliente), /lingua, /comando. Togliere la chiavetta del cliente: la sessione si chiude su entrambi i lati.
@@ -237,16 +242,16 @@ Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 | Crate | Stato |
 |---|---|
 | `core-crypto` | Fatto per la tappa 1 |
-| `proto` | Certificati, revoca, QR, anti-riuso (memoria o file; il centralino lo tiene in SQLite), base45, messaggi API, codice monouso e firme `IRSS/v1/connect` (`connect.rs`) |
-| `hwkey-client` | Interfaccia `HwKey`, simulazione USB, stub PIV (`piv.rs`) che rifiuta senza hardware |
+| `proto` | Certificati, revoca, QR, anti-riuso (memoria o file; il centralino lo tiene in SQLite), base45, messaggi API, codice monouso, firme `IRSS/v1/connect` e consenso completo/parziale (`connect.rs`) |
+| `hwkey-client` | Interfaccia `HwKey`, simulazione USB, identità di installazione (`install.rs`), stub PIV (`piv.rs`) che rifiuta senza hardware |
 | `hwkey-tech` | Interfaccia `TechKey`, simulazione USB, stub FIDO2 che rifiuta senza hardware |
 | `ca-tool` | CA di sviluppo: macchine, tecnici, amministratore, rinnovo, riserva, revoche, postazione |
-| `ui-client` | Finestra completa (`app.rs`), configurazione (`config.rs`), immagine QR (`qr.rs`), chiave/codice/attesa/«Accetta» (`rete.rs`), vista della sessione con consenso a mouse e tastiera (`window.rs`), sessione (`session.rs`); comandi `qr` e `attendi` per le prove |
-| `server` | Finestra (`window.rs`, senza argomenti) + `Broker` + archivio SQLite (`store.rs`) + registro a catena e firme (`audit.rs`) + console HTTPS (`console.rs`) + associazioni locali (`assoc.rs`) + codice in RAM (`codici.rs`) + comandi `avvia`, `backup`, `ripristina`, `blocca`, `sblocca`, `verifica-registro`, `esporta-registro`, `firma-console`, `verifica-qr`, `prova-sessione` |
+| `ui-client` | Finestra completa (`app.rs`), configurazione (`config.rs`), immagine QR (`qr.rs`), chiave/codice/attesa/«Accetta» (`rete.rs`), vista della sessione con consenso a mouse e tastiera (`window.rs`), sessione (`session.rs`); comandi `qr`, `attendi` e `collega` per le prove |
+| `server` | Finestra (`window.rs`, senza argomenti) + `Broker` + archivio SQLite (`store.rs`) + registro a catena e firme (`audit.rs`) + console HTTPS (`console.rs`) + associazioni locali (`assoc.rs`) + codice in RAM (`codici.rs`) + inoltro e consenso del nuovo collegamento (`collegamento.rs`) + comandi `avvia`, `backup`, `ripristina`, `blocca`, `sblocca`, `verifica-registro`, `esporta-registro`, `firma-console`, `verifica-qr`, `prova-sessione` |
 | `screen` | Cattura (Windows), sorgente sintetica, riquadri LZ4, video VP8 con ritocco senza perdita (`video.rs`), decodifica controllata, esempio `misura-schermo` |
 | `input` | Eventi mouse/tastiera, filtro `InputGate`, invio su Windows |
 | `transport` | Relay QUIC + TCP + API, canale TLS 1.3 legato alle chiavi, sessione con battito e controllo della chiave |
-| `ui-tech` | Finestra completa (`app.rs`), configurazione (`config.rs`), controllo del codice (`codice.rs`), chiave/richiesta/sessione (`rete.rs`), vista della sessione (`viewer.rs`); comando `assisti` per le prove |
+| `ui-tech` | Finestra completa (`app.rs`), configurazione (`config.rs`), controllo del codice (`codice.rs`), chiave/richiesta/sessione (`rete.rs`), vista della sessione (`viewer.rs`); comandi `assisti` e `collega` per le prove |
 | `files` | Trasferimento a blocchi da 1 MiB con LZ4 adattivo, SHA-256 durante il passaggio, chiave di ripresa, percorsi relativi sicuri, cartelle, elenco e prelievo nella cartella di arrivo, registro, lavoratore con coda |
 | `chat` | Messaggi, istruzioni critiche, catalogo dei testi di sicurezza |
 | `ui-common` | Chat comune (finestra, cronologia, immagini, dialoghi file), collegamento chat/file alla sessione, gestore file (`files_panel.rs`), caratteri di sistema, rapporto PDF (`report.rs`) |

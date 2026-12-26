@@ -537,6 +537,67 @@ fn push_str(out: &mut Vec<u8>, s: &str) {
     out.extend_from_slice(b);
 }
 
+/// Consenso del cliente: completo, oppure parziale.
+///
+/// Il video è sempre concesso e non è una scelta. Mouse e tastiera restano
+/// distinti nella firma; la sessione attuale li usa ancora insieme.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ConsentGrant {
+    /// Accesso completo: mouse, tastiera e file.
+    pub complete: bool,
+    /// Mouse, se il consenso è parziale.
+    pub mouse: bool,
+    /// Tastiera, se il consenso è parziale.
+    pub keyboard: bool,
+    /// Trasferimento file, se il consenso è parziale.
+    pub files: bool,
+}
+
+impl ConsentGrant {
+    /// Accesso completo.
+    pub const COMPLETE: Self = Self {
+        complete: true,
+        mouse: true,
+        keyboard: true,
+        files: true,
+    };
+
+    /// Solo video.
+    pub const VIEW_ONLY: Self = Self {
+        complete: false,
+        mouse: false,
+        keyboard: false,
+        files: false,
+    };
+
+    /// Profilo della sessione già esistente.
+    pub fn profile(self) -> crate::session::Profile {
+        if self.complete {
+            crate::session::Profile::FULL
+        } else {
+            crate::session::Profile {
+                view: true,
+                control: self.mouse || self.keyboard,
+                files: self.files,
+            }
+        }
+    }
+
+    /// Campi firmati, in ordine fisso.
+    pub fn fields(self) -> [String; 4] {
+        [
+            bit(self.complete),
+            bit(self.mouse),
+            bit(self.keyboard),
+            bit(self.files),
+        ]
+    }
+}
+
+fn bit(v: bool) -> String {
+    if v { "1".into() } else { "0".into() }
+}
+
 /// Dati del controllo locale di identità.
 pub struct LocalCheck<'a> {
     /// Certificato da verificare.
@@ -753,5 +814,28 @@ mod tests {
         other.fields[0] = "MAC-0002".into();
         assert!(other.verify(&key.public_key(), &sig).is_err());
         assert_eq!(claim.encode(), claim.encode());
+    }
+
+    #[test]
+    fn consenso_completo_e_parziale() {
+        assert_eq!(ConsentGrant::COMPLETE.profile(), crate::Profile::FULL);
+        let partial = ConsentGrant {
+            complete: false,
+            mouse: true,
+            keyboard: false,
+            files: true,
+        };
+        let p = partial.profile();
+        assert!(p.view && p.control && p.files);
+        assert_eq!(
+            partial.fields(),
+            [
+                "0".to_string(),
+                "1".to_string(),
+                "0".to_string(),
+                "1".to_string()
+            ]
+        );
+        assert_eq!(ConsentGrant::VIEW_ONLY.profile(), crate::Profile::VIEW_ONLY);
     }
 }

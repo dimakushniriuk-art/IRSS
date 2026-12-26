@@ -17,9 +17,9 @@ pub const INVALID_CODE: &str = "invalid code";
 /// Contatore dei tentativi di una chiave tecnico.
 #[derive(Debug, Clone)]
 pub(crate) struct Attempt {
-    window_start: u64,
-    failures: u32,
-    locked_until: u64,
+    pub(crate) window_start: u64,
+    pub(crate) failures: u32,
+    pub(crate) locked_until: u64,
 }
 
 /// Sfida del nuovo collegamento.
@@ -182,7 +182,7 @@ impl Broker {
         Ok((machine.organization, machine.subject))
     }
 
-    fn tech_fail(&mut self, now: u64, tech: &CertBody, why: &str) -> BrokerError {
+    pub(crate) fn tech_fail(&mut self, now: u64, tech: &CertBody, why: &str) -> BrokerError {
         self.note_failure(&tech.key_serial, now);
         self.record(now, format!("RIFIUTO codice di {}: {why}", tech.subject));
         BrokerError::InvalidCode
@@ -402,13 +402,13 @@ impl Broker {
         });
     }
 
-    fn locked_out(&self, key_serial: &str, now: u64) -> bool {
+    pub(crate) fn locked_out(&self, key_serial: &str, now: u64) -> bool {
         self.attempts
             .get(key_serial)
             .is_some_and(|a| a.locked_until > now)
     }
 
-    fn note_failure(&mut self, key_serial: &str, now: u64) {
+    pub(crate) fn note_failure(&mut self, key_serial: &str, now: u64) {
         let slot = self
             .attempts
             .entry(key_serial.to_string())
@@ -455,6 +455,37 @@ impl Broker {
         install_sig: &[u8],
         now: u64,
     ) -> Result<(), BrokerError> {
+        self.verify_connect_fields(
+            token,
+            body,
+            role,
+            message,
+            "",
+            &[first.to_string(), second.to_string()],
+            install_id,
+            nonce,
+            hw_sig,
+            install_sig,
+            now,
+        )
+    }
+
+    /// Come [`Self::verify_connect`], con sessione e campi aggiuntivi.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn verify_connect_fields(
+        &mut self,
+        token: &Id,
+        body: &CertBody,
+        role: ConnectRole,
+        message: &str,
+        session: &str,
+        fields: &[String],
+        install_id: &str,
+        nonce: &[u8; 32],
+        hw_sig: &[u8],
+        install_sig: &[u8],
+        now: u64,
+    ) -> Result<(), BrokerError> {
         self.expire_connect(now);
         let Some(challenge) = self.connect_nonces.remove(nonce) else {
             return Err(BrokerError::BadChallenge);
@@ -478,9 +509,9 @@ impl Broker {
             role,
             key_serial: body.key_serial.clone(),
             install_id: install_id.into(),
-            session: String::new(),
+            session: session.into(),
             nonce: *nonce,
-            fields: vec![first.to_string(), second.to_string()],
+            fields: fields.to_vec(),
         };
         let hw = PublicKey::from_sec1(&body.public_key).map_err(|_| BrokerError::InvalidCode)?;
         claim

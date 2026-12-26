@@ -1,0 +1,458 @@
+//! Nuovo collegamento da riga di comando: codice, richiesta, canale cifrato.
+//!
+//! Le finestre restano quelle di oggi. Questo comando serve alle prove con
+//! chiavi simulate, fino alla fase interfaccia.
+
+use crate::rete::{Channel, Net, TechIdentity};
+use irss_core_crypto::{Signer, hex, random_bytes};
+use irss_hwkey_client::sim::SimUsbKey;
+use irss_hwkey_client::{HardwareKey, HwKey, InstallIdentity};
+use irss_proto::{
+    ApiRequest, ApiResponse, CertKind, Certificate, CodePart, CodePolicy, ConnectClaim,
+    ConnectRole, ConnectWait, SecretCode,
+};
+use irss_transport::client_api::{call, login, server_now};
+use irss_transport::{
+    CloseReason, PeerIdentity, RelayClient, Role, establish_on_relay, run_session,
+};
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::mpsc;
+
+/// Attesa massima della ripresa dopo una caduta di rete.
+pub const RESUME_SECS: u64 = 120;
+
+/// Identità aperta senza PIN, con installazione.
+pub struct OpenTech {
+    /// Chiave e certificato.
+    pub id: Arc<TechIdentity>,
+    /// Installazione di questo PC.
+    pub install: InstallIdentity,
+}
+
+/// Apre la chiave simulata senza PIN e verifica il certificato.
+pub fn open_tech(usb: &Path, net: &Net) -> Result<OpenTech, String> {
+    let key = SimUsbKey::open_without_pin(usb).map_err(|e| e.to_string())?;
+    let cert = Certificate::from_bytes(
+        &std::fs::read(key.tech_cert_path())
+            .map_err(|_| "the technician certificate is missing from the key")?,
+    )
+    .map_err(|e| e.to_string())?;
+    let body = cert
+        .verify(&net.anchor, CertKind::Technician, &net.crl, server_now(0))
+        .map_err(|e| format!("your certificate is not valid: {e}"))?;
+    if body.public_key != Signer::public_key(&key).to_sec1() {
+        return Err("the certificate on the key does not match the key".into());
+    }
+    let install = InstallIdentity::load_or_create(&InstallIdentity::sim_dir(usb))
+        .map_err(|e| e.to_string())?;
+    Ok(OpenTech {
+        id: Arc::new(TechIdentity { key, cert, body }),
+        install,
+    })
+}
+
+/// Sessione aperta con il nuovo collegamento.
+pub struct Linked {
+    /// Canale già verificato.
+    pub channel: Channel,
+    /// Collegamento al centralino.
+    pub client: RelayClient,
+    /// Token.
+    pub token: [u8; 16],
+    /// Sessione.
+    pub session_id: [u8; 16],
+    /// Macchina verificata.
+    pub machine: String,
+    /// Differenza di orologio.
+    pub offset: i64,
+}
+
+/// Lookup, Collegati, attesa del consenso e canale cifrato.
+pub async fn connect_with_code(net: &Net, open: &OpenTech, code: &str) -> Result<Linked, String> {
+    let client = net.client()?;
+    let mut api = client
+        .api()
+        .await
+        .map_err(|e| format!("broker unreachable ({e})"))?;
+    let (token, me, offset) = login(&mut api, &open.id.cert, &open.id.key, server_now(0)).await?;
+    println!("Signed in as {me}.");
+    let first = CodePart::parse(code, CodePolicy::default()).map_err(|_| "invalid code")?;
+    lookup(&mut api, token, open, &first).await?;
+    let second = CodePart::generate(CodePolicy::default()).map_err(|e| e.to_string())?;
+    let mut session_id = [0u8; 16];
+    random_bytes(&mut session_id).map_err(|e| e.to_string())?;
+    let mut ephemeral = [0u8; 32];
+    random_bytes(&mut ephemeral).map_err(|e| e.to_string())?;
+    offer(
+        &mut api, token, open, &first, &second, session_id, ephemeral,
+    )
+    .await?;
+    println!("Waiting for the customer's permission...");
+    let accepted = loop {
+        if !open.id.present() {
+            return Err("technician key removed".into());
+        }
+        match call(&mut api, &ApiRequest::ConnectState { token, session_id }).await? {
+            ApiResponse::ConnectWait(ConnectWait::Pending) => {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+            ApiResponse::ConnectWait(ConnectWait::Accepted {
+                cert,
+                ephemeral: customer_eph,
+                nonce,
+                hw_sig,
+                install_id,
+                key_serial,
+                machine,
+                grant,
+                ..
+            }) => {
+                verify_customer(
+                    net,
+                    &cert,
+                    session_id,
+                    ephemeral,
+                    customer_eph,
+                    nonce,
+                    &hw_sig,
+                    &install_id,
+                    &key_serial,
+                    grant,
+                    offset,
+                )?;
+                break machine;
+            }
+            ApiResponse::ConnectWait(ConnectWait::Rejected) => {
+                return Err("The customer did not authorize the connection.".into());
+            }
+            ApiResponse::ConnectWait(ConnectWait::TimedOut) => {
+                return Err("No answer from the customer: request expired.".into());
+            }
+            _ => return Err("unexpected answer from the broker".into()),
+        }
+    };
+    let io = client
+        .open(session_id, Role::Technician.code(), token)
+        .await
+        .map_err(|e| e.to_string())?;
+    let me_id = PeerIdentity {
+        anchor: &net.anchor,
+        crl: &net.crl,
+        my_cert: &open.id.cert,
+        signer: &open.id.key,
+        expect_subject: &accepted,
+    };
+    let channel = establish_on_relay(io, Role::Technician, session_id, &me_id, server_now(offset))
+        .await
+        .map_err(|e| e.to_string())?;
+    println!("Connected: identities verified ({}).", channel.peer.subject);
+    Ok(Linked {
+        channel,
+        client,
+        token,
+        session_id,
+        machine: accepted,
+        offset,
+    })
+}
+
+/// Tiene il canale finché la chiave resta inserita. Una caduta di rete
+/// riprende entro 2 minuti con chiavi nuove, se la chiave non è mai stata tolta.
+pub async fn hold(net: &Net, open: &OpenTech, linked: Linked) -> Result<(), String> {
+    let Linked {
+        mut channel,
+        client,
+        token,
+        session_id,
+        machine,
+        offset,
+    } = linked;
+    loop {
+        let (out_tx, mut out_rx) = mpsc::channel(8);
+        let (ev_tx, mut ev_rx) = mpsc::channel(8);
+        let present = open.id.clone();
+        let presence = Some(Box::new(move || present.present()) as Box<dyn FnMut() -> bool + Send>);
+        let reason = run_session(
+            channel,
+            presence,
+            &mut out_rx,
+            ev_tx,
+            irss_transport::Flow::default(),
+        )
+        .await;
+        drop(out_tx);
+        while ev_rx.try_recv().is_ok() {}
+        match reason {
+            CloseReason::KeyRemoved => return Err("technician key removed".into()),
+            CloseReason::LocalEnd | CloseReason::PeerClosed(_) | CloseReason::BrokerClosed(_) => {
+                return Ok(());
+            }
+            CloseReason::Timeout | CloseReason::Error(_) if open.id.present() => {
+                println!("Connection lost. Resuming...");
+                channel = resume(
+                    net,
+                    open,
+                    &Resume {
+                        client: &client,
+                        token,
+                        session_id,
+                        machine: &machine,
+                        offset,
+                    },
+                )
+                .await?;
+                println!("Reconnected with new session keys.");
+            }
+            other => return Err(other.to_string()),
+        }
+    }
+}
+
+struct Resume<'a> {
+    client: &'a RelayClient,
+    token: [u8; 16],
+    session_id: [u8; 16],
+    machine: &'a str,
+    offset: i64,
+}
+
+/// Comando `collega`.
+pub async fn cli(args: &[String]) -> Result<(), String> {
+    let opt = |n: &str| {
+        args.iter()
+            .position(|a| a == n)
+            .and_then(|i| args.get(i + 1))
+            .cloned()
+    };
+    let req = |n: &str| opt(n).ok_or_else(|| format!("missing {n}"));
+    let net = Net::load(
+        &req("--server")?,
+        Path::new(&req("--cert-server")?),
+        Path::new(&req("--radice")?),
+        Path::new(&req("--revoche")?),
+    )?;
+    let usb = std::path::PathBuf::from(req("--usb")?);
+    let open = open_tech(&usb, &net)?;
+    if open.id.key.is_simulated() {
+        eprintln!("WARNING: simulated technician key, for development only.");
+    }
+    let linked = connect_with_code(&net, &open, &req("--codice")?).await?;
+    hold(&net, &open, linked).await
+}
+
+/// Ripresa: chiavi nuove, nessun codice e nessun nuovo consenso.
+async fn resume(net: &Net, open: &OpenTech, linked: &Resume<'_>) -> Result<Channel, String> {
+    let start = std::time::Instant::now();
+    loop {
+        if !open.id.present() {
+            return Err("technician key removed".into());
+        }
+        let attempt = async {
+            let io = linked
+                .client
+                .open(linked.session_id, Role::Technician.code(), linked.token)
+                .await
+                .map_err(|e| e.to_string())?;
+            let me = PeerIdentity {
+                anchor: &net.anchor,
+                crl: &net.crl,
+                my_cert: &open.id.cert,
+                signer: &open.id.key,
+                expect_subject: linked.machine,
+            };
+            establish_on_relay(
+                io,
+                Role::Technician,
+                linked.session_id,
+                &me,
+                server_now(linked.offset),
+            )
+            .await
+            .map_err(|e| e.to_string())
+        };
+        if let Ok(Ok(ch)) = tokio::time::timeout(Duration::from_secs(15), attempt).await {
+            return Ok(ch);
+        }
+        if start.elapsed() > Duration::from_secs(RESUME_SECS) {
+            return Err("reconnect failed".into());
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+}
+
+async fn lookup(
+    api: &mut irss_transport::ApiClient,
+    token: [u8; 16],
+    open: &OpenTech,
+    first: &CodePart,
+) -> Result<(), String> {
+    let nonce = challenge(api, token).await?;
+    let claim = claim(
+        "LookupCode",
+        ConnectRole::Technician,
+        open.id.key.serial(),
+        &open.install.id,
+        "",
+        nonce,
+        vec![first.as_normalized().into(), String::new()],
+    );
+    let (hw, inst) = sign_claim(open, &claim)?;
+    match call(
+        api,
+        &ApiRequest::LookupCode {
+            token,
+            code: SecretCode(first.as_normalized().into()),
+            install_id: open.install.id.clone(),
+            nonce,
+            hw_sig: hw,
+            install_sig: inst,
+        },
+    )
+    .await
+    {
+        Ok(ApiResponse::LookupResult { customer, machine }) => {
+            println!("Customer {customer}, machine {machine}.");
+            Ok(())
+        }
+        Ok(_) => Err("unexpected answer from the broker".into()),
+        Err(_) => Err("invalid code".into()),
+    }
+}
+
+async fn offer(
+    api: &mut irss_transport::ApiClient,
+    token: [u8; 16],
+    open: &OpenTech,
+    first: &CodePart,
+    second: &CodePart,
+    session_id: [u8; 16],
+    ephemeral: [u8; 32],
+) -> Result<(), String> {
+    let nonce = challenge(api, token).await?;
+    let cert = open.id.cert.to_bytes().map_err(|e| e.to_string())?;
+    let first_s = SecretCode(first.as_normalized().into());
+    let second_s = SecretCode(second.as_normalized().into());
+    let fields = vec![
+        first_s.0.clone(),
+        second_s.0.clone(),
+        hex(&irss_core_crypto::sha256(&cert)),
+        hex(&ephemeral),
+    ];
+    let claim = claim(
+        "ConnectRequest",
+        ConnectRole::Technician,
+        open.id.key.serial(),
+        &open.install.id,
+        &hex(&session_id),
+        nonce,
+        fields,
+    );
+    let (hw, inst) = sign_claim(open, &claim)?;
+    match call(
+        api,
+        &ApiRequest::ConnectRequest {
+            token,
+            first: first_s,
+            second: second_s,
+            install_id: open.install.id.clone(),
+            nonce,
+            hw_sig: hw,
+            install_sig: inst,
+            session_id,
+            cert,
+            ephemeral,
+        },
+    )
+    .await
+    {
+        Ok(ApiResponse::ConnectOffered { .. }) => Ok(()),
+        Ok(_) => Err("unexpected answer from the broker".into()),
+        Err(_) => Err("invalid code".into()),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn verify_customer(
+    net: &Net,
+    cert_bytes: &[u8],
+    session_id: [u8; 16],
+    tech_ephemeral: [u8; 32],
+    customer_eph: [u8; 32],
+    nonce: [u8; 32],
+    hw_sig: &[u8],
+    install_id: &str,
+    key_serial: &str,
+    grant: irss_proto::ConsentGrant,
+    offset: i64,
+) -> Result<(), String> {
+    let cert = Certificate::from_bytes(cert_bytes).map_err(|e| e.to_string())?;
+    let body = cert
+        .verify(&net.anchor, CertKind::Machine, &net.crl, server_now(offset))
+        .map_err(|_| "identity rejected".to_string())?;
+    let mut fields = vec![
+        "1".into(),
+        hex(&tech_ephemeral),
+        hex(&customer_eph),
+        hex(&irss_core_crypto::sha256(cert_bytes)),
+    ];
+    fields.extend(grant.fields());
+    let claim = claim(
+        "ConsentResponse",
+        ConnectRole::Customer,
+        key_serial,
+        install_id,
+        &hex(&session_id),
+        nonce,
+        fields,
+    );
+    let public =
+        irss_core_crypto::PublicKey::from_sec1(&body.public_key).map_err(|e| e.to_string())?;
+    claim
+        .verify(&public, hw_sig)
+        .map_err(|_| "identity rejected".to_string())?;
+    Ok(())
+}
+
+async fn challenge(
+    api: &mut irss_transport::ApiClient,
+    token: [u8; 16],
+) -> Result<[u8; 32], String> {
+    match call(api, &ApiRequest::ConnectChallenge { token }).await? {
+        ApiResponse::ConnectChallenge { nonce, .. } => Ok(nonce),
+        _ => Err("unexpected answer from the broker".into()),
+    }
+}
+
+fn sign_claim(open: &OpenTech, claim: &ConnectClaim) -> Result<(Vec<u8>, Vec<u8>), String> {
+    let bytes = claim.encode();
+    let hw = open
+        .id
+        .key
+        .sign_approval(&bytes)
+        .map_err(|e| e.to_string())?;
+    let inst = claim.sign(&open.install).map_err(|e| e.to_string())?;
+    Ok((hw, inst))
+}
+
+fn claim(
+    message: &str,
+    role: ConnectRole,
+    key_serial: &str,
+    install_id: &str,
+    session: &str,
+    nonce: [u8; 32],
+    fields: Vec<String>,
+) -> ConnectClaim {
+    ConnectClaim {
+        message: message.into(),
+        version: 1,
+        role,
+        key_serial: key_serial.into(),
+        install_id: install_id.into(),
+        session: session.into(),
+        nonce,
+        fields,
+    }
+}

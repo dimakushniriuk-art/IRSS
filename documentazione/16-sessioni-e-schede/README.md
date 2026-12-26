@@ -38,7 +38,7 @@ Indicatori della sessione (vedere, comando, file, schermo, Termina):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `27fba9c26db6b6d4dcae411ff40b6937685425a6ecd5aa56b97f210e2f8d912a`
+- Impronta dei sorgenti: `35920ace5c0adbae9eae075f2296d687b4dbfa726dc587ea58469b93f754b062`
 - Sorgenti: `crates/server`, `crates/transport`, `crates/ui-tech`
 - Programmi: `irss-server`, `irss-ui-tech`
 
@@ -108,6 +108,10 @@ Commands:
       translation models (default: modelli-traduzione next to the program).
       --chiave-registri: public log key; at the end of the session the log is signed,
       encrypted and delivered to the broker (without it: readable copy only on this PC)
+  collega --server IP:PORT --cert-server FILE --usb DIR --radice FILE --revoche FILE --codice CODE
+      new connection with the customer's one-time code and simulated keys, no PIN.
+      Looks up the code, sends the signed request, waits for consent and opens
+      the encrypted channel. Windows stay as they are until the interface phase.
 ```
 
 <!-- fine-auto -->

@@ -9,7 +9,7 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [x] CI per ora solo prova Windows: check Windows e pacchetto con i quattro programmi (richiesta di Dima, 26/12). Telefono e traduzione tornano perché servono a quella prova. Riproducibile, misure, fuzz e check Linux restano fuori.
 - [x] Tolti `deny.toml` e il job CI `deny` (richiesta di Dima, 26/12).
 - [x] Prova Windows: tecnico, cliente, server, pagina telefono, traduttore; qualità schermo su QUIC; consensi mouse invariati (richiesta di Dima, 26/12).
-- [~] Collegamento con chiave hardware e codice monouso (richiesta di Dima, 26/12). Fase 1 fatta: tipi, stati, firme, chiavi simulate. Fase 2 fatta: verifica sul server, prenotazione, associazioni, blocchi, limiti. Restano le fasi 3–7. Il QR del telefono resta.
+- [~] Collegamento con chiave hardware e codice monouso (richiesta di Dima, 26/12). Fase 1 fatta: tipi, stati, firme, chiavi simulate. Fase 2 fatta: verifica sul server, prenotazione, associazioni, blocchi, limiti. Fase 3 fatta: canale cifrato, consenso, chiusura, ripresa; due programmi si collegano con chiavi simulate. Restano le fasi 4–7. Il QR del telefono resta.
 
 ## Cosa resta da fare (riepilogo, 24 dicembre 2026)
 
