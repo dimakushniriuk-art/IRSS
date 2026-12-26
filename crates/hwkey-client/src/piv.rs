@@ -32,6 +32,26 @@ impl Signer for PivKey {
     }
 }
 
+impl crate::HardwareKey for PivKey {
+    fn certificate(&self) -> Result<irss_proto::Certificate, HwKeyError> {
+        Err(HwKeyError::Corrupt(
+            "PIV: the real YubiKey is required; PC/SC comes later".into(),
+        ))
+    }
+
+    fn sign_presence(&self, _message: &[u8]) -> Result<Vec<u8>, HwKeyError> {
+        Err(HwKeyError::Corrupt(
+            "PIV: the real YubiKey is required; PC/SC comes later".into(),
+        ))
+    }
+
+    fn sign_approval(&self, _message: &[u8]) -> Result<Vec<u8>, HwKeyError> {
+        Err(HwKeyError::Corrupt(
+            "PIV: the real YubiKey is required; PC/SC comes later".into(),
+        ))
+    }
+}
+
 impl HwKey for PivKey {
     fn serial(&self) -> &str {
         &self.serial
