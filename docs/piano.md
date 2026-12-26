@@ -23,8 +23,8 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 
 ### Serve Dima
 - [ ] **Rapporto PDF**: provarlo su Windows e dire se il modulo in «Termina» va bene così (passo 10.2)
-- [ ] **Prova su Windows 10/11** con il pacchetto di GitHub seguendo [collaudo-windows.md](collaudo-windows.md) (script `.bat` numerati 1-9): schermo, mouse e tastiera, file, chat, trascinamento, finestre grafiche di tecnico e cliente (passi 9, 10, 10.1)
-- [ ] **Programmare le due chiavette USB** con i file .bat e provarle (passo 5). Per le chiavette complete: `configura-chiavetta-cliente.bat` e `configura-chiavetta-tecnico.bat`
+- [ ] **Prova su Windows 10/11** con il pacchetto di GitHub: `PREPARA-CHIAVETTE.bat`, `AVVIA-SERVER.bat`, poi i `.bat` sulle due chiavette. Il collaudo lungo resta in [collaudo-windows.md](collaudo-windows.md)
+- [ ] **Programmare le due chiavette USB** con `PREPARA-CHIAVETTE.bat` e provarle (passo 5)
 - [ ] **Confronto con TeamViewer/AnyDesk** sullo stesso PC e la stessa rete limitata (passo 9; la procedura la prepara Claude)
 - [ ] **Dominio con certificato HTTPS** per centralino, aggiornamenti e pagina del telefono (passi 1, 9.2)
 - [ ] **Chiavi hardware vere**: 2-3 YubiKey (cliente PIV, tecnico FIDO2, CA) prima di chiudere i passi 5-7
@@ -64,6 +64,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] CI Windows: riconnessione TCP della prova di trasporto e chiusura dell’attesa sostituita sul relay (25/12).
 - [x] CI Windows: rete scarsa, i delta senza immagine chiave non chiedono più un fotogramma intero a ogni messaggio (25/12).
 - [x] Due `.bat` che configurano le chiavette complete (licenza, programmi, avvio); sulla chiavetta del tecnico il centralino parte insieme al programma del tecnico
+- [x] Pacchetto Windows unico: `AVVIA-SERVER.bat` sul PC del tecnico e `PREPARA-CHIAVETTE.bat` per le due chiavette (richiesta di Dima, 26/12)
 
 ### Serve qualcuno di esterno
 - [ ] Persona competente per confermare livelli di sicurezza (SL-T) e numeri delle norme (passo 2)
