@@ -1,4 +1,6 @@
 //! Codice di assistenza incollato dal tecnico: pulizia e primo controllo.
+//! Resta nel repository fino alla fase 7; la finestra usa il codice breve.
+#![cfg_attr(feature = "sim-usb", allow(dead_code))]
 //!
 //! Il controllo qui è solo un aiuto (codice incompleto, scaduto, macchina):
 //! la firma, il certificato, la revoca e l'uso unico li verifica il centralino.

@@ -1,19 +1,19 @@
 //! Finestra completa del programma del cliente, senza riga di comando:
-//! chiave IRSS e PIN, codice di assistenza con immagine QR, richiesta del
-//! tecnico con «Accetta / Rifiuta», sessione e riepilogo.
+//! chiave valida, codice breve, consenso completo o parziale, sessione e
+//! riepilogo. Senza chiave valida la finestra non si apre.
 
+use crate::collega::{self, OpenCustomer, WindowAnswer, WindowControl, WindowUpdate};
 use crate::config::Config;
-use crate::qr::QrMatrix;
-use crate::rete::{self, Answer, Code, MachineIdentity, Net, Update};
+use crate::rete::{self, MachineIdentity, Net};
 use crate::session::{Front, ScreenMode, UserCmd, machine_session};
 use crate::window::{ClientShared, EndChoice, SessionInfo, SessionView};
 use eframe::egui;
 use egui::RichText;
 use irss_hwkey_client::HwKey;
-use irss_proto::{PendingView, Profile};
+use irss_proto::ConsentGrant;
 use irss_transport::client_api::server_now;
 use irss_ui_common::art::{self, Icon};
-use irss_ui_common::testi::{EN, Testi, f1};
+use irss_ui_common::testi::{self, Testi, f1};
 use irss_ui_common::{Recorder, bold, theme};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -22,19 +22,38 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
+/// Traduce gli avvisi della finestra, che arrivano in inglese dal collegamento.
+fn window_text(t: &Testi, s: &str) -> String {
+    match s {
+        "No answer within 2 minutes: the request was refused." => t.nessuna_risposta.into(),
+        "You refused the connection." => t.collegamento_rifiutato.into(),
+        "The code has expired. Here is a new one." => t.codice_scaduto.into(),
+        "This computer is not authorized yet. Contact support." => t.non_autorizzato.into(),
+        "Server not reachable. Check the network or contact IT." => t.server_ko_aiuto.into(),
+        "identity rejected" => t.identita_rifiutata.into(),
+        other => other.into(),
+    }
+}
+
 /// Messaggi dalle attività di rete alla finestra.
 enum Msg {
-    Update(Update),
+    Win(WindowUpdate),
+    Started(Box<rete::Started>),
+    Fail(String),
     Notes(Vec<String>),
 }
 
 /// Richiesta del tecnico in attesa della risposta del cliente.
 struct Request {
-    view: PendingView,
+    technician: String,
+    org: String,
+    answer_by: u64,
     offset: i64,
+    /// Consenso parziale: mouse, tastiera e file si accendono con un clic.
+    partial: bool,
+    mouse: bool,
+    keyboard: bool,
     files: bool,
-    /// Mouse e tastiera: predefinito spento (solo visualizzazione).
-    control: bool,
     /// Risposta data: si attende l'apertura del canale.
     answered: bool,
 }
@@ -43,12 +62,12 @@ struct Request {
 struct Waiting {
     /// `None`: collegamento in corso; `Some(Err)`: centralino non raggiungibile.
     online: Option<Result<(), String>>,
-    code: Option<Code>,
-    qr: Option<egui::TextureHandle>,
+    shown: Option<String>,
+    left: u64,
     request: Option<Request>,
     notice: Option<String>,
     copied: Option<Instant>,
-    answers: mpsc::Sender<Answer>,
+    answers: mpsc::Sender<WindowAnswer>,
     new_code: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
 }
@@ -61,7 +80,6 @@ enum Phase {
     Key {
         found: Vec<PathBuf>,
         chosen: usize,
-        pin: String,
         error: Option<String>,
     },
     /// Codice in vista, in attesa del tecnico.
@@ -80,9 +98,12 @@ pub struct ClientApp {
     rx: Receiver<Msg>,
     ctx: egui::Context,
     identity: Option<Arc<MachineIdentity>>,
+    open: Option<Arc<OpenCustomer>>,
     last_scan: Instant,
-    /// Testi nella lingua del cliente (italiano finché manca la configurazione).
+    /// Testi della finestra (`it` o `en`).
     t: &'static Testi,
+    /// Lingua della finestra.
+    ui_lang: String,
     /// Tenuto da ogni sessione finché il suo registro non è salvato.
     busy: Arc<()>,
 }
@@ -91,7 +112,6 @@ fn key_phase(error: Option<String>) -> Phase {
     Phase::Key {
         found: Vec::new(),
         chosen: 0,
-        pin: String::new(),
         error,
     }
 }
@@ -110,9 +130,14 @@ impl ClientApp {
             Ok((c, n)) => (Some(c), Some(n), key_phase(None)),
             Err(e) => (None, None, Phase::Setup(e)),
         };
-        let t = &EN;
+        let ui_lang = cfg
+            .as_ref()
+            .map(|c| c.lingua_ui.clone())
+            .unwrap_or_else(|| "en".into());
+        let t = testi::ui(&ui_lang);
         let mut app = ClientApp {
             t,
+            ui_lang,
             busy,
             rt,
             cfg,
@@ -122,10 +147,43 @@ impl ClientApp {
             rx,
             ctx,
             identity: None,
+            open: None,
             last_scan: Instant::now() - Duration::from_secs(10),
         };
         app.scan_keys();
+        app.try_open();
         app
+    }
+
+    /// Apre la chiave senza PIN appena è presente.
+    fn try_open(&mut self) {
+        if self.open.is_some() {
+            return;
+        }
+        let Phase::Key { found, chosen, .. } = &self.phase else {
+            return;
+        };
+        let Some(root) = found.get(*chosen).cloned() else {
+            return;
+        };
+        let Some(net) = &self.net else {
+            return;
+        };
+        match collega::open_customer(&root, net) {
+            Ok(open) => {
+                if open.id.key.is_simulated() {
+                    eprintln!("WARNING: simulated key, for development only.");
+                }
+                self.identity = Some(open.id.clone());
+                self.open = Some(Arc::new(open));
+                self.start_waiting(None);
+            }
+            Err(e) => {
+                if let Phase::Key { error, .. } = &mut self.phase {
+                    *error = Some(e);
+                }
+            }
+        }
     }
 
     /// Cerca la chiave (ogni secondo nella schermata della chiave).
@@ -158,7 +216,7 @@ impl ClientApp {
 
     /// Collegamento al centralino e codice di assistenza.
     fn start_waiting(&mut self, notice: Option<String>) {
-        let (Some(net), Some(cfg), Some(id)) = (&self.net, &self.cfg, &self.identity) else {
+        let (Some(net), Some(open)) = (&self.net, &self.open) else {
             self.phase = key_phase(None);
             return;
         };
@@ -167,25 +225,48 @@ impl ClientApp {
         let stop = Arc::new(AtomicBool::new(false));
         let tx = self.tx.clone();
         let ctx = self.ctx.clone();
-        self.rt.spawn(rete::wait_for_technician(
-            net.clone(),
-            id.clone(),
-            cfg.lingua.clone(),
-            self.files_dir().join("registri-sessione"),
-            rete::Control {
-                answers: answers_rx,
-                new_code: new_code.clone(),
-                stop: stop.clone(),
-            },
-            Box::new(move |u| {
-                let _ = tx.send(Msg::Update(u));
-                ctx.request_repaint();
-            }),
-        ));
+        let net = net.clone();
+        let open = open.clone();
+        let new_code_task = new_code.clone();
+        let stop_task = stop.clone();
+        self.rt.spawn(async move {
+            let send = {
+                let tx = tx.clone();
+                let ctx = ctx.clone();
+                Box::new(move |u: WindowUpdate| {
+                    let _ = tx.send(Msg::Win(u));
+                    ctx.request_repaint();
+                }) as Box<dyn Fn(WindowUpdate) + Send + Sync>
+            };
+            match collega::wait_for_window(
+                net,
+                open,
+                WindowControl {
+                    answers: answers_rx,
+                    new_code: new_code_task,
+                    stop: stop_task,
+                },
+                send,
+            )
+            .await
+            {
+                Ok(s) => {
+                    let _ = tx.send(Msg::Started(Box::new(s)));
+                }
+                Err(e) if e.contains("key removed") => {
+                    let _ = tx.send(Msg::Win(WindowUpdate::KeyRemoved));
+                }
+                Err(e) if e == "stopped" => {}
+                Err(e) => {
+                    let _ = tx.send(Msg::Fail(e));
+                }
+            }
+            ctx.request_repaint();
+        });
         self.phase = Phase::Waiting(Box::new(Waiting {
             online: None,
-            code: None,
-            qr: None,
+            shown: None,
+            left: 0,
             request: None,
             notice,
             copied: None,
@@ -198,40 +279,50 @@ impl ClientApp {
     fn poll(&mut self) {
         while let Ok(msg) = self.rx.try_recv() {
             match msg {
-                Msg::Update(Update::Session(s)) => self.start_session(*s),
-                Msg::Update(Update::KeyRemoved) => {
+                Msg::Started(s) => self.start_session(*s),
+                Msg::Win(WindowUpdate::KeyRemoved) => {
                     self.identity = None;
-                    self.phase = key_phase(Some(self.t.chiave_tolta.into()));
+                    self.open = None;
+                    self.ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
-                Msg::Update(u) => {
+                Msg::Fail(e) => {
+                    if let Phase::Waiting(w) = &mut self.phase {
+                        w.notice = Some(e);
+                    }
+                }
+                Msg::Win(u) => {
                     let Phase::Waiting(w) = &mut self.phase else {
                         continue;
                     };
                     match u {
-                        Update::Online => w.online = Some(Ok(())),
-                        Update::Offline(e) => {
+                        WindowUpdate::Online => w.online = Some(Ok(())),
+                        WindowUpdate::Offline(e) => {
                             w.online = Some(Err(e));
-                            w.code = None;
-                            w.qr = None;
+                            w.shown = None;
                             w.request = None;
                         }
-                        Update::Code(c) => {
-                            w.qr = QrMatrix::encode(&c.qr).ok().map(|m| {
-                                self.ctx.load_texture(
-                                    "codice-qr",
-                                    m.image(8),
-                                    egui::TextureOptions::NEAREST,
-                                )
-                            });
-                            w.code = Some(c);
-                            w.copied = None;
+                        WindowUpdate::Code { shown, left } => {
+                            if w.shown.as_ref() != Some(&shown) {
+                                w.copied = None;
+                            }
+                            w.shown = Some(shown);
+                            w.left = left;
                         }
-                        Update::Request(view, offset) => {
+                        WindowUpdate::Request {
+                            technician,
+                            org,
+                            answer_by,
+                            offset,
+                        } => {
                             w.request = Some(Request {
-                                view,
+                                technician,
+                                org,
+                                answer_by,
                                 offset,
+                                partial: false,
+                                mouse: false,
+                                keyboard: false,
                                 files: false,
-                                control: false,
                                 answered: false,
                             });
                             self.ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
@@ -241,11 +332,11 @@ impl ClientApp {
                                 ),
                             );
                         }
-                        Update::Closed(m) => {
+                        WindowUpdate::Closed(m) => {
                             w.request = None;
                             w.notice = Some(m);
                         }
-                        Update::Session(_) | Update::KeyRemoved => {}
+                        WindowUpdate::KeyRemoved => {}
                     }
                 }
                 Msg::Notes(n) => {
@@ -456,15 +547,11 @@ impl ClientApp {
 
     fn draw_key(&mut self, ui: &mut egui::Ui) {
         let t = self.t;
-        let Phase::Key {
-            found,
-            chosen,
-            pin,
-            error,
-        } = &mut self.phase
-        else {
+        let Phase::Key { found, error, .. } = &self.phase else {
             return;
         };
+        let found_empty = found.is_empty();
+        let err = error.clone();
         let narrow = theme::stacked(ui, 560.0);
         ui.add_space(if narrow { 8.0 } else { 24.0 });
         ui.vertical_centered(|ui| {
@@ -473,7 +560,7 @@ impl ClientApp {
             ui.painter().circle_filled(
                 r.center(),
                 side * 0.46,
-                if found.is_empty() {
+                if found_empty {
                     theme::BG_DEEP()
                 } else {
                     theme::ACCENT_SOFT()
@@ -483,100 +570,28 @@ impl ClientApp {
                 ui.painter(),
                 r.shrink(side * 0.28),
                 Icon::Key,
-                if found.is_empty() {
+                if found_empty {
                     theme::MUTED()
                 } else {
                     theme::ACCENT()
                 },
             );
             ui.label(theme::kicker(t.assistenza_remota, theme::ACCENT()));
-            ui.label(bold(
-                if found.is_empty() {
-                    t.inserisci_chiave
-                } else {
-                    t.scrivi_pin
-                },
-                if narrow { 26.0 } else { 34.0 },
-            ));
+            ui.label(bold(t.inserisci_chiave, if narrow { 26.0 } else { 34.0 }));
             art::icon(ui, Icon::Lock, 16.0, theme::MUTED()).on_hover_text(t.senza_chiave);
         });
         ui.add_space(8.0);
-        let mut go = false;
         ui.vertical_centered(|ui| {
-            if let Some(e) = error {
-                ui.label(RichText::new(e.as_str()).color(theme::DANGER_TEXT()));
+            if let Some(e) = &err {
+                ui.label(RichText::new(e).color(theme::DANGER_TEXT()));
             }
-            if found.is_empty() {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label(RichText::new(t.chiave_da_sola).color(theme::MUTED()));
-                });
-                return;
-            }
-            if found.len() == 1 {
-                ui.label(
-                    RichText::new(f1(t.chiave_trovata, found[0].display())).color(theme::MUTED()),
-                );
-            } else {
-                egui::ComboBox::from_label(t.chiave)
-                    .selected_text(found[*chosen].display().to_string())
-                    .show_ui(ui, |ui| {
-                        for (i, f) in found.iter().enumerate() {
-                            ui.selectable_value(chosen, i, f.display().to_string());
-                        }
-                    });
-            }
-            ui.add_space(10.0);
-            let row_w = theme::fit_width(400.0, ui.available_width());
-            ui.allocate_ui_with_layout(
-                egui::vec2(row_w, 52.0),
-                egui::Layout::left_to_right(egui::Align::Center),
-                |ui| {
-                    let pin_w = theme::fit_width(220.0, (ui.available_width() - 168.0).max(96.0));
-                    let r = ui.add(
-                        egui::TextEdit::singleline(pin)
-                            .password(true)
-                            .hint_text("PIN")
-                            .font(egui::FontId::new(22.0, egui::FontFamily::Monospace))
-                            .desired_width(pin_w)
-                            .min_size(egui::vec2(0.0, 48.0)),
-                    );
-                    if !r.has_focus() && pin.is_empty() {
-                        r.request_focus();
-                    }
-                    go = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                    go |= ui
-                        .add_enabled(
-                            !pin.is_empty(),
-                            theme::primary(t.sblocca, 17.0).min_size(egui::vec2(
-                                theme::fit_width(160.0, ui.available_width()),
-                                48.0,
-                            )),
-                        )
-                        .clicked();
-                },
-            );
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(RichText::new(t.chiave_da_sola).color(theme::MUTED()));
+            });
         });
-        if found.is_empty() {
-            self.ctx.request_repaint_after(Duration::from_millis(500));
-            return;
-        }
-        if !go || pin.is_empty() {
-            return;
-        }
-        let root = found[*chosen].clone();
-        let pin_text = std::mem::take(pin);
-        let Some(net) = &self.net else { return };
-        match rete::open_key(&root, &pin_text, net) {
-            Ok(id) => {
-                if id.key.is_simulated() {
-                    eprintln!("WARNING: simulated key, for development only.");
-                }
-                self.identity = Some(Arc::new(id));
-                self.start_waiting(None);
-            }
-            Err(e) => *error = Some(f1(t.accesso_fallito, e)),
-        }
+        self.try_open();
+        self.ctx.request_repaint_after(Duration::from_millis(500));
     }
 
     fn draw_waiting(&mut self, ui: &mut egui::Ui) {
@@ -589,92 +604,56 @@ impl ClientApp {
         let Phase::Waiting(w) = &mut self.phase else {
             return;
         };
-        let left = w.code.as_ref().map_or(0, Code::remaining);
+        let left = w.left;
         ui.add_space(4.0);
         ui.vertical_centered(|ui| {
             let (dot, tip) = match &w.online {
                 None => (theme::ACCENT(), t.mi_collego.to_string()),
                 Some(Ok(())) => (theme::OK(), t.collegato.to_string()),
-                Some(Err(e)) => (theme::DANGER(), f1(t.riprovo, e)),
+                Some(Err(e)) => (theme::DANGER(), window_text(t, e)),
             };
             center_row(ui, 56.0, 28.0, |ui| {
                 theme::dot(ui, dot, 7.0);
-                art::icon(ui, Icon::Qr, 22.0, theme::ACCENT())
-                    .on_hover_text(format!("{}\n{}", t.dai_codice, t.spiega_codice));
+                ui.label(RichText::new(tip).color(theme::MUTED()));
             });
-            ui.add_space(8.0);
-            let side = theme::fit_side(
-                320.0,
-                ui.available_width() - 32.0,
-                ui.ctx().content_rect().height(),
-                0.36,
-            );
-            egui::Frame::new()
-                .fill(egui::Color32::WHITE)
-                .corner_radius(egui::CornerRadius::same(18))
-                .inner_margin(egui::Margin::same(12))
-                .show(ui, |ui| {
-                    ui.set_max_width(side);
-                    match (&w.qr, &w.online) {
-                        (Some(_), _) if w.request.is_some() => {
-                            ui.allocate_ui(egui::vec2(side, side), |ui| {
-                                ui.centered_and_justified(|ui| {
-                                    art::icon(ui, Icon::Lock, 56.0, theme::MUTED())
-                                        .on_hover_text(t.codice_usato);
-                                });
-                            });
-                        }
-                        (Some(tex), _) => {
-                            ui.add(egui::Image::new((tex.id(), egui::vec2(side, side))))
-                                .on_hover_text(tip.as_str());
-                        }
-                        (None, Some(Err(_))) => {
-                            ui.allocate_ui(egui::vec2(side, side), |ui| {
-                                ui.centered_and_justified(|ui| {
-                                    art::icon(ui, Icon::Alert, 48.0, theme::DANGER())
-                                        .on_hover_text(t.centralino_ko);
-                                });
-                            });
-                        }
-                        (None, _) => {
-                            ui.allocate_ui(egui::vec2(side, side), |ui| {
-                                ui.centered_and_justified(|ui| ui.spinner());
-                            });
-                        }
-                    }
-                });
-            if w.code.is_some() && w.request.is_none() {
-                ui.add_space(8.0);
-                let frac = left as f32 / rete::CODE_LIFETIME as f32;
-                ui.add(
-                    egui::ProgressBar::new(frac)
-                        .desired_width(side)
-                        .desired_height(6.0)
-                        .fill(if left > 60 {
-                            theme::OK()
-                        } else {
-                            theme::ACCENT()
-                        }),
-                )
-                .on_hover_text(f1(
-                    t.valido_ancora,
-                    format!("{}:{:02}", left / 60, left % 60),
-                ));
-                center_row(ui, 72.0, 22.0, |ui| {
-                    art::icon(ui, Icon::Clock, 16.0, theme::MUTED());
+            ui.add_space(16.0);
+            match (&w.shown, &w.online) {
+                (Some(_), _) if w.request.is_some() => {
+                    art::icon(ui, Icon::Lock, 56.0, theme::MUTED()).on_hover_text(t.codice_usato);
+                }
+                (Some(code), _) => {
+                    ui.label(theme::kicker(t.tuo_codice, theme::ACCENT()));
                     ui.label(
-                        RichText::new(format!("{}:{:02}", left / 60, left % 60))
+                        RichText::new(code)
+                            .font(egui::FontId::new(42.0, egui::FontFamily::Monospace))
+                            .color(theme::TEXT()),
+                    );
+                    ui.add_space(8.0);
+                    ui.label(bold(t.comunica_codice, 18.0));
+                    ui.add_space(6.0);
+                    ui.label(
+                        RichText::new(f1(t.scade_tra, format!("{}:{:02}", left / 60, left % 60)))
                             .monospace()
                             .color(theme::MUTED()),
                     );
-                });
+                }
+                (None, Some(Err(_))) => {
+                    art::icon(ui, Icon::Alert, 48.0, theme::DANGER())
+                        .on_hover_text(t.centralino_ko);
+                }
+                (None, _) => {
+                    ui.spinner();
+                    ui.label(t.mi_collego);
+                }
             }
             ui.add_space(6.0);
             center_row(ui, 140.0, 24.0, |ui| {
                 ui.label(bold(machine.0.clone(), 16.0));
                 art::icon(ui, Icon::Check, 16.0, theme::OK()).on_hover_text(t.cert_verificato);
             });
-            if let Some(code) = &w.code {
+            if let Some(code) = w.shown.clone()
+                && w.request.is_none()
+            {
                 ui.add_space(8.0);
                 center_row(ui, 136.0, 44.0, |ui| {
                     let copied = w
@@ -689,21 +668,8 @@ impl ClientApp {
                     )
                     .clicked()
                     {
-                        ui.ctx().copy_text(code.text.clone());
+                        ui.ctx().copy_text(code);
                         w.copied = Some(Instant::now());
-                    }
-                    if art::icon_button(
-                        ui,
-                        Icon::Mail,
-                        theme::BG_DEEP(),
-                        theme::TEXT(),
-                        t.invia_email,
-                    )
-                    .on_hover_text(t.invia_email_aiuto)
-                    .clicked()
-                        && let Err(e) = open_mail(t, &code.text, &machine.0)
-                    {
-                        w.notice = Some(f1(t.posta_ko, e));
                     }
                     if art::icon_button(
                         ui,
@@ -718,18 +684,10 @@ impl ClientApp {
                         w.new_code.store(true, Ordering::Relaxed);
                     }
                 });
-                ui.add_space(6.0);
-                ui.set_max_width((side + 24.0).min(ui.available_width()));
-                let cols = ((side / 8.0) as usize).clamp(16, 40);
-                ui.label(
-                    RichText::new(grouped(&code.text, cols))
-                        .font(egui::FontId::new(12.0, egui::FontFamily::Monospace))
-                        .color(theme::MUTED()),
-                );
             }
             if let Some(n) = &w.notice {
                 ui.add_space(6.0);
-                ui.label(RichText::new(n).color(theme::ACCENT()));
+                ui.label(RichText::new(window_text(t, n)).color(theme::ACCENT()));
             }
             ui.add_space(8.0);
             art::icon(ui, Icon::Key, 18.0, theme::MUTED()).on_hover_text(t.togli_chiave);
@@ -743,7 +701,7 @@ impl ClientApp {
     /// La richiesta del tecnico, in primo piano: «Accetta» o «Rifiuta».
     fn request_modal(t: &Testi, ctx: &egui::Context, w: &mut Waiting, machine: &str) {
         let Some(r) = &mut w.request else { return };
-        let left = r.view.answer_by.saturating_sub(server_now(r.offset));
+        let left = r.answer_by.saturating_sub(server_now(r.offset));
         let mut answer = None;
         egui::Modal::new(egui::Id::unique("richiesta-tecnico"))
             .frame(
@@ -760,49 +718,65 @@ impl ClientApp {
                     ui.vertical_centered(|ui| {
                         art::icon(ui, Icon::Shield, 28.0, theme::ACCENT())
                             .on_hover_text(t.richiesta);
-                        ui.label(bold(r.view.technician.clone(), 28.0));
+                        ui.label(bold(r.technician.clone(), 28.0));
                         center_row(ui, 180.0, 22.0, |ui| {
-                            ui.label(RichText::new(&r.view.technician_org).color(theme::MUTED()));
+                            ui.label(RichText::new(&r.org).color(theme::MUTED()));
                             art::icon(ui, Icon::Check, 16.0, theme::OK())
                                 .on_hover_text(t.verificato);
                         });
-                        ui.label(bold(machine, 16.0))
-                            .on_hover_text(f1(t.vuole_collegarsi, machine));
+                        ui.label(bold(f1(t.vuole_collegarsi, machine), 16.0));
                     });
                     ui.add_space(12.0);
-                    ui.vertical_centered(|ui| {
-                        ui.horizontal(|ui| {
-                            perm_tile(ui, Icon::Eye, theme::OK(), true, t.vedere, t.vedere_schermo);
-                            if r.view.requested.control {
-                                let mut on = r.control;
+                    if r.partial {
+                        ui.vertical_centered(|ui| {
+                            ui.horizontal(|ui| {
+                                perm_tile(
+                                    ui,
+                                    Icon::Eye,
+                                    theme::OK(),
+                                    true,
+                                    t.vedere,
+                                    t.vedere_schermo,
+                                );
                                 if perm_tile(
                                     ui,
                                     Icon::Cursor,
                                     theme::ACCENT(),
-                                    on,
-                                    t.comandare,
-                                    t.dopo_consenso,
+                                    r.mouse,
+                                    t.mouse,
+                                    t.mouse,
                                 ) {
-                                    on = !on;
+                                    r.mouse = !r.mouse;
                                 }
-                                r.control = on;
-                            }
-                            if r.view.requested.files {
-                                let mut on = r.files;
+                                if perm_tile(
+                                    ui,
+                                    Icon::Cursor,
+                                    theme::ACCENT(),
+                                    r.keyboard,
+                                    t.tastiera,
+                                    t.tastiera,
+                                ) {
+                                    r.keyboard = !r.keyboard;
+                                }
                                 if perm_tile(
                                     ui,
                                     Icon::Folder,
                                     theme::INFO(),
-                                    on,
+                                    r.files,
                                     t.file,
-                                    t.permetti_file,
+                                    t.trasferimento_file,
                                 ) {
-                                    on = !on;
+                                    r.files = !r.files;
                                 }
-                                r.files = on;
-                            }
+                            });
                         });
-                    });
+                    } else {
+                        ui.vertical_centered(|ui| {
+                            ui.label(
+                                RichText::new(t.consenti_completo_aiuto).color(theme::MUTED()),
+                            );
+                        });
+                    }
                     ui.add_space(10.0);
                     if r.answered {
                         ui.horizontal(|ui| {
@@ -825,46 +799,51 @@ impl ClientApp {
                         });
                     });
                     ui.add_space(6.0);
-                    let accept = |ui: &mut egui::Ui, r: &Request| {
-                        ui.add(
-                            theme::primary(t.accetta, 18.0)
-                                .min_size(egui::vec2(ui.available_width(), 52.0)),
-                        )
-                        .clicked()
-                        .then_some(Answer::Accept(Profile {
-                            view: true,
-                            control: r.control && r.view.requested.control,
-                            files: r.files,
-                        }))
-                    };
-                    let refuse = |ui: &mut egui::Ui| {
-                        ui.add(
-                            egui::Button::new((
-                                egui::Atom::grow(),
-                                bold(t.rifiuta, 17.0).color(theme::DANGER_TEXT()),
-                                egui::Atom::grow(),
-                            ))
+                    if ui
+                        .add(
+                            theme::primary(
+                                if r.partial {
+                                    t.accetta
+                                } else {
+                                    t.consenti_completo
+                                },
+                                18.0,
+                            )
                             .min_size(egui::vec2(ui.available_width(), 52.0)),
                         )
                         .clicked()
-                    };
-                    if theme::stacked(ui, 420.0) {
-                        if refuse(ui) {
-                            answer = Some(Answer::Reject);
-                        }
-                        ui.add_space(6.0);
-                        if let Some(a) = accept(ui, r) {
-                            answer = Some(a);
-                        }
-                    } else {
-                        ui.columns(2, |c| {
-                            if refuse(&mut c[0]) {
-                                answer = Some(Answer::Reject);
+                    {
+                        let grant = if r.partial {
+                            ConsentGrant {
+                                complete: false,
+                                mouse: r.mouse,
+                                keyboard: r.keyboard,
+                                files: r.files,
                             }
-                            if let Some(a) = accept(&mut c[1], r) {
-                                answer = Some(a);
-                            }
-                        });
+                        } else {
+                            ConsentGrant::COMPLETE
+                        };
+                        answer = Some(WindowAnswer::Accept(grant));
+                    }
+                    ui.add_space(6.0);
+                    if ui
+                        .add(
+                            egui::Button::new(bold(t.parziale, 16.0))
+                                .min_size(egui::vec2(ui.available_width(), 44.0)),
+                        )
+                        .clicked()
+                    {
+                        r.partial = !r.partial;
+                    }
+                    ui.add_space(6.0);
+                    if ui
+                        .add(
+                            egui::Button::new(bold(t.rifiuta, 17.0).color(theme::DANGER_TEXT()))
+                                .min_size(egui::vec2(ui.available_width(), 52.0)),
+                        )
+                        .clicked()
+                    {
+                        answer = Some(WindowAnswer::Reject);
                     }
                 });
             });
@@ -872,7 +851,7 @@ impl ClientApp {
             if w.answers.try_send(a).is_ok() {
                 r.answered = true;
             }
-            if a == Answer::Reject {
+            if matches!(a, WindowAnswer::Reject) {
                 w.request = None;
             }
         }
@@ -945,6 +924,7 @@ fn perm_tile(
 }
 
 /// Testo a righe di `width` caratteri.
+#[allow(dead_code)]
 fn grouped(text: &str, width: usize) -> String {
     let chars: Vec<char> = text.chars().collect();
     chars
@@ -956,6 +936,7 @@ fn grouped(text: &str, width: usize) -> String {
 
 /// Apre il programma di posta con il codice già scritto (indirizzo da
 /// completare a cura del cliente).
+#[allow(dead_code)]
 fn open_mail(t: &Testi, code: &str, machine: &str) -> Result<(), String> {
     fn enc(s: &str) -> String {
         s.bytes()
@@ -999,7 +980,8 @@ impl eframe::App for ClientApp {
                         self.start_waiting(None);
                     } else {
                         self.identity = None;
-                        self.phase = key_phase(None);
+                        self.open = None;
+                        self.ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
                 }
                 Some(EndChoice::Exit) => self.ctx.send_viewport_cmd(egui::ViewportCommand::Close),
@@ -1019,6 +1001,17 @@ impl eframe::App for ClientApp {
                     ui.label(bold("TERS", 20.0));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         theme::theme_toggle(ui);
+                        let mut lang = self.ui_lang.clone();
+                        egui::ComboBox::from_id_salt("lingua-ui")
+                            .selected_text(if lang == "it" { "Italiano" } else { "English" })
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut lang, "en".into(), "English");
+                                ui.selectable_value(&mut lang, "it".into(), "Italiano");
+                            });
+                        if lang != self.ui_lang {
+                            self.ui_lang = lang;
+                            self.t = testi::ui(&self.ui_lang);
+                        }
                     });
                 });
                 ui.add_space(8.0);
