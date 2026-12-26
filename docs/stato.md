@@ -5,6 +5,7 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 ## Dove siamo (26 dicembre 2026)
 
 - **Pacchetto Windows unico (26/12, richiesta di Dima):** da GitHub si scarica `irss-prova-windows` e nella cartella restano solo i programmi necessari, `LEGGIMI.txt`, `AVVIA-SERVER.bat` e `PREPARA-CHIAVETTE.bat`. Il primo accende il server sul PC del tecnico. Il secondo prepara le due chiavette: su ciascuna ci sono la chiave, il programma e il `.bat` di avvio (`IRSS\AVVIA-TECNICO.bat` oppure `IRSS\AVVIA-CLIENTE.bat`). Il centralino non sta più sulla chiavetta del tecnico. Gli script di collaudo restano nel repository, fuori dal pacchetto. Pull request da mergiare quando Dima lo dice. Da provare sul PC Windows: questa sessione non vede le chiavette vere.
+- **Elenco chiavette (26/12):** `PREPARA-CHIAVETTE.bat` mostrava `System.Object[]` al posto di lettera, GB e nome. Lo script ora legge ogni chiavetta come una riga sola. Da riprovare sul PC di Dima.
 
 ## Dove siamo (25 dicembre 2026)
 

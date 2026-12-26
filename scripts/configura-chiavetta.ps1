@@ -103,9 +103,31 @@ function Chiavette {
     return ,$elenco
 }
 
+# Chiavette restituisce un solo oggetto (l'elenco). Non va messo in pipeline:
+# Where-Object vedrebbe l'elenco intero e i campi diventerebbero System.Object[].
+function ElencoChiavette {
+    $raw = Chiavette
+    $out = @()
+    if ($null -eq $raw) { return $out }
+    foreach ($x in @($raw)) {
+        if ($null -eq $x) { continue }
+        if ($x -is [System.Array]) {
+            foreach ($y in $x) {
+                if ($null -ne $y) { $out += $y }
+            }
+        } else {
+            $out += $x
+        }
+    }
+    return $out
+}
+
 # Prima di formattare: la lettera deve essere ancora lo stesso disco USB.
 function Stesso-Disco($scelta) {
-    $ora = @(Chiavette | Where-Object { $_.Lettera -eq $scelta.Lettera })
+    $ora = @()
+    foreach ($x in @(ElencoChiavette)) {
+        if ($x.Lettera -eq $scelta.Lettera) { $ora += $x }
+    }
     if ($ora.Count -ne 1) { return $false }
     return ($ora[0].Disco -eq $scelta.Disco -and $ora[0].Modello -eq $scelta.Modello -and $ora[0].GB -eq $scelta.GB)
 }
@@ -263,7 +285,11 @@ function Configura([string]$radice, [string]$ruolo) {
 function Scegli-E-Formatta([string]$ruolo, [string[]]$escludiLettere) {
     $nomeRuolo = if ($ruolo -eq "cliente") { "CLIENTE" } else { "TECNICO" }
     while ($true) {
-        $c = @(Chiavette | Where-Object { $escludiLettere -notcontains $_.Lettera })
+        $c = @()
+        foreach ($x in @(ElencoChiavette)) {
+            if ($escludiLettere -contains $x.Lettera) { continue }
+            $c += $x
+        }
         if ($c.Count -eq 0) {
             Read-Host "Nessuna chiavetta USB libera trovata. Inserisci la chiavetta $nomeRuolo e premi Invio (Ctrl+C per uscire)" | Out-Null
             continue
@@ -272,7 +298,7 @@ function Scegli-E-Formatta([string]$ruolo, [string[]]$escludiLettere) {
         Write-Host "Chiavette USB trovate (i dischi interni non sono mai mostrati):"
         for ($i = 0; $i -lt $c.Count; $i++) {
             $x = $c[$i]
-            Write-Host ("  {0}) {1}:  {2} GB  etichetta '{3}'  ({4}, disco {5})" -f ($i + 1), $x.Lettera, $x.GB, $x.Etichetta, $x.Modello, $x.Disco)
+            Write-Host ("  {0}) {1}:  {2} GB  etichetta '{3}'  ({4}, disco {5})" -f ($i + 1), [string]$x.Lettera, [string]$x.GB, [string]$x.Etichetta, [string]$x.Modello, [string]$x.Disco)
         }
         $n = Read-Host "Numero della chiavetta da configurare come $nomeRuolo"
         $idx = 0
@@ -311,7 +337,7 @@ foreach ($exe in "irss-ca-tool.exe", "irss-ui-client.exe", "irss-ui-tech.exe", "
 }
 
 if ($SoloElenco) {
-    $c = Chiavette
+    $c = @(ElencoChiavette)
     if ($c.Count -eq 0) { Write-Host "Nessuna chiavetta USB trovata." } else { $c | Format-Table -AutoSize | Out-String | Write-Host }
     exit 0
 }

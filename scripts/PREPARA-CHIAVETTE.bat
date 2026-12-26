@@ -8,9 +8,5 @@ if %errorlevel% neq 0 (
   exit /b
 )
 cd /d "%~dp0"
-echo IRSS - preparazione delle due chiavette
-echo Servono due chiavette USB che si possono cancellare.
-echo Prima il TECNICO, poi il CLIENTE.
-echo.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0configura-chiavetta.ps1" -Ruolo entrambe
 pause
