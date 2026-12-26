@@ -25,8 +25,10 @@ pub struct Config {
     pub chiave_registri: Option<PathBuf>,
     /// Cartella dei modelli di traduzione (facoltativa).
     pub modelli: Option<PathBuf>,
-    /// Lingua del tecnico.
+    /// Lingua della chat.
     pub lingua: String,
+    /// Lingua della finestra (`it` o `en`).
+    pub lingua_ui: String,
     /// Cartella dei file ricevuti (facoltativa).
     pub cartella_file: Option<PathBuf>,
     /// Cartella dei rapporti PDF (facoltativa: `Documenti\Assistenza`).
@@ -73,7 +75,7 @@ impl Config {
                 .split_once('=')
                 .ok_or_else(|| format!("line {}: missing «=»", n + 1))?;
             let (k, v) = (k.trim().to_lowercase(), v.trim().to_string());
-            const KEYS: [&str; 11] = [
+            const KEYS: [&str; 12] = [
                 "server",
                 "cert-server",
                 "radice",
@@ -81,6 +83,7 @@ impl Config {
                 "chiave-registri",
                 "modelli",
                 "lingua",
+                "lingua-ui",
                 "cartella-file",
                 "cartella-rapporti",
                 "chiave",
@@ -110,6 +113,10 @@ impl Config {
                 irss_translate::LANGS.join(", ")
             ));
         }
+        let lingua_ui = get.get("lingua-ui").cloned().unwrap_or_else(|| "en".into());
+        if lingua_ui != "it" && lingua_ui != "en" {
+            return Err(format!("unsupported window language: {lingua_ui} (it, en)"));
+        }
         Ok(Config {
             server: need("server")?.clone(),
             cert_server: path(need("cert-server")?),
@@ -118,6 +125,7 @@ impl Config {
             chiave_registri: get.get("chiave-registri").map(path),
             modelli: get.get("modelli").map(path),
             lingua,
+            lingua_ui,
             cartella_file: get.get("cartella-file").map(path),
             cartella_rapporti: get.get("cartella-rapporti").map(path),
             chiave: get.get("chiave").map(path),
@@ -161,6 +169,7 @@ mod tests {
         assert_eq!(c.cert_server, Path::new("/opt/irss/server.der"));
         assert_eq!(c.radice, Path::new("/opt/irss/ca/radice.anchor"));
         assert_eq!(c.lingua, "it");
+        assert_eq!(c.lingua_ui, "en");
         assert_eq!(c.chiave, None);
     }
 

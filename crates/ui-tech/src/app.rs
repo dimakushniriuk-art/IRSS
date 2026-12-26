@@ -1,14 +1,15 @@
-//! Finestra completa del programma del tecnico: un solo schermo per
-//! collegarsi (chiave, codice, permessi, «COLLEGATI»), attesa dell'«Accetta»,
-//! sessione e riepilogo, senza riga di comando.
+//! Finestra completa del programma del tecnico: chiave valida, codice breve,
+//! cliente trovato, attesa del consenso, sessione e riepilogo.
+//! Senza chiave valida la finestra non si apre.
 
-use crate::codice::{self, CodeCheck};
+use crate::collega::{self, Found, OpenTech};
 use crate::config::Config;
 use crate::cronologia::{self, Outcome};
-use crate::rete::{self, Accepted, Net, Step, TechIdentity};
+use crate::rete::{self, Accepted, Net, TechIdentity};
 use crate::viewer::{EndChoice, SessionInfo, Shared, Viewer, clock};
 use eframe::egui;
 use egui::{Color32, RichText};
+use irss_hwkey_client::HwKey;
 use irss_proto::Profile;
 use irss_ui_common::art::{self, Icon};
 use irss_ui_common::{bold, theme};
@@ -25,7 +26,7 @@ const PING_EVERY: Duration = Duration::from_secs(30);
 
 /// Messaggi dalle attività di rete alla finestra.
 enum Msg {
-    Step(Step),
+    LookedUp(Result<Found, String>),
     Requested(Result<Box<Accepted>, String>),
     Notes([u8; 16], Vec<String>),
     Ping(Result<u64, String>),
@@ -56,24 +57,22 @@ enum Phase {
     Key {
         found: Vec<PathBuf>,
         chosen: usize,
-        pin: String,
         error: Option<String>,
     },
-    /// Chiave aperta: incollare il codice del cliente.
+    /// Chiave aperta: scrivere il codice del cliente.
     Ready {
         code: String,
-        control: bool,
-        files: bool,
         error: Option<String>,
+        looking: bool,
     },
+    /// Codice valido: cliente e macchina in vista.
+    Found { found: Found, error: Option<String> },
     /// Richiesta in corso.
     Waiting {
         machine: String,
-        step: u8,
         sent_at: Option<Instant>,
         cancel: Arc<AtomicBool>,
-        code: String,
-        requested: Profile,
+        customer: String,
     },
     /// Sessione (anche chiusa, finché il tecnico non sceglie).
     Session(Box<Viewer>, [u8; 16]),
@@ -89,9 +88,10 @@ pub struct TechApp {
     rx: Receiver<Msg>,
     ctx: egui::Context,
     identity: Option<Arc<TechIdentity>>,
+    open: Option<Arc<OpenTech>>,
     last_check: Instant,
-    /// Ultimi permessi scelti (restano per la richiesta seguente).
-    want: (bool, bool),
+    /// Lingua della finestra.
+    ui_lang: String,
     history: Vec<cronologia::Entry>,
     ping: Option<Result<u64, String>>,
     last_ping: Option<Instant>,
@@ -121,6 +121,10 @@ impl TechApp {
             .as_ref()
             .map(|c| cronologia::recent(&c.files_dir(), 6))
             .unwrap_or_default();
+        let ui_lang = cfg
+            .as_ref()
+            .map(|c| c.lingua_ui.clone())
+            .unwrap_or_else(|| "en".into());
         let mut app = TechApp {
             rt,
             cfg,
@@ -130,8 +134,9 @@ impl TechApp {
             rx,
             ctx,
             identity: None,
+            open: None,
             last_check: Instant::now() - Duration::from_secs(10),
-            want: (true, false),
+            ui_lang,
             history,
             ping: None,
             last_ping: None,
@@ -140,14 +145,75 @@ impl TechApp {
             confirm_exit: false,
         };
         app.scan_keys();
+        app.try_open();
         app
+    }
+
+    fn tx_ui<'a>(&self, en: &'a str, it: &'a str) -> &'a str {
+        if self.ui_lang == "it" { it } else { en }
+    }
+
+    fn window_error(lang: &str, s: &str) -> String {
+        if lang != "it" {
+            return s.to_string();
+        }
+        match s {
+            "Invalid code. Check it or ask for a new one." => {
+                "Codice non valido. Controllalo o chiedine uno nuovo.".into()
+            }
+            "Too many attempts. Try again in 15 minutes." => {
+                "Troppi tentativi. Riprova tra 15 minuti.".into()
+            }
+            "Server not reachable. Check the network or contact IT." => {
+                "Server non raggiungibile. Controlla la rete o contatta l'IT.".into()
+            }
+            "This computer is not authorized yet. Contact support." => {
+                "Questo computer non è ancora autorizzato. Contatta l'assistenza.".into()
+            }
+            "The customer did not authorize the connection." => {
+                "Il cliente non ha autorizzato il collegamento.".into()
+            }
+            "No answer from the customer: request expired." => {
+                "Nessuna risposta dal cliente: richiesta scaduta.".into()
+            }
+            other => other.into(),
+        }
+    }
+
+    fn try_open(&mut self) {
+        if self.open.is_some() {
+            return;
+        }
+        let Phase::Key { found, chosen, .. } = &self.phase else {
+            return;
+        };
+        let Some(root) = found.get(*chosen).cloned() else {
+            return;
+        };
+        let Some(net) = &self.net else {
+            return;
+        };
+        match collega::open_tech(&root, net) {
+            Ok(open) => {
+                if open.id.key.is_simulated() {
+                    eprintln!("WARNING: simulated technician key, for development only.");
+                }
+                self.identity = Some(open.id.clone());
+                self.open = Some(Arc::new(open));
+                self.phase = self.ready_phase(None, String::new());
+            }
+            Err(e) => {
+                if let Phase::Key { error, .. } = &mut self.phase {
+                    *error = Some(e);
+                }
+            }
+        }
     }
 
     fn key_phase(error: Option<String>) -> Phase {
         Phase::Key {
             found: Vec::new(),
             chosen: 0,
-            pin: String::new(),
             error,
         }
     }
@@ -155,9 +221,8 @@ impl TechApp {
     fn ready_phase(&self, error: Option<String>, code: String) -> Phase {
         Phase::Ready {
             code,
-            control: self.want.0,
-            files: self.want.1,
             error,
+            looking: false,
         }
     }
 
@@ -176,8 +241,10 @@ impl TechApp {
 
     /// Misura il centralino ogni 30 secondi fuori dalle sessioni.
     fn maybe_ping(&mut self) {
-        if matches!(self.phase, Phase::Session(..) | Phase::Waiting { .. })
-            || !self.tabs.is_empty()
+        if matches!(
+            self.phase,
+            Phase::Session(..) | Phase::Waiting { .. } | Phase::Found { .. }
+        ) || !self.tabs.is_empty()
             || self.last_ping.is_some_and(|t| t.elapsed() < PING_EVERY)
         {
             return;
@@ -205,12 +272,11 @@ impl TechApp {
         self.last_check = Instant::now();
         if let Some(id) = &self.identity
             && !id.present()
-            && matches!(self.phase, Phase::Ready { .. })
+            && !matches!(self.phase, Phase::Session(..) | Phase::Setup(_))
         {
             self.identity = None;
-            self.phase = Self::key_phase(Some(
-                "The key was removed: insert it again to continue.".into(),
-            ));
+            self.open = None;
+            self.ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         if let Phase::Key { found, chosen, .. } = &mut self.phase {
             let roots = match self.cfg.as_ref().and_then(|c| c.chiave.clone()) {
@@ -227,25 +293,18 @@ impl TechApp {
     fn poll(&mut self) {
         while let Ok(msg) = self.rx.try_recv() {
             match msg {
-                Msg::Step(s) => {
-                    if let Phase::Waiting {
-                        machine,
-                        step,
-                        sent_at,
-                        ..
-                    } = &mut self.phase
-                    {
-                        match s {
-                            Step::LoggedIn(_) => *step = 1,
-                            Step::Sent(m) => {
-                                *machine = m;
-                                *step = 2;
-                                *sent_at = Some(Instant::now());
-                            }
-                            Step::Accepted(_) => *step = 3,
-                        }
+                Msg::LookedUp(r) => match r {
+                    Ok(found) => {
+                        self.phase = Phase::Found { found, error: None };
                     }
-                }
+                    Err(e) => {
+                        let code = match &self.phase {
+                            Phase::Ready { code, .. } => code.clone(),
+                            _ => String::new(),
+                        };
+                        self.phase = self.ready_phase(Some(e), code);
+                    }
+                },
                 Msg::Requested(r) => self.requested(r),
                 Msg::Notes(session, n) => {
                     self.reload_history();
@@ -265,38 +324,27 @@ impl TechApp {
     /// Fine della richiesta: sessione aperta oppure ritorno al codice.
     fn requested(&mut self, r: Result<Box<Accepted>, String>) {
         let Phase::Waiting {
-            step,
-            code,
-            requested,
-            machine,
-            ..
+            machine, customer, ..
         } = &self.phase
         else {
             return;
         };
-        let (step, code, requested, machine) = (*step, code.clone(), *requested, machine.clone());
+        let (machine, customer) = (machine.clone(), customer.clone());
         let (acc, id, cfg) = match (r, self.identity.clone(), self.cfg.clone()) {
             (Ok(acc), Some(id), Some(cfg)) => (acc, id, cfg),
             (Err(e), _, _) => {
-                // Dopo l'invio il codice è consumato: ne serve uno nuovo.
-                let (msg, code) = if step >= 2 {
+                if e != "cancelled" {
                     self.remember(&cronologia::Entry {
                         when: rete_now(),
-                        customer: String::new(),
+                        customer,
                         machine,
                         seconds: 0,
                         perms: String::new(),
                         result: e.trim_end_matches('.').to_string(),
                         outcome: Outcome::Failed,
                     });
-                    (
-                        format!("{e} Ask the customer for a new code."),
-                        String::new(),
-                    )
-                } else {
-                    (e, code)
-                };
-                self.phase = self.ready_phase(Some(msg), code);
+                }
+                self.phase = self.ready_phase(Some(e), String::new());
                 return;
             }
             _ => return,
@@ -306,7 +354,7 @@ impl TechApp {
             machine: acc.channel.peer.subject.clone(),
             customer: acc.channel.peer.organization.clone(),
             granted: acc.granted,
-            requested,
+            requested: acc.granted,
             language: acc.language.clone(),
         };
         let files_dir = irss_ui_common::session_files_dir(cfg.files_dir());
@@ -491,48 +539,61 @@ impl TechApp {
         }
     }
 
-    /// Invia la richiesta di sessione.
-    fn send_request(&mut self, code: String, control: bool, files: bool) {
-        let (Some(id), Some(net), Some(cfg)) =
-            (self.identity.clone(), self.net.as_mut(), self.cfg.as_ref())
+    /// Cerca il codice e mostra il cliente.
+    fn lookup_code(&mut self, code: String) {
+        let (Some(open), Some(net), Some(cfg)) =
+            (self.open.clone(), self.net.as_mut(), self.cfg.as_ref())
         else {
             return;
         };
         net.reload_crl(&cfg.revoche);
         let net = net.clone();
-        self.want = (control, files);
-        let profile = Profile {
-            view: true,
-            control,
-            files,
-        };
-        let cancel = Arc::new(AtomicBool::new(false));
-        let machine = match codice::check(&code, rete_now()) {
-            CodeCheck::Readable { machine, .. } => machine,
-            _ => String::new(),
-        };
-        self.phase = Phase::Waiting {
-            machine,
-            step: 0,
-            sent_at: None,
-            cancel: cancel.clone(),
-            code: code.clone(),
-            requested: profile,
-        };
+        if let Phase::Ready { looking, error, .. } = &mut self.phase {
+            *looking = true;
+            *error = None;
+        }
         let tx = self.tx.clone();
         let ctx = self.ctx.clone();
-        let normalized = codice::normalize(&code);
+        self.rt.spawn(async move {
+            let r = collega::lookup_for_window(&net, &open, &code).await;
+            let _ = tx.send(Msg::LookedUp(r));
+            ctx.request_repaint();
+        });
+    }
+
+    /// Invia la richiesta dopo Collegati.
+    fn send_connect(&mut self) {
+        let (Some(open), Some(net), Some(cfg)) =
+            (self.open.clone(), self.net.as_mut(), self.cfg.as_ref())
+        else {
+            return;
+        };
+        net.reload_crl(&cfg.revoche);
+        let net = net.clone();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let Phase::Found { found, .. } = std::mem::replace(
+            &mut self.phase,
+            Phase::Waiting {
+                machine: String::new(),
+                sent_at: Some(Instant::now()),
+                cancel: cancel.clone(),
+                customer: String::new(),
+            },
+        ) else {
+            return;
+        };
+        if let Phase::Waiting {
+            machine, customer, ..
+        } = &mut self.phase
+        {
+            *machine = found.machine.clone();
+            *customer = found.customer.clone();
+        }
+        let tx = self.tx.clone();
+        let ctx = self.ctx.clone();
         let busy = self.busy.clone();
         self.rt.spawn(async move {
-            let step = {
-                let tx = tx.clone();
-                let ctx = ctx.clone();
-                move |s: Step| {
-                    let _ = tx.send(Msg::Step(s));
-                    ctx.request_repaint();
-                }
-            };
-            let r = rete::request(&net, &id, &normalized, profile, &cancel, &step).await;
+            let r = collega::connect_for_window(&net, &open, &found, &cancel).await;
             drop(busy);
             let _ = tx.send(Msg::Requested(r.map(Box::new)));
             ctx.request_repaint();
@@ -830,7 +891,7 @@ impl TechApp {
     }
 
     /// Saluto e stato della chiave sopra la scheda centrale.
-    fn greeting(&self, ui: &mut egui::Ui) {
+    fn greeting(&mut self, ui: &mut egui::Ui) {
         let name = self
             .identity
             .as_ref()
@@ -847,7 +908,7 @@ impl TechApp {
         let (text, soft, color) = match (&self.identity, &self.phase) {
             (Some(_), _) => ("Key unlocked", theme::OK_SOFT(), theme::OK()),
             (None, Phase::Key { found, .. }) if !found.is_empty() => {
-                ("Enter the PIN", theme::ACCENT_SOFT(), theme::ACCENT())
+                ("Opening the key", theme::ACCENT_SOFT(), theme::ACCENT())
             }
             _ => ("Insert the key", theme::BG_DEEP(), theme::MUTED()),
         };
@@ -859,6 +920,16 @@ impl TechApp {
                     ui.label(RichText::new(hello).color(theme::MUTED()));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         theme::theme_toggle(ui);
+                        let mut lang = self.ui_lang.clone();
+                        egui::ComboBox::from_id_salt("lingua-ui")
+                            .selected_text(if lang == "it" { "Italiano" } else { "English" })
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut lang, "en".into(), "English");
+                                ui.selectable_value(&mut lang, "it".into(), "Italiano");
+                            });
+                        if lang != self.ui_lang {
+                            self.ui_lang = lang;
+                        }
                     });
                 });
                 ui.label(bold(
@@ -914,15 +985,12 @@ impl TechApp {
     }
 
     fn draw_key(&mut self, ui: &mut egui::Ui) {
-        let Phase::Key {
-            found,
-            chosen,
-            pin,
-            error,
-        } = &mut self.phase
-        else {
+        self.try_open();
+        let Phase::Key { found, error, .. } = &self.phase else {
             return;
         };
+        let found_empty = found.is_empty();
+        let err = error.clone();
         ui.vertical_centered(|ui| {
             // Disegno: chiavetta con la chiave.
             let side = theme::fit_side(
@@ -937,7 +1005,7 @@ impl TechApp {
             p.circle_filled(
                 c,
                 side * 0.46,
-                if found.is_empty() {
+                if found_empty {
                     theme::BG_DEEP()
                 } else {
                     theme::ACCENT_SOFT()
@@ -963,366 +1031,170 @@ impl TechApp {
                     egui::vec2(36.0, 36.0),
                 ),
                 Icon::Key,
-                if found.is_empty() {
+                if found_empty {
                     theme::MUTED()
                 } else {
                     theme::TEXT()
                 },
             );
-            if !found.is_empty() {
+            if !found_empty {
                 art::check_badge(p, c + egui::vec2(side * 0.32, -side * 0.32), side * 0.1);
             }
             ui.add_space(8.0);
             ui.label(bold(
-                if found.is_empty() {
-                    "Insert your TERS key"
-                } else {
-                    "Enter the key's PIN"
-                },
+                self.tx_ui("Insert your TERS key", "Inserisci la chiave TERS"),
                 30.0,
             ));
-            if let Some(e) = error {
+            if let Some(e) = &err {
                 ui.add_space(4.0);
-                ui.label(RichText::new(e.as_str()).color(theme::DANGER_TEXT()));
+                ui.label(RichText::new(e).color(theme::DANGER_TEXT()));
             }
-            if found.is_empty() {
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label(
-                        RichText::new("Insert the key: it is found automatically.")
-                            .color(theme::MUTED()),
-                    );
-                });
-            }
-        });
-        if found.is_empty() {
-            return;
-        }
-        ui.add_space(6.0);
-        ui.vertical_centered(|ui| {
-            if found.len() == 1 {
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.spinner();
                 ui.label(
-                    RichText::new(format!("Key in {}", found[0].display())).color(theme::MUTED()),
+                    RichText::new(self.tx_ui(
+                        "Insert the key: it is found automatically.",
+                        "Inserisci la chiave: si trova da sola.",
+                    ))
+                    .color(theme::MUTED()),
                 );
-            } else {
-                egui::ComboBox::from_label("Key")
-                    .selected_text(found[*chosen].display().to_string())
-                    .show_ui(ui, |ui| {
-                        for (i, f) in found.iter().enumerate() {
-                            ui.selectable_value(chosen, i, f.display().to_string());
-                        }
-                    });
-            }
+            });
         });
-        ui.add_space(12.0);
-        let mut go = false;
-        ui.horizontal_wrapped(|ui| {
-            let pin_w = theme::fit_width(230.0, ui.available_width());
-            let r = ui.add(
-                egui::TextEdit::singleline(pin)
-                    .password(true)
-                    .hint_text("PIN")
-                    .font(egui::FontId::new(24.0, egui::FontFamily::Monospace))
-                    .desired_width(pin_w)
-                    .margin(egui::Margin::symmetric(16, 12)),
-            );
-            if !r.has_focus() && pin.is_empty() {
-                r.request_focus();
-            }
-            go = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            go |= ui
-                .add_enabled(
-                    !pin.is_empty(),
-                    theme::primary("Unlock", 18.0).min_size(egui::vec2(
-                        theme::fit_width(170.0, ui.available_width()),
-                        54.0,
-                    )),
-                )
-                .clicked();
-        });
-        if !go || pin.is_empty() {
-            return;
-        }
-        let root = found[*chosen].clone();
-        let pin_text = std::mem::take(pin);
-        let Some(net) = &self.net else { return };
-        match rete::open_key(&root, &pin_text, net) {
-            Ok(id) => {
-                self.identity = Some(Arc::new(id));
-                self.phase = self.ready_phase(None, String::new());
-            }
-            Err(e) => *error = Some(format!("Sign-in failed: {e}.")),
-        }
+        self.ctx.request_repaint_after(Duration::from_millis(500));
     }
 
     fn draw_ready(&mut self, ui: &mut egui::Ui) {
-        let Phase::Ready {
-            code,
-            control,
-            files,
-            error,
-        } = &mut self.phase
-        else {
+        let looking = matches!(self.phase, Phase::Ready { looking: true, .. });
+        let Phase::Ready { code, error, .. } = &mut self.phase else {
             return;
         };
-        // Disegno: tu, il centralino e la macchina del cliente.
-        let check = codice::check(code, rete_now());
-        let ok = matches!(check, CodeCheck::Readable { .. });
-        let win_h = ui.ctx().content_rect().height();
-        let art_h = if win_h < 560.0 || theme::stacked(ui, 640.0) {
-            96.0
-        } else {
-            140.0
-        };
-        let (r, _) = ui.allocate_exact_size(
-            egui::vec2(ui.available_width(), art_h),
-            egui::Sense::hover(),
-        );
-        path_art(
-            ui.painter(),
-            r,
-            if art_h < 150.0 { 36.0 } else { 52.0 },
-            [true, ok, false],
-            None,
-        );
-        ui.add_space(6.0);
+        ui.label(bold(
+            if self.ui_lang == "it" {
+                "Inserisci il codice del cliente"
+            } else {
+                "Enter the customer's code"
+            },
+            22.0,
+        ));
+        ui.add_space(8.0);
         if let Some(e) = error {
-            ui.label(RichText::new(e.as_str()).color(theme::DANGER_TEXT()));
-        }
-        ui.label(bold("Customer code", 16.5));
-        // Invio con un codice leggibile = «Collegati» (non va a capo nel campo).
-        let enter = ok && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
-        let (border, fill) = match &check {
-            CodeCheck::Empty => (theme::LINE(), theme::BG_DEEP()),
-            CodeCheck::Invalid => (theme::DANGER(), theme::DANGER_SOFT()),
-            CodeCheck::Readable { remaining, .. } if *remaining > 0 => {
-                (theme::OK_BRIGHT(), theme::OK_SOFT())
-            }
-            CodeCheck::Readable { .. } => (theme::ACCENT(), theme::ACCENT_SOFT()),
-        };
-        egui::Frame::new()
-            .fill(fill)
-            .stroke(egui::Stroke::new(2.5, border))
-            .corner_radius(egui::CornerRadius::same(20))
-            .inner_margin(egui::Margin::symmetric(16, 12))
-            .show(ui, |ui| {
-                let avail = ui.available_width();
-                ui.set_max_width(avail);
-                ui.horizontal(|ui| {
-                    art::icon(
-                        ui,
-                        Icon::Qr,
-                        30.0,
-                        if ok { theme::OK() } else { theme::MUTED() },
-                    );
-                    let w = ui.available_width().max(80.0);
-                    let r = ui.add(
-                        egui::TextEdit::multiline(code)
-                            .font(egui::FontId::new(14.0, egui::FontFamily::Monospace))
-                            .frame(egui::Frame::NONE)
-                            .desired_rows(2)
-                            .desired_width(w)
-                            .text_color(if ok { theme::MUTED() } else { theme::TEXT() })
-                            .hint_text("IRSS1-…"),
-                    );
-                    if code.is_empty() && !r.has_focus() {
-                        r.request_focus();
-                    }
-                });
-                if let CodeCheck::Readable { machine, remaining } = &check {
-                    ui.add_space(8.0);
-                    theme::sheet(14, 10).show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.horizontal(|ui| {
-                            let (r, _) = ui
-                                .allocate_exact_size(egui::vec2(40.0, 40.0), egui::Sense::hover());
-                            art::machine(
-                                ui.painter(),
-                                r.center() + egui::vec2(0.0, 3.0),
-                                15.0,
-                                Color32::TRANSPARENT,
-                            );
-                            ui.vertical(|ui| {
-                                ui.label(bold(machine.clone(), 14.5));
-                                if *remaining > 0 {
-                                    ui.label(
-                                        RichText::new(format!(
-                                            "Valid code · expires in {}",
-                                            clock(Duration::from_secs(remaining.unsigned_abs()))
-                                        ))
-                                        .small()
-                                        .color(theme::OK()),
-                                    );
-                                } else {
-                                    ui.label(
-                                        RichText::new("Looks expired (PC clock)")
-                                            .small()
-                                            .color(theme::ACCENT()),
-                                    );
-                                }
-                            });
-                        });
-                    });
-                }
-            });
-        if matches!(check, CodeCheck::Invalid) {
             ui.label(
-                RichText::new("Not a complete IRSS code: copy all of it (it starts with IRSS1-).")
+                RichText::new(Self::window_error(self.ui_lang.as_str(), e))
                     .color(theme::DANGER_TEXT()),
             );
         }
-        if let CodeCheck::Readable { machine, remaining } = &check
-            && *remaining <= 0
-        {
-            ui.label(
-                RichText::new(format!(
-                    "The code for {machine} looks expired by this PC's clock: if the broker rejects it, ask the customer for a new code."
-                ))
-                .color(theme::ACCENT()),
-            );
+        let enter = ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+        let r = ui.add(
+            egui::TextEdit::singleline(code)
+                .font(egui::FontId::new(28.0, egui::FontFamily::Monospace))
+                .desired_width(ui.available_width())
+                .hint_text("K7M4-X9PR"),
+        );
+        if code.is_empty() && !r.has_focus() {
+            r.request_focus();
         }
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            if art::icon_button(
-                ui,
-                Icon::Qr,
-                theme::BG_DEEP(),
-                theme::TEXT(),
-                "Read QR from image",
+        ui.add_space(16.0);
+        let ok = !code.trim().is_empty() && !looking;
+        let go = ui
+            .add_enabled(
+                ok,
+                theme::primary(
+                    if self.ui_lang == "it" {
+                        "Continua"
+                    } else {
+                        "Continue"
+                    },
+                    18.0,
+                )
+                .min_size(egui::vec2(ui.available_width(), 52.0)),
             )
             .clicked()
-            {
-                match crate::qrimg::pick_and_decode() {
-                    Ok(text) => {
-                        *code = text;
-                        *error = None;
-                    }
-                    Err(e) if e != "no image selected" => *error = Some(e),
-                    Err(_) => {}
-                }
-            }
-            ui.label("Read QR");
-        });
-        ui.add_space(14.0);
-        ui.label(bold("Permissions", 16.5));
-        if theme::stacked(ui, 640.0) {
-            tile(
-                ui,
-                Icon::Eye,
-                "View",
-                "always",
-                &mut true,
-                false,
-                theme::INFO(),
-                theme::INFO_SOFT(),
-            );
-            tile(
-                ui,
-                Icon::Cursor,
-                "Control",
-                "mouse and keyboard",
-                control,
-                true,
-                theme::ACCENT(),
-                theme::ACCENT_SOFT(),
-            );
-            tile(
-                ui,
-                Icon::Folder,
-                "File",
-                "only if needed",
-                files,
-                true,
-                theme::FILES(),
-                theme::OK_SOFT(),
-            );
-        } else {
-            ui.columns(3, |cols| {
-                tile(
-                    &mut cols[0],
-                    Icon::Eye,
-                    "View",
-                    "always",
-                    &mut true,
-                    false,
-                    theme::INFO(),
-                    theme::INFO_SOFT(),
-                );
-                tile(
-                    &mut cols[1],
-                    Icon::Cursor,
-                    "Control",
-                    "mouse and keyboard",
-                    control,
-                    true,
-                    theme::ACCENT(),
-                    theme::ACCENT_SOFT(),
-                );
-                tile(
-                    &mut cols[2],
-                    Icon::Folder,
-                    "File",
-                    "only if needed",
-                    files,
-                    true,
-                    theme::FILES(),
-                    theme::OK_SOFT(),
-                );
+            || (ok && enter);
+        if looking {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(if self.ui_lang == "it" {
+                    "Controllo del codice..."
+                } else {
+                    "Checking the code..."
+                });
             });
         }
-        ui.add_space(18.0);
-        let button = egui::Button::new((
-            egui::Atom::grow(),
-            bold("Connect to the machine", 21.0).color(theme::ON_ACCENT()),
-            egui::Atom::grow(),
-        ))
-        .fill(theme::ACCENT())
-        .stroke(egui::Stroke::NONE)
-        .corner_radius(egui::CornerRadius::same(20))
-        .min_size(egui::vec2(ui.available_width().min(900.0), 52.0));
-        let resp = ui.add_enabled(ok, button);
-        if ok {
-            let c = resp.rect.right_center() - egui::vec2(28.0, 0.0);
-            art::paint_icon(
-                ui.painter(),
-                egui::Rect::from_center_size(c, egui::vec2(26.0, 26.0)),
-                Icon::Arrow,
-                theme::ON_ACCENT(),
-            );
+        if go {
+            let typed = code.clone();
+            self.lookup_code(typed);
         }
-        let send = resp.clicked() || enter;
-        if send {
-            let (code, control, files) = (code.clone(), *control, *files);
-            self.send_request(code, control, files);
+    }
+
+    fn draw_found(&mut self, ui: &mut egui::Ui) {
+        let Phase::Found { found, error } = &self.phase else {
+            return;
+        };
+        let customer = found.customer.clone();
+        let machine = found.machine.clone();
+        let err = error.clone();
+        ui.vertical_centered(|ui| {
+            ui.label(bold(&customer, 28.0));
+            ui.label(RichText::new(&machine).color(theme::MUTED()));
+            if let Some(e) = &err {
+                ui.label(
+                    RichText::new(Self::window_error(self.ui_lang.as_str(), e))
+                        .color(theme::DANGER_TEXT()),
+                );
+            }
+        });
+        ui.add_space(18.0);
+        let connect = ui
+            .add(
+                theme::primary(
+                    if self.ui_lang == "it" {
+                        "Collegati"
+                    } else {
+                        "Connect"
+                    },
+                    18.0,
+                )
+                .min_size(egui::vec2(ui.available_width(), 52.0)),
+            )
+            .clicked();
+        ui.add_space(8.0);
+        let cancel = ui
+            .button(if self.ui_lang == "it" {
+                "Annulla"
+            } else {
+                "Cancel"
+            })
+            .clicked();
+        if connect {
+            self.send_connect();
+        } else if cancel {
+            self.phase = self.ready_phase(None, String::new());
         }
     }
 
     fn draw_waiting(&mut self, ui: &mut egui::Ui) {
         let Phase::Waiting {
             machine,
-            step,
             sent_at,
             cancel,
-            requested,
+            customer,
             ..
         } = &self.phase
         else {
             return;
         };
-        let step = *step;
         let left = sent_at.map_or(ANSWER_TIME, |t| ANSWER_TIME.saturating_sub(t.elapsed()));
         ui.vertical_centered(|ui| {
             ui.label(bold(
-                match step {
-                    0 => "Signing in to the broker with your key...",
-                    1 => "The broker is checking the code...",
-                    2 => "The customer is deciding",
-                    _ => "Opening the encrypted channel...",
+                if self.ui_lang == "it" {
+                    "In attesa del permesso del cliente..."
+                } else {
+                    "Waiting for the customer's permission..."
                 },
                 30.0,
             ));
-            ui.label(RichText::new("Waiting for Accept").color(theme::MUTED()));
+            ui.label(RichText::new(customer).color(theme::MUTED()));
         });
         ui.add_space(10.0);
         let m = if machine.is_empty() {
@@ -1345,7 +1217,7 @@ impl TechApp {
             ui.painter(),
             r,
             if art_h < 200.0 { 48.0 } else { 70.0 },
-            [step >= 1, step >= 2, step >= 3],
+            [true, true, false],
             Some((["You · key ok", "Code verified", m.as_str()], phase)),
         );
         ui.add_space(14.0);
@@ -1377,38 +1249,22 @@ impl TechApp {
             ui.add_space(20.0);
             ui.vertical(|ui| {
                 ui.add_space(26.0);
-                ui.horizontal_wrapped(|ui| {
-                    chip(ui, Icon::Eye, "View", theme::INFO(), theme::INFO_SOFT());
-                    if requested.control {
-                        chip(
-                            ui,
-                            Icon::Cursor,
-                            "Control",
-                            theme::ACCENT(),
-                            theme::ACCENT_SOFT(),
-                        );
-                    }
-                    if requested.files {
-                        chip(ui, Icon::Folder, "File", theme::FILES(), theme::OK_SOFT());
-                    }
-                });
                 ui.add_space(6.0);
                 let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
-                if step < 3
-                    && (ui
-                        .add(
-                            egui::Button::new((
-                                egui::Atom::grow(),
-                                bold("Cancel  (Esc)", 15.0),
-                                egui::Atom::grow(),
-                            ))
-                            .fill(theme::PANEL())
-                            .stroke(egui::Stroke::new(2.0, theme::LINE()))
-                            .corner_radius(egui::CornerRadius::same(16))
-                            .min_size(egui::vec2(220.0, 48.0)),
-                        )
-                        .clicked()
-                        || esc)
+                if ui
+                    .add(
+                        egui::Button::new((
+                            egui::Atom::grow(),
+                            bold("Cancel  (Esc)", 15.0),
+                            egui::Atom::grow(),
+                        ))
+                        .fill(theme::PANEL())
+                        .stroke(egui::Stroke::new(2.0, theme::LINE()))
+                        .corner_radius(egui::CornerRadius::same(16))
+                        .min_size(egui::vec2(220.0, 48.0)),
+                    )
+                    .clicked()
+                    || esc
                 {
                     cancel.store(true, Ordering::Relaxed);
                 }
@@ -1507,6 +1363,7 @@ fn path_art(
 }
 
 /// Etichetta colorata con icona (permessi chiesti).
+#[allow(dead_code)]
 fn chip(ui: &mut egui::Ui, icon: Icon, text: &str, color: Color32, soft: Color32) {
     egui::Frame::new()
         .fill(soft)
@@ -1521,7 +1378,7 @@ fn chip(ui: &mut egui::Ui, icon: Icon, text: &str, color: Color32, soft: Color32
 }
 
 /// Riquadro di un permesso: icona grande, testo, spunta.
-#[allow(clippy::too_many_arguments)]
+#[allow(dead_code, clippy::too_many_arguments)]
 fn tile(
     ui: &mut egui::Ui,
     icon: Icon,
@@ -1761,6 +1618,7 @@ impl eframe::App for TechApp {
                                         Phase::Setup(e) => Self::draw_setup(ui, &e.clone()),
                                         Phase::Key { .. } => self.draw_key(ui),
                                         Phase::Ready { .. } => self.draw_ready(ui),
+                                        Phase::Found { .. } => self.draw_found(ui),
                                         Phase::Waiting { .. } => self.draw_waiting(ui),
                                         Phase::Session(..) => {}
                                     }

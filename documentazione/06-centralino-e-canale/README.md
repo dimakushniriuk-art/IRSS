@@ -14,7 +14,7 @@ Un elenco di revoca più vecchio di quello in uso si rifiuta. Una cartella dei d
 
 Il certificato del centralino resta lo stesso ai riavvii. I codici usati del QR `IRSS1-` e l’archivio stanno in SQLite (`dati/centralino.sqlite`). Il registro eventi è a catena di hash.
 
-Il nuovo collegamento (chiave e codice monouso) è già sul centralino, anche se le finestre usano ancora il QR. I codici nuovi stanno solo in RAM: un riavvio li perde. Associazioni e autorizzazioni si leggono da `dati/associazioni.txt`. Una coppia non approvata non collega. Al tecnico il centralino risponde sempre `invalid code`; il motivo vero resta nel registro, senza il codice. Dopo 5 errori in 15 minuti quella chiave tecnico resta ferma 15 minuti.
+Il nuovo collegamento (chiave e codice monouso) è sul centralino e sulle finestre. I codici nuovi stanno solo in RAM: un riavvio li perde. Associazioni e autorizzazioni si leggono da `dati/associazioni.txt`. Una coppia non approvata non collega. Al tecnico il centralino risponde sempre `invalid code`; il motivo vero resta nel registro, senza il codice. Dopo 5 errori in 15 minuti quella chiave tecnico resta ferma 15 minuti. I comandi del QR `IRSS1-` restano fino alla fase di pulizia.
 
 Dopo «Collegati» il centralino inoltra la richiesta al cliente. Il cliente verifica da solo certificato e firma del tecnico. Se consente, il codice si brucia e i due capi aprono lo stesso canale TLS 1.3 di oggi, con chiavi nuove. Se rifiuta, il codice sparisce. Senza risposta entro 2 minuti la richiesta cade e il codice torna disponibile, senza allungare l’ora. Una caduta di rete può riprendere entro 2 minuti con chiavi nuove, solo se le chiavi non sono state tolte.
 

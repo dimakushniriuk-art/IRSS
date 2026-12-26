@@ -2,7 +2,7 @@
 
 Questa cartella è separata da `docs/`. `docs/` resta la memoria di progetto (stato, piano, decisioni). Qui c’è la descrizione di ogni funzione completa, con le schermate prese dal laboratorio.
 
-Le finestre dei programmi cliente e tecnico sono in inglese. I testi di questa documentazione sono in italiano.
+Le finestre dei programmi cliente e tecnico si possono mettere in italiano o in inglese. I testi di questa documentazione sono in italiano.
 
 Le schermate vengono da una prova su Linux (Xvfb), con chiavi USB simulate (`sim-usb`, solo sviluppo), macchina `MAC-0001`, cliente `Cliente Prova`, tecnico `Mario Rossi`. Lo schermo della macchina è sintetico: fuori da Windows IRSS non cattura lo schermo vero.
 

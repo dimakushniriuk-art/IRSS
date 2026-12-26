@@ -1,4 +1,6 @@
 //! Lettura del codice di assistenza da un file immagine (PNG, JPEG, …).
+//! Resta nel repository fino alla fase 7; la finestra usa il codice breve.
+#![allow(dead_code)]
 
 use std::path::Path;
 

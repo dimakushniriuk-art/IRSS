@@ -57,8 +57,8 @@ irss-ui-client: customer program
 
 Commands:
   (none) | finestra [--config FILE]
-      full window: insert the key and the PIN, give the technician the code (QR or text),
-      accept or reject their request, enable mouse and keyboard only when needed.
+      full window: insert the key, give support the short code, allow full or
+      partial access. Without a valid key no window appears.
       Settings in irss-cliente.cfg next to the program (or --config FILE).
   qr --usb DIR --pin P [--server IP:PORT --cert-server FILE]
       creates the support code signed by the key (with --server it uses the broker clock)
@@ -78,7 +78,7 @@ Commands:
   collega --server IP:PORT --cert-server FILE --usb DIR --radice FILE --revoche FILE [--consenti completo|parziale] [--mouse] [--tastiera] [--file] [--si]
       new connection with a one-time code and simulated keys, no PIN. Prints the
       first part, waits for the technician, verifies the certificate alone, then
-      opens the encrypted channel. Windows stay as they are until the interface phase.
+      opens the encrypted channel.
 ```
 
 ### Comandi di `irss-ui-tech`
@@ -88,8 +88,8 @@ irss-ui-tech: technician program (phase 0)
 
 Commands:
   (none) | finestra [--config FILE]
-      full window: insert the key and the PIN, paste the customer's code,
-      choose the permissions, wait for «Accept» and work on the customer's screen.
+      full window: insert the key, enter the customer's short code, connect
+      after the customer allows access. Without a valid key no window appears.
       Settings in irss-tecnico.cfg next to the program (see docs/interfaccia-tecnico.md).
   assisti --server IP:PORT --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE --codice CODE [--profilo vista|controllo|completo] [--senza-finestra] [--cartella-file DIR] [--lingua CODE] [--modelli DIR] [--chiave-registri FILE]
       like the window, but all from the command line (automatic tests).
@@ -102,7 +102,7 @@ Commands:
   collega --server IP:PORT --cert-server FILE --usb DIR --radice FILE --revoche FILE --codice CODE
       new connection with the customer's one-time code and simulated keys, no PIN.
       Looks up the code, sends the signed request, waits for consent and opens
-      the encrypted channel. Windows stay as they are until the interface phase.
+      the encrypted channel.
 ```
 
 <!-- fine-auto -->
