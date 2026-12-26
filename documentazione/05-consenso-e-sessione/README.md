@@ -47,7 +47,7 @@ Fine sul tecnico, con il modulo del rapporto:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `97a19ca8463e9f45e6e4f758aa873feea37896172734a9f195c82319efefa7aa`
+- Impronta dei sorgenti: `52adea6f42248c125868a2e6e71ba81d5216eb9c9c68df536965018b2c2f7bc9`
 - Sorgenti: `crates/ui-client/src/window.rs`, `crates/ui-tech/src/viewer.rs`, `crates/server`, `crates/input`
 - Programmi: `irss-ui-client`, `irss-ui-tech`
 
