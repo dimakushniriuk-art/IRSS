@@ -135,11 +135,6 @@ jobs:
           name: irss-prova-windows
           path: pacchetto
           retention-days: 14
-  deny:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: EmbarkStudios/cargo-deny-action@v2
   documentazione:
     # Cartelle, schermate e impronte dei sorgenti devono restare allineate.
     runs-on: ubuntu-latest

@@ -54,4 +54,4 @@ Si aggiorna a ogni cambiamento di architettura.
 - Crittografia post-quantistica: da valutare.
 
 ## Vulnerabilità note nelle librerie
-`cargo deny check` (in CI a ogni commit) controlla anche l'archivio RustSec delle vulnerabilità note: un avviso blocca la CI.
+Le dipendenze restano solo con licenza permissiva. Il controllo automatico `cargo-deny` è stato tolto il 26/12 su richiesta di Dima.

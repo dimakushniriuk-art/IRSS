@@ -57,7 +57,7 @@ Complemento al documento di progetto iniziale. Fissa le scelte tecniche per una 
 ## Struttura del codice
 
 Workspace Cargo in `crates/`: `core-crypto`, `proto`, `hwkey-client`, `hwkey-tech`, `transport`, `screen`, `input`, `files`, `chat`, `translate`, `ui-client`, `ui-tech`, `server`, `updater`, `ca-tool`.
-Regole: `#![forbid(unsafe_code)]` salvo moduli Windows motivati, cargo-deny (licenze e vulnerabilità), SBOM, build riproducibili.
+Regole: `#![forbid(unsafe_code)]` salvo moduli Windows motivati, solo licenze permissive.
 
 ## Da decidere
 
