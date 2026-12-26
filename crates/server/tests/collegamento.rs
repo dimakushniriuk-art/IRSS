@@ -486,3 +486,288 @@ fn richiesta_ripetuta_rifiutata() {
     assert!(m.broker.connect_request(offer(), NOW + 3).is_err());
     assert!(m.broker.connect_request(offer(), NOW + 3).is_err());
 }
+
+#[test]
+fn due_tecnici_sulla_stessa_macchina() {
+    let ca = SoftKey::generate().unwrap();
+    let anchor = TrustAnchor::new(Env::Dev, &ca.public_key());
+    let crl = RevocationList::issue(Env::Dev, vec![], NOW - 60, NOW + 7 * DAY, &ca).unwrap();
+    let mut broker = Broker::new(anchor, crl);
+    let cliente = SoftKey::generate().unwrap();
+    let tecnico = SoftKey::generate().unwrap();
+    let tecnico2 = SoftKey::generate().unwrap();
+    let inst_cliente = SoftKey::generate().unwrap();
+    let inst_tecnico = SoftKey::generate().unwrap();
+    let inst_tecnico2 = SoftKey::generate().unwrap();
+    let cert_cliente = cert(
+        &ca,
+        CertKind::Machine,
+        &cliente,
+        "MAC-0001",
+        "Cliente Srl",
+        1,
+        "SIM-1",
+    );
+    let cert_tecnico = cert(
+        &ca,
+        CertKind::Technician,
+        &tecnico,
+        "Mario Rossi",
+        "Tecnico IRSS",
+        2,
+        "SIM-T1",
+    );
+    let cert_tecnico2 = cert(
+        &ca,
+        CertKind::Technician,
+        &tecnico2,
+        "Anna Bianchi",
+        "Tecnico IRSS",
+        3,
+        "SIM-T2",
+    );
+    broker.register_machine(cert_cliente.clone(), NOW).unwrap();
+    broker
+        .load_associazioni(&format!(
+            "macchina|MAC-0001|SIM-1|inst-c|{}|approvata\ntecnico|Mario Rossi|SIM-T1|inst-t|{}|approvata\ntecnico|Anna Bianchi|SIM-T2|inst-t2|{}|approvata\nautorizza|Mario Rossi|Cliente Srl\nautorizza|Anna Bianchi|Cliente Srl\n",
+            hex(&inst_cliente.public_key().to_sec1()),
+            hex(&inst_tecnico.public_key().to_sec1()),
+            hex(&inst_tecnico2.public_key().to_sec1())
+        ))
+        .unwrap();
+    let tc = login(&mut broker, &cliente, &cert_cliente, NOW);
+    let tt = login(&mut broker, &tecnico, &cert_tecnico, NOW);
+    let tt2 = login(&mut broker, &tecnico2, &cert_tecnico2, NOW);
+
+    let registra = |broker: &mut Broker, code: &str, now: u64| {
+        let nonce = broker.connect_challenge(&tc, now).unwrap();
+        let claim = ConnectClaim {
+            message: "RegisterCode".into(),
+            version: 1,
+            role: ConnectRole::Customer,
+            key_serial: "SIM-1".into(),
+            install_id: "inst-c".into(),
+            session: String::new(),
+            nonce,
+            fields: vec![code.into(), String::new()],
+        };
+        let (hw, inst) = firma(&cliente, &inst_cliente, &claim);
+        broker
+            .register_code(
+                &tc,
+                &SecretCode(code.into()),
+                "inst-c",
+                &nonce,
+                &hw,
+                &inst,
+                now,
+            )
+            .unwrap();
+    };
+    registra(&mut broker, FIRST, NOW);
+
+    let lookup = |broker: &mut Broker,
+                  token: &Id,
+                  key: &SoftKey,
+                  inst: &SoftKey,
+                  serial: &str,
+                  install: &str,
+                  code: &str,
+                  now: u64| {
+        let nonce = broker.connect_challenge(token, now).unwrap();
+        let claim = ConnectClaim {
+            message: "LookupCode".into(),
+            version: 1,
+            role: ConnectRole::Technician,
+            key_serial: serial.into(),
+            install_id: install.into(),
+            session: String::new(),
+            nonce,
+            fields: vec![code.into(), String::new()],
+        };
+        let (hw, inst_sig) = firma(key, inst, &claim);
+        broker
+            .lookup_code(
+                token,
+                &SecretCode(code.into()),
+                install,
+                &nonce,
+                &hw,
+                &inst_sig,
+                now,
+            )
+            .unwrap();
+    };
+    lookup(
+        &mut broker,
+        &tt,
+        &tecnico,
+        &inst_tecnico,
+        "SIM-T1",
+        "inst-t",
+        FIRST,
+        NOW + 1,
+    );
+
+    let collega = |broker: &mut Broker,
+                   token: &Id,
+                   key: &SoftKey,
+                   inst: &SoftKey,
+                   cert: &Certificate,
+                   serial: &str,
+                   install: &str,
+                   first: &str,
+                   second: &str,
+                   now: u64|
+     -> (Id, [u8; 32]) {
+        let mut session_id = [0u8; 16];
+        random_bytes(&mut session_id).unwrap();
+        let mut ephemeral = [0u8; 32];
+        random_bytes(&mut ephemeral).unwrap();
+        let cert_b = cert.to_bytes().unwrap();
+        let nonce = broker.connect_challenge(token, now).unwrap();
+        let first_c = SecretCode(first.into());
+        let second_c = SecretCode(second.into());
+        let claim = ConnectClaim {
+            message: "ConnectRequest".into(),
+            version: 1,
+            role: ConnectRole::Technician,
+            key_serial: serial.into(),
+            install_id: install.into(),
+            session: hex(&session_id),
+            nonce,
+            fields: connect_fields(&first_c, &second_c, &cert_b, &ephemeral),
+        };
+        let (hw, inst_sig) = firma(key, inst, &claim);
+        broker
+            .connect_request(
+                ConnectOffer {
+                    token,
+                    first: &first_c,
+                    second: &second_c,
+                    install_id: install,
+                    nonce: &nonce,
+                    hw_sig: &hw,
+                    install_sig: &inst_sig,
+                    session_id,
+                    cert: &cert_b,
+                    ephemeral,
+                },
+                now,
+            )
+            .unwrap();
+        (session_id, ephemeral)
+    };
+    let (sid1, eph1) = collega(
+        &mut broker,
+        &tt,
+        &tecnico,
+        &inst_tecnico,
+        &cert_tecnico,
+        "SIM-T1",
+        "inst-t",
+        FIRST,
+        SECOND,
+        NOW + 2,
+    );
+    let cert_c = cert_cliente.to_bytes().unwrap();
+    let mut eph_c = [0u8; 32];
+    random_bytes(&mut eph_c).unwrap();
+    let nonce = broker.connect_challenge(&tc, NOW + 3).unwrap();
+    let grant = ConsentGrant::COMPLETE;
+    let claim = ConnectClaim {
+        message: "ConsentResponse".into(),
+        version: 1,
+        role: ConnectRole::Customer,
+        key_serial: "SIM-1".into(),
+        install_id: "inst-c".into(),
+        session: hex(&sid1),
+        nonce,
+        fields: consent_fields(true, &eph1, &eph_c, &cert_c, grant),
+    };
+    let (hw, inst) = firma(&cliente, &inst_cliente, &claim);
+    broker
+        .consent_response(
+            ConsentOffer {
+                token: &tc,
+                session_id: sid1,
+                accept: true,
+                grant,
+                cert: &cert_c,
+                ephemeral: eph_c,
+                install_id: "inst-c",
+                nonce: &nonce,
+                hw_sig: &hw,
+                install_sig: &inst,
+            },
+            NOW + 3,
+        )
+        .unwrap();
+
+    const FIRST2: &str = "MNPQRSTU";
+    const SECOND2: &str = "WXYZ2345";
+    registra(&mut broker, FIRST2, NOW + 4);
+    lookup(
+        &mut broker,
+        &tt2,
+        &tecnico2,
+        &inst_tecnico2,
+        "SIM-T2",
+        "inst-t2",
+        FIRST2,
+        NOW + 5,
+    );
+    let (sid2, eph2) = collega(
+        &mut broker,
+        &tt2,
+        &tecnico2,
+        &inst_tecnico2,
+        &cert_tecnico2,
+        "SIM-T2",
+        "inst-t2",
+        FIRST2,
+        SECOND2,
+        NOW + 6,
+    );
+    let mut eph_c2 = [0u8; 32];
+    random_bytes(&mut eph_c2).unwrap();
+    let nonce = broker.connect_challenge(&tc, NOW + 7).unwrap();
+    let claim = ConnectClaim {
+        message: "ConsentResponse".into(),
+        version: 1,
+        role: ConnectRole::Customer,
+        key_serial: "SIM-1".into(),
+        install_id: "inst-c".into(),
+        session: hex(&sid2),
+        nonce,
+        fields: consent_fields(true, &eph2, &eph_c2, &cert_c, grant),
+    };
+    let hw = cliente
+        .sign(irss_core_crypto::Domain::PresenceChallenge, &claim.encode())
+        .unwrap();
+    let inst = claim.sign(&inst_cliente).unwrap();
+    broker
+        .consent_response(
+            ConsentOffer {
+                token: &tc,
+                session_id: sid2,
+                accept: true,
+                grant,
+                cert: &cert_c,
+                ephemeral: eph_c2,
+                install_id: "inst-c",
+                nonce: &nonce,
+                hw_sig: &hw,
+                install_sig: &inst,
+            },
+            NOW + 7,
+        )
+        .unwrap();
+    let party = broker.list_party(&tc, &sid1, NOW + 8).unwrap();
+    assert!(party.together);
+    assert_eq!(party.participants.len(), 2);
+    let names: Vec<_> = party.participants.iter().map(|p| p.name.as_str()).collect();
+    assert!(names.contains(&"Mario Rossi"));
+    assert!(names.contains(&"Anna Bianchi"));
+    assert!(party.participants.iter().all(|p| !p.view_only));
+}

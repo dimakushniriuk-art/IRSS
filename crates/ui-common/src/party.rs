@@ -31,7 +31,13 @@ pub fn bar(ui: &mut egui::Ui, party: &PartyView, operator: bool, me: &str) -> Op
     ui.horizontal_wrapped(|ui| {
         ui.label(bold("Participants", 13.0).color(theme::MUTED()));
         for p in &party.participants {
-            let role = if p.command { "command" } else { "view only" };
+            let role = if party.together {
+                "together"
+            } else if p.command {
+                "command"
+            } else {
+                "view only"
+            };
             let label = format!("{} · {role}", p.name);
             ui.label(egui::RichText::new(label).color(if p.command {
                 theme::ACCENT()
@@ -39,21 +45,27 @@ pub fn bar(ui: &mut egui::Ui, party: &PartyView, operator: bool, me: &str) -> Op
                 theme::TEXT()
             }));
             if operator {
-                if !p.command && ui.small_button("Give command").clicked() {
+                if !party.together && !p.command && ui.small_button("Give command").clicked() {
                     click = Some(PartyClick::Grant(p.name.clone()));
                 }
                 if ui.small_button("Remove").clicked() {
                     click = Some(PartyClick::Kick(p.name.clone()));
                 }
-            } else if p.command && p.name == me && ui.small_button("Release").clicked() {
+            } else if !party.together
+                && p.command
+                && p.name == me
+                && ui.small_button("Release").clicked()
+            {
                 click = Some(PartyClick::ReleaseCommand);
-            } else if !operator
+            } else if !party.together
+                && !operator
                 && party.commander.as_deref() == Some(me)
                 && p.name != me
                 && ui.small_button(format!("Pass to {}", p.name)).clicked()
             {
                 click = Some(PartyClick::Pass(p.name.clone()));
-            } else if !operator
+            } else if !party.together
+                && !operator
                 && party.commander.as_deref() == Some(me)
                 && p.name != me
                 && ui
@@ -63,10 +75,15 @@ pub fn bar(ui: &mut egui::Ui, party: &PartyView, operator: bool, me: &str) -> Op
                 click = Some(PartyClick::Handover(p.name.clone()));
             }
         }
-        if operator && party.commander.is_some() && ui.small_button("Take command").clicked() {
+        if !party.together
+            && operator
+            && party.commander.is_some()
+            && ui.small_button("Take command").clicked()
+        {
             click = Some(PartyClick::Revoke);
         }
-        if !operator
+        if !party.together
+            && !operator
             && party.commander.as_deref() != Some(me)
             && ui.small_button("Ask command").clicked()
         {

@@ -77,6 +77,14 @@ struct HubState {
     last_reset: Option<Instant>,
     /// Comandi di sessione del tecnico (video, privacy, mouse locale, file).
     session: Option<Arc<dyn Fn(irss_screen::SessionWant) + Send + Sync>>,
+    /// Nuovo collegamento: tutti i tecnici mandano mouse e tastiera.
+    shared_input: bool,
+    /// Ultimo tecnico che ha mosso il puntatore, con la posizione.
+    actor: Option<(String, u16, u16)>,
+    /// Nome del primo tecnico, per il puntatore.
+    host_name: String,
+    /// Codice di invito in corso, da ripetere a chi entra dopo.
+    invite: Option<String>,
 }
 
 impl HubState {
@@ -95,7 +103,9 @@ impl HubState {
         }
         self.started = true;
         self.commander = who;
-        if let Some(tx) = &self.input {
+        if !self.shared_input
+            && let Some(tx) = &self.input
+        {
             let _ = tx.send(InputMsg::Control(false));
         }
         true
@@ -145,6 +155,66 @@ impl GuestHub {
     /// Sessione del primo tecnico.
     pub fn set_host(&self, session: [u8; 16]) {
         self.state().host = session;
+    }
+
+    /// ID della sessione del primo tecnico.
+    pub fn host(&self) -> [u8; 16] {
+        self.state().host
+    }
+
+    /// Nome del primo tecnico.
+    pub fn set_host_name(&self, name: &str) {
+        self.state().host_name = name.into();
+    }
+
+    /// Input contemporaneo del nuovo collegamento.
+    pub fn set_shared_input(&self, on: bool) {
+        self.state().shared_input = on;
+    }
+
+    /// Vero se resta almeno un collega con il canale aperto o in apertura.
+    pub fn has_guests(&self) -> bool {
+        let s = self.state();
+        !s.guests.is_empty() || !s.busy.is_empty() || !s.accepted.is_empty()
+    }
+
+    /// Sessioni accettate su questo PC.
+    #[cfg(test)]
+    pub fn accepted_ids(&self) -> Vec<[u8; 16]> {
+        self.state().accepted.keys().copied().collect()
+    }
+
+    /// Ultimo tecnico sul puntatore.
+    pub fn actor(&self) -> Option<(String, u16, u16)> {
+        self.state().actor.clone()
+    }
+
+    /// Canale verso il primo tecnico, per le prove senza la sessione intera.
+    #[cfg(test)]
+    pub fn set_host_out(&self, tx: mpsc::Sender<Outgoing>) {
+        self.state().host_out = Some(tx);
+    }
+
+    /// Manda il codice di invito sul canale cifrato.
+    /// La coda dello schermo è corta: l'invito aspetta il posto, non si perde.
+    pub fn send_invite(&self, code: &str) {
+        let bytes = irss_proto::invite_ctrl(code);
+        let (host, guests) = {
+            let mut s = self.state();
+            s.invite = Some(code.to_string());
+            (
+                s.host_out.clone(),
+                s.guests.values().map(|g| g.out.clone()).collect::<Vec<_>>(),
+            )
+        };
+        tokio::spawn(async move {
+            if let Some(tx) = host {
+                let _ = tx.send(Outgoing::Ctrl(bytes.clone())).await;
+            }
+            for tx in guests {
+                let _ = tx.send(Outgoing::Ctrl(bytes.clone())).await;
+            }
+        });
     }
 
     fn start(
@@ -275,13 +345,30 @@ impl GuestHub {
         }
     }
 
-    /// Mouse o tastiera da questa sessione: passa solo da chi ha il comando.
+    /// Mouse o tastiera da questa sessione: nel nuovo collegamento passano
+    /// da tutti; nel vecchio invito solo da chi ha il comando.
     fn input_event(&self, session: Option<[u8; 16]>, bytes: Vec<u8>) {
-        let s = self.state();
-        if s.commander() == Some(session.unwrap_or(s.host))
-            && let Some(tx) = &s.input
-        {
-            let _ = tx.send(InputMsg::Event(bytes));
+        let mut s = self.state();
+        let who = session.unwrap_or(s.host);
+        let allowed = if s.shared_input {
+            session.is_none() || s.accepted.contains_key(&who) || who == s.host
+        } else {
+            s.commander() == Some(who)
+        };
+        if allowed {
+            if let Ok(irss_input::InputEvent::MouseMove { x, y }) =
+                irss_input::InputEvent::from_bytes(&bytes)
+            {
+                let name = if who == s.host {
+                    s.host_name.clone()
+                } else {
+                    s.accepted.get(&who).cloned().unwrap_or_default()
+                };
+                s.actor = Some((name, x, y));
+            }
+            if let Some(tx) = &s.input {
+                let _ = tx.send(InputMsg::Event { who, bytes });
+            }
         }
     }
 
@@ -394,11 +481,11 @@ pub enum UserCmd {
 /// Verso il thread di mouse e tastiera.
 pub(crate) enum InputMsg {
     /// Evento dal tecnico (ancora da controllare).
-    Event(Vec<u8>),
+    Event { who: [u8; 16], bytes: Vec<u8> },
     /// Consenso del cliente cambiato.
     Control(bool),
-    /// Canale caduto: rilascia tutto, il consenso resta.
-    Release,
+    /// Un tecnico è uscito: rilascia solo ciò che teneva lui.
+    ReleaseFrom([u8; 16]),
     /// Schermo scelto: origine e dimensione per il mouse.
     Monitor { x: i32, y: i32, w: u32, h: u32 },
     /// Mouse e touch locali bloccati dal tecnico.
@@ -559,11 +646,13 @@ async fn machine_session_inner(
     );
     let fan_hub = hub.clone();
     let to_wire = wire_tx.clone();
+    let host_live = Arc::new(AtomicBool::new(true));
+    let host_live_fan = host_live.clone();
     let fan = tokio::spawn(async move {
         while let Some(m) = fan_rx.recv().await {
             fan_hub.fanout(&m);
-            if to_wire.send(m).await.is_err() {
-                break;
+            if host_live_fan.load(Ordering::Relaxed) && to_wire.send(m).await.is_err() {
+                host_live_fan.store(false, Ordering::Relaxed);
             }
         }
     });
@@ -759,8 +848,8 @@ async fn machine_session_inner(
         };
         let mut warned = false;
         while let Ok(msg) = in_rx.recv() {
-            let bytes = match msg {
-                InputMsg::Event(b) => b,
+            let (who, bytes) = match msg {
+                InputMsg::Event { who, bytes } => (who, bytes),
                 InputMsg::Control(on) => {
                     for ev in gate.set_enabled(on).unwrap_or_default() {
                         let _ = inj.inject(&ev);
@@ -768,8 +857,8 @@ async fn machine_session_inner(
                     warned = false;
                     continue;
                 }
-                InputMsg::Release => {
-                    for ev in gate.release_all() {
+                InputMsg::ReleaseFrom(who) => {
+                    for ev in gate.release_from(who) {
                         let _ = inj.inject(&ev);
                     }
                     continue;
@@ -785,10 +874,11 @@ async fn machine_session_inner(
                     continue;
                 }
             };
-            let checked =
-                InputEvent::from_bytes(&bytes).and_then(|ev| gate.check(ev, Instant::now()));
+            let checked = InputEvent::from_bytes(&bytes)
+                .and_then(|ev| gate.check_from(who, ev, Instant::now()));
             match checked {
-                Ok(ev) => {
+                Ok(None) => {}
+                Ok(Some(ev)) => {
                     // Prima dell'invio: la finestra vede subito che il
                     // prossimo clic può venire dal tecnico.
                     LAST_TECH_INPUT.store(now_ms(), Ordering::Relaxed);
@@ -885,8 +975,35 @@ async fn machine_session_inner(
         };
         // Il pulsante che il tecnico teneva premuto non resta giù mentre si
         // riconnette: chi è alla macchina non lo saprebbe.
-        let _ = in_tx.send(InputMsg::Release);
+        let host = hub.host();
+        let _ = in_tx.send(InputMsg::ReleaseFrom(host));
         if !reconnectable(&reason) {
+            // Il primo tecnico è uscito: se restano colleghi, l'intervento continua.
+            if hub.has_guests()
+                && matches!(
+                    reason,
+                    CloseReason::PeerClosed(_) | CloseReason::BrokerClosed(_)
+                )
+                && presence.lock().map(|mut f| f()).unwrap_or(false)
+            {
+                host_live.store(false, Ordering::Relaxed);
+                (front.show)(irss_ui_common::Line::System(
+                    "The first technician left. The others stay connected.".into(),
+                ));
+                let end = loop {
+                    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                    if !presence.lock().map(|mut f| f()).unwrap_or(false) {
+                        break CloseReason::KeyRemoved;
+                    }
+                    if let Some(why) = cut_rx.borrow().clone() {
+                        break why;
+                    }
+                    if !hub.has_guests() {
+                        break reason.clone();
+                    }
+                };
+                break end;
+            }
             break reason;
         }
         let Some(r) = rejoin.as_ref() else {
@@ -1066,6 +1183,14 @@ pub async fn guest_session(
         // Chi entra dopo non ha le immagini di prima.
         s.last_reset = None;
         s.want_full();
+        if let Some(code) = s.invite.clone() {
+            let tx = out_tx.clone();
+            tokio::spawn(async move {
+                let _ = tx
+                    .send(Outgoing::Ctrl(irss_proto::invite_ctrl(&code)))
+                    .await;
+            });
+        }
     }
     link.add_guest(session_id, &name, out_tx);
     let (ev_tx, mut ev_rx) = mpsc::channel(32);
@@ -1106,10 +1231,8 @@ pub async fn guest_session(
         let mut s = hub.state();
         s.guests.remove(&session_id);
         s.busy.remove(&session_id);
-        if s.commander() == Some(session_id)
-            && let Some(tx) = &s.input
-        {
-            let _ = tx.send(InputMsg::Release);
+        if let Some(tx) = &s.input {
+            let _ = tx.send(InputMsg::ReleaseFrom(session_id));
         }
     }
     reason

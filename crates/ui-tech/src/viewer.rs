@@ -675,7 +675,7 @@ fn may_command(s: &Shared, granted: Profile) -> bool {
     !control_denied(s, granted)
         && s.party
             .as_ref()
-            .is_none_or(|p| p.commander.as_deref() == Some(s.me.as_str()))
+            .is_none_or(|p| p.together || p.commander.as_deref() == Some(s.me.as_str()))
 }
 
 impl Viewer {
@@ -1005,6 +1005,18 @@ impl Viewer {
                 if (resp.clicked() || resp.drag_started()) && ctl && active {
                     self.remote_focus = true;
                     ui.memory_mut(|m| m.stop_text_input());
+                }
+                if self.remote_focus
+                    && let Some(p) = self.pointer
+                    && !shared.me.is_empty()
+                {
+                    ui.painter().text(
+                        p + egui::vec2(12.0, 14.0),
+                        egui::Align2::LEFT_TOP,
+                        &shared.me,
+                        egui::FontId::proportional(12.0),
+                        theme::ACCENT(),
+                    );
                 }
                 central = Some((panel, image_rect, visible, ui.layer_id(), true));
             });
@@ -2133,6 +2145,7 @@ mod tests {
                 command: false,
                 view_only: false,
             }],
+            together: false,
         };
         s.party = Some(party(Some("Bruno".to_string())));
         assert!(may_command(&s, Profile::VIEW_ONLY));

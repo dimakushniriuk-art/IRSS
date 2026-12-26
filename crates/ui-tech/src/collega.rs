@@ -585,9 +585,9 @@ fn verify_customer(
     );
     let public =
         irss_core_crypto::PublicKey::from_sec1(&body.public_key).map_err(|e| e.to_string())?;
-    claim
-        .verify(&public, hw_sig)
-        .map_err(|_| "identity rejected".to_string())?;
+    if claim.verify(&public, hw_sig).is_err() && claim.verify_presence(&public, hw_sig).is_err() {
+        return Err("identity rejected".into());
+    }
     Ok(())
 }
 

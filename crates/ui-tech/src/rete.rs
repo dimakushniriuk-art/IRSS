@@ -541,15 +541,22 @@ pub fn start_session(
                     continue;
                 };
                 if invite {
+                    let together = sh_party
+                        .lock()
+                        .ok()
+                        .and_then(|s| s.party.as_ref().map(|p| p.together))
+                        .unwrap_or(false);
                     if let Ok(mut s) = sh_party.lock() {
                         s.invite_wanted = false;
                     }
-                    if let Ok(irss_proto::ApiResponse::InviteCreated { invite, .. }) =
-                        irss_transport::client_api::call(
-                            &mut api,
-                            &irss_proto::ApiRequest::CreateInvite { token, session_id },
-                        )
-                        .await
+                    // Nel nuovo collegamento il codice arriva già sul canale cifrato.
+                    if !together
+                        && let Ok(irss_proto::ApiResponse::InviteCreated { invite, .. }) =
+                            irss_transport::client_api::call(
+                                &mut api,
+                                &irss_proto::ApiRequest::CreateInvite { token, session_id },
+                            )
+                            .await
                         && let Ok(mut s) = sh_party.lock()
                     {
                         s.invite = Some(invite);
@@ -615,7 +622,9 @@ pub fn start_session(
                         }
                         Event::Ctrl(b) => {
                             let Ok(mut s) = sh.lock() else { break };
-                            if b == b"need-full" {
+                            if let Some(code) = irss_proto::invite_from_ctrl(&b) {
+                                s.invite = Some(code);
+                            } else if b == b"need-full" {
                                 s.decoder.reset();
                             } else if let Some(ctrl) = irss_screen::ScreenCtrl::from_bytes(&b) {
                                 match ctrl {

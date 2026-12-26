@@ -9,6 +9,30 @@ use serde::{Deserialize, Serialize};
 /// Massimo di tecnici nella stessa sessione (primo compreso).
 pub const MAX_TECHS: usize = 10;
 
+/// Tecnici insieme nel nuovo collegamento. Valore proposto dalla specifica.
+pub const MAX_CONNECT_TECHS: usize = 3;
+
+/// Prefisso del codice di invito sul canale cifrato (`InviteCode`).
+pub const INVITE_CTRL_PREFIX: &[u8] = b"IRSS-INVITE:";
+
+/// Codice di invito da mandare sul canale cifrato.
+pub fn invite_ctrl(code: &str) -> Vec<u8> {
+    let mut out = INVITE_CTRL_PREFIX.to_vec();
+    out.extend_from_slice(code.as_bytes());
+    out
+}
+
+/// Legge il codice di invito da un messaggio di controllo.
+pub fn invite_from_ctrl(bytes: &[u8]) -> Option<String> {
+    let rest = bytes.strip_prefix(INVITE_CTRL_PREFIX)?;
+    let code = std::str::from_utf8(rest).ok()?.trim();
+    if code.is_empty() {
+        None
+    } else {
+        Some(code.to_string())
+    }
+}
+
 /// Prefisso del codice di invito (testo).
 pub const INVITE_PREFIX: &str = "IRSSJ-";
 
@@ -38,6 +62,9 @@ pub struct PartyView {
     pub commander: Option<String>,
     /// Tecnici presenti o invitati e già accettati.
     pub participants: Vec<Participant>,
+    /// Nuovo collegamento: tutti lavorano insieme, senza gettone.
+    #[serde(default)]
+    pub together: bool,
 }
 
 /// Azione sul gettone o sui partecipanti.

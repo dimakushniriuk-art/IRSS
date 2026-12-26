@@ -30,7 +30,7 @@ Chat del tecnico con il menu Session; i testi di sicurezza non si inviano più:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `61ca44383bab3171e1ec22b2c7afb9815332b6d9d62d685834803fc1c6b0247b`
+- Impronta dei sorgenti: `e21033e8dbe2b5fd074f4e9f599fb84a603d8d17698eef8407268051fe04d8c3`
 - Sorgenti: `crates/chat`, `crates/ui-common`
 - Programmi: `irss-ui-client`, `irss-ui-tech`
 

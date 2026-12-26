@@ -24,7 +24,7 @@ Un codice sbagliato, scaduto, già usato o di un cliente non autorizzato mostra 
 2. Codice del cliente e Continua.
 3. Cliente trovato: nome, macchina, Collegati o Annulla.
 4. Attesa del permesso del cliente (2 minuti, Annulla).
-5. Sessione: schermo del cliente, chat, file, Termina.
+5. Sessione: schermo del cliente, chat, file, Termina. Nel menu Session della chat compare il codice di invito per un collega. Il collega scrive quel codice, non il codice già usato dal cliente.
 6. Fine: riepilogo e modulo del rapporto PDF.
 
 Non c’è una rubrica di macchine da aprire con un clic: ogni sessione parte dal codice del cliente.
@@ -38,6 +38,10 @@ Non c’è una rubrica di macchine da aprire con un clic: ogni sessione parte da
 ![Attesa del permesso](03-attesa-cliente.png)
 
 ![Sessione](04-sessione.png)
+
+Codice di invito nel menu Session, dopo il primo collegamento:
+
+![Codice di invito](05-codice-invito.png)
 
 Chat a comparsa, con il menu Session (partecipanti e stato del mouse):
 
@@ -55,7 +59,7 @@ La ricerca Ctrl+K non c’è più. Chat e telefono restano finestre a comparsa, 
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `859f208b159bd881077809bf56d27527f9a2e3ee13125ef45784ef70497f1a45`
+- Impronta dei sorgenti: `0ac7101dc3d2c2ada9d8a587b94b9f4630698c17363fd009ea8d935588594fb2`
 - Sorgenti: `crates/ui-tech`
 - Programmi: `irss-ui-tech`
 

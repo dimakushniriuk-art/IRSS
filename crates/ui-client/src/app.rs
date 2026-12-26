@@ -410,6 +410,7 @@ impl ClientApp {
             token,
             offset,
             technician,
+            grant,
             ..
         } = s;
         // Rapporto PDF del tecnico: Documenti\Assistenza (o la cartella scelta).
@@ -430,8 +431,24 @@ impl ClientApp {
         let net = self.net.clone();
         let hub = crate::session::GuestHub::new();
         hub.set_host(session_id);
+        hub.set_host_name(&technician);
+        hub.set_shared_input(true);
         if let Ok(mut s) = shared.lock() {
             s.hub = Some(hub.clone());
+        }
+        if let (Some(net_inv), Some(open)) = (net.clone(), self.open.clone()) {
+            self.rt.spawn(collega::watch_invites(
+                collega::InviteLink {
+                    net: net_inv,
+                    open,
+                    client: client.clone(),
+                    token,
+                    grant,
+                    offset,
+                    hub: hub.clone(),
+                },
+                shared.clone(),
+            ));
         }
         if let Some(net) = net.clone() {
             self.rt.spawn(rete::watch_party(

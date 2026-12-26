@@ -168,12 +168,13 @@ pub async fn wait_and_link(
                 &pending,
                 false,
                 ConsentGrant::VIEW_ONLY,
+                false,
             )
             .await?;
             return Err("The customer did not authorize the connection.".into());
         }
     }
-    consent(&mut api, token, open, &pending, true, grant).await?;
+    consent(&mut api, token, open, &pending, true, grant, false).await?;
     let io = client
         .open(pending.session_id, Role::Machine.code(), token)
         .await
@@ -367,13 +368,14 @@ pub async fn wait_for_window(
                                 &view,
                                 false,
                                 ConsentGrant::VIEW_ONLY,
+                                false,
                             )
                             .await;
                             send(WindowUpdate::Closed("You refused the connection.".into()));
                             break;
                         }
                         WindowAnswer::Accept(grant) => {
-                            consent(&mut api, token, &open, &view, true, grant).await?;
+                            consent(&mut api, token, &open, &view, true, grant, false).await?;
                             let io = client
                                 .open(view.session_id, Role::Machine.code(), token)
                                 .await
@@ -403,6 +405,7 @@ pub async fn wait_for_window(
                                 session_id: view.session_id,
                                 token,
                                 offset,
+                                grant,
                             });
                         }
                     }
@@ -683,6 +686,7 @@ async fn consent(
     pending: &PendingConnectView,
     accept: bool,
     grant: ConsentGrant,
+    presence: bool,
 ) -> Result<(), String> {
     let nonce = challenge(api, token).await?;
     let cert = open.id.cert.to_bytes().map_err(|e| e.to_string())?;
@@ -704,7 +708,11 @@ async fn consent(
         nonce,
         fields,
     );
-    let (hw, inst) = sign_claim(open, &claim)?;
+    let (hw, inst) = if presence {
+        sign_claim_presence(open, &claim)?
+    } else {
+        sign_claim(open, &claim)?
+    };
     call(
         api,
         &ApiRequest::ConsentResponse {
@@ -743,6 +751,122 @@ fn sign_claim(open: &OpenCustomer, claim: &ConnectClaim) -> Result<(Vec<u8>, Vec
         .map_err(|e| e.to_string())?;
     let inst = claim.sign(&open.install).map_err(|e| e.to_string())?;
     Ok((hw, inst))
+}
+
+fn sign_claim_presence(
+    open: &OpenCustomer,
+    claim: &ConnectClaim,
+) -> Result<(Vec<u8>, Vec<u8>), String> {
+    let bytes = claim.encode();
+    let hw = open
+        .id
+        .key
+        .sign_presence(&bytes)
+        .map_err(|e| e.to_string())?;
+    let inst = claim.sign(&open.install).map_err(|e| e.to_string())?;
+    Ok((hw, inst))
+}
+
+/// Dati per i codici successivi durante l'intervento.
+pub struct InviteLink {
+    /// Centralino.
+    pub net: Net,
+    /// Chiave e installazione.
+    pub open: Arc<OpenCustomer>,
+    /// Collegamento già aperto.
+    pub client: RelayClient,
+    /// Login.
+    pub token: [u8; 16],
+    /// Consenso del primo tecnico.
+    pub grant: ConsentGrant,
+    /// Differenza di orologio.
+    pub offset: i64,
+    /// Tecnici della sessione.
+    pub hub: crate::session::GuestHub,
+}
+
+/// Dopo il primo collegamento: codice nuovo, invito sul canale cifrato,
+/// consenso automatico dei tecnici successivi.
+pub async fn watch_invites(
+    p: InviteLink,
+    shared: Arc<std::sync::Mutex<crate::window::ClientShared>>,
+) {
+    p.hub.set_shared_input(true);
+    let mut api = None;
+    let mut current: Option<(CodePart, std::time::Instant)> = None;
+    loop {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        if shared.lock().map_or(true, |s| s.closed.is_some()) {
+            break;
+        }
+        if !p.open.id.present() {
+            break;
+        }
+        if let Some(actor) = p.hub.actor()
+            && let Ok(mut s) = shared.lock()
+        {
+            s.actor = Some(actor);
+        }
+        if api.is_none() {
+            api = p.client.api().await.ok();
+        }
+        let Some(mut open_api) = api.take() else {
+            continue;
+        };
+        let expired = current.as_ref().is_some_and(|(_, born)| {
+            born.elapsed().as_secs() >= irss_proto::connect::CODE_TTL_SECS
+        });
+        if current.is_none() || expired {
+            if let Some((old, _)) = current.take() {
+                let _ = revoke(&mut open_api, p.token, &p.open, &old).await;
+            }
+            match register(&mut open_api, p.token, &p.open).await {
+                Ok(code) => {
+                    p.hub.send_invite(&code.grouped());
+                    current = Some((code, std::time::Instant::now()));
+                }
+                Err(_) => {
+                    api = Some(open_api);
+                    continue;
+                }
+            }
+        }
+        match call(
+            &mut open_api,
+            &ApiRequest::PendingConnect { token: p.token },
+        )
+        .await
+        {
+            Ok(ApiResponse::PendingConnect(Some(view))) => {
+                if verify_technician(&p.net, &p.open, &view, p.offset).is_err() {
+                    api = Some(open_api);
+                    continue;
+                }
+                if consent(&mut open_api, p.token, &p.open, &view, true, p.grant, true)
+                    .await
+                    .is_ok()
+                {
+                    p.hub.accept(view.session_id, &view.technician);
+                    if let Ok(mut s) = shared.lock() {
+                        s.log.push(irss_ui_common::Line::System(format!(
+                            "{} connected",
+                            view.technician
+                        )));
+                        s.repaint();
+                    }
+                    current = None;
+                }
+                api = Some(open_api);
+            }
+            Ok(ApiResponse::PendingConnect(None)) => {
+                api = Some(open_api);
+            }
+            Ok(_) | Err(_) => {}
+        }
+    }
+    if let (Some(mut open_api), Some((code, _))) = (api, current) {
+        let _ = revoke(&mut open_api, p.token, &p.open, &code).await;
+    }
 }
 
 fn claim(

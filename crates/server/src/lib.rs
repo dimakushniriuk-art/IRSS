@@ -442,9 +442,9 @@ impl Broker {
         !ids.is_empty()
     }
 
-    /// Segna chiusa una sessione e sistema la stanza. La sessione del primo
-    /// tecnico tiene il canale con la macchina: con lei si chiudono i colleghi.
-    /// Quella di un collega lo toglie soltanto dalla stanza.
+    /// Segna chiusa una sessione e sistema la stanza. Nel vecchio invito la
+    /// sessione del primo tecnico tiene i colleghi. Nel nuovo collegamento
+    /// esce solo chi chiude; la stanza resta finché c'è qualcuno.
     pub(crate) fn shut(&mut self, session: &Id) {
         let Some(r) = self.requests.get_mut(session) else {
             return;
@@ -452,10 +452,28 @@ impl Broker {
         r.closed = true;
         let technician = r.view.technician.clone();
         if let Some(room_id) = r.room {
-            if let Some(room) = self.rooms.get_mut(&room_id) {
+            let empty = if let Some(room) = self.rooms.get_mut(&room_id) {
                 room.members.retain(|m| m.session_id != *session);
                 if room.commander.as_deref() == Some(technician.as_str()) {
                     room.commander = None;
+                }
+                room.connect && room.members.is_empty()
+            } else {
+                false
+            };
+            if empty {
+                self.rooms.remove(&room_id);
+            }
+            return;
+        }
+        let keep = self.rooms.get(session).is_some_and(|room| {
+            room.connect && room.members.iter().any(|m| m.session_id != *session)
+        });
+        if keep {
+            if let Some(room) = self.rooms.get_mut(session) {
+                room.members.retain(|m| m.session_id != *session);
+                if room.commander.as_deref() == Some(technician.as_str()) {
+                    room.commander = room.members.first().map(|m| m.name.clone());
                 }
             }
             return;
@@ -1049,7 +1067,12 @@ impl Broker {
         }
         if let Some(room) = req.room {
             let room = self.rooms.get(&room).ok_or(BrokerError::UnknownRequest)?;
-            if room.members.len() >= irss_proto::MAX_TECHS {
+            let max = if room.connect {
+                irss_proto::MAX_CONNECT_TECHS
+            } else {
+                irss_proto::MAX_TECHS
+            };
+            if room.members.len() >= max {
                 return Err(BrokerError::RoomFull);
             }
         }
@@ -1248,7 +1271,8 @@ impl Broker {
             }
             r.room.unwrap_or(*session)
         };
-        // La macchina o il primo tecnico chiudono tutta la stanza.
+        // La macchina chiude tutta la stanza. Un tecnico chiude solo il suo
+        // collegamento; nel vecchio invito il primo tecnico chiude i colleghi.
         if who.kind == CertKind::Machine {
             self.shut(&room);
         }

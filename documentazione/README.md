@@ -25,7 +25,7 @@ Le schermate vengono da una prova su Linux (Xvfb), con chiavi USB simulate (`sim
 | [12-registro-e-rapporto-pdf](12-registro-e-rapporto-pdf/README.md) | Registro di sessione e rapporto PDF |
 | [13-console-https](13-console-https/README.md) | Console HTTPS del centralino |
 | [14-postazione-ca](14-postazione-ca/README.md) | Postazione CA |
-| [15-piu-tecnici](15-piu-tecnici/README.md) | Fino a 10 tecnici sulla stessa macchina |
+| [15-piu-tecnici](15-piu-tecnici/README.md) | Più tecnici sulla stessa macchina |
 | [16-sessioni-e-schede](16-sessioni-e-schede/README.md) | Fino a 100 sessioni e schede |
 | [17-installatore-e-aggiornamenti](17-installatore-e-aggiornamenti/README.md) | Installatore e aggiornamenti firmati |
 | [18-rete-tcp-e-proxy](18-rete-tcp-e-proxy/README.md) | Rete: QUIC, TCP e proxy |
