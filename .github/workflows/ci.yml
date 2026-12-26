@@ -57,7 +57,7 @@ jobs:
         shell: bash
         run: |
           for p in irss-server irss-ui-client irss-ui-tech irss-ca-tool; do
-            cargo build --locked --profile prova --features ${{ env.DEV_FEATURES }} -p "$p"
+            cargo build --locked --profile prova --features sim-usb -p "$p"
           done
       - name: Controllo della sintassi dello script (PowerShell 5.1)
         shell: powershell
