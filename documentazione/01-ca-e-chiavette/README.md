@@ -10,7 +10,7 @@ Su Unix i file delle chiavi private (CA, aggiornamenti, registri, firme del regi
 
 - Crea la CA di sviluppo e l’elenco di revoca.
 - Prepara una chiavetta: chiave, PIN, certificato.
-- Configura una chiavetta completa da Windows: `configura-chiavetta-cliente.bat` e `configura-chiavetta-tecnico.bat` scrivono la licenza, copiano i programmi e lo script di avvio. Sulla chiavetta del tecnico, `AVVIA-TECNICO.bat` avvia insieme centralino e programma del tecnico. Prima di formattare, lo script ricontrolla che la lettera sia ancora lo stesso disco USB.
+- Configura le chiavette da Windows: `PREPARA-CHIAVETTE.bat` prepara prima quella del tecnico e poi quella del cliente. Su ciascuna scrive la licenza, copia il programma e mette lo script di avvio (`IRSS\AVVIA-TECNICO.bat` oppure `IRSS\AVVIA-CLIENTE.bat`). Il centralino resta sul PC del tecnico (`AVVIA-SERVER.bat`). Prima di formattare, lo script ricontrolla che la lettera sia ancora lo stesso disco USB.
 - Emette certificati macchina, tecnico e amministratore.
 - Rinnova, emette una chiave di riserva, revoca.
 - Apre i registri di sessione cifrati (`leggi-registro`).

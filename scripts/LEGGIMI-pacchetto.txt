@@ -1,0 +1,33 @@
+IRSS - pacchetto Windows (solo sviluppo)
+
+Estrai TUTTO lo zip in una cartella, per esempio Desktop\IRSS.
+
+Nella cartella usa solo questi due file:
+
+1. PREPARA-CHIAVETTE.bat
+   Prepara le due chiavette USB (prima il tecnico, poi il cliente).
+   Ogni chiavetta viene formattata: tutti i dati sulla chiavetta si cancellano.
+   Windows chiede i permessi di amministratore.
+
+2. AVVIA-SERVER.bat
+   Accende il server sul PC principale del tecnico.
+   Lascia aperta la finestra del server.
+
+Sulle chiavette:
+
+- chiavetta del tecnico:  IRSS\AVVIA-TECNICO.bat    PIN 222222
+- chiavetta del cliente:  IRSS\AVVIA-CLIENTE.bat    PIN 123456
+
+Ordine di lavoro:
+1. Prepara le due chiavette.
+2. Accendi il server sul PC del tecnico.
+3. Inserisci la chiavetta del tecnico e apri AVVIA-TECNICO.bat
+4. Sul PC del cliente inserisci la chiavetta del cliente e apri AVVIA-CLIENTE.bat
+
+Nel cliente: PIN, Invio, copia il codice.
+Nel tecnico: PIN, Invio, incolla il codice, COLLEGATI.
+Nel cliente: ACCETTA.
+
+Se SmartScreen compare: Ulteriori informazioni, poi Esegui comunque.
+
+Solo sviluppo. Non usare con clienti veri.

@@ -2,6 +2,10 @@
 
 Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a ogni sessione di lavoro.
 
+## Dove siamo (26 dicembre 2026)
+
+- **Pacchetto Windows unico (26/12, richiesta di Dima):** da GitHub si scarica `irss-prova-windows` e nella cartella restano solo i programmi necessari, `LEGGIMI.txt`, `AVVIA-SERVER.bat` e `PREPARA-CHIAVETTE.bat`. Il primo accende il server sul PC del tecnico. Il secondo prepara le due chiavette: su ciascuna ci sono la chiave, il programma e il `.bat` di avvio (`IRSS\AVVIA-TECNICO.bat` oppure `IRSS\AVVIA-CLIENTE.bat`). Il centralino non sta più sulla chiavetta del tecnico. Gli script di collaudo restano nel repository, fuori dal pacchetto. Pull request da mergiare quando Dima lo dice. Da provare sul PC Windows: questa sessione non vede le chiavette vere.
+
 ## Dove siamo (25 dicembre 2026)
 
 - **CI Windows, riconnessione TCP e rete scarsa (25/12):** su `main` `9e5f479` il job `check (windows-latest)` cadeva su `dopo_una_riconnessione_i_file_passano_ancora` (`PeerRejected("no answer from the other side")`, circa 136 s). Stesso panic già visto su `0e44f20`. La prova ora chiude entrambi i capi e aspetta 500 ms, sopra i 200 ms del ponte TCP. Sul relay, chiudere un’attesa TCP sostituita o scaduta chiude davvero il socket. Prova nuova: `chi_rientra_su_tcp_chiude_l_attesa_sostituita`. Sulla PR #47, al primo giro (`sim-usb`) `rete_scarsa` e la riconnessione sono passate su Windows; al secondo giro, senza simulazione, il job è caduto su `rete_scarsa_sessione_reattiva` (mediana 2009 ms, tetto 1500 ms) prima delle prove di trasporto. La riconnessione sarebbe partita dopo, perché `cargo test --workspace` esegue `robustezza` prima di `transport`. La PR, fino ad `a6f4b41`, non toccava `robustezza` né lo schermo. Causa: dopo un reset ogni delta senza chiave faceva fallire il decoder e chiedere un fotogramma intero. Ora quei delta si ignorano fino alla chiave. Il tetto di 1500 ms resta. Pull request da mergiare quando Dima lo dice.

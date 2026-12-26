@@ -4,9 +4,11 @@ Prova su un solo PC Windows 10/11, con chiavi simulate (solo sviluppo).
 
 **Procedura completa con caselle da spuntare e script `.bat` numerati: [collaudo-windows.md](collaudo-windows.md).** Qui sotto i dettagli degli script PowerShell.
 
-Avvio semplice, un file per programma (solo sviluppo): estrarre lo zip in una cartella e fare doppio clic su `IRSS-server.bat`, poi `IRSS-cliente.bat` (PIN `123456`) e `IRSS-tecnico.bat` (PIN `222222`). Si apre la finestra «IRSS - Server»: lasciarla aperta. Si può anche fare doppio clic su `irss-server.exe` se `irss-ca-tool.exe` è nella stessa cartella. Per cliente e tecnico usare i `.bat`: senza `irss-cliente.cfg` il cliente mostra «Program not configured». I file `irss-cliente.cfg` e `irss-tecnico.cfg` devono stare nella stessa cartella degli `.exe`. Dopo una modifica, `IRSS-aggiorna.bat` sostituisce i programmi e lascia CA, chiavi e dati.
+Pacchetto da usare (solo sviluppo): scaricare `irss-prova-windows` da GitHub Actions, estrarlo, poi `PREPARA-CHIAVETTE.bat` e `AVVIA-SERVER.bat`. Sulle chiavette: `IRSS\AVVIA-TECNICO.bat` (PIN `222222`) e `IRSS\AVVIA-CLIENTE.bat` (PIN `123456`). Il server resta acceso sul PC del tecnico.
 
-1. Scaricare il pacchetto `irss-prova-windows` dall'ultima esecuzione verde di GitHub Actions (sezione «Artifacts») ed estrarlo, per esempio in `Desktop\irss-prova`.
+Gli script numerati e `IRSS-server.bat` / `IRSS-cliente.bat` / `IRSS-tecnico.bat` restano nel repository per il collaudo lungo; non stanno più nel pacchetto scaricabile.
+
+1. Scaricare il pacchetto `irss-prova-windows` dall'ultima esecuzione verde di GitHub Actions (sezione «Artifacts») ed estrarlo, per esempio in `Desktop\IRSS`.
 2. Aprire PowerShell in quella cartella ed eseguire:
    `powershell -ExecutionPolicy Bypass -File .\prova-windows.ps1`
    Con due chiavette USB: aggiungere `-ChiaveCliente E:\ -ChiaveTecnico F:\` (lettere delle chiavette).
@@ -54,10 +56,10 @@ Limiti, perché è una simulazione: sulla chiavetta la chiave privata è un file
 
 ## Configurare le chiavette complete (licenza e programmi)
 
-`configura-chiavetta-cliente.bat` e `configura-chiavetta-tecnico.bat` fanno tutto in un doppio clic: formattano (con le stesse difese di sopra), scrivono la licenza, copiano i programmi e mettono lo script di avvio.
+Nel pacchetto, `PREPARA-CHIAVETTE.bat` fa tutto in un doppio clic: formatta (con le stesse difese di sopra), scrive la licenza, copia il programma e mette lo script di avvio. Prima la chiavetta del tecnico, poi quella del cliente.
 
 Sulla chiavetta del **cliente**: `IRSS-SIM\` (licenza della macchina), `IRSS\irss-ui-client.exe`, file di fiducia in `IRSS\licenza\`, avvio con `IRSS\AVVIA-CLIENTE.bat`. PIN `123456`.
 
-Sulla chiavetta del **tecnico**: `IRSS-SIM\` (licenza del tecnico), `IRSS\irss-server.exe`, `IRSS\irss-ui-tech.exe`, file di fiducia e chiave del centralino in `IRSS\licenza\`, avvio con `IRSS\AVVIA-TECNICO.bat`. Quel file avvia **prima il centralino e poi il tecnico**. PIN `222222`. Per chiudere: `IRSS\CHIUDI.bat`.
+Sulla chiavetta del **tecnico**: `IRSS-SIM\` (licenza del tecnico), `IRSS\irss-ui-tech.exe`, file di fiducia in `IRSS\licenza\`, avvio con `IRSS\AVVIA-TECNICO.bat`. PIN `222222`. Per chiudere: `IRSS\CHIUDI.bat`.
 
-Ordine di prova sullo stesso PC: prima la chiavetta del tecnico (`AVVIA-TECNICO.bat`), poi quella del cliente (`AVVIA-CLIENTE.bat`). Il centralino ascolta su `127.0.0.1:4433`.
+Ordine: `AVVIA-SERVER.bat` sul PC del tecnico, poi la chiavetta del tecnico, poi quella del cliente. Il centralino ascolta sulla rete locale, porta `4433`.
