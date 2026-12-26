@@ -144,6 +144,112 @@ pub enum ApiRequest {
         /// Posizione.
         offset: u64,
     },
+    /// Sfida per firmare un messaggio del nuovo collegamento.
+    ConnectChallenge {
+        /// Token di login.
+        token: [u8; 16],
+    },
+    /// Il cliente registra la prima parte del codice.
+    RegisterCode {
+        /// Token di login della macchina.
+        token: [u8; 16],
+        /// Prima parte. Non va nei log.
+        code: SecretCode,
+        /// Identificativo dell'installazione.
+        install_id: String,
+        /// Numero casuale del server.
+        nonce: [u8; 32],
+        /// Firma della chiave hardware.
+        #[serde(with = "serde_bytes")]
+        hw_sig: Vec<u8>,
+        /// Firma della chiave di installazione.
+        #[serde(with = "serde_bytes")]
+        install_sig: Vec<u8>,
+    },
+    /// Il tecnico presenta la prima parte.
+    LookupCode {
+        /// Token di login del tecnico.
+        token: [u8; 16],
+        /// Prima parte. Non va nei log.
+        code: SecretCode,
+        /// Identificativo dell'installazione.
+        install_id: String,
+        /// Numero casuale del server.
+        nonce: [u8; 32],
+        /// Firma della chiave hardware.
+        #[serde(with = "serde_bytes")]
+        hw_sig: Vec<u8>,
+        /// Firma della chiave di installazione.
+        #[serde(with = "serde_bytes")]
+        install_sig: Vec<u8>,
+    },
+    /// Il tecnico preme Collegati con il codice completo.
+    ConnectRequest {
+        /// Token di login del tecnico.
+        token: [u8; 16],
+        /// Prima parte.
+        first: SecretCode,
+        /// Seconda parte, creata dal tecnico.
+        second: SecretCode,
+        /// Identificativo dell'installazione.
+        install_id: String,
+        /// Numero casuale del server.
+        nonce: [u8; 32],
+        /// Firma della chiave hardware.
+        #[serde(with = "serde_bytes")]
+        hw_sig: Vec<u8>,
+        /// Firma della chiave di installazione.
+        #[serde(with = "serde_bytes")]
+        install_sig: Vec<u8>,
+    },
+    /// Il cliente consente: il codice si brucia.
+    ConsumeCode {
+        /// Token di login della macchina.
+        token: [u8; 16],
+        /// Prima parte.
+        first: SecretCode,
+        /// Seconda parte.
+        second: SecretCode,
+        /// Nome del tecnico che ha prenotato.
+        technician: String,
+        /// Identificativo dell'installazione.
+        install_id: String,
+        /// Numero casuale del server.
+        nonce: [u8; 32],
+        /// Firma della chiave hardware.
+        #[serde(with = "serde_bytes")]
+        hw_sig: Vec<u8>,
+        /// Firma della chiave di installazione.
+        #[serde(with = "serde_bytes")]
+        install_sig: Vec<u8>,
+    },
+    /// Il cliente rifiuta, toglie la chiave o chiude: il codice si revoca.
+    RevokeCode {
+        /// Token di login della macchina.
+        token: [u8; 16],
+        /// Prima parte.
+        code: SecretCode,
+        /// Identificativo dell'installazione.
+        install_id: String,
+        /// Numero casuale del server.
+        nonce: [u8; 32],
+        /// Firma della chiave hardware.
+        #[serde(with = "serde_bytes")]
+        hw_sig: Vec<u8>,
+        /// Firma della chiave di installazione.
+        #[serde(with = "serde_bytes")]
+        install_sig: Vec<u8>,
+    },
+}
+
+/// Codice in transito. In `Debug` non compare il valore.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SecretCode(pub String);
+
+impl std::fmt::Debug for SecretCode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SecretCode(..)")
+    }
 }
 
 /// Richiesta in attesa vista dal cliente.
@@ -252,6 +358,25 @@ pub enum ApiResponse {
         data: Vec<u8>,
         /// Fine del file.
         last: bool,
+    },
+    /// Sfida per il nuovo collegamento.
+    ConnectChallenge {
+        /// Numero casuale monouso.
+        nonce: [u8; 32],
+        /// Scadenza (secondi Unix, ora del server).
+        expires: u64,
+    },
+    /// Codice registrato.
+    CodeRegistered {
+        /// Scadenza (secondi Unix, ora del server).
+        expires: u64,
+    },
+    /// Prima parte accettata: nome cliente e macchina dal certificato.
+    LookupResult {
+        /// Cliente (organizzazione della macchina).
+        customer: String,
+        /// Macchina.
+        machine: String,
     },
 }
 

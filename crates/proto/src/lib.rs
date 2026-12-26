@@ -17,11 +17,11 @@ pub mod session_log;
 
 mod signed;
 
-pub use api::{ApiRequest, ApiResponse, ApiState, PendingView};
+pub use api::{ApiRequest, ApiResponse, ApiState, PendingView, SecretCode};
 pub use cert::{CertBody, CertKind, Certificate, Env, RevocationBody, RevocationList, TrustAnchor};
 pub use connect::{
-    CodeBook, CodePart, CodePolicy, CodeRecord, CodeState, ConnectError, ConnectRole, LocalCheck,
-    SecretBytes, local_challenge_ok,
+    CodeBook, CodePart, CodePolicy, CodeRecord, CodeState, ConnectClaim, ConnectError, ConnectRole,
+    LocalCheck, SecretBytes, local_challenge_ok,
 };
 pub use nonce::NonceStore;
 pub use party::{

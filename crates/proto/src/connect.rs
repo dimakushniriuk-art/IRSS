@@ -294,11 +294,23 @@ impl CodeBook {
     }
 
     /// Il tecnico inserisce la prima parte: passa a Reserved.
+    /// La seconda parte può arrivare dopo, quando preme Collegati.
     pub fn reserve(
         &mut self,
         first: &CodePart,
         technician: &str,
         second: CodePart,
+        now: u64,
+    ) -> Result<CodeRecord, ConnectError> {
+        self.reserve_lookup(first, technician, now)?;
+        self.attach_second(first, technician, second, now)
+    }
+
+    /// Prenota la prima parte, senza ancora la seconda.
+    pub fn reserve_lookup(
+        &mut self,
+        first: &CodePart,
+        technician: &str,
         now: u64,
     ) -> Result<CodeRecord, ConnectError> {
         self.expire_due(now);
@@ -310,13 +322,39 @@ impl CodeBook {
             return Err(ConnectError::BadState);
         }
         rec.state = CodeState::Reserved;
-        rec.second = Some(second);
+        rec.second = None;
         rec.technician = Some(technician.to_string());
         rec.reserved_until = Some(
             now.saturating_add(self.policy.reserve_secs)
                 .min(rec.expires_at),
         );
         rec.consent_window_started = false;
+        Ok(rec.clone())
+    }
+
+    /// Il tecnico consegna la seconda parte, prima di Collegati.
+    pub fn attach_second(
+        &mut self,
+        first: &CodePart,
+        technician: &str,
+        second: CodePart,
+        now: u64,
+    ) -> Result<CodeRecord, ConnectError> {
+        self.release_stale(now);
+        let rec = self
+            .live
+            .get_mut(first.as_normalized())
+            .ok_or(ConnectError::Invalid)?;
+        if rec.state != CodeState::Reserved {
+            return Err(ConnectError::BadState);
+        }
+        if rec.technician.as_deref() != Some(technician) {
+            return Err(ConnectError::WrongTech);
+        }
+        if rec.second.is_some() {
+            return Err(ConnectError::BadState);
+        }
+        rec.second = Some(second);
         Ok(rec.clone())
     }
 
