@@ -11,6 +11,8 @@ Senza risposta entro 2 minuti la richiesta è rifiutata. Il cliente può accetta
 
 Durante la sessione il tecnico può fermare il video, coprire il monitor del cliente, bloccare mouse e touch locali e fermare i file, senza chiudere il collegamento. Lo schermo del tecnico riempie la finestra; partecipanti e stato del mouse stanno nel menu Session della chat. Sul cliente la chat comune compare da sola all’avvio della sessione.
 
+Sul nuovo collegamento il consenso firmato è completo oppure parziale. Il video è sempre concesso. Mouse, tastiera e file si scelgono a parte; la sessione attuale accende il controllo se c’è mouse o tastiera. Le finestre mostreranno questa scelta nella fase interfaccia.
+
 ## Schermate
 
 Richiesta con Accetta / Rifiuta:
@@ -47,7 +49,7 @@ Fine sul tecnico, con il modulo del rapporto:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `dfdbdedc3842ac365a546b09e8b88a5ce99d80200e756dac28d0ebfbf3f47621`
+- Impronta dei sorgenti: `75966053c8968c5221888915fa487d6a3a1d05def6ae101288492fb822a45e92`
 - Sorgenti: `crates/ui-client/src/window.rs`, `crates/ui-tech/src/viewer.rs`, `crates/server`, `crates/input`
 - Programmi: `irss-ui-client`, `irss-ui-tech`
 
@@ -76,6 +78,10 @@ Commands:
       in it when approved, otherwise in English.
       --chiave-registri: public log key; the session log is signed, encrypted and
       delivered to the broker (without it: readable copy only on this PC)
+  collega --server IP:PORT --cert-server FILE --usb DIR --radice FILE --revoche FILE [--consenti completo|parziale] [--mouse] [--tastiera] [--file] [--si]
+      new connection with a one-time code and simulated keys, no PIN. Prints the
+      first part, waits for the technician, verifies the certificate alone, then
+      opens the encrypted channel. Windows stay as they are until the interface phase.
 ```
 
 ### Comandi di `irss-ui-tech`
@@ -96,6 +102,10 @@ Commands:
       translation models (default: modelli-traduzione next to the program).
       --chiave-registri: public log key; at the end of the session the log is signed,
       encrypted and delivered to the broker (without it: readable copy only on this PC)
+  collega --server IP:PORT --cert-server FILE --usb DIR --radice FILE --revoche FILE --codice CODE
+      new connection with the customer's one-time code and simulated keys, no PIN.
+      Looks up the code, sends the signed request, waits for consent and opens
+      the encrypted channel. Windows stay as they are until the interface phase.
 ```
 
 <!-- fine-auto -->

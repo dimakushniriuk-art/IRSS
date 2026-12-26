@@ -30,7 +30,7 @@ Il programma del tecnico mostra se il centralino è raggiungibile e il ritardo:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `c22896ed7f05dcf3adca4d1ca25e780a0b1c973fb39c2a05f515526f36905783`
+- Impronta dei sorgenti: `e0cf88d424c69fab8eb369d939b66317a2c50fe730f966f63a7c7bc1602f5a35`
 - Sorgenti: `crates/transport`, `crates/server`
 - Programmi: `irss-server`
 

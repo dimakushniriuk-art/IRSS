@@ -2,7 +2,7 @@
 
 `irss-ui-tech` senza argomenti apre la finestra completa. Il tecnico inserisce la chiave, scrive il PIN, incolla il codice del cliente, sceglie i permessi e attende «Accetta».
 
-Impostazioni in `irss-tecnico.cfg`. Il comando `assisti` resta per le prove.
+Impostazioni in `irss-tecnico.cfg`. Il comando `assisti` resta per le prove. Il comando `collega` prova il nuovo collegamento da terminale: chiave simulata senza PIN, codice del cliente, richiesta firmata, attesa del consenso, canale cifrato. Le finestre restano quelle di oggi.
 
 La finestra è in inglese. Sotto i 640 px la colonna di sinistra sparisce; sotto i 1100 px sparisce la colonna di destra. Ogni pagina si scorre. In sessione lo schermo del cliente riempie la finestra; la barra sta sopra, in primo piano. Chat e telefono sono finestre a comparsa. Nel menu Session della chat stanno i partecipanti, l’invito, lo stato del mouse e «Ask for control».
 
@@ -56,7 +56,7 @@ La ricerca Ctrl+K non c’è più. Chat e telefono restano finestre a comparsa, 
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `4ec10d7267f495117afa930a8d4af25c68cc5c71f900370df6e7b302986d1b69`
+- Impronta dei sorgenti: `bdb1e5d43a5209ad9f069b15968cefdeb21b4ae4fbaa3feb964a066aba5eefe0`
 - Sorgenti: `crates/ui-tech`
 - Programmi: `irss-ui-tech`
 
@@ -78,6 +78,10 @@ Commands:
       translation models (default: modelli-traduzione next to the program).
       --chiave-registri: public log key; at the end of the session the log is signed,
       encrypted and delivered to the broker (without it: readable copy only on this PC)
+  collega --server IP:PORT --cert-server FILE --usb DIR --radice FILE --revoche FILE --codice CODE
+      new connection with the customer's one-time code and simulated keys, no PIN.
+      Looks up the code, sends the signed request, waits for consent and opens
+      the encrypted channel. Windows stay as they are until the interface phase.
 ```
 
 <!-- fine-auto -->

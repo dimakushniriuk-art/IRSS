@@ -6,6 +6,8 @@ In laboratorio si usa la CA di sviluppo (`irss-ca-tool init --ca DIR --dev`) e c
 
 Su Unix i file delle chiavi private (CA, aggiornamenti, registri, firme del registro, chiave del centralino, chiave simulata) restano leggibili solo dal proprietario (`0600`). Su Windows valgono le ACL della cartella.
 
+Il nuovo collegamento usa anche un’identità di installazione: in sviluppo sta in `install.id` e `install.key` nella cartella della chiave simulata. Il TPM vero arriva dopo.
+
 ## Cosa fa
 
 - Crea la CA di sviluppo e l’elenco di revoca.
@@ -41,7 +43,7 @@ La chiave simulata è un file copiabile; il PIN non la cifra. In sviluppo la ste
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `71ae373b7ca6e9ac9815f09650686aa5b2f304e49c96835d18b3d827b7977202`
+- Impronta dei sorgenti: `eadd7c287e0a464401cc89a9da13b7ae1e2c8b102569676333750882606b36e3`
 - Sorgenti: `crates/ca-tool`, `crates/hwkey-client`, `crates/hwkey-tech`, `crates/core-crypto`, `crates/proto`
 - Programmi: `irss-ca-tool`
 

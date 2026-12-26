@@ -2,7 +2,7 @@
 
 `irss-ui-client` senza argomenti apre la finestra completa. Serve all’operatore davanti alla macchina: chiave, PIN, codice al tecnico, Accetta o Rifiuta, consenso a mouse e tastiera, Termina.
 
-Impostazioni in `irss-cliente.cfg` (centralino, certificato, radice, revoche, cartella file). I comandi `qr` e `attendi` restano per le prove.
+Impostazioni in `irss-cliente.cfg` (centralino, certificato, radice, revoche, cartella file). I comandi `qr` e `attendi` restano per le prove. Il comando `collega` prova il nuovo collegamento da terminale: chiave simulata senza PIN, codice monouso, verifica da solo del certificato del tecnico, consenso completo o parziale, canale cifrato. Le finestre restano quelle di oggi.
 
 La finestra è in inglese. Ogni pagina resta nel riquadro: si scorre se la finestra è bassa o stretta. La pagina del codice è ridotta all’indispensabile: QR grande, tempo, macchina, icone per copiare, e-mail e nuovo codice. I testi lunghi restano al passaggio del mouse.
 
@@ -36,7 +36,7 @@ Togliere la chiave chiude tutto. Termina chiude subito, senza domande.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `497956394e3a52d8858cdfe0b244d394b998856e2dc39c9f5ce7c27d5b94be91`
+- Impronta dei sorgenti: `701ae33fb1a2a11d2b7cb41eab51cb9cfbf56508effaba78480af92154ca8f94`
 - Sorgenti: `crates/ui-client`
 - Programmi: `irss-ui-client`
 
@@ -65,6 +65,10 @@ Commands:
       in it when approved, otherwise in English.
       --chiave-registri: public log key; the session log is signed, encrypted and
       delivered to the broker (without it: readable copy only on this PC)
+  collega --server IP:PORT --cert-server FILE --usb DIR --radice FILE --revoche FILE [--consenti completo|parziale] [--mouse] [--tastiera] [--file] [--si]
+      new connection with a one-time code and simulated keys, no PIN. Prints the
+      first part, waits for the technician, verifies the certificate alone, then
+      opens the encrypted channel. Windows stay as they are until the interface phase.
 ```
 
 <!-- fine-auto -->

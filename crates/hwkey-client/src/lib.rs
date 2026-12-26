@@ -14,12 +14,19 @@ compile_error!(
 use irss_core_crypto::{CryptoError, Signer};
 
 pub mod hardware;
+pub mod install;
 pub mod piv;
 
 #[cfg(feature = "sim-usb")]
 pub mod sim;
 
 pub use hardware::{HardwareKey, KeyRole, local_startup_check};
+pub use install::InstallIdentity;
+
+/// Nome della cartella della simulazione, anche senza la feature.
+pub fn sim_dir_name() -> &'static str {
+    "IRSS-SIM"
+}
 
 /// Errori delle chiavi hardware.
 #[derive(Debug, thiserror::Error)]
