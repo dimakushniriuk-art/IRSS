@@ -51,7 +51,6 @@ jobs:
   pacchetto-prova-windows:
     # Programmi di prova per Windows (simulazione delle chiavi, solo sviluppo).
     needs: check
-    if: github.event_name == 'push'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -60,33 +59,30 @@ jobs:
         shell: powershell
         run: |
           $err = $null
-          foreach ($f in "prova-windows.ps1", "programma-chiavetta.ps1", "configura-chiavetta.ps1") {
-            [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\$f", [ref]$null, [ref]$err) | Out-Null
-            if ($err) { $err | Out-String | Write-Host; exit 1 }
-          }
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\configura-chiavetta.ps1", [ref]$null, [ref]$err) | Out-Null
+          if ($err) { $err | Out-String | Write-Host; exit 1 }
       - name: Prepara il pacchetto
         shell: pwsh
         run: |
           New-Item -ItemType Directory pacchetto | Out-Null
-          Copy-Item target\prova\irss-*.exe pacchetto\
-          Copy-Item scripts\prova-windows.ps1, scripts\programma-chiavetta.ps1, scripts\configura-chiavetta.ps1, scripts\*.bat, scripts\prepara-modelli-traduzione.py pacchetto\
-          Copy-Item docs\collaudo-windows.md pacchetto\LEGGIMI-collaudo.md
-          Copy-Item scripts\LEGGIMI-prove.txt pacchetto\LEGGIMI.txt
-          Copy-Item scripts\irss-cliente.cfg, scripts\irss-tecnico.cfg pacchetto\
+          Copy-Item target\prova\irss-server.exe, target\prova\irss-ui-client.exe, target\prova\irss-ui-tech.exe, target\prova\irss-ca-tool.exe pacchetto\
+          Copy-Item scripts\configura-chiavetta.ps1, scripts\AVVIA-SERVER.bat, scripts\PREPARA-CHIAVETTE.bat pacchetto\
+          Copy-Item scripts\LEGGIMI-pacchetto.txt pacchetto\LEGGIMI.txt
+          $attesi = @(
+            "irss-server.exe", "irss-ui-client.exe", "irss-ui-tech.exe", "irss-ca-tool.exe",
+            "configura-chiavetta.ps1", "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "LEGGIMI.txt"
+          )
+          $trovati = @(Get-ChildItem pacchetto -File | ForEach-Object { $_.Name } | Sort-Object)
+          $manca = $attesi | Where-Object { $trovati -notcontains $_ }
+          $extra = $trovati | Where-Object { $attesi -notcontains $_ }
+          if ($manca -or $extra) { throw "pacchetto non allineato. manca=$manca extra=$extra trovati=$trovati" }
       - name: Prova delle chiavette senza formattare (elenco e cartelle al posto delle chiavette)
         shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
-          powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\programma-chiavetta.ps1 -SoloElenco
+          $elenco = powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\configura-chiavetta.ps1 -SoloElenco | Out-String
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          foreach ($r in "cliente", "tecnico") {
-            powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\programma-chiavetta.ps1 -CartellaProva "$env:RUNNER_TEMP\chiave-$r" -Ruolo $r
-            if ($LASTEXITCODE -ne 0) { exit 1 }
-          }
-          if (-not (Test-Path "$env:RUNNER_TEMP\chiave-cliente\IRSS-SIM\machine.cert")) { exit 1 }
-          if (-not (Test-Path "$env:RUNNER_TEMP\chiave-tecnico\IRSS-SIM\technician.cert")) { exit 1 }
-          powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\configura-chiavetta.ps1 -SoloElenco
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if ($elenco -match "System\.Object") { throw "elenco chiavette mostra System.Object invece dei dati del disco" }
           powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\configura-chiavetta.ps1 -CartellaProva "$env:RUNNER_TEMP\completa-cliente" -Ruolo cliente
           if ($LASTEXITCODE -ne 0) { exit 1 }
           powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\configura-chiavetta.ps1 -CartellaProva "$env:RUNNER_TEMP\completa-tecnico" -Ruolo tecnico
@@ -94,12 +90,42 @@ jobs:
           foreach ($f in "IRSS-SIM\machine.cert", "IRSS\irss-ui-client.exe", "IRSS\AVVIA-CLIENTE.bat", "IRSS\licenza\server.der", "IRSS\licenza\radice.anchor") {
             if (-not (Test-Path "$env:RUNNER_TEMP\completa-cliente\$f")) { throw "manca $f sulla chiavetta cliente completa" }
           }
-          foreach ($f in "IRSS-SIM\technician.cert", "IRSS\irss-server.exe", "IRSS\irss-ui-tech.exe", "IRSS\AVVIA-TECNICO.bat", "IRSS\licenza\server.der", "IRSS\licenza\server.key") {
+          foreach ($f in "IRSS-SIM\technician.cert", "IRSS\irss-ui-tech.exe", "IRSS\AVVIA-TECNICO.bat", "IRSS\licenza\server.der", "IRSS\licenza\radice.anchor") {
             if (-not (Test-Path "$env:RUNNER_TEMP\completa-tecnico\$f")) { throw "manca $f sulla chiavetta tecnico completa" }
           }
-          $avvia = Get-Content "$env:RUNNER_TEMP\completa-tecnico\IRSS\AVVIA-TECNICO.bat" -Raw
-          if ($avvia -notmatch "irss-server.exe" -or $avvia -notmatch "irss-ui-tech.exe") { throw "AVVIA-TECNICO.bat non avvia centralino e tecnico" }
-          Get-Content "$env:USERPROFILE\IRSS-prova\registro-chiavette.log"
+          if (Test-Path "$env:RUNNER_TEMP\completa-tecnico\IRSS\irss-server.exe") { throw "il centralino non deve stare sulla chiavetta del tecnico" }
+          if (Test-Path "$env:RUNNER_TEMP\completa-tecnico\IRSS\licenza\server.key") { throw "la chiave del centralino non deve stare sulla chiavetta" }
+          $avviaT = Get-Content "$env:RUNNER_TEMP\completa-tecnico\IRSS\AVVIA-TECNICO.bat" -Raw
+          if ($avviaT -notmatch "irss-ui-tech.exe") { throw "AVVIA-TECNICO.bat non avvia il tecnico" }
+          if ($avviaT -match "irss-server.exe") { throw "AVVIA-TECNICO.bat non deve avviare il centralino" }
+          $avviaC = Get-Content "$env:RUNNER_TEMP\completa-cliente\IRSS\AVVIA-CLIENTE.bat" -Raw
+          if ($avviaC -notmatch "irss-ui-client.exe") { throw "AVVIA-CLIENTE.bat non avvia il cliente" }
+          $cfgT = Get-Content "$env:RUNNER_TEMP\completa-tecnico\IRSS\irss-tecnico.cfg" -Raw
+          $cfgC = Get-Content "$env:RUNNER_TEMP\completa-cliente\IRSS\irss-cliente.cfg" -Raw
+          if ($cfgT -notmatch "server = .+:4433") { throw "cfg tecnico senza indirizzo del server" }
+          if ($cfgC -notmatch "server = .+:4433") { throw "cfg cliente senza indirizzo del server" }
+          Get-Content "pacchetto\registro-chiavette.log"
+      - name: Toglie dal pacchetto i file creati dalla prova
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue @(
+            "pacchetto\ca",
+            "pacchetto\dati",
+            "pacchetto\dati-setup",
+            "pacchetto\server.der",
+            "pacchetto\server.key",
+            "pacchetto\irss-server.cfg",
+            "pacchetto\registro-chiavette.log",
+            "pacchetto\indirizzo-server.txt"
+          )
+          $attesi = @(
+            "irss-server.exe", "irss-ui-client.exe", "irss-ui-tech.exe", "irss-ca-tool.exe",
+            "configura-chiavetta.ps1", "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "LEGGIMI.txt"
+          )
+          $trovati = @(Get-ChildItem pacchetto -File | ForEach-Object { $_.Name } | Sort-Object)
+          $extra = $trovati | Where-Object { $attesi -notcontains $_ }
+          $dirs = @(Get-ChildItem pacchetto -Directory | ForEach-Object { $_.Name })
+          if ($extra -or $dirs) { throw "nel pacchetto restano file della prova: extra=$extra dirs=$dirs" }
       - uses: actions/upload-artifact@v4
         with:
           name: irss-prova-windows
