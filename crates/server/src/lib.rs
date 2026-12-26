@@ -6,7 +6,9 @@
 //! chiave. Il relay fa entrare in una sessione solo i due capi autorizzati qui.
 #![forbid(unsafe_code)]
 
+pub mod assoc;
 pub mod audit;
+pub mod codici;
 pub mod console;
 pub mod party;
 pub mod store;
@@ -91,6 +93,18 @@ pub enum BrokerError {
     /// Il registro non si può scrivere: per sicurezza non si aprono sessioni.
     #[error("event log not writable: no new sessions")]
     AuditUnavailable,
+    /// Codice errato, scaduto, usato, riservato o non autorizzato.
+    #[error("invalid code")]
+    InvalidCode,
+    /// Codice già presente in memoria.
+    #[error("code already registered")]
+    CodeDuplicate,
+    /// Chiave e PC non associati o non approvati.
+    #[error("this computer is not authorized yet")]
+    NotAssociated,
+    /// Troppi tentativi sul codice.
+    #[error("too many attempts")]
+    TooManyAttempts,
     /// Macchina o tecnico bloccato dall'amministratore.
     #[error("subject blocked")]
     Blocked,
@@ -223,6 +237,16 @@ pub struct Broker {
     crl_refused: Option<Vec<u8>>,
     /// Un solo centralino per cartella dati.
     _lock: Option<std::fs::File>,
+    /// Codici del nuovo collegamento: solo RAM.
+    pub(crate) codes: irss_proto::CodeBook,
+    /// Prima parte → macchina che l'ha registrata.
+    pub(crate) code_owners: HashMap<String, String>,
+    /// Associazioni e autorizzazioni dal file locale.
+    pub(crate) assoc: assoc::AssocBook,
+    /// Sfide del nuovo collegamento.
+    pub(crate) connect_nonces: HashMap<[u8; 32], codici::ConnectNonce>,
+    /// Tentativi errati per seriale della chiave tecnico.
+    pub(crate) attempts: HashMap<String, codici::Attempt>,
 }
 
 /// Sessione accettata: chi può consegnarne il registro (per 7 giorni).
@@ -267,6 +291,11 @@ impl Broker {
             store_ok: true,
             crl_refused: None,
             _lock: None,
+            codes: irss_proto::CodeBook::new(irss_proto::CodePolicy::default()).unwrap_or_default(),
+            code_owners: HashMap::new(),
+            assoc: assoc::AssocBook::default(),
+            connect_nonces: HashMap::new(),
+            attempts: HashMap::new(),
         }
     }
 
@@ -322,6 +351,7 @@ impl Broker {
             b.update_revocations(kept, now);
         }
         b.update_revocations(crl, now);
+        b.assoc = assoc::AssocBook::load(&dir.join(assoc::FILE_NAME))?;
         b.persist()?;
         b.backup(now)?;
         b.record(now, "centralino avviato");
@@ -1425,6 +1455,116 @@ impl Broker {
                 offset,
             } => match self.fetch_update_file(&component, &name, offset) {
                 Ok((data, last)) => ApiResponse::UpdateChunk { data, last },
+                Err(e) => err(e),
+            },
+            ApiRequest::ConnectChallenge { token } => match self.connect_challenge(&token, now) {
+                Ok(nonce) => ApiResponse::ConnectChallenge {
+                    nonce,
+                    expires: now + irss_proto::connect::CHALLENGE_SECS,
+                },
+                Err(e) => err(e),
+            },
+            ApiRequest::RegisterCode {
+                token,
+                code,
+                install_id,
+                nonce,
+                hw_sig,
+                install_sig,
+            } => match self.register_code(
+                &token,
+                &code,
+                &install_id,
+                &nonce,
+                &hw_sig,
+                &install_sig,
+                now,
+            ) {
+                Ok(expires) => ApiResponse::CodeRegistered { expires },
+                Err(e) => err(e),
+            },
+            ApiRequest::LookupCode {
+                token,
+                code,
+                install_id,
+                nonce,
+                hw_sig,
+                install_sig,
+            } => match self.lookup_code(
+                &token,
+                &code,
+                &install_id,
+                &nonce,
+                &hw_sig,
+                &install_sig,
+                now,
+            ) {
+                Ok((customer, machine)) => ApiResponse::LookupResult { customer, machine },
+                Err(BrokerError::TooManyAttempts) => err(BrokerError::TooManyAttempts),
+                Err(_) => ApiResponse::Error(codici::INVALID_CODE.into()),
+            },
+            ApiRequest::ConnectRequest {
+                token,
+                first,
+                second,
+                install_id,
+                nonce,
+                hw_sig,
+                install_sig,
+            } => match self.connect_code(
+                &token,
+                &first,
+                &second,
+                &install_id,
+                &nonce,
+                &hw_sig,
+                &install_sig,
+                now,
+            ) {
+                Ok(()) => ApiResponse::Done,
+                Err(BrokerError::TooManyAttempts) => err(BrokerError::TooManyAttempts),
+                Err(_) => ApiResponse::Error(codici::INVALID_CODE.into()),
+            },
+            ApiRequest::ConsumeCode {
+                token,
+                first,
+                second,
+                technician,
+                install_id,
+                nonce,
+                hw_sig,
+                install_sig,
+            } => match self.consume_code(
+                &token,
+                &first,
+                &second,
+                &technician,
+                &install_id,
+                &nonce,
+                &hw_sig,
+                &install_sig,
+                now,
+            ) {
+                Ok(()) => ApiResponse::Done,
+                Err(e) => err(e),
+            },
+            ApiRequest::RevokeCode {
+                token,
+                code,
+                install_id,
+                nonce,
+                hw_sig,
+                install_sig,
+            } => match self.revoke_code(
+                &token,
+                &code,
+                &install_id,
+                &nonce,
+                &hw_sig,
+                &install_sig,
+                now,
+            ) {
+                Ok(()) => ApiResponse::Done,
                 Err(e) => err(e),
             },
         }
