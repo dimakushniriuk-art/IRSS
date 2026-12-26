@@ -1,10 +1,8 @@
 //! IRSS - programma sulla macchina del cliente.
 //!
-//! Senza argomenti apre la finestra completa: chiave IRSS e PIN, codice di
-//! assistenza con immagine QR, «Accetta / Rifiuta» della richiesta del
-//! tecnico, sessione con mouse e tastiera del tecnico abilitati solo dal
-//! cliente. Senza chiave il programma non fa nulla e non apre nessuna porta:
-//! si collega solo in uscita al centralino.
+//! Senza argomenti apre la finestra completa: chiave valida, codice breve,
+//! consenso completo o parziale, sessione. Senza chiave valida non appare
+//! nessuna schermata. Il programma si collega solo in uscita al centralino.
 #![forbid(unsafe_code)]
 
 use std::process::ExitCode;
@@ -35,8 +33,8 @@ const HELP: &str = "irss-ui-client: customer program
 
 Commands:
   (none) | finestra [--config FILE]
-      full window: insert the key and the PIN, give the technician the code (QR or text),
-      accept or reject their request, enable mouse and keyboard only when needed.
+      full window: insert the key, give support the short code, allow full or
+      partial access. Without a valid key no window appears.
       Settings in irss-cliente.cfg next to the program (or --config FILE).
   qr --usb DIR --pin P [--server IP:PORT --cert-server FILE]
       creates the support code signed by the key (with --server it uses the broker clock)
@@ -56,7 +54,7 @@ Commands:
   collega --server IP:PORT --cert-server FILE --usb DIR --radice FILE --revoche FILE [--consenti completo|parziale] [--mouse] [--tastiera] [--file] [--si]
       new connection with a one-time code and simulated keys, no PIN. Prints the
       first part, waits for the technician, verifies the certificate alone, then
-      opens the encrypted channel. Windows stay as they are until the interface phase.";
+      opens the encrypted channel.";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -76,7 +74,7 @@ fn main() -> ExitCode {
     }
 }
 
-/// Finestra completa: chiave e PIN, codice QR, «Accetta», sessione.
+/// Finestra completa: chiave valida, codice breve, consenso, sessione.
 #[cfg(feature = "sim-usb")]
 fn gui(args: &[String]) -> Result<(), String> {
     let path = args
@@ -86,6 +84,18 @@ fn gui(args: &[String]) -> Result<(), String> {
         .map(std::path::PathBuf::from)
         .unwrap_or_else(config::Config::default_path);
     let cfg = config::Config::load(&path);
+    if let Ok(c) = &cfg {
+        let net = rete::Net::from_config(c)?;
+        let roots = match &c.chiave {
+            Some(p) => vec![p.clone()],
+            None => irss_ui_common::removable_roots(),
+        };
+        let found = rete::find_machine_keys(&roots);
+        let Some(root) = found.first() else {
+            return Err("Insert the TERS key of this machine.".into());
+        };
+        collega::open_customer(root, &net)?;
+    }
     let fonts = irss_ui_common::system_fonts().ok_or("no system font found for the window")?;
     let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     let handle = rt.handle().clone();

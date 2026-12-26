@@ -23,8 +23,10 @@ pub struct Config {
     pub revoche: PathBuf,
     /// Chiave pubblica dei registri (facoltativa).
     pub chiave_registri: Option<PathBuf>,
-    /// Lingua del cliente.
+    /// Lingua della chat.
     pub lingua: String,
+    /// Lingua della finestra (`it` o `en`).
+    pub lingua_ui: String,
     /// Cartella dei file ricevuti (facoltativa).
     pub cartella_file: Option<PathBuf>,
     /// Cartella dei rapporti PDF (facoltativa: `Documenti\Assistenza`).
@@ -62,13 +64,14 @@ impl Config {
 
     /// Interpreta il testo; `base` è la cartella per i percorsi relativi.
     pub fn parse(text: &str, base: &Path) -> Result<Self, String> {
-        const KEYS: [&str; 12] = [
+        const KEYS: [&str; 13] = [
             "server",
             "cert-server",
             "radice",
             "revoche",
             "chiave-registri",
             "lingua",
+            "lingua-ui",
             "cartella-file",
             "cartella-rapporti",
             "chiave",
@@ -115,6 +118,10 @@ impl Config {
                 irss_chat::CHAT_LANGUAGES.join(", ")
             ));
         }
+        let lingua_ui = get.get("lingua-ui").cloned().unwrap_or_else(|| "en".into());
+        if lingua_ui != "it" && lingua_ui != "en" {
+            return Err(format!("unsupported window language: {lingua_ui} (it, en)"));
+        }
         Ok(Config {
             server: need("server")?.clone(),
             cert_server: path(need("cert-server")?),
@@ -122,6 +129,7 @@ impl Config {
             revoche: path(need("revoche")?),
             chiave_registri: get.get("chiave-registri").map(path),
             lingua,
+            lingua_ui,
             cartella_file: get.get("cartella-file").map(path),
             cartella_rapporti: get.get("cartella-rapporti").map(path),
             chiave: get.get("chiave").map(path),
@@ -167,6 +175,7 @@ mod tests {
         assert_eq!(c.cert_server, Path::new("/opt/irss/server.der"));
         assert_eq!(c.radice, Path::new("/opt/irss/ca/radice.anchor"));
         assert_eq!(c.lingua, "en");
+        assert_eq!(c.lingua_ui, "en");
         assert_eq!(c.chiave, None);
         assert!(!c.schermo_finto && !c.senza_perdita);
     }

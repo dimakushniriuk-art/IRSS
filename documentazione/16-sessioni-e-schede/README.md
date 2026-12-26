@@ -38,7 +38,7 @@ Indicatori della sessione (vedere, comando, file, schermo, Termina):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `35920ace5c0adbae9eae075f2296d687b4dbfa726dc587ea58469b93f754b062`
+- Impronta dei sorgenti: `39d53f7d71dfe7ef3ac2d4e2eaec2fcf0a429b58073b18fecd5093fbcaf1a8fd`
 - Sorgenti: `crates/server`, `crates/transport`, `crates/ui-tech`
 - Programmi: `irss-server`, `irss-ui-tech`
 
@@ -97,8 +97,8 @@ irss-ui-tech: technician program (phase 0)
 
 Commands:
   (none) | finestra [--config FILE]
-      full window: insert the key and the PIN, paste the customer's code,
-      choose the permissions, wait for «Accept» and work on the customer's screen.
+      full window: insert the key, enter the customer's short code, connect
+      after the customer allows access. Without a valid key no window appears.
       Settings in irss-tecnico.cfg next to the program (see docs/interfaccia-tecnico.md).
   assisti --server IP:PORT --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE --codice CODE [--profilo vista|controllo|completo] [--senza-finestra] [--cartella-file DIR] [--lingua CODE] [--modelli DIR] [--chiave-registri FILE]
       like the window, but all from the command line (automatic tests).
@@ -111,7 +111,7 @@ Commands:
   collega --server IP:PORT --cert-server FILE --usb DIR --radice FILE --revoche FILE --codice CODE
       new connection with the customer's one-time code and simulated keys, no PIN.
       Looks up the code, sends the signed request, waits for consent and opens
-      the encrypted channel. Windows stay as they are until the interface phase.
+      the encrypted channel.
 ```
 
 <!-- fine-auto -->
