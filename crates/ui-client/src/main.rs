@@ -12,11 +12,15 @@ use std::process::ExitCode;
 #[cfg(feature = "sim-usb")]
 mod app;
 #[cfg(feature = "sim-usb")]
+mod collega;
+#[cfg(feature = "sim-usb")]
 mod config;
 #[cfg(feature = "sim-usb")]
 mod privacy;
 #[cfg(all(test, feature = "sim-usb"))]
 mod prove;
+#[cfg(all(test, feature = "sim-usb"))]
+mod prove_collega;
 #[cfg(feature = "sim-usb")]
 mod qr;
 #[cfg(feature = "sim-usb")]
@@ -48,7 +52,11 @@ Commands:
       (default en): the technician translates their messages into it; safety texts arrive
       in it when approved, otherwise in English.
       --chiave-registri: public log key; the session log is signed, encrypted and
-      delivered to the broker (without it: readable copy only on this PC)";
+      delivered to the broker (without it: readable copy only on this PC)
+  collega --server IP:PORT --cert-server FILE --usb DIR --radice FILE --revoche FILE [--consenti completo|parziale] [--mouse] [--tastiera] [--file] [--si]
+      new connection with a one-time code and simulated keys, no PIN. Prints the
+      first part, waits for the technician, verifies the certificate alone, then
+      opens the encrypted channel. Windows stay as they are until the interface phase.";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -160,6 +168,9 @@ async fn run(args: &[String]) -> Result<(), String> {
         std::fs::read(&p).map_err(|e| format!("{p}: {e}"))
     };
     let cmd = args.first().map(String::as_str);
+    if cmd == Some("collega") {
+        return collega::cli(args).await;
+    }
     if !matches!(cmd, Some("qr" | "attendi")) {
         return Err(HELP.into());
     }

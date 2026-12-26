@@ -16,6 +16,8 @@ Il certificato del centralino resta lo stesso ai riavvii. I codici usati del QR 
 
 Il nuovo collegamento (chiave e codice monouso) è già sul centralino, anche se le finestre usano ancora il QR. I codici nuovi stanno solo in RAM: un riavvio li perde. Associazioni e autorizzazioni si leggono da `dati/associazioni.txt`. Una coppia non approvata non collega. Al tecnico il centralino risponde sempre `invalid code`; il motivo vero resta nel registro, senza il codice. Dopo 5 errori in 15 minuti quella chiave tecnico resta ferma 15 minuti.
 
+Dopo «Collegati» il centralino inoltra la richiesta al cliente. Il cliente verifica da solo certificato e firma del tecnico. Se consente, il codice si brucia e i due capi aprono lo stesso canale TLS 1.3 di oggi, con chiavi nuove. Se rifiuta, il codice sparisce. Senza risposta entro 2 minuti la richiesta cade e il codice torna disponibile, senza allungare l’ora. Una caduta di rete può riprendere entro 2 minuti con chiavi nuove, solo se le chiavi non sono state tolte.
+
 Su Unix la chiave del centralino (`server.key`) e la chiave delle firme del registro restano leggibili solo dal proprietario (`0600`). Il file `irss-server.cfg` rifiuta chiavi ripetute, valori vuoti e chiavi sconosciute.
 
 ## Schermate
@@ -42,7 +44,7 @@ Sessioni viste dalla console (il centralino vede i nomi, non i contenuti):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `4d79a620ac5168666b3742becd371f9e7b406493365884634c00918cb7c57ff3`
+- Impronta dei sorgenti: `756ed9fb750258073d316c52621e60f2ac563e4f1aa92df89bb1d69fbcdeaa7e`
 - Sorgenti: `crates/server`, `crates/transport`
 - Programmi: `irss-server`
 
