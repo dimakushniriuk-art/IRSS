@@ -4,10 +4,11 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 
 ## Dove siamo (26 dicembre 2026)
 
+- **Sessione Windows (26/12, richiesta di Dima):** si lavora sulla prova Windows con tecnico, cliente, server, pagina del telefono e traduttore della chat. Lo schermo su QUIC misura i datagrammi arrivati: la banda del video non resta più a circa 300 kbit/s. La cattura Windows aspetta un fotogramma intero (80 ms) invece di riusare troppo spesso l’immagine precedente. Mouse e tastiera restano dietro Accetta con Control acceso e ENABLE MOUSE AND KEYBOARD. La finestra del server accende la pagina HTTPS 8443 e il media UDP 3478 con certificato di prova. I modelli delle 15 lingue vanno nel pacchetto e sulla chiavetta del tecnico. Il job `pacchetto-prova-windows` compila ogni programma con `--features sim-usb` del solo pacchetto: con `-p` Cargo 1.97 rifiuta le feature degli altri programmi. Da provare sui due PC Windows: questa sessione non vede quelle macchine.
 - **Pacchetto Windows unico (26/12, richiesta di Dima):** da GitHub si scarica `irss-prova-windows` e nella cartella restano solo i programmi necessari, `LEGGIMI.txt`, `AVVIA-SERVER.bat` e `PREPARA-CHIAVETTE.bat`. Il primo accende il server sul PC del tecnico. Il secondo prepara le due chiavette: su ciascuna ci sono la chiave, il programma e il `.bat` di avvio (`IRSS\AVVIA-TECNICO.bat` oppure `IRSS\AVVIA-CLIENTE.bat`). Il centralino non sta più sulla chiavetta del tecnico. Gli script di collaudo restano nel repository, fuori dal pacchetto. Pull request da mergiare quando Dima lo dice. Da provare sul PC Windows: questa sessione non vede le chiavette vere.
 - **Elenco chiavette (26/12):** `PREPARA-CHIAVETTE.bat` mostrava `System.Object[]` al posto di lettera, GB e nome. Lo script ora legge ogni chiavetta come una riga sola. Da riprovare sul PC di Dima.
 - **Avvio dello script chiavette (26/12):** Dima ha incollato `configura-chiavetta.ps1` in PowerShell (`C:\Windows\System32`). Lì `$PSScriptRoot` è vuoto: errori su Path e registro. L’elenco USB però era già corretto (`F:` e `E:`). Lo script, se incollato, si ferma e chiede di avviare `PREPARA-CHIAVETTE.bat`.
-- **CI solo prova Windows (26/12, richiesta di Dima):** per ora la CI controlla Windows e produce `irss-prova-windows` con i quattro programmi. Resta `documentazione`. Fuori, finché Dima non li richiede di nuovo: check Linux, collaudo `.bat` vecchio, riproducibile, SBOM, misure, telefono, traduzione, robustezza, fuzz, Opus. Il codice di quelle funzioni resta nel repository.
+- **CI solo prova Windows (26/12, richiesta di Dima):** per ora la CI controlla Windows e produce `irss-prova-windows`. Restano `documentazione`, e di nuovo `telefono` e `traduzione` perché Dima li ha chiesti nella prova Windows. Fuori: check Linux, collaudo `.bat` vecchio, riproducibile, SBOM, misure, robustezza, fuzz, Opus.
 - **cargo-deny tolto (26/12, richiesta di Dima):** `deny.toml` e il job CI `deny` non fanno parte di IRSS. La regola sulle licenze permissive resta.
 
 ## Dove siamo (25 dicembre 2026)
@@ -211,7 +212,7 @@ Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
 ## Limiti noti (accettati per la fase 0)
 
 - Cattura e input reali scritti per Windows ma non ancora provati su un PC Windows vero (la CI li compila soltanto).
-- Schermo: su QUIC la banda del video non sale (circa 300 kbit/s, vedi [esame](esame-codice-2026-12-23.md)); in movimento l'immagine è un po' morbida. Più schermi e puntatore sono nel codice; da provare su Windows vero.
+- Schermo: su QUIC la banda del video ora segue i datagrammi arrivati; da misurare di nuovo su Windows vero. In movimento l'immagine può restare un po' morbida. Più schermi e puntatore sono nel codice; da provare su Windows vero.
 - Programmi del tecnico e del cliente in inglese (testi da far rileggere); gli strumenti a riga di comando (`ca-tool`, `server`, console) restano in italiano.
 - Traduzioni dei testi di sicurezza: bozza da far approvare. Registro dei file solo sui due PC.
 
