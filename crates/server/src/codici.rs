@@ -514,9 +514,13 @@ impl Broker {
             fields: fields.to_vec(),
         };
         let hw = PublicKey::from_sec1(&body.public_key).map_err(|_| BrokerError::InvalidCode)?;
-        claim
-            .verify(&hw, hw_sig)
-            .map_err(|_| BrokerError::InvalidCode)?;
+        let hw_ok = claim.verify(&hw, hw_sig).is_ok()
+            || (message == "ConsentResponse"
+                && self.live_connect_room(&body.subject).is_some()
+                && claim.verify_presence(&hw, hw_sig).is_ok());
+        if !hw_ok {
+            return Err(BrokerError::InvalidCode);
+        }
         claim
             .verify(&assoc.install_key, install_sig)
             .map_err(|_| BrokerError::InvalidCode)?;

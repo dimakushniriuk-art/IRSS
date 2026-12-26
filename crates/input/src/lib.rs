@@ -9,7 +9,7 @@
 
 use irss_proto::session::Profile;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 /// Massimo di eventi al secondo accettati dal tecnico.
@@ -135,9 +135,16 @@ pub struct InputGate {
     enabled: bool,
     keys_down: HashSet<KeyCode>,
     buttons_down: HashSet<Button>,
+    /// Chi tiene premuto ogni tasto (più tecnici insieme).
+    key_holders: HashMap<KeyCode, HashSet<[u8; 16]>>,
+    /// Chi tiene premuto ogni pulsante.
+    button_holders: HashMap<Button, HashSet<[u8; 16]>>,
     window_start: Option<Instant>,
     in_window: u32,
 }
+
+/// Sorgente usata da [`InputGate::check`] quando c'è un solo tecnico.
+const SOLO: [u8; 16] = [0; 16];
 
 impl InputGate {
     /// Nuovo filtro per il profilo accettato dal cliente, già abilitato
@@ -156,6 +163,8 @@ impl InputGate {
             enabled: false,
             keys_down: HashSet::new(),
             buttons_down: HashSet::new(),
+            key_holders: HashMap::new(),
+            button_holders: HashMap::new(),
             window_start: None,
             in_window: 0,
         }
@@ -179,6 +188,20 @@ impl InputGate {
 
     /// Controlla un evento. Se passa, lo restituisce pronto per l'invio al sistema.
     pub fn check(&mut self, ev: InputEvent, now: Instant) -> Result<InputEvent, InputError> {
+        match self.check_from(SOLO, ev.clone(), now)? {
+            Some(passed) => Ok(passed),
+            None => Ok(ev),
+        }
+    }
+
+    /// Come [`Self::check`], tenendo conto di chi ha premuto. `None` = non
+    /// iniettare (rilascio di un tasto ancora tenuto da un altro tecnico).
+    pub fn check_from(
+        &mut self,
+        who: [u8; 16],
+        ev: InputEvent,
+        now: Instant,
+    ) -> Result<Option<InputEvent>, InputError> {
         if !self.profile.control {
             return Err(InputError::Rejected("the customer granted view only"));
         }
@@ -214,8 +237,22 @@ impl InputGate {
             InputEvent::Button { button, down } => {
                 if *down {
                     self.buttons_down.insert(*button);
+                    self.button_holders.entry(*button).or_default().insert(who);
                 } else {
-                    self.buttons_down.remove(button);
+                    let left = self
+                        .button_holders
+                        .get_mut(button)
+                        .map(|h| {
+                            h.remove(&who);
+                            h.is_empty()
+                        })
+                        .unwrap_or(true);
+                    if left {
+                        self.buttons_down.remove(button);
+                        self.button_holders.remove(button);
+                    } else {
+                        return Ok(None);
+                    }
                 }
             }
             InputEvent::Wheel { dy } => {
@@ -235,8 +272,22 @@ impl InputGate {
                 }
                 if *down {
                     self.keys_down.insert(*key);
+                    self.key_holders.entry(*key).or_default().insert(who);
                 } else {
-                    self.keys_down.remove(key);
+                    let left = self
+                        .key_holders
+                        .get_mut(key)
+                        .map(|h| {
+                            h.remove(&who);
+                            h.is_empty()
+                        })
+                        .unwrap_or(true);
+                    if left {
+                        self.keys_down.remove(key);
+                        self.key_holders.remove(key);
+                    } else {
+                        return Ok(None);
+                    }
                 }
             }
             InputEvent::Text(t) => {
@@ -245,7 +296,48 @@ impl InputGate {
                 }
             }
         }
-        Ok(ev)
+        Ok(Some(ev))
+    }
+
+    /// Rilascia solo ciò che questo tecnico teneva premuto, se nessun altro lo tiene.
+    pub fn release_from(&mut self, who: [u8; 16]) -> Vec<InputEvent> {
+        let mut out = Vec::new();
+        let keys: Vec<KeyCode> = self
+            .key_holders
+            .iter()
+            .filter(|(_, h)| h.contains(&who))
+            .map(|(k, _)| *k)
+            .collect();
+        for key in keys {
+            if let Some(h) = self.key_holders.get_mut(&key) {
+                h.remove(&who);
+                if h.is_empty() {
+                    self.key_holders.remove(&key);
+                    self.keys_down.remove(&key);
+                    out.push(InputEvent::Key { key, down: false });
+                }
+            }
+        }
+        let buttons: Vec<Button> = self
+            .button_holders
+            .iter()
+            .filter(|(_, h)| h.contains(&who))
+            .map(|(b, _)| *b)
+            .collect();
+        for button in buttons {
+            if let Some(h) = self.button_holders.get_mut(&button) {
+                h.remove(&who);
+                if h.is_empty() {
+                    self.button_holders.remove(&button);
+                    self.buttons_down.remove(&button);
+                    out.push(InputEvent::Button {
+                        button,
+                        down: false,
+                    });
+                }
+            }
+        }
+        out
     }
 
     /// Eventi per rilasciare tutto ciò che il tecnico ha lasciato premuto.
@@ -260,6 +352,8 @@ impl InputGate {
             button,
             down: false,
         }));
+        self.key_holders.clear();
+        self.button_holders.clear();
         out
     }
 }
@@ -444,5 +538,34 @@ mod tests {
             down: false
         }));
         assert!(g.release_all().is_empty());
+    }
+
+    #[test]
+    fn un_tecnico_che_esce_non_rilascia_il_tasto_dell_altro() {
+        let mut g = InputGate::new(full());
+        let now = Instant::now();
+        let a = [1u8; 16];
+        let b = [2u8; 16];
+        let ctrl = KeyCode::Named(NamedKey::Ctrl);
+        let down = InputEvent::Key {
+            key: ctrl,
+            down: true,
+        };
+        let up = InputEvent::Key {
+            key: ctrl,
+            down: false,
+        };
+        assert!(g.check_from(a, down.clone(), now).unwrap().is_some());
+        assert!(g.check_from(b, down, now).unwrap().is_some());
+        assert!(g.check_from(a, up.clone(), now).unwrap().is_none());
+        assert!(g.release_from(a).is_empty());
+        assert_eq!(
+            g.release_from(b),
+            vec![InputEvent::Key {
+                key: ctrl,
+                down: false
+            }]
+        );
+        let _ = up;
     }
 }

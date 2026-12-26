@@ -153,6 +153,8 @@ pub struct Started {
     pub token: [u8; 16],
     /// Differenza tra l'ora del centralino e quella di questo PC.
     pub offset: i64,
+    /// Consenso firmato, riusato per i tecnici successivi.
+    pub grant: irss_proto::ConsentGrant,
 }
 
 /// Novità per la finestra.
@@ -287,6 +289,12 @@ pub async fn wait_for_technician(
                     session_id,
                     token,
                     offset,
+                    grant: irss_proto::ConsentGrant {
+                        complete: profile.control && profile.files,
+                        mouse: profile.control,
+                        keyboard: profile.control,
+                        files: profile.files,
+                    },
                 })));
                 return;
             }
@@ -623,13 +631,18 @@ async fn party_round(
             party.commander.as_deref().unwrap_or("nobody")
         );
         let (changed, open) = p.hub.sync(&party);
-        if changed {
+        if changed && !party.together {
             // La chat e la finestra dicono «bloccato»: il filtro lo è già.
             let _ = p
                 .cmds
                 .send(UserCmd::Chat(irss_ui_common::ChatAction::Control(false)))
                 .await;
         }
+        let listed_orgs: std::collections::HashMap<[u8; 16], String> = party
+            .participants
+            .iter()
+            .map(|x| (x.session_id, x.org.clone()))
+            .collect();
         if let Ok(mut s) = shared.lock() {
             s.party = Some(party);
             s.repaint();
@@ -639,7 +652,13 @@ async fn party_round(
             *last_party = line;
         }
         for (sid, name) in open {
-            let org = orgs.get(&sid).cloned().unwrap_or_default();
+            // L'invito vecchio riempie `orgs` all'«Accetta». Il codice nuovo
+            // accetta senza quel passaggio: l'azienda arriva dall'elenco.
+            let org = orgs
+                .get(&sid)
+                .cloned()
+                .or_else(|| listed_orgs.get(&sid).cloned())
+                .unwrap_or_default();
             open_guest(p, sid, name, org);
         }
     }

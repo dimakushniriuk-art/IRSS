@@ -1,10 +1,8 @@
-# Fino a 10 tecnici sulla stessa macchina
+# Più tecnici sulla stessa macchina
 
-Più tecnici possono vedere la stessa macchina. L’undicesimo è rifiutato.
+Sul nuovo collegamento, dopo il primo tecnico il cliente registra subito un codice nuovo. Quel codice arriva ai tecnici già collegati solo sul canale cifrato e compare come «Invite code» nel menu Session. Il collega lo scrive nella stessa casella del codice cliente e usa la propria chiave. Il cliente non preme nulla. Tutti vedono l’elenco. Mouse e tastiera di tutti restano attivi insieme. Limite: 3 tecnici. Se il codice scade, se ne crea uno nuovo. Quando esce l’ultimo tecnico, l’intervento finisce.
 
-Il primo tecnico può invitare un collega con un codice `IRSSJ-…`. L’invitato passa da un nuovo «Accetta» del cliente e parte in sola visione. Un solo gettone di comando: chiedere, passare, rilasciare, togliere. Mouse e tastiera partono solo da chi ha il gettone.
-
-«Hand over» passa la sessione: l’ospite esce, il primo tecnico resta in sola visione perché tiene il canale con la macchina. L’elenco partecipanti è visibile; l’operatore può cacciare. La chat è di gruppo. I file passano solo tra il cliente e il primo tecnico. Lo schermo si codifica una volta e si copia. Il registro tiene i nomi e chi aveva il comando.
+Il vecchio invito `IRSSJ-…` resta fino alla fase di pulizia: nuovo «Accetta», sola visione, un gettone di comando, fino a 10 tecnici.
 
 ## Schermate
 
@@ -20,7 +18,11 @@ L’invito al collega parte dal menu Session della chat (`Invite colleague`).
 
 ![Invito dal menu Session](invito-da-ctrlk.png)
 
-La prova con due tecnici veri insieme resta da fare sul PC.
+Due tecnici insieme sul nuovo collegamento, con codice di invito e schermo del cliente:
+
+![Due tecnici insieme](due-tecnici-insieme.png)
+
+La prova con due tecnici veri insieme sul PC Windows resta da fare.
 
 <!-- inizio-auto -->
 ## Aggiornamento automatico
@@ -28,7 +30,7 @@ La prova con due tecnici veri insieme resta da fare sul PC.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `619592731b3b4d161d7cff7207f25d7af883533b6be3e6f0c08da88fd1a30d27`
+- Impronta dei sorgenti: `94d897899bc6bbfa9c30d0724eb1467dcf08964bedcfd0f1d885e0d7c622ec6d`
 - Sorgenti: `crates/server`, `crates/ui-common`, `crates/ui-tech`, `crates/ui-client`
 - Programmi: `irss-ui-tech`, `irss-ui-client`
 

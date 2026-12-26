@@ -21,6 +21,8 @@ pub struct Room {
     pub commander: Option<String>,
     /// Partecipanti accettati.
     pub members: Vec<Member>,
+    /// Stanza del nuovo collegamento: input insieme, uscita di uno solo.
+    pub connect: bool,
 }
 
 /// Un tecnico nella stanza.
@@ -71,6 +73,7 @@ impl Broker {
                             session_id: id,
                             view_only: false,
                         }],
+                        connect: self.connects.contains_key(&id),
                     },
                 );
             }
@@ -92,10 +95,18 @@ impl Broker {
                     name: req.view.technician,
                     org: req.view.technician_org,
                     session_id: id,
-                    view_only: true,
+                    view_only: !self.connects.contains_key(&id),
                 });
             }
         }
+    }
+
+    /// Stanza viva del nuovo collegamento per questa macchina.
+    pub(crate) fn live_connect_room(&self, machine: &str) -> Option<(Id, usize)> {
+        self.rooms.iter().find_map(|(id, room)| {
+            (room.connect && room.machine == machine && !room.members.is_empty())
+                .then_some((*id, room.members.len()))
+        })
     }
 
     /// Dopo l'«Accetta»: apre la stanza o aggiunge il collega.
@@ -111,14 +122,20 @@ impl Broker {
                     name: req.view.technician.clone(),
                     org: req.view.technician_org.clone(),
                     session_id: *request_id,
-                    view_only: true,
+                    view_only: !self.connects.contains_key(request_id),
                 });
             }
+            let together = self.connects.contains_key(request_id);
             self.record(
                 now,
                 format!(
-                    "{} entra in sola visione nella sessione {}",
+                    "{} entra {} nella sessione {}",
                     req.view.technician,
+                    if together {
+                        "insieme"
+                    } else {
+                        "in sola visione"
+                    },
                     irss_core_crypto::hex(&room_id)
                 ),
             );
@@ -134,6 +151,7 @@ impl Broker {
                         session_id: *request_id,
                         view_only: false,
                     }],
+                    connect: self.connects.contains_key(request_id),
                 },
             );
         }
@@ -159,7 +177,11 @@ impl Broker {
         Ok(PartyView {
             room: *room_id,
             machine: room.machine.clone(),
-            commander: room.commander.clone(),
+            commander: if room.connect {
+                None
+            } else {
+                room.commander.clone()
+            },
             participants: room
                 .members
                 .iter()
@@ -167,10 +189,15 @@ impl Broker {
                     name: m.name.clone(),
                     org: m.org.clone(),
                     session_id: m.session_id,
-                    command: room.commander.as_deref() == Some(m.name.as_str()),
-                    view_only: m.view_only || room.commander.as_deref() != Some(m.name.as_str()),
+                    command: room.connect || room.commander.as_deref() == Some(m.name.as_str()),
+                    view_only: if room.connect {
+                        false
+                    } else {
+                        m.view_only || room.commander.as_deref() != Some(m.name.as_str())
+                    },
                 })
                 .collect(),
+            together: room.connect,
         })
     }
 
@@ -522,6 +549,7 @@ impl Broker {
                 machine,
                 commander: None,
                 participants: Vec::new(),
+                together: false,
             });
         }
         self.party_view(&room_id)

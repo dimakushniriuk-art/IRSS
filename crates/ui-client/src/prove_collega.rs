@@ -59,6 +59,7 @@ struct Mondo {
     _centralino: Arc<Centralino>,
     usb_c: std::path::PathBuf,
     usb_t: std::path::PathBuf,
+    usb_t2: std::path::PathBuf,
     _dir: tempfile::TempDir,
 }
 
@@ -100,6 +101,7 @@ async fn mondo() -> Mondo {
     let crl = RevocationList::issue(Env::Dev, vec![], now - 60, now + 7 * DAY, &ca).unwrap();
     let usb_c = dir.path().join("usb-c");
     let usb_t = dir.path().join("usb-t");
+    let usb_t2 = dir.path().join("usb-t2");
     let kc = SimUsbKey::provision(&usb_c, "SIM-0001", PIN_C).unwrap();
     let cert_c = emetti(
         &ca,
@@ -122,17 +124,31 @@ async fn mondo() -> Mondo {
         "SIM-T1",
     );
     std::fs::write(kt.tech_cert_path(), cert_t.to_bytes().unwrap()).unwrap();
+    let kt2 = SimUsbKey::provision(&usb_t2, "SIM-T2", PIN_T).unwrap();
+    let cert_t2 = emetti(
+        &ca,
+        CertKind::Technician,
+        &kt2,
+        "Anna Bianchi",
+        "Tecnico IRSS",
+        3,
+        "SIM-T2",
+    );
+    std::fs::write(kt2.tech_cert_path(), cert_t2.to_bytes().unwrap()).unwrap();
     let inst_c = InstallIdentity::load_or_create(&InstallIdentity::sim_dir(&usb_c)).unwrap();
     let inst_t = InstallIdentity::load_or_create(&InstallIdentity::sim_dir(&usb_t)).unwrap();
+    let inst_t2 = InstallIdentity::load_or_create(&InstallIdentity::sim_dir(&usb_t2)).unwrap();
     let mut broker = irss_server::Broker::new(anchor.clone(), crl.clone());
     broker.register_machine(cert_c, now).unwrap();
     broker
         .load_associazioni(&format!(
-            "macchina|MAC-0001|SIM-0001|{}|{}|approvata\ntecnico|Mario Rossi|SIM-T1|{}|{}|approvata\nautorizza|Mario Rossi|Cliente Prova\n",
+            "macchina|MAC-0001|SIM-0001|{}|{}|approvata\ntecnico|Mario Rossi|SIM-T1|{}|{}|approvata\ntecnico|Anna Bianchi|SIM-T2|{}|{}|approvata\nautorizza|Mario Rossi|Cliente Prova\nautorizza|Anna Bianchi|Cliente Prova\n",
             inst_c.id,
             hex(&inst_c.public_key().to_sec1()),
             inst_t.id,
-            hex(&inst_t.public_key().to_sec1())
+            hex(&inst_t.public_key().to_sec1()),
+            inst_t2.id,
+            hex(&inst_t2.public_key().to_sec1())
         ))
         .unwrap();
     let centralino = Arc::new(Centralino {
@@ -154,6 +170,7 @@ async fn mondo() -> Mondo {
         _centralino: centralino,
         usb_c,
         usb_t,
+        usb_t2,
         _dir: dir,
     }
 }
@@ -318,7 +335,9 @@ async fn tecnico_collega_on(
                         );
                         let public =
                             irss_core_crypto::PublicKey::from_sec1(&body.public_key).unwrap();
-                        claim.verify(&public, &hw_sig).unwrap();
+                        if claim.verify(&public, &hw_sig).is_err() {
+                            claim.verify_presence(&public, &hw_sig).unwrap();
+                        }
                         break machine;
                     }
                     other => panic!("{other:?}"),
@@ -588,4 +607,227 @@ async fn finestra_codice_breve_e_consenso() {
     let tech = tecnico.await.unwrap();
     assert_eq!(started.technician, "Mario Rossi");
     assert_eq!(tech.peer.subject, "MAC-0001");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn due_tecnici_sulla_stessa_macchina() {
+    let m = mondo().await;
+    let open = Arc::new(collega::open_customer(&m.usb_c, &m.net).unwrap());
+    let (answers_tx, answers_rx) = tokio::sync::mpsc::channel(4);
+    let new_code = Arc::new(AtomicBool::new(false));
+    let stop = Arc::new(AtomicBool::new(false));
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let net = m.net.clone();
+    let open_c = open.clone();
+    let cliente = tokio::spawn(async move {
+        collega::wait_for_window(
+            net,
+            open_c,
+            collega::WindowControl {
+                answers: answers_rx,
+                new_code,
+                stop,
+            },
+            Box::new(move |u| {
+                let _ = tx.send(u);
+            }),
+        )
+        .await
+    });
+    let code = loop {
+        let update = tokio::time::timeout(Duration::from_secs(10), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        if let collega::WindowUpdate::Code { shown, .. } = update {
+            break shown;
+        }
+    };
+    let net = m.net.clone();
+    let usb_t = m.usb_t.clone();
+    let tecnico = tokio::spawn(async move {
+        let (client, token, session_id, machine) = tecnico_collega_on(&net, &usb_t, &code).await;
+        let key = SimUsbKey::open_without_pin(&usb_t).unwrap();
+        let cert = Certificate::from_bytes(&std::fs::read(key.tech_cert_path()).unwrap()).unwrap();
+        let io = client
+            .open(session_id, Role::Technician.code(), token)
+            .await
+            .unwrap();
+        let me = PeerIdentity {
+            anchor: &net.anchor,
+            crl: &net.crl,
+            my_cert: &cert,
+            signer: &key,
+            expect_subject: &machine,
+        };
+        let ch = establish_on_relay(io, Role::Technician, session_id, &me, server_now(0))
+            .await
+            .unwrap();
+        (client, token, session_id, ch)
+    });
+    loop {
+        let update = tokio::time::timeout(Duration::from_secs(10), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        if let collega::WindowUpdate::Request { technician, .. } = update {
+            assert_eq!(technician, "Mario Rossi");
+            answers_tx
+                .send(collega::WindowAnswer::Accept(ConsentGrant::COMPLETE))
+                .await
+                .unwrap();
+            break;
+        }
+    }
+    let started = cliente.await.unwrap().unwrap();
+    let (_tech_client, _tech_token, sid1, tech_ch) = tecnico.await.unwrap();
+    assert_eq!(tech_ch.peer.subject, "MAC-0001");
+
+    let shared = Arc::new(Mutex::new(crate::window::ClientShared::default()));
+    let hub = crate::session::GuestHub::new();
+    hub.set_host(started.session_id);
+    hub.set_host_name(&started.technician);
+    let invites = tokio::spawn(collega::watch_invites(
+        collega::InviteLink {
+            net: m.net.clone(),
+            open: open.clone(),
+            client: started.client.clone(),
+            token: started.token,
+            grant: started.grant,
+            offset: started.offset,
+            hub: hub.clone(),
+        },
+        shared.clone(),
+    ));
+    let invite = {
+        let (m_out, mut m_out_rx) = tokio::sync::mpsc::channel(8);
+        let (m_ev, _m_ev_rx) = tokio::sync::mpsc::channel(8);
+        hub.set_host_out(m_out);
+        let machine_ch = started.channel;
+        let machine_run = tokio::spawn(async move {
+            irss_transport::run_session(
+                machine_ch,
+                None,
+                &mut m_out_rx,
+                m_ev,
+                irss_transport::Flow::default(),
+            )
+            .await;
+        });
+        let (t_out, mut t_out_rx) = tokio::sync::mpsc::channel(8);
+        let (t_ev, mut t_ev_rx) = tokio::sync::mpsc::channel(8);
+        let tech_run = tokio::spawn(async move {
+            irss_transport::run_session(
+                tech_ch,
+                None,
+                &mut t_out_rx,
+                t_ev,
+                irss_transport::Flow::default(),
+            )
+            .await;
+            drop(t_out);
+        });
+        let code = tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                match t_ev_rx.recv().await {
+                    Some(irss_transport::Event::Ctrl(b)) => {
+                        if let Some(c) = irss_proto::invite_from_ctrl(&b) {
+                            break c;
+                        }
+                    }
+                    Some(_) => {}
+                    None => panic!("invite missing"),
+                }
+            }
+        })
+        .await
+        .unwrap();
+        tech_run.abort();
+        machine_run.abort();
+        code
+    };
+
+    let net = m.net.clone();
+    let usb_t2 = m.usb_t2.clone();
+    let invite2 = invite.clone();
+    let secondo = tokio::spawn(async move {
+        let (client, token, session_id, machine) =
+            tecnico_collega_on(&net, &usb_t2, &invite2).await;
+        let key = SimUsbKey::open_without_pin(&usb_t2).unwrap();
+        let cert = Certificate::from_bytes(&std::fs::read(key.tech_cert_path()).unwrap()).unwrap();
+        let io = client
+            .open(session_id, Role::Technician.code(), token)
+            .await
+            .unwrap();
+        let me = PeerIdentity {
+            anchor: &net.anchor,
+            crl: &net.crl,
+            my_cert: &cert,
+            signer: &key,
+            expect_subject: &machine,
+        };
+        let ch = establish_on_relay(io, Role::Technician, session_id, &me, server_now(0))
+            .await
+            .unwrap();
+        (session_id, ch)
+    });
+    let guest = tokio::time::timeout(Duration::from_secs(15), async {
+        loop {
+            if hub.has_guests() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await;
+    assert!(guest.is_ok(), "second technician was not accepted");
+    let sid2 = hub_session(&hub);
+    let io = started
+        .client
+        .open(sid2, Role::Machine.code(), started.token)
+        .await
+        .unwrap();
+    let me = PeerIdentity {
+        anchor: &m.net.anchor,
+        crl: &m.net.crl,
+        my_cert: &open.id.cert,
+        signer: &open.id.key,
+        expect_subject: "Anna Bianchi",
+    };
+    let machine_guest = establish_on_relay(io, Role::Machine, sid2, &me, server_now(0))
+        .await
+        .unwrap();
+    let (sid2_tech, tech2_ch) = secondo.await.unwrap();
+    assert_eq!(sid2, sid2_tech);
+    assert_eq!(tech2_ch.peer.subject, "MAC-0001");
+    assert_eq!(machine_guest.peer.subject, "Anna Bianchi");
+
+    let mut api = started.client.api().await.unwrap();
+    match call(
+        &mut api,
+        &ApiRequest::ListParty {
+            token: started.token,
+            session_id: sid1,
+        },
+    )
+    .await
+    .unwrap()
+    {
+        ApiResponse::Party(p) => {
+            assert!(p.together);
+            assert_eq!(p.participants.len(), 2);
+        }
+        other => panic!("{other:?}"),
+    }
+    if let Ok(mut s) = shared.lock() {
+        s.closed = Some("done".into());
+    }
+    invites.abort();
+}
+
+fn hub_session(hub: &crate::session::GuestHub) -> [u8; 16] {
+    hub.accepted_ids()
+        .into_iter()
+        .next()
+        .expect("accepted guest")
 }

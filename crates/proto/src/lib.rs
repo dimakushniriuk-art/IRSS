@@ -27,7 +27,8 @@ pub use connect::{
 };
 pub use nonce::NonceStore;
 pub use party::{
-    INVITE_PREFIX, MAX_TECHS, Participant, PartyOp, PartyView, invite_from_text, invite_to_text,
+    INVITE_CTRL_PREFIX, INVITE_PREFIX, MAX_CONNECT_TECHS, MAX_TECHS, Participant, PartyOp,
+    PartyView, invite_ctrl, invite_from_ctrl, invite_from_text, invite_to_text,
 };
 pub use qr::{QrPayload, QrPolicy, SignedQr, VerifiedQr};
 pub use session::{DecisionBody, Profile, SignedDecision};

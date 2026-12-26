@@ -312,7 +312,11 @@ async fn headless(
                         }
                     },
                     Event::Ctrl(b) if b == b"need-full" => dec.reset(),
-                    Event::Ctrl(_) => {}
+                    Event::Ctrl(b) => {
+                        if let Some(code) = irss_proto::invite_from_ctrl(&b) {
+                            println!("Invite code: {code}");
+                        }
+                    }
                     Event::Input(_) => {}
                 }
             }

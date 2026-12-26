@@ -89,7 +89,7 @@ programmi = ["irss-ca-tool"]
 
 [[funzione]]
 cartella = "15-piu-tecnici"
-titolo = "Fino a 10 tecnici sulla stessa macchina"
+titolo = "Più tecnici sulla stessa macchina"
 sorgenti = ["crates/server", "crates/ui-common", "crates/ui-tech", "crates/ui-client"]
 programmi = ["irss-ui-tech", "irss-ui-client"]
 

@@ -175,6 +175,10 @@ impl Broker {
         if !self.assoc.allowed(&tech.subject, &machine.organization) {
             return Err(self.tech_fail(now, &tech, "non autorizzato"));
         }
+        let room = self.live_connect_room(&machine.subject);
+        if room.is_some_and(|(_, n)| n >= irss_proto::MAX_CONNECT_TECHS) {
+            return Err(self.tech_fail(now, &tech, "stanza piena"));
+        }
         if self
             .codes
             .attach_second(&first_part, &tech.subject, second_part.clone(), now)
@@ -208,7 +212,7 @@ impl Broker {
                 tech_serial: tech.serial,
                 tech_until: tech.not_after,
                 last_pulse: None,
-                room: None,
+                room: room.map(|(id, _)| id),
             },
         );
         self.connects.insert(

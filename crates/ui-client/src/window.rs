@@ -39,6 +39,8 @@ pub struct ClientShared {
     pub hub: Option<crate::session::GuestHub>,
     /// Comandi di sessione applicati (video, privacy, mouse locale, file).
     pub session: irss_screen::SessionWant,
+    /// Ultimo tecnico sul puntatore: nome e posizione 0..=65535.
+    pub actor: Option<(String, u16, u16)>,
 }
 
 impl ClientShared {
@@ -244,7 +246,17 @@ impl SessionView {
         // Chi userebbe mouse e tastiera: con più tecnici non è sempre il primo.
         self.commander = shared.party.as_ref().map_or_else(
             || self.info.technician.clone(),
-            |p| p.commander.clone().unwrap_or_else(|| "nobody".into()),
+            |p| {
+                if p.together {
+                    p.participants
+                        .iter()
+                        .map(|x| x.name.clone())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                } else {
+                    p.commander.clone().unwrap_or_else(|| "nobody".into())
+                }
+            },
         );
         let t = self.t;
         self.chat.lock_confirm = locked;
@@ -272,12 +284,24 @@ impl SessionView {
                             .color(theme::MUTED()),
                     )
                     .on_hover_text(t.durata_aiuto);
+                    let together = shared.party.as_ref().is_some_and(|p| p.together);
                     let command_label = if ui.ctx().content_rect().width() < 560.0 {
                         self.commander.clone()
+                    } else if together {
+                        format!("Connected: {}", self.commander)
                     } else {
                         format!("Command: {}", self.commander)
                     };
                     ui.label(RichText::new(command_label).small().color(theme::ACCENT()));
+                    if let Some((who, _, _)) = shared.actor.clone()
+                        && !who.is_empty()
+                    {
+                        ui.label(
+                            RichText::new(format!("Pointer: {who}"))
+                                .small()
+                                .color(theme::MUTED()),
+                        );
+                    }
                     art::icon(
                         ui,
                         Icon::Cursor,

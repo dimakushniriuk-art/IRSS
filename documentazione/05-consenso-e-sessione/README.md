@@ -6,7 +6,7 @@ Sulla finestra la richiesta mostra nome, ruolo verificato e macchina. **Consenti
 
 Durante la sessione il cliente può ancora bloccare mouse e tastiera. Il tecnico può fermare il video, coprire il monitor del cliente, bloccare mouse e touch locali e fermare i file, senza chiudere il collegamento. Lo schermo del tecnico riempie la finestra; partecipanti e stato del mouse stanno nel menu Session della chat. Sul cliente la chat comune compare da sola all’avvio della sessione.
 
-Il consenso firmato è completo oppure parziale. La sessione accende il controllo se c’è mouse o tastiera. I comandi `attendi` e `assisti` restano sul vecchio Accetta fino alla fase di pulizia.
+Il consenso firmato è completo oppure parziale. La sessione accende il controllo se c’è mouse o tastiera. I tecnici successivi dello stesso intervento usano lo stesso consenso: il cliente non preme di nuovo. I comandi `attendi` e `assisti` restano sul vecchio Accetta fino alla fase di pulizia.
 
 ## Schermate
 
@@ -44,7 +44,7 @@ Fine sul tecnico, con il modulo del rapporto:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `75966053c8968c5221888915fa487d6a3a1d05def6ae101288492fb822a45e92`
+- Impronta dei sorgenti: `73d45084d277b20f4edbe5f004072f1e06d0b3d972481cf5f0693b39dc8d2e93`
 - Sorgenti: `crates/ui-client/src/window.rs`, `crates/ui-tech/src/viewer.rs`, `crates/server`, `crates/input`
 - Programmi: `irss-ui-client`, `irss-ui-tech`
 

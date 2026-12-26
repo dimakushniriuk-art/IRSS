@@ -529,6 +529,11 @@ impl ConnectClaim {
     pub fn verify(&self, key: &PublicKey, sig: &[u8]) -> Result<(), ProtoError> {
         Ok(key.verify(Domain::Connect, &self.encode(), sig)?)
     }
+
+    /// Verifica la firma di presenza (consenso automatico dei tecnici successivi).
+    pub fn verify_presence(&self, key: &PublicKey, sig: &[u8]) -> Result<(), ProtoError> {
+        Ok(key.verify(Domain::PresenceChallenge, &self.encode(), sig)?)
+    }
 }
 
 fn push_str(out: &mut Vec<u8>, s: &str) {
