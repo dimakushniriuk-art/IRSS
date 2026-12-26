@@ -25,4 +25,4 @@ Nessuna di queste librerie è stata aggiunta al prodotto. Restano riferimenti. I
 | axe-core | MPL-2.0 | strumento di test, non linkato nel prodotto | audit pagina telefono |
 | Lighthouse | Apache-2.0 | strumento | prestazioni pagina telefono |
 
-MPL-2.0 di axe-core: usato solo come strumento di sviluppo, non entra nei binari. `cargo deny` non lo vede.
+MPL-2.0 di axe-core: usato solo come strumento di sviluppo, non entra nei binari.

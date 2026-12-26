@@ -4,6 +4,11 @@ Lista unica dei lavori, da aggiornare a ogni passo chiuso. Le scelte e il loro p
 
 Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per la sicurezza
 
+## Cosa resta da fare (riepilogo, 26 dicembre 2026)
+
+- [x] CI per ora solo prova Windows: check Windows e pacchetto con i quattro programmi (richiesta di Dima, 26/12). Telefono, traduzione, riproducibile, misure, fuzz e check Linux tornano quando Dima li richiede.
+- [x] Tolti `deny.toml` e il job CI `deny` (richiesta di Dima, 26/12).
+
 ## Cosa resta da fare (riepilogo, 24 dicembre 2026)
 
 - [x] Design OS Cursor: regole, skill, MCP verificati, cataloghi e script, senza cambiare lo stack (richiesta di Dima, 24/12). Su `main` dopo la PR #42.
