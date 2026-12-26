@@ -10,15 +10,18 @@ use std::path::Path;
 pub struct SimTechKey(SimUsbKey);
 
 impl SimTechKey {
-    /// Apre la chiavetta con il PIN.
+    /// Apre la chiavetta senza PIN. Solo sviluppo: la chiave resta un file copiabile.
+    pub fn open_without_pin(usb: &Path) -> Result<Self, TechKeyError> {
+        SimUsbKey::open_without_pin(usb)
+            .map(SimTechKey)
+            .map_err(map_sim_err)
+    }
+
+    /// Apre la chiavetta con il PIN. Resta per il flusso attuale, fino alla fase interfaccia.
     pub fn open(usb: &Path, pin: &str) -> Result<Self, TechKeyError> {
         SimUsbKey::open(usb, pin)
             .map(SimTechKey)
-            .map_err(|e| match e {
-                irss_hwkey_client::HwKeyError::NotPresent => TechKeyError::NotPresent,
-                irss_hwkey_client::HwKeyError::WrongPin => TechKeyError::WrongPin,
-                other => TechKeyError::Unavailable(other.to_string()),
-            })
+            .map_err(map_sim_err)
     }
 
     /// Percorso del certificato tecnico.
@@ -48,5 +51,32 @@ impl TechKey for SimTechKey {
 
     fn is_simulated(&self) -> bool {
         true
+    }
+}
+
+fn map_sim_err(e: irss_hwkey_client::HwKeyError) -> TechKeyError {
+    match e {
+        irss_hwkey_client::HwKeyError::NotPresent => TechKeyError::NotPresent,
+        irss_hwkey_client::HwKeyError::WrongPin => TechKeyError::WrongPin,
+        other => TechKeyError::Unavailable(other.to_string()),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn apre_senza_pin() {
+        let usb = std::env::temp_dir().join(format!(
+            "irss-tech-nopin-{}",
+            irss_core_crypto::hex(&irss_core_crypto::random_nonce().unwrap())
+        ));
+        std::fs::create_dir_all(&usb).unwrap();
+        SimUsbKey::provision(&usb, "SIM-T1", "222222").unwrap();
+        let k = SimTechKey::open_without_pin(&usb).unwrap();
+        assert_eq!(k.serial(), "SIM-T1");
+        assert!(k.is_present());
     }
 }

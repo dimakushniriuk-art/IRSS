@@ -33,7 +33,7 @@ Il programma del cliente chiede il PIN della chiave della macchina:
 
 ## Limiti di laboratorio
 
-La chiave simulata è un file copiabile; il PIN non la cifra. La CA di sviluppo ha la chiave in un file. Le YubiKey vere restano da provare con Dima.
+La chiave simulata è un file copiabile; il PIN non la cifra. In sviluppo la stessa chiave si può aprire anche senza PIN (`open_without_pin`); le finestre attuali chiedono ancora il PIN. C’è l’interfaccia `HardwareKey` (certificato, firma di presenza, firma di approvazione) per il nuovo collegamento. Sulla simulazione la firma di approvazione non ha un tocco hardware. La CA di sviluppo ha la chiave in un file. Le YubiKey vere restano da provare con Dima.
 
 <!-- inizio-auto -->
 ## Aggiornamento automatico
@@ -41,7 +41,7 @@ La chiave simulata è un file copiabile; il PIN non la cifra. La CA di sviluppo 
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `bf64aafae0e6ad71b09a2dd3de2bf9a1bff31c8b32b507376166101100b10439`
+- Impronta dei sorgenti: `4410b7fb497329eb401ef2945cea9f34430417426d0e2b261e9518b50f7e4656`
 - Sorgenti: `crates/ca-tool`, `crates/hwkey-client`, `crates/hwkey-tech`, `crates/core-crypto`, `crates/proto`
 - Programmi: `irss-ca-tool`
 

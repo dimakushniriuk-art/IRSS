@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 ciborium = "0.2.2"
 irss-core-crypto = { version = "0.0.0", path = "../core-crypto" }
+irss-proto = { version = "0.0.0", path = "../proto" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_bytes = "0.11.19"
 thiserror = "2.0.21"

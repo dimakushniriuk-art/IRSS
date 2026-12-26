@@ -13,10 +13,13 @@ compile_error!(
 
 use irss_core_crypto::{CryptoError, Signer};
 
+pub mod hardware;
 pub mod piv;
 
 #[cfg(feature = "sim-usb")]
 pub mod sim;
+
+pub use hardware::{HardwareKey, KeyRole, local_startup_check};
 
 /// Errori delle chiavi hardware.
 #[derive(Debug, thiserror::Error)]
