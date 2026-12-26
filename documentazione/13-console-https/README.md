@@ -32,7 +32,7 @@ In laboratorio: `https://127.0.0.1:8443/console` con un certificato PEM di prova
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `672b96003d76203ca6512ab9cb72ea981431266c5f4d95255e61ab1fe0b2b858`
+- Impronta dei sorgenti: `cbc87a80c3e1bd055b7f6ab75e1bb91c8dd3a2b3c9a13ef74c3a4ba3df9d7417`
 - Sorgenti: `crates/server/src/console.rs`, `crates/server`
 - Programmi: `irss-server`
 
@@ -47,6 +47,8 @@ Comandi:
       irss-server.cfg accanto al programma; se manca, usa ca/, dati/ e
       server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
       Se manca la CA e c'e' irss-ca-tool, crea la CA di sviluppo.
+      La finestra accende anche la pagina HTTPS del telefono (porta 8443)
+      e il relay media (UDP 3478), con un certificato di prova.
   verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
       verifica un codice di assistenza (testo IRSS1-... o base45)
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR

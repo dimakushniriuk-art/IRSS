@@ -38,7 +38,7 @@ Indicatori della sessione (vedere, comando, file, schermo, Termina):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `d2daa5a8424873531790c63ca66a64f7eb559b275ec047ecbfa1a982418a6755`
+- Impronta dei sorgenti: `d01e0ad0d3346bcf0ac36e4d393fb92ffa7544f7d9733802f5c76b1d4e342d31`
 - Sorgenti: `crates/server`, `crates/transport`, `crates/ui-tech`
 - Programmi: `irss-server`, `irss-ui-tech`
 
@@ -53,6 +53,8 @@ Comandi:
       irss-server.cfg accanto al programma; se manca, usa ca/, dati/ e
       server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
       Se manca la CA e c'e' irss-ca-tool, crea la CA di sviluppo.
+      La finestra accende anche la pagina HTTPS del telefono (porta 8443)
+      e il relay media (UDP 3478), con un certificato di prova.
   verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
       verifica un codice di assistenza (testo IRSS1-... o base45)
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR

@@ -34,7 +34,7 @@ La prova a vista del PDF su Windows resta a Dima.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `28c1d12fe5984761e88fd5ec2a23742e7079ce0538384432aa27068a45c57ab9`
+- Impronta dei sorgenti: `3b37162b873362c77a8a6a7732f22788644be7ecd5009168237bc97556088df3`
 - Sorgenti: `crates/ui-common/src/report.rs`, `crates/ca-tool`, `crates/server`
 - Programmi: `irss-ca-tool`, `irss-server`
 
@@ -83,6 +83,8 @@ Comandi:
       irss-server.cfg accanto al programma; se manca, usa ca/, dati/ e
       server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
       Se manca la CA e c'e' irss-ca-tool, crea la CA di sviluppo.
+      La finestra accende anche la pagina HTTPS del telefono (porta 8443)
+      e il relay media (UDP 3478), con un certificato di prova.
   verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
       verifica un codice di assistenza (testo IRSS1-... o base45)
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR

@@ -6,6 +6,8 @@ Lasciare aperta la finestra: se si chiude, il server si spegne. Cliente e tecnic
 
 Senza `irss-server.cfg` usa la cartella del programma: `ca/`, `dati/` e `server.der`, in ascolto su `127.0.0.1:4433`. Se manca la CA di sviluppo e nella stessa cartella c’è `irss-ca-tool`, la crea. Il file di configurazione rifiuta chiavi ripetute, valori vuoti e chiavi sconosciute, come i file del cliente e del tecnico. Il comando `avvia` resta per chi lavora da terminale.
 
+La finestra accende anche la pagina del telefono: HTTPS sulla porta 8443 e media UDP 3478. Il certificato è di prova, nella cartella dati. Il QR usa l’indirizzo della rete locale quando il centralino ascolta su `0.0.0.0`.
+
 I testi della finestra del server sono in italiano, come gli altri comandi di `irss-server`.
 
 ## Schermate
@@ -20,7 +22,7 @@ Finestra del server acceso in laboratorio:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `87d0be6d881ea7dab0d376ef20d901c955f03d3cf9b33ccb16f45700193b7bbd`
+- Impronta dei sorgenti: `a8a58cda8f79a15df7e7017df392c5f3820bef8cc787707dda94e39ba971e906`
 - Sorgenti: `crates/server`
 - Programmi: `irss-server`
 
@@ -35,6 +37,8 @@ Comandi:
       irss-server.cfg accanto al programma; se manca, usa ca/, dati/ e
       server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
       Se manca la CA e c'e' irss-ca-tool, crea la CA di sviluppo.
+      La finestra accende anche la pagina HTTPS del telefono (porta 8443)
+      e il relay media (UDP 3478), con un certificato di prova.
   verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
       verifica un codice di assistenza (testo IRSS1-... o base45)
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR

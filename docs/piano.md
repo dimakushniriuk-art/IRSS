@@ -6,8 +6,9 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 
 ## Cosa resta da fare (riepilogo, 26 dicembre 2026)
 
-- [x] CI per ora solo prova Windows: check Windows e pacchetto con i quattro programmi (richiesta di Dima, 26/12). Telefono, traduzione, riproducibile, misure, fuzz e check Linux tornano quando Dima li richiede.
+- [x] CI per ora solo prova Windows: check Windows e pacchetto con i quattro programmi (richiesta di Dima, 26/12). Telefono e traduzione tornano perché servono a quella prova. Riproducibile, misure, fuzz e check Linux restano fuori.
 - [x] Tolti `deny.toml` e il job CI `deny` (richiesta di Dima, 26/12).
+- [x] Prova Windows: tecnico, cliente, server, pagina telefono, traduttore; qualità schermo su QUIC; consensi mouse invariati (richiesta di Dima, 26/12).
 
 ## Cosa resta da fare (riepilogo, 24 dicembre 2026)
 
@@ -56,7 +57,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Lettura del QR da file immagine (passo 7)
 - [x] Esame di tutto il codice con correzione dei difetti trovati → [esame-codice-2026-12-23.md](esame-codice-2026-12-23.md)
 - [x] CONFIG-Sicurezza/coerenza: audit di tutto il progetto e correzioni sicure → [audit-sicurezza-coerenza-2026-12-24.md](audit-sicurezza-coerenza-2026-12-24.md)
-- [ ] Schermo su QUIC: adattare la qualità alla banda vera (oggi resta a circa 300 kbit/s)
+- [x] Schermo su QUIC: adattare la qualità alla banda vera (i datagrammi ora tornano nella misura)
 - [ ] Gli altri difetti aperti dell'esame, medi e bassi ([elenco](esame-codice-2026-12-23.md#aperto))
 - [ ] Lettura del QR dalla fotocamera (passo 7; serve il PC)
 - [x] Documentazione di ogni funzione completa, con schermate, in [`documentazione/`](../documentazione/README.md)

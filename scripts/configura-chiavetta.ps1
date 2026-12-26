@@ -8,7 +8,7 @@
 #   3. formatta (exFAT) e crea la chiave + certificato (licenza);
 #   4. copia i programmi, i file di fiducia e lo script di avvio.
 # Cliente: irss-ui-client + AVVIA-CLIENTE.bat
-# Tecnico: irss-ui-tech + AVVIA-TECNICO.bat
+# Tecnico: irss-ui-tech + AVVIA-TECNICO.bat + modelli di traduzione
 #          (il centralino sta sul PC del tecnico, non sulla chiavetta).
 #
 # Prove senza formattare:
@@ -230,6 +230,8 @@ server = $server
 cert-server = licenza\server.der
 radice = licenza\radice.anchor
 revoche = licenza\revoche.crl
+modelli = modelli-traduzione
+lingua = it
 "@
     ScriviUtf8SenzaBom (Join-Path $prog "irss-tecnico.cfg") $cfg
     $bat = @"
@@ -271,8 +273,15 @@ function InstallaSoftware([string]$radice, [string]$ruolo) {
     } else {
         Copy-Item (Join-Path $B "irss-ui-tech.exe") (Join-Path $prog "irss-ui-tech.exe") -Force
         CopiaLicenza $licenza
+        $modelli = Join-Path $B "modelli-traduzione"
+        if (-not (Test-Path (Join-Path $modelli "PACCHETTO.sha256"))) {
+            throw "manca modelli-traduzione nel pacchetto: il traduttore della chat non puo' partire"
+        }
+        $destModelli = Join-Path $prog "modelli-traduzione"
+        if (Test-Path $destModelli) { Remove-Item -Recurse -Force $destModelli }
+        Copy-Item $modelli $destModelli -Recurse -Force
         ScriviAvvioTecnico $prog $server
-        foreach ($f in "irss-ui-tech.exe", "irss-tecnico.cfg", "AVVIA-TECNICO.bat", "licenza\server.der", "licenza\radice.anchor", "licenza\revoche.crl") {
+        foreach ($f in "irss-ui-tech.exe", "irss-tecnico.cfg", "AVVIA-TECNICO.bat", "licenza\server.der", "licenza\radice.anchor", "licenza\revoche.crl", "modelli-traduzione\PACCHETTO.sha256") {
             if (-not (Test-Path (Join-Path $prog $f))) { throw "manca $f sulla chiavetta del tecnico" }
         }
         if (Test-Path (Join-Path $prog "irss-server.exe")) { throw "il centralino non deve stare sulla chiavetta del tecnico" }

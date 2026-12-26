@@ -6,7 +6,7 @@ Il QR compare sul PC del cliente («Connect phone»). Il tecnico chiede il telef
 
 Il centralino inoltra la pagina e i pacchetti media; non legge il video. L’invito nel QR contiene id, segreto e impronta: telefono e tecnico si verificano a vicenda. Una riga `a=fingerprint` scritta in modo anomalo fa rifiutare l’offerta, come sul tecnico. L’invito dura 5 minuti; se è scaduto, una nuova richiesta ne crea un altro. Se il telefono nega il microfono, anche la fotocamera si spegne. La pagina accetta al massimo 32 connessioni aperte dallo stesso indirizzo, e 512 in tutto.
 
-In laboratorio la pagina è HTTP solo su indirizzo locale. In produzione serve un dominio HTTPS (resta a Dima). I telefoni veri restano da provare. La pagina si scorre e, sotto i 420 px, i pulsanti della sessione vanno su due colonne.
+La finestra del server e `AVVIA-SERVER.bat` accendono la pagina HTTPS sulla porta 8443 e il media UDP 3478, con un certificato di prova. Sul telefono va accettato l’avviso del certificato. In produzione resta il dominio HTTPS di Dima. I telefoni veri restano da provare. La pagina si scorre e, sotto i 420 px, i pulsanti della sessione vanno su due colonne.
 
 ## Schermate
 
@@ -32,7 +32,7 @@ Porte web e media del centralino di laboratorio:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `7c15fec62a194bdb0cf893c0b517317635c66066ec8a84da5dc1baf38dbccd1e`
+- Impronta dei sorgenti: `b0874c38e149d1e7f5cab27df96d9bdaadbe7b9f64e4660f54943fd5de19259f`
 - Sorgenti: `crates/phone`, `crates/server/src/web.rs`
 - Programmi: `irss-server`, `irss-ui-client`, `irss-ui-tech`
 
@@ -47,6 +47,8 @@ Comandi:
       irss-server.cfg accanto al programma; se manca, usa ca/, dati/ e
       server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
       Se manca la CA e c'e' irss-ca-tool, crea la CA di sviluppo.
+      La finestra accende anche la pagina HTTPS del telefono (porta 8443)
+      e il relay media (UDP 3478), con un certificato di prova.
   verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
       verifica un codice di assistenza (testo IRSS1-... o base45)
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR

@@ -40,6 +40,9 @@ const ANNOUNCE_EVERY: Duration = Duration::from_secs(1);
 const CTRL_LAST_SEQ: &[u8] = b"dgram-seq ";
 /// Controllo interno: qui i datagrammi non arrivano, lo schermo va sul flusso.
 const CTRL_USE_STREAM: &[u8] = b"screen-stream";
+/// Controllo interno: byte di schermo arrivati su datagrammi, in decimale.
+/// Senza questa conferma la banda del video resta a quella di partenza.
+const CTRL_DGRAM_RX: &[u8] = b"dgram-rx ";
 /// Oltre questo tempo una scrittura ferma vuol dire che l'altro capo non legge.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 /// Handshake e prove di identità, dopo l'attesa dell'altro capo nel relay.
@@ -603,6 +606,15 @@ where
                             let _ = events.send(Event::Ctrl(b"need-full".to_vec())).await;
                         }
                     }
+                    Some(Ok(Wire::Ctrl(b))) if b.starts_with(CTRL_DGRAM_RX) => {
+                        if i_am_machine
+                            && let Ok(n) = std::str::from_utf8(&b[CTRL_DGRAM_RX.len()..])
+                                .unwrap_or("")
+                                .parse::<usize>()
+                        {
+                            flow.on_datagram_rx(n);
+                        }
+                    }
                     Some(Ok(Wire::Ctrl(b))) => {
                         let _ = events.send(Event::Ctrl(b)).await;
                     }
@@ -642,6 +654,7 @@ where
                         if sent {
                             dgram_seq = seq;
                             sent_at = tokio::time::Instant::now();
+                            flow.on_datagram_sent(b.len());
                         } else {
                             // Da qui in poi tutto sul flusso: mischiare le due
                             // strade farebbe arrivare i ritagli fuori ordine.
@@ -774,7 +787,9 @@ where
                                         misses = 0;
                                     }
                                     let mut closed = None;
+                                    let mut rx_bytes = 0usize;
                                     for m in msgs {
+                                        rx_bytes = rx_bytes.saturating_add(m.len());
                                         // Lo schermo non deve bloccare la sessione:
                                         // se la finestra è indietro, si chiede un
                                         // fotogramma intero invece di saltare un delta.
@@ -794,6 +809,13 @@ where
                                     }
                                     if let Some(reason) = closed {
                                         break reason;
+                                    }
+                                    if rx_bytes > 0 {
+                                        let mut ack = CTRL_DGRAM_RX.to_vec();
+                                        ack.extend_from_slice(rx_bytes.to_string().as_bytes());
+                                        if let Err(e) = put(&mut wr, &Wire::Ctrl(ack)).await {
+                                            break CloseReason::Error(e.to_string());
+                                        }
                                     }
                                 }
                                 Err(()) => {
