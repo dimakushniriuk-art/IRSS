@@ -1,7 +1,7 @@
 //! IRSS - programma sul PC del tecnico.
 //!
-//! Senza argomenti apre la finestra completa (chiave e PIN, codice del cliente,
-//! attesa dell'«Accetta», sessione). `assisti` resta per le prove da terminale.
+//! Senza argomenti apre la finestra completa (chiave valida, codice breve,
+//! attesa del permesso del cliente, sessione). `assisti` resta per le prove.
 //! Fase 0: chiave del tecnico simulata al posto di FIDO2.
 #![forbid(unsafe_code)]
 
@@ -35,8 +35,8 @@ const HELP: &str = "irss-ui-tech: technician program (phase 0)
 
 Commands:
   (none) | finestra [--config FILE]
-      full window: insert the key and the PIN, paste the customer's code,
-      choose the permissions, wait for «Accept» and work on the customer's screen.
+      full window: insert the key, enter the customer's short code, connect
+      after the customer allows access. Without a valid key no window appears.
       Settings in irss-tecnico.cfg next to the program (see docs/interfaccia-tecnico.md).
   assisti --server IP:PORT --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE --codice CODE [--profilo vista|controllo|completo] [--senza-finestra] [--cartella-file DIR] [--lingua CODE] [--modelli DIR] [--chiave-registri FILE]
       like the window, but all from the command line (automatic tests).
@@ -49,7 +49,7 @@ Commands:
   collega --server IP:PORT --cert-server FILE --usb DIR --radice FILE --revoche FILE --codice CODE
       new connection with the customer's one-time code and simulated keys, no PIN.
       Looks up the code, sends the signed request, waits for consent and opens
-      the encrypted channel. Windows stay as they are until the interface phase.";
+      the encrypted channel.";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -73,7 +73,7 @@ fn run(_args: &[String]) -> Result<(), String> {
 #[cfg(feature = "sim-usb")]
 fn run(args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
-        None | Some("finestra") => gui(args),
+        None | Some("finestra" | "--config") => gui(args),
         Some("assisti") => assisti(args),
         Some("collega") => {
             let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
@@ -93,6 +93,18 @@ fn gui(args: &[String]) -> Result<(), String> {
         .map(std::path::PathBuf::from)
         .unwrap_or_else(config::Config::default_path);
     let cfg = config::Config::load(&path);
+    if let Ok(c) = &cfg {
+        let net = rete::Net::from_config(c)?;
+        let roots = match &c.chiave {
+            Some(p) => vec![p.clone()],
+            None => rete::candidate_roots(),
+        };
+        let found = rete::find_tech_keys(&roots);
+        let Some(root) = found.first() else {
+            return Err("Insert your TERS key.".into());
+        };
+        collega::open_tech(root, &net)?;
+    }
     let fonts = irss_ui_common::system_fonts().ok_or("no system font found for the window")?;
     let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     let handle = rt.handle().clone();

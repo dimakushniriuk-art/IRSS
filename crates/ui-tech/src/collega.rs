@@ -1,9 +1,8 @@
-//! Nuovo collegamento da riga di comando: codice, richiesta, canale cifrato.
+//! Nuovo collegamento: codice, richiesta, canale cifrato.
 //!
-//! Le finestre restano quelle di oggi. Questo comando serve alle prove con
-//! chiavi simulate, fino alla fase interfaccia.
+//! La finestra e il comando `collega` usano lo stesso flusso.
 
-use crate::rete::{Channel, Net, TechIdentity};
+use crate::rete::{Accepted, Channel, Net, TechIdentity};
 use irss_core_crypto::{Signer, hex, random_bytes};
 use irss_hwkey_client::sim::SimUsbKey;
 use irss_hwkey_client::{HardwareKey, HwKey, InstallIdentity};
@@ -50,6 +49,147 @@ pub fn open_tech(usb: &Path, net: &Net) -> Result<OpenTech, String> {
     Ok(OpenTech {
         id: Arc::new(TechIdentity { key, cert, body }),
         install,
+    })
+}
+
+/// Cliente e macchina dopo un codice valido.
+pub struct Found {
+    /// Nome del cliente.
+    pub customer: String,
+    /// Nome della macchina.
+    pub machine: String,
+    first: CodePart,
+}
+
+/// Cerca il codice e prenota. Il tecnico vede sempre lo stesso errore.
+pub async fn lookup_for_window(net: &Net, open: &OpenTech, code: &str) -> Result<Found, String> {
+    let client = net.client()?;
+    let mut api = client
+        .api()
+        .await
+        .map_err(|_| "Server not reachable. Check the network or contact IT.".to_string())?;
+    let (token, _, _) = login(&mut api, &open.id.cert, &open.id.key, server_now(0))
+        .await
+        .map_err(|_| "Server not reachable. Check the network or contact IT.".to_string())?;
+    let first = CodePart::parse(code, CodePolicy::default())
+        .map_err(|_| "Invalid code. Check it or ask for a new one.".to_string())?;
+    match lookup_info(&mut api, token, open, &first).await {
+        Ok((customer, machine)) => Ok(Found {
+            customer,
+            machine,
+            first,
+        }),
+        Err(e) if e.contains("too many") => {
+            Err("Too many attempts. Try again in 15 minutes.".into())
+        }
+        Err(e) if e.contains("not authorized") => {
+            Err("This computer is not authorized yet. Contact support.".into())
+        }
+        Err(_) => Err("Invalid code. Check it or ask for a new one.".into()),
+    }
+}
+
+/// Dopo Collegati: richiesta, consenso, canale. `cancel` interrompe l'attesa.
+pub async fn connect_for_window(
+    net: &Net,
+    open: &OpenTech,
+    found: &Found,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> Result<Accepted, String> {
+    let client = net.client()?;
+    let mut api = client
+        .api()
+        .await
+        .map_err(|_| "Server not reachable. Check the network or contact IT.".to_string())?;
+    let (token, me, offset) = login(&mut api, &open.id.cert, &open.id.key, server_now(0))
+        .await
+        .map_err(|_| "Server not reachable. Check the network or contact IT.".to_string())?;
+    let second = CodePart::generate(CodePolicy::default()).map_err(|e| e.to_string())?;
+    let mut session_id = [0u8; 16];
+    random_bytes(&mut session_id).map_err(|e| e.to_string())?;
+    let mut ephemeral = [0u8; 32];
+    random_bytes(&mut ephemeral).map_err(|e| e.to_string())?;
+    offer(
+        &mut api,
+        token,
+        open,
+        &found.first,
+        &second,
+        session_id,
+        ephemeral,
+    )
+    .await
+    .map_err(|_| "Invalid code. Check it or ask for a new one.".to_string())?;
+    let (machine, grant) = loop {
+        if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err("cancelled".into());
+        }
+        if !open.id.present() {
+            return Err("technician key removed".into());
+        }
+        match call(&mut api, &ApiRequest::ConnectState { token, session_id }).await? {
+            ApiResponse::ConnectWait(ConnectWait::Pending) => {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+            ApiResponse::ConnectWait(ConnectWait::Accepted {
+                cert,
+                ephemeral: customer_eph,
+                nonce,
+                hw_sig,
+                install_id,
+                key_serial,
+                machine,
+                grant,
+                ..
+            }) => {
+                verify_customer(
+                    net,
+                    &cert,
+                    session_id,
+                    ephemeral,
+                    customer_eph,
+                    nonce,
+                    &hw_sig,
+                    &install_id,
+                    &key_serial,
+                    grant,
+                    offset,
+                )?;
+                break (machine, grant);
+            }
+            ApiResponse::ConnectWait(ConnectWait::Rejected) => {
+                return Err("The customer did not authorize the connection.".into());
+            }
+            ApiResponse::ConnectWait(ConnectWait::TimedOut) => {
+                return Err("No answer from the customer: request expired.".into());
+            }
+            _ => return Err("unexpected answer from the broker".into()),
+        }
+    };
+    let io = client
+        .open(session_id, Role::Technician.code(), token)
+        .await
+        .map_err(|e| e.to_string())?;
+    let me_id = PeerIdentity {
+        anchor: &net.anchor,
+        crl: &net.crl,
+        my_cert: &open.id.cert,
+        signer: &open.id.key,
+        expect_subject: &machine,
+    };
+    let channel = establish_on_relay(io, Role::Technician, session_id, &me_id, server_now(offset))
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(Accepted {
+        channel,
+        client,
+        machine,
+        granted: grant.profile(),
+        session_id,
+        token,
+        offset,
+        me,
+        language: "en".into(),
     })
 }
 
@@ -318,6 +458,42 @@ async fn lookup(
         }
         Ok(_) => Err("unexpected answer from the broker".into()),
         Err(_) => Err("invalid code".into()),
+    }
+}
+
+async fn lookup_info(
+    api: &mut irss_transport::ApiClient,
+    token: [u8; 16],
+    open: &OpenTech,
+    first: &CodePart,
+) -> Result<(String, String), String> {
+    let nonce = challenge(api, token).await?;
+    let claim = claim(
+        "LookupCode",
+        ConnectRole::Technician,
+        open.id.key.serial(),
+        &open.install.id,
+        "",
+        nonce,
+        vec![first.as_normalized().into(), String::new()],
+    );
+    let (hw, inst) = sign_claim(open, &claim)?;
+    match call(
+        api,
+        &ApiRequest::LookupCode {
+            token,
+            code: SecretCode(first.as_normalized().into()),
+            install_id: open.install.id.clone(),
+            nonce,
+            hw_sig: hw,
+            install_sig: inst,
+        },
+    )
+    .await
+    {
+        Ok(ApiResponse::LookupResult { customer, machine }) => Ok((customer, machine)),
+        Ok(_) => Err("unexpected answer from the broker".into()),
+        Err(e) => Err(e),
     }
 }
 

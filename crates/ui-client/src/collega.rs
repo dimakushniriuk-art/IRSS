@@ -1,9 +1,8 @@
-//! Nuovo collegamento da riga di comando: codice, consenso, canale cifrato.
+//! Nuovo collegamento: codice, consenso, canale cifrato.
 //!
-//! Le finestre restano quelle di oggi. Questo comando serve alle prove con
-//! chiavi simulate, fino alla fase interfaccia.
+//! La finestra e il comando `collega` usano lo stesso flusso.
 
-use crate::rete::{Channel, MachineIdentity, Net};
+use crate::rete::{Channel, MachineIdentity, Net, Started};
 use irss_core_crypto::{Signer, hex, random_bytes, sha256};
 use irss_hwkey_client::sim::SimUsbKey;
 use irss_hwkey_client::{HardwareKey, HwKey, InstallIdentity};
@@ -53,6 +52,55 @@ pub fn open_customer(usb: &Path, net: &Net) -> Result<OpenCustomer, String> {
         id: Arc::new(MachineIdentity { key, cert, body }),
         install,
     })
+}
+
+/// Aggiornamenti della finestra durante il nuovo collegamento.
+pub enum WindowUpdate {
+    /// Collegato al centralino.
+    Online,
+    /// Centralino non raggiungibile.
+    Offline(String),
+    /// Codice da comunicare, già raggruppato, con i secondi rimasti.
+    Code {
+        /// Forma `K7M4-X9PR`.
+        shown: String,
+        /// Secondi alla scadenza.
+        left: u64,
+    },
+    /// Il tecnico chiede di collegarsi, dopo la verifica locale.
+    Request {
+        /// Nome dal certificato.
+        technician: String,
+        /// Organizzazione dal certificato.
+        org: String,
+        /// Scadenza della risposta.
+        answer_by: u64,
+        /// Differenza di orologio.
+        offset: i64,
+    },
+    /// Richiesta chiusa senza sessione.
+    Closed(String),
+    /// Chiave tolta.
+    KeyRemoved,
+}
+
+/// Risposta del cliente nella finestra.
+#[derive(Debug, Clone, Copy)]
+pub enum WindowAnswer {
+    /// Consenti con questo consenso.
+    Accept(ConsentGrant),
+    /// Rifiuta.
+    Reject,
+}
+
+/// Comandi della finestra.
+pub struct WindowControl {
+    /// Risposte.
+    pub answers: mpsc::Receiver<WindowAnswer>,
+    /// Codice nuovo chiesto dal cliente.
+    pub new_code: Arc<AtomicBool>,
+    /// Finestra chiusa.
+    pub stop: Arc<AtomicBool>,
 }
 
 /// Sessione aperta con il nuovo collegamento.
@@ -160,6 +208,216 @@ pub async fn wait_and_link(
         grant,
         offset,
     })
+}
+
+/// Attesa della finestra: codice, richiesta verificata, consenso, canale.
+pub async fn wait_for_window(
+    net: Net,
+    open: Arc<OpenCustomer>,
+    mut ctl: WindowControl,
+    send: Box<dyn Fn(WindowUpdate) + Send + Sync>,
+) -> Result<Started, String> {
+    let send = &*send;
+    loop {
+        if ctl.stop.load(Ordering::Relaxed) {
+            return Err("stopped".into());
+        }
+        if !open.id.present() {
+            send(WindowUpdate::KeyRemoved);
+            return Err("customer key removed".into());
+        }
+        let client = match net.client() {
+            Ok(c) => c,
+            Err(e) => {
+                send(WindowUpdate::Offline(
+                    "Server not reachable. Check the network or contact IT.".into(),
+                ));
+                let _ = e;
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                continue;
+            }
+        };
+        let mut api = match client.api().await {
+            Ok(a) => a,
+            Err(_) => {
+                send(WindowUpdate::Offline(
+                    "Server not reachable. Check the network or contact IT.".into(),
+                ));
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                continue;
+            }
+        };
+        let (token, _, offset) =
+            match login(&mut api, &open.id.cert, &open.id.key, server_now(0)).await {
+                Ok(v) => v,
+                Err(_) => {
+                    send(WindowUpdate::Offline(
+                        "Server not reachable. Check the network or contact IT.".into(),
+                    ));
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                    continue;
+                }
+            };
+        send(WindowUpdate::Online);
+        let mut first = match register(&mut api, token, &open).await {
+            Ok(c) => c,
+            Err(e) if e.contains("not authorized") => {
+                send(WindowUpdate::Closed(
+                    "This computer is not authorized yet. Contact support.".into(),
+                ));
+                return Err(e);
+            }
+            Err(e) => {
+                send(WindowUpdate::Offline(e));
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                continue;
+            }
+        };
+        let mut born = std::time::Instant::now();
+        send(WindowUpdate::Code {
+            shown: first.grouped(),
+            left: irss_proto::connect::CODE_TTL_SECS,
+        });
+        loop {
+            if ctl.stop.load(Ordering::Relaxed) {
+                let _ = revoke(&mut api, token, &open, &first).await;
+                return Err("stopped".into());
+            }
+            if !open.id.present() {
+                let _ = revoke(&mut api, token, &open, &first).await;
+                send(WindowUpdate::KeyRemoved);
+                return Err("customer key removed".into());
+            }
+            let left = irss_proto::connect::CODE_TTL_SECS.saturating_sub(born.elapsed().as_secs());
+            if left == 0 || ctl.new_code.swap(false, Ordering::Relaxed) {
+                let _ = revoke(&mut api, token, &open, &first).await;
+                if left == 0 {
+                    send(WindowUpdate::Closed(
+                        "The code has expired. Here is a new one.".into(),
+                    ));
+                }
+                first = match register(&mut api, token, &open).await {
+                    Ok(c) => c,
+                    Err(e) if e.contains("not authorized") => {
+                        send(WindowUpdate::Closed(
+                            "This computer is not authorized yet. Contact support.".into(),
+                        ));
+                        return Err(e);
+                    }
+                    Err(e) => {
+                        send(WindowUpdate::Offline(e));
+                        break;
+                    }
+                };
+                born = std::time::Instant::now();
+                send(WindowUpdate::Code {
+                    shown: first.grouped(),
+                    left: irss_proto::connect::CODE_TTL_SECS,
+                });
+                continue;
+            }
+            send(WindowUpdate::Code {
+                shown: first.grouped(),
+                left,
+            });
+            match call(&mut api, &ApiRequest::PendingConnect { token }).await {
+                Ok(ApiResponse::PendingConnect(Some(view))) => {
+                    let tech_cert = match verify_technician(&net, &open, &view, offset) {
+                        Ok(b) => b,
+                        Err(_) => {
+                            send(WindowUpdate::Closed("identity rejected".into()));
+                            continue;
+                        }
+                    };
+                    send(WindowUpdate::Request {
+                        technician: tech_cert.subject.clone(),
+                        org: tech_cert.organization.clone(),
+                        answer_by: view.answer_by,
+                        offset,
+                    });
+                    let answer = loop {
+                        if server_now(offset) > view.answer_by {
+                            break None;
+                        }
+                        tokio::select! {
+                            a = ctl.answers.recv() => break a,
+                            () = tokio::time::sleep(Duration::from_millis(250)) => {
+                                if ctl.stop.load(Ordering::Relaxed) {
+                                    return Err("stopped".into());
+                                }
+                                if !open.id.present() {
+                                    send(WindowUpdate::KeyRemoved);
+                                    return Err("customer key removed".into());
+                                }
+                            }
+                        }
+                    };
+                    let Some(answer) = answer else {
+                        send(WindowUpdate::Closed(
+                            "No answer within 2 minutes: the request was refused.".into(),
+                        ));
+                        break;
+                    };
+                    match answer {
+                        WindowAnswer::Reject => {
+                            let _ = consent(
+                                &mut api,
+                                token,
+                                &open,
+                                &view,
+                                false,
+                                ConsentGrant::VIEW_ONLY,
+                            )
+                            .await;
+                            send(WindowUpdate::Closed("You refused the connection.".into()));
+                            break;
+                        }
+                        WindowAnswer::Accept(grant) => {
+                            consent(&mut api, token, &open, &view, true, grant).await?;
+                            let io = client
+                                .open(view.session_id, Role::Machine.code(), token)
+                                .await
+                                .map_err(|e| e.to_string())?;
+                            let me = PeerIdentity {
+                                anchor: &net.anchor,
+                                crl: &net.crl,
+                                my_cert: &open.id.cert,
+                                signer: &open.id.key,
+                                expect_subject: &tech_cert.subject,
+                            };
+                            let channel = establish_on_relay(
+                                io,
+                                Role::Machine,
+                                view.session_id,
+                                &me,
+                                server_now(offset),
+                            )
+                            .await
+                            .map_err(|e| e.to_string())?;
+                            return Ok(Started {
+                                technician: channel.peer.subject.clone(),
+                                technician_org: channel.peer.organization.clone(),
+                                channel,
+                                client,
+                                profile: grant.profile(),
+                                session_id: view.session_id,
+                                token,
+                                offset,
+                            });
+                        }
+                    }
+                }
+                Ok(ApiResponse::PendingConnect(None)) => {
+                    tokio::time::sleep(Duration::from_millis(250)).await;
+                }
+                Ok(_) => return Err("unexpected answer from the broker".into()),
+                Err(e) => {
+                    send(WindowUpdate::Offline(e));
+                    break;
+                }
+            }
+        }
+    }
 }
 
 /// Tiene il canale finché la chiave resta inserita. Una caduta di rete

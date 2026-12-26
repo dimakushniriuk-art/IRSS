@@ -12,7 +12,7 @@ Il codice è firmato dalla chiave della macchina, vale pochi minuti e una sola v
 
 La lettura del QR dalla fotocamera non è ancora fatta.
 
-Nel crate `proto` c’è la logica del codice monouso del nuovo collegamento (6 o 8 caratteri, stati in memoria). Il centralino lo verifica, lo prenota e lo consuma. I comandi `collega` di cliente e tecnico usano già quel codice. Le finestre usano ancora il QR `IRSS1-` finché non arriva la fase interfaccia.
+Nel crate `proto` c’è la logica del codice monouso del nuovo collegamento (6 o 8 caratteri, stati in memoria). Il centralino lo verifica, lo prenota e lo consuma. Le finestre di cliente e tecnico usano quel codice breve. I comandi `qr`, `attendi` e `assisti` restano per le prove fino alla fase di pulizia. Il QR del telefono resta, e non autorizza il tecnico.
 
 ## Schermate
 
@@ -38,7 +38,7 @@ Stesso codice con anche il permesso file:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `788490941d071980654252cd768b150504495005be032dcd9add680fd50e31b2`
+- Impronta dei sorgenti: `b3099bcf87c41bb608dc058ade7f4acb8833472e5763cb2271b35dac64797da4`
 - Sorgenti: `crates/proto`, `crates/ui-client/src/qr.rs`, `crates/ui-tech/src/codice.rs`
 - Programmi: `irss-ui-client`, `irss-server`
 
@@ -49,8 +49,8 @@ irss-ui-client: customer program
 
 Commands:
   (none) | finestra [--config FILE]
-      full window: insert the key and the PIN, give the technician the code (QR or text),
-      accept or reject their request, enable mouse and keyboard only when needed.
+      full window: insert the key, give support the short code, allow full or
+      partial access. Without a valid key no window appears.
       Settings in irss-cliente.cfg next to the program (or --config FILE).
   qr --usb DIR --pin P [--server IP:PORT --cert-server FILE]
       creates the support code signed by the key (with --server it uses the broker clock)
@@ -70,7 +70,7 @@ Commands:
   collega --server IP:PORT --cert-server FILE --usb DIR --radice FILE --revoche FILE [--consenti completo|parziale] [--mouse] [--tastiera] [--file] [--si]
       new connection with a one-time code and simulated keys, no PIN. Prints the
       first part, waits for the technician, verifies the certificate alone, then
-      opens the encrypted channel. Windows stay as they are until the interface phase.
+      opens the encrypted channel.
 ```
 
 ### Comandi di `irss-server`

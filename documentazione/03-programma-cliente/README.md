@@ -1,34 +1,32 @@
 # Programma del cliente
 
-`irss-ui-client` senza argomenti apre la finestra completa. Serve all’operatore davanti alla macchina: chiave, PIN, codice al tecnico, Accetta o Rifiuta, consenso a mouse e tastiera, Termina.
+`irss-ui-client` senza argomenti apre la finestra completa. Serve all’operatore davanti alla macchina: chiave valida, codice breve da dare all’assistenza, consenso completo o parziale, Termina. Senza chiave valida non appare nessuna finestra. Non c’è PIN.
 
-Impostazioni in `irss-cliente.cfg` (centralino, certificato, radice, revoche, cartella file). I comandi `qr` e `attendi` restano per le prove. Il comando `collega` prova il nuovo collegamento da terminale: chiave simulata senza PIN, codice monouso, verifica da solo del certificato del tecnico, consenso completo o parziale, canale cifrato. Le finestre restano quelle di oggi.
+Impostazioni in `irss-cliente.cfg` (centralino, certificato, radice, revoche, cartella file, `lingua-ui` = `it` o `en`). I comandi `qr` e `attendi` restano per le prove fino alla fase di pulizia. Il comando `collega` prova lo stesso collegamento da terminale.
 
-La finestra è in inglese. Ogni pagina resta nel riquadro: si scorre se la finestra è bassa o stretta. La pagina del codice è ridotta all’indispensabile: QR grande, tempo, macchina, icone per copiare, e-mail e nuovo codice. I testi lunghi restano al passaggio del mouse.
+La finestra si può mettere in italiano o in inglese dal selettore in alto. Ogni pagina resta nel riquadro: si scorre se la finestra è bassa o stretta. La pagina del codice mostra il codice a gruppi, il tempo, la macchina e le icone per copiare e per un codice nuovo. Il QR del telefono resta, un invito per ogni collegamento, e non autorizza il tecnico.
 
 ## Passi
 
-1. Chiave trovata e PIN.
-2. Codice QR da dare al tecnico.
-3. Richiesta del tecnico: Accetta o Rifiuta. I permessi sono tre riquadri con icona: View sempre acceso, Control e Files da accendere con un clic.
-4. Sessione: mouse e tastiera del tecnico restano bloccati finché il cliente non li abilita. Appena il tecnico entra, compare la chat comune a comparsa (`ChatWindow`). Il tecnico può mettere il monitor nero, bloccare mouse e touch locali, e fermare video e file.
+1. Chiave trovata da sola. Senza chiave valida il programma esce e non apre la finestra.
+2. Codice breve da dare al tecnico. Copia non è automatica: c’è il pulsante. Dopo un’ora, o dopo un rifiuto, nasce un codice nuovo finché la chiave resta inserita.
+3. Richiesta del tecnico: nome, ruolo verificato, macchina. **Consenti accesso completo** abilita schermo, mouse, tastiera e file. **Parziale** mostra le icone: il video resta sempre acceso; mouse, tastiera e file si accendono con un clic. **Rifiuta** chiude la richiesta.
+4. Sessione: se il consenso è completo, mouse e tastiera partono già concessi; resta il blocco e lo sblocco durante la sessione. Appena il tecnico entra, compare la chat comune a comparsa (`ChatWindow`). Il tecnico può mettere il monitor nero, bloccare mouse e touch locali, e fermare video e file.
 5. Riepilogo a fine sessione.
 
 Togliere la chiave chiude tutto. Termina chiude subito, senza domande.
 
 ## Schermate
 
-![PIN](01-pin.png)
+![Codice breve](01-codice.png)
 
-![PIN inserito](02-pin-inserito.png)
+![Richiesta: accesso completo o parziale](02-richiesta.png)
 
-![Codice QR](03-codice-qr.png)
+![Consenso parziale](05-parziale.png)
 
-![Richiesta del tecnico](04-richiesta.png)
+![Sessione con mouse abilitato](03-sessione.png)
 
-![Sessione con mouse abilitato](05-sessione.png)
-
-![Riepilogo](06-riepilogo.png)
+![Riepilogo](04-riepilogo.png)
 
 <!-- inizio-auto -->
 ## Aggiornamento automatico
@@ -36,7 +34,7 @@ Togliere la chiave chiude tutto. Termina chiude subito, senza domande.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `701ae33fb1a2a11d2b7cb41eab51cb9cfbf56508effaba78480af92154ca8f94`
+- Impronta dei sorgenti: `2c723da7e72006229c9e464d070c2c92b1a60e7f968185e01917f95832acbc04`
 - Sorgenti: `crates/ui-client`
 - Programmi: `irss-ui-client`
 
@@ -47,8 +45,8 @@ irss-ui-client: customer program
 
 Commands:
   (none) | finestra [--config FILE]
-      full window: insert the key and the PIN, give the technician the code (QR or text),
-      accept or reject their request, enable mouse and keyboard only when needed.
+      full window: insert the key, give support the short code, allow full or
+      partial access. Without a valid key no window appears.
       Settings in irss-cliente.cfg next to the program (or --config FILE).
   qr --usb DIR --pin P [--server IP:PORT --cert-server FILE]
       creates the support code signed by the key (with --server it uses the broker clock)
@@ -68,7 +66,7 @@ Commands:
   collega --server IP:PORT --cert-server FILE --usb DIR --radice FILE --revoche FILE [--consenti completo|parziale] [--mouse] [--tastiera] [--file] [--si]
       new connection with a one-time code and simulated keys, no PIN. Prints the
       first part, waits for the technician, verifies the certificate alone, then
-      opens the encrypted channel. Windows stay as they are until the interface phase.
+      opens the encrypted channel.
 ```
 
 <!-- fine-auto -->

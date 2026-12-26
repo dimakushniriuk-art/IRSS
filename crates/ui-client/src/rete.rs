@@ -1,5 +1,7 @@
 //! Chiave della macchina, codice di assistenza, attesa del tecnico e risposta
-//! «Accetta / Rifiuta», per la finestra completa del cliente.
+//! «Accetta / Rifiuta». La finestra usa il nuovo collegamento; questo flusso
+//! resta per `attendi` e per le prove fino alla fase 7.
+#![allow(dead_code)]
 //!
 //! Tutto parte dalla macchina e va verso il centralino: nessuna porta aperta.
 

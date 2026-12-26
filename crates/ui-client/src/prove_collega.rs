@@ -514,3 +514,78 @@ async fn ripresa_con_chiavi_nuove_dopo_caduta() {
     assert_eq!(again.peer.subject, "Mario Rossi");
     assert_eq!(tech_again.peer.subject, "MAC-0001");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn finestra_codice_breve_e_consenso() {
+    let m = mondo().await;
+    let open = Arc::new(collega::open_customer(&m.usb_c, &m.net).unwrap());
+    let (answers_tx, answers_rx) = tokio::sync::mpsc::channel(4);
+    let new_code = Arc::new(AtomicBool::new(false));
+    let stop = Arc::new(AtomicBool::new(false));
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let net = m.net.clone();
+    let cliente = tokio::spawn(async move {
+        collega::wait_for_window(
+            net,
+            open,
+            collega::WindowControl {
+                answers: answers_rx,
+                new_code,
+                stop,
+            },
+            Box::new(move |u| {
+                let _ = tx.send(u);
+            }),
+        )
+        .await
+    });
+    let code = loop {
+        let update = tokio::time::timeout(Duration::from_secs(10), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        if let collega::WindowUpdate::Code { shown, .. } = update {
+            break shown;
+        }
+    };
+    assert!(code.contains('-'), "{code}");
+    let net = m.net.clone();
+    let usb_t = m.usb_t.clone();
+    let tecnico = tokio::spawn(async move {
+        let (client, token, session_id, machine) = tecnico_collega_on(&net, &usb_t, &code).await;
+        let key = SimUsbKey::open_without_pin(&usb_t).unwrap();
+        let cert = Certificate::from_bytes(&std::fs::read(key.tech_cert_path()).unwrap()).unwrap();
+        let io = client
+            .open(session_id, Role::Technician.code(), token)
+            .await
+            .unwrap();
+        let me = PeerIdentity {
+            anchor: &net.anchor,
+            crl: &net.crl,
+            my_cert: &cert,
+            signer: &key,
+            expect_subject: &machine,
+        };
+        establish_on_relay(io, Role::Technician, session_id, &me, server_now(0))
+            .await
+            .unwrap()
+    });
+    loop {
+        let update = tokio::time::timeout(Duration::from_secs(10), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        if let collega::WindowUpdate::Request { technician, .. } = update {
+            assert_eq!(technician, "Mario Rossi");
+            answers_tx
+                .send(collega::WindowAnswer::Accept(ConsentGrant::COMPLETE))
+                .await
+                .unwrap();
+            break;
+        }
+    }
+    let started = cliente.await.unwrap().unwrap();
+    let tech = tecnico.await.unwrap();
+    assert_eq!(started.technician, "Mario Rossi");
+    assert_eq!(tech.peer.subject, "MAC-0001");
+}
