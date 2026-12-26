@@ -30,7 +30,7 @@ Il programma del tecnico mostra se il centralino è raggiungibile e il ritardo:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `5197627bd26b4ec8d24bfb079567569460901fd9291a7a06dde0fec868020160`
+- Impronta dei sorgenti: `e885c3ed49e9b183b160c0693af20627e3c5f705f10c3119f7b9ffe98d27b1d5`
 - Sorgenti: `crates/transport`, `crates/server`
 - Programmi: `irss-server`
 
@@ -45,6 +45,8 @@ Comandi:
       irss-server.cfg accanto al programma; se manca, usa ca/, dati/ e
       server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
       Se manca la CA e c'e' irss-ca-tool, crea la CA di sviluppo.
+      La finestra accende anche la pagina HTTPS del telefono (porta 8443)
+      e il relay media (UDP 3478), con un certificato di prova.
   verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
       verifica un codice di assistenza (testo IRSS1-... o base45)
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR

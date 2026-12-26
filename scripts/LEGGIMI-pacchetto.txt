@@ -9,10 +9,12 @@ Nella cartella usa solo questi due file:
    Ogni chiavetta viene formattata: tutti i dati sulla chiavetta si cancellano.
    Windows chiede i permessi di amministratore.
    Avvia solo questo file. Non aprire e non incollare configura-chiavetta.ps1.
+   Sulla chiavetta del tecnico copia anche i modelli del traduttore della chat.
 
 2. AVVIA-SERVER.bat
    Accende il server sul PC principale del tecnico.
    Lascia aperta la finestra del server.
+   Accende anche la pagina del telefono (HTTPS, porta 8443).
 
 Sulle chiavette:
 
@@ -27,7 +29,15 @@ Ordine di lavoro:
 
 Nel cliente: PIN, Invio, copia il codice.
 Nel tecnico: PIN, Invio, incolla il codice, COLLEGATI.
-Nel cliente: ACCETTA.
+Nel cliente: sul riquadro Control deve essere acceso, poi ACCETTA.
+Poi, sempre sul cliente: ENABLE MOUSE AND KEYBOARD.
+Da quel momento il tecnico usa mouse e tastiera del PC del cliente.
+
+Chat: ciascuno sceglie la lingua nel menu Lingua. Il tecnico traduce in locale.
+
+Telefono: in sessione, Connect phone. Il QR apre la pagina HTTPS.
+Sul telefono accetta l'avviso del certificato di prova, poi fotocamera e microfono.
+Telefono e PC del tecnico devono stare sulla stessa rete, oppure serve il dominio.
 
 Se SmartScreen compare: Ulteriori informazioni, poi Esegui comunque.
 

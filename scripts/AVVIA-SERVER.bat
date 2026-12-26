@@ -55,8 +55,12 @@ if not exist "%~dp0dati" mkdir "%~dp0dati"
 
 netsh advfirewall firewall delete rule name="IRSS centralino UDP" >nul 2>&1
 netsh advfirewall firewall delete rule name="IRSS centralino TCP" >nul 2>&1
+netsh advfirewall firewall delete rule name="IRSS telefono HTTPS" >nul 2>&1
+netsh advfirewall firewall delete rule name="IRSS telefono media" >nul 2>&1
 netsh advfirewall firewall add rule name="IRSS centralino UDP" dir=in action=allow protocol=UDP localport=4433 >nul
 netsh advfirewall firewall add rule name="IRSS centralino TCP" dir=in action=allow protocol=TCP localport=4433 >nul
+netsh advfirewall firewall add rule name="IRSS telefono HTTPS" dir=in action=allow protocol=TCP localport=8443 >nul
+netsh advfirewall firewall add rule name="IRSS telefono media" dir=in action=allow protocol=UDP localport=3478 >nul
 
 tasklist /FI "IMAGENAME eq irss-server.exe" | find /I "irss-server.exe" >nul
 if not errorlevel 1 (
@@ -70,6 +74,8 @@ start "IRSS - Server" /D "%~dp0" "%~dp0irss-server.exe"
 :fine
 echo.
 echo Quando la finestra dice che il centralino e' acceso, il server e' pronto.
+echo La pagina del telefono e' su HTTPS, porta 8443. Sul telefono accetta
+echo l'avviso del certificato di prova.
 echo Poi usa le chiavette:
 echo   tecnico:  IRSS\AVVIA-TECNICO.bat    PIN 222222
 echo   cliente:  IRSS\AVVIA-CLIENTE.bat    PIN 123456

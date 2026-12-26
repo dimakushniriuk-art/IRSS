@@ -19,6 +19,8 @@ Comandi:
       irss-server.cfg accanto al programma; se manca, usa ca/, dati/ e
       server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
       Se manca la CA e c'e' irss-ca-tool, crea la CA di sviluppo.
+      La finestra accende anche la pagina HTTPS del telefono (porta 8443)
+      e il relay media (UDP 3478), con un certificato di prova.
   verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
       verifica un codice di assistenza (testo IRSS1-... o base45)
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR
@@ -116,7 +118,7 @@ fn window_cmd(args: &[String]) -> Result<(), String> {
     window::run(path)
 }
 
-/// Avvio dalla finestra: stessi file di `avvia`, senza console né pagina telefono.
+/// Avvio dalla finestra: stessi file di `avvia`, con la pagina del telefono.
 pub(crate) fn start_with_config(cfg: &config::Config, live: &window::Live) -> Result<(), String> {
     let addr: std::net::SocketAddr = cfg
         .ascolta
@@ -151,6 +153,7 @@ pub(crate) fn start_with_config(cfg: &config::Config, live: &window::Live) -> Re
             .map_err(|e| e.to_string())?;
         let listen = server.local_addr().map_err(|e| e.to_string())?.to_string();
         live.listening(listen, cfg.dati.display().to_string(), broker);
+        let server = accendi_telefono(&cfg.dati, addr, server).await?;
         let (seal_key_path, _) = irss_server::audit::ensure_dev_seal_key(&cfg.dati)?;
         if let Ok(t) = now() {
             let key = irss_server::audit::load_seal_key(&seal_key_path)?;
@@ -189,6 +192,75 @@ pub(crate) fn start_with_config(cfg: &config::Config, live: &window::Live) -> Re
         server.serve(central).await;
         Ok::<(), String>(())
     })
+}
+
+/// Pagina HTTPS e media del telefono, accesi insieme alla finestra del server.
+async fn accendi_telefono(
+    dati: &std::path::Path,
+    ascolta: std::net::SocketAddr,
+    server: irss_transport::RelayServer,
+) -> Result<irss_transport::RelayServer, String> {
+    let lan = indirizzo_lan();
+    let host = if ascolta.ip().is_loopback() {
+        "127.0.0.1".to_string()
+    } else {
+        lan.clone().unwrap_or_else(|| "127.0.0.1".into())
+    };
+    let mut nomi = vec!["localhost".into(), "127.0.0.1".into()];
+    if let Some(ip) = &lan
+        && !nomi.contains(ip)
+    {
+        nomi.push(ip.clone());
+    }
+    if !nomi.contains(&host) {
+        nomi.push(host.clone());
+    }
+    let (cert, key) = irss_server::web::certificato_prova(dati, &nomi)?;
+    let bind_ip = if ascolta.ip().is_unspecified() {
+        "0.0.0.0"
+    } else if ascolta.ip().is_loopback() {
+        "127.0.0.1"
+    } else {
+        "0.0.0.0"
+    };
+    let web: std::net::SocketAddr = format!("{bind_ip}:8443")
+        .parse()
+        .map_err(|_| "web: indirizzo non valido")?;
+    let media: std::net::SocketAddr = format!("{bind_ip}:3478")
+        .parse()
+        .map_err(|_| "media: indirizzo non valido")?;
+    let tls = irss_server::web::tls_da_file(&cert.to_string_lossy(), &key.to_string_lossy())?;
+    let hub = irss_transport::PhoneHub::bind(media, None)
+        .await
+        .map_err(|e| e.to_string())?;
+    let listener = tokio::net::TcpListener::bind(&web)
+        .await
+        .map_err(|e| format!("pagina telefono {web}: {e}"))?;
+    let pagina = format!("https://{host}:8443");
+    hub.imposta_pagina(&pagina);
+    println!(
+        "Cellulare: pagina su {pagina}/t , media UDP {}",
+        hub.indirizzo_media()
+    );
+    let h = hub.clone();
+    tokio::spawn(async move {
+        if let Err(e) = irss_server::web::serve(listener, Some(tls), h).await {
+            eprintln!("pagina del cellulare: {e}");
+        }
+    });
+    Ok(server.with_phone(hub))
+}
+
+/// IPv4 della scheda usata per uscire in rete, se c'è.
+fn indirizzo_lan() -> Option<String> {
+    let sock = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    sock.connect("1.1.1.1:80").ok()?;
+    match sock.local_addr().ok()?.ip() {
+        std::net::IpAddr::V4(ip) if !ip.is_loopback() && !ip.is_unspecified() => {
+            Some(ip.to_string())
+        }
+        _ => None,
+    }
 }
 
 struct Central {

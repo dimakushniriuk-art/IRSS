@@ -66,6 +66,8 @@ struct State {
     closed: bool,
     /// Schermo su datagrammi: non si aspetta la conferma di ogni immagine.
     unpaced_screen: bool,
+    /// Byte di schermo partiti su datagrammi e non ancora confermati.
+    dgram_sent: VecDeque<(usize, Instant)>,
 }
 
 /// Maniglia condivisa del flusso di una sessione.
@@ -96,6 +98,7 @@ impl Flow {
             file_queued: 0,
             closed: false,
             unpaced_screen: false,
+            dgram_sent: VecDeque::new(),
         })))
     }
 
@@ -131,6 +134,7 @@ impl Flow {
         s.screen_queued = 0;
         s.file_queued = 0;
         s.unpaced_screen = unpaced_screen;
+        s.dgram_sent.clear();
     }
 
     /// Schermo su datagrammi: la cattura non aspetta le conferme del flusso.
@@ -194,6 +198,37 @@ impl Flow {
         s.sent.push_back((bytes, Instant::now()));
     }
 
+    /// Un'immagine di schermo è partita su datagrammi. Non entra nella
+    /// finestra del flusso: serve solo a misurare banda e ritardo.
+    pub(crate) fn on_datagram_sent(&self, bytes: usize) {
+        self.lock()
+            .dgram_sent
+            .push_back((bytes.max(1), Instant::now()));
+    }
+
+    /// L'altro capo ha ricevuto `bytes` di schermo dai datagrammi.
+    pub(crate) fn on_datagram_rx(&self, mut bytes: usize) {
+        if bytes == 0 {
+            return;
+        }
+        let now = Instant::now();
+        let mut s = self.lock();
+        let mut acked_bytes = 0;
+        let mut sample = None;
+        while bytes > 0 {
+            let Some((b, t)) = s.dgram_sent.pop_front() else {
+                break;
+            };
+            bytes = bytes.saturating_sub(b);
+            acked_bytes += b;
+            sample = Some(now.saturating_duration_since(t));
+        }
+        if acked_bytes == 0 {
+            return;
+        }
+        note_delivery(&mut s, now, acked_bytes, sample);
+    }
+
     pub(crate) fn set_queued(&self, screen: usize, file: usize) {
         let mut s = self.lock();
         s.screen_queued = screen;
@@ -230,30 +265,8 @@ impl Flow {
             return;
         }
         s.inflight = s.inflight.saturating_sub(acked_bytes);
-        // Banda consegnata, media su intervalli di almeno 250 ms.
-        s.rate_bytes += acked_bytes;
-        let el = now.saturating_duration_since(s.rate_since);
-        if el >= Duration::from_millis(250) {
-            let r = s.rate_bytes as f64 * 8.0 / el.as_secs_f64();
-            s.delivered_bps = if s.delivered_bps == 0.0 {
-                r
-            } else {
-                0.7 * s.delivered_bps + 0.3 * r
-            };
-            s.rate_bytes = 0;
-            s.rate_since = now;
-        }
+        note_delivery(&mut s, now, acked_bytes, sample);
         let Some(rtt) = sample else { return };
-        s.last_rtt = rtt;
-        s.rtts.push_back((now, rtt));
-        while s
-            .rtts
-            .front()
-            .is_some_and(|(t, _)| now.duration_since(*t) > MIN_RTT_WINDOW)
-            && s.rtts.len() > 1
-        {
-            s.rtts.pop_front();
-        }
         let base = min_rtt(&s).unwrap_or(rtt);
         if rtt <= base + target(base) {
             // Nessuna coda: si cresce, ma solo se la finestra era davvero usata.
@@ -285,6 +298,15 @@ fn min_rtt(s: &State) -> Option<Duration> {
 const START_BITRATE: u32 = 300_000;
 
 fn bitrate(s: &State) -> u32 {
+    // Sui datagrammi la finestra del flusso non cresce: la banda del video
+    // segue solo quanto è arrivato davvero, così su una rete larga sale e
+    // sulla rete scarsa resta vicina a ciò che passa.
+    if s.unpaced_screen {
+        if s.delivered_bps <= 0.0 {
+            return START_BITRATE;
+        }
+        return ((s.delivered_bps * 0.75) as u32).clamp(MIN_BITRATE, MAX_BITRATE);
+    }
     let Some(base) = min_rtt(s) else {
         return START_BITRATE;
     };
@@ -296,6 +318,33 @@ fn bitrate(s: &State) -> u32 {
         capacity
     };
     ((b * 0.75) as u32).clamp(MIN_BITRATE, MAX_BITRATE)
+}
+
+/// Aggiorna banda consegnata e ritardo dopo byte arrivati all'altro capo.
+fn note_delivery(s: &mut State, now: Instant, acked_bytes: usize, sample: Option<Duration>) {
+    s.rate_bytes += acked_bytes;
+    let el = now.saturating_duration_since(s.rate_since);
+    if el >= Duration::from_millis(250) {
+        let r = s.rate_bytes as f64 * 8.0 / el.as_secs_f64();
+        s.delivered_bps = if s.delivered_bps == 0.0 {
+            r
+        } else {
+            0.7 * s.delivered_bps + 0.3 * r
+        };
+        s.rate_bytes = 0;
+        s.rate_since = now;
+    }
+    let Some(rtt) = sample else { return };
+    s.last_rtt = rtt;
+    s.rtts.push_back((now, rtt));
+    while s
+        .rtts
+        .front()
+        .is_some_and(|(t, _)| now.duration_since(*t) > MIN_RTT_WINDOW)
+        && s.rtts.len() > 1
+    {
+        s.rtts.pop_front();
+    }
 }
 
 #[cfg(test)]
@@ -343,5 +392,21 @@ mod tests {
         assert!(!f.screen_ready());
         f.close();
         assert!(!f.wait_file_room());
+    }
+
+    #[test]
+    fn datagrammi_fanno_salire_la_banda_del_video() {
+        let f = Flow::new();
+        f.set_unpaced_screen(true);
+        assert_eq!(f.bitrate(), START_BITRATE);
+        // Abbastanza byte e tempo perché la media superi i 250 ms.
+        for _ in 0..8 {
+            f.on_datagram_sent(40_000);
+            std::thread::sleep(Duration::from_millis(40));
+            f.on_datagram_rx(40_000);
+        }
+        let b = f.bitrate();
+        assert!(b > START_BITRATE, "banda ferma a {b}");
+        assert!(f.stats().delivered_bps > u64::from(START_BITRATE));
     }
 }

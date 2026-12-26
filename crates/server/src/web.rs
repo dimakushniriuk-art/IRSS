@@ -105,6 +105,29 @@ struct Stato {
     tls: bool,
 }
 
+/// Certificato di prova per la pagina del telefono: HTTPS sulla rete locale,
+/// senza dominio. Il telefono mostra l'avviso del certificato; va accettato
+/// solo in questa prova. I file restano nella cartella dati del centralino.
+pub fn certificato_prova(
+    dir: &std::path::Path,
+    nomi: &[String],
+) -> Result<(std::path::PathBuf, std::path::PathBuf), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let cert_path = dir.join("telefono-web.pem");
+    let key_path = dir.join("telefono-web.key");
+    let mut names = nomi.to_vec();
+    if names.is_empty() {
+        names.push("localhost".into());
+    }
+    let params = rcgen::CertificateParams::new(names).map_err(|e| e.to_string())?;
+    let key_pair = rcgen::KeyPair::generate().map_err(|e| e.to_string())?;
+    let cert = params.self_signed(&key_pair).map_err(|e| e.to_string())?;
+    std::fs::write(&cert_path, cert.pem()).map_err(|e| e.to_string())?;
+    std::fs::write(&key_path, key_pair.serialize_pem()).map_err(|e| e.to_string())?;
+    irss_core_crypto::restrict_secret_file(&key_path).map_err(|e| e.to_string())?;
+    Ok((cert_path, key_path))
+}
+
 /// TLS per la pagina dai file PEM del certificato (catena) e della chiave.
 pub fn tls_da_file(cert: &str, chiave: &str) -> Result<TlsAcceptor, String> {
     use rustls::pki_types::pem::PemObject;

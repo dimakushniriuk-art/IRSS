@@ -8,7 +8,7 @@
 #   3. formatta (exFAT) e crea la chiave + certificato (licenza);
 #   4. copia i programmi, i file di fiducia e lo script di avvio.
 # Cliente: irss-ui-client + AVVIA-CLIENTE.bat
-# Tecnico: irss-ui-tech + AVVIA-TECNICO.bat
+# Tecnico: irss-ui-tech + AVVIA-TECNICO.bat + modelli di traduzione
 #          (il centralino sta sul PC del tecnico, non sulla chiavetta).
 #
 # Prove senza formattare:
@@ -152,24 +152,45 @@ function Assicura-CaELicenzaServer {
     if ((Test-Path $cert) -and (Test-Path $chiave)) { return }
 
     Scrivi "Creo il certificato del centralino (server.der)"
-    Get-Process irss-server -ErrorAction SilentlyContinue | Stop-Process -Force
-    Start-Sleep -Milliseconds 400
     $dati = Join-Path $D "dati-setup"
     New-Item -ItemType Directory -Force $dati | Out-Null
-    $p = Start-Process -FilePath (Join-Path $B "irss-server.exe") -WorkingDirectory $D -PassThru -WindowStyle Hidden -ArgumentList @(
-        "avvia", "--ascolta", "127.0.0.1:$Porta", "--cert-server", "server.der",
-        "--radice", "ca\radice.anchor",
-        "--revoche", "ca\revoche.crl",
-        "--dati", "dati-setup"
-    )
+    $outLog = Join-Path $D "server-setup.log"
+    $errLog = Join-Path $D "server-setup.err"
     $ok = $false
-    for ($i = 0; $i -lt 50; $i++) {
-        Start-Sleep -Milliseconds 200
-        if ((Test-Path $cert) -and (Test-Path $chiave)) { $ok = $true; break }
+    $ultimo = ""
+    for ($tentativo = 1; $tentativo -le 2; $tentativo++) {
+        Get-Process irss-server -ErrorAction SilentlyContinue | Stop-Process -Force
+        Start-Sleep -Milliseconds 400
+        Remove-Item $outLog, $errLog -Force -ErrorAction SilentlyContinue
+        $p = Start-Process -FilePath (Join-Path $B "irss-server.exe") -WorkingDirectory $D -PassThru -WindowStyle Hidden -RedirectStandardOutput $outLog -RedirectStandardError $errLog -ArgumentList @(
+            "avvia", "--ascolta", "127.0.0.1:$Porta", "--cert-server", "server.der",
+            "--radice", "ca\radice.anchor",
+            "--revoche", "ca\revoche.crl",
+            "--dati", "dati-setup"
+        )
+        for ($i = 0; $i -lt 150; $i++) {
+            Start-Sleep -Milliseconds 200
+            if ((Test-Path $cert) -and (Test-Path $chiave)) { $ok = $true; break }
+            if ($p -and $p.HasExited) { break }
+        }
+        if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+        Get-Process irss-server -ErrorAction SilentlyContinue | Stop-Process -Force
+        if ($ok) { break }
+        if ($p) { $p.Refresh() }
+        $codice = if ($p) { $p.ExitCode } else { "?" }
+        $pezzi = @()
+        foreach ($f in @($outLog, $errLog)) {
+            if (Test-Path $f) {
+                $t = Get-Content $f -Raw -ErrorAction SilentlyContinue
+                if ($t) { $pezzi += $t.Trim() }
+            }
+        }
+        $msg = if ($pezzi.Count -eq 0) { "(nessun messaggio del centralino)" } else { $pezzi -join "`n" }
+        $ultimo = "tentativo $tentativo, codice $codice`n$msg"
+        Scrivi "Il centralino non ha creato server.der. $ultimo"
     }
-    if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
-    Get-Process irss-server -ErrorAction SilentlyContinue | Stop-Process -Force
-    if (-not $ok) { throw "il centralino non ha creato server.der" }
+    Remove-Item $outLog, $errLog -Force -ErrorAction SilentlyContinue
+    if (-not $ok) { throw "il centralino non ha creato server.der`n$ultimo" }
 }
 
 function ProgrammaChiave([string]$radice, [string]$ruolo) {
@@ -230,6 +251,8 @@ server = $server
 cert-server = licenza\server.der
 radice = licenza\radice.anchor
 revoche = licenza\revoche.crl
+modelli = modelli-traduzione
+lingua = it
 "@
     ScriviUtf8SenzaBom (Join-Path $prog "irss-tecnico.cfg") $cfg
     $bat = @"
@@ -271,8 +294,15 @@ function InstallaSoftware([string]$radice, [string]$ruolo) {
     } else {
         Copy-Item (Join-Path $B "irss-ui-tech.exe") (Join-Path $prog "irss-ui-tech.exe") -Force
         CopiaLicenza $licenza
+        $modelli = Join-Path $B "modelli-traduzione"
+        if (-not (Test-Path (Join-Path $modelli "PACCHETTO.sha256"))) {
+            throw "manca modelli-traduzione nel pacchetto: il traduttore della chat non puo' partire"
+        }
+        $destModelli = Join-Path $prog "modelli-traduzione"
+        if (Test-Path $destModelli) { Remove-Item -Recurse -Force $destModelli }
+        Copy-Item $modelli $destModelli -Recurse -Force
         ScriviAvvioTecnico $prog $server
-        foreach ($f in "irss-ui-tech.exe", "irss-tecnico.cfg", "AVVIA-TECNICO.bat", "licenza\server.der", "licenza\radice.anchor", "licenza\revoche.crl") {
+        foreach ($f in "irss-ui-tech.exe", "irss-tecnico.cfg", "AVVIA-TECNICO.bat", "licenza\server.der", "licenza\radice.anchor", "licenza\revoche.crl", "modelli-traduzione\PACCHETTO.sha256") {
             if (-not (Test-Path (Join-Path $prog $f))) { throw "manca $f sulla chiavetta del tecnico" }
         }
         if (Test-Path (Join-Path $prog "irss-server.exe")) { throw "il centralino non deve stare sulla chiavetta del tecnico" }

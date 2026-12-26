@@ -196,13 +196,15 @@ impl WindowsSource {
 impl FrameSource for WindowsSource {
     fn capture(&mut self) -> Result<Frame, ScreenError> {
         let mut frame = if let Some((_, rx)) = &self.recorder {
-            match rx.recv_timeout(std::time::Duration::from_millis(40)) {
+            match rx.recv_timeout(std::time::Duration::from_millis(80)) {
                 Ok(f) if f.hdr.is_none() && !f.raw.is_empty() => Frame {
                     width: f.width,
                     height: f.height,
                     rgba: f.raw,
                 },
-                _ => {
+                Ok(_) | Err(_) => {
+                    // 40 ms erano meno di un fotogramma a 15/s: si riusava
+                    // l'immagine vecchia e il video saltava.
                     if let Some(prev) = &self.last {
                         prev.clone()
                     } else {

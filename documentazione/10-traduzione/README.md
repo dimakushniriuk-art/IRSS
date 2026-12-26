@@ -8,6 +8,8 @@ Le finestre dei programmi restano in inglese. La lingua scelta vale per i messag
 
 I termini protetti e il glossario evitano di tradurre codici macchina e nomi tecnici. I numeri si proteggono insieme a segno, confronto e unità («-5 °C», «≥ 6 bar»). Il glossario vale solo per la lingua del testo. I modelli stanno in un pacchetto con manifesto SHA-256; `ca-tool firma-modelli` lo firma. Un modello presente in cartella ma non elencato in `PACCHETTO.sha256` fa rifiutare tutto il pacchetto.
 
+Nel pacchetto Windows di prova i modelli delle 15 lingue stanno in `modelli-traduzione`. `PREPARA-CHIAVETTE.bat` li copia sulla chiavetta del tecnico, e `irss-tecnico.cfg` punta a quella cartella.
+
 Il motore legge `model.shared.weight`. Se un modello OPUS-MT ha solo gli embedding (`embed_tokens`), li usa al posto di `shared`.
 
 Arabo è fuori finché il testo misto non si legge dritto.
