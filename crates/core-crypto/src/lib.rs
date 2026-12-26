@@ -68,6 +68,8 @@ pub enum Domain {
     AuditSeal,
     /// Manifesto del pacchetto modelli di traduzione.
     ModelPackage,
+    /// Firma di presenza o di approvazione sul nuovo collegamento.
+    Connect,
 }
 
 impl Domain {
@@ -85,6 +87,7 @@ impl Domain {
             Domain::ModelPackage => b"IRSS/v1/model-package",
             Domain::AdminLogin => b"IRSS/v1/admin-login",
             Domain::AuditSeal => b"IRSS/v1/audit-seal",
+            Domain::Connect => b"IRSS/v1/connect",
         }
     }
 }
@@ -203,6 +206,11 @@ pub fn random_nonce() -> Result<[u8; NONCE_LEN], CryptoError> {
     let mut n = [0u8; NONCE_LEN];
     getrandom::fill(&mut n).map_err(|_| CryptoError::Random)?;
     Ok(n)
+}
+
+/// Byte casuali dal generatore del sistema.
+pub fn random_bytes(buf: &mut [u8]) -> Result<(), CryptoError> {
+    getrandom::fill(buf).map_err(|_| CryptoError::Random)
 }
 
 /// SHA-256 semplice (per registri a catena e impronte).

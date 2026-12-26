@@ -92,8 +92,17 @@ impl SimUsbKey {
         })
     }
 
-    /// Apre la chiave con il PIN.
+    /// Apre la chiave simulata senza PIN. Solo sviluppo: la chiave resta un file copiabile.
+    pub fn open_without_pin(usb_root: &Path) -> Result<Self, HwKeyError> {
+        Self::open_inner(usb_root, None)
+    }
+
+    /// Apre la chiave con il PIN. Resta per il flusso attuale, fino alla fase interfaccia.
     pub fn open(usb_root: &Path, pin: &str) -> Result<Self, HwKeyError> {
+        Self::open_inner(usb_root, Some(pin))
+    }
+
+    fn open_inner(usb_root: &Path, pin: Option<&str>) -> Result<Self, HwKeyError> {
         let path = Self::dir(usb_root).join(KEY_FILE);
         if !path.exists() {
             return Err(HwKeyError::NotPresent);
@@ -106,7 +115,9 @@ impl SimUsbKey {
         if file.marker != MARKER {
             return Err(HwKeyError::Corrupt("non è una chiave simulata IRSS".into()));
         }
-        if pin_hash(&file.salt, pin) != file.pin_hash {
+        if let Some(pin) = pin
+            && pin_hash(&file.salt, pin) != file.pin_hash
+        {
             return Err(HwKeyError::WrongPin);
         }
         let key = SoftKey::from_secret(&secret)?;
@@ -143,6 +154,27 @@ impl Signer for SimUsbKey {
             return Err(CryptoError::Signing("chiave rimossa".into()));
         }
         self.key.sign_prehash(digest)
+    }
+}
+
+impl crate::HardwareKey for SimUsbKey {
+    fn certificate(&self) -> Result<irss_proto::Certificate, HwKeyError> {
+        let path = if self.tech_cert_path().is_file() {
+            self.tech_cert_path()
+        } else {
+            self.cert_path()
+        };
+        let bytes = std::fs::read(path)?;
+        irss_proto::Certificate::from_bytes(&bytes).map_err(|e| HwKeyError::Corrupt(e.to_string()))
+    }
+
+    fn sign_presence(&self, message: &[u8]) -> Result<Vec<u8>, HwKeyError> {
+        crate::hardware::sign_presence_domain(self, message)
+    }
+
+    fn sign_approval(&self, message: &[u8]) -> Result<Vec<u8>, HwKeyError> {
+        // Simulazione: nessun tocco hardware. Il limite va in documentazione.
+        Ok(self.sign(irss_core_crypto::Domain::Connect, message)?)
     }
 }
 
@@ -183,6 +215,55 @@ mod tests {
         assert_eq!(k.public_key(), k2.public_key());
         assert_eq!(k2.serial(), "SIM-1");
         presence_check(&k2).unwrap();
+    }
+
+    #[test]
+    fn apre_senza_pin() {
+        let usb = tmp("nopin");
+        SimUsbKey::provision(&usb, "SIM-1", "123456").unwrap();
+        let k = SimUsbKey::open_without_pin(&usb).unwrap();
+        assert_eq!(k.serial(), "SIM-1");
+        presence_check(&k).unwrap();
+        let msg = b"approve";
+        let sig = crate::HardwareKey::sign_approval(&k, msg).unwrap();
+        k.public_key()
+            .verify(irss_core_crypto::Domain::Connect, msg, &sig)
+            .unwrap();
+    }
+
+    #[test]
+    fn controllo_avvio_con_certificato() {
+        use irss_core_crypto::SoftKey;
+        use irss_proto::cert::{CertBody, Env, RevocationList, TrustAnchor};
+        use irss_proto::{CertKind, Certificate, FORMAT_VERSION};
+
+        let usb = tmp("avvio");
+        let k = SimUsbKey::provision(&usb, "SIM-1", "123456").unwrap();
+        let ca = SoftKey::generate().unwrap();
+        let now = 1_800_000_000;
+        let body = CertBody {
+            v: FORMAT_VERSION,
+            env: Env::Dev,
+            kind: CertKind::Machine,
+            serial: [7; 16],
+            subject: "MAC-0001".into(),
+            organization: "Cliente Srl".into(),
+            customers: vec![],
+            key_serial: "SIM-1".into(),
+            public_key: k.public_key().to_sec1(),
+            not_before: now - 60,
+            not_after: now + 86_400,
+            issuer: [0; 8],
+        };
+        let cert = Certificate::issue(body, &ca).unwrap();
+        std::fs::write(k.cert_path(), cert.to_bytes().unwrap()).unwrap();
+        let k = SimUsbKey::open_without_pin(&usb).unwrap();
+        let anchor = TrustAnchor::new(Env::Dev, &ca.public_key());
+        let crl = RevocationList::issue(Env::Dev, vec![], now - 60, now + 86_400, &ca).unwrap();
+        crate::local_startup_check(&k, &anchor, crate::KeyRole::Customer, &crl, now).unwrap();
+        assert!(
+            crate::local_startup_check(&k, &anchor, crate::KeyRole::Technician, &crl, now).is_err()
+        );
     }
 
     #[test]

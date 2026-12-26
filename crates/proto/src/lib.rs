@@ -8,6 +8,7 @@
 pub mod api;
 pub mod base45;
 pub mod cert;
+pub mod connect;
 pub mod nonce;
 pub mod party;
 pub mod qr;
@@ -18,6 +19,10 @@ mod signed;
 
 pub use api::{ApiRequest, ApiResponse, ApiState, PendingView};
 pub use cert::{CertBody, CertKind, Certificate, Env, RevocationBody, RevocationList, TrustAnchor};
+pub use connect::{
+    CodeBook, CodePart, CodePolicy, CodeRecord, CodeState, ConnectError, ConnectRole, LocalCheck,
+    SecretBytes, local_challenge_ok,
+};
 pub use nonce::NonceStore;
 pub use party::{
     INVITE_PREFIX, MAX_TECHS, Participant, PartyOp, PartyView, invite_from_text, invite_to_text,
