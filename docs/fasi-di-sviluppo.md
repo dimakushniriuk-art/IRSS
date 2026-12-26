@@ -41,7 +41,7 @@ Durata indicativa: 3–4 settimane
 
 - Procedure IEC 62443-4-1: revisione del codice a due persone, gestione dei difetti, gestione delle vulnerabilità e segnalazioni CRA.
 - Repository privato, workspace Cargo con i moduli della specifica, regola #![forbid(unsafe_code)].
-- Integrazione continua: compilazione, test, clippy, cargo-deny (licenze vietate GPL/AGPL), cargo-audit (vulnerabilità), SBOM a ogni build.
+- Integrazione continua: per ora check Windows e pacchetto di prova. Licenze solo permissive.
 - Build riproducibili e firma dei binari (Authenticode) con chiave fuori dalla CI.
 - Registro clean room attivo dal primo commit.
 
