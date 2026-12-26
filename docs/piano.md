@@ -9,6 +9,7 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [x] CI per ora solo prova Windows: check Windows e pacchetto con i quattro programmi (richiesta di Dima, 26/12). Telefono e traduzione tornano perché servono a quella prova. Riproducibile, misure, fuzz e check Linux restano fuori.
 - [x] Tolti `deny.toml` e il job CI `deny` (richiesta di Dima, 26/12).
 - [x] Prova Windows: tecnico, cliente, server, pagina telefono, traduttore; qualità schermo su QUIC; consensi mouse invariati (richiesta di Dima, 26/12).
+- [x] Preparazione chiavette: attesa più lunga e log se manca `server.der` (26/12).
 
 ## Cosa resta da fare (riepilogo, 24 dicembre 2026)
 

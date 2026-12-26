@@ -152,24 +152,45 @@ function Assicura-CaELicenzaServer {
     if ((Test-Path $cert) -and (Test-Path $chiave)) { return }
 
     Scrivi "Creo il certificato del centralino (server.der)"
-    Get-Process irss-server -ErrorAction SilentlyContinue | Stop-Process -Force
-    Start-Sleep -Milliseconds 400
     $dati = Join-Path $D "dati-setup"
     New-Item -ItemType Directory -Force $dati | Out-Null
-    $p = Start-Process -FilePath (Join-Path $B "irss-server.exe") -WorkingDirectory $D -PassThru -WindowStyle Hidden -ArgumentList @(
-        "avvia", "--ascolta", "127.0.0.1:$Porta", "--cert-server", "server.der",
-        "--radice", "ca\radice.anchor",
-        "--revoche", "ca\revoche.crl",
-        "--dati", "dati-setup"
-    )
+    $outLog = Join-Path $D "server-setup.log"
+    $errLog = Join-Path $D "server-setup.err"
     $ok = $false
-    for ($i = 0; $i -lt 50; $i++) {
-        Start-Sleep -Milliseconds 200
-        if ((Test-Path $cert) -and (Test-Path $chiave)) { $ok = $true; break }
+    $ultimo = ""
+    for ($tentativo = 1; $tentativo -le 2; $tentativo++) {
+        Get-Process irss-server -ErrorAction SilentlyContinue | Stop-Process -Force
+        Start-Sleep -Milliseconds 400
+        Remove-Item $outLog, $errLog -Force -ErrorAction SilentlyContinue
+        $p = Start-Process -FilePath (Join-Path $B "irss-server.exe") -WorkingDirectory $D -PassThru -WindowStyle Hidden -RedirectStandardOutput $outLog -RedirectStandardError $errLog -ArgumentList @(
+            "avvia", "--ascolta", "127.0.0.1:$Porta", "--cert-server", "server.der",
+            "--radice", "ca\radice.anchor",
+            "--revoche", "ca\revoche.crl",
+            "--dati", "dati-setup"
+        )
+        for ($i = 0; $i -lt 150; $i++) {
+            Start-Sleep -Milliseconds 200
+            if ((Test-Path $cert) -and (Test-Path $chiave)) { $ok = $true; break }
+            if ($p -and $p.HasExited) { break }
+        }
+        if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+        Get-Process irss-server -ErrorAction SilentlyContinue | Stop-Process -Force
+        if ($ok) { break }
+        if ($p) { $p.Refresh() }
+        $codice = if ($p) { $p.ExitCode } else { "?" }
+        $pezzi = @()
+        foreach ($f in @($outLog, $errLog)) {
+            if (Test-Path $f) {
+                $t = Get-Content $f -Raw -ErrorAction SilentlyContinue
+                if ($t) { $pezzi += $t.Trim() }
+            }
+        }
+        $msg = if ($pezzi.Count -eq 0) { "(nessun messaggio del centralino)" } else { $pezzi -join "`n" }
+        $ultimo = "tentativo $tentativo, codice $codice`n$msg"
+        Scrivi "Il centralino non ha creato server.der. $ultimo"
     }
-    if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
-    Get-Process irss-server -ErrorAction SilentlyContinue | Stop-Process -Force
-    if (-not $ok) { throw "il centralino non ha creato server.der" }
+    Remove-Item $outLog, $errLog -Force -ErrorAction SilentlyContinue
+    if (-not $ok) { throw "il centralino non ha creato server.der`n$ultimo" }
 }
 
 function ProgrammaChiave([string]$radice, [string]$ruolo) {

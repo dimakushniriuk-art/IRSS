@@ -176,7 +176,9 @@ jobs:
             "pacchetto\server.key",
             "pacchetto\irss-server.cfg",
             "pacchetto\registro-chiavette.log",
-            "pacchetto\indirizzo-server.txt"
+            "pacchetto\indirizzo-server.txt",
+            "pacchetto\server-setup.log",
+            "pacchetto\server-setup.err"
           )
           $attesi = @(
             "irss-server.exe", "irss-ui-client.exe", "irss-ui-tech.exe", "irss-ca-tool.exe",
