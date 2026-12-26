@@ -12,7 +12,9 @@ Dopo una caduta la stessa sessione riprende: chat e file continuano, i comandi d
 
 Un elenco di revoca più vecchio di quello in uso si rifiuta. Una cartella dei dati può essere usata da un solo centralino alla volta.
 
-Il certificato del centralino resta lo stesso ai riavvii. I codici usati e l’archivio stanno in SQLite (`dati/centralino.sqlite`). Il registro eventi è a catena di hash.
+Il certificato del centralino resta lo stesso ai riavvii. I codici usati del QR `IRSS1-` e l’archivio stanno in SQLite (`dati/centralino.sqlite`). Il registro eventi è a catena di hash.
+
+Il nuovo collegamento (chiave e codice monouso) è già sul centralino, anche se le finestre usano ancora il QR. I codici nuovi stanno solo in RAM: un riavvio li perde. Associazioni e autorizzazioni si leggono da `dati/associazioni.txt`. Una coppia non approvata non collega. Al tecnico il centralino risponde sempre `invalid code`; il motivo vero resta nel registro, senza il codice. Dopo 5 errori in 15 minuti quella chiave tecnico resta ferma 15 minuti.
 
 Su Unix la chiave del centralino (`server.key`) e la chiave delle firme del registro restano leggibili solo dal proprietario (`0600`). Il file `irss-server.cfg` rifiuta chiavi ripetute, valori vuoti e chiavi sconosciute.
 
@@ -40,7 +42,7 @@ Sessioni viste dalla console (il centralino vede i nomi, non i contenuti):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `4ef1e36511b6044a02f423f7065fe74169a4b3e428ab6c45eaff7391b3c7ddf9`
+- Impronta dei sorgenti: `e6cd3a49282b052d730bbc7c24fd8a94973f44439233501fcdef855a47092426`
 - Sorgenti: `crates/server`, `crates/transport`
 - Programmi: `irss-server`
 

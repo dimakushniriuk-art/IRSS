@@ -38,7 +38,7 @@ Indicatori della sessione (vedere, comando, file, schermo, Termina):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `9437cc299a0995832a10b4ba255006fce4b69260855cc6ca423a3b3b654166e4`
+- Impronta dei sorgenti: `d39f04d918917bab8e0f7198baf5c7341f85948b4e779d5990eb321ff53c31cc`
 - Sorgenti: `crates/server`, `crates/transport`, `crates/ui-tech`
 - Programmi: `irss-server`, `irss-ui-tech`
 
