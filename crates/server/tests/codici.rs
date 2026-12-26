@@ -757,23 +757,35 @@ fn disco_e_riavvio_senza_il_codice() {
             )
             .unwrap();
         assert_eq!(broker.live_codes(), 1);
-        cerca_codice(&dir);
+        // Su Windows il lucchetto e SQLite restano aperti: si leggono i file
+        // accessibili ora, e tutto il resto dopo lo spegnimento.
+        cerca_codice(&dir, true);
     }
-    let broker = Broker::with_storage(anchor, crl, &dir, NOW + 1).unwrap();
-    assert_eq!(broker.live_codes(), 0);
-    cerca_codice(&dir);
+    cerca_codice(&dir, false);
+    {
+        let broker = Broker::with_storage(anchor, crl, &dir, NOW + 1).unwrap();
+        assert_eq!(broker.live_codes(), 0);
+    }
+    cerca_codice(&dir, false);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-fn cerca_codice(dir: &std::path::Path) {
-    fn walk(path: &std::path::Path) {
+fn cerca_codice(dir: &std::path::Path, salta_bloccati: bool) {
+    fn walk(path: &std::path::Path, salta_bloccati: bool) {
         if path.is_dir() {
             for e in std::fs::read_dir(path).unwrap() {
-                walk(&e.unwrap().path());
+                walk(&e.unwrap().path(), salta_bloccati);
             }
             return;
         }
-        let bytes = std::fs::read(path).unwrap();
+        let bytes = if salta_bloccati {
+            match std::fs::read(path) {
+                Ok(b) => b,
+                Err(_) => return,
+            }
+        } else {
+            std::fs::read(path).unwrap()
+        };
         let text = String::from_utf8_lossy(&bytes);
         assert!(
             !text.contains(FIRST) && !bytes.windows(FIRST.len()).any(|w| w == FIRST.as_bytes()),
@@ -781,5 +793,5 @@ fn cerca_codice(dir: &std::path::Path) {
             path.display()
         );
     }
-    walk(dir);
+    walk(dir, salta_bloccati);
 }
