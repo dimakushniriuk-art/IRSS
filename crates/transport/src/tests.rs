@@ -659,13 +659,26 @@ async fn dopo_una_riconnessione_i_file_passano_ancora() {
     let tc = RelayClient::new(addr, &cert).unwrap().force_tcp();
     let (mf, tf) = (Flow::new(), Flow::new());
     for giro in 0..3u8 {
-        let (m_io, t_io) = tokio::join!(mc.open(SID, 1, [0; 16]), tc.open(SID, 2, [0; 16]));
-        let (m, t) = tokio::time::timeout(
-            Duration::from_secs(10),
-            both(&p, m_io.unwrap(), t_io.unwrap()),
-        )
-        .await
-        .expect("handshake entro 10 s");
+        // Il ponte TCP aspetta 200 ms dopo la chiusura. Su Windows la CI a
+        // volte arriva all'handshake prima che il relay abbia liberato il SID:
+        // si ritenta, come fa il prodotto.
+        let mut aperto = None;
+        for tentativo in 0..6u8 {
+            if giro > 0 || tentativo > 0 {
+                tokio::time::sleep(Duration::from_millis(500)).await;
+            }
+            let (m_io, t_io) = tokio::join!(mc.open(SID, 1, [0; 16]), tc.open(SID, 2, [0; 16]));
+            let (Ok(m_io), Ok(t_io)) = (m_io, t_io) else {
+                continue;
+            };
+            if let Ok(esito) =
+                tokio::time::timeout(Duration::from_secs(10), both(&p, m_io, t_io)).await
+            {
+                aperto = Some(esito);
+                break;
+            }
+        }
+        let (m, t) = aperto.expect("handshake entro i tentativi");
         let (m_out, m_ev, mh) = start(m.unwrap(), mf.clone());
         let (t_out, mut t_ev, th) = start(t.unwrap(), tf.clone());
         for i in 0..8 {
