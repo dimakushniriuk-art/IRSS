@@ -4,9 +4,9 @@
 
 Impostazioni in `irss-tecnico.cfg` (`lingua-ui` = `it` o `en`). Il comando `assisti` resta per le prove fino alla fase di pulizia. Il comando `collega` prova lo stesso collegamento da terminale.
 
-La finestra si può mettere in italiano o in inglese dal selettore in alto. Sotto i 640 px la colonna di sinistra sparisce; sotto i 1100 px sparisce la colonna di destra. Ogni pagina si scorre. In sessione lo schermo del cliente riempie la finestra; la barra sta sopra, in primo piano. Chat e telefono sono finestre a comparsa. Nel menu Session della chat stanno i partecipanti, l’invito, lo stato del mouse e «Ask for control».
+La finestra si può mettere in italiano o in inglese dal selettore in alto. Sotto i 640 px la colonna di sinistra sparisce; sotto i 1100 px sparisce la colonna di destra. Ogni pagina si scorre. In sessione lo schermo del cliente riempie lo spazio a sinistra; la barra sta sopra, a tutta larghezza. La chat sta in una colonna a destra, aperta all’avvio. Nella colonna stanno i partecipanti, l’invito, lo stato del mouse e «Ask for control». **Hide** riduce la chat a una striscia; il pulsante la riapre e mostra i messaggi non letti. Il telefono resta una finestra spostabile, a sinistra della chat.
 
-La barra è in gruppi: pausa video, occhio, lucchetto (blocco mouse locale) e cartella; poi il pulsante **REC** (fotocamera e scritta insieme); poi schermo e 1:1; poi chat, telefono e invio file; infine **End**. Ogni icona ha bordo anche da spenta. Se i file non sono concessi, la cartella resta visibile in grigio. REC registra ciò che il tecnico vede, anche a schermo fermo o in pausa, e salva da sola un file WebM (VP8) nella cartella dei file ricevuti; un secondo clic ferma e salva. La durata del file segue il tempo vero. Non ci sono ricerca né testi di sicurezza. Chat e telefono aperti insieme restano uno accanto all’altro.
+La barra è in gruppi: pausa video, occhio, lucchetto (blocco mouse locale) e cartella; poi il pulsante **REC** (fotocamera e scritta insieme); poi schermo e 1:1; poi la penna per i segni sullo schermo; poi chat, telefono e invio file; infine **End**. Ogni icona ha bordo anche da spenta. Se i file non sono concessi, la cartella resta visibile in grigio. REC registra ciò che il tecnico vede, anche a schermo fermo o in pausa, e salva da sola un file WebM (VP8) nella cartella dei file ricevuti; un secondo clic ferma e salva. La durata del file segue il tempo vero. Non ci sono ricerca né testi di sicurezza. I segni (freccia, rettangolo, ellisse, tratto, testo, passo numerato, quattro colori, annulla, cancella) restano solo sulla finestra del tecnico: non viaggiano sul canale e non arrivano al cliente. Mentre si disegna, il mouse resta su questo PC.
 
 Con un clic sullo schermo la tastiera va alla macchina, compresi Tab, Spazio, Invio, Esc e Ctrl. Se la finestra perde il fuoco, i tasti premuti si rilasciano.
 
@@ -24,7 +24,7 @@ Un codice sbagliato, scaduto, già usato o di un cliente non autorizzato mostra 
 2. Codice del cliente e Continua.
 3. Cliente trovato: nome, macchina, Collegati o Annulla.
 4. Attesa del permesso del cliente (2 minuti, Annulla).
-5. Sessione: schermo del cliente, chat, file, Termina. Nel menu Session della chat compare il codice di invito per un collega. Il collega scrive quel codice, non il codice già usato dal cliente.
+5. Sessione: schermo del cliente, chat a destra, file, Termina. Nella colonna della chat compare il codice di invito per un collega. Il collega scrive quel codice, non il codice già usato dal cliente.
 6. Fine: riepilogo e modulo del rapporto PDF.
 
 Non c’è una rubrica di macchine da aprire con un clic: ogni sessione parte dal codice del cliente.
@@ -39,17 +39,21 @@ Non c’è una rubrica di macchine da aprire con un clic: ogni sessione parte da
 
 ![Sessione](04-sessione.png)
 
-Codice di invito nel menu Session, dopo il primo collegamento:
+Codice di invito nella colonna della chat, dopo il primo collegamento:
 
 ![Codice di invito](05-codice-invito.png)
 
-Chat a comparsa, con il menu Session (partecipanti e stato del mouse):
+Chat a destra, con partecipanti e stato del mouse:
 
-![Chat a comparsa](09-chat-sessione.png)
+![Chat della sessione](09-chat-sessione.png)
 
-La ricerca Ctrl+K non c’è più. Chat e telefono restano finestre a comparsa, una accanto all’altra.
+La ricerca Ctrl+K non c’è più. Il telefono si apre a sinistra della colonna della chat.
 
 ![Chat e telefono](07-ctrlk.png)
+
+Segni sullo schermo del tecnico (restano su questo PC):
+
+![Annotazioni locali](10-annotazioni.png)
 
 ![Fine sessione](08-fine.png)
 
@@ -59,7 +63,7 @@ La ricerca Ctrl+K non c’è più. Chat e telefono restano finestre a comparsa, 
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `0ac7101dc3d2c2ada9d8a587b94b9f4630698c17363fd009ea8d935588594fb2`
+- Impronta dei sorgenti: `8e8c92cb4824581198d2e0442ba36a9d1f31e4e32908dc18d20927cc1d030695`
 - Sorgenti: `crates/ui-tech`
 - Programmi: `irss-ui-tech`
 

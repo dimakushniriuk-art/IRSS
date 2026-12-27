@@ -256,13 +256,15 @@ impl PhonePanel {
         let area = ctx.content_rect();
         let phone_area = egui::Rect::from_min_max(
             egui::pos2(area.left() + 8.0, top),
-            egui::pos2(area.right() - 8.0, area.bottom() - 8.0),
+            egui::pos2(
+                (area.right() - chat_w - 8.0).max(area.left() + 48.0),
+                area.bottom() - 8.0,
+            ),
         );
         let beside_chat = chat_w > 0.0;
         let phone_w = 420.0_f32.min((phone_area.width() - 8.0).max(200.0));
-        // Stesso bordo destro della chat: area.right()-8, poi 4 px di margine
-        // della chat e 8 px di spazio tra le due finestre.
-        let chat_left = area.right() - 8.0 - chat_w - 4.0;
+        // La chat è una colonna a destra: il telefono resta nel riquadro libero.
+        let chat_left = area.right() - chat_w;
         let phone_x = if beside_chat {
             (chat_left - 8.0 - phone_w).max(area.left() + 8.0)
         } else {
@@ -284,17 +286,14 @@ impl PhonePanel {
         // l'ha già spostato e non si coprono, resta dov'è, anche riaprendo la chat.
         if beside_chat {
             let phone_id = egui::Id::unique("finestra-cellulare");
-            let chat_id = egui::Id::unique("chat-tecnico");
             let overlap = ctx.memory(|m| {
                 let Some(phone) = m.area_rect(phone_id) else {
                     return false;
                 };
-                let chat = m.area_rect(chat_id).unwrap_or_else(|| {
-                    egui::Rect::from_min_max(
-                        egui::pos2(chat_left, top),
-                        egui::pos2(chat_left + chat_w, phone_area.bottom()),
-                    )
-                });
+                let chat = egui::Rect::from_min_max(
+                    egui::pos2(chat_left, area.top()),
+                    egui::pos2(area.right(), area.bottom()),
+                );
                 phone.intersects(chat.expand(2.0))
             });
             if overlap {

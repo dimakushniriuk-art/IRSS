@@ -1,26 +1,30 @@
 # Chat e istruzioni critiche
 
-Durante la sessione cliente e tecnico hanno una chat. I messaggi sono lo stesso modello `ChatWindow` in `ui-common`. Sul cliente è una finestra a comparsa che si apre da sola quando il tecnico entra. Sul tecnico parte chiusa e si apre dalla barra, in un popup proprio con il menu Session (partecipanti, invito, stato del mouse). I messaggi sono liberi.
+Durante la sessione cliente e tecnico hanno una chat. I messaggi sono lo stesso modello `ChatWindow` in `ui-common`. La chat sta in una colonna a destra, aperta all’avvio. **Hide** la chiude in una striscia stretta; il pulsante la riapre. I messaggi sono liberi.
 
 Dima ha chiesto di togliere ricerca e testi di sicurezza dal programma. Non si inviano più istruzioni critiche né testi pre-approvati. Se un messaggio vecchio di quel tipo arriva ancora, resta visibile nella cronologia.
 
-La chat mostra anche gli eventi di sessione (mouse abilitato, file, telefono). Ogni messaggio entra nel registro di sessione. Nel tecnico, il menu Session della chat tiene partecipanti, invito e stato del mouse.
+La chat mostra anche gli eventi di sessione (mouse abilitato, file, telefono). Ogni messaggio entra nel registro di sessione. Sul tecnico la colonna tiene partecipanti, invito e stato del mouse.
 
 ## Schermate
 
-Chat del cliente aperta da sola all’avvio della sessione, con i messaggi scambiati:
+Chat del cliente a destra, aperta da sola all’avvio della sessione, con i messaggi scambiati:
 
 ![Chat del cliente](chat-cliente.png)
 
-Finestra a comparsa della chat del cliente:
+Chat del cliente chiusa: resta la striscia con il pulsante per riaprirla:
 
 ![Pannello chat](chat-cliente-pannello.png)
 
-Chat del tecnico a comparsa, con il menu Session:
+Chat del tecnico a destra, con partecipanti, invito e stato del mouse:
 
 ![Chat del tecnico](chat-tecnico.png)
 
-Chat del tecnico con il menu Session; i testi di sicurezza non si inviano più:
+Chat del tecnico chiusa, con la striscia a destra:
+
+![Chat del tecnico chiusa](chat-tecnico-rail.png)
+
+Chat del tecnico con invito e stato; i testi di sicurezza non si inviano più:
 
 ![Chat senza testi di sicurezza](ctrlk-sicurezza.png)
 
@@ -30,7 +34,7 @@ Chat del tecnico con il menu Session; i testi di sicurezza non si inviano più:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `e21033e8dbe2b5fd074f4e9f599fb84a603d8d17698eef8407268051fe04d8c3`
+- Impronta dei sorgenti: `341c18992ef5cb21add562268148167276df254bcf642088e1eda9d2ca25b4b3`
 - Sorgenti: `crates/chat`, `crates/ui-common`
 - Programmi: `irss-ui-client`, `irss-ui-tech`
 
