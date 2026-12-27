@@ -5,6 +5,7 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 ## Dove siamo (27 dicembre 2026)
 
 - **Sessione allineata al modello TERS-Chat (27/12, richiesta di Dima):** sul ramo `cursor/sessione-modello-chat-f8a7` la sessione di cliente e tecnico segue il modello HTML. Barra a tutta larghezza in alto. Chat in colonna a destra (`CHAT_DOCK` 416 px), aperta all’avvio; **Hide** la riduce a una striscia (`CHAT_RAIL` 56 px) con i non letti. Il tecnico può segnare lo schermo nella sua finestra (penna, freccia, forme, testo, passi, quattro colori, annulla, cancella). I segni restano sul PC del tecnico: il canale non li porta al cliente. Restano REC, schermo privacy, blocco mouse locale, pausa video e file, secondo consenso sul mouse, telefono, traduzione, invito del collega, Termina. Provato con finestre vere su Linux (Xvfb). Da provare su Windows. Pull request da mergiare quando Dima lo dice. La PR #57 (solo documenti dopo le fasi 1–5) è ancora aperta su `main`.
+- **Bind del relay anche sul TCP (27/12):** la CI Windows della PR #58 è caduta su `RelayServer::bind` con errore 10013. QUIC aveva già un ritento; il TCP sulla stessa porta no. Ora anche quel bind riprova fino a 8 volte.
 
 ## Dove siamo (26 dicembre 2026)
 

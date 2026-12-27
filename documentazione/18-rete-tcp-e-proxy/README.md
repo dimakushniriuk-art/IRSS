@@ -1,6 +1,6 @@
 # Rete: QUIC, TCP e proxy
 
-Il centralino ascolta la stessa porta in UDP (QUIC) e TCP (TLS). Il client prova QUIC per circa 2 secondi; se UDP è bloccato passa a TLS/TCP. Con `proxy` usa solo TCP e HTTP CONNECT.
+Il centralino ascolta la stessa porta in UDP (QUIC) e TCP (TLS). Se Windows rifiuta la porta effimera (errore 10013), il bind riprova fino a 8 volte, anche quando il rifiuto arriva solo sul TCP della stessa porta. Il client prova QUIC per circa 2 secondi; se UDP è bloccato passa a TLS/TCP. Con `proxy` usa solo TCP e HTTP CONNECT.
 
 Molte reti industriali lasciano passare solo TCP/443 o un proxy in uscita. Sul ripiego TCP lo schermo passa sul flusso ordinato. Il telefono resta su QUIC/UDP per il media. Se lo stesso capo rientra prima che arrivi l’altro, il relay chiude l’attesa TCP precedente.
 
@@ -30,7 +30,7 @@ Il programma del tecnico mostra se il centralino è raggiungibile e il ritardo:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `1fefcc7d749050511183ee9e5ef5560f24be9ecd68ff28822346747a03e75a16`
+- Impronta dei sorgenti: `eae981d0c905ce9083b5cb688723af169d6bbed28dfee4e66fee5bd92e084caf`
 - Sorgenti: `crates/transport`, `crates/server`
 - Programmi: `irss-server`
 
