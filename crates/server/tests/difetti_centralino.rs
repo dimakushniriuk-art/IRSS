@@ -125,14 +125,91 @@ fn dir_prova(nome: &str) -> std::path::PathBuf {
 #[test]
 fn sessione_abbandonata_libera_il_posto() {
     let mut m = mondo();
-    let (_, mt, id) = aperta(&mut m);
-    // Senza battito la sessione resta aperta: l'inattività non la chiude.
-    let dopo = NOW + 2 + SESSION_IDLE + 1;
+    let (t, mt, id) = aperta(&mut m);
+    // Un solo capo fermo non chiude. Entrambi fermi oltre abbandono-secs sì.
+    let uno = NOW + 2 + ABANDON_DEFAULT + 1;
+    m.broker.session_pulse(&t, &id, uno).unwrap();
+    let _ = m.broker.pending_for_login(&mt, uno);
+    assert!(
+        m.broker.sessions_view().iter().any(|s| s.0 == id),
+        "un capo ancora presente ha chiuso la sessione"
+    );
+    let dopo = uno + ABANDON_DEFAULT + 1;
+    let _ = m.broker.pending_for_login(&mt, dopo);
+    assert!(
+        m.broker.sessions_view().iter().all(|s| s.0 != id),
+        "la sessione abbandonata da entrambi è rimasta aperta"
+    );
+}
+
+#[test]
+fn sessione_collegata_e_ferma_non_si_chiude() {
+    let mut m = mondo();
+    let (t, mt, id) = aperta(&mut m);
+    let t0 = NOW + 3;
+    for step in 1..8 {
+        let now = t0 + step * 120;
+        m.broker.session_pulse(&t, &id, now).unwrap();
+        m.broker.session_pulse(&mt, &id, now).unwrap();
+    }
+    let dopo = t0 + 8 * 120;
+    m.broker.session_pulse(&t, &id, dopo).unwrap();
+    m.broker.session_pulse(&mt, &id, dopo).unwrap();
     let _ = m.broker.pending_for_login(&mt, dopo);
     assert!(
         m.broker.sessions_view().iter().any(|s| s.0 == id),
-        "la sessione senza battito si è chiusa da sola"
+        "una sessione collegata ma ferma si è chiusa"
     );
+}
+
+#[test]
+fn archivio_tiene_in_ram_solo_le_assistenze_aperte() {
+    let dir = dir_prova("assist-ram");
+    let m = mondo();
+    let anchor = TrustAnchor::new(Env::Dev, &m.ca.public_key());
+    let crl = RevocationList::issue(Env::Dev, vec![], NOW - 60, NOW + 7 * DAY, &m.ca).unwrap();
+    let mut broker = Broker::with_storage(anchor, crl, &dir, NOW).unwrap();
+    broker.register_machine(m.cert_m.clone(), NOW).unwrap();
+    let tech_key = SoftKey::generate().unwrap();
+    let tech_cert = cert(&m.ca, CertKind::Technician, &tech_key, "Mario Rossi", 2);
+    let t = login(&mut broker, &tech_key, &tech_cert);
+    let mt = login(&mut broker, &m.cliente, &m.cert_m);
+    let qr = SignedQr::create("MAC-0001", NOW, 600, &m.cliente).unwrap();
+    let id = broker.request_session(&t, &qr, Profile::FULL, NOW).unwrap();
+    let d = SignedDecision::sign(
+        &DecisionBody {
+            v: FORMAT_VERSION,
+            request_id: id,
+            machine: "MAC-0001".into(),
+            accept: true,
+            profile: Profile::FULL,
+            language: "en".into(),
+            at: NOW + 1,
+        },
+        &m.cliente,
+    )
+    .unwrap();
+    broker.decide(&d, NOW + 1).unwrap();
+    broker.authorize_join(&id, 2, &t, NOW + 2).unwrap();
+    broker.authorize_join(&id, 1, &mt, NOW + 2).unwrap();
+    assert!(broker.assistances_view().iter().any(|a| a.ended.is_none()));
+    broker.close_session(&t, &id, NOW + 20).unwrap();
+    assert!(
+        broker.assistances_view().iter().all(|a| a.ended.is_none()),
+        "l'assistenza chiusa è rimasta in RAM"
+    );
+    let closed = broker.assistance_lookup(&id).unwrap();
+    assert_eq!(closed.ended, Some(NOW + 20));
+    assert_eq!(broker.assistances_closed_page(0).len(), 1);
+    drop(broker);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn abbandono_sotto_la_ripresa_si_rifiuta() {
+    let mut m = mondo();
+    assert!(m.broker.set_abandon_secs(600).is_err());
+    m.broker.set_abandon_secs(601).unwrap();
 }
 
 #[test]

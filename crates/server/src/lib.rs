@@ -42,10 +42,16 @@ pub const JOIN_WINDOW: u64 = 2 * 60;
 /// Finestra usata per tenere login e richieste di una sessione ancora aperta.
 /// Non chiude più la sessione per durata.
 pub const SESSION_LIVE: u64 = 8 * 3600;
-/// Valore storico dell'inattività. Non chiude più la sessione.
+/// Valore storico dell'inattività. Da solo non chiude la sessione.
 pub const SESSION_IDLE: u64 = 30 * 60;
+/// Se mancano i battiti di entrambi i capi oltre questo tempo, la sessione si chiude.
+pub const ABANDON_DEFAULT: u64 = 15 * 60;
+/// Il minimo è sopra il massimo di `resume-secs` (600).
+pub const ABANDON_MIN: u64 = 601;
 /// Massimo di sessioni accettate e ancora aperte sul centralino.
 pub const MAX_SESSIONS: usize = 100;
+/// Quante assistenze chiuse legge una pagina.
+pub const ASSIST_PAGE: usize = 50;
 
 /// Identificativo casuale.
 pub type Id = [u8; NONCE_LEN];
@@ -195,6 +201,10 @@ pub(crate) struct Request {
     pub(crate) tech_until: u64,
     /// Ultimo battito di un capo (secondi Unix).
     pub(crate) last_pulse: Option<u64>,
+    /// Ultimo battito della macchina.
+    pub(crate) pulse_machine: Option<u64>,
+    /// Ultimo battito del tecnico.
+    pub(crate) pulse_tech: Option<u64>,
     /// Stanza se questa richiesta è l'ingresso di un collega invitato.
     pub(crate) room: Option<Id>,
 }
@@ -244,6 +254,10 @@ pub struct Broker {
     _lock: Option<std::fs::File>,
     /// Assistenze: tecnico, cliente, macchina, inizio e fine. Non si cancellano.
     pub(crate) assistances: HashMap<Id, Assistance>,
+    /// Righe di assistenza da scrivere al prossimo salvataggio.
+    pub(crate) assist_dirty: std::collections::HashSet<Id>,
+    /// Secondi senza battito di entrambi i capi prima di chiudere.
+    abandon_secs: u64,
     /// Codici del nuovo collegamento: solo RAM.
     pub(crate) codes: irss_proto::CodeBook,
     /// Prima parte → macchina che l'ha registrata.
@@ -306,6 +320,8 @@ impl Broker {
             audit_ok: true,
             accepted: HashMap::new(),
             assistances: HashMap::new(),
+            assist_dirty: std::collections::HashSet::new(),
+            abandon_secs: ABANDON_DEFAULT,
             logs_dir: None,
             store: None,
             blocks: HashMap::new(),
@@ -396,6 +412,22 @@ impl Broker {
             return Err(e);
         }
         self.store_ok = true;
+        self.assist_dirty.clear();
+        if self.store.is_some() {
+            self.assistances.retain(|_, a| a.ended.is_none());
+        }
+        Ok(())
+    }
+
+    /// Imposta dopo quanti secondi senza battito di entrambi si chiude.
+    /// Sotto [`ABANDON_MIN`] si rifiuta.
+    pub fn set_abandon_secs(&mut self, secs: u64) -> Result<(), String> {
+        if secs < ABANDON_MIN {
+            return Err(format!(
+                "abbandono-secs: minimo {ABANDON_MIN}, sopra resume-secs"
+            ));
+        }
+        self.abandon_secs = secs;
         Ok(())
     }
 
@@ -806,6 +838,8 @@ impl Broker {
                 tech_serial: tech.serial,
                 tech_until: tech.not_after,
                 last_pulse: None,
+                pulse_machine: None,
+                pulse_tech: None,
                 room: None,
             },
         );
@@ -848,8 +882,10 @@ impl Broker {
         for t in timed_out {
             self.record(now, t);
         }
-        // Niente chiusura per durata o inattività: resta il certificato scaduto.
-        changed |= self.close_where(now, |r| overdue(r, now).map(str::to_owned));
+        // Niente chiusura per durata. Si chiude se entrambi i capi non battono
+        // più a lungo di `abbandono-secs`, oltre al certificato scaduto.
+        let abandon = self.abandon_secs;
+        changed |= self.close_where(now, |r| overdue(r, now, abandon).map(str::to_owned));
         let before = self.requests.len() + self.accepted.len();
         self.requests.retain(|_, r| {
             r.expires >= now || (matches!(r.state, RequestState::Accepted { .. }) && !r.closed)
@@ -998,6 +1034,7 @@ impl Broker {
                 ended: None,
             },
         );
+        self.assist_dirty.insert(session);
     }
 
     fn note_assistance_end(&mut self, session: &Id, now: u64) {
@@ -1005,14 +1042,54 @@ impl Broker {
             && a.ended.is_none()
         {
             a.ended = Some(now);
+            self.assist_dirty.insert(*session);
         }
     }
 
-    /// Assistenze conservate: tecnico, cliente, macchina, inizio e fine.
+    /// Assistenze in memoria. Con archivio restano solo quelle aperte.
     pub fn assistances_view(&self) -> Vec<Assistance> {
         let mut v: Vec<_> = self.assistances.values().cloned().collect();
         v.sort_by(|a, b| a.started.cmp(&b.started).then(a.machine.cmp(&b.machine)));
         v
+    }
+
+    /// Un'assistenza, anche chiusa: prima la memoria, poi l'archivio.
+    pub fn assistance_lookup(&self, id: &Id) -> Option<Assistance> {
+        if let Some(a) = self.assistances.get(id) {
+            return Some(a.clone());
+        }
+        self.store.as_ref()?.assistance(id).ok().flatten()
+    }
+
+    /// Pagina delle assistenze chiuse. `page` parte da 0.
+    pub fn assistances_closed_page(&self, page: usize) -> Vec<Assistance> {
+        if let Some(store) = &self.store {
+            return store
+                .assistances_closed_page(page, ASSIST_PAGE)
+                .unwrap_or_default();
+        }
+        let mut v: Vec<_> = self
+            .assistances
+            .values()
+            .filter(|a| a.ended.is_some())
+            .cloned()
+            .collect();
+        v.sort_by(|a, b| b.started.cmp(&a.started).then(a.machine.cmp(&b.machine)));
+        v.into_iter()
+            .skip(page.saturating_mul(ASSIST_PAGE))
+            .take(ASSIST_PAGE)
+            .collect()
+    }
+
+    /// Quante assistenze chiuse ci sono.
+    pub fn assistances_closed_count(&self) -> usize {
+        if let Some(store) = &self.store {
+            return store.assistances_closed_count().unwrap_or(0);
+        }
+        self.assistances
+            .values()
+            .filter(|a| a.ended.is_some())
+            .count()
     }
 
     /// Richiesta in attesa per una macchina (la mostra la finestra «Accetta»).
@@ -1215,7 +1292,7 @@ impl Broker {
                 return Err(BrokerError::JoinDenied);
             }
             r.joined[slot] = true;
-            r.last_pulse = Some(now);
+            note_pulse(r, kind == CertKind::Machine, now);
         }
         self.persist_or_flag();
         Ok(())
@@ -1260,17 +1337,18 @@ impl Broker {
                 }
                 return Ok((false, "session closed".into()));
             }
+            // Il battito di questo capo conta subito: manca solo chi non batte.
+            note_pulse(r, r.machine == who.subject, now);
             let why = if blocked {
                 Some("subject blocked")
             } else if revoked {
                 Some("certificate revoked")
             } else {
-                overdue(r, now)
+                overdue(r, now, self.abandon_secs)
             };
             // Su disco basta un battito al minuto per sessione.
             let save = r.last_pulse.is_none_or(|t| t / 60 != now / 60);
             if why.is_none() {
-                r.last_pulse = Some(now);
                 r.expires = r.expires.max(now + SESSION_LIVE);
             }
             (why, save)
@@ -1378,7 +1456,7 @@ impl Broker {
             && r.view.technician == who.subject
             && r.joined[1]
             && !r.closed
-            && overdue(r, now).is_none();
+            && overdue(r, now, self.abandon_secs).is_none();
         if !ok {
             return Err(BrokerError::JoinDenied);
         }
@@ -2063,13 +2141,36 @@ impl Broker {
 }
 
 /// Perché una sessione aperta va chiusa per il solo passare del tempo.
-/// Durata e inattività non chiudono più: solo il certificato scaduto.
-fn overdue(r: &Request, now: u64) -> Option<&'static str> {
+/// Una sessione collegata ma ferma non si chiude. Si chiude se mancano i
+/// battiti di entrambi i capi oltre `abandon`, o se un certificato è scaduto.
+fn overdue(r: &Request, now: u64, abandon: u64) -> Option<&'static str> {
     if now > r.machine_until || now > r.tech_until {
         Some("certificate expired")
+    } else if matches!(r.state, RequestState::Accepted { .. })
+        && !r.closed
+        && side_missed(r.pulse_machine, r.accepted_at, now, abandon)
+        && side_missed(r.pulse_tech, r.accepted_at, now, abandon)
+    {
+        Some("both sides silent")
     } else {
         None
     }
+}
+
+fn side_missed(pulse: Option<u64>, accepted_at: Option<u64>, now: u64, abandon: u64) -> bool {
+    let Some(start) = pulse.or(accepted_at) else {
+        return false;
+    };
+    now.saturating_sub(start) > abandon
+}
+
+fn note_pulse(r: &mut Request, machine: bool, now: u64) {
+    if machine {
+        r.pulse_machine = Some(now);
+    } else {
+        r.pulse_tech = Some(now);
+    }
+    r.last_pulse = Some(now);
 }
 
 fn d_id(d: &SignedDecision) -> Id {

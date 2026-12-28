@@ -324,6 +324,8 @@ impl Broker {
                 tech_serial: tech.serial,
                 tech_until: tech.not_after,
                 last_pulse: None,
+                pulse_machine: None,
+                pulse_tech: None,
                 room: Some(inv.room),
             },
         );

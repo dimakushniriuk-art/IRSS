@@ -128,7 +128,8 @@ pub(crate) fn start_with_config(cfg: &config::Config, live: &window::Live) -> Re
         .map_err(|e| e.to_string())?;
     let crl = RevocationList::from_bytes(&std::fs::read(&cfg.revoche).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
-    let broker = irss_server::Broker::with_storage(anchor, crl, &cfg.dati, now()?)?;
+    let mut broker = irss_server::Broker::with_storage(anchor, crl, &cfg.dati, now()?)?;
+    broker.set_abandon_secs(cfg.abbandono_secs)?;
     let crl_mtime = std::fs::metadata(&cfg.revoche)
         .and_then(|m| m.modified())
         .ok();

@@ -716,6 +716,10 @@ fn registro_nuovo_non_finisce_sul_disco_e_quello_vecchio_resta() {
         Err(BrokerError::LogNotKept)
     );
     broker.close_session(&t, &id, NOW + 20).unwrap();
+    assert!(
+        broker.assistances_view().iter().all(|a| a.ended.is_none()),
+        "con archivio le assistenze chiuse non restano in RAM"
+    );
     assert_eq!(
         std::fs::read(&vecchio).unwrap(),
         b"registro-esistente-da-non-cancellare"
@@ -737,12 +741,14 @@ fn registro_nuovo_non_finisce_sul_disco_e_quello_vecchio_resta() {
     walk(&dir, &mut visto);
     assert!(!visto.contains("testo-chat-unico-1d"));
     assert!(!visto.contains("rapporto-unico-1d.bin"));
-    let a = broker.assistances_view().into_iter().next().unwrap();
+    let a = broker.assistance_lookup(&id).unwrap();
     assert_eq!(a.technician, "Mario Rossi");
     assert_eq!(a.customer, "Cliente Srl");
     assert_eq!(a.machine, "MAC-0001");
     assert_eq!(a.started, NOW + 2);
     assert_eq!(a.ended, Some(NOW + 20));
+    let page = broker.assistances_closed_page(0);
+    assert!(page.iter().any(|row| row.machine == "MAC-0001"));
     drop(broker);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -799,23 +805,22 @@ fn battito_chiude_per_durata_inattivita_e_revoca() {
         m.broker.session_pulse(&t, &id, NOW + 4).unwrap(),
         (true, String::new())
     );
-    // 24 ore senza attività: la sessione resta aperta.
-    assert_eq!(
-        m.broker
-            .session_pulse(&t, &id, NOW + 4 + 24 * 3600)
-            .unwrap(),
-        (true, String::new())
+    // 24 ore senza battito di entrambi: la sessione abbandonata si chiude.
+    let _ = m.broker.pending_for("MAC-0001", NOW + 4 + 24 * 3600);
+    assert!(
+        m.broker.sessions_view().iter().all(|s| s.0 != id),
+        "la sessione senza battito di entrambi è rimasta aperta"
     );
 
     let mut m = mondo();
     let (t, mt, id) = accettata(&mut m);
     m.broker.authorize_join(&id, 2, &t, NOW + 3).unwrap();
     m.broker.authorize_join(&id, 1, &mt, NOW + 3).unwrap();
-    assert_eq!(
-        m.broker
-            .session_pulse(&mt, &id, NOW + 2 + SESSION_LIVE + 1)
-            .unwrap(),
-        (true, String::new())
+    // Oltre 8 ore senza battito di entrambi: abbandonata, non per la durata.
+    let _ = m.broker.pending_for("MAC-0001", NOW + 2 + SESSION_LIVE + 1);
+    assert!(
+        m.broker.sessions_view().iter().all(|s| s.0 != id),
+        "la sessione senza battito di entrambi è rimasta aperta"
     );
 
     let mut m = mondo();

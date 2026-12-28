@@ -19,6 +19,8 @@ pub struct Config {
     pub revoche: PathBuf,
     /// Cartella dei dati (archivio, registro, copie).
     pub dati: PathBuf,
+    /// Secondi senza battito di entrambi i capi prima di chiudere la sessione.
+    pub abbandono_secs: u64,
 }
 
 impl Config {
@@ -35,6 +37,7 @@ impl Config {
             radice: base.join("ca").join("radice.anchor"),
             revoche: base.join("ca").join("revoche.crl"),
             dati: base.join("dati"),
+            abbandono_secs: irss_server::ABANDON_DEFAULT,
         }
     }
 
@@ -52,7 +55,14 @@ impl Config {
 
     /// Interpreta il testo; `base` è la cartella per i percorsi relativi.
     pub fn parse(text: &str, base: &Path) -> Result<Self, String> {
-        const KEYS: [&str; 5] = ["ascolta", "cert-server", "radice", "revoche", "dati"];
+        const KEYS: [&str; 6] = [
+            "ascolta",
+            "cert-server",
+            "radice",
+            "revoche",
+            "dati",
+            "abbandono-secs",
+        ];
         let mut get = std::collections::HashMap::new();
         for (n, raw) in text.lines().enumerate() {
             let line = raw.trim().trim_start_matches('\u{feff}');
@@ -92,6 +102,18 @@ impl Config {
         }
         if let Some(v) = get.get("dati") {
             cfg.dati = resolve(base, v);
+        }
+        if let Some(v) = get.get("abbandono-secs") {
+            let secs: u64 = v
+                .parse()
+                .map_err(|_| "abbandono-secs: numero non valido".to_string())?;
+            if secs < irss_server::ABANDON_MIN {
+                return Err(format!(
+                    "abbandono-secs: minimo {}, sopra resume-secs",
+                    irss_server::ABANDON_MIN
+                ));
+            }
+            cfg.abbandono_secs = secs;
         }
         Ok(cfg)
     }
