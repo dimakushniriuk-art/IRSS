@@ -6,7 +6,8 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 
 ## Cosa resta da fare (riepilogo, 28 dicembre 2026)
 
-- [~] Blocco 1 sul ramo `cursor/blocco-1`: fasi 1A–1D e revisione A–E. Niente 0C e niente 1E. Richiesta #62 verso `main`, che contiene anche la #61. La #61 resta aperta e non si unisce. La #62 non si unisce finché Dima non lo dice.
+- [~] Progetto 1E (solo documento) sul ramo `cursor/progetto-1e`: uso completo del PC. Attende decisioni di Dima. Nessuna richiesta, nessuna CI.
+- [~] Blocco 1 sul ramo `cursor/blocco-1`: fasi 1A–1D e revisione A–E. Niente 0C. Richiesta #62 verso `main`, che contiene anche la #61. La #61 resta aperta e non si unisce. La #62 non si unisce finché Dima non lo dice.
 - [x] Fase 0B: togliere i PIN fissi, generare il PIN di prova al momento, escludere chiavi e certificati di prova da Git, controllo automatico se torna un PIN fisso. Etichetta Git e cambio del nome IRSS restano fuori. Pull request da non unire finché Dima non lo dice.
 - [x] `AGGIORNA.bat` nel pacchetto Windows: aggiorna i programmi sul PC e sulle chiavette già preparate, senza formattare e senza toccare le chiavi (richiesta di Dima, 28/12). Pull request da mergiare quando Dima lo dice.
 
@@ -335,7 +336,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Installatore del pilota senza firma (`irss-installer`)
 - [ ] Installatore Windows (MSI) con firma Authenticode: **decisione di Dima: «Aspettare»** (prove e pilota senza firma; certificato Certum o SSL.com prima della vendita, Azure Artifact Signing se nasce una società)
 - [x] Decisione provvisoria: nessun servizio a riposo; il programma del cliente gira solo quando l'operatore lo avvia (vedi decisioni)
-- [ ] Servizio SYSTEM per finestre UAC e schermata di accesso: rimandato alla V2, da rivalutare dopo il pilota
+- [~] Servizio SYSTEM per finestre UAC e schermata di accesso: progetto in [progetto-servizio-windows.md](progetto-servizio-windows.md), attende Dima. Codice fuori finché non sceglie `unsafe` e installazione.
 
 ## D. Verifica
 
