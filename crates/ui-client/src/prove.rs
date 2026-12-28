@@ -6,20 +6,20 @@
 
 use crate::rete::{self, Answer, Code, Control, MachineIdentity, Net, Update};
 use crate::session::{Front, ScreenMode, UserCmd, machine_session, tech_input_recent};
-use irss_chat::ChatWire;
-use irss_core_crypto::{Signer, SoftKey};
-use irss_hwkey_client::sim::SimUsbKey;
-use irss_input::InputEvent;
-use irss_proto::{
+use ters_industry_chat::ChatWire;
+use ters_industry_core_crypto::{Signer, SoftKey};
+use ters_industry_hwkey_client::sim::SimUsbKey;
+use ters_industry_input::InputEvent;
+use ters_industry_proto::{
     ApiRequest, ApiResponse, ApiState, CertBody, CertKind, Certificate, Env, FORMAT_VERSION,
     Profile, RevocationList, TrustAnchor,
 };
-use irss_transport::client_api::{call, login, server_now};
-use irss_transport::{
+use ters_industry_transport::client_api::{call, login, server_now};
+use ters_industry_transport::{
     CloseReason, Event, Outgoing, PeerIdentity, RelayClient, RelayServer, Role, ServerHandler,
     run_session,
 };
-use irss_ui_common::ChatAction;
+use ters_industry_ui_common::ChatAction;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -30,7 +30,7 @@ const DAY: u64 = 86_400;
 
 fn pin_prova() -> String {
     let mut b = [0u8; 4];
-    irss_core_crypto::random_bytes(&mut b).unwrap();
+    ters_industry_core_crypto::random_bytes(&mut b).unwrap();
     format!("{:06}", u32::from_le_bytes(b) % 1_000_000)
 }
 
@@ -50,7 +50,7 @@ pub(crate) static SESSION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_ne
 
 /// Centralino di prova: il vero `Broker`, con un orologio spostabile.
 struct Centralino {
-    broker: Mutex<irss_server::Broker>,
+    broker: Mutex<ters_industry_server::Broker>,
     /// Secondi da aggiungere all'ora vera (per far scadere i codici).
     avanti: AtomicI64,
 }
@@ -149,12 +149,12 @@ async fn mondo() -> Mondo {
         CertKind::Technician,
         &t,
         "Mario Rossi",
-        "Tecnico IRSS",
+        "Tecnico TERS Industry",
         2,
     );
 
     let centralino = Arc::new(Centralino {
-        broker: Mutex::new(irss_server::Broker::new(anchor.clone(), crl.clone())),
+        broker: Mutex::new(ters_industry_server::Broker::new(anchor.clone(), crl.clone())),
         avanti: AtomicI64::new(0),
     });
     let server = RelayServer::bind("127.0.0.1:0".parse().unwrap()).unwrap();
@@ -243,7 +243,7 @@ async fn chiedi(
     m: &Mondo,
     code: &str,
     profile: Profile,
-) -> Result<(RelayClient, irss_transport::ApiClient, [u8; 16], [u8; 16]), String> {
+) -> Result<(RelayClient, ters_industry_transport::ApiClient, [u8; 16], [u8; 16]), String> {
     let client = m.net.client().unwrap();
     let mut api = client.api().await.map_err(|e| e.to_string())?;
     let (token, _, _) = login(&mut api, &m.cert_tecnico, &m.tecnico, server_now(0)).await?;
@@ -263,7 +263,7 @@ async fn chiedi(
 }
 
 /// Stato della richiesta visto dal tecnico, finché il cliente risponde.
-async fn esito(api: &mut irss_transport::ApiClient, token: [u8; 16], id: [u8; 16]) -> ApiState {
+async fn esito(api: &mut ters_industry_transport::ApiClient, token: [u8; 16], id: [u8; 16]) -> ApiState {
     let t = Instant::now();
     loop {
         match call(api, &ApiRequest::RequestState { token, id })
@@ -291,7 +291,7 @@ async fn sessione(
     m: &Mondo,
 ) -> (
     rete::Started,
-    irss_transport::SecureChannel<irss_transport::RelayStream>,
+    ters_industry_transport::SecureChannel<ters_industry_transport::RelayStream>,
     Cliente,
     RelayClient,
     [u8; 16],
@@ -338,7 +338,7 @@ async fn sessione(
             signer: &m.tecnico,
             expect_subject: "MAC-0001",
         };
-        let ch = irss_transport::establish_on_relay(
+        let ch = ters_industry_transport::establish_on_relay(
             io,
             Role::Technician,
             session_id,
@@ -355,7 +355,7 @@ async fn sessione(
         panic!("sessione non aperta sul cliente");
     };
     assert_eq!(started.technician, "Mario Rossi");
-    assert_eq!(started.technician_org, "Tecnico IRSS");
+    assert_eq!(started.technician_org, "Tecnico TERS Industry");
     assert_eq!(started.profile, profile);
     (*started, tech_channel, cliente, tech_client, tech_token)
 }
@@ -375,7 +375,7 @@ fn avvia_macchina(
 fn avvia_macchina_con(
     m: &Mondo,
     started: rete::Started,
-    show: irss_ui_common::Show,
+    show: ters_industry_ui_common::Show,
 ) -> (
     mpsc::Sender<UserCmd>,
     tokio::task::JoinHandle<CloseReason>,
@@ -384,7 +384,7 @@ fn avvia_macchina_con(
     let (cmd_tx, cmds) = mpsc::channel(16);
     let id = m.id.clone();
     let presence: Box<dyn FnMut() -> bool + Send> =
-        Box::new(move || irss_hwkey_client::presence_check(&id.key).is_ok());
+        Box::new(move || ters_industry_hwkey_client::presence_check(&id.key).is_ok());
     let files = m.dir.path().join("ricevuti");
     let rete::Started {
         channel,
@@ -415,7 +415,7 @@ fn avvia_macchina_con(
 
 /// La sessione del tecnico: eventi ricevuti e canale per inviare.
 fn avvia_tecnico(
-    ch: irss_transport::SecureChannel<irss_transport::RelayStream>,
+    ch: ters_industry_transport::SecureChannel<ters_industry_transport::RelayStream>,
 ) -> (
     mpsc::Sender<Outgoing>,
     mpsc::Receiver<Event>,
@@ -425,7 +425,7 @@ fn avvia_tecnico(
     let (ev_tx, ev_rx) = mpsc::channel(256);
     let task = tokio::spawn(async move {
         let mut rx = out_rx;
-        run_session(ch, None, &mut rx, ev_tx, irss_transport::Flow::new()).await
+        run_session(ch, None, &mut rx, ev_tx, ters_industry_transport::Flow::new()).await
     });
     (out_tx, ev_rx, task)
 }
@@ -561,7 +561,7 @@ async fn stop_con_coda_piena_chiude_senza_il_messaggio_end() {
         let _ = cmds.try_send(UserCmd::Chat(ChatAction::Control(false)));
     }
     let end_in_coda = cmds.try_send(UserCmd::End).is_ok();
-    irss_input::request_operator_stop();
+    ters_industry_input::request_operator_stop();
     let r = tokio::time::timeout(Duration::from_secs(5), macchina)
         .await
         .unwrap()
@@ -598,7 +598,7 @@ async fn rifiuto_poi_codice_riusato_rifiutato_e_codice_nuovo() {
     match cliente.next(5).await {
         Some(Update::Closed(msg)) => assert_eq!(
             msg,
-            irss_ui_common::testi::f1(irss_ui_common::testi::EN.hai_rifiutato, "Mario Rossi")
+            ters_industry_ui_common::testi::f1(ters_industry_ui_common::testi::EN.hai_rifiutato, "Mario Rossi")
         ),
         _ => panic!("il cliente non ha visto la chiusura"),
     }
@@ -676,7 +676,7 @@ async fn pin_sbagliato_e_certificato_di_altra_ca_rifiutati() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn cellulare_codice_dal_tecnico_e_stato_al_cliente() {
     let _session = SESSION.lock().await;
-    use irss_ui_common::{Line, PhoneLine};
+    use ters_industry_ui_common::{Line, PhoneLine};
     let m = mondo().await;
     let (started, tech_channel, _cliente, _tc, _tt) = sessione(&m).await;
     let righe: Arc<std::sync::Mutex<Vec<Line>>> = Arc::default();
@@ -767,7 +767,7 @@ struct Stanza {
     macchina: tokio::task::JoinHandle<CloseReason>,
     sessione: [u8; 16],
     /// Righe mostrate al cliente.
-    righe: Arc<Mutex<Vec<irss_ui_common::Line>>>,
+    righe: Arc<Mutex<Vec<ters_industry_ui_common::Line>>>,
 }
 
 fn avvia_stanza(m: &Mondo, started: rete::Started) -> Stanza {
@@ -789,11 +789,11 @@ fn avvia_stanza(m: &Mondo, started: rete::Started) -> Stanza {
         ..
     } = started;
     let sh = shared.clone();
-    let righe: Arc<Mutex<Vec<irss_ui_common::Line>>> = Arc::default();
+    let righe: Arc<Mutex<Vec<ters_industry_ui_common::Line>>> = Arc::default();
     let righe2 = righe.clone();
     let front = Front {
         cmds: rx,
-        show: Arc::new(move |l: irss_ui_common::Line| {
+        show: Arc::new(move |l: ters_industry_ui_common::Line| {
             righe2.lock().unwrap().push(l.clone());
             sh.lock().unwrap().log.push(l);
         }),
@@ -827,11 +827,11 @@ fn avvia_stanza(m: &Mondo, started: rete::Started) -> Stanza {
             cmds: cmds.clone(),
         },
         shared.clone(),
-        irss_ui_common::Recorder::new(session_id, "cliente", "MAC-0001", "Mario Rossi"),
+        ters_industry_ui_common::Recorder::new(session_id, "cliente", "MAC-0001", "Mario Rossi"),
     ));
     let macchina = tokio::spawn(crate::session::machine_session_rejoin(
         channel,
-        Box::new(move || irss_hwkey_client::presence_check(&id.key).is_ok()),
+        Box::new(move || ters_industry_hwkey_client::presence_check(&id.key).is_ok()),
         profile,
         ScreenMode::Synthetic,
         m.dir.path().join("ricevuti"),
@@ -870,7 +870,7 @@ impl Stanza {
         chiave: &SimUsbKey,
         cert: &Certificate,
     ) -> (
-        irss_transport::SecureChannel<irss_transport::RelayStream>,
+        ters_industry_transport::SecureChannel<ters_industry_transport::RelayStream>,
         RelayClient,
     ) {
         let primo = m.net.client().unwrap();
@@ -921,7 +921,7 @@ impl Stanza {
             signer: chiave,
             expect_subject: "MAC-0001",
         };
-        let ch = irss_transport::establish_on_relay(
+        let ch = ters_industry_transport::establish_on_relay(
             io,
             Role::Technician,
             session_id,
@@ -968,7 +968,7 @@ async fn invitato_vede_lo_schermo_ma_il_comando_vuole_un_nuovo_consenso() {
     let st = avvia_stanza(&m, started);
     let (out1, ev1, _t1) = avvia_tecnico(ch);
     let v1 = guarda(ev1);
-    let (k, c) = collega(&m, "Luca Bianchi", "Tecnico IRSS", 7);
+    let (k, c) = collega(&m, "Luca Bianchi", "Tecnico TERS Industry", 7);
     let (ch2, _c2) = st.invita(&m, &k, &c).await;
     let (out2, ev2, t2) = avvia_tecnico(ch2);
     let v2 = guarda(ev2);
@@ -989,7 +989,7 @@ async fn invitato_vede_lo_schermo_ma_il_comando_vuole_un_nuovo_consenso() {
 
     // Il cliente dà il comando all'invitato: il consenso di prima non vale per lui.
     st.stato(|s| {
-        s.party_click = Some(irss_ui_common::party::PartyClick::Grant(
+        s.party_click = Some(ters_industry_ui_common::party::PartyClick::Grant(
             "Luca Bianchi".into(),
         ));
     });
@@ -1043,7 +1043,7 @@ async fn agli_invitati_ne_file_ne_conferme_e_ognuno_conferma_le_sue() {
     let st = avvia_stanza(&m, started);
     let (out1, ev1, _t1) = avvia_tecnico(ch);
     let v1 = guarda(ev1);
-    let (k, c) = collega(&m, "Luca Bianchi", "Tecnico IRSS", 7);
+    let (k, c) = collega(&m, "Luca Bianchi", "Tecnico TERS Industry", 7);
     let (ch2, _c2) = st.invita(&m, &k, &c).await;
     let (out2, ev2, _t2) = avvia_tecnico(ch2);
     let v2 = guarda(ev2);
@@ -1086,7 +1086,7 @@ async fn agli_invitati_ne_file_ne_conferme_e_ognuno_conferma_le_sue() {
     let ids = st.stato(|s| s.log.pending_confirmations());
     let ospite = *ids
         .iter()
-        .find(|i| **i >= irss_chat::GUEST_IDS)
+        .find(|i| **i >= ters_industry_chat::GUEST_IDS)
         .expect("istruzione dell'invitato senza numero proprio");
     st.cmds
         .send(UserCmd::Chat(ChatAction::Confirm(ospite)))
@@ -1126,7 +1126,7 @@ async fn chiave_tolta_chiude_anche_gli_invitati_e_con_la_rete_ferma() {
     let st = avvia_stanza(&m, started);
     let (_out1, ev1, t1) = avvia_tecnico(ch);
     let _v1 = guarda(ev1);
-    let (k, c) = collega(&m, "Luca Bianchi", "Tecnico IRSS", 7);
+    let (k, c) = collega(&m, "Luca Bianchi", "Tecnico TERS Industry", 7);
     let (ch2, _c2) = st.invita(&m, &k, &c).await;
     let (_out2, ev2, t2) = avvia_tecnico(ch2);
     let v2 = guarda(ev2);
@@ -1143,7 +1143,7 @@ async fn chiave_tolta_chiude_anche_gli_invitati_e_con_la_rete_ferma() {
             .lock()
             .unwrap()
             .iter()
-            .any(|l| matches!(l, irss_ui_common::Line::System(t) if t.contains("reconnecting")))
+            .any(|l| matches!(l, ters_industry_ui_common::Line::System(t) if t.contains("reconnecting")))
     })
     .await;
     let t = Instant::now();
@@ -1164,12 +1164,12 @@ async fn chiave_tolta_chiude_anche_gli_invitati_e_con_la_rete_ferma() {
 async fn certificato_diverso_da_quello_mostrato_non_entra() {
     let m = mondo().await;
     let org = "Cliente Prova";
-    let (_, c) = collega(&m, "Luca Bianchi", "Tecnico IRSS", 7);
+    let (_, c) = collega(&m, "Luca Bianchi", "Tecnico TERS Industry", 7);
     let mut body = c.peek().unwrap();
-    assert!(rete::check_person(&body, "Tecnico IRSS", org).is_ok());
+    assert!(rete::check_person(&body, "Tecnico TERS Industry", org).is_ok());
     assert!(rete::check_person(&body, "Altra ditta", org).is_err());
     body.customers = vec!["Un altro cliente".into()];
-    assert!(rete::check_person(&body, "Tecnico IRSS", org).is_err());
+    assert!(rete::check_person(&body, "Tecnico TERS Industry", org).is_err());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -1179,7 +1179,7 @@ async fn registro_salvato_anche_se_si_toglie_la_chiave() {
     let dir = m.dir.path().join("registri");
     let audit = m.dir.path().join("registri.pub");
     std::fs::write(&audit, SoftKey::generate().unwrap().public_key().to_sec1()).unwrap();
-    let rec = irss_ui_common::Recorder::new([9; 16], "cliente", "MAC-0001", "Mario Rossi");
+    let rec = ters_industry_ui_common::Recorder::new([9; 16], "cliente", "MAC-0001", "Mario Rossi");
     rec.event("accepted Mario Rossi");
     let copie = tokio::spawn(rete::keep_log(
         rec.clone(),
@@ -1190,7 +1190,7 @@ async fn registro_salvato_anche_se_si_toglie_la_chiave() {
     let salvati = || {
         std::fs::read_dir(&dir).map_or(0, |d| {
             d.flatten()
-                .filter(|e| e.path().extension().is_some_and(|x| x == "irsslog"))
+                .filter(|e| e.path().extension().is_some_and(|x| x == "terslog"))
                 .count()
         })
     };
@@ -1213,7 +1213,7 @@ async fn registro_salvato_anche_se_si_toglie_la_chiave() {
 /// Tecnico che riprende la stessa sessione se cade la rete.
 fn avvia_tecnico_con_ripresa(
     m: &Mondo,
-    ch: irss_transport::SecureChannel<irss_transport::RelayStream>,
+    ch: ters_industry_transport::SecureChannel<ters_industry_transport::RelayStream>,
     client: RelayClient,
     token: [u8; 16],
     session_id: [u8; 16],
@@ -1235,23 +1235,23 @@ fn avvia_tecnico_con_ripresa(
             let reason = run_session(
                 channel,
                 Some(Box::new(move || {
-                    present.join("IRSS-SIM").join("key.cbor").is_file()
+                    present.join("TERS-INDUSTRY-SIM").join("key.cbor").is_file()
                 })),
                 &mut out_rx,
                 ev_tx.clone(),
-                irss_transport::Flow::new(),
+                ters_industry_transport::Flow::new(),
             )
             .await;
             if !matches!(reason, CloseReason::Timeout | CloseReason::Error(_)) {
                 return reason;
             }
-            let again = irss_transport::while_disconnected(
+            let again = ters_industry_transport::while_disconnected(
                 &mut out_rx,
-                &irss_transport::Flow::new(),
+                &ters_industry_transport::Flow::new(),
                 async {
                     let start = Instant::now();
                     loop {
-                        if !key_dir.join("IRSS-SIM").join("key.cbor").is_file() {
+                        if !key_dir.join("TERS-INDUSTRY-SIM").join("key.cbor").is_file() {
                             return Err("technician key removed".to_string());
                         }
                         let attempt = async {
@@ -1268,7 +1268,7 @@ fn avvia_tecnico_con_ripresa(
                                 signer: &key,
                                 expect_subject: "MAC-0001",
                             };
-                            irss_transport::establish_on_relay(
+                            ters_industry_transport::establish_on_relay(
                                 io,
                                 Role::Technician,
                                 session_id,
@@ -1308,7 +1308,7 @@ async fn primo_tecnico_esce_il_secondo_continua() {
     let st = avvia_stanza(&m, started);
     let (_out1, ev1, t1) = avvia_tecnico(ch);
     let _v1 = guarda(ev1);
-    let (k, c) = collega(&m, "Luca Bianchi", "Tecnico IRSS", 7);
+    let (k, c) = collega(&m, "Luca Bianchi", "Tecnico TERS Industry", 7);
     let (ch2, _c2) = st.invita(&m, &k, &c).await;
     let (_out2, ev2, _t2) = avvia_tecnico(ch2);
     let v2 = guarda(ev2);
@@ -1346,7 +1346,7 @@ async fn chiave_del_primo_tecnico_lascia_il_secondo() {
         m.dir.path().join("chiave-tecnico"),
     );
     let _v1 = guarda(ev1);
-    let (k, c) = collega(&m, "Luca Bianchi", "Tecnico IRSS", 7);
+    let (k, c) = collega(&m, "Luca Bianchi", "Tecnico TERS Industry", 7);
     let (ch2, _c2) = st.invita(&m, &k, &c).await;
     let (_out2, ev2, _t2) = avvia_tecnico(ch2);
     let v2 = guarda(ev2);
@@ -1360,7 +1360,7 @@ async fn chiave_del_primo_tecnico_lascia_il_secondo() {
         m.dir
             .path()
             .join("chiave-tecnico")
-            .join("IRSS-SIM")
+            .join("TERS-INDUSTRY-SIM")
             .join("key.cbor"),
         m.dir.path().join("tecnico-tolto"),
     )
@@ -1426,7 +1426,7 @@ async fn reopen_tech(
     client: &RelayClient,
     token: [u8; 16],
     session_id: [u8; 16],
-) -> irss_transport::SecureChannel<irss_transport::RelayStream> {
+) -> ters_industry_transport::SecureChannel<ters_industry_transport::RelayStream> {
     let io = client
         .open(session_id, Role::Technician.code(), token)
         .await
@@ -1438,7 +1438,7 @@ async fn reopen_tech(
         signer: &m.tecnico,
         expect_subject: "MAC-0001",
     };
-    irss_transport::establish_on_relay(io, Role::Technician, session_id, &me, server_now(0))
+    ters_industry_transport::establish_on_relay(io, Role::Technician, session_id, &me, server_now(0))
         .await
         .unwrap()
 }
@@ -1495,7 +1495,7 @@ async fn rec_prima_del_fotogramma_e_chat_file_non_sul_server() {
     let files = m.dir.path().join("ricevuti");
     let task = tokio::spawn(machine_session(
         started.channel,
-        Box::new(move || irss_hwkey_client::presence_check(&id.key).is_ok()),
+        Box::new(move || ters_industry_hwkey_client::presence_check(&id.key).is_ok()),
         started.profile,
         ScreenMode::Synthetic,
         files,
@@ -1512,7 +1512,7 @@ async fn rec_prima_del_fotogramma_e_chat_file_non_sul_server() {
     ));
     let (out, mut ev, tecnico) = avvia_tecnico(ch);
     out.send(Outgoing::Ctrl(
-        irss_screen::ScreenCtrl::Record(true).to_bytes(),
+        ters_industry_screen::ScreenCtrl::Record(true).to_bytes(),
     ))
     .await
     .unwrap();
@@ -1521,7 +1521,7 @@ async fn rec_prima_del_fotogramma_e_chat_file_non_sul_server() {
     while Instant::now() < until {
         if let Ok(Some(Event::Ctrl(b))) =
             tokio::time::timeout(Duration::from_millis(50), ev.recv()).await
-            && irss_screen::ScreenCtrl::from_bytes(&b) == Some(irss_screen::ScreenCtrl::RecordShown)
+            && ters_industry_screen::ScreenCtrl::from_bytes(&b) == Some(ters_industry_screen::ScreenCtrl::RecordShown)
         {
             panic!("REC confermato prima di essere mostrato");
         }
@@ -1533,7 +1533,7 @@ async fn rec_prima_del_fotogramma_e_chat_file_non_sul_server() {
     while Instant::now() < fine {
         if let Ok(Some(Event::Ctrl(b))) =
             tokio::time::timeout(Duration::from_millis(100), ev.recv()).await
-            && irss_screen::ScreenCtrl::from_bytes(&b) == Some(irss_screen::ScreenCtrl::RecordShown)
+            && ters_industry_screen::ScreenCtrl::from_bytes(&b) == Some(ters_industry_screen::ScreenCtrl::RecordShown)
         {
             visto = true;
             break;
@@ -1562,7 +1562,7 @@ async fn rec_prima_del_fotogramma_e_chat_file_non_sul_server() {
         "REC sparisce solo a registrazione finita"
     );
     out.send(Outgoing::Ctrl(
-        irss_screen::ScreenCtrl::Record(false).to_bytes(),
+        ters_industry_screen::ScreenCtrl::Record(false).to_bytes(),
     ))
     .await
     .unwrap();

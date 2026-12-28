@@ -5,9 +5,9 @@
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
-use irss_phone::invito::impronta_sdp;
-use irss_phone::opus::{self, Encoder as OpusEncoder};
-use irss_phone::{Certificato, Collegamento, Evento, Invito, PhoneError, cripto};
+use ters_industry_phone::invito::impronta_sdp;
+use ters_industry_phone::opus::{self, Encoder as OpusEncoder};
+use ters_industry_phone::{Certificato, Collegamento, Evento, Invito, PhoneError, cripto};
 use str0m::change::{SdpAnswer, SdpPendingOffer};
 use str0m::format::Codec;
 use str0m::media::{Direction, Frequency, MediaKind, MediaTime, Mid};

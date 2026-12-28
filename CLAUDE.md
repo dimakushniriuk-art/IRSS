@@ -15,8 +15,8 @@ Queste istruzioni valgono per Claude Code, Cursor e qualsiasi altro strumento. `
 
 - Prima di tutto leggere `docs/stato.md` (dove siamo, da dove ripartire) e `docs/piano.md` (lista dei lavori).
 - A ogni lavoro chiuso: spuntare `docs/piano.md`, aggiornare `docs/stato.md`, e scrivere in `docs/decisioni.md` ogni nuova scelta con il suo perché.
-- Il nome unico è **TERS Industry** (Technical Equipment Remote Support), ovunque. Dove non si possono usare spazi: `ters-industry`. IRSS è il vecchio nome: non usarlo in testi nuovi. Crate, comandi e codici `IRSS1-` / `IRSSJ-` lo hanno ancora e si cambiano tutti insieme, in un lavoro dedicato, non a pezzi. Proprietario: Dima. Lingua dei documenti e dei messaggi: italiano.
-- Regole: niente `unsafe`; solo licenze permissive; `cargo fmt`, `cargo clippy -D warnings` e test con e senza `--features irss-ca-tool/sim-usb,irss-ui-client/sim-usb,irss-server/sim-usb,irss-ui-tech/sim-usb`.
+- Il nome unico è **TERS Industry** (Technical Equipment Remote Support), ovunque. Dove non si possono usare spazi: `ters-industry`. IRSS è il vecchio nome: non usarlo in testi nuovi. Crate e comandi usano `ters-industry`. I codici `IRSS1-` e `IRSSJ-` restano fino alla fase 7. Proprietario: Dima. Lingua dei documenti e dei messaggi: italiano.
+- Regole: niente `unsafe`; solo licenze permissive; `cargo fmt`, `cargo clippy -D warnings` e test con e senza `--features ters-industry-ca-tool/sim-usb,ters-industry-client/sim-usb,ters-industry-server/sim-usb,ters-industry-technician/sim-usb`.
 - La feature `sim-usb` è solo per sviluppo: non deve mai compilare in rilascio.
 - Clean room: non leggere né copiare codice GPL/AGPL (per esempio RustDesk); registrare le fonti consultate in `docs/clean-room.md`.
 - Interfaccia: seguire `docs/design-os/README.md`. Non cambiare lo stile approvato senza richiesta di Dima. Non introdurre React o shadcn nel prodotto.

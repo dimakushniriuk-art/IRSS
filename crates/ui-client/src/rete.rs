@@ -5,15 +5,15 @@
 //!
 //! Tutto parte dalla macchina e va verso il centralino: nessuna porta aperta.
 
-use irss_hwkey_client::HwKey;
-use irss_hwkey_client::sim::{CERT_FILE, SIM_DIR, SimUsbKey};
-use irss_proto::{
+use ters_industry_hwkey_client::HwKey;
+use ters_industry_hwkey_client::sim::{CERT_FILE, SIM_DIR, SimUsbKey};
+use ters_industry_proto::{
     ApiRequest, ApiResponse, ApiState, CertBody, CertKind, Certificate, DecisionBody,
     FORMAT_VERSION, PendingView, Profile, RevocationList, SignedDecision, SignedQr, TrustAnchor,
 };
-use irss_transport::client_api::{call, login, server_now};
-use irss_transport::{ApiClient, PeerIdentity, RelayClient, Role, establish_on_relay};
-use irss_ui_common::testi::{EN, f1};
+use ters_industry_transport::client_api::{call, login, server_now};
+use ters_industry_transport::{ApiClient, PeerIdentity, RelayClient, Role, establish_on_relay};
+use ters_industry_ui_common::testi::{EN, f1};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,7 +23,7 @@ use tokio::sync::mpsc;
 /// Validità del codice di assistenza (secondi).
 pub const CODE_LIFETIME: u64 = 600;
 /// Canale cifrato con il tecnico.
-pub type Channel = irss_transport::SecureChannel<irss_transport::RelayStream>;
+pub type Channel = ters_industry_transport::SecureChannel<ters_industry_transport::RelayStream>;
 
 /// Centralino e fiducia.
 #[derive(Debug, Clone)]
@@ -77,13 +77,13 @@ impl MachineIdentity {
     }
 }
 
-impl irss_core_crypto::Signer for MachineIdentity {
-    fn public_key(&self) -> irss_core_crypto::PublicKey {
-        irss_core_crypto::Signer::public_key(&self.key)
+impl ters_industry_core_crypto::Signer for MachineIdentity {
+    fn public_key(&self) -> ters_industry_core_crypto::PublicKey {
+        ters_industry_core_crypto::Signer::public_key(&self.key)
     }
 
-    fn sign_prehash(&self, digest: &[u8; 32]) -> Result<Vec<u8>, irss_core_crypto::CryptoError> {
-        irss_core_crypto::Signer::sign_prehash(&self.key, digest)
+    fn sign_prehash(&self, digest: &[u8; 32]) -> Result<Vec<u8>, ters_industry_core_crypto::CryptoError> {
+        ters_industry_core_crypto::Signer::sign_prehash(&self.key, digest)
     }
 }
 
@@ -100,7 +100,7 @@ pub fn find_machine_keys(roots: &[PathBuf]) -> Vec<PathBuf> {
 /// (scadenza, revoca, chiave corrispondente) prima di contattare il centralino.
 pub fn open_key(root: &Path, pin: &str, net: &Net) -> Result<MachineIdentity, String> {
     let key = SimUsbKey::open(root, pin).map_err(|e| e.to_string())?;
-    irss_hwkey_client::presence_check(&key).map_err(|e| e.to_string())?;
+    ters_industry_hwkey_client::presence_check(&key).map_err(|e| e.to_string())?;
     let cert = Certificate::from_bytes(
         &std::fs::read(key.cert_path())
             .map_err(|_| "the machine certificate is missing from the key")?,
@@ -109,7 +109,7 @@ pub fn open_key(root: &Path, pin: &str, net: &Net) -> Result<MachineIdentity, St
     let body = cert
         .verify(&net.anchor, CertKind::Machine, &net.crl, server_now(0))
         .map_err(|e| format!("the machine certificate is not valid: {e}"))?;
-    if body.public_key != irss_core_crypto::Signer::public_key(&key).to_sec1() {
+    if body.public_key != ters_industry_core_crypto::Signer::public_key(&key).to_sec1() {
         return Err("the certificate on the key does not match the key".into());
     }
     Ok(MachineIdentity { key, cert, body })
@@ -154,7 +154,7 @@ pub struct Started {
     /// Differenza tra l'ora del centralino e quella di questo PC.
     pub offset: i64,
     /// Consenso firmato, riusato per i tecnici successivi.
-    pub grant: irss_proto::ConsentGrant,
+    pub grant: ters_industry_proto::ConsentGrant,
 }
 
 /// Novità per la finestra.
@@ -288,7 +288,7 @@ pub async fn wait_for_technician(
                     session_id,
                     token,
                     offset,
-                    grant: irss_proto::ConsentGrant {
+                    grant: ters_industry_proto::ConsentGrant {
                         complete: profile.control && profile.files,
                         mouse: profile.control,
                         keyboard: profile.control,
@@ -408,7 +408,7 @@ async fn serve(
             Answer::Reject => (false, Profile::VIEW_ONLY),
         };
         let decided = async {
-            irss_hwkey_client::presence_check(&id.key).map_err(|e| e.to_string())?;
+            ters_industry_hwkey_client::presence_check(&id.key).map_err(|e| e.to_string())?;
             let decision = SignedDecision::sign(
                 &DecisionBody {
                     v: FORMAT_VERSION,
@@ -521,7 +521,7 @@ pub struct PartyLink {
 pub async fn watch_party(
     p: PartyLink,
     shared: Arc<std::sync::Mutex<crate::window::ClientShared>>,
-    rec: irss_ui_common::Recorder,
+    rec: ters_industry_ui_common::Recorder,
 ) {
     let mut last_party = String::new();
     // Azienda mostrata al cliente per ogni invitato accettato.
@@ -551,17 +551,17 @@ async fn party_round(
     p: &PartyLink,
     api: &mut ApiClient,
     shared: &std::sync::Mutex<crate::window::ClientShared>,
-    rec: &irss_ui_common::Recorder,
+    rec: &ters_industry_ui_common::Recorder,
     last_party: &mut String,
     orgs: &mut std::collections::HashMap<[u8; 16], String>,
 ) -> Result<(), String> {
     use crate::session::UserCmd;
-    use irss_ui_common::party::PartyClick;
+    use ters_industry_ui_common::party::PartyClick;
     let (token, session_id) = (p.token, p.session_id);
     let say = |text: String| {
         rec.event(&text);
         if let Ok(mut s) = shared.lock() {
-            s.log.push(irss_ui_common::Line::System(text));
+            s.log.push(ters_industry_ui_common::Line::System(text));
             s.repaint();
         }
     };
@@ -572,7 +572,7 @@ async fn party_round(
         .map(|mut s| (s.invite_answer.take(), s.party_click.take()))
         .unwrap_or_default();
     if let Some((view, accept)) = answer {
-        irss_hwkey_client::presence_check(&p.id.key).map_err(|e| e.to_string())?;
+        ters_industry_hwkey_client::presence_check(&p.id.key).map_err(|e| e.to_string())?;
         let decision = SignedDecision::sign(
             &DecisionBody {
                 v: FORMAT_VERSION,
@@ -601,9 +601,9 @@ async fn party_round(
         }
     }
     let op = match click {
-        Some(PartyClick::Revoke) => Some(irss_proto::PartyOp::RevokeCommand),
-        Some(PartyClick::Kick(who)) => Some(irss_proto::PartyOp::Kick { who }),
-        Some(PartyClick::Grant(to)) => Some(irss_proto::PartyOp::GrantCommand { to }),
+        Some(PartyClick::Revoke) => Some(ters_industry_proto::PartyOp::RevokeCommand),
+        Some(PartyClick::Kick(who)) => Some(ters_industry_proto::PartyOp::Kick { who }),
+        Some(PartyClick::Grant(to)) => Some(ters_industry_proto::PartyOp::GrantCommand { to }),
         _ => None,
     };
     if let Some(op) = op
@@ -634,7 +634,7 @@ async fn party_round(
             // La chat e la finestra dicono «bloccato»: il filtro lo è già.
             let _ = p
                 .cmds
-                .send(UserCmd::Chat(irss_ui_common::ChatAction::Control(false)))
+                .send(UserCmd::Chat(ters_industry_ui_common::ChatAction::Control(false)))
                 .await;
         }
         let listed_orgs: std::collections::HashMap<[u8; 16], String> = party
@@ -709,7 +709,7 @@ const LOG_EVERY: Duration = Duration::from_secs(10);
 /// Durante la sessione salva copie firmate del registro: tolta la chiave non si
 /// firma più, e chi toglie la chiave per chiudere perderebbe tutto.
 pub async fn keep_log(
-    rec: irss_ui_common::Recorder,
+    rec: ters_industry_ui_common::Recorder,
     id: Arc<MachineIdentity>,
     audit_key: Option<PathBuf>,
     logs_dir: PathBuf,
@@ -725,24 +725,24 @@ pub async fn keep_log(
             continue;
         }
         if let Some(log) = rec.snapshot("interrupted: last copy saved during the session")
-            && irss_ui_common::save_log(&log, &id.key, &id.cert, Some(&audit), &logs_dir).is_ok()
+            && ters_industry_ui_common::save_log(&log, &id.key, &id.cert, Some(&audit), &logs_dir).is_ok()
         {
             saved = events;
         }
     }
 }
 
-fn read_audit(p: &Path) -> Result<irss_core_crypto::PublicKey, String> {
+fn read_audit(p: &Path) -> Result<ters_industry_core_crypto::PublicKey, String> {
     std::fs::read(p)
         .map_err(|e| e.to_string())
-        .and_then(|b| irss_core_crypto::PublicKey::from_sec1(&b).map_err(|e| e.to_string()))
+        .and_then(|b| ters_industry_core_crypto::PublicKey::from_sec1(&b).map_err(|e| e.to_string()))
 }
 
 /// Chiude il registro della sessione, lo salva (firmato e, con la chiave dei
 /// registri, cifrato) e prova a consegnarlo al centralino. Restituisce i
 /// messaggi da mostrare.
 pub async fn finish_log(
-    log: Option<irss_proto::SessionLog>,
+    log: Option<ters_industry_proto::SessionLog>,
     id: &MachineIdentity,
     audit_key: Option<&Path>,
     client: &RelayClient,
@@ -762,7 +762,7 @@ pub async fn finish_log(
         },
         None => None,
     };
-    match irss_ui_common::save_log(&log, &id.key, &id.cert, audit.as_ref(), logs_dir) {
+    match ters_industry_ui_common::save_log(&log, &id.key, &id.cert, audit.as_ref(), logs_dir) {
         Ok((p, msg)) => msgs.push(format!("{msg} ({})", p.display())),
         Err(_) if audit.is_some() && !id.present() => msgs.push(
             "Key removed: the session log is kept up to the last signed copy (every 10 seconds)."

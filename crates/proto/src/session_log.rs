@@ -1,13 +1,13 @@
 //! Registro di una sessione scritto da ciascun capo (tecnico e cliente).
 //!
 //! Il registro è **firmato** dalla chiave di chi lo scrive e **cifrato** per la
-//! chiave dei registri di IRSS: il centralino lo riceve e lo conserva, ma non
+//! chiave dei registri di TERS Industry: il centralino lo riceve e lo conserva, ma non
 //! può leggerlo né cambiarlo senza che si scopra. Solo chi ha la chiave privata
 //! dei registri (offline) può aprirlo, e verifica chi l'ha firmato.
 
 use crate::signed::{Signed, from_cbor, to_cbor};
 use crate::{CertKind, Certificate, ProtoError, TrustAnchor};
-use irss_core_crypto::{Domain, PublicKey, Signer, SoftKey, open_sealed, seal_to};
+use ters_industry_core_crypto::{Domain, PublicKey, Signer, SoftKey, open_sealed, seal_to};
 use serde::{Deserialize, Serialize};
 
 /// Massimo numero di eventi.

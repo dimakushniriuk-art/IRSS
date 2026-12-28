@@ -12,7 +12,7 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 env:
-  DEV_FEATURES: irss-ca-tool/sim-usb,irss-ui-client/sim-usb,irss-server/sim-usb,irss-ui-tech/sim-usb
+  DEV_FEATURES: ters-industry-ca-tool/sim-usb,ters-industry-client/sim-usb,ters-industry-server/sim-usb,ters-industry-technician/sim-usb
 jobs:
   cambiamenti:
     # Con soli documenti non servono le prove del codice. Nel dubbio partono.
@@ -59,28 +59,28 @@ jobs:
       - name: Rilascio senza simulazione
         shell: bash
         run: |
-          for p in irss-server irss-ui-client irss-ui-tech irss-ca-tool; do
+          for p in ters-industry-server ters-industry-client ters-industry-technician ters-industry-ca-tool; do
             cargo build --release --locked -p "$p"
           done
       - name: La simulazione non deve compilare in rilascio
         shell: bash
         run: |
-          if cargo build --release --locked -p irss-hwkey-client --features sim-usb 2>/dev/null; then
+          if cargo build --release --locked -p ters-industry-hwkey-client --features sim-usb 2>/dev/null; then
             echo "ERRORE: sim-usb compila in modalità rilascio"; exit 1
           fi
-          if cargo build --release --locked -p irss-hwkey-tech --features sim-usb 2>/dev/null; then
+          if cargo build --release --locked -p ters-industry-hwkey-tech --features sim-usb 2>/dev/null; then
             echo "ERRORE: sim-usb del tecnico compila in modalità rilascio"; exit 1
           fi
-          if cargo build --release --locked -p irss-ca-tool --features sim-usb 2>/dev/null; then
+          if cargo build --release --locked -p ters-industry-ca-tool --features sim-usb 2>/dev/null; then
             echo "ERRORE: sim-usb di ca-tool compila in modalità rilascio"; exit 1
           fi
-          if cargo build --release --locked -p irss-ui-client --features sim-usb 2>/dev/null; then
+          if cargo build --release --locked -p ters-industry-client --features sim-usb 2>/dev/null; then
             echo "ERRORE: sim-usb del cliente compila in modalità rilascio"; exit 1
           fi
-          if cargo build --release --locked -p irss-ui-tech --features sim-usb 2>/dev/null; then
+          if cargo build --release --locked -p ters-industry-technician --features sim-usb 2>/dev/null; then
             echo "ERRORE: sim-usb del tecnico (finestra) compila in modalità rilascio"; exit 1
           fi
-          if cargo build --release --locked -p irss-server --features sim-usb 2>/dev/null; then
+          if cargo build --release --locked -p ters-industry-server --features sim-usb 2>/dev/null; then
             echo "ERRORE: sim-usb del centralino compila in modalità rilascio"; exit 1
           fi
   traduzione:
@@ -104,8 +104,8 @@ jobs:
         run: python scripts/prepara-modelli-traduzione.py modelli-traduzione it-en en-it de-en en-de fr-en en-fr es-en en-es pt-en en-pt pl-en en-pl ro-en en-ro nl-en en-nl ru-en en-ru uk-en en-uk tr-en en-tr zh-en en-zh hi-en en-hi sw-en en-sw
       - name: Traduzione con i modelli veri
         env:
-          IRSS_MODELLI: ${{ github.workspace }}/modelli-traduzione
-        run: cargo test --release --locked -p irss-translate -- --ignored --nocapture
+          TERS_INDUSTRY_MODELLI: ${{ github.workspace }}/modelli-traduzione
+        run: cargo test --release --locked -p ters-industry-translate -- --ignored --nocapture
       - uses: actions/upload-artifact@v4
         with:
           name: modelli-traduzione
@@ -143,7 +143,7 @@ jobs:
       - name: Compila solo i programmi del pacchetto
         shell: bash
         run: |
-          for p in irss-server irss-ui-client irss-ui-tech irss-ca-tool; do
+          for p in ters-industry-server ters-industry-client ters-industry-technician ters-industry-ca-tool; do
             cargo build --locked --profile prova --features sim-usb -p "$p"
           done
       - name: Controllo della sintassi dello script (PowerShell 5.1)
@@ -166,13 +166,13 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory pacchetto | Out-Null
-          Copy-Item target\prova\irss-server.exe, target\prova\irss-ui-client.exe, target\prova\irss-ui-tech.exe, target\prova\irss-ca-tool.exe pacchetto\
+          Copy-Item target\prova\ters-industry-server.exe, target\prova\ters-industry-client.exe, target\prova\ters-industry-technician.exe, target\prova\ters-industry-ca-tool.exe pacchetto\
           Copy-Item scripts\configura-chiavetta.ps1, scripts\aggiorna.ps1, scripts\pin-prova.ps1, scripts\AVVIA-SERVER.bat, scripts\PREPARA-CHIAVETTE.bat, scripts\AGGIORNA.bat pacchetto\
           Copy-Item scripts\LEGGIMI-pacchetto.txt pacchetto\LEGGIMI.txt
           Copy-Item modelli-traduzione pacchetto\modelli-traduzione -Recurse
           if (-not (Test-Path pacchetto\modelli-traduzione\PACCHETTO.sha256)) { throw "manca PACCHETTO.sha256 dei modelli" }
           $attesi = @(
-            "irss-server.exe", "irss-ui-client.exe", "irss-ui-tech.exe", "irss-ca-tool.exe",
+            "ters-industry-server.exe", "ters-industry-client.exe", "ters-industry-technician.exe", "ters-industry-ca-tool.exe",
             "configura-chiavetta.ps1", "aggiorna.ps1", "pin-prova.ps1", "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "LEGGIMI.txt"
           )
           $trovati = @(Get-ChildItem pacchetto -File | ForEach-Object { $_.Name } | Sort-Object)
@@ -190,35 +190,35 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\configura-chiavetta.ps1 -CartellaProva "$env:RUNNER_TEMP\completa-tecnico" -Ruolo tecnico
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          foreach ($f in "IRSS-SIM\machine.cert", "IRSS\irss-ui-client.exe", "IRSS\AVVIA-CLIENTE.bat", "IRSS\licenza\server.der", "IRSS\licenza\radice.anchor") {
+          foreach ($f in "TERS-INDUSTRY-SIM\machine.cert", "TERS Industry\ters-industry-client.exe", "TERS Industry\AVVIA-CLIENTE.bat", "TERS Industry\licenza\server.der", "TERS Industry\licenza\radice.anchor") {
             if (-not (Test-Path "$env:RUNNER_TEMP\completa-cliente\$f")) { throw "manca $f sulla chiavetta cliente completa" }
           }
-          foreach ($f in "IRSS-SIM\technician.cert", "IRSS\irss-ui-tech.exe", "IRSS\AVVIA-TECNICO.bat", "IRSS\licenza\server.der", "IRSS\licenza\radice.anchor", "IRSS\modelli-traduzione\PACCHETTO.sha256") {
+          foreach ($f in "TERS-INDUSTRY-SIM\technician.cert", "TERS Industry\ters-industry-technician.exe", "TERS Industry\AVVIA-TECNICO.bat", "TERS Industry\licenza\server.der", "TERS Industry\licenza\radice.anchor", "TERS Industry\modelli-traduzione\PACCHETTO.sha256") {
             if (-not (Test-Path "$env:RUNNER_TEMP\completa-tecnico\$f")) { throw "manca $f sulla chiavetta tecnico completa" }
           }
-          if (Test-Path "$env:RUNNER_TEMP\completa-tecnico\IRSS\irss-server.exe") { throw "il centralino non deve stare sulla chiavetta del tecnico" }
-          if (Test-Path "$env:RUNNER_TEMP\completa-tecnico\IRSS\licenza\server.key") { throw "la chiave del centralino non deve stare sulla chiavetta" }
-          $avviaT = Get-Content "$env:RUNNER_TEMP\completa-tecnico\IRSS\AVVIA-TECNICO.bat" -Raw
-          if ($avviaT -notmatch "irss-ui-tech.exe") { throw "AVVIA-TECNICO.bat non avvia il tecnico" }
-          if ($avviaT -match "irss-server.exe") { throw "AVVIA-TECNICO.bat non deve avviare il centralino" }
-          $avviaC = Get-Content "$env:RUNNER_TEMP\completa-cliente\IRSS\AVVIA-CLIENTE.bat" -Raw
-          if ($avviaC -notmatch "irss-ui-client.exe") { throw "AVVIA-CLIENTE.bat non avvia il cliente" }
+          if (Test-Path "$env:RUNNER_TEMP\completa-tecnico\TERS Industry\ters-industry-server.exe") { throw "il centralino non deve stare sulla chiavetta del tecnico" }
+          if (Test-Path "$env:RUNNER_TEMP\completa-tecnico\TERS Industry\licenza\server.key") { throw "la chiave del centralino non deve stare sulla chiavetta" }
+          $avviaT = Get-Content "$env:RUNNER_TEMP\completa-tecnico\TERS Industry\AVVIA-TECNICO.bat" -Raw
+          if ($avviaT -notmatch "ters-industry-technician.exe") { throw "AVVIA-TECNICO.bat non avvia il tecnico" }
+          if ($avviaT -match "ters-industry-server.exe") { throw "AVVIA-TECNICO.bat non deve avviare il centralino" }
+          $avviaC = Get-Content "$env:RUNNER_TEMP\completa-cliente\TERS Industry\AVVIA-CLIENTE.bat" -Raw
+          if ($avviaC -notmatch "ters-industry-client.exe") { throw "AVVIA-CLIENTE.bat non avvia il cliente" }
           if ($avviaT -match "PIN.{0,24}\d{4,}") { throw "AVVIA-TECNICO.bat contiene un PIN" }
           if ($avviaC -match "PIN.{0,24}\d{4,}") { throw "AVVIA-CLIENTE.bat contiene un PIN" }
-          $cfgT = Get-Content "$env:RUNNER_TEMP\completa-tecnico\IRSS\irss-tecnico.cfg" -Raw
-          $cfgC = Get-Content "$env:RUNNER_TEMP\completa-cliente\IRSS\irss-cliente.cfg" -Raw
+          $cfgT = Get-Content "$env:RUNNER_TEMP\completa-tecnico\TERS Industry\ters-industry-tecnico.cfg" -Raw
+          $cfgC = Get-Content "$env:RUNNER_TEMP\completa-cliente\TERS Industry\ters-industry-cliente.cfg" -Raw
           if ($cfgT -notmatch "server = .+:4433") { throw "cfg tecnico senza indirizzo del server" }
           if ($cfgT -notmatch "modelli = modelli-traduzione") { throw "cfg tecnico senza cartella dei modelli" }
           if ($cfgC -notmatch "server = .+:4433") { throw "cfg cliente senza indirizzo del server" }
-          $chiaveC = Get-FileHash "$env:RUNNER_TEMP\completa-cliente\IRSS-SIM\machine.cert"
-          $chiaveT = Get-FileHash "$env:RUNNER_TEMP\completa-tecnico\IRSS-SIM\technician.cert"
+          $chiaveC = Get-FileHash "$env:RUNNER_TEMP\completa-cliente\TERS-INDUSTRY-SIM\machine.cert"
+          $chiaveT = Get-FileHash "$env:RUNNER_TEMP\completa-tecnico\TERS-INDUSTRY-SIM\technician.cert"
           powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\aggiorna.ps1 -CartellaInstallazione pacchetto -CartellaCliente "$env:RUNNER_TEMP\completa-cliente" -CartellaTecnico "$env:RUNNER_TEMP\completa-tecnico"
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          if ((Get-FileHash "$env:RUNNER_TEMP\completa-cliente\IRSS-SIM\machine.cert").Hash -ne $chiaveC.Hash) { throw "l'aggiornamento ha cambiato la licenza del cliente" }
-          if ((Get-FileHash "$env:RUNNER_TEMP\completa-tecnico\IRSS-SIM\technician.cert").Hash -ne $chiaveT.Hash) { throw "l'aggiornamento ha cambiato la licenza del tecnico" }
-          if (-not (Test-Path "$env:RUNNER_TEMP\completa-cliente\IRSS\irss-ui-client.exe")) { throw "dopo l'aggiornamento manca il programma del cliente" }
-          if (-not (Test-Path "$env:RUNNER_TEMP\completa-tecnico\IRSS\irss-ui-tech.exe")) { throw "dopo l'aggiornamento manca il programma del tecnico" }
-          if (Test-Path "$env:RUNNER_TEMP\completa-tecnico\IRSS\irss-server.exe") { throw "l'aggiornamento ha messo il centralino sulla chiavetta del tecnico" }
+          if ((Get-FileHash "$env:RUNNER_TEMP\completa-cliente\TERS-INDUSTRY-SIM\machine.cert").Hash -ne $chiaveC.Hash) { throw "l'aggiornamento ha cambiato la licenza del cliente" }
+          if ((Get-FileHash "$env:RUNNER_TEMP\completa-tecnico\TERS-INDUSTRY-SIM\technician.cert").Hash -ne $chiaveT.Hash) { throw "l'aggiornamento ha cambiato la licenza del tecnico" }
+          if (-not (Test-Path "$env:RUNNER_TEMP\completa-cliente\TERS Industry\ters-industry-client.exe")) { throw "dopo l'aggiornamento manca il programma del cliente" }
+          if (-not (Test-Path "$env:RUNNER_TEMP\completa-tecnico\TERS Industry\ters-industry-technician.exe")) { throw "dopo l'aggiornamento manca il programma del tecnico" }
+          if (Test-Path "$env:RUNNER_TEMP\completa-tecnico\TERS Industry\ters-industry-server.exe") { throw "l'aggiornamento ha messo il centralino sulla chiavetta del tecnico" }
           Get-Content "pacchetto\registro-chiavette.log"
           Get-Content "pacchetto\registro-aggiornamento.log"
       - name: Toglie dal pacchetto i file creati dalla prova
@@ -230,7 +230,7 @@ jobs:
             "pacchetto\dati-setup",
             "pacchetto\server.der",
             "pacchetto\server.key",
-            "pacchetto\irss-server.cfg",
+            "pacchetto\ters-industry-server.cfg",
             "pacchetto\registro-chiavette.log",
             "pacchetto\indirizzo-server.txt",
             "pacchetto\server-setup.log",
@@ -239,7 +239,7 @@ jobs:
             "pacchetto\pin-prova"
           )
           $attesi = @(
-            "irss-server.exe", "irss-ui-client.exe", "irss-ui-tech.exe", "irss-ca-tool.exe",
+            "ters-industry-server.exe", "ters-industry-client.exe", "ters-industry-technician.exe", "ters-industry-ca-tool.exe",
             "configura-chiavetta.ps1", "aggiorna.ps1", "pin-prova.ps1", "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "LEGGIMI.txt"
           )
           $trovati = @(Get-ChildItem pacchetto -File | ForEach-Object { $_.Name } | Sort-Object)
@@ -250,7 +250,7 @@ jobs:
           if ($dirs -notcontains "modelli-traduzione") { throw "manca modelli-traduzione nel pacchetto" }
       - uses: actions/upload-artifact@v4
         with:
-          name: irss-prova-windows
+          name: ters-industry-prova-windows
           path: pacchetto
           retention-days: 14
   documentazione:

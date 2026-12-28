@@ -1,8 +1,8 @@
 //! Prove del flusso completo: CA → certificato macchina → QR → verifica server.
 #![allow(clippy::unwrap_used, missing_docs)]
 
-use irss_core_crypto::{Signer, SoftKey};
-use irss_proto::*;
+use ters_industry_core_crypto::{Signer, SoftKey};
+use ters_industry_proto::*;
 
 const NOW: u64 = 1_800_000_000;
 const DAY: u64 = 86_400;

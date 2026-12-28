@@ -4,11 +4,11 @@ Prova su un solo PC Windows 10/11, con chiavi simulate (solo sviluppo).
 
 **Procedura completa con caselle da spuntare e script `.bat` numerati: [collaudo-windows.md](collaudo-windows.md).** Qui sotto i dettagli degli script PowerShell.
 
-Pacchetto da usare (solo sviluppo): scaricare `irss-prova-windows` da GitHub Actions, estrarlo, poi `PREPARA-CHIAVETTE.bat` e `AVVIA-SERVER.bat`. Per una versione nuova, `AGGIORNA.bat` aggiorna il PC e le chiavette già preparate senza formattarle. Non incollare `configura-chiavetta.ps1` né `aggiorna.ps1` in PowerShell. Sulle chiavette: `IRSS\AVVIA-TECNICO.bat` e `IRSS\AVVIA-CLIENTE.bat`. Le finestre attuali non chiedono PIN. Il server resta acceso sul PC del tecnico. Per ora la CI produce solo questo pacchetto Windows.
+Pacchetto da usare (solo sviluppo): scaricare `ters-industry-prova-windows` da GitHub Actions, estrarlo, poi `PREPARA-CHIAVETTE.bat` e `AVVIA-SERVER.bat`. Per una versione nuova, `AGGIORNA.bat` aggiorna il PC e le chiavette già preparate senza formattarle. Non incollare `configura-chiavetta.ps1` né `aggiorna.ps1` in PowerShell. Sulle chiavette: `IRSS\AVVIA-TECNICO.bat` e `IRSS\AVVIA-CLIENTE.bat`. Le finestre attuali non chiedono PIN. Il server resta acceso sul PC del tecnico. Per ora la CI produce solo questo pacchetto Windows.
 
-Gli script numerati e `IRSS-server.bat` / `IRSS-cliente.bat` / `IRSS-tecnico.bat` restano nel repository per il collaudo lungo; non stanno più nel pacchetto scaricabile.
+Gli script numerati e `TERS-Industry-server.bat` / `TERS-Industry-cliente.bat` / `TERS-Industry-tecnico.bat` restano nel repository per il collaudo lungo; non stanno più nel pacchetto scaricabile.
 
-1. Scaricare il pacchetto `irss-prova-windows` dall'ultima esecuzione verde di GitHub Actions (sezione «Artifacts») ed estrarlo, per esempio in `Desktop\IRSS`.
+1. Scaricare il pacchetto `ters-industry-prova-windows` dall'ultima esecuzione verde di GitHub Actions (sezione «Artifacts») ed estrarlo, per esempio in `Desktop\TERS Industry`.
 2. Aprire PowerShell in quella cartella ed eseguire:
    `powershell -ExecutionPolicy Bypass -File .\prova-windows.ps1`
    Con due chiavette USB: aggiungere `-ChiaveCliente E:\ -ChiaveTecnico F:\` (lettere delle chiavette).
@@ -20,7 +20,7 @@ Gli script numerati e `IRSS-server.bat` / `IRSS-cliente.bat` / `IRSS-tecnico.bat
 6. Togliere la chiavetta del cliente (oppure chiudere la finestra del cliente).
    Atteso: la sessione si chiude entro un secondo e la barra del tecnico diventa rossa.
 
-7. Facoltativo, chat e file: premere «Chat» in alto in una delle due finestre. La chat si può spostare, allargare, ridurre e chiudere; con la chat chiusa il pulsante mostra «Chat (N nuovi)». Scrivere più messaggi, incollare un'immagine con Ctrl+V o trascinare un file nella finestra (arriva in `%USERPROFILE%\IRSS-ricevuti`). Nel tecnico spuntare «Istruzione critica» e inviare: nel cliente premere «Ho capito, confermo».
+7. Facoltativo, chat e file: premere «Chat» in alto in una delle due finestre. La chat si può spostare, allargare, ridurre e chiudere; con la chat chiusa il pulsante mostra «Chat (N nuovi)». Scrivere più messaggi, incollare un'immagine con Ctrl+V o trascinare un file nella finestra (arriva in `%USERPROFILE%\TERS-Industry-ricevuti`). Nel tecnico spuntare «Istruzione critica» e inviare: nel cliente premere «Ho capito, confermo».
 
 8. Facoltativo, finestra completa del tecnico: rilanciare lo script con `-FinestraTecnico` (anche insieme a `-ChiaveCliente`/`-ChiaveTecnico`). Si apre «IRSS - Tecnico»: la chiave viene trovata da sola, senza PIN; premere Ctrl+V nel campo del codice (lo script lo mette negli appunti), scegliere i permessi e premere «Invia richiesta»; nel cliente rispondere `a`. Con la chiavetta del tecnico vera la chiave viene trovata da sola; toglierla prima della richiesta riporta alla schermata della chiave. Descrizione: [interfaccia-tecnico.md](interfaccia-tecnico.md).
 
@@ -28,8 +28,8 @@ Gli script numerati e `IRSS-server.bat` / `IRSS-cliente.bat` / `IRSS-tecnico.bat
 
 10. **Video dal cellulare vero, senza dominio**: rilanciare lo script con `-Telefono` (anche insieme a `-ChiaveCliente`/`-ChiaveTecnico`).
     - Serve: il PC e il telefono sulla **stessa rete Wi-Fi** (non quella «ospiti», che spesso isola i dispositivi) e, se possibile, una cuffia con microfono sul PC.
-    - Lo script scarica `cloudflared` dal GitHub ufficiale di Cloudflare (una volta sola, in `%USERPROFILE%\IRSS-prova`) e apre un **tunnel HTTPS temporaneo**: la pagina del telefono ha un indirizzo `https://….trycloudflare.com` con certificato valido, quindi il telefono apre fotocamera e microfono senza avvisi. L'indirizzo cambia a ogni avvio.
-    - Video e audio **non** passano dal tunnel: vanno dal telefono al PC sulla rete Wi-Fi (porta UDP 3478), cifrati da capo a capo. Se Windows chiede il permesso per `irss-server`, spuntare **«Reti private»** e consentire.
+    - Lo script scarica `cloudflared` dal GitHub ufficiale di Cloudflare (una volta sola, in `%USERPROFILE%\TERS-Industry-prova`) e apre un **tunnel HTTPS temporaneo**: la pagina del telefono ha un indirizzo `https://….trycloudflare.com` con certificato valido, quindi il telefono apre fotocamera e microfono senza avvisi. L'indirizzo cambia a ogni avvio.
+    - Video e audio **non** passano dal tunnel: vanno dal telefono al PC sulla rete Wi-Fi (porta UDP 3478), cifrati da capo a capo. Se Windows chiede il permesso per `ters-industry-server`, spuntare **«Reti private»** e consentire.
     - Si aprono cliente e tecnico come al punto 9 (codice, «ACCETTA»). Poi nel cliente «**Collega il cellulare**» (oppure nel tecnico il pulsante con il telefono nella barra): compare il QR.
     - Sul telefono: inquadrare il QR con la fotocamera, aprire il link, scegliere la lingua se serve, «Avvia fotocamera», consentire fotocamera e microfono.
     - Atteso: nel tecnico si apre «Cellulare del cliente» con il video; si parla nei due sensi; «Gira» cambia fotocamera; «Stacca» (cliente o tecnico) e «Chiudi» (telefono) chiude tutto; chiudere la sessione chiude anche il telefono.
@@ -46,11 +46,11 @@ Nel pacchetto ci sono `programma-chiavetta-cliente.bat` e `programma-chiavetta-t
 2. Lo script mostra **solo** le chiavette USB (mai i dischi interni né quello di Windows; salta quelle oltre 256 GB). Scegliere il numero.
 3. Per conferma riscrivere la lettera dell'unità: **tutti i dati della chiavetta vengono cancellati** (formattazione rapida exFAT).
 4. Rispondere `C` (cliente) o `T` (tecnico); Invio accetta la risposta proposta dal `.bat`.
-5. Lo script crea la chiave e il certificato con la CA di sviluppo in `%USERPROFILE%\IRSS-prova\ca` e controlla il risultato (per il cliente genera un codice di assistenza di prova). I comandi vecchi chiedono ancora `--pin`: lo script genera il PIN al momento e lo salva solo in `%USERPROFILE%\IRSS-prova\pin-prova\`, fuori da Git. Non stamparlo.
+5. Lo script crea la chiave e il certificato con la CA di sviluppo in `%USERPROFILE%\TERS-Industry-prova\ca` e controlla il risultato (per il cliente genera un codice di assistenza di prova). I comandi vecchi chiedono ancora `--pin`: lo script genera il PIN al momento e lo salva solo in `%USERPROFILE%\TERS-Industry-prova\pin-prova\`, fuori da Git. Non stamparlo.
 6. Alla domanda «Programmare un'altra chiavetta?» si può continuare con la seconda (con nuova scelta e nuova conferma) oppure lanciare l'altro `.bat`.
 7. Poi la prova: `powershell -ExecutionPolicy Bypass -File .\prova-windows.ps1 -ChiaveCliente E:\ -ChiaveTecnico F:\` (con le proprie lettere).
 
-Registro di ogni operazione: `%USERPROFILE%\IRSS-prova\registro-chiavette.log` (senza chiavi né PIN).
+Registro di ogni operazione: `%USERPROFILE%\TERS-Industry-prova\registro-chiavette.log` (senza chiavi né PIN).
 
 Limiti, perché è una simulazione: sulla chiavetta la chiave privata è un file copiabile (il PIN è solo un controllo); la chiave della CA di sviluppo è un file sul PC. Le YubiKey vere eliminano entrambi i limiti.
 
@@ -58,8 +58,8 @@ Limiti, perché è una simulazione: sulla chiavetta la chiave privata è un file
 
 Nel pacchetto, `PREPARA-CHIAVETTE.bat` fa tutto in un doppio clic: formatta (con le stesse difese di sopra), scrive la licenza, copia il programma e mette lo script di avvio. Prima la chiavetta del tecnico, poi quella del cliente.
 
-Sulla chiavetta del **cliente**: `IRSS-SIM\` (licenza della macchina), `IRSS\irss-ui-client.exe`, file di fiducia in `IRSS\licenza\`, avvio con `IRSS\AVVIA-CLIENTE.bat`. Le finestre attuali non chiedono PIN.
+Sulla chiavetta del **cliente**: `TERS-INDUSTRY-SIM\` (licenza della macchina), `IRSS\ters-industry-client.exe`, file di fiducia in `IRSS\licenza\`, avvio con `IRSS\AVVIA-CLIENTE.bat`. Le finestre attuali non chiedono PIN.
 
-Sulla chiavetta del **tecnico**: `IRSS-SIM\` (licenza del tecnico), `IRSS\irss-ui-tech.exe`, file di fiducia in `IRSS\licenza\`, avvio con `IRSS\AVVIA-TECNICO.bat`. Le finestre attuali non chiedono PIN. Per chiudere: `IRSS\CHIUDI.bat`.
+Sulla chiavetta del **tecnico**: `TERS-INDUSTRY-SIM\` (licenza del tecnico), `IRSS\ters-industry-technician.exe`, file di fiducia in `IRSS\licenza\`, avvio con `IRSS\AVVIA-TECNICO.bat`. Le finestre attuali non chiedono PIN. Per chiudere: `IRSS\CHIUDI.bat`.
 
 Ordine: `AVVIA-SERVER.bat` sul PC del tecnico, poi la chiavetta del tecnico, poi quella del cliente. Il centralino ascolta sulla rete locale, porta `4433`.

@@ -1,6 +1,6 @@
 # Registro di sessione e rapporto PDF
 
-Ogni capo scrive un registro di sessione firmato e cifrato e lo tiene sul proprio PC. Il centralino non conserva i registri nuovi: di ogni assistenza restano tecnico, cliente, macchina, inizio e fine. I registri già presenti sul centralino non si cancellano; in console se ne vedono solo nome, dimensione e SHA-256. `irss-ca-tool leggi-registro` apre un registro con la chiave dei registri.
+Ogni capo scrive un registro di sessione firmato e cifrato e lo tiene sul proprio PC. Il centralino non conserva i registri nuovi: di ogni assistenza restano tecnico, cliente, macchina, inizio e fine. I registri già presenti sul centralino non si cancellano; in console se ne vedono solo nome, dimensione e SHA-256. `ters-industry-ca-tool leggi-registro` apre un registro con la chiave dei registri.
 
 Il registro contiene gli eventi e il testo dei messaggi, i file con dimensione, durata e SHA-256, la durata della sessione. Durante la sessione se ne salva una copia firmata ogni 10 secondi: togliere la chiave o chiudere il programma non lo fa perdere.
 
@@ -34,14 +34,14 @@ La prova a vista del PDF su Windows resta a Dima.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `e89f19ef8ec152d35d7dce56f8325d5c53b82dde0e0ba7ad59f42f934900cfff`
+- Impronta dei sorgenti: `84bf9a7f59d94362ec992dde08c74834a794be16849a37ab240a060e6d310f75`
 - Sorgenti: `crates/ui-common/src/report.rs`, `crates/ca-tool`, `crates/server`
-- Programmi: `irss-ca-tool`, `irss-server`
+- Programmi: `ters-industry-ca-tool`, `ters-industry-server`
 
-### Comandi di `irss-ca-tool`
+### Comandi di `ters-industry-ca-tool`
 
 ```
-irss-ca-tool: CA IRSS di sviluppo
+ters-industry-ca-tool: CA TERS Industry di sviluppo
 
 Comandi:
   init --ca DIR --dev                     crea la CA di sviluppo
@@ -68,21 +68,21 @@ Comandi:
   firma-modelli --dir DIR --pacchetto DIR  firma PACCHETTO.sha256 dei modelli (stessa chiave degli aggiornamenti)
   chiave-registri --dir DIR --dev         crea la chiave (di sviluppo) che apre i registri di sessione;
                                           la chiave pubblica (registri.pub) va ai programmi
-  leggi-registro --dir DIR --radice FILE --file REGISTRO.irsslog
+  leggi-registro --dir DIR --radice FILE --file REGISTRO.terslog
                                           apre un registro di sessione e ne verifica la firma
 ```
 
-### Comandi di `irss-server`
+### Comandi di `ters-industry-server`
 
 ```
-irss-server: centralino (fase 0)
+ters-industry-server: centralino (fase 0)
 
 Comandi:
   (nessuno) | finestra [--config FILE]
       apre la finestra del centralino e lo accende. Senza --config legge
-      irss-server.cfg accanto al programma; se manca, usa ca/, dati/ e
+      ters-industry-server.cfg accanto al programma; se manca, usa ca/, dati/ e
       server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
-      Se manca la CA e c'e' irss-ca-tool, crea la CA di sviluppo.
+      Se manca la CA e c'e' ters-industry-ca-tool, crea la CA di sviluppo.
       La finestra accende anche la pagina HTTPS del telefono (porta 8443)
       e il relay media (UDP 3478), con un certificato di prova.
   verifica-qr --radice FILE --cert FILE --revoche FILE CODICE

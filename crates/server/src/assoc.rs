@@ -3,7 +3,7 @@
 //! Solo chi è seduto a quella macchina può modificarlo. Una riga incompleta
 //! o uno stato diverso da `approvata` non autorizza il collegamento.
 
-use irss_core_crypto::PublicKey;
+use ters_industry_core_crypto::PublicKey;
 use std::collections::HashMap;
 use std::path::Path;
 

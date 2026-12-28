@@ -5,7 +5,7 @@
 
 use crate::ProtoError;
 use crate::cert::{CertKind, Certificate, RevocationList, TrustAnchor};
-use irss_core_crypto::{Domain, PublicKey, Signer, random_bytes};
+use ters_industry_core_crypto::{Domain, PublicKey, Signer, random_bytes};
 use std::collections::HashMap;
 use zeroize::{Zeroize, Zeroizing};
 
@@ -678,7 +678,7 @@ mod tests {
     use super::*;
     use crate::FORMAT_VERSION;
     use crate::cert::{CertBody, Env};
-    use irss_core_crypto::SoftKey;
+    use ters_industry_core_crypto::SoftKey;
 
     const NOW: u64 = 1_800_000_000;
     const DAY: u64 = 86_400;

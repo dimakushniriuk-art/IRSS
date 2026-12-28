@@ -1,4 +1,4 @@
-//! IRSS - logica del centralino.
+//! TERS Industry - logica del centralino.
 //!
 //! Il centralino mette in contatto tecnico e macchina, ma **non può aprire
 //! sessioni da solo**: servono il certificato del tecnico emesso dalla CA, il QR
@@ -16,8 +16,8 @@ pub mod store;
 pub mod web;
 
 use audit::AuditLog;
-use irss_core_crypto::{Domain, NONCE_LEN, hex, random_nonce};
-use irss_proto::{
+use ters_industry_core_crypto::{Domain, NONCE_LEN, hex, random_nonce};
+use ters_industry_proto::{
     ApiRequest, ApiResponse, ApiState, CertBody, CertKind, Certificate, NonceStore, PendingView,
     Profile, ProtoError, QrPolicy, RevocationList, SignedDecision, SignedQr, TrustAnchor,
 };
@@ -64,7 +64,7 @@ pub enum BrokerError {
     Proto(#[from] ProtoError),
     /// Errore crittografico.
     #[error(transparent)]
-    Crypto(#[from] irss_core_crypto::CryptoError),
+    Crypto(#[from] ters_industry_core_crypto::CryptoError),
     /// Sfida di login sconosciuta, già usata o scaduta.
     #[error("login challenge invalid or expired")]
     BadChallenge,
@@ -259,7 +259,7 @@ pub struct Broker {
     /// Secondi senza battito di entrambi i capi prima di chiudere.
     abandon_secs: u64,
     /// Codici del nuovo collegamento: solo RAM.
-    pub(crate) codes: irss_proto::CodeBook,
+    pub(crate) codes: ters_industry_proto::CodeBook,
     /// Prima parte → macchina che l'ha registrata.
     pub(crate) code_owners: HashMap<String, String>,
     /// Associazioni e autorizzazioni dal file locale.
@@ -332,7 +332,7 @@ impl Broker {
             store_ok: true,
             crl_refused: None,
             _lock: None,
-            codes: irss_proto::CodeBook::new(irss_proto::CodePolicy::default()).unwrap_or_default(),
+            codes: ters_industry_proto::CodeBook::new(ters_industry_proto::CodePolicy::default()).unwrap_or_default(),
             code_owners: HashMap::new(),
             assoc: assoc::AssocBook::default(),
             connect_nonces: HashMap::new(),
@@ -621,7 +621,7 @@ impl Broker {
     }
 
     /// Elenco in uso se la firma è della CA, anche quando è scaduto.
-    fn authentic_crl(&self, now: u64) -> Option<irss_proto::RevocationBody> {
+    fn authentic_crl(&self, now: u64) -> Option<ters_industry_proto::RevocationBody> {
         match self.crl.verify(&self.anchor, now) {
             Ok(b) => Some(b),
             Err(ProtoError::StaleRevocationList) => self.crl.peek().ok(),
@@ -946,7 +946,7 @@ impl Broker {
             self.log_parts.remove(token);
             return self.fail(now, "registro di sessione", BrokerError::NotLoggedIn);
         }
-        let max = (irss_proto::session_log::MAX_SEALED + 256) as u64;
+        let max = (ters_industry_proto::session_log::MAX_SEALED + 256) as u64;
         let (t, buf) = self
             .log_parts
             .entry(*token)
@@ -954,7 +954,7 @@ impl Broker {
         let ok = total <= max
             && *t == total
             && offset == buf.len() as u64
-            && data.len() <= irss_proto::api::LOG_PART
+            && data.len() <= ters_industry_proto::api::LOG_PART
             && offset + data.len() as u64 <= total
             && (!data.is_empty() || offset == total);
         if !ok {
@@ -962,7 +962,7 @@ impl Broker {
             return self.fail(
                 now,
                 "registro di sessione",
-                BrokerError::Proto(irss_proto::ProtoError::Decode(
+                BrokerError::Proto(ters_industry_proto::ProtoError::Decode(
                     "pezzo di registro non valido".into(),
                 )),
             );
@@ -989,7 +989,7 @@ impl Broker {
             .filter(|s| s.expires >= now)
             .map(|s| s.cert.clone())
             .ok_or(BrokerError::NotLoggedIn)?;
-        let sealed = irss_proto::SealedLog::from_bytes(bytes)?;
+        let sealed = ters_industry_proto::SealedLog::from_bytes(bytes)?;
         let acc = self
             .accepted
             .get(&sealed.session)
@@ -1196,9 +1196,9 @@ impl Broker {
         if let Some(room) = req.room {
             let room = self.rooms.get(&room).ok_or(BrokerError::UnknownRequest)?;
             let max = if room.connect {
-                irss_proto::MAX_CONNECT_TECHS
+                ters_industry_proto::MAX_CONNECT_TECHS
             } else {
-                irss_proto::MAX_TECHS
+                ters_industry_proto::MAX_TECHS
             };
             if room.members.len() >= max {
                 return Err(BrokerError::RoomFull);
@@ -1620,7 +1620,7 @@ impl Broker {
             ApiRequest::ConnectChallenge { token } => match self.connect_challenge(&token, now) {
                 Ok(nonce) => ApiResponse::ConnectChallenge {
                     nonce,
-                    expires: now + irss_proto::connect::CHALLENGE_SECS,
+                    expires: now + ters_industry_proto::connect::CHALLENGE_SECS,
                 },
                 Err(e) => err(e),
             },
@@ -2054,7 +2054,7 @@ impl Broker {
             let Some(name) = name.to_str() else {
                 continue;
             };
-            if !name.ends_with(".irsslog") {
+            if !name.ends_with(".terslog") {
                 continue;
             }
             let Ok(bytes) = std::fs::read(e.path()) else {
@@ -2062,7 +2062,7 @@ impl Broker {
             };
             v.push((
                 name.to_owned(),
-                hex(&irss_core_crypto::sha256(&bytes)),
+                hex(&ters_industry_core_crypto::sha256(&bytes)),
                 format!("{} byte", bytes.len()),
             ));
         }
@@ -2126,7 +2126,7 @@ impl Broker {
     /// Firma periodica della catena, se il registro è su disco.
     pub fn seal_audit(
         &mut self,
-        key: &dyn irss_core_crypto::Signer,
+        key: &dyn ters_industry_core_crypto::Signer,
         now: u64,
     ) -> Result<(), String> {
         let Some(dir) = self.logs_dir.as_ref().and_then(|p| p.parent()) else {

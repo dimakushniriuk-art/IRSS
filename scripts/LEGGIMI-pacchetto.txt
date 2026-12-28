@@ -1,6 +1,6 @@
-IRSS - pacchetto Windows (solo sviluppo)
+TERS Industry - pacchetto Windows (solo sviluppo)
 
-Estrai TUTTO lo zip in una cartella, per esempio Desktop\IRSS.
+Estrai TUTTO lo zip in una cartella, per esempio Desktop\TERS Industry.
 
 Nella cartella usa questi file:
 
@@ -26,8 +26,8 @@ Nella cartella usa questi file:
 
 Sulle chiavette:
 
-- chiavetta del tecnico:  IRSS\AVVIA-TECNICO.bat
-- chiavetta del cliente:  IRSS\AVVIA-CLIENTE.bat
+- chiavetta del tecnico:  TERS Industry\AVVIA-TECNICO.bat
+- chiavetta del cliente:  TERS Industry\AVVIA-CLIENTE.bat
 
 Ordine di lavoro:
 1. Prepara le due chiavette.

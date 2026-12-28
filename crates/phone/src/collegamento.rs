@@ -10,7 +10,7 @@ use std::collections::VecDeque;
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
-use irss_screen::Frame;
+use ters_industry_screen::Frame;
 use str0m::change::SdpOffer;
 use str0m::format::Codec;
 use str0m::media::{Direction, Frequency, KeyframeRequestKind, MediaKind, MediaTime, Mid};
@@ -329,7 +329,7 @@ impl Collegamento {
         match dec.decode(data) {
             Ok(Some(p)) => {
                 let mut f = Frame::black(p.width, p.height);
-                irss_screen::video::picture_to_rgba(&p, &mut f);
+                ters_industry_screen::video::picture_to_rgba(&p, &mut f);
                 self.immagini += 1;
                 self.eventi.push_back(Evento::Immagine(f));
             }

@@ -5,17 +5,17 @@
 use crate::collega;
 use crate::rete::Net;
 use crate::session::{Front, ScreenMode, UserCmd, machine_session, tech_input_recent};
-use irss_core_crypto::{Signer, SoftKey, hex, random_bytes, sha256};
-use irss_hwkey_client::sim::SimUsbKey;
-use irss_hwkey_client::{HardwareKey, HwKey, InstallIdentity};
-use irss_input::{InputEvent, KeyCode};
-use irss_proto::{
+use ters_industry_core_crypto::{Signer, SoftKey, hex, random_bytes, sha256};
+use ters_industry_hwkey_client::sim::SimUsbKey;
+use ters_industry_hwkey_client::{HardwareKey, HwKey, InstallIdentity};
+use ters_industry_input::{InputEvent, KeyCode};
+use ters_industry_proto::{
     ApiRequest, ApiResponse, CertBody, CertKind, Certificate, CodePart, CodePolicy, ConnectClaim,
     ConnectRole, ConnectWait, ConsentGrant, Env, FORMAT_VERSION, RevocationList, SecretCode,
     TrustAnchor,
 };
-use irss_transport::client_api::{call, login, server_now};
-use irss_transport::{
+use ters_industry_transport::client_api::{call, login, server_now};
+use ters_industry_transport::{
     CloseReason, Outgoing, PeerIdentity, RelayClient, RelayServer, Role, ServerHandler,
     establish_on_relay, run_session,
 };
@@ -33,7 +33,7 @@ fn pin_prova() -> String {
 }
 
 struct Centralino {
-    broker: Mutex<irss_server::Broker>,
+    broker: Mutex<ters_industry_server::Broker>,
     avanti: AtomicI64,
 }
 
@@ -129,7 +129,7 @@ async fn mondo() -> Mondo {
         CertKind::Technician,
         &kt,
         "Mario Rossi",
-        "Tecnico IRSS",
+        "Tecnico TERS Industry",
         2,
         "SIM-T1",
     );
@@ -140,7 +140,7 @@ async fn mondo() -> Mondo {
         CertKind::Technician,
         &kt2,
         "Anna Bianchi",
-        "Tecnico IRSS",
+        "Tecnico TERS Industry",
         3,
         "SIM-T2",
     );
@@ -148,7 +148,7 @@ async fn mondo() -> Mondo {
     let inst_c = InstallIdentity::load_or_create(&InstallIdentity::sim_dir(&usb_c)).unwrap();
     let inst_t = InstallIdentity::load_or_create(&InstallIdentity::sim_dir(&usb_t)).unwrap();
     let inst_t2 = InstallIdentity::load_or_create(&InstallIdentity::sim_dir(&usb_t2)).unwrap();
-    let mut broker = irss_server::Broker::new(anchor.clone(), crl.clone());
+    let mut broker = ters_industry_server::Broker::new(anchor.clone(), crl.clone());
     broker.register_machine(cert_c, now).unwrap();
     broker
         .load_associazioni(&format!(
@@ -344,7 +344,7 @@ async fn tecnico_collega_on(
                             fields,
                         );
                         let public =
-                            irss_core_crypto::PublicKey::from_sec1(&body.public_key).unwrap();
+                            ters_industry_core_crypto::PublicKey::from_sec1(&body.public_key).unwrap();
                         if claim.verify(&public, &hw_sig).is_err() {
                             claim.verify_presence(&public, &hw_sig).unwrap();
                         }
@@ -411,7 +411,7 @@ async fn due_programmi_si_collegano_con_chiavi_simulate() {
 async fn tecnico_falso_scoperto_dal_cliente() {
     let m = mondo().await;
     let open = collega::open_customer(&m.usb_c, &m.net).unwrap();
-    let pending = irss_proto::PendingConnectView {
+    let pending = ters_industry_proto::PendingConnectView {
         session_id: [1; 16],
         first: SecretCode("K7M4X9PR".into()),
         second: SecretCode("ABCDEFGH".into()),
@@ -450,7 +450,7 @@ async fn chiave_cliente_tolta_chiude() {
     let m = mondo().await;
     let open = collega::open_customer(&m.usb_c, &m.net).unwrap();
     assert!(open.id.present());
-    std::fs::remove_file(m.usb_c.join("IRSS-SIM").join("key.cbor")).unwrap();
+    std::fs::remove_file(m.usb_c.join("TERS-INDUSTRY-SIM").join("key.cbor")).unwrap();
     assert!(!open.id.present());
 }
 
@@ -734,24 +734,24 @@ async fn due_tecnici_sulla_stessa_macchina() {
         hub.set_host_out(m_out);
         let machine_ch = started.channel;
         let machine_run = tokio::spawn(async move {
-            irss_transport::run_session(
+            ters_industry_transport::run_session(
                 machine_ch,
                 None,
                 &mut m_out_rx,
                 m_ev,
-                irss_transport::Flow::default(),
+                ters_industry_transport::Flow::default(),
             )
             .await;
         });
         let (t_out, mut t_out_rx) = tokio::sync::mpsc::channel(8);
         let (t_ev, mut t_ev_rx) = tokio::sync::mpsc::channel(8);
         let tech_run = tokio::spawn(async move {
-            irss_transport::run_session(
+            ters_industry_transport::run_session(
                 tech_ch,
                 None,
                 &mut t_out_rx,
                 t_ev,
-                irss_transport::Flow::default(),
+                ters_industry_transport::Flow::default(),
             )
             .await;
             drop(t_out);
@@ -759,8 +759,8 @@ async fn due_tecnici_sulla_stessa_macchina() {
         let code = tokio::time::timeout(Duration::from_secs(10), async {
             loop {
                 match t_ev_rx.recv().await {
-                    Some(irss_transport::Event::Ctrl(b)) => {
-                        if let Some(c) = irss_proto::invite_from_ctrl(&b) {
+                    Some(ters_industry_transport::Event::Ctrl(b)) => {
+                        if let Some(c) = ters_industry_proto::invite_from_ctrl(&b) {
                             break c;
                         }
                     }
@@ -1304,7 +1304,7 @@ async fn sessione_parziale(
             None,
             &mut out_rx,
             ev_tx,
-            irss_transport::Flow::new(),
+            ters_industry_transport::Flow::new(),
         )
         .await
     });

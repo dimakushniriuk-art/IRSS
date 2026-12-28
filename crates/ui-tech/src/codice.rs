@@ -5,15 +5,15 @@
 //! Il controllo qui è solo un aiuto (codice incompleto, scaduto, macchina):
 //! la firma, il certificato, la revoca e l'uso unico li verifica il centralino.
 
-use irss_proto::SignedQr;
-use irss_proto::qr::TEXT_PREFIX;
+use ters_industry_proto::SignedQr;
+use ters_industry_proto::qr::TEXT_PREFIX;
 
 /// Esito del primo controllo.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CodeCheck {
     /// Campo vuoto.
     Empty,
-    /// Non è un codice IRSS leggibile.
+    /// Non è un codice TERS Industry leggibile.
     Invalid,
     /// Leggibile; `remaining` = secondi alla scadenza secondo l'orologio di
     /// questo PC (negativo se già scaduto).
@@ -30,13 +30,13 @@ pub enum CodeCheck {
 /// La forma QR (base45) contiene spazi validi: si tolgono solo quelli ai bordi.
 pub fn normalize(input: &str) -> String {
     let upper = input.to_ascii_uppercase();
-    if let Some(i) = upper.find(irss_proto::INVITE_PREFIX) {
-        let rest: String = upper[i + irss_proto::INVITE_PREFIX.len()..]
+    if let Some(i) = upper.find(ters_industry_proto::INVITE_PREFIX) {
+        let rest: String = upper[i + ters_industry_proto::INVITE_PREFIX.len()..]
             .chars()
             .filter(|c| !c.is_whitespace() && *c != '>')
             .collect();
         let rest = rest.trim_end_matches(['.', ',', ';', ':', ')', '"', '»']);
-        return format!("{}{rest}", irss_proto::INVITE_PREFIX);
+        return format!("{}{rest}", ters_industry_proto::INVITE_PREFIX);
     }
     match upper.find(TEXT_PREFIX) {
         Some(i) => {
@@ -58,7 +58,7 @@ pub fn check(input: &str, now: u64) -> CodeCheck {
     if code.is_empty() {
         return CodeCheck::Empty;
     }
-    if irss_proto::invite_from_text(&code).is_some() {
+    if ters_industry_proto::invite_from_text(&code).is_some() {
         return CodeCheck::Readable {
             machine: "invite".into(),
             remaining: 600,
@@ -79,7 +79,7 @@ pub fn check(input: &str, now: u64) -> CodeCheck {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use irss_core_crypto::SoftKey;
+    use ters_industry_core_crypto::SoftKey;
 
     fn sample(now: u64) -> String {
         let key = SoftKey::generate().unwrap();

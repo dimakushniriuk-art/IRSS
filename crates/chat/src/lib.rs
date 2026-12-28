@@ -1,4 +1,4 @@
-//! IRSS - modulo `chat`: messaggi, istruzioni critiche con conferma e testi di
+//! TERS Industry - modulo `chat`: messaggi, istruzioni critiche con conferma e testi di
 //! sicurezza pre-approvati.
 //!
 //! - Ogni messaggio porta la lingua di chi scrive (per la traduzione, passo 11).

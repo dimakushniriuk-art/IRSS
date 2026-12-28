@@ -32,21 +32,21 @@ Porte web e media del centralino di laboratorio:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `b0874c38e149d1e7f5cab27df96d9bdaadbe7b9f64e4660f54943fd5de19259f`
+- Impronta dei sorgenti: `76d03669d1df6728df0824c7db999b9ddc66c9fad2da3cb886914fdf050adec6`
 - Sorgenti: `crates/phone`, `crates/server/src/web.rs`
-- Programmi: `irss-server`, `irss-ui-client`, `irss-ui-tech`
+- Programmi: `ters-industry-server`, `ters-industry-client`, `ters-industry-technician`
 
-### Comandi di `irss-server`
+### Comandi di `ters-industry-server`
 
 ```
-irss-server: centralino (fase 0)
+ters-industry-server: centralino (fase 0)
 
 Comandi:
   (nessuno) | finestra [--config FILE]
       apre la finestra del centralino e lo accende. Senza --config legge
-      irss-server.cfg accanto al programma; se manca, usa ca/, dati/ e
+      ters-industry-server.cfg accanto al programma; se manca, usa ca/, dati/ e
       server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
-      Se manca la CA e c'e' irss-ca-tool, crea la CA di sviluppo.
+      Se manca la CA e c'e' ters-industry-ca-tool, crea la CA di sviluppo.
       La finestra accende anche la pagina HTTPS del telefono (porta 8443)
       e il relay media (UDP 3478), con un certificato di prova.
   verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
@@ -84,16 +84,16 @@ Comandi:
       simula in un solo processo login del tecnico, richiesta e finestra «Accetta» (feature sim-usb)
 ```
 
-### Comandi di `irss-ui-client`
+### Comandi di `ters-industry-client`
 
 ```
-irss-ui-client: customer program
+ters-industry-client: customer program
 
 Commands:
   (none) | finestra [--config FILE]
       full window: insert the key, give support the short code, allow full or
       partial access. Without a valid key no window appears.
-      Settings in irss-cliente.cfg next to the program (or --config FILE).
+      Settings in ters-industry-cliente.cfg next to the program (or --config FILE).
   qr --usb DIR --pin P [--server IP:PORT --cert-server FILE]
       creates the support code signed by the key (with --server it uses the broker clock)
   attendi --server IP:PORT --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE [--schermo-finto] [--senza-perdita] [--cartella-file DIR] [--senza-finestra] [--lingua CODE] [--chiave-registri FILE]
@@ -102,7 +102,7 @@ Commands:
       removing the key closes everything at once. --schermo-finto: test image and input
       only printed (automatic outside Windows). Screen: VP8 video while moving, sharp
       as soon as it stops; --senza-perdita: always sharp (more bandwidth). Received files and file
-      log in --cartella-file (default: IRSS-ricevuti in the user's folder).
+      log in --cartella-file (default: TERS-Industry-ricevuti in the user's folder).
       During the session a window opens with chat and «End»
       (--senza-finestra: everything in the terminal). --lingua: customer's chat language
       (default en): the technician translates their messages into it; safety texts arrive
@@ -115,20 +115,20 @@ Commands:
       opens the encrypted channel.
 ```
 
-### Comandi di `irss-ui-tech`
+### Comandi di `ters-industry-technician`
 
 ```
-irss-ui-tech: technician program (phase 0)
+ters-industry-technician: technician program (phase 0)
 
 Commands:
   (none) | finestra [--config FILE]
       full window: insert the key, enter the customer's short code, connect
       after the customer allows access. Without a valid key no window appears.
-      Settings in irss-tecnico.cfg next to the program (see docs/interfaccia-tecnico.md).
+      Settings in ters-industry-tecnico.cfg next to the program (see docs/interfaccia-tecnico.md).
   assisti --server IP:PORT --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE --codice CODE [--profilo vista|controllo|completo] [--senza-finestra] [--cartella-file DIR] [--lingua CODE] [--modelli DIR] [--chiave-registri FILE]
       like the window, but all from the command line (automatic tests).
       --senza-finestra: chat and files only in the terminal. Received files and file
-      log in --cartella-file (default: IRSS-ricevuti in the user's folder).
+      log in --cartella-file (default: TERS-Industry-ricevuti in the user's folder).
       --lingua: technician's chat language (default it). --modelli: folder of the OPUS-MT
       translation models (default: modelli-traduzione next to the program).
       --chiave-registri: public log key; at the end of the session the log is signed,

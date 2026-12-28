@@ -1,6 +1,6 @@
 [package]
-name = "irss-installer"
-description = "Installatore Windows del pilota IRSS, anche senza firma"
+name = "ters-industry-installer"
+description = "Installatore Windows del pilota TERS Industry, anche senza firma"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

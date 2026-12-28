@@ -8,7 +8,7 @@ Le finestre dei programmi restano in inglese. La lingua scelta vale per i messag
 
 I termini protetti e il glossario evitano di tradurre codici macchina e nomi tecnici. I numeri si proteggono insieme a segno, confronto e unità («-5 °C», «≥ 6 bar»). Il glossario vale solo per la lingua del testo. I modelli stanno in un pacchetto con manifesto SHA-256; `ca-tool firma-modelli` lo firma. Un modello presente in cartella ma non elencato in `PACCHETTO.sha256` fa rifiutare tutto il pacchetto.
 
-Nel pacchetto Windows di prova i modelli delle 15 lingue stanno in `modelli-traduzione`. `PREPARA-CHIAVETTE.bat` li copia sulla chiavetta del tecnico, e `irss-tecnico.cfg` punta a quella cartella.
+Nel pacchetto Windows di prova i modelli delle 15 lingue stanno in `modelli-traduzione`. `PREPARA-CHIAVETTE.bat` li copia sulla chiavetta del tecnico, e `ters-industry-tecnico.cfg` punta a quella cartella.
 
 Il motore legge `model.shared.weight`. Se un modello OPUS-MT ha solo gli embedding (`embed_tokens`), li usa al posto di `shared`.
 
@@ -36,24 +36,24 @@ In questa prova di laboratorio i modelli di traduzione non erano installati: la 
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `8d53fd543f6bc5d82b1f6976e0c1b7e139bc78cd7079825a21849f2904f7591c`
+- Impronta dei sorgenti: `fcbe9cc5d03234c913de63d7dd026d7958c55455bba52392e2242a70bfbf08a9`
 - Sorgenti: `crates/translate`, `scripts/prepara-modelli-traduzione.py`
-- Programmi: `irss-ui-tech`
+- Programmi: `ters-industry-technician`
 
-### Comandi di `irss-ui-tech`
+### Comandi di `ters-industry-technician`
 
 ```
-irss-ui-tech: technician program (phase 0)
+ters-industry-technician: technician program (phase 0)
 
 Commands:
   (none) | finestra [--config FILE]
       full window: insert the key, enter the customer's short code, connect
       after the customer allows access. Without a valid key no window appears.
-      Settings in irss-tecnico.cfg next to the program (see docs/interfaccia-tecnico.md).
+      Settings in ters-industry-tecnico.cfg next to the program (see docs/interfaccia-tecnico.md).
   assisti --server IP:PORT --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE --codice CODE [--profilo vista|controllo|completo] [--senza-finestra] [--cartella-file DIR] [--lingua CODE] [--modelli DIR] [--chiave-registri FILE]
       like the window, but all from the command line (automatic tests).
       --senza-finestra: chat and files only in the terminal. Received files and file
-      log in --cartella-file (default: IRSS-ricevuti in the user's folder).
+      log in --cartella-file (default: TERS-Industry-ricevuti in the user's folder).
       --lingua: technician's chat language (default it). --modelli: folder of the OPUS-MT
       translation models (default: modelli-traduzione next to the program).
       --chiave-registri: public log key; at the end of the session the log is signed,

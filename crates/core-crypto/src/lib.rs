@@ -1,6 +1,6 @@
-//! IRSS - nucleo crittografico.
+//! TERS Industry - nucleo crittografico.
 //!
-//! Tutte le firme IRSS sono ECDSA P-256 su SHA-256 calcolato sopra
+//! Tutte le firme TERS Industry sono ECDSA P-256 su SHA-256 calcolato sopra
 //! `dominio || 0x00 || messaggio`. Il dominio impedisce di riusare una firma
 //! in un contesto diverso (per esempio una firma di QR come certificato).
 //! La firma usa l'hash già calcolato (prehash), come fanno le chiavi PIV.
@@ -282,7 +282,7 @@ mod tests {
     #[test]
     fn chiave_privata_solo_proprietario() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("irss-secret-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("ters-industry-secret-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("prova.key");

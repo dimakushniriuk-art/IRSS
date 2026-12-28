@@ -17,7 +17,7 @@ pub fn decode_file(path: &Path) -> Result<String, String> {
             return Ok(content);
         }
     }
-    Err("no TERS QR code found in the image".into())
+    Err("no TERS Industry QR code found in the image".into())
 }
 
 /// Apre la finestra per scegliere un'immagine e ne legge il QR.

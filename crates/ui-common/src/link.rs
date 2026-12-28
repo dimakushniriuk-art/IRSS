@@ -5,13 +5,13 @@
 use crate::report::{ReportContext, ReportData};
 use crate::testi::{self, Testi, f1};
 use crate::{ChatAction, Line, PhoneLine, is_image};
-use irss_chat::{
+use ters_industry_chat::{
     Chat, ChatEvent, ChatWire, GUEST_IDS, ReportText, Side, Translated, has_safety_texts,
     safety_text,
 };
-use irss_files::{DirEntry, FileWorker, Notice, QueueItem, WorkerConfig};
-use irss_translate::{Quality, Translation, Translator, lang_name};
-use irss_transport::Outgoing;
+use ters_industry_files::{DirEntry, FileWorker, Notice, QueueItem, WorkerConfig};
+use ters_industry_translate::{Quality, Translation, Translator, lang_name};
+use ters_industry_transport::Outgoing;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -29,7 +29,7 @@ pub type Show = Arc<dyn Fn(Line) + Send + Sync>;
 pub struct LinkConfig {
     /// Capo (tecnico o cliente).
     pub side: Side,
-    /// Lingua di chi usa questo capo (una di `irss_chat::CHAT_LANGUAGES`).
+    /// Lingua di chi usa questo capo (una di `ters_industry_chat::CHAT_LANGUAGES`).
     pub lang: String,
     /// File concessi dal cliente.
     pub files_allowed: bool,
@@ -38,7 +38,7 @@ pub struct LinkConfig {
     /// Traduttore (solo sul PC del tecnico).
     pub translator: Option<Translator>,
     /// Flusso della sessione: i file aspettano che la rete abbia spazio.
-    pub flow: Option<irss_transport::Flow>,
+    pub flow: Option<ters_industry_transport::Flow>,
     /// Dati per il rapporto PDF di fine sessione (`None`: nessun rapporto).
     pub report: Option<ReportContext>,
     /// Stato dei file condiviso con la finestra (`None`: stato interno).
@@ -93,7 +93,7 @@ fn saved_files_path() -> PathBuf {
     let home = std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
         .unwrap_or_else(|| ".".into());
-    PathBuf::from(home).join("IRSS-cartella-file")
+    PathBuf::from(home).join("TERS-Industry-cartella-file")
 }
 
 fn saved_files_dir() -> Option<PathBuf> {
@@ -166,7 +166,7 @@ fn signed_copy(author: &str, ev: &ChatEvent, lang: &str) -> Option<Outgoing> {
     };
     let text = format!("[{author}{mark}] {text}")
         .chars()
-        .take(irss_chat::MAX_TEXT)
+        .take(ters_industry_chat::MAX_TEXT)
         .collect();
     let w = ChatWire::Message {
         id: 0,
@@ -267,7 +267,7 @@ impl ChatLink {
                 show: show.clone(),
             };
             let h = std::thread::Builder::new()
-                .name("irss-traduzione".into())
+                .name("ters-industry-traduzione".into())
                 .spawn(move || worker.run(rx))
                 .ok();
             (h.as_ref().map(|_| tx), h)
@@ -325,7 +325,7 @@ impl ChatLink {
                 ChatWire::Report { .. }
                 | ChatWire::PhoneInvite { .. }
                 | ChatWire::PhoneState { .. },
-            ) => Err(irss_chat::ChatError::NotAllowed(
+            ) => Err(ters_industry_chat::ChatError::NotAllowed(
                 "from an invited technician",
             )),
             Ok(w) => c.chat.receive(w),
@@ -348,7 +348,7 @@ impl ChatLink {
         }
         drop(g);
         match ev {
-            Ok(ChatEvent::Hello { .. }) | Err(irss_chat::ChatError::Repeated) => {}
+            Ok(ChatEvent::Hello { .. }) | Err(ters_industry_chat::ChatError::Repeated) => {}
             Ok(ChatEvent::ControlRequest) => {
                 (self.show)(Line::System(format!("{name} asks for mouse and keyboard")));
                 (self.show)(Line::ControlRequest);
@@ -578,12 +578,12 @@ impl ChatLink {
         let r = ChatWire::from_bytes(bytes).and_then(|w| {
             self.chat
                 .lock()
-                .map_err(|_| irss_chat::ChatError::Invalid)?
+                .map_err(|_| ters_industry_chat::ChatError::Invalid)?
                 .receive(w)
         });
         let copy = r.as_ref().ok().and_then(|ev| self.host_copy(author, ev));
         match r {
-            Err(irss_chat::ChatError::Repeated) => {}
+            Err(ters_industry_chat::ChatError::Repeated) => {}
             Ok(ChatEvent::Report {
                 text,
                 lang,
@@ -694,7 +694,7 @@ impl ChatLink {
         };
         let show = self.show.clone();
         let spawned = std::thread::Builder::new()
-            .name("irss-rapporto".into())
+            .name("ters-industry-rapporto".into())
             .spawn(move || {
                 let line = match crate::report::save(&data) {
                     Ok(p) => f1(tx.rapporto_salvato, p.display()),
@@ -918,7 +918,7 @@ impl TrWorker {
                     }
                 };
                 let t = (|| {
-                    Ok::<_, irss_translate::TranslateError>(ReportText {
+                    Ok::<_, ters_industry_translate::TranslateError>(ReportText {
                         problem: one(&text.problem)?,
                         cause: one(&text.cause)?,
                         solution: one(&text.solution)?,
@@ -987,7 +987,7 @@ impl TrWorker {
 
 /// Dimensione, durata, velocità e impronta di un file arrivato o inviato:
 /// compare sotto il file nella chat e finisce nel registro di sessione.
-fn file_note(r: &irss_files::FileRecord) -> Line {
+fn file_note(r: &ters_industry_files::FileRecord) -> Line {
     let speed = if r.millis > 0 {
         let mbs = r.size as f64 / 1e6 / (r.millis as f64 / 1000.0);
         format!(" in {:.1} s ({mbs:.1} MB/s)", r.millis as f64 / 1000.0)
@@ -1136,7 +1136,7 @@ pub fn parse_console(line: &str) -> Result<Option<ChatAction>, String> {
         } else {
             Err(format!(
                 "usage: /lingua {}",
-                irss_chat::CHAT_LANGUAGES.join("|")
+                ters_industry_chat::CHAT_LANGUAGES.join("|")
             ))
         };
     }
@@ -1156,7 +1156,7 @@ pub fn parse_console(line: &str) -> Result<Option<ChatAction>, String> {
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
-    use irss_translate::{Engine, Glossary, ModelStore, TranslateError};
+    use ters_industry_translate::{Engine, Glossary, ModelStore, TranslateError};
     use std::path::Path;
     use std::time::Duration;
 
@@ -1180,7 +1180,7 @@ mod tests {
         for f in [
             "config.json",
             "model.safetensors",
-            "vocab.irss.json",
+            "vocab.ters-industry.json",
             "ATTRIBUZIONE.txt",
         ] {
             std::fs::write(dir.join(f), f).unwrap();
@@ -1235,7 +1235,7 @@ mod tests {
         for p in ["it-de", "de-it", "it-fr", "fr-it"] {
             fake_model(models.path(), p);
         }
-        let tr = irss_translate::Translator::with_loader(
+        let tr = ters_industry_translate::Translator::with_loader(
             ModelStore::open(models.path()),
             Glossary::default(),
             Box::new(|dir| {
@@ -1382,7 +1382,7 @@ mod tests {
         let models = tempfile::tempdir().unwrap();
         fake_model(models.path(), "it-de");
         fake_model(models.path(), "de-it");
-        let tr = irss_translate::Translator::with_loader(
+        let tr = ters_industry_translate::Translator::with_loader(
             ModelStore::open(models.path()),
             Glossary::default(),
             Box::new(|dir| {

@@ -4,7 +4,7 @@
 //! quando ci sarà l'hardware. Fino ad allora [`PivKey::open`] rifiuta.
 
 use crate::{HwKey, HwKeyError};
-use irss_core_crypto::{CryptoError, PublicKey, Signer};
+use ters_industry_core_crypto::{CryptoError, PublicKey, Signer};
 
 /// Chiave PIV. Oggi non si può aprire: manca l'hardware.
 #[allow(dead_code)]
@@ -33,7 +33,7 @@ impl Signer for PivKey {
 }
 
 impl crate::HardwareKey for PivKey {
-    fn certificate(&self) -> Result<irss_proto::Certificate, HwKeyError> {
+    fn certificate(&self) -> Result<ters_industry_proto::Certificate, HwKeyError> {
         Err(HwKeyError::Corrupt(
             "PIV: the real YubiKey is required; PC/SC comes later".into(),
         ))

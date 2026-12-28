@@ -1,10 +1,10 @@
-//! Configurazione della finestra del centralino: `irss-server.cfg` accanto
+//! Configurazione della finestra del centralino: `ters-industry-server.cfg` accanto
 //! al programma. Senza file si usano i percorsi della cartella del programma.
 
 use std::path::{Path, PathBuf};
 
 /// Nome del file di configurazione.
-pub const FILE_NAME: &str = "irss-server.cfg";
+pub const FILE_NAME: &str = "ters-industry-server.cfg";
 
 /// Impostazioni della finestra del centralino.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13,7 +13,7 @@ pub struct Config {
     pub ascolta: String,
     /// Certificato del centralino.
     pub cert_server: PathBuf,
-    /// Radice di fiducia IRSS.
+    /// Radice di fiducia TERS Industry.
     pub radice: PathBuf,
     /// Elenco di revoca.
     pub revoche: PathBuf,
@@ -37,7 +37,7 @@ impl Config {
             radice: base.join("ca").join("radice.anchor"),
             revoche: base.join("ca").join("revoche.crl"),
             dati: base.join("dati"),
-            abbandono_secs: irss_server::ABANDON_DEFAULT,
+            abbandono_secs: ters_industry_server::ABANDON_DEFAULT,
         }
     }
 
@@ -107,10 +107,10 @@ impl Config {
             let secs: u64 = v
                 .parse()
                 .map_err(|_| "abbandono-secs: numero non valido".to_string())?;
-            if secs < irss_server::ABANDON_MIN {
+            if secs < ters_industry_server::ABANDON_MIN {
                 return Err(format!(
                     "abbandono-secs: minimo {}, sopra resume-secs",
-                    irss_server::ABANDON_MIN
+                    ters_industry_server::ABANDON_MIN
                 ));
             }
             cfg.abbandono_secs = secs;
@@ -132,9 +132,9 @@ pub fn exe_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-/// Programma `irss-ca-tool` accanto al centralino, se c'è.
+/// Programma `ters-industry-ca-tool` accanto al centralino, se c'è.
 pub fn find_ca_tool(dir: &Path) -> Option<PathBuf> {
-    for name in ["irss-ca-tool.exe", "irss-ca-tool"] {
+    for name in ["ters-industry-ca-tool.exe", "ters-industry-ca-tool"] {
         let p = dir.join(name);
         if p.is_file() {
             return Some(p);
@@ -150,7 +150,7 @@ mod tests {
 
     #[test]
     fn parse_relativo_e_commenti() {
-        let base = Path::new("/tmp/irss");
+        let base = Path::new("/tmp/ters-industry");
         let cfg = Config::parse(
             "# prova\nascolta = 127.0.0.1:4433\ncert-server = server.der\nradice = ca/radice.anchor\n",
             base,

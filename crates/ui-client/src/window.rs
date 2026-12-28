@@ -5,11 +5,11 @@
 use crate::session::{UserCmd, tech_input_recent};
 use eframe::egui;
 use egui::RichText;
-use irss_proto::Profile;
-use irss_ui_common::art::{self, Icon};
-use irss_ui_common::party::PartyClick;
-use irss_ui_common::testi::{EN, Testi, f1, f2};
-use irss_ui_common::{
+use ters_industry_proto::Profile;
+use ters_industry_ui_common::art::{self, Icon};
+use ters_industry_ui_common::party::PartyClick;
+use ters_industry_ui_common::testi::{EN, Testi, f1, f2};
+use ters_industry_ui_common::{
     ChatAction, ChatLog, ChatWindow, PhoneStatus, Role, bold, save_pasted_image, theme,
 };
 use std::sync::{Arc, Mutex};
@@ -26,19 +26,19 @@ pub struct ClientShared {
     /// Per ridisegnare la finestra.
     pub ctx: Option<egui::Context>,
     /// Stato dei file della sessione.
-    pub files: Arc<Mutex<irss_ui_common::FilesUi>>,
+    pub files: Arc<Mutex<ters_industry_ui_common::FilesUi>>,
     /// Partecipanti della sessione condivisa.
-    pub party: Option<irss_proto::PartyView>,
+    pub party: Option<ters_industry_proto::PartyView>,
     /// Richiesta di un collega in attesa di «Accetta».
-    pub pending: Option<irss_proto::PendingView>,
+    pub pending: Option<ters_industry_proto::PendingView>,
     /// Risposta all'invito, con la richiesta che il cliente aveva davanti.
-    pub invite_answer: Option<(irss_proto::PendingView, bool)>,
+    pub invite_answer: Option<(ters_industry_proto::PendingView, bool)>,
     /// Azione dell'operatore sulla barra partecipanti.
     pub party_click: Option<PartyClick>,
     /// Canali dei tecnici invitati.
     pub hub: Option<crate::session::GuestHub>,
     /// Comandi di sessione applicati (video, privacy, mouse locale, file).
-    pub session: irss_screen::SessionWant,
+    pub session: ters_industry_screen::SessionWant,
     /// Ultimo tecnico sul puntatore: nome e posizione 0..=65535.
     pub actor: Option<(String, u16, u16)>,
 }
@@ -157,13 +157,13 @@ impl SessionView {
 
     fn end(&mut self) {
         // Percorso proprio: non dipende dalla coda della chat. Un secondo clic riprova.
-        irss_input::request_operator_stop();
+        ters_industry_input::request_operator_stop();
         let _ = self.cmds.try_send(UserCmd::End);
         self.ended = true;
     }
 
     fn local_end(hit: &egui::Response) -> bool {
-        irss_input::local_activation(hit.clicked(), hit.clicked_by(egui::PointerButton::Primary))
+        ters_industry_input::local_activation(hit.clicked(), hit.clicked_by(egui::PointerButton::Primary))
     }
 
     fn publish_end(ui: &egui::Ui, rect: egui::Rect) {
@@ -177,7 +177,7 @@ impl SessionView {
         let y0 = ((origin.y + rect.min.y) * ppp).round() as i32;
         let x1 = ((origin.x + rect.max.x) * ppp).round() as i32;
         let y1 = ((origin.y + rect.max.y) * ppp).round() as i32;
-        irss_input::set_end_rect(x0, y0, x1, y1);
+        ters_industry_input::set_end_rect(x0, y0, x1, y1);
     }
 
     fn publish_phone(ui: &egui::Ui, rect: egui::Rect) {
@@ -191,7 +191,7 @@ impl SessionView {
         let y0 = ((origin.y + rect.min.y) * ppp).round() as i32;
         let x1 = ((origin.x + rect.max.x) * ppp).round() as i32;
         let y1 = ((origin.y + rect.max.y) * ppp).round() as i32;
-        irss_input::set_phone_rect(x0, y0, x1, y1);
+        ters_industry_input::set_phone_rect(x0, y0, x1, y1);
     }
 
     fn set_control(&mut self, on: bool) {
@@ -231,7 +231,7 @@ impl SessionView {
         ctx.show_viewport_immediate(
             id,
             egui::ViewportBuilder::default()
-                .with_title("TERS")
+                .with_title("TERS Industry Client")
                 .with_inner_size([460.0, 56.0])
                 .with_min_inner_size([360.0, 48.0])
                 .with_resizable(false)
@@ -293,7 +293,7 @@ impl SessionView {
 
     /// Disegna la vista. A sessione chiusa restituisce la scelta del cliente.
     pub fn draw(&mut self, ui: &mut egui::Ui) -> Option<EndChoice> {
-        irss_input::poll_operator_stop();
+        ters_industry_input::poll_operator_stop();
         let ctx = ui.ctx().clone();
         let shared_arc = self.shared.clone();
         let Ok(mut shared) = shared_arc.lock() else {
@@ -341,7 +341,7 @@ impl SessionView {
             drop(shared);
             let used = self.ever_enabled;
             self.bar_shown = false;
-            irss_input::set_end_rect(0, 0, 0, 0);
+            ters_industry_input::set_end_rect(0, 0, 0, 0);
             return self.summary(ui, reason, elapsed, summary, used);
         }
         let control_on = shared.log.control_enabled();
@@ -499,7 +499,7 @@ impl SessionView {
                 // potrebbe essere suo.
                 let click = ui
                     .add_enabled_ui(!locked, |ui| {
-                        irss_ui_common::party::bar(ui, &party, true, &self.info.machine)
+                        ters_industry_ui_common::party::bar(ui, &party, true, &self.info.machine)
                     })
                     .inner;
                 if let Some(click) = click {
@@ -566,7 +566,7 @@ impl SessionView {
         } else {
             egui::Panel::right("chat-rail-cliente")
                 .resizable(false)
-                .exact_size(irss_ui_common::CHAT_RAIL)
+                .exact_size(ters_industry_ui_common::CHAT_RAIL)
                 .frame(
                     egui::Frame::new()
                         .fill(theme::SIDE())
@@ -648,7 +648,7 @@ impl SessionView {
             self.show_session_bar(&ctx, recording);
         } else {
             self.bar_shown = false;
-            irss_input::set_end_rect(0, 0, 0, 0);
+            ters_industry_input::set_end_rect(0, 0, 0, 0);
         }
         self.mark_rec_if_drawn();
         None
@@ -687,7 +687,7 @@ impl SessionView {
         }
     }
 
-    /// Chi è collegato, verificato dal certificato IRSS.
+    /// Chi è collegato, verificato dal certificato TERS Industry Industry.
     fn who(&self, ui: &mut egui::Ui) {
         let t = self.t;
         ui.horizontal(|ui| {
@@ -786,7 +786,7 @@ impl SessionView {
             ui.set_width(ui.available_width());
             ui.label(theme::kicker(t.tel_titolo, theme::INFO()));
             if !st.connected {
-                irss_input::set_phone_rect(0, 0, 0, 0);
+                ters_industry_input::set_phone_rect(0, 0, 0, 0);
             }
             if st.connected {
                 ui.horizontal(|ui| {
@@ -996,7 +996,7 @@ impl SessionView {
                         if ui
                             .add_enabled(
                                 self.notes.is_some(),
-                                egui::Button::new(t.chiudi_irss).min_size(egui::vec2(
+                                egui::Button::new(t.chiudi_ters_industry).min_size(egui::vec2(
                                     theme::fit_width(160.0, ui.available_width()),
                                     48.0,
                                 )),

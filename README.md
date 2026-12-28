@@ -92,7 +92,7 @@ Il progetto segue come riferimento IEC 62443-4-1, IEC 62443-4-2 e il Cyber Resil
 
 ## Nome
 
-Il progetto si chiamava IRSS. Il vecchio nome è ancora in crate, comandi, script e in parte dei documenti: si cambia tutto insieme in un lavoro dedicato.
+Il progetto si chiamava TERS Industry. Il vecchio nome è ancora in crate, comandi, script e in parte dei documenti: si cambia tutto insieme in un lavoro dedicato.
 
 ## Licenza
 

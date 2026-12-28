@@ -3,7 +3,7 @@
 //! In sviluppo sta in un file accanto alla chiave simulata. Il TPM vero arriva dopo.
 
 use crate::HwKeyError;
-use irss_core_crypto::{PublicKey, Signer, SoftKey};
+use ters_industry_core_crypto::{PublicKey, Signer, SoftKey};
 use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
 
@@ -24,7 +24,7 @@ impl InstallIdentity {
         let id_path = dir.join(ID_FILE);
         let key_path = dir.join(KEY_FILE);
         if id_path.is_file() && key_path.is_file() {
-            irss_core_crypto::restrict_secret_file(&key_path)?;
+            ters_industry_core_crypto::restrict_secret_file(&key_path)?;
             let id = std::fs::read_to_string(&id_path)?.trim().to_string();
             if id.is_empty() {
                 return Err(HwKeyError::Corrupt(
@@ -37,10 +37,10 @@ impl InstallIdentity {
         }
         let key = SoftKey::generate()?;
         let mut raw = [0u8; 16];
-        irss_core_crypto::random_bytes(&mut raw).map_err(HwKeyError::Crypto)?;
-        let id = format!("inst-{}", irss_core_crypto::hex(&raw));
+        ters_industry_core_crypto::random_bytes(&mut raw).map_err(HwKeyError::Crypto)?;
+        let id = format!("inst-{}", ters_industry_core_crypto::hex(&raw));
         std::fs::write(&id_path, format!("{id}\n"))?;
-        irss_core_crypto::write_secret_file(&key_path, &key.secret())?;
+        ters_industry_core_crypto::write_secret_file(&key_path, &key.secret())?;
         Ok(Self { id, key })
     }
 
@@ -55,7 +55,7 @@ impl Signer for InstallIdentity {
         self.key.public_key()
     }
 
-    fn sign_prehash(&self, digest: &[u8; 32]) -> Result<Vec<u8>, irss_core_crypto::CryptoError> {
+    fn sign_prehash(&self, digest: &[u8; 32]) -> Result<Vec<u8>, ters_industry_core_crypto::CryptoError> {
         self.key.sign_prehash(digest)
     }
 }

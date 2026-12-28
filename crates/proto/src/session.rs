@@ -2,7 +2,7 @@
 
 use crate::signed::{Signed, from_cbor, to_cbor};
 use crate::{FORMAT_VERSION, ProtoError};
-use irss_core_crypto::{Domain, PublicKey, Signer};
+use ters_industry_core_crypto::{Domain, PublicKey, Signer};
 use serde::{Deserialize, Serialize};
 
 /// Profilo di accesso. Il cliente può solo ridurlo.

@@ -3,15 +3,15 @@
 //! La finestra e il comando `collega` usano lo stesso flusso.
 
 use crate::rete::{Channel, MachineIdentity, Net, Started};
-use irss_core_crypto::{Signer, hex, random_bytes, sha256};
-use irss_hwkey_client::sim::SimUsbKey;
-use irss_hwkey_client::{HardwareKey, HwKey, InstallIdentity};
-use irss_proto::{
+use ters_industry_core_crypto::{Signer, hex, random_bytes, sha256};
+use ters_industry_hwkey_client::sim::SimUsbKey;
+use ters_industry_hwkey_client::{HardwareKey, HwKey, InstallIdentity};
+use ters_industry_proto::{
     ApiRequest, ApiResponse, CertKind, Certificate, CodePart, CodePolicy, ConnectClaim,
     ConnectRole, ConsentGrant, PendingConnectView, SecretCode,
 };
-use irss_transport::client_api::{call, login, server_now};
-use irss_transport::{
+use ters_industry_transport::client_api::{call, login, server_now};
+use ters_industry_transport::{
     CloseReason, PeerIdentity, RelayClient, Role, establish_on_relay, run_session,
 };
 use std::path::Path;
@@ -31,7 +31,7 @@ pub struct OpenCustomer {
 /// Apre la chiave simulata senza PIN e verifica il certificato.
 pub fn open_customer(usb: &Path, net: &Net) -> Result<OpenCustomer, String> {
     let key = SimUsbKey::open_without_pin(usb).map_err(|e| e.to_string())?;
-    irss_hwkey_client::presence_check(&key).map_err(|e| e.to_string())?;
+    ters_industry_hwkey_client::presence_check(&key).map_err(|e| e.to_string())?;
     let cert = Certificate::from_bytes(
         &std::fs::read(key.cert_path())
             .map_err(|_| "the machine certificate is missing from the key")?,
@@ -296,7 +296,7 @@ pub async fn wait_for_window(
         let mut born = std::time::Instant::now();
         send(WindowUpdate::Code {
             shown: first.grouped(),
-            left: irss_proto::connect::CODE_TTL_SECS,
+            left: ters_industry_proto::connect::CODE_TTL_SECS,
         });
         loop {
             if ctl.stop.load(Ordering::Relaxed) {
@@ -308,7 +308,7 @@ pub async fn wait_for_window(
                 send(WindowUpdate::KeyRemoved);
                 return Err("customer key removed".into());
             }
-            let left = irss_proto::connect::CODE_TTL_SECS.saturating_sub(born.elapsed().as_secs());
+            let left = ters_industry_proto::connect::CODE_TTL_SECS.saturating_sub(born.elapsed().as_secs());
             if left == 0 || ctl.new_code.swap(false, Ordering::Relaxed) {
                 let _ = revoke(&mut api, token, &open, &first).await;
                 if left == 0 {
@@ -332,7 +332,7 @@ pub async fn wait_for_window(
                 born = std::time::Instant::now();
                 send(WindowUpdate::Code {
                     shown: first.grouped(),
-                    left: irss_proto::connect::CODE_TTL_SECS,
+                    left: ters_industry_proto::connect::CODE_TTL_SECS,
                 });
                 continue;
             }
@@ -538,7 +538,7 @@ pub async fn hold(net: &Net, open: &OpenCustomer, linked: Linked) -> Result<(), 
             presence,
             &mut out_rx,
             ev_tx,
-            irss_transport::Flow::default(),
+            ters_industry_transport::Flow::default(),
         )
         .await;
         drop(out_tx);
@@ -590,11 +590,11 @@ pub async fn cli(args: &[String]) -> Result<(), String> {
         server: req("--server")?,
         cert_server: std::fs::read(req("--cert-server")?).map_err(|e| e.to_string())?,
         proxy: opt("--proxy"),
-        anchor: irss_proto::TrustAnchor::from_bytes(
+        anchor: ters_industry_proto::TrustAnchor::from_bytes(
             &std::fs::read(req("--radice")?).map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string())?,
-        crl: irss_proto::RevocationList::from_bytes(
+        crl: ters_industry_proto::RevocationList::from_bytes(
             &std::fs::read(req("--revoche")?).map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string())?,
@@ -661,7 +661,7 @@ async fn resume(net: &Net, open: &OpenCustomer, linked: &Resume<'_>) -> Result<C
 }
 
 async fn register(
-    api: &mut irss_transport::ApiClient,
+    api: &mut ters_industry_transport::ApiClient,
     token: [u8; 16],
     open: &OpenCustomer,
 ) -> Result<CodePart, String> {
@@ -702,7 +702,7 @@ async fn register(
 }
 
 async fn revoke(
-    api: &mut irss_transport::ApiClient,
+    api: &mut ters_industry_transport::ApiClient,
     token: [u8; 16],
     open: &OpenCustomer,
     first: &CodePart,
@@ -738,7 +738,7 @@ fn verify_technician(
     open: &OpenCustomer,
     pending: &PendingConnectView,
     offset: i64,
-) -> Result<irss_proto::CertBody, String> {
+) -> Result<ters_industry_proto::CertBody, String> {
     let cert = Certificate::from_bytes(&pending.cert).map_err(|e| e.to_string())?;
     let body = cert
         .verify(
@@ -753,7 +753,7 @@ fn verify_technician(
     }
     let first = SecretCode(pending.first.0.clone());
     let second = SecretCode(pending.second.0.clone());
-    let fields = irss_server_fields(&first, &second, &pending.cert, &pending.ephemeral);
+    let fields = ters_industry_server_fields(&first, &second, &pending.cert, &pending.ephemeral);
     let claim = claim(
         "ConnectRequest",
         ConnectRole::Technician,
@@ -764,7 +764,7 @@ fn verify_technician(
         fields,
     );
     let public =
-        irss_core_crypto::PublicKey::from_sec1(&body.public_key).map_err(|e| e.to_string())?;
+        ters_industry_core_crypto::PublicKey::from_sec1(&body.public_key).map_err(|e| e.to_string())?;
     claim
         .verify(&public, &pending.hw_sig)
         .map_err(|_| "identity rejected".to_string())?;
@@ -773,7 +773,7 @@ fn verify_technician(
 }
 
 async fn consent(
-    api: &mut irss_transport::ApiClient,
+    api: &mut ters_industry_transport::ApiClient,
     token: [u8; 16],
     open: &OpenCustomer,
     pending: &PendingConnectView,
@@ -826,7 +826,7 @@ async fn consent(
 }
 
 async fn challenge(
-    api: &mut irss_transport::ApiClient,
+    api: &mut ters_industry_transport::ApiClient,
     token: [u8; 16],
 ) -> Result<[u8; 32], String> {
     match call(api, &ApiRequest::ConnectChallenge { token }).await? {
@@ -907,7 +907,7 @@ pub async fn watch_invites(
             continue;
         };
         let expired = current.as_ref().is_some_and(|(_, born)| {
-            born.elapsed().as_secs() >= irss_proto::connect::CODE_TTL_SECS
+            born.elapsed().as_secs() >= ters_industry_proto::connect::CODE_TTL_SECS
         });
         if current.is_none() || expired {
             if let Some((old, _)) = current.take() {
@@ -941,7 +941,7 @@ pub async fn watch_invites(
                 {
                     p.hub.accept(view.session_id, &view.technician);
                     if let Ok(mut s) = shared.lock() {
-                        s.log.push(irss_ui_common::Line::System(format!(
+                        s.log.push(ters_industry_ui_common::Line::System(format!(
                             "{} connected",
                             view.technician
                         )));
@@ -983,7 +983,7 @@ fn claim(
     }
 }
 
-fn irss_server_fields(
+fn ters_industry_server_fields(
     first: &SecretCode,
     second: &SecretCode,
     cert: &[u8],

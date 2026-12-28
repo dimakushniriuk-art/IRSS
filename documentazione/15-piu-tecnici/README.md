@@ -28,24 +28,24 @@ Due tecnici insieme, con codice di invito e schermo del cliente. La schermata so
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `7edd46d99e8bf727b6de68529eccd71bd32a51957729462dd5d918751160cf70`
+- Impronta dei sorgenti: `f3900374d2dcf98aa1364a82eed5f0843dd2b81de03f9618b99f1ed6334a33bb`
 - Sorgenti: `crates/server`, `crates/ui-common`, `crates/ui-tech`, `crates/ui-client`
-- Programmi: `irss-ui-tech`, `irss-ui-client`
+- Programmi: `ters-industry-technician`, `ters-industry-client`
 
-### Comandi di `irss-ui-tech`
+### Comandi di `ters-industry-technician`
 
 ```
-irss-ui-tech: technician program (phase 0)
+ters-industry-technician: technician program (phase 0)
 
 Commands:
   (none) | finestra [--config FILE]
       full window: insert the key, enter the customer's short code, connect
       after the customer allows access. Without a valid key no window appears.
-      Settings in irss-tecnico.cfg next to the program (see docs/interfaccia-tecnico.md).
+      Settings in ters-industry-tecnico.cfg next to the program (see docs/interfaccia-tecnico.md).
   assisti --server IP:PORT --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE --codice CODE [--profilo vista|controllo|completo] [--senza-finestra] [--cartella-file DIR] [--lingua CODE] [--modelli DIR] [--chiave-registri FILE]
       like the window, but all from the command line (automatic tests).
       --senza-finestra: chat and files only in the terminal. Received files and file
-      log in --cartella-file (default: IRSS-ricevuti in the user's folder).
+      log in --cartella-file (default: TERS-Industry-ricevuti in the user's folder).
       --lingua: technician's chat language (default it). --modelli: folder of the OPUS-MT
       translation models (default: modelli-traduzione next to the program).
       --chiave-registri: public log key; at the end of the session the log is signed,
@@ -56,16 +56,16 @@ Commands:
       the encrypted channel.
 ```
 
-### Comandi di `irss-ui-client`
+### Comandi di `ters-industry-client`
 
 ```
-irss-ui-client: customer program
+ters-industry-client: customer program
 
 Commands:
   (none) | finestra [--config FILE]
       full window: insert the key, give support the short code, allow full or
       partial access. Without a valid key no window appears.
-      Settings in irss-cliente.cfg next to the program (or --config FILE).
+      Settings in ters-industry-cliente.cfg next to the program (or --config FILE).
   qr --usb DIR --pin P [--server IP:PORT --cert-server FILE]
       creates the support code signed by the key (with --server it uses the broker clock)
   attendi --server IP:PORT --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE [--schermo-finto] [--senza-perdita] [--cartella-file DIR] [--senza-finestra] [--lingua CODE] [--chiave-registri FILE]
@@ -74,7 +74,7 @@ Commands:
       removing the key closes everything at once. --schermo-finto: test image and input
       only printed (automatic outside Windows). Screen: VP8 video while moving, sharp
       as soon as it stops; --senza-perdita: always sharp (more bandwidth). Received files and file
-      log in --cartella-file (default: IRSS-ricevuti in the user's folder).
+      log in --cartella-file (default: TERS-Industry-ricevuti in the user's folder).
       During the session a window opens with chat and «End»
       (--senza-finestra: everything in the terminal). --lingua: customer's chat language
       (default en): the technician translates their messages into it; safety texts arrive

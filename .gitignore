@@ -9,7 +9,7 @@
 *.cbor
 *.anchor
 *.crl
-*.irsslog
+*.terslog
 .env
 /ca/
 /dati/
@@ -21,7 +21,7 @@
 **/chiave-admin/
 /server.der
 /pacchetto/
-**/IRSS-SIM/
+**/TERS-INDUSTRY-SIM/
 **/pin-prova/
 *.pin
 registro-chiavette.log

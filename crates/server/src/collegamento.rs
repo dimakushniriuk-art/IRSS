@@ -7,8 +7,8 @@ use crate::{
     AcceptedSession, Broker, BrokerError, DECISION_TIMEOUT, Id, Request, RequestState, RequestView,
     SESSION_LIVE,
 };
-use irss_core_crypto::{hex, sha256};
-use irss_proto::{
+use ters_industry_core_crypto::{hex, sha256};
+use ters_industry_proto::{
     CertKind, Certificate, CodePart, ConnectRole, ConnectWait, ConsentGrant, PendingConnectView,
     Profile, SecretCode,
 };
@@ -176,7 +176,7 @@ impl Broker {
             return Err(self.tech_fail(now, &tech, "non autorizzato"));
         }
         let room = self.live_connect_room(&machine.subject);
-        if room.is_some_and(|(_, n)| n >= irss_proto::MAX_CONNECT_TECHS) {
+        if room.is_some_and(|(_, n)| n >= ters_industry_proto::MAX_CONNECT_TECHS) {
             return Err(self.tech_fail(now, &tech, "stanza piena"));
         }
         if self
@@ -539,7 +539,7 @@ impl Broker {
         }
     }
 
-    fn machine_for_connect(&self, first: &CodePart) -> Option<irss_proto::CertBody> {
+    fn machine_for_connect(&self, first: &CodePart) -> Option<ters_industry_proto::CertBody> {
         self.codes.get(first)?;
         self.code_owners
             .get(first.as_normalized())

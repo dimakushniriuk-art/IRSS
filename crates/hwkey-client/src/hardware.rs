@@ -4,8 +4,8 @@
 //! Sulla simulazione il tocco è un flag di prova. Sulla YubiKey vera il tocco arriva in fase 6.
 
 use crate::{HwKey, HwKeyError};
-use irss_core_crypto::{Domain, Signer};
-use irss_proto::{
+use ters_industry_core_crypto::{Domain, Signer};
+use ters_industry_proto::{
     cert::{Certificate, RevocationList, TrustAnchor},
     connect::{ConnectRole, LocalCheck, local_challenge_ok},
 };
@@ -51,7 +51,7 @@ pub fn local_startup_check(
     }
     let cert = key.certificate()?;
     let mut challenge = [0u8; 32];
-    irss_core_crypto::random_bytes(&mut challenge).map_err(HwKeyError::Crypto)?;
+    ters_industry_core_crypto::random_bytes(&mut challenge).map_err(HwKeyError::Crypto)?;
     let sig = key.sign_presence(&challenge)?;
     local_challenge_ok(LocalCheck {
         cert: &cert,

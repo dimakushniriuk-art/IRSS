@@ -3,8 +3,8 @@
 use crate::TransportError;
 use crate::tls::{ephemeral_cert, inner_client_config, server_config};
 use crate::wire::{self, Wire};
-use irss_core_crypto::{Domain, Signer};
-use irss_proto::{CertBody, CertKind, Certificate, RevocationList, TrustAnchor};
+use ters_industry_core_crypto::{Domain, Signer};
+use ters_industry_proto::{CertBody, CertKind, Certificate, RevocationList, TrustAnchor};
 use rustls::pki_types::ServerName;
 use std::sync::Arc;
 use std::time::Duration;
@@ -176,7 +176,7 @@ where
     let (mut stream, exporter, datagram_key): (tokio_rustls::TlsStream<S>, [u8; 32], [u8; 32]) =
         match role {
             Role::Machine => {
-                let (cert, key) = ephemeral_cert("irss-machine")?;
+                let (cert, key) = ephemeral_cert("ters-industry-machine")?;
                 let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(server_config(
                     cert, key, INNER_ALPN,
                 )?));
@@ -196,7 +196,7 @@ where
             Role::Technician => {
                 let connector =
                     tokio_rustls::TlsConnector::from(Arc::new(inner_client_config(INNER_ALPN)?));
-                let name = ServerName::try_from("irss-machine")
+                let name = ServerName::try_from("ters-industry-machine")
                     .map_err(|e| TransportError::Tls(e.to_string()))?;
                 let s = connector.connect(name, io).await.map_err(tls_err)?;
                 let exp = s

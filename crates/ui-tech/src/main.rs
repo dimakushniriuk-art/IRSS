@@ -1,4 +1,4 @@
-//! IRSS - programma sul PC del tecnico.
+//! TERS Industry - programma sul PC del tecnico.
 //!
 //! Senza argomenti apre la finestra completa (chiave valida, codice breve,
 //! attesa del permesso del cliente, sessione). `assisti` resta per le prove.
@@ -31,17 +31,17 @@ mod rete;
 mod viewer;
 
 #[cfg_attr(not(feature = "sim-usb"), allow(dead_code))]
-const HELP: &str = "irss-ui-tech: technician program (phase 0)
+const HELP: &str = "ters-industry-technician: technician program (phase 0)
 
 Commands:
   (none) | finestra [--config FILE]
       full window: insert the key, enter the customer's short code, connect
       after the customer allows access. Without a valid key no window appears.
-      Settings in irss-tecnico.cfg next to the program (see docs/interfaccia-tecnico.md).
+      Settings in ters-industry-tecnico.cfg next to the program (see docs/interfaccia-tecnico.md).
   assisti --server IP:PORT --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE --codice CODE [--profilo vista|controllo|completo] [--senza-finestra] [--cartella-file DIR] [--lingua CODE] [--modelli DIR] [--chiave-registri FILE]
       like the window, but all from the command line (automatic tests).
       --senza-finestra: chat and files only in the terminal. Received files and file
-      log in --cartella-file (default: IRSS-ricevuti in the user's folder).
+      log in --cartella-file (default: TERS-Industry-ricevuti in the user's folder).
       --lingua: technician's chat language (default it). --modelli: folder of the OPUS-MT
       translation models (default: modelli-traduzione next to the program).
       --chiave-registri: public log key; at the end of the session the log is signed,
@@ -101,24 +101,24 @@ fn gui(args: &[String]) -> Result<(), String> {
         };
         let found = rete::find_tech_keys(&roots);
         let Some(root) = found.first() else {
-            return Err("Insert your TERS key.".into());
+            return Err("Insert your TERS Industry key.".into());
         };
         collega::open_tech(root, &net)?;
     }
-    let fonts = irss_ui_common::system_fonts().ok_or("no system font found for the window")?;
+    let fonts = ters_industry_ui_common::system_fonts().ok_or("no system font found for the window")?;
     let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     let handle = rt.handle().clone();
     let busy = std::sync::Arc::new(());
     let app_busy = busy.clone();
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_title("TERS - Technician")
+            .with_title("TERS Industry Technician")
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([520.0, 420.0]),
         ..Default::default()
     };
     let result = eframe::run_native(
-        "IRSS",
+        "TERS Industry",
         options,
         Box::new(move |cc| {
             cc.egui_ctx.set_fonts(fonts);
@@ -164,19 +164,19 @@ fn assisti(args: &[String]) -> Result<(), String> {
         language,
     } = acc;
     let client = std::sync::Arc::new(client);
-    let rec = irss_ui_common::Recorder::new(session_id, "tecnico", &me, &machine);
+    let rec = ters_industry_ui_common::Recorder::new(session_id, "tecnico", &me, &machine);
     rec.event(&format!(
         "session opened with {machine}: {}",
         granted.describe()
     ));
     let files_dir = opt("--cartella-file")
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| irss_ui_common::session_files_dir(config::default_files_dir()));
+        .unwrap_or_else(|| ters_industry_ui_common::session_files_dir(config::default_files_dir()));
     let lang = opt("--lingua").unwrap_or_else(|| "it".into());
-    if !irss_translate::is_supported(&lang) {
+    if !ters_industry_translate::is_supported(&lang) {
         return Err(format!(
             "unsupported chat language: {lang} ({})",
-            irss_translate::LANGS.join(", ")
+            ters_industry_translate::LANGS.join(", ")
         ));
     }
     let link_cfg = rete::link_config(
@@ -258,14 +258,14 @@ fn assisti(args: &[String]) -> Result<(), String> {
 async fn headless(
     channel: rete::Channel,
     machine: &str,
-    link_cfg: irss_ui_common::LinkConfig,
-    rec: &irss_ui_common::Recorder,
+    link_cfg: ters_industry_ui_common::LinkConfig,
+    rec: &ters_industry_ui_common::Recorder,
     rejoin: Option<rete::TechRejoin>,
     presence: Option<std::sync::Arc<rete::TechIdentity>>,
-) -> irss_transport::CloseReason {
-    use irss_transport::console::console_lines;
-    use irss_transport::{Event, Outgoing, run_session, while_disconnected};
-    use irss_ui_common::{ChatLink, parse_console};
+) -> ters_industry_transport::CloseReason {
+    use ters_industry_transport::console::console_lines;
+    use ters_industry_transport::{Event, Outgoing, run_session, while_disconnected};
+    use ters_industry_ui_common::{ChatLink, parse_console};
     use std::sync::Arc;
     use tokio::sync::mpsc;
     println!("Commands: text = chat · /lingua CODE · /invia PATH · /fine");
@@ -307,7 +307,7 @@ async fn headless(
         let link = link.clone();
         let out = out_tx.clone();
         tokio::spawn(async move {
-            let mut dec = irss_screen::Decoder::new();
+            let mut dec = ters_industry_screen::Decoder::new();
             let mut updates = 0u64;
             while let Some(ev) = ev_rx.recv().await {
                 match ev {
@@ -333,7 +333,7 @@ async fn headless(
                     },
                     Event::Ctrl(b) if b == b"need-full" => dec.reset(),
                     Event::Ctrl(b) => {
-                        if let Some(code) = irss_proto::invite_from_ctrl(&b) {
+                        if let Some(code) = ters_industry_proto::invite_from_ctrl(&b) {
                             println!("Invite code: {code}");
                         }
                     }
@@ -397,14 +397,14 @@ fn windowed(
     channel: rete::Channel,
     info: viewer::SessionInfo,
     me: String,
-    link_cfg: irss_ui_common::LinkConfig,
-    rec: &irss_ui_common::Recorder,
+    link_cfg: ters_industry_ui_common::LinkConfig,
+    rec: &ters_industry_ui_common::Recorder,
     phone: cellulare::PhoneLink,
     rejoin: Option<rete::TechRejoin>,
     presence: Option<std::sync::Arc<rete::TechIdentity>>,
-) -> Result<irss_transport::CloseReason, String> {
-    use irss_transport::Outgoing;
-    use irss_ui_common::system_fonts;
+) -> Result<ters_industry_transport::CloseReason, String> {
+    use ters_industry_transport::Outgoing;
+    use ters_industry_ui_common::system_fonts;
     use std::sync::{Arc, Mutex};
     use viewer::{EndChoice, Shared, Viewer};
 
@@ -444,17 +444,17 @@ fn windowed(
     let out_tx = running.out.clone();
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_title(format!("TERS - {} · {}", info.customer, info.machine))
+            .with_title(format!("TERS Industry · {} · {}", info.customer, info.machine))
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([520.0, 420.0]),
         ..Default::default()
     };
     let result = eframe::run_native(
-        "IRSS",
+        "TERS Industry",
         options,
         Box::new(move |cc| {
             cc.egui_ctx.set_fonts(fonts);
-            irss_ui_common::theme::apply(&cc.egui_ctx);
+            ters_industry_ui_common::theme::apply(&cc.egui_ctx);
             if let Ok(mut s) = shared.lock() {
                 s.ctx = Some(cc.egui_ctx.clone());
             }
@@ -485,13 +485,13 @@ async fn connect(
 ) -> Result<
     (
         rete::Accepted,
-        irss_proto::Profile,
+        ters_industry_proto::Profile,
         std::sync::Arc<rete::TechIdentity>,
         rete::Net,
     ),
     String,
 > {
-    use irss_proto::Profile;
+    use ters_industry_proto::Profile;
     use std::path::PathBuf;
 
     let opt = |n: &str| {

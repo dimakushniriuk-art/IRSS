@@ -6,10 +6,10 @@
 
 use crate::misura::{DAY, cert, now};
 use crate::rete::{self, Link};
-use irss_core_crypto::{Signer, SoftKey};
-use irss_files::{FileWorker, Notice, WorkerConfig};
-use irss_proto::{CertKind, Env, RevocationList, TrustAnchor};
-use irss_transport::{
+use ters_industry_core_crypto::{Signer, SoftKey};
+use ters_industry_files::{FileWorker, Notice, WorkerConfig};
+use ters_industry_proto::{CertKind, Env, RevocationList, TrustAnchor};
+use ters_industry_transport::{
     Event, Flow, OpenRelay, Outgoing, PeerIdentity, RelayClient, RelayServer, Role,
     establish_on_relay, run_session,
 };

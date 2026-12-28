@@ -3,8 +3,8 @@
 //! programma.
 
 use eframe::egui;
-use irss_chat::ReportText;
-use irss_ui_common::theme;
+use ters_industry_chat::ReportText;
+use ters_industry_ui_common::theme;
 use std::path::{Path, PathBuf};
 
 /// Testi del rapporto mentre il tecnico li scrive.
@@ -42,7 +42,7 @@ impl ReportForm {
         if self.text.problem.is_empty()
             && let Some(f) = first
         {
-            self.text.problem = f.chars().take(irss_chat::MAX_REPORT_FIELD).collect();
+            self.text.problem = f.chars().take(ters_industry_chat::MAX_REPORT_FIELD).collect();
         }
     }
 
@@ -56,7 +56,7 @@ impl ReportForm {
                     .hint_text(hint)
                     .desired_rows(rows)
                     .desired_width(w)
-                    .char_limit(irss_chat::MAX_REPORT_FIELD)
+                    .char_limit(ters_industry_chat::MAX_REPORT_FIELD)
                     .margin(egui::Margin::symmetric(10, 8)),
             );
             ui.add_space(6.0);
@@ -80,7 +80,7 @@ impl ReportForm {
                     (theme::PANEL(), theme::TEXT())
                 };
                 ui.add(
-                    egui::Button::new(irss_ui_common::bold(text, 13.5).color(fg))
+                    egui::Button::new(ters_industry_ui_common::bold(text, 13.5).color(fg))
                         .fill(fill)
                         .stroke(egui::Stroke::new(
                             1.5,

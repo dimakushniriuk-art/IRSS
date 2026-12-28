@@ -63,7 +63,7 @@ pub fn seal_screen(
                 &nonce,
                 Payload {
                     msg: &plain,
-                    aad: b"irss-dgram",
+                    aad: b"ters-industry-dgram",
                 },
             )
             .map_err(|_| TransportError::Protocol("datagram encryption".into()))?;
@@ -94,7 +94,7 @@ pub fn open_datagram(
             &nonce,
             Payload {
                 msg: &data[NONCE_LEN..],
-                aad: b"irss-dgram",
+                aad: b"ters-industry-dgram",
             },
         )
         .ok()?;

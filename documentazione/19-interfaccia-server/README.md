@@ -1,14 +1,14 @@
 # Interfaccia del server
 
-`irss-server` senza argomenti apre la finestra del centralino e lo accende. Non serve la riga di comando. La finestra dice se il centralino è acceso, su quale indirizzo ascolta e lo stato di registro, archivio ed elenco di revoca.
+`ters-industry-server` senza argomenti apre la finestra del centralino e lo accende. Non serve la riga di comando. La finestra dice se il centralino è acceso, su quale indirizzo ascolta e lo stato di registro, archivio ed elenco di revoca.
 
 Lasciare aperta la finestra: se si chiude, il server si spegne. Cliente e tecnico si collegano a questo centralino.
 
-Senza `irss-server.cfg` usa la cartella del programma: `ca/`, `dati/` e `server.der`, in ascolto su `127.0.0.1:4433`. Se manca la CA di sviluppo e nella stessa cartella c’è `irss-ca-tool`, la crea. Il file di configurazione rifiuta chiavi ripetute, valori vuoti e chiavi sconosciute, come i file del cliente e del tecnico. Il comando `avvia` resta per chi lavora da terminale.
+Senza `ters-industry-server.cfg` usa la cartella del programma: `ca/`, `dati/` e `server.der`, in ascolto su `127.0.0.1:4433`. Se manca la CA di sviluppo e nella stessa cartella c’è `ters-industry-ca-tool`, la crea. Il file di configurazione rifiuta chiavi ripetute, valori vuoti e chiavi sconosciute, come i file del cliente e del tecnico. Il comando `avvia` resta per chi lavora da terminale.
 
 La finestra accende anche la pagina del telefono: HTTPS sulla porta 8443 e media UDP 3478. Il certificato è di prova, nella cartella dati. Il QR usa l’indirizzo della rete locale quando il centralino ascolta su `0.0.0.0`.
 
-I testi della finestra del server sono in italiano, come gli altri comandi di `irss-server`.
+I testi della finestra del server sono in italiano, come gli altri comandi di `ters-industry-server`.
 
 ## Schermate
 
@@ -22,21 +22,21 @@ Finestra del server acceso in laboratorio:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `06bc1a1d28c6eaa1b94efeb4e98a32054131b66120d54a07328dc0e13e2367b6`
+- Impronta dei sorgenti: `a4b46eafa7ce0e6d92f50a4fc81688336dc9394c1306bf8270c06a1894031584`
 - Sorgenti: `crates/server`
-- Programmi: `irss-server`
+- Programmi: `ters-industry-server`
 
-### Comandi di `irss-server`
+### Comandi di `ters-industry-server`
 
 ```
-irss-server: centralino (fase 0)
+ters-industry-server: centralino (fase 0)
 
 Comandi:
   (nessuno) | finestra [--config FILE]
       apre la finestra del centralino e lo accende. Senza --config legge
-      irss-server.cfg accanto al programma; se manca, usa ca/, dati/ e
+      ters-industry-server.cfg accanto al programma; se manca, usa ca/, dati/ e
       server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
-      Se manca la CA e c'e' irss-ca-tool, crea la CA di sviluppo.
+      Se manca la CA e c'e' ters-industry-ca-tool, crea la CA di sviluppo.
       La finestra accende anche la pagina HTTPS del telefono (porta 8443)
       e il relay media (UDP 3478), con un certificato di prova.
   verifica-qr --radice FILE --cert FILE --revoche FILE CODICE

@@ -1,4 +1,4 @@
-//! IRSS - parti comuni delle finestre di cliente e tecnico: caratteri di
+//! TERS Industry - parti comuni delle finestre di cliente e tecnico: caratteri di
 //! sistema e chat della sessione (colonna a destra, con immagini e file).
 #![forbid(unsafe_code)]
 
@@ -191,7 +191,7 @@ pub enum PhoneLine {
 }
 
 /// Lingue della chat, con il nome nella lingua stessa (stesso ordine di
-/// `irss_chat::CHAT_LANGUAGES`).
+/// `ters_industry_chat::CHAT_LANGUAGES`).
 pub const LANG_CHOICES: [(&str, &str); 15] = [
     ("en", "English"),
     ("it", "Italiano"),
@@ -328,7 +328,7 @@ impl Line {
     }
 }
 
-/// Cartelle in cui può trovarsi una chiavetta IRSS (unità rimovibili):
+/// Cartelle in cui può trovarsi una chiavetta TERS Industry (unità rimovibili):
 /// D:\\ ... Z:\\ su Windows, `/media`, `/run/media`, `/mnt`, `/Volumes` altrove.
 pub fn removable_roots() -> Vec<PathBuf> {
     let mut out = Vec::new();
@@ -408,7 +408,7 @@ pub fn save_pasted_image(img: &egui::ColorImage) -> Option<PathBuf> {
     static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
     let n = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let dir = std::env::temp_dir()
-        .join("irss-incollate")
+        .join("ters-industry-incollate")
         .join(std::process::id().to_string());
     let [w, h] = img.resolution();
     let mut rgba = Vec::with_capacity(w * h * 4);
@@ -1445,8 +1445,8 @@ mod tests {
         assert_eq!(lang_native("de"), "Deutsch");
         assert_eq!(lang_native("xx"), "xx");
         let codes: Vec<&str> = LANG_CHOICES.iter().map(|(c, _)| *c).collect();
-        assert_eq!(codes, irss_chat::CHAT_LANGUAGES);
-        assert_eq!(codes, irss_translate::LANGS);
+        assert_eq!(codes, ters_industry_chat::CHAT_LANGUAGES);
+        assert_eq!(codes, ters_industry_translate::LANGS);
     }
 
     #[test]

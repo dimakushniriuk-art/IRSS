@@ -1,19 +1,19 @@
 //! Chiave simulata su chiavetta USB (solo sviluppo).
 //!
-//! Sulla chiavetta viene creata la cartella `IRSS-SIM/` con:
+//! Sulla chiavetta viene creata la cartella `TERS-INDUSTRY-SIM/` con:
 //! - `key.cbor`: numero di serie, sale, hash del PIN e chiave privata;
 //! - `machine.cert`: certificato della macchina (scritto dal `ca-tool`).
 //!
 //! Il PIN qui è solo un controllo di flusso: non cifra la chiave, che resta copiabile.
 
 use crate::{HwKey, HwKeyError};
-use irss_core_crypto::{CryptoError, PublicKey, Signer, SoftKey};
+use ters_industry_core_crypto::{CryptoError, PublicKey, Signer, SoftKey};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
 
 /// Cartella della simulazione sulla chiavetta.
-pub const SIM_DIR: &str = "IRSS-SIM";
+pub const SIM_DIR: &str = "TERS-INDUSTRY-SIM";
 const KEY_FILE: &str = "key.cbor";
 /// Nome del file del certificato macchina sulla chiavetta.
 pub const CERT_FILE: &str = "machine.cert";
@@ -34,12 +34,12 @@ struct KeyFile {
     secret: Vec<u8>,
 }
 
-const MARKER: &str = "IRSS SIMULATED KEY - DEVELOPMENT ONLY";
+const MARKER: &str = "TERS INDUSTRY SIMULATED KEY - DEVELOPMENT ONLY";
 
 fn pin_hash(salt: &[u8], pin: &str) -> Vec<u8> {
     // Hash semplice: basta per la simulazione, la YubiKey gestisce il PIN in hardware.
-    irss_core_crypto::prehash(
-        irss_core_crypto::Domain::PresenceChallenge,
+    ters_industry_core_crypto::prehash(
+        ters_industry_core_crypto::Domain::PresenceChallenge,
         &[salt, pin.as_bytes()].concat(),
     )
     .to_vec()
@@ -73,7 +73,7 @@ impl SimUsbKey {
         }
         std::fs::create_dir_all(&dir)?;
         let key = SoftKey::generate()?;
-        let salt = irss_core_crypto::random_nonce()?.to_vec();
+        let salt = ters_industry_core_crypto::random_nonce()?.to_vec();
         let file = KeyFile {
             marker: MARKER.into(),
             serial: serial.into(),
@@ -84,7 +84,7 @@ impl SimUsbKey {
         let mut bytes = Zeroizing::new(Vec::new());
         ciborium::into_writer(&file, &mut *bytes)
             .map_err(|e| HwKeyError::Corrupt(e.to_string()))?;
-        irss_core_crypto::write_secret_file(&dir.join(KEY_FILE), &bytes)?;
+        ters_industry_core_crypto::write_secret_file(&dir.join(KEY_FILE), &bytes)?;
         Ok(SimUsbKey {
             root: usb_root.to_path_buf(),
             serial: serial.into(),
@@ -107,13 +107,13 @@ impl SimUsbKey {
         if !path.exists() {
             return Err(HwKeyError::NotPresent);
         }
-        irss_core_crypto::restrict_secret_file(&path)?;
+        ters_industry_core_crypto::restrict_secret_file(&path)?;
         let bytes = Zeroizing::new(std::fs::read(&path)?);
         let file: KeyFile =
             ciborium::from_reader(&bytes[..]).map_err(|e| HwKeyError::Corrupt(e.to_string()))?;
         let secret = Zeroizing::new(file.secret);
         if file.marker != MARKER {
-            return Err(HwKeyError::Corrupt("non è una chiave simulata IRSS".into()));
+            return Err(HwKeyError::Corrupt("non è una chiave simulata TERS Industry".into()));
         }
         if let Some(pin) = pin
             && pin_hash(&file.salt, pin) != file.pin_hash
@@ -158,14 +158,14 @@ impl Signer for SimUsbKey {
 }
 
 impl crate::HardwareKey for SimUsbKey {
-    fn certificate(&self) -> Result<irss_proto::Certificate, HwKeyError> {
+    fn certificate(&self) -> Result<ters_industry_proto::Certificate, HwKeyError> {
         let path = if self.tech_cert_path().is_file() {
             self.tech_cert_path()
         } else {
             self.cert_path()
         };
         let bytes = std::fs::read(path)?;
-        irss_proto::Certificate::from_bytes(&bytes).map_err(|e| HwKeyError::Corrupt(e.to_string()))
+        ters_industry_proto::Certificate::from_bytes(&bytes).map_err(|e| HwKeyError::Corrupt(e.to_string()))
     }
 
     fn sign_presence(&self, message: &[u8]) -> Result<Vec<u8>, HwKeyError> {
@@ -174,7 +174,7 @@ impl crate::HardwareKey for SimUsbKey {
 
     fn sign_approval(&self, message: &[u8]) -> Result<Vec<u8>, HwKeyError> {
         // Simulazione: nessun tocco hardware. Il limite va in documentazione.
-        Ok(self.sign(irss_core_crypto::Domain::Connect, message)?)
+        Ok(self.sign(ters_industry_core_crypto::Domain::Connect, message)?)
     }
 }
 
@@ -200,8 +200,8 @@ mod tests {
 
     fn tmp(name: &str) -> PathBuf {
         let p = std::env::temp_dir().join(format!(
-            "irss-test-{name}-{}",
-            irss_core_crypto::hex(&irss_core_crypto::random_nonce().unwrap())
+            "ters-industry-test-{name}-{}",
+            ters_industry_core_crypto::hex(&ters_industry_core_crypto::random_nonce().unwrap())
         ));
         std::fs::create_dir_all(&p).unwrap();
         p
@@ -209,7 +209,7 @@ mod tests {
 
     fn pin_prova() -> String {
         let mut b = [0u8; 4];
-        irss_core_crypto::random_bytes(&mut b).unwrap();
+        ters_industry_core_crypto::random_bytes(&mut b).unwrap();
         format!("{:06}", u32::from_le_bytes(b) % 1_000_000)
     }
 
@@ -243,15 +243,15 @@ mod tests {
         let msg = b"approve";
         let sig = crate::HardwareKey::sign_approval(&k, msg).unwrap();
         k.public_key()
-            .verify(irss_core_crypto::Domain::Connect, msg, &sig)
+            .verify(ters_industry_core_crypto::Domain::Connect, msg, &sig)
             .unwrap();
     }
 
     #[test]
     fn controllo_avvio_con_certificato() {
-        use irss_core_crypto::SoftKey;
-        use irss_proto::cert::{CertBody, Env, RevocationList, TrustAnchor};
-        use irss_proto::{CertKind, Certificate, FORMAT_VERSION};
+        use ters_industry_core_crypto::SoftKey;
+        use ters_industry_proto::cert::{CertBody, Env, RevocationList, TrustAnchor};
+        use ters_industry_proto::{CertKind, Certificate, FORMAT_VERSION};
 
         let usb = tmp("avvio");
         let k = SimUsbKey::provision(&usb, "SIM-1", &pin_prova()).unwrap();
@@ -300,7 +300,7 @@ mod tests {
         std::fs::remove_dir_all(&usb).unwrap();
         assert!(!k.is_present());
         assert!(matches!(presence_check(&k), Err(HwKeyError::NotPresent)));
-        assert!(k.sign(irss_core_crypto::Domain::QrToken, b"x").is_err());
+        assert!(k.sign(ters_industry_core_crypto::Domain::QrToken, b"x").is_err());
     }
 
     #[test]

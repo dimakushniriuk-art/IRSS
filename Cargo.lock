@@ -2715,21 +2715,21 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-ca-tool"
+name = "ters-industry-ca-tool"
 version = "0.0.0"
 dependencies = [
  "ciborium",
- "irss-core-crypto",
- "irss-hwkey-client",
- "irss-proto",
- "irss-updater",
+ "ters-industry-core-crypto",
+ "ters-industry-hwkey-client",
+ "ters-industry-proto",
+ "ters-industry-updater",
  "serde",
  "serde_bytes",
  "zeroize",
 ]
 
 [[package]]
-name = "irss-chat"
+name = "ters-industry-chat"
 version = "0.0.0"
 dependencies = [
  "ciborium",
@@ -2738,7 +2738,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-core-crypto"
+name = "ters-industry-core-crypto"
 version = "0.0.0"
 dependencies = [
  "aes-gcm",
@@ -2751,7 +2751,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-files"
+name = "ters-industry-files"
 version = "0.0.0"
 dependencies = [
  "ciborium",
@@ -2765,12 +2765,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-hwkey-client"
+name = "ters-industry-hwkey-client"
 version = "0.0.0"
 dependencies = [
  "ciborium",
- "irss-core-crypto",
- "irss-proto",
+ "ters-industry-core-crypto",
+ "ters-industry-proto",
  "serde",
  "serde_bytes",
  "thiserror 2.0.21",
@@ -2778,33 +2778,33 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-hwkey-tech"
+name = "ters-industry-hwkey-tech"
 version = "0.0.0"
 dependencies = [
- "irss-core-crypto",
- "irss-hwkey-client",
+ "ters-industry-core-crypto",
+ "ters-industry-hwkey-client",
  "thiserror 2.0.21",
 ]
 
 [[package]]
-name = "irss-input"
+name = "ters-industry-input"
 version = "0.0.0"
 dependencies = [
  "ciborium",
  "enigo",
  "inputs",
- "irss-proto",
+ "ters-industry-proto",
  "serde",
  "thiserror 2.0.21",
  "winsafe",
 ]
 
 [[package]]
-name = "irss-installer"
+name = "ters-industry-installer"
 version = "0.0.0"
 
 [[package]]
-name = "irss-phone"
+name = "ters-industry-phone"
 version = "0.0.0"
 dependencies = [
  "aes",
@@ -2813,8 +2813,8 @@ dependencies = [
  "dimpl",
  "getrandom 0.4.4",
  "hmac",
- "irss-screen",
- "irss-transport",
+ "ters-industry-screen",
+ "ters-industry-transport",
  "opus-rs",
  "rcgen",
  "serde_json",
@@ -2828,12 +2828,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-proto"
+name = "ters-industry-proto"
 version = "0.0.0"
 dependencies = [
  "ciborium",
  "data-encoding",
- "irss-core-crypto",
+ "ters-industry-core-crypto",
  "serde",
  "serde_bytes",
  "thiserror 2.0.21",
@@ -2841,20 +2841,20 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-robustezza"
+name = "ters-industry-robustezza"
 version = "0.0.0"
 dependencies = [
- "irss-chat",
- "irss-core-crypto",
- "irss-files",
- "irss-input",
- "irss-proto",
- "irss-screen",
- "irss-server",
- "irss-translate",
- "irss-transport",
- "irss-ui-common",
- "irss-updater",
+ "ters-industry-chat",
+ "ters-industry-core-crypto",
+ "ters-industry-files",
+ "ters-industry-input",
+ "ters-industry-proto",
+ "ters-industry-screen",
+ "ters-industry-server",
+ "ters-industry-translate",
+ "ters-industry-transport",
+ "ters-industry-ui-common",
+ "ters-industry-updater",
  "lz4_flex",
  "proptest",
  "sha2",
@@ -2863,7 +2863,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-screen"
+name = "ters-industry-screen"
 version = "0.0.0"
 dependencies = [
  "ciborium",
@@ -2879,7 +2879,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-server"
+name = "ters-industry-server"
 version = "0.0.0"
 dependencies = [
  "bytes",
@@ -2888,11 +2888,11 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
- "irss-core-crypto",
- "irss-hwkey-client",
- "irss-phone",
- "irss-proto",
- "irss-transport",
+ "ters-industry-core-crypto",
+ "ters-industry-hwkey-client",
+ "ters-industry-phone",
+ "ters-industry-proto",
+ "ters-industry-transport",
  "rcgen",
  "rusqlite",
  "rustls",
@@ -2904,7 +2904,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-translate"
+name = "ters-industry-translate"
 version = "0.0.0"
 dependencies = [
  "candle-core",
@@ -2920,14 +2920,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-transport"
+name = "ters-industry-transport"
 version = "0.0.0"
 dependencies = [
  "aes-gcm",
  "bytes",
  "ciborium",
- "irss-core-crypto",
- "irss-proto",
+ "ters-industry-core-crypto",
+ "ters-industry-proto",
  "quinn",
  "rcgen",
  "rustls",
@@ -2939,20 +2939,20 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-ui-client"
+name = "ters-industry-client"
 version = "0.0.0"
 dependencies = [
  "eframe",
- "irss-chat",
- "irss-core-crypto",
- "irss-files",
- "irss-hwkey-client",
- "irss-input",
- "irss-proto",
- "irss-screen",
- "irss-server",
- "irss-transport",
- "irss-ui-common",
+ "ters-industry-chat",
+ "ters-industry-core-crypto",
+ "ters-industry-files",
+ "ters-industry-hwkey-client",
+ "ters-industry-input",
+ "ters-industry-proto",
+ "ters-industry-screen",
+ "ters-industry-server",
+ "ters-industry-transport",
+ "ters-industry-ui-common",
  "qrcodegen",
  "tempfile",
  "tokio",
@@ -2960,18 +2960,18 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-ui-common"
+name = "ters-industry-ui-common"
 version = "0.0.0"
 dependencies = [
  "egui",
  "image",
- "irss-chat",
- "irss-core-crypto",
- "irss-files",
- "irss-proto",
- "irss-screen",
- "irss-translate",
- "irss-transport",
+ "ters-industry-chat",
+ "ters-industry-core-crypto",
+ "ters-industry-files",
+ "ters-industry-proto",
+ "ters-industry-screen",
+ "ters-industry-translate",
+ "ters-industry-transport",
  "jiff",
  "krilla",
  "rfd",
@@ -2983,22 +2983,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-ui-tech"
+name = "ters-industry-technician"
 version = "0.0.0"
 dependencies = [
  "cpal",
  "eframe",
  "image",
- "irss-chat",
- "irss-core-crypto",
- "irss-hwkey-client",
- "irss-input",
- "irss-phone",
- "irss-proto",
- "irss-screen",
- "irss-translate",
- "irss-transport",
- "irss-ui-common",
+ "ters-industry-chat",
+ "ters-industry-core-crypto",
+ "ters-industry-hwkey-client",
+ "ters-industry-input",
+ "ters-industry-phone",
+ "ters-industry-proto",
+ "ters-industry-screen",
+ "ters-industry-translate",
+ "ters-industry-transport",
+ "ters-industry-ui-common",
  "rfd",
  "rqrr",
  "tempfile",
@@ -3006,13 +3006,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "irss-updater"
+name = "ters-industry-updater"
 version = "0.0.0"
 dependencies = [
  "ciborium",
- "irss-core-crypto",
- "irss-proto",
- "irss-transport",
+ "ters-industry-core-crypto",
+ "ters-industry-proto",
+ "ters-industry-transport",
  "serde",
  "serde_bytes",
  "tempfile",

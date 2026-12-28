@@ -1,14 +1,14 @@
-//! Velocità dei file nei due sensi (vedi `irss_robustezza::misura_file`).
+//! Velocità dei file nei due sensi (vedi `ters_industry_robustezza::misura_file`).
 //!
-//! `cargo run --release -p irss-robustezza --example misura-file [MB] [casuale]`
+//! `cargo run --release -p ters-industry-robustezza --example misura-file [MB] [casuale]`
 //!
 //! Senza `casuale` il file è per metà testo (comprimibile) e per metà casuale;
 //! con `casuale` è tutto casuale: il caso peggiore, niente da comprimere.
 #![forbid(unsafe_code)]
 #![allow(missing_docs, clippy::unwrap_used)]
 
-use irss_robustezza::misura_file::{file_di_prova, prova, stampa};
-use irss_robustezza::rete::Link;
+use ters_industry_robustezza::misura_file::{file_di_prova, prova, stampa};
+use ters_industry_robustezza::rete::Link;
 use std::time::Duration;
 
 #[tokio::main]

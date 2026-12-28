@@ -23,7 +23,7 @@ pub struct Live {
 
 struct LiveInner {
     phase: Phase,
-    broker: Option<Arc<Mutex<irss_server::Broker>>>,
+    broker: Option<Arc<Mutex<ters_industry_server::Broker>>>,
 }
 
 #[derive(Clone)]
@@ -45,7 +45,7 @@ impl Live {
     }
 
     /// Il centralino è in ascolto.
-    pub fn listening(&self, addr: String, dati: String, broker: Arc<Mutex<irss_server::Broker>>) {
+    pub fn listening(&self, addr: String, dati: String, broker: Arc<Mutex<ters_industry_server::Broker>>) {
         if let Ok(mut g) = self.inner.lock() {
             g.phase = Phase::Listening { addr, dati };
             g.broker = Some(broker);
@@ -89,7 +89,7 @@ pub fn run(cfg_path: PathBuf) -> Result<(), String> {
     let live_bg = live.clone();
     let cfg_bg = cfg_path.clone();
     std::thread::Builder::new()
-        .name("irss-server".into())
+        .name("ters-industry-server".into())
         .spawn(move || {
             if let Err(e) = boot(&cfg_bg, &live_bg) {
                 live_bg.failed(e);
@@ -99,14 +99,14 @@ pub fn run(cfg_path: PathBuf) -> Result<(), String> {
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("TERS - Server")
+            .with_title("TERS Industry Server")
             .with_inner_size([640.0, 560.0])
             .with_min_inner_size([480.0, 400.0]),
         ..Default::default()
     };
     let fonts = system_fonts().ok_or("nessun carattere di sistema per la finestra")?;
     eframe::run_native(
-        "IRSS-server",
+        "TERS-Industry-server",
         options,
         Box::new(move |cc| {
             cc.egui_ctx.set_fonts(fonts);
@@ -124,7 +124,7 @@ pub fn run(cfg_path: PathBuf) -> Result<(), String> {
     .map_err(|e| format!("finestra: {e}"))
 }
 
-/// Caratteri di sistema: quelli di egui hanno licenze fuori dall'elenco IRSS.
+/// Caratteri di sistema: quelli di egui hanno licenze fuori dall'elenco TERS Industry.
 fn system_fonts() -> Option<egui::FontDefinitions> {
     const REGULAR: &[&str] = &[
         "C:\\Windows\\Fonts\\segoeui.ttf",
@@ -169,7 +169,7 @@ fn prepare_lab(cfg: &Config) -> Result<(), String> {
     if !cfg.radice.is_file() {
         let tool = config::find_ca_tool(&dir).ok_or_else(|| {
             format!(
-                "Manca {}. Metti irss-ca-tool.exe nella stessa cartella, oppure crea la CA e riapri.",
+                "Manca {}. Metti ters-industry-ca-tool.exe nella stessa cartella, oppure crea la CA e riapri.",
                 cfg.radice.display()
             )
         })?;
@@ -178,7 +178,7 @@ fn prepare_lab(cfg: &Config) -> Result<(), String> {
     if !cfg.revoche.is_file() {
         let tool = config::find_ca_tool(&dir).ok_or_else(|| {
             format!(
-                "Manca {}. Metti irss-ca-tool.exe nella stessa cartella e riapri.",
+                "Manca {}. Metti ters-industry-ca-tool.exe nella stessa cartella e riapri.",
                 cfg.revoche.display()
             )
         })?;
@@ -226,7 +226,7 @@ impl eframe::App for ServerApp {
                     .inner_margin(egui::Margin::same(24)),
             )
             .show(ui, |ui| {
-                ui.label(RichText::new("TERS").size(14.0).color(MUTED));
+                ui.label(RichText::new("TERS Industry").size(14.0).color(MUTED));
                 ui.label(RichText::new("Server").size(29.0).color(TEXT).strong());
                 ui.add_space(8.0);
                 match &phase {

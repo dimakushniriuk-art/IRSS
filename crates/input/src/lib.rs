@@ -1,4 +1,4 @@
-//! IRSS - modulo `input`: mouse e tastiera del tecnico, filtrati sulla macchina.
+//! TERS Industry - modulo `input`: mouse e tastiera del tecnico, filtrati sulla macchina.
 //!
 //! Il tecnico invia eventi; la macchina li fa passare da [`InputGate`], che
 //! applica il profilo accettato dal cliente (senza «controllo» nessun evento
@@ -19,7 +19,7 @@ pub use stop::{
     set_phone_rect,
 };
 
-use irss_proto::session::Profile;
+use ters_industry_proto::session::Profile;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};

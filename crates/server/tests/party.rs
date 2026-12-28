@@ -1,9 +1,9 @@
 //! Prove della sessione condivisa: invito, Accetta, gettone, caccia.
 #![allow(clippy::unwrap_used, missing_docs)]
 
-use irss_core_crypto::{Domain, Signer, SoftKey};
-use irss_proto::*;
-use irss_server::*;
+use ters_industry_core_crypto::{Domain, Signer, SoftKey};
+use ters_industry_proto::*;
+use ters_industry_server::*;
 
 const NOW: u64 = 1_800_000_000;
 const DAY: u64 = 86_400;
@@ -93,7 +93,7 @@ fn mondo() -> Mondo {
         CertKind::Technician,
         &tecnico,
         "Mario Rossi",
-        "Tecnico IRSS",
+        "Tecnico TERS Industry",
         &["Cliente Srl"],
         2,
     );
@@ -102,7 +102,7 @@ fn mondo() -> Mondo {
         CertKind::Technician,
         &collega,
         "Luca Bianchi",
-        "Tecnico IRSS",
+        "Tecnico TERS Industry",
         &["Cliente Srl"],
         3,
     );

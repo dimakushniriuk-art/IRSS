@@ -1,6 +1,6 @@
 @echo off
-title IRSS - preparazione delle due chiavette
-rem IRSS - prepara le due chiavette: tecnico e cliente.
+title TERS Industry - preparazione delle due chiavette
+rem TERS Industry - prepara le due chiavette: tecnico e cliente.
 rem Ogni chiavetta riceve la chiave, il programma e il .bat di avvio.
 rem ATTENZIONE: le chiavette scelte vengono FORMATTATE.
 rem Avviare questo file. Non aprire e non incollare configura-chiavetta.ps1.

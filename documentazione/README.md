@@ -4,7 +4,7 @@ Questa cartella è separata da `docs/`. `docs/` resta la memoria di progetto (st
 
 Le finestre dei programmi cliente e tecnico si possono mettere in italiano o in inglese. I testi di questa documentazione sono in italiano.
 
-Le schermate vengono da una prova su Linux (Xvfb), con chiavi USB simulate (`sim-usb`, solo sviluppo), macchina `MAC-0001`, cliente `Cliente Prova`, tecnico `Mario Rossi`. Lo schermo della macchina è sintetico: fuori da Windows IRSS non cattura lo schermo vero.
+Le schermate vengono da una prova su Linux (Xvfb), con chiavi USB simulate (`sim-usb`, solo sviluppo), macchina `MAC-0001`, cliente `Cliente Prova`, tecnico `Mario Rossi`. Lo schermo della macchina è sintetico: fuori da Windows TERS Industry non cattura lo schermo vero.
 
 ## Funzioni
 
@@ -41,7 +41,7 @@ Il catalogo è [funzioni.toml](funzioni.toml): ogni funzione elenca i sorgenti e
 Dopo una modifica al codice:
 
 ```
-cargo build --workspace --features irss-ca-tool/sim-usb,irss-ui-client/sim-usb,irss-server/sim-usb,irss-ui-tech/sim-usb
+cargo build --workspace --features ters-industry-ca-tool/sim-usb,ters-industry-client/sim-usb,ters-industry-server/sim-usb,ters-industry-technician/sim-usb
 python scripts/documentazione.py --aggiorna
 python scripts/documentazione.py --controlla
 ```

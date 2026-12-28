@@ -2,8 +2,8 @@
 
 use crate::tls::{ephemeral_cert, inner_client_config, server_config};
 use crate::*;
-use irss_core_crypto::{Signer, SoftKey};
-use irss_proto::{
+use ters_industry_core_crypto::{Signer, SoftKey};
+use ters_industry_proto::{
     CertBody, CertKind, Certificate, Env, FORMAT_VERSION, RevocationList, TrustAnchor,
 };
 use rustls::pki_types::ServerName;
@@ -302,11 +302,11 @@ async fn relay_intermediario_scoperto() {
     let attacker = tokio::spawn(async move {
         let connector =
             tokio_rustls::TlsConnector::from(Arc::new(inner_client_config(b"irss-e2e/1").unwrap()));
-        let (c, k) = ephemeral_cert("irss-machine").unwrap();
+        let (c, k) = ephemeral_cert("ters-industry-machine").unwrap();
         let acceptor =
             tokio_rustls::TlsAcceptor::from(Arc::new(server_config(c, k, b"irss-e2e/1").unwrap()));
         let (to_machine, to_tech) = tokio::join!(
-            connector.connect(ServerName::try_from("irss-machine").unwrap(), atk_m),
+            connector.connect(ServerName::try_from("ters-industry-machine").unwrap(), atk_m),
             acceptor.accept(atk_t)
         );
         let (mut a, mut b) = (to_machine.unwrap(), to_tech.unwrap());
@@ -541,7 +541,7 @@ async fn messaggi_del_canale_casuali_mai_un_panico() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn certificato_stabile_e_sessione_tcp() {
-    let dir = std::env::temp_dir().join(format!("irss-cert-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("ters-industry-cert-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     let cert_path = dir.join("server.der");
     let key_path = dir.join("server.key");

@@ -16,9 +16,9 @@ use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::Incoming;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
-use irss_core_crypto::hex;
-use irss_proto::{Certificate, RevocationList};
-use irss_transport::{RelayHealth, RelayLimits};
+use ters_industry_core_crypto::hex;
+use ters_industry_proto::{Certificate, RevocationList};
+use ters_industry_transport::{RelayHealth, RelayLimits};
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 use tokio_rustls::TlsAcceptor;
@@ -145,7 +145,7 @@ fn pagina(titolo: &str, corpo: &str, who: Option<&str>) -> String {
     format!(
         "<!DOCTYPE html><html lang=\"it\"><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
-         <title>TERS · {titolo}</title>\
+         <title>TERS Industry · {titolo}</title>\
          <style>\
          :root{{--bg:#fff;--side:#f9f9f9;--panel:#fff;--text:#0d0d0d;--muted:#676767;--line:#e5e5e5;--accent:#0d0d0d;--ok:#108462;--hi:#eaeaea}}\
          *{{box-sizing:border-box}}\
@@ -171,7 +171,7 @@ fn pagina(titolo: &str, corpo: &str, who: Option<&str>) -> String {
          code{{word-break:break-all;background:var(--hi);padding:.1rem .35rem;border-radius:5px}}\
          @media (max-width:640px){{body{{padding:.7rem}} h1{{font-size:1.4rem}}}}\
          </style></head><body><main>\
-         <h1><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 2 21 5v6q0 7-9 11Q3 18 3 11V5Z\"/><path d=\"M7 8h10m-5 0v9\"/></svg>TERS · {titolo}</h1>{chi}{nav}{corpo}\
+         <h1><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 2 21 5v6q0 7-9 11Q3 18 3 11V5Z\"/><path d=\"M7 8h10m-5 0v9\"/></svg>TERS Industry · {titolo}</h1>{chi}{nav}{corpo}\
          <p class=\"avviso\">La console governa il servizio. Non legge schermo, chat, file né i registri di sessione cifrati.</p>\
          </main></body></html>",
         titolo = esc(titolo),
@@ -232,7 +232,7 @@ fn cookie_sessione(req: &Request<Incoming>) -> Option<String> {
     let raw = req.headers().get("cookie")?.to_str().ok()?;
     for part in raw.split(';') {
         let part = part.trim();
-        if let Some(v) = part.strip_prefix("irss_console=") {
+        if let Some(v) = part.strip_prefix("ters_industry_console=") {
             return Some(v.to_owned());
         }
     }
@@ -368,7 +368,7 @@ fn login_page(c: &Console, err: Option<&str>) -> String {
         &format!(
             "{err}<p>Accesso con la chiave dell'amministratore, non con una password.</p>\
              <p>Sfida (valida 60 secondi): <code>{hex_c}</code></p>\
-             <p>Firma: <code>irss-server firma-console --usb CHIAVE --pin PIN --sfida {hex_c}</code></p>\
+             <p>Firma: <code>ters-industry-server firma-console --usb CHIAVE --pin PIN --sfida {hex_c}</code></p>\
              <form method=\"post\" action=\"/console/accedi\">\
              <input type=\"hidden\" name=\"sfida\" value=\"{hex_c}\">\
              <p>Certificato (esadecimale del file <code>admin.cert</code>)<br>\
@@ -498,8 +498,8 @@ fn sessioni(c: &Console, who: &str) -> String {
         Some(who),
     );
     html = html.replace(
-        "<title>TERS · Sessioni attive</title>",
-        "<title>TERS · Sessioni attive</title><meta http-equiv=\"refresh\" content=\"5\">",
+        "<title>TERS Industry · Sessioni attive</title>",
+        "<title>TERS Industry · Sessioni attive</title><meta http-equiv=\"refresh\" content=\"5\">",
     );
     html
 }
@@ -732,7 +732,7 @@ pub async fn rispondi(
         let esito = broker(c).admin_login(&cert, challenge, &sig, now);
         match esito {
             Ok(who) => {
-                let Ok(nonce) = irss_core_crypto::random_nonce() else {
+                let Ok(nonce) = ters_industry_core_crypto::random_nonce() else {
                     return html(
                         StatusCode::OK,
                         login_page(c, Some("generatore casuale non disponibile")),
@@ -749,7 +749,7 @@ pub async fn rispondi(
                     },
                 );
                 let cookie = format!(
-                    "irss_console={token}; HttpOnly; Secure; SameSite=Strict; Path=/console"
+                    "ters_industry_console={token}; HttpOnly; Secure; SameSite=Strict; Path=/console"
                 );
                 redirect("/console", Some(&cookie))
             }
@@ -806,7 +806,7 @@ pub async fn rispondi(
                 redirect(
                     "/console",
                     Some(
-                        "irss_console=; HttpOnly; Secure; SameSite=Strict; Path=/console; Max-Age=0",
+                        "ters_industry_console=; HttpOnly; Secure; SameSite=Strict; Path=/console; Max-Age=0",
                     ),
                 )
             }

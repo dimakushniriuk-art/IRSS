@@ -25,14 +25,14 @@ Procedura passo per passo, da eseguire in ordine, con le caselle da spuntare. Og
 
 ## 1. Scaricare il pacchetto
 
-Il pacchetto `irss-prova-windows` viene creato da GitHub Actions quando cambia il codice su `main`, o con «Run workflow», e resta scaricabile **14 giorni**.
+Il pacchetto `ters-industry-prova-windows` viene creato da GitHub Actions quando cambia il codice su `main`, o con «Run workflow», e resta scaricabile **14 giorni**.
 
 1. ☐ Aprire (da collegati a GitHub) l'elenco delle esecuzioni della CI su `main`:
    https://github.com/dimakushniriuk-art/ters-industry/actions/workflows/ci.yml?query=branch%3Amain
 2. ☐ Cliccare sull'esecuzione più recente con il **segno verde** (in corso = cerchio giallo: aspettare o prendere la precedente verde).
-3. ☐ In fondo alla pagina, sezione **Artifacts**, cliccare **irss-prova-windows**: si scarica `irss-prova-windows.zip`. Gli altri artifact (`impronte-…`, `misure-…`, `sbom-…`) non servono per l'uso.
-4. ☐ In Esplora file: tasto destro sullo zip → **Estrai tutto…** → per esempio `Desktop\IRSS` → Estrai.
-5. ☐ Nella cartella estratta devono esserci: `irss-server.exe`, `irss-ui-client.exe`, `irss-ui-tech.exe`, `irss-ca-tool.exe`, `configura-chiavetta.ps1`, `aggiorna.ps1`, `pin-prova.ps1`, `AVVIA-SERVER.bat`, `PREPARA-CHIAVETTE.bat`, `AGGIORNA.bat` e `LEGGIMI.txt`.
+3. ☐ In fondo alla pagina, sezione **Artifacts**, cliccare **ters-industry-prova-windows**: si scarica `ters-industry-prova-windows.zip`. Gli altri artifact (`impronte-…`, `misure-…`, `sbom-…`) non servono per l'uso.
+4. ☐ In Esplora file: tasto destro sullo zip → **Estrai tutto…** → per esempio `Desktop\TERS Industry` → Estrai.
+5. ☐ Nella cartella estratta devono esserci: `ters-industry-server.exe`, `ters-industry-client.exe`, `ters-industry-technician.exe`, `ters-industry-ca-tool.exe`, `configura-chiavetta.ps1`, `aggiorna.ps1`, `pin-prova.ps1`, `AVVIA-SERVER.bat`, `PREPARA-CHIAVETTE.bat`, `AGGIORNA.bat` e `LEGGIMI.txt`.
 
 Annotare: data e numero dell'esecuzione scaricata (si legge in cima alla pagina, es. «ci #123») → ______________
 
@@ -40,7 +40,7 @@ Link usati dagli script (non serve aprirli a mano):
 
 | Cosa | Link | Chi lo usa |
 |---|---|---|
-| `cloudflared` (tunnel HTTPS temporaneo di Cloudflare) | https://github.com/cloudflare/cloudflared/releases/latest | `prova-windows.ps1 -Telefono` lo scarica da solo la prima volta in `%USERPROFILE%\IRSS-prova` |
+| `cloudflared` (tunnel HTTPS temporaneo di Cloudflare) | https://github.com/cloudflare/cloudflared/releases/latest | `prova-windows.ps1 -Telefono` lo scarica da solo la prima volta in `%USERPROFILE%\TERS-Industry-prova` |
 | Python 3 per Windows | https://www.python.org/downloads/windows/ | installare a mano solo per P4 |
 | Modelli di traduzione OPUS-MT (Helsinki-NLP) | https://huggingface.co/Helsinki-NLP | `prepara-modelli-traduzione.py` li scarica da solo |
 
@@ -60,20 +60,20 @@ Tutti si avviano con **doppio clic** nella cartella estratta. Ognuno richiama gl
 | `AGGIORNA.bat` | Nel pacchetto scaricabile: aggiorna programmi sul PC e sulle chiavette già preparate. Non formatta e non tocca le chiavi. | Versione nuova |
 | `configura-chiavetta-cliente.bat` | Nel repository: configura tutta la chiavetta del **cliente** (la **formatta**). | Collaudo dal repository |
 | `configura-chiavetta-tecnico.bat` | Nel repository: configura tutta la chiavetta del **tecnico** (la **formatta**). Il centralino resta sul PC. | Collaudo dal repository |
-| `4-modelli-traduzione.bat` | Installa le librerie Python e prepara i modelli di traduzione in `%USERPROFILE%\IRSS-prova\modelli-traduzione`. | Facoltativo, prima di P7 |
+| `4-modelli-traduzione.bat` | Installa le librerie Python e prepara i modelli di traduzione in `%USERPROFILE%\TERS-Industry-prova\modelli-traduzione`. | Facoltativo, prima di P7 |
 | `5-prova-base.bat` | Centralino + cliente (risposta nel terminale) + tecnico con lo schermo. | P5 |
 | `6-prova-finestra-tecnico.bat` | Come P5 ma con la finestra completa del tecnico. | P6 |
 | `7-prova-completa.bat` | Finestre complete di cliente e tecnico: QR, Accetta, consenso, chat, file, rapporto PDF. | P7 |
 | `8-prova-cellulare.bat` | Come P7 più video e audio dal cellulare (tunnel `cloudflared`). | P8 |
 | `9-chiudi-tutto.bat` | Chiude centralino, cliente, tecnico e `cloudflared`. | Fra una prova e l'altra e alla fine |
 
-Gli script da 5 a 8 chiedono all'inizio la **lettera della chiavetta del cliente e del tecnico**: con **Invio** senza scrivere nulla si usano le chiavi simulate in cartelle (`%USERPROFILE%\IRSS-prova\chiave-cliente` e `chiave-tecnico`). Ogni script lancia comunque prima la chiusura dei programmi IRSS ancora aperti.
+Gli script da 5 a 8 chiedono all'inizio la **lettera della chiavetta del cliente e del tecnico**: con **Invio** senza scrivere nulla si usano le chiavi simulate in cartelle (`%USERPROFILE%\TERS-Industry-prova\chiave-cliente` e `chiave-tecnico`). Ogni script lancia comunque prima la chiusura dei programmi IRSS ancora aperti.
 
 Le finestre attuali non chiedono PIN. I comandi vecchi lo chiedono ancora: gli script lo generano al momento e lo tengono solo in locale, fuori da Git. Cliente di prova «Cliente Prova», macchina `MAC-0001`, tecnico «Mario Rossi».
 
 Avvisi di Windows che possono comparire (i programmi di sviluppo non sono firmati):
 - **SmartScreen** «Windows ha protetto il PC»: **Ulteriori informazioni** → **Esegui comunque**.
-- **Firewall** per `irss-server`: per P5-P7 basta «Annulla» (lavora solo su `127.0.0.1`); per **P8** spuntare **Reti private** e **Consenti accesso**.
+- **Firewall** per `ters-industry-server`: per P5-P7 basta «Annulla» (lavora solo su `127.0.0.1`); per **P8** spuntare **Reti private** e **Consenti accesso**.
 
 ---
 
@@ -93,9 +93,9 @@ Se si saltano, tutte le prove funzionano con le cartelle simulate; manca solo la
 - [ ] **P2.3** Riscrivere la lettera per conferma; Invio alla domanda cliente/tecnico (propone C). Atteso: formattazione, chiave e certificato creati, controllo riuscito con un codice di assistenza di prova.
 - [ ] **P3.1** Seconda chiavetta, `3-chiavetta-tecnico.bat`, stessi passi (propone T). Atteso: controllo riuscito.
 - [ ] **P3.2** Annotare le lettere: cliente ____ tecnico ____ (se Windows le cambia al reinserimento, usare quelle nuove).
-- [ ] **P3.3** In alternativa a P2-P3: `PREPARA-CHIAVETTE.bat` nel pacchetto. Atteso: su ogni chiavetta licenza in `IRSS-SIM\`, programma in `IRSS\`, avvio con `IRSS\AVVIA-CLIENTE.bat` oppure `IRSS\AVVIA-TECNICO.bat`. Il server si accende sul PC del tecnico con `AVVIA-SERVER.bat`.
+- [ ] **P3.3** In alternativa a P2-P3: `PREPARA-CHIAVETTE.bat` nel pacchetto. Atteso: su ogni chiavetta licenza in `TERS-INDUSTRY-SIM\`, programma in `IRSS\`, avvio con `IRSS\AVVIA-CLIENTE.bat` oppure `IRSS\AVVIA-TECNICO.bat`. Il server si accende sul PC del tecnico con `AVVIA-SERVER.bat`.
 
-Registro delle operazioni: `%USERPROFILE%\IRSS-prova\registro-chiavette.log`.
+Registro delle operazioni: `%USERPROFILE%\TERS-Industry-prova\registro-chiavette.log`.
 
 ## P4. Modelli di traduzione (facoltativo)
 
@@ -103,7 +103,7 @@ Senza modelli la chat funziona ma **non traduce**.
 
 - [ ] **P4.1** Se manca Python: installarlo da https://www.python.org/downloads/windows/ spuntando **Add python.exe to PATH**.
 - [ ] **P4.2** Doppio clic su `4-modelli-traduzione.bat`; Invio = italiano, inglese e tedesco (consigliato; `TUTTE` = 15 lingue, molti GB).
-- [ ] **P4.3** Atteso: per ogni coppia una riga di preparazione, alla fine «Modelli pronti». Da quel momento gli script 6-8 li passano da soli al tecnico (voce `modelli` in `irss-tecnico.cfg`).
+- [ ] **P4.3** Atteso: per ogni coppia una riga di preparazione, alla fine «Modelli pronti». Da quel momento gli script 6-8 li passano da soli al tecnico (voce `modelli` in `ters-industry-tecnico.cfg`).
 
 Nota: la traduzione è stata provata in CI su Linux, mai su Windows.
 
@@ -150,9 +150,9 @@ Codice e consenso
 
 Chat, lingue e file
 - [ ] **P7.9** Appena la sessione è aperta, cliente e tecnico hanno la chat in colonna a destra, già aperta. Scrivere più messaggi nei due sensi. **Hide** chiude la colonna; il pulsante sulla striscia la riapre e mostra i non letti. Sul tecnico, la penna apre i segni sullo schermo: restano sulla sua finestra e il mouse non va alla macchina finché la penna è accesa.
-- [ ] **P7.9a** Tecnico: **REC** in barra (fotocamera e scritta). Atteso: il pulsante diventa rosso. Dopo qualche secondo di nuovo **REC**. Atteso: file `irss-registrazione-….webm` in `%USERPROFILE%\IRSS-ricevuti`, apribile come video, con durata vicina al tempo vero anche se il video è in pausa. Lo schermo riempie la finestra, senza fascia chiara. Chat e telefono aperti insieme non si coprono.
+- [ ] **P7.9a** Tecnico: **REC** in barra (fotocamera e scritta). Atteso: il pulsante diventa rosso. Dopo qualche secondo di nuovo **REC**. Atteso: file `ters-industry-registrazione-….webm` in `%USERPROFILE%\TERS-Industry-ricevuti`, apribile come video, con durata vicina al tempo vero anche se il video è in pausa. Lo schermo riempie la finestra, senza fascia chiara. Chat e telefono aperti insieme non si coprono.
 - [ ] **P7.10** Incollare un'immagine con Ctrl+V (es. fatta con Win+Shift+S). Atteso: anteprima nella chat; clic sull'anteprima = immagine a grandezza piena.
-- [ ] **P7.11** Trascinare un file nella finestra (cliente→tecnico e tecnico→cliente). Atteso: arriva in `%USERPROFILE%\IRSS-ricevuti`. Annotare se il trascinamento funziona: sì / no.
+- [ ] **P7.11** Trascinare un file nella finestra (cliente→tecnico e tecnico→cliente). Atteso: arriva in `%USERPROFILE%\TERS-Industry-ricevuti`. Annotare se il trascinamento funziona: sì / no.
 - [ ] **P7.12** File grande (es. 500 MB-1 GB): tempo impiegato ______
 - [ ] **P7.13** Cliente: menu **Language** della chat → Deutsch. Atteso: il tecnico lo vede subito. Con i modelli di P4: i messaggi tradotti, con l'originale sempre visibile. Senza modelli: messaggi non tradotti (annotare cosa mostra).
 - [ ] **P7.14** Tecnico: in barra e nella chat non ci sono **Safety**, istruzione critica né testo di sicurezza. Atteso: solo messaggi liberi.
@@ -173,7 +173,7 @@ Fine sessione e rapporto PDF
 Il PC e il telefono devono essere sulla **stessa rete Wi-Fi**. Con il telefono in 4G/5G il video non arriva (limite noto: il PC non è raggiungibile da Internet).
 
 - [ ] **P8.1** `8-prova-cellulare.bat`. Atteso: riga «Indirizzo di questo PC in rete», poi «Pagina del telefono: https://….trycloudflare.com/t» (la prima volta scarica `cloudflared`).
-- [ ] **P8.2** Se Windows chiede il permesso per `irss-server`: spuntare **Reti private** → **Consenti accesso**.
+- [ ] **P8.2** Se Windows chiede il permesso per `ters-industry-server`: spuntare **Reti private** → **Consenti accesso**.
 - [ ] **P8.3** Fare P7.2, P7.5 e P7.6 (codice, **ACCEPT**).
 - [ ] **P8.4** Cliente: **Connect phone** (scheda «Show the machine with your phone»), oppure tecnico: pulsante con il telefono nella barra → **Show the QR to the customer**. Atteso: compare il QR.
 - [ ] **P8.5** Telefono: inquadrare il QR con la fotocamera, aprire il link. Atteso: pagina IRSS con certificato valido (nessun avviso del browser).
@@ -196,18 +196,18 @@ Per ogni prova: il codice (es. P7.11) e `[x]`, `[!]` o `[-]`; per ogni `[!]` cos
 - Esecuzione CI del pacchetto scaricato (punto 1).
 - Fluidità (P5.4), precisione del clic (P5.7), tempo del file grande (P7.12).
 - Telefono: modello, sistema, browser, esito di P8.7 e P8.8, messaggi della pagina del telefono.
-- In caso di errore: il messaggio rosso nella finestra dello script e, se c'è, `%USERPROFILE%\IRSS-prova\cloudflared.log` (P8).
+- In caso di errore: il messaggio rosso nella finestra dello script e, se c'è, `%USERPROFILE%\TERS-Industry-prova\cloudflared.log` (P8).
 
 ## Dove stanno i file della prova
 
 | Cosa | Dove |
 |---|---|
-| CA di sviluppo, chiavi simulate, configurazioni, dati del centralino | `%USERPROFILE%\IRSS-prova` |
-| File ricevuti, registri di sessione, cronologia del tecnico | `%USERPROFILE%\IRSS-ricevuti` |
+| CA di sviluppo, chiavi simulate, configurazioni, dati del centralino | `%USERPROFILE%\TERS-Industry-prova` |
+| File ricevuti, registri di sessione, cronologia del tecnico | `%USERPROFILE%\TERS-Industry-ricevuti` |
 | Rapporti PDF | `Documenti\Assistenza` (tecnico: sottocartella per cliente) |
-| Registro delle chiavette | `%USERPROFILE%\IRSS-prova\registro-chiavette.log` |
+| Registro delle chiavette | `%USERPROFILE%\TERS-Industry-prova\registro-chiavette.log` |
 
-Per ricominciare da zero: `9-chiudi-tutto.bat` e cancellare la cartella `%USERPROFILE%\IRSS-prova` (le chiavette vanno poi riprogrammate, perché la CA di sviluppo cambia).
+Per ricominciare da zero: `9-chiudi-tutto.bat` e cancellare la cartella `%USERPROFILE%\TERS-Industry-prova` (le chiavette vanno poi riprogrammate, perché la CA di sviluppo cambia).
 
 ## Cosa questa versione non può ancora provare
 

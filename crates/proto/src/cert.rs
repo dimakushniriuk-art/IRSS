@@ -1,8 +1,8 @@
-//! Certificati e elenchi di revoca emessi dalla CA IRSS offline.
+//! Certificati e elenchi di revoca emessi dalla CA TERS Industry offline.
 
 use crate::signed::{Signed, from_cbor, to_cbor};
 use crate::{FORMAT_VERSION, ProtoError};
-use irss_core_crypto::{Domain, PublicKey, Signer};
+use ters_industry_core_crypto::{Domain, PublicKey, Signer};
 use serde::{Deserialize, Serialize};
 
 /// Ambiente: una CA di sviluppo non può mai autorizzare nulla in produzione.

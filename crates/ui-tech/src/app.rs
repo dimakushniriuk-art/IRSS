@@ -9,10 +9,10 @@ use crate::rete::{self, Accepted, Net, TechIdentity};
 use crate::viewer::{EndChoice, SessionInfo, Shared, Viewer, clock};
 use eframe::egui;
 use egui::{Color32, RichText};
-use irss_hwkey_client::HwKey;
-use irss_proto::Profile;
-use irss_ui_common::art::{self, Icon};
-use irss_ui_common::{bold, theme};
+use ters_industry_hwkey_client::HwKey;
+use ters_industry_proto::Profile;
+use ters_industry_ui_common::art::{self, Icon};
+use ters_industry_ui_common::{bold, theme};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -369,8 +369,8 @@ impl TechApp {
             requested: acc.granted,
             language: acc.language.clone(),
         };
-        let files_dir = irss_ui_common::session_files_dir(cfg.files_dir());
-        let rec = irss_ui_common::Recorder::new(acc.session_id, "tecnico", &acc.me, &acc.machine);
+        let files_dir = ters_industry_ui_common::session_files_dir(cfg.files_dir());
+        let rec = ters_industry_ui_common::Recorder::new(acc.session_id, "tecnico", &acc.me, &acc.machine);
         rec.event(&format!(
             "session opened with {}: {}",
             acc.machine,
@@ -383,15 +383,15 @@ impl TechApp {
             files_dir.clone(),
         );
         // Rapporto PDF: Documenti\Assistenza\<Cliente> (o la cartella scelta).
-        link_cfg.report = Some(irss_ui_common::report::ReportContext {
+        link_cfg.report = Some(ters_industry_ui_common::report::ReportContext {
             dir: cfg
                 .reports_dir()
-                .join(irss_ui_common::report::safe_name(&info.customer)),
+                .join(ters_industry_ui_common::report::safe_name(&info.customer)),
             lang: "it".into(),
             customer: info.customer.clone(),
             machine: info.machine.clone(),
             technician: acc.me.clone(),
-            perms: irss_ui_common::report::perms_text(
+            perms: ters_industry_ui_common::report::perms_text(
                 "it",
                 acc.granted.view,
                 acc.granted.control,
@@ -459,8 +459,8 @@ impl TechApp {
             let (reason, outcome) = match task.await {
                 Ok(r) => {
                     let o = match r {
-                        irss_transport::CloseReason::LocalEnd
-                        | irss_transport::CloseReason::PeerClosed(_) => Outcome::Ok,
+                        ters_industry_transport::CloseReason::LocalEnd
+                        | ters_industry_transport::CloseReason::PeerClosed(_) => Outcome::Ok,
                         _ => Outcome::Warning,
                     };
                     (r.to_string(), o)
@@ -555,7 +555,7 @@ impl TechApp {
                 viewer: *v,
             });
             self.ctx
-                .send_viewport_cmd(egui::ViewportCommand::Title("TERS - Technician".into()));
+                .send_viewport_cmd(egui::ViewportCommand::Title("TERS Industry Technician".into()));
         }
     }
 
@@ -653,7 +653,7 @@ impl TechApp {
                         if key_on { theme::OK() } else { theme::MUTED() },
                     );
                     resp.on_hover_text(if key_on {
-                        "TERS key unlocked"
+                        "TERS Industry key unlocked"
                     } else {
                         "Key not unlocked"
                     });
@@ -670,12 +670,12 @@ impl TechApp {
                             initials(&id.body.subject),
                             egui::FontId::new(
                                 16.0,
-                                egui::FontFamily::Name(irss_ui_common::BOLD.into()),
+                                egui::FontFamily::Name(ters_industry_ui_common::BOLD.into()),
                             ),
                             Color32::WHITE,
                         );
                         resp.on_hover_text(format!(
-                            "{}\n{}\nCustomers: {}\nRemove the key and TERS locks.",
+                            "{}\n{}\nCustomers: {}\nRemove the key and TERS Industry locks.",
                             id.body.subject,
                             id.body.organization,
                             id.body.customers.join(", ")
@@ -740,7 +740,7 @@ impl TechApp {
                                             days.to_string(),
                                             egui::FontId::new(
                                                 18.0,
-                                                egui::FontFamily::Name(irss_ui_common::BOLD.into()),
+                                                egui::FontFamily::Name(ters_industry_ui_common::BOLD.into()),
                                             ),
                                             theme::TEXT(),
                                         );
@@ -936,7 +936,7 @@ impl TechApp {
             ui.vertical(|ui| {
                 ui.horizontal(|ui| {
                     art::icon(ui, Icon::Logo, 22.0, theme::TEXT());
-                    ui.label(bold("TERS", 16.0));
+                    ui.label(bold("TERS Industry", 16.0));
                     ui.label(RichText::new(hello).color(theme::MUTED()));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         theme::theme_toggle(ui);
@@ -1062,7 +1062,7 @@ impl TechApp {
             }
             ui.add_space(8.0);
             ui.label(bold(
-                self.tx_ui("Insert your TERS key", "Inserisci la chiave TERS"),
+                self.tx_ui("Insert your TERS Industry key", "Inserisci la chiave TERS Industry"),
                 30.0,
             ));
             if let Some(e) = &err {
@@ -1263,7 +1263,7 @@ impl TechApp {
                 r.center(),
                 egui::Align2::CENTER_CENTER,
                 clock(left),
-                egui::FontId::new(30.0, egui::FontFamily::Name(irss_ui_common::BOLD.into())),
+                egui::FontId::new(30.0, egui::FontFamily::Name(ters_industry_ui_common::BOLD.into())),
                 theme::TEXT(),
             );
             ui.add_space(20.0);
@@ -1364,9 +1364,9 @@ fn path_art(
     }
     let font = egui::FontId::new(
         if labels.is_some() { 16.0 } else { 13.0 },
-        egui::FontFamily::Name(irss_ui_common::BOLD.into()),
+        egui::FontFamily::Name(ters_industry_ui_common::BOLD.into()),
     );
-    let names = labels.map_or(["You", "TERS broker", "Customer's machine"], |l| l.0);
+    let names = labels.map_or(["You", "TERS Industry broker", "Customer's machine"], |l| l.0);
     for (i, n) in names.iter().enumerate() {
         p.text(
             egui::pos2(xs[i], y + radius + 12.0),
@@ -1477,7 +1477,7 @@ fn short_perms(p: &Profile) -> String {
 
 /// Ora attuale (secondi Unix).
 fn rete_now() -> u64 {
-    irss_transport::client_api::server_now(0)
+    ters_industry_transport::client_api::server_now(0)
 }
 
 impl eframe::App for TechApp {
@@ -1532,7 +1532,7 @@ impl eframe::App for TechApp {
                 match v.draw(ui) {
                     Some(EndChoice::New) => {
                         self.ctx.send_viewport_cmd(egui::ViewportCommand::Title(
-                            "TERS - Technician".into(),
+                            "TERS Industry Technician".into(),
                         ));
                         self.last_ping = None;
                         if let Some(tab) = self.tabs.pop() {

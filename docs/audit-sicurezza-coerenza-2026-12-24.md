@@ -23,7 +23,7 @@ Si correggono solo problemi verificati, reversibili, senza riscrivere autenticaz
 | P1 | Un modello in cartella ma fuori da `PACCHETTO.sha256` si poteva caricare | `verify_package` rifiuta il pacchetto; prova `modello_fuori_dal_pacchetto_rifiutato` |
 | P2 | La pagina del telefono ignorava una riga `a=fingerprint` anomala | Rifiuto, come `impronta_sdp` del tecnico |
 | P2 | Un solo IP poteva occupare tutte le 512 connessioni della pagina | Tetto 32 connessioni aperte per IP |
-| P2 | `irss-server.cfg` accettava chiavi ripetute e valori vuoti | Stesse regole dei `.cfg` di cliente e tecnico |
+| P2 | `ters-industry-server.cfg` accettava chiavi ripetute e valori vuoti | Stesse regole dei `.cfg` di cliente e tecnico |
 | P2 | CI: prove solo con `sim-usb`; rifiuto in rilascio solo per i crate hwkey | Prove anche senza feature; rifiuto anche per i programmi |
 | P3 | `docs/minacce.md` T4 diceva «firma del manifesto da fare» | Allineato: manifesto, firma e modello fuori elenco |
 | P3 | `piano.md` / `stato.md` dicevano ancora «PR da mergiare» dopo i merge | Allineati a `main` |
@@ -39,7 +39,7 @@ Si correggono solo problemi verificati, reversibili, senza riscrivere autenticaz
 
 - Qualità dello schermo su QUIC ferma a circa 300 kbit/s.
 - Telefono: a sessione finita il centralino non chiude da sé il collegamento.
-- `irss-updater` scrive `attiva.txt` ma nessun programma lo legge per avviare la nuova versione.
+- `ters-industry-updater` scrive `attiva.txt` ma nessun programma lo legge per avviare la nuova versione.
 - Installatore: se un programma è in uso, si ferma a metà e lascia versioni miste.
 
 ### Medio / basso, già nell’esame del 23/12

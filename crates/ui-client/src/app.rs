@@ -9,12 +9,12 @@ use crate::session::{Front, ScreenMode, UserCmd, machine_session};
 use crate::window::{ClientShared, EndChoice, SessionInfo, SessionView};
 use eframe::egui;
 use egui::RichText;
-use irss_hwkey_client::HwKey;
-use irss_proto::ConsentGrant;
-use irss_transport::client_api::server_now;
-use irss_ui_common::art::{self, Icon};
-use irss_ui_common::testi::{self, Testi, f1};
-use irss_ui_common::{Recorder, bold, theme};
+use ters_industry_hwkey_client::HwKey;
+use ters_industry_proto::ConsentGrant;
+use ters_industry_transport::client_api::server_now;
+use ters_industry_ui_common::art::{self, Icon};
+use ters_industry_ui_common::testi::{self, Testi, f1};
+use ters_industry_ui_common::{Recorder, bold, theme};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -202,7 +202,7 @@ impl ClientApp {
         };
         let roots = match self.cfg.as_ref().and_then(|c| c.chiave.clone()) {
             Some(p) => vec![p],
-            None => irss_ui_common::removable_roots(),
+            None => ters_industry_ui_common::removable_roots(),
         };
         let now = rete::find_machine_keys(&roots);
         if now != *found {
@@ -216,7 +216,7 @@ impl ClientApp {
             .cfg
             .as_ref()
             .map_or_else(crate::config::default_files_dir, Config::files_dir);
-        irss_ui_common::session_files_dir(configured)
+        ters_industry_ui_common::session_files_dir(configured)
     }
 
     /// Collegamento al centralino e codice di assistenza.
@@ -229,7 +229,7 @@ impl ClientApp {
         let refuse = Arc::new(Mutex::new(None));
         let new_code = Arc::new(AtomicBool::new(false));
         let stop = Arc::new(AtomicBool::new(false));
-        irss_input::watch_local_pointer();
+        ters_industry_input::watch_local_pointer();
         let tx = self.tx.clone();
         let ctx = self.ctx.clone();
         let net = net.clone();
@@ -388,10 +388,10 @@ impl ClientApp {
         };
         let presence: Box<dyn FnMut() -> bool + Send> = {
             let id = id.clone();
-            Box::new(move || irss_hwkey_client::presence_check(&id.key).is_ok())
+            Box::new(move || ters_industry_hwkey_client::presence_check(&id.key).is_ok())
         };
         crate::session::LOSSLESS.store(cfg.senza_perdita, Ordering::Relaxed);
-        irss_input::configure_hold(std::time::Duration::from_millis(cfg.stop_hold_ms));
+        ters_industry_input::configure_hold(std::time::Duration::from_millis(cfg.stop_hold_ms));
         let mode = if cfg!(windows) && !cfg.schermo_finto {
             ScreenMode::Real
         } else {
@@ -427,13 +427,13 @@ impl ClientApp {
             ..
         } = s;
         // Rapporto PDF del tecnico: Documenti\Assistenza (o la cartella scelta).
-        let report = irss_ui_common::report::ReportContext {
+        let report = ters_industry_ui_common::report::ReportContext {
             dir: cfg.reports_dir(),
             lang: lang.clone(),
             customer: id.body.organization.clone(),
             machine: id.body.subject.clone(),
             technician: format!("{} ({})", technician, s.technician_org),
-            perms: irss_ui_common::report::perms_text(
+            perms: ters_industry_ui_common::report::perms_text(
                 &lang,
                 profile.view,
                 profile.control,
@@ -496,7 +496,7 @@ impl ClientApp {
                 anchor: n.anchor,
                 crl: n.crl,
                 cert: id.cert.clone(),
-                signer: id.clone() as Arc<dyn irss_core_crypto::Signer + Send + Sync>,
+                signer: id.clone() as Arc<dyn ters_industry_core_crypto::Signer + Send + Sync>,
                 expect_subject: technician.clone(),
                 offset,
             });
@@ -508,7 +508,7 @@ impl ClientApp {
                         s.repaint();
                     }
                 })
-                    as Arc<dyn Fn(irss_screen::SessionWant) + Send + Sync>)
+                    as Arc<dyn Fn(ters_industry_screen::SessionWant) + Send + Sync>)
             };
             let front = Front {
                 cmds,
@@ -841,7 +841,7 @@ impl ClientApp {
                         )
                         .min_size(egui::vec2(ui.available_width(), 52.0)),
                     );
-                    if irss_input::local_activation(
+                    if ters_industry_input::local_activation(
                         consenti.clicked(),
                         consenti.clicked_by(egui::PointerButton::Primary),
                     ) {
@@ -865,7 +865,7 @@ impl ClientApp {
                         egui::Button::new(bold(t.parziale, 16.0))
                             .min_size(egui::vec2(ui.available_width(), 44.0)),
                     );
-                    if irss_input::local_activation(
+                    if ters_industry_input::local_activation(
                         parziale.clicked(),
                         parziale.clicked_by(egui::PointerButton::Primary),
                     ) {
@@ -876,7 +876,7 @@ impl ClientApp {
                         egui::Button::new(bold(t.rifiuta, 17.0).color(theme::DANGER_TEXT()))
                             .min_size(egui::vec2(ui.available_width(), 52.0)),
                     );
-                    if irss_input::local_activation(
+                    if ters_industry_input::local_activation(
                         rifiuta.clicked(),
                         rifiuta.clicked_by(egui::PointerButton::Primary),
                     ) {
@@ -898,8 +898,8 @@ impl ClientApp {
 }
 
 /// Perché la sessione è finita, nella lingua del cliente.
-pub(crate) fn close_text(t: &Testi, reason: &irss_transport::CloseReason) -> String {
-    use irss_transport::CloseReason as R;
+pub(crate) fn close_text(t: &Testi, reason: &ters_industry_transport::CloseReason) -> String {
+    use ters_industry_transport::CloseReason as R;
     match reason {
         R::LocalEnd => t.fine_locale.into(),
         R::PeerClosed(_) => t.fine_tecnico.into(),
@@ -1037,7 +1037,7 @@ impl eframe::App for ClientApp {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     art::icon(ui, Icon::Logo, 28.0, theme::TEXT());
-                    ui.label(bold("TERS", 20.0));
+                    ui.label(bold("TERS Industry", 20.0));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         theme::theme_toggle(ui);
                         let mut lang = self.ui_lang.clone();

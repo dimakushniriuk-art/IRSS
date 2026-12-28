@@ -3,18 +3,18 @@
 
 use crate::config::Config;
 use crate::viewer::Shared;
-use irss_hwkey_client::HwKey;
-use irss_hwkey_client::sim::{SIM_DIR, SimUsbKey, TECH_CERT_FILE};
-use irss_proto::{
+use ters_industry_hwkey_client::HwKey;
+use ters_industry_hwkey_client::sim::{SIM_DIR, SimUsbKey, TECH_CERT_FILE};
+use ters_industry_proto::{
     ApiRequest, ApiResponse, ApiState, CertBody, CertKind, Certificate, Profile, RevocationList,
     TrustAnchor,
 };
-use irss_transport::client_api::{call, login, server_now};
-use irss_transport::{
+use ters_industry_transport::client_api::{call, login, server_now};
+use ters_industry_transport::{
     CloseReason, Event, Outgoing, PeerIdentity, RelayClient, Role, establish_on_relay, run_session,
     while_disconnected,
 };
-use irss_ui_common::{ChatLink, LinkConfig, Recorder};
+use ters_industry_ui_common::{ChatLink, LinkConfig, Recorder};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -22,7 +22,7 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 
 /// Canale cifrato con la macchina.
-pub type Channel = irss_transport::SecureChannel<irss_transport::RelayStream>;
+pub type Channel = ters_industry_transport::SecureChannel<ters_industry_transport::RelayStream>;
 
 /// Centralino e fiducia: tutto quello che serve oltre alla chiave.
 #[derive(Debug, Clone)]
@@ -124,7 +124,7 @@ impl TechIdentity {
 
 /// Cartelle in cui può trovarsi una chiavetta (unità rimovibili).
 pub fn candidate_roots() -> Vec<PathBuf> {
-    irss_ui_common::removable_roots()
+    ters_industry_ui_common::removable_roots()
 }
 
 /// Chiavette che contengono una chiave di tecnico.
@@ -148,7 +148,7 @@ pub fn open_key(root: &Path, pin: &str, net: &Net) -> Result<TechIdentity, Strin
     let body = cert
         .verify(&net.anchor, CertKind::Technician, &net.crl, server_now(0))
         .map_err(|e| format!("your certificate is not valid: {e}"))?;
-    if body.public_key != irss_core_crypto::Signer::public_key(&key).to_sec1() {
+    if body.public_key != ters_industry_core_crypto::Signer::public_key(&key).to_sec1() {
         return Err("the certificate on the key does not match the key".into());
     }
     Ok(TechIdentity { key, cert, body })
@@ -206,7 +206,7 @@ pub async fn request(
         .map_err(|e| format!("broker unreachable ({e})"))?;
     let (token, me, offset) = login(&mut api, &id.cert, &id.key, server_now(0)).await?;
     step(Step::LoggedIn(me.clone()));
-    let invite = irss_proto::invite_from_text(code).is_some();
+    let invite = ters_industry_proto::invite_from_text(code).is_some();
     let ApiResponse::RequestCreated { id: req, machine } = call(
         &mut api,
         &if invite {
@@ -309,7 +309,7 @@ pub fn link_config(
             .and_then(|e| e.parent().map(|d| d.join("modelli-traduzione")))
     });
     let translator = models.filter(|d| d.is_dir()).and_then(|d| {
-        if let Err(e) = irss_translate::verify_package(&d) {
+        if let Err(e) = ters_industry_translate::verify_package(&d) {
             println!("Translation package refused: {e}");
             return None;
         }
@@ -318,24 +318,24 @@ pub fn link_config(
             return None;
         }
         let glossary = std::fs::read_to_string(d.join("glossario.txt"))
-            .map(|t| irss_translate::Glossary::parse(&t))
+            .map(|t| ters_industry_translate::Glossary::parse(&t))
             .unwrap_or_default();
-        let store = irss_translate::ModelStore::open(&d);
+        let store = ters_industry_translate::ModelStore::open(&d);
         println!(
             "Translation: {} models in {} ({} glossary entries).",
             store.models().len(),
             d.display(),
             glossary.len()
         );
-        Some(irss_translate::Translator::new(store, glossary))
+        Some(ters_industry_translate::Translator::new(store, glossary))
     });
     LinkConfig {
-        side: irss_chat::Side::Technician,
+        side: ters_industry_chat::Side::Technician,
         lang: lang.to_string(),
         files_allowed: granted.files,
         dest,
         translator,
-        flow: Some(irss_transport::Flow::new()),
+        flow: Some(ters_industry_transport::Flow::new()),
         report: None,
         files_ui: None,
     }
@@ -469,7 +469,7 @@ pub fn start_session(
     let (ev_tx, mut ev_rx) = mpsc::channel(64);
     let flow = link_cfg.flow.clone().unwrap_or_default();
     if let Ok(mut s) = shared.lock() {
-        s.session = irss_screen::SessionWant::start(link_cfg.files_allowed);
+        s.session = ters_industry_screen::SessionWant::start(link_cfg.files_allowed);
     }
     let link = {
         let sh = shared.clone();
@@ -506,7 +506,7 @@ pub fn start_session(
                 let Some(mut api) = open.take() else {
                     continue;
                 };
-                match irss_transport::client_api::session_pulse(&mut api, token, session_id).await {
+                match ters_industry_transport::client_api::session_pulse(&mut api, token, session_id).await {
                     Ok(None) => {}
                     Ok(Some(reason)) => {
                         let _ = out.send(Outgoing::BrokerClosed(reason)).await;
@@ -514,13 +514,13 @@ pub fn start_session(
                     }
                     Err(_) => continue,
                 }
-                let party = irss_transport::client_api::call(
+                let party = ters_industry_transport::client_api::call(
                     &mut api,
-                    &irss_proto::ApiRequest::ListParty { token, session_id },
+                    &ters_industry_proto::ApiRequest::ListParty { token, session_id },
                 )
                 .await;
                 open = Some(api);
-                if let Ok(irss_proto::ApiResponse::Party(p)) = party
+                if let Ok(ters_industry_proto::ApiResponse::Party(p)) = party
                     && let Ok(mut s) = sh_pulse.lock()
                 {
                     let names: Vec<String> =
@@ -574,10 +574,10 @@ pub fn start_session(
                     }
                     // Nel nuovo collegamento il codice arriva già sul canale cifrato.
                     if !together
-                        && let Ok(irss_proto::ApiResponse::InviteCreated { invite, .. }) =
-                            irss_transport::client_api::call(
+                        && let Ok(ters_industry_proto::ApiResponse::InviteCreated { invite, .. }) =
+                            ters_industry_transport::client_api::call(
                                 &mut api,
-                                &irss_proto::ApiRequest::CreateInvite { token, session_id },
+                                &ters_industry_proto::ApiRequest::CreateInvite { token, session_id },
                             )
                             .await
                         && let Ok(mut s) = sh_party.lock()
@@ -588,24 +588,24 @@ pub fn start_session(
                 }
                 if let Some(click) = click {
                     let op = match click {
-                        irss_ui_common::party::PartyClick::RequestCommand => {
-                            Some(irss_proto::PartyOp::RequestCommand)
+                        ters_industry_ui_common::party::PartyClick::RequestCommand => {
+                            Some(ters_industry_proto::PartyOp::RequestCommand)
                         }
-                        irss_ui_common::party::PartyClick::ReleaseCommand => {
-                            Some(irss_proto::PartyOp::ReleaseCommand)
+                        ters_industry_ui_common::party::PartyClick::ReleaseCommand => {
+                            Some(ters_industry_proto::PartyOp::ReleaseCommand)
                         }
-                        irss_ui_common::party::PartyClick::Pass(to) => {
-                            Some(irss_proto::PartyOp::PassCommand { to })
+                        ters_industry_ui_common::party::PartyClick::Pass(to) => {
+                            Some(ters_industry_proto::PartyOp::PassCommand { to })
                         }
-                        irss_ui_common::party::PartyClick::Handover(to) => {
-                            Some(irss_proto::PartyOp::Handover { to })
+                        ters_industry_ui_common::party::PartyClick::Handover(to) => {
+                            Some(ters_industry_proto::PartyOp::Handover { to })
                         }
                         _ => None,
                     };
                     if let Some(op) = op {
-                        let _ = irss_transport::client_api::call(
+                        let _ = ters_industry_transport::client_api::call(
                             &mut api,
-                            &irss_proto::ApiRequest::PartyAction {
+                            &ters_industry_proto::ApiRequest::PartyAction {
                                 token,
                                 session_id,
                                 op,
@@ -648,21 +648,21 @@ pub fn start_session(
                         }
                         Event::Ctrl(b) => {
                             let Ok(mut s) = sh.lock() else { break };
-                            if let Some(code) = irss_proto::invite_from_ctrl(&b) {
+                            if let Some(code) = ters_industry_proto::invite_from_ctrl(&b) {
                                 s.invite = Some(code);
                             } else if b == b"need-full" {
                                 s.decoder.reset();
-                            } else if let Some(ctrl) = irss_screen::ScreenCtrl::from_bytes(&b) {
+                            } else if let Some(ctrl) = ters_industry_screen::ScreenCtrl::from_bytes(&b) {
                                 match ctrl {
-                                    irss_screen::ScreenCtrl::Monitors(list) => s.monitors = list,
-                                    irss_screen::ScreenCtrl::SessionState(st) => {
+                                    ters_industry_screen::ScreenCtrl::Monitors(list) => s.monitors = list,
+                                    ters_industry_screen::ScreenCtrl::SessionState(st) => {
                                         s.session = st;
                                         lk.set_files_allowed(st.files);
                                         if st.video {
                                             s.decoder.reset();
                                         }
                                     }
-                                    irss_screen::ScreenCtrl::RecordShown => {
+                                    ters_industry_screen::ScreenCtrl::RecordShown => {
                                         s.record_acks = s.record_acks.saturating_add(1);
                                     }
                                     _ => {}
@@ -721,7 +721,7 @@ pub fn start_session(
                         if let Some(st) = session {
                             let _ = out
                                 .send(Outgoing::Ctrl(
-                                    irss_screen::ScreenCtrl::Session(st).to_bytes(),
+                                    ters_industry_screen::ScreenCtrl::Session(st).to_bytes(),
                                 ))
                                 .await;
                         }
@@ -771,7 +771,7 @@ pub async fn keep_log(
 ) {
     let Some(audit) = audit_key
         .and_then(|p| std::fs::read(p).ok())
-        .and_then(|b| irss_core_crypto::PublicKey::from_sec1(&b).ok())
+        .and_then(|b| ters_industry_core_crypto::PublicKey::from_sec1(&b).ok())
     else {
         return;
     };
@@ -784,7 +784,7 @@ pub async fn keep_log(
             continue;
         }
         if let Some(log) = rec.snapshot("interrupted: last copy saved during the session")
-            && irss_ui_common::save_log(&log, &id.key, &id.cert, Some(&audit), &dir).is_ok()
+            && ters_industry_ui_common::save_log(&log, &id.key, &id.cert, Some(&audit), &dir).is_ok()
         {
             saved = events;
         }
@@ -808,7 +808,7 @@ pub async fn finish_log(
     let audit = match audit_key {
         Some(p) => match std::fs::read(p)
             .map_err(|e| e.to_string())
-            .and_then(|b| irss_core_crypto::PublicKey::from_sec1(&b).map_err(|e| e.to_string()))
+            .and_then(|b| ters_industry_core_crypto::PublicKey::from_sec1(&b).map_err(|e| e.to_string()))
         {
             Ok(k) => Some(k),
             Err(e) => {
@@ -819,7 +819,7 @@ pub async fn finish_log(
         None => None,
     };
     let dir = files_dir.join("registri-sessione");
-    match irss_ui_common::save_log(&log, &id.key, &id.cert, audit.as_ref(), &dir) {
+    match ters_industry_ui_common::save_log(&log, &id.key, &id.cert, audit.as_ref(), &dir) {
         Ok((p, msg)) => msgs.push(format!("{msg} ({})", p.display())),
         Err(e) => msgs.push(format!("Session log not saved: {e}")),
     }
@@ -851,17 +851,17 @@ fn verify_model_signature(dir: &Path) -> Result<(), String> {
     let sig_path = dir.join("PACCHETTO.sig");
     let bytes = std::fs::read(&manifesto).map_err(|e| e.to_string())?;
     let sig = std::fs::read(&sig_path).map_err(|_| "package signature missing".to_string())?;
-    let key = irss_core_crypto::PublicKey::from_sec1(
+    let key = ters_industry_core_crypto::PublicKey::from_sec1(
         &std::fs::read(&pub_path).map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
-    key.verify(irss_core_crypto::Domain::ModelPackage, &bytes, &sig)
+    key.verify(ters_industry_core_crypto::Domain::ModelPackage, &bytes, &sig)
         .map_err(|_| "package signature not valid".to_string())
 }
 
 /// Dopo una ripresa lo stato REC va riallineato, anche se Record(false) si era perso.
 pub(crate) fn record_after_resume(wanted: bool) -> Outgoing {
-    Outgoing::Ctrl(irss_screen::ScreenCtrl::Record(wanted).to_bytes())
+    Outgoing::Ctrl(ters_industry_screen::ScreenCtrl::Record(wanted).to_bytes())
 }
 
 #[cfg(test)]
@@ -873,11 +873,11 @@ mod tests {
     fn dopo_la_ripresa_rec_si_riallinea() {
         assert_eq!(
             record_after_resume(false),
-            Outgoing::Ctrl(irss_screen::ScreenCtrl::Record(false).to_bytes())
+            Outgoing::Ctrl(ters_industry_screen::ScreenCtrl::Record(false).to_bytes())
         );
         assert_eq!(
             record_after_resume(true),
-            Outgoing::Ctrl(irss_screen::ScreenCtrl::Record(true).to_bytes())
+            Outgoing::Ctrl(ters_industry_screen::ScreenCtrl::Record(true).to_bytes())
         );
     }
 

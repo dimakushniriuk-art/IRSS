@@ -3,15 +3,15 @@
 //! La finestra e il comando `collega` usano lo stesso flusso.
 
 use crate::rete::{Accepted, Channel, Net, TechIdentity};
-use irss_core_crypto::{Signer, hex, random_bytes};
-use irss_hwkey_client::sim::SimUsbKey;
-use irss_hwkey_client::{HardwareKey, HwKey, InstallIdentity};
-use irss_proto::{
+use ters_industry_core_crypto::{Signer, hex, random_bytes};
+use ters_industry_hwkey_client::sim::SimUsbKey;
+use ters_industry_hwkey_client::{HardwareKey, HwKey, InstallIdentity};
+use ters_industry_proto::{
     ApiRequest, ApiResponse, CertKind, Certificate, CodePart, CodePolicy, ConnectClaim,
     ConnectRole, ConnectWait, SecretCode,
 };
-use irss_transport::client_api::{call, login, server_now};
-use irss_transport::{
+use ters_industry_transport::client_api::{call, login, server_now};
+use ters_industry_transport::{
     CloseReason, PeerIdentity, RelayClient, Role, establish_on_relay, run_session,
 };
 use std::path::Path;
@@ -318,7 +318,7 @@ pub async fn hold(net: &Net, open: &OpenTech, linked: Linked) -> Result<(), Stri
             presence,
             &mut out_rx,
             ev_tx,
-            irss_transport::Flow::default(),
+            ters_industry_transport::Flow::default(),
         )
         .await;
         drop(out_tx);
@@ -422,7 +422,7 @@ async fn resume(net: &Net, open: &OpenTech, linked: &Resume<'_>) -> Result<Chann
 }
 
 async fn lookup(
-    api: &mut irss_transport::ApiClient,
+    api: &mut ters_industry_transport::ApiClient,
     token: [u8; 16],
     open: &OpenTech,
     first: &CodePart,
@@ -461,7 +461,7 @@ async fn lookup(
 }
 
 async fn lookup_info(
-    api: &mut irss_transport::ApiClient,
+    api: &mut ters_industry_transport::ApiClient,
     token: [u8; 16],
     open: &OpenTech,
     first: &CodePart,
@@ -497,7 +497,7 @@ async fn lookup_info(
 }
 
 async fn offer(
-    api: &mut irss_transport::ApiClient,
+    api: &mut ters_industry_transport::ApiClient,
     token: [u8; 16],
     open: &OpenTech,
     first: &CodePart,
@@ -512,7 +512,7 @@ async fn offer(
     let fields = vec![
         first_s.0.clone(),
         second_s.0.clone(),
-        hex(&irss_core_crypto::sha256(&cert)),
+        hex(&ters_industry_core_crypto::sha256(&cert)),
         hex(&ephemeral),
     ];
     let claim = claim(
@@ -559,7 +559,7 @@ fn verify_customer(
     hw_sig: &[u8],
     install_id: &str,
     key_serial: &str,
-    grant: irss_proto::ConsentGrant,
+    grant: ters_industry_proto::ConsentGrant,
     offset: i64,
 ) -> Result<(), String> {
     let cert = Certificate::from_bytes(cert_bytes).map_err(|e| e.to_string())?;
@@ -570,7 +570,7 @@ fn verify_customer(
         "1".into(),
         hex(&tech_ephemeral),
         hex(&customer_eph),
-        hex(&irss_core_crypto::sha256(cert_bytes)),
+        hex(&ters_industry_core_crypto::sha256(cert_bytes)),
     ];
     fields.extend(grant.fields());
     let claim = claim(
@@ -583,7 +583,7 @@ fn verify_customer(
         fields,
     );
     let public =
-        irss_core_crypto::PublicKey::from_sec1(&body.public_key).map_err(|e| e.to_string())?;
+        ters_industry_core_crypto::PublicKey::from_sec1(&body.public_key).map_err(|e| e.to_string())?;
     if claim.verify(&public, hw_sig).is_err() && claim.verify_presence(&public, hw_sig).is_err() {
         return Err("identity rejected".into());
     }
@@ -591,7 +591,7 @@ fn verify_customer(
 }
 
 async fn challenge(
-    api: &mut irss_transport::ApiClient,
+    api: &mut ters_industry_transport::ApiClient,
     token: [u8; 16],
 ) -> Result<[u8; 32], String> {
     match call(api, &ApiRequest::ConnectChallenge { token }).await? {

@@ -1,8 +1,8 @@
 # CA e chiavette USB
 
-La CA IRSS firma i certificati delle macchine, dei tecnici e dell’amministratore della console. Ogni sessione parte solo se la chiave è presente e il certificato è valido, non revocato e firmato dalla CA attesa.
+La CA TERS Industry firma i certificati delle macchine, dei tecnici e dell’amministratore della console. Ogni sessione parte solo se la chiave è presente e il certificato è valido, non revocato e firmato dalla CA attesa.
 
-In laboratorio si usa la CA di sviluppo (`irss-ca-tool init --ca DIR --dev`) e chiavette simulate (`sim-usb`). La simulazione non entra nei rilasci. In produzione le chiavi vere restano dietro `HwKey` / `TechKey`; senza YubiKey `open()` rifiuta.
+In laboratorio si usa la CA di sviluppo (`ters-industry-ca-tool init --ca DIR --dev`) e chiavette simulate (`sim-usb`). La simulazione non entra nei rilasci. In produzione le chiavi vere restano dietro `HwKey` / `TechKey`; senza YubiKey `open()` rifiuta.
 
 Su Unix i file delle chiavi private (CA, aggiornamenti, registri, firme del registro, chiave del centralino, chiave simulata) restano leggibili solo dal proprietario (`0600`). Su Windows valgono le ACL della cartella.
 
@@ -12,8 +12,8 @@ Il nuovo collegamento usa anche un’identità di installazione: in sviluppo sta
 
 - Crea la CA di sviluppo e l’elenco di revoca.
 - Prepara una chiavetta: chiave, PIN, certificato.
-- Configura le chiavette da Windows: `PREPARA-CHIAVETTE.bat` prepara prima quella del tecnico e poi quella del cliente. Su ciascuna scrive la licenza, copia il programma e mette lo script di avvio (`IRSS\AVVIA-TECNICO.bat` oppure `IRSS\AVVIA-CLIENTE.bat`). Il centralino resta sul PC del tecnico (`AVVIA-SERVER.bat`). Prima di formattare, lo script ricontrolla che la lettera sia ancora lo stesso disco USB. Si avvia solo il `.bat`: `configura-chiavetta.ps1` non si incolla in PowerShell. Per creare `server.der` lo script accende il centralino, aspetta il certificato e, se manca, ritenta una volta e mostra il messaggio del centralino.
-- Aggiorna una versione nuova senza rifare le chiavette: `AGGIORNA.bat` si avvia dalla cartella del pacchetto nuovo. Sul PC sostituisce programmi, script e modelli e lascia CA, dati e certificato del centralino. Sulle chiavette già preparate sostituisce programma, avvio, file di fiducia e modelli. Non formatta e non tocca `IRSS-SIM`. Si avvia solo il `.bat`: `aggiorna.ps1` non si incolla in PowerShell.
+- Configura le chiavette da Windows: `PREPARA-CHIAVETTE.bat` prepara prima quella del tecnico e poi quella del cliente. Su ciascuna scrive la licenza, copia il programma e mette lo script di avvio (`TERS Industry\AVVIA-TECNICO.bat` oppure `TERS Industry\AVVIA-CLIENTE.bat`). Il centralino resta sul PC del tecnico (`AVVIA-SERVER.bat`). Prima di formattare, lo script ricontrolla che la lettera sia ancora lo stesso disco USB. Si avvia solo il `.bat`: `configura-chiavetta.ps1` non si incolla in PowerShell. Per creare `server.der` lo script accende il centralino, aspetta il certificato e, se manca, ritenta una volta e mostra il messaggio del centralino.
+- Aggiorna una versione nuova senza rifare le chiavette: `AGGIORNA.bat` si avvia dalla cartella del pacchetto nuovo. Sul PC sostituisce programmi, script e modelli e lascia CA, dati e certificato del centralino. Sulle chiavette già preparate sostituisce programma, avvio, file di fiducia e modelli. Non formatta e non tocca `TERS-INDUSTRY-SIM`. Si avvia solo il `.bat`: `aggiorna.ps1` non si incolla in PowerShell.
 - Emette certificati macchina, tecnico e amministratore.
 - Rinnova, emette una chiave di riserva, revoca.
 - Apre i registri di sessione cifrati (`leggi-registro`).
@@ -22,7 +22,7 @@ Togliere la chiavetta del cliente chiude la sessione in circa un secondo.
 
 ## Schermate
 
-Comandi di `irss-ca-tool`:
+Comandi di `ters-industry-ca-tool`:
 
 ![Comandi della CA](comandi-ca-tool.png)
 
@@ -46,14 +46,14 @@ La chiave simulata è un file copiabile; il PIN non la cifra. In sviluppo la ste
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `92766d66d5ad34d1066a28807c6cfe4f7f3101a5d6a190bd0492e46b6420b665`
+- Impronta dei sorgenti: `d48974f2f77cfec8414c81c94669efd38864968fd582799d5b2cb35f5311ab6a`
 - Sorgenti: `crates/ca-tool`, `crates/hwkey-client`, `crates/hwkey-tech`, `crates/core-crypto`, `crates/proto`
-- Programmi: `irss-ca-tool`
+- Programmi: `ters-industry-ca-tool`
 
-### Comandi di `irss-ca-tool`
+### Comandi di `ters-industry-ca-tool`
 
 ```
-irss-ca-tool: CA IRSS di sviluppo
+ters-industry-ca-tool: CA TERS Industry di sviluppo
 
 Comandi:
   init --ca DIR --dev                     crea la CA di sviluppo
@@ -80,7 +80,7 @@ Comandi:
   firma-modelli --dir DIR --pacchetto DIR  firma PACCHETTO.sha256 dei modelli (stessa chiave degli aggiornamenti)
   chiave-registri --dir DIR --dev         crea la chiave (di sviluppo) che apre i registri di sessione;
                                           la chiave pubblica (registri.pub) va ai programmi
-  leggi-registro --dir DIR --radice FILE --file REGISTRO.irsslog
+  leggi-registro --dir DIR --radice FILE --file REGISTRO.terslog
                                           apre un registro di sessione e ne verifica la firma
 ```
 

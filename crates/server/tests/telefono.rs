@@ -5,8 +5,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use irss_transport::telefono::{ErroreTelefono, Tunnel};
-use irss_transport::{OpenRelay, PhoneHub, RelayClient, RelayServer, ServerHandler};
+use ters_industry_transport::telefono::{ErroreTelefono, Tunnel};
+use ters_industry_transport::{OpenRelay, PhoneHub, RelayClient, RelayServer, ServerHandler};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UdpSocket;
 
@@ -25,7 +25,7 @@ async fn centralino(
     tokio::spawn(relay.serve(h));
     let web = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let web_addr = web.local_addr().unwrap();
-    tokio::spawn(irss_server::web::serve(web, None, hub.clone()));
+    tokio::spawn(ters_industry_server::web::serve(web, None, hub.clone()));
     (hub, client, web_addr)
 }
 
@@ -209,7 +209,7 @@ async fn tunnel_rifiutato_senza_autorizzazione_e_pagina_con_csp() {
     assert!(r.starts_with("HTTP/1.1 200"));
     assert!(r.contains("content-security-policy: default-src 'none'; script-src 'sha256-"));
     assert!(r.contains("cache-control: no-store"));
-    assert!(r.contains("<title>TERS</title>"));
+    assert!(r.contains("<title>TERS Industry</title>"));
 
     let corpo = r#"{"id":"BQUFBQUFBQUFBQUFBQUFBQ","sdp":"v=0","mac":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}"#;
     let r = http(

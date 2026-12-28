@@ -5,10 +5,10 @@
 use std::sync::Arc;
 
 use eframe::egui;
-use irss_phone::tecnico::{self, Cellulare, Notizia};
-use irss_transport::RelayClient;
-use irss_ui_common::art::{self, Icon};
-use irss_ui_common::{ChatAction, ChatLog, theme};
+use ters_industry_phone::tecnico::{self, Cellulare, Notizia};
+use ters_industry_transport::RelayClient;
+use ters_industry_ui_common::art::{self, Icon};
+use ters_industry_ui_common::{ChatAction, ChatLog, theme};
 use tokio::sync::oneshot;
 
 use crate::audio::Audio;
@@ -95,7 +95,7 @@ impl PhonePanel {
             return vec![ChatAction::PhoneState(true)];
         }
         if let Some(u) = &self.url {
-            let life = std::time::Duration::from_secs(irss_phone::invito::DURATA_SECONDI - 30);
+            let life = std::time::Duration::from_secs(ters_industry_phone::invito::DURATA_SECONDI - 30);
             if self.url_since.is_some_and(|t| t.elapsed() < life) {
                 return vec![ChatAction::PhoneInvite(u.clone())];
             }
@@ -168,7 +168,7 @@ impl PhonePanel {
                 Ok(Ok(c)) => {
                     self.starting = None;
                     match c.indirizzo() {
-                        Some(u) if irss_chat::valid_phone_url(&u) => {
+                        Some(u) if ters_industry_chat::valid_phone_url(&u) => {
                             out.push(ChatAction::PhoneInvite(u.clone()));
                             self.url = Some(u);
                             self.url_since = Some(std::time::Instant::now());
@@ -315,7 +315,7 @@ impl PhonePanel {
                         if ui
                             .add(
                                 egui::Button::new(
-                                    irss_ui_common::bold("Disconnect", 13.0)
+                                    ters_industry_ui_common::bold("Disconnect", 13.0)
                                         .color(theme::DANGER_TEXT()),
                                 )
                                 .fill(theme::DANGER_SOFT()),

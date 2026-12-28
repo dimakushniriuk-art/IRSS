@@ -1,9 +1,9 @@
 //! Prove del nuovo codice sul centralino: RAM, associazioni, attacchi.
 #![allow(clippy::unwrap_used, missing_docs)]
 
-use irss_core_crypto::{Domain, PublicKey, Signer, SoftKey};
-use irss_proto::*;
-use irss_server::*;
+use ters_industry_core_crypto::{Domain, PublicKey, Signer, SoftKey};
+use ters_industry_proto::*;
+use ters_industry_server::*;
 
 const NOW: u64 = 1_800_000_000;
 const DAY: u64 = 86_400;
@@ -73,7 +73,7 @@ fn mondo() -> Mondo {
         CertKind::Technician,
         &tecnico,
         "Mario Rossi",
-        "Tecnico IRSS",
+        "Tecnico TERS Industry",
         2,
         "SIM-T1",
     );
@@ -100,8 +100,8 @@ fn mondo() -> Mondo {
 fn assoc_text(cli: &PublicKey, tech: &PublicKey, grant: bool) -> String {
     let mut t = format!(
         "macchina|MAC-0001|SIM-1|inst-c|{}|approvata\ntecnico|Mario Rossi|SIM-T1|inst-t|{}|approvata\n",
-        irss_core_crypto::hex(&cli.to_sec1()),
-        irss_core_crypto::hex(&tech.to_sec1())
+        ters_industry_core_crypto::hex(&cli.to_sec1()),
+        ters_industry_core_crypto::hex(&tech.to_sec1())
     );
     if grant {
         t.push_str("autorizza|Mario Rossi|Cliente Srl\n");
@@ -658,7 +658,7 @@ fn due_tecnici_stesso_codice_ne_passa_uno() {
         CertKind::Technician,
         &altro,
         "Luca Bianchi",
-        "Tecnico IRSS",
+        "Tecnico TERS Industry",
         3,
         "SIM-T2",
     );
@@ -669,7 +669,7 @@ fn due_tecnici_stesso_codice_ne_passa_uno() {
     );
     text.push_str(&format!(
         "tecnico|Luca Bianchi|SIM-T2|inst-t2|{}|approvata\nautorizza|Luca Bianchi|Cliente Srl\n",
-        irss_core_crypto::hex(&inst_altro.public_key().to_sec1())
+        ters_industry_core_crypto::hex(&inst_altro.public_key().to_sec1())
     ));
     m.broker.load_associazioni(&text).unwrap();
 
@@ -722,7 +722,7 @@ fn disco_e_riavvio_senza_il_codice() {
         1,
         "SIM-1",
     );
-    let dir = std::env::temp_dir().join(format!("irss-codici-{}-{}", std::process::id(), NOW));
+    let dir = std::env::temp_dir().join(format!("ters-industry-codici-{}-{}", std::process::id(), NOW));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(

@@ -1,8 +1,8 @@
 # Programma del cliente
 
-`irss-ui-client` senza argomenti apre la finestra completa. Serve all’operatore davanti alla macchina: chiave valida, codice breve da dare all’assistenza, consenso completo o parziale, Termina. Senza chiave valida non appare nessuna finestra. Non c’è PIN.
+`ters-industry-client` senza argomenti apre la finestra completa. Serve all’operatore davanti alla macchina: chiave valida, codice breve da dare all’assistenza, consenso completo o parziale, Termina. Senza chiave valida non appare nessuna finestra. Non c’è PIN.
 
-Impostazioni in `irss-cliente.cfg` (centralino, certificato, radice, revoche, cartella file, `lingua-ui` = `it` o `en`). I comandi `qr` e `attendi` restano per le prove fino alla fase di pulizia. Il comando `collega` prova lo stesso collegamento da terminale.
+Impostazioni in `ters-industry-cliente.cfg` (centralino, certificato, radice, revoche, cartella file, `lingua-ui` = `it` o `en`). I comandi `qr` e `attendi` restano per le prove fino alla fase di pulizia. Il comando `collega` prova lo stesso collegamento da terminale.
 
 La finestra si può mettere in italiano o in inglese dal selettore in alto. Ogni pagina resta nel riquadro: si scorre se la finestra è bassa o stretta. La pagina del codice mostra il codice a gruppi, il tempo, la macchina e le icone per copiare e per un codice nuovo. Il QR del telefono resta, un invito per ogni collegamento, e non autorizza il tecnico.
 
@@ -14,7 +14,7 @@ La finestra si può mettere in italiano o in inglese dal selettore in alto. Ogni
 4. Sessione: una piccola barra resta in primo piano, spostabile e non riducibile a icona, con il nome del tecnico, **REC** quando registra e **End**. Se un tecnico registra, **REC** resta per tutta la durata, anche sullo schermo oscurato. La conferma vale solo se la barra è davvero mostrata. REC compare prima del primo fotogramma registrato e sparisce solo a registrazione finita. Mouse e tastiera partono accesi solo se il consenso li ha concessi. Non c’è una seconda abilitazione. Il cliente può bloccarli dopo. Appena il tecnico entra, la chat comune (`ChatWindow`) sta in una colonna a destra, aperta. **Hide** la riduce a una striscia con il pulsante della chat. Subito dopo nasce un codice di invito nuovo, mandato solo sul canale cifrato. Un secondo tecnico entra senza un nuovo clic del cliente: compare l’avviso con il suo nome e riceve al massimo i permessi già dati. L’elenco mostra i collegati. Oscuramento e blocco del mouse locale richiedono il consenso completo.
 5. Riepilogo a fine sessione.
 
-Togliere la chiave del cliente chiude tutto, telefono compreso. Il cliente può staccare il telefono sempre, anche con il mouse locale bloccato. **End** resta visibile anche sullo schermo nero e chiude subito, senza domande. Con mouse locale bloccato conta il rettangolo di End sulla barra di sessione. `resume-secs` in `irss-cliente.cfg` regola la ripresa dopo una caduta di rete (predefinito 120, da 30 a 600). La combinazione Ctrl+Maiusc+F12 tenuta per 2 secondi (`stop-hold-ms` in `irss-cliente.cfg`) chiude allo stesso modo, anche con tastiera bloccata. Un clic o una combinazione inviati dal tecnico non chiudono. Con mouse locale bloccato, il mouse fisico può ancora raggiungere End.
+Togliere la chiave del cliente chiude tutto, telefono compreso. Il cliente può staccare il telefono sempre, anche con il mouse locale bloccato. **End** resta visibile anche sullo schermo nero e chiude subito, senza domande. Con mouse locale bloccato conta il rettangolo di End sulla barra di sessione. `resume-secs` in `ters-industry-cliente.cfg` regola la ripresa dopo una caduta di rete (predefinito 120, da 30 a 600). La combinazione Ctrl+Maiusc+F12 tenuta per 2 secondi (`stop-hold-ms` in `ters-industry-cliente.cfg`) chiude allo stesso modo, anche con tastiera bloccata. Un clic o una combinazione inviati dal tecnico non chiudono. Con mouse locale bloccato, il mouse fisico può ancora raggiungere End.
 
 ## Schermate
 
@@ -34,20 +34,20 @@ Togliere la chiave del cliente chiude tutto, telefono compreso. Il cliente può 
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `7705a4b8f69df806560e38a0f372f25c5b6286232e775ea387c000b5175f4384`
+- Impronta dei sorgenti: `a09033a02eda51100fcaea405718da222ab5493e8cca650271561bcb7a5fd780`
 - Sorgenti: `crates/ui-client`
-- Programmi: `irss-ui-client`
+- Programmi: `ters-industry-client`
 
-### Comandi di `irss-ui-client`
+### Comandi di `ters-industry-client`
 
 ```
-irss-ui-client: customer program
+ters-industry-client: customer program
 
 Commands:
   (none) | finestra [--config FILE]
       full window: insert the key, give support the short code, allow full or
       partial access. Without a valid key no window appears.
-      Settings in irss-cliente.cfg next to the program (or --config FILE).
+      Settings in ters-industry-cliente.cfg next to the program (or --config FILE).
   qr --usb DIR --pin P [--server IP:PORT --cert-server FILE]
       creates the support code signed by the key (with --server it uses the broker clock)
   attendi --server IP:PORT --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE [--schermo-finto] [--senza-perdita] [--cartella-file DIR] [--senza-finestra] [--lingua CODE] [--chiave-registri FILE]
@@ -56,7 +56,7 @@ Commands:
       removing the key closes everything at once. --schermo-finto: test image and input
       only printed (automatic outside Windows). Screen: VP8 video while moving, sharp
       as soon as it stops; --senza-perdita: always sharp (more bandwidth). Received files and file
-      log in --cartella-file (default: IRSS-ricevuti in the user's folder).
+      log in --cartella-file (default: TERS-Industry-ricevuti in the user's folder).
       During the session a window opens with chat and «End»
       (--senza-finestra: everything in the terminal). --lingua: customer's chat language
       (default en): the technician translates their messages into it; safety texts arrive

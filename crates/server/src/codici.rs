@@ -4,8 +4,8 @@
 
 use crate::assoc::AssocBook;
 use crate::{Broker, BrokerError, Id};
-use irss_core_crypto::PublicKey;
-use irss_proto::{CertBody, CertKind, CodePart, ConnectClaim, ConnectRole, SecretCode};
+use ters_industry_core_crypto::PublicKey;
+use ters_industry_proto::{CertBody, CertKind, CodePart, ConnectClaim, ConnectRole, SecretCode};
 
 /// Tentativi errati ammessi nella finestra.
 pub const MAX_CODE_FAILURES: u32 = 5;
@@ -41,12 +41,12 @@ impl Broker {
         self.expire_connect(now);
         self.login_cert(token, now)?;
         let mut nonce = [0u8; 32];
-        irss_core_crypto::random_bytes(&mut nonce)?;
+        ters_industry_core_crypto::random_bytes(&mut nonce)?;
         self.connect_nonces.insert(
             nonce,
             ConnectNonce {
                 token: *token,
-                expires: now + irss_proto::connect::CHALLENGE_SECS,
+                expires: now + ters_industry_proto::connect::CHALLENGE_SECS,
             },
         );
         Ok(nonce)
@@ -101,7 +101,7 @@ impl Broker {
                 self.record(now, format!("codice registrato: {}", body.subject));
                 Ok(now + self.codes.policy().ttl_secs)
             }
-            Err(irss_proto::ConnectError::Duplicate) => {
+            Err(ters_industry_proto::ConnectError::Duplicate) => {
                 self.fail(now, "registrazione codice", BrokerError::CodeDuplicate)
             }
             Err(_) => self.fail(now, "registrazione codice", BrokerError::InvalidCode),

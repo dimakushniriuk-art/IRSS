@@ -8,7 +8,7 @@
 //! I caratteri sono quelli di sistema (come le finestre); nel PDF entra solo
 //! il sottoinsieme dei caratteri usati.
 
-use irss_chat::ReportText;
+use ters_industry_chat::ReportText;
 use krilla::Document;
 use krilla::color::rgb;
 use krilla::geom::{PathBuilder, Point, Rect, Size, Transform};
@@ -589,7 +589,7 @@ pub fn render(r: &ReportData) -> Result<Vec<u8>, String> {
 
     // Intestazione: titolo, data e problema.
     l.rect(0.0, 0.0, PAGE_W, 6.0, ACCENT);
-    l.text(MARGIN, 11.0, true, ACCENT, "TERS");
+    l.text(MARGIN, 11.0, true, ACCENT, "TERS Industry");
     l.y += 20.0;
     l.text(MARGIN, 24.0, true, INK, lb.title);
     l.y += 34.0;
@@ -792,12 +792,12 @@ fn draw(
             Metadata::new()
                 .title(format!("{} - {}", lb.title, r.ctx.machine))
                 .authors(vec![r.ctx.technician.clone()])
-                .creator("IRSS".into())
+                .creator("TERS Industry".into())
                 .creation_date(date),
         );
     }
     let footer = format!(
-        "TERS · Technical Remote Support · {} · {}",
+        "TERS Industry · Technical Equipment Remote Support · {} · {}",
         r.ctx.customer, r.ctx.machine
     );
     for (n, ops) in pages.into_iter().enumerate() {
@@ -953,7 +953,7 @@ mod tests {
         let name = p1.file_name().unwrap().to_string_lossy().into_owned();
         assert!(name.ends_with(" MAC-0001.pdf"), "{name}");
         let pdf = std::fs::read(&p1).unwrap();
-        if let Some(copy) = std::env::var_os("IRSS_RAPPORTO_PROVA") {
+        if let Some(copy) = std::env::var_os("TERS_INDUSTRY_RAPPORTO_PROVA") {
             std::fs::write(copy, &pdf).unwrap();
         }
         assert!(pdf.starts_with(b"%PDF-"));
@@ -997,8 +997,8 @@ mod tests {
         let home = std::env::var("PATH").unwrap_or_default();
         assert_eq!(expand_env("%PATH%\\x"), format!("{home}\\x"));
         assert_eq!(
-            expand_env("100% %NON_ESISTE_IRSS%"),
-            "100% %NON_ESISTE_IRSS%"
+            expand_env("100% %NON_ESISTE_TERS Industry%"),
+            "100% %NON_ESISTE_TERS Industry%"
         );
     }
 }

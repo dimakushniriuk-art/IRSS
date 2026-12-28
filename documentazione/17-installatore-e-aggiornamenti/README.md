@@ -1,14 +1,14 @@
 # Installatore e aggiornamenti firmati
 
-`irss-installer` copia i programmi del pilota, gli script e i modelli di traduzione se presenti. Non chiede privilegi di amministratore se la destinazione è scrivibile. Un file `.cfg` già presente non viene sostituito. Per ora l’installatore del pilota può stare senza firma Authenticode: Dima ha detto di aspettare il certificato.
+`ters-industry-installer` copia i programmi del pilota, gli script e i modelli di traduzione se presenti. Non chiede privilegi di amministratore se la destinazione è scrivibile. Un file `.cfg` già presente non viene sostituito. Per ora l’installatore del pilota può stare senza firma Authenticode: Dima ha detto di aspettare il certificato.
 
-Gli aggiornamenti passano da un manifesto firmato offline. `irss-updater` verifica firma, scadenza, versione (niente downgrade) e SHA-256 di ogni file. `scarica` prende manifesto e file dal centralino. I file vanno in `versioni/` e la nuova versione diventa attiva.
+Gli aggiornamenti passano da un manifesto firmato offline. `ters-industry-updater` verifica firma, scadenza, versione (niente downgrade) e SHA-256 di ogni file. `scarica` prende manifesto e file dal centralino. I file vanno in `versioni/` e la nuova versione diventa attiva.
 
 La chiave degli aggiornamenti in sviluppo è un file. In produzione deve stare offline, su hardware. Su Unix quel file resta leggibile solo dal proprietario (`0600`).
 
 ## Schermate
 
-Comandi di `irss-installer` e `irss-updater`:
+Comandi di `ters-industry-installer` e `ters-industry-updater`:
 
 ![Comandi installatore e aggiornamenti](comandi.png)
 
@@ -20,26 +20,26 @@ L’installazione sul PC Windows di Dima resta da collaudare. L’obiettivo clie
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `a839b8fa487fe2cdfd8d0e785cf7d202c6cd2791876b957a0a3634ec5f211eee`
+- Impronta dei sorgenti: `c42096aaf711fba94a3a9f0f57381ee03d81b9fa909f5521946d90250a44e7aa`
 - Sorgenti: `crates/installer`, `crates/updater`, `crates/ca-tool`
-- Programmi: `irss-installer`, `irss-updater`, `irss-ca-tool`
+- Programmi: `ters-industry-installer`, `ters-industry-updater`, `ters-industry-ca-tool`
 
-### Comandi di `irss-installer`
+### Comandi di `ters-industry-installer`
 
 ```
-irss-installer: installatore del pilota IRSS (anche senza firma)
+ters-industry-installer: installatore del pilota TERS Industry (anche senza firma)
 
 Uso:
-  irss-installer --origine DIR --destinazione DIR
-      copia irss-*.exe (o i programmi senza estensione), gli script e
+  ters-industry-installer --origine DIR --destinazione DIR
+      copia ters-industry-*.exe (o i programmi senza estensione), gli script e
       modelli-traduzione se presenti. Non chiede privilegi di amministratore
       se la destinazione è scrivibile.
 ```
 
-### Comandi di `irss-updater`
+### Comandi di `ters-industry-updater`
 
 ```
-irss-updater: aggiornamenti firmati
+ters-industry-updater: aggiornamenti firmati
 
 Comandi:
   installa --chiave-pubblica FILE --componente tecnico|cliente|centralino [--canale dev|prod]
@@ -53,10 +53,10 @@ Comandi:
       scarica manifesto e file dal centralino, verifica la firma e li salva in DIR
 ```
 
-### Comandi di `irss-ca-tool`
+### Comandi di `ters-industry-ca-tool`
 
 ```
-irss-ca-tool: CA IRSS di sviluppo
+ters-industry-ca-tool: CA TERS Industry di sviluppo
 
 Comandi:
   init --ca DIR --dev                     crea la CA di sviluppo
@@ -83,7 +83,7 @@ Comandi:
   firma-modelli --dir DIR --pacchetto DIR  firma PACCHETTO.sha256 dei modelli (stessa chiave degli aggiornamenti)
   chiave-registri --dir DIR --dev         crea la chiave (di sviluppo) che apre i registri di sessione;
                                           la chiave pubblica (registri.pub) va ai programmi
-  leggi-registro --dir DIR --radice FILE --file REGISTRO.irsslog
+  leggi-registro --dir DIR --radice FILE --file REGISTRO.terslog
                                           apre un registro di sessione e ne verifica la firma
 ```
 

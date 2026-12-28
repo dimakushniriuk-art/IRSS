@@ -1,7 +1,7 @@
 //! Involucro `[corpo, firma]` comune a tutti gli oggetti firmati.
 
 use crate::ProtoError;
-use irss_core_crypto::{Domain, PublicKey, Signer};
+use ters_industry_core_crypto::{Domain, PublicKey, Signer};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

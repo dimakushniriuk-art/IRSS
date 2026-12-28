@@ -28,7 +28,7 @@ Queste risposte servono prima di scrivere codice di produzione. Per ognuna c'è 
 ## Infrastruttura
 
 12. **Dove gira il server/relay:** DMZ aziendale o VPS europeo? Proposta: VPS in UE (es. Hetzner o OVH) per la fase 0, con dati solo in UE.
-13. **Dominio** per server e aggiornamenti (es. irss.eu / irss-support.com): da registrare?
+13. **Dominio** per server e aggiornamenti (es. irss.eu / ters-industry-support.com): da registrare?
 14. **Chiavi hardware:** chi le compra e le consegna ai clienti, e come si gestiscono smarrimento e sostituzione? Proposta: YubiKey 5 (PIV) per le macchine, YubiKey 5 o Security Key per i tecnici, 2 per tecnico.
 
 ## Privacy

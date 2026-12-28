@@ -2,7 +2,7 @@
 
 use crate::{bold, theme};
 use egui;
-use irss_proto::PartyView;
+use ters_industry_proto::PartyView;
 
 /// Cosa ha premuto l'utente sulla barra.
 #[derive(Debug, Clone, PartialEq, Eq)]

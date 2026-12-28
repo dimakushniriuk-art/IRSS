@@ -1,5 +1,5 @@
 [package]
-name = "irss-server"
+name = "ters-industry-server"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,12 +15,12 @@ eframe = { version = "0.38.1", default-features = false, features = ["glow", "x1
 http-body-util = "0.1.5"
 hyper = { version = "1.13.1", features = ["server", "http1"] }
 hyper-util = { version = "0.1.22", features = ["tokio"] }
-irss-core-crypto = { version = "0.0.0", path = "../core-crypto" }
-irss-hwkey-client = { version = "0.0.0", path = "../hwkey-client", optional = true }
-irss-phone = { version = "0.0.0", path = "../phone" }
-irss-proto = { version = "0.0.0", path = "../proto" }
+ters-industry-core-crypto = { version = "0.0.0", path = "../core-crypto" }
+ters-industry-hwkey-client = { version = "0.0.0", path = "../hwkey-client", optional = true }
+ters-industry-phone = { version = "0.0.0", path = "../phone" }
+ters-industry-proto = { version = "0.0.0", path = "../proto" }
 fs4 = "0.12"
-irss-transport = { version = "0.0.0", path = "../transport" }
+ters-industry-transport = { version = "0.0.0", path = "../transport" }
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"] }
 rcgen = { version = "0.14.12", default-features = false, features = ["ring", "crypto", "pem"] }
 rustls = { version = "0.23.49", default-features = false, features = ["ring", "std"] }
@@ -31,4 +31,4 @@ tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "io-util"
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring"] }
 
 [features]
-sim-usb = ["dep:irss-hwkey-client", "irss-hwkey-client/sim-usb"]
+sim-usb = ["dep:ters-industry-hwkey-client", "ters-industry-hwkey-client/sim-usb"]

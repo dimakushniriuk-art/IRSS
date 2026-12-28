@@ -16,7 +16,7 @@ Centralino di laboratorio in ascolto su UDP e TCP, con console, pagina telefono 
 
 ![Porte UDP e TCP](porte-udp-tcp.png)
 
-Comandi di rete di `irss-server`:
+Comandi di rete di `ters-industry-server`:
 
 ![Comandi rete](comandi-rete.png)
 
@@ -30,21 +30,21 @@ Il programma del tecnico mostra se il centralino è raggiungibile e il ritardo:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `fec57930433caec06e0508051969f41ca68c42d334f845d25875d27b2af3f73e`
+- Impronta dei sorgenti: `b905005418597d99ba555a76e706939838604a9bff32ee4234855a7db968aeff`
 - Sorgenti: `crates/transport`, `crates/server`
-- Programmi: `irss-server`
+- Programmi: `ters-industry-server`
 
-### Comandi di `irss-server`
+### Comandi di `ters-industry-server`
 
 ```
-irss-server: centralino (fase 0)
+ters-industry-server: centralino (fase 0)
 
 Comandi:
   (nessuno) | finestra [--config FILE]
       apre la finestra del centralino e lo accende. Senza --config legge
-      irss-server.cfg accanto al programma; se manca, usa ca/, dati/ e
+      ters-industry-server.cfg accanto al programma; se manca, usa ca/, dati/ e
       server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
-      Se manca la CA e c'e' irss-ca-tool, crea la CA di sviluppo.
+      Se manca la CA e c'e' ters-industry-ca-tool, crea la CA di sviluppo.
       La finestra accende anche la pagina HTTPS del telefono (porta 8443)
       e il relay media (UDP 3478), con un certificato di prova.
   verifica-qr --radice FILE --cert FILE --revoche FILE CODICE

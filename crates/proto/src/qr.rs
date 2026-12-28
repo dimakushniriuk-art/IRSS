@@ -4,10 +4,10 @@ use crate::cert::{CertKind, Certificate, RevocationList, TrustAnchor};
 use crate::signed::{Signed, from_cbor, to_cbor};
 use crate::{FORMAT_VERSION, NonceStore, ProtoError, base45};
 use data_encoding::BASE32_NOPAD;
-use irss_core_crypto::{Domain, NONCE_LEN, Signer, random_nonce};
+use ters_industry_core_crypto::{Domain, NONCE_LEN, Signer, random_nonce};
 use serde::{Deserialize, Serialize};
 
-/// Prefisso della forma testuale, per riconoscere un codice IRSS a colpo d'occhio.
+/// Prefisso della forma testuale, per riconoscere un codice TERS Industry a colpo d'occhio.
 pub const TEXT_PREFIX: &str = "IRSS1-";
 
 /// Contenuto del QR. Serializzato come array CBOR `[v, m, n, iat, exp]`.

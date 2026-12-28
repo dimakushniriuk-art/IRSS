@@ -1,10 +1,10 @@
 //! Prove della fase 3 sul centralino: inoltro, consenso, chiusura, scadenza.
 #![allow(clippy::unwrap_used, missing_docs)]
 
-use irss_core_crypto::{Signer, SoftKey, hex, random_bytes};
-use irss_proto::*;
-use irss_server::collegamento::{ConnectOffer, ConsentOffer, connect_fields, consent_fields};
-use irss_server::*;
+use ters_industry_core_crypto::{Signer, SoftKey, hex, random_bytes};
+use ters_industry_proto::*;
+use ters_industry_server::collegamento::{ConnectOffer, ConsentOffer, connect_fields, consent_fields};
+use ters_industry_server::*;
 
 const NOW: u64 = 1_800_000_000;
 const DAY: u64 = 86_400;
@@ -73,7 +73,7 @@ fn mondo() -> Mondo {
         CertKind::Technician,
         &tecnico,
         "Mario Rossi",
-        "Tecnico IRSS",
+        "Tecnico TERS Industry",
         2,
         "SIM-T1",
     );
@@ -98,7 +98,7 @@ fn mondo() -> Mondo {
 
 fn login(b: &mut Broker, key: &SoftKey, cert: &Certificate, now: u64) -> Id {
     let c = b.login_challenge(now).unwrap();
-    let sig = key.sign(irss_core_crypto::Domain::TechLogin, &c).unwrap();
+    let sig = key.sign(ters_industry_core_crypto::Domain::TechLogin, &c).unwrap();
     b.login(cert, c, &sig, now).unwrap()
 }
 
@@ -513,7 +513,7 @@ fn due_tecnici_sulla_stessa_macchina() {
         CertKind::Technician,
         &tecnico,
         "Mario Rossi",
-        "Tecnico IRSS",
+        "Tecnico TERS Industry",
         2,
         "SIM-T1",
     );
@@ -522,7 +522,7 @@ fn due_tecnici_sulla_stessa_macchina() {
         CertKind::Technician,
         &tecnico2,
         "Anna Bianchi",
-        "Tecnico IRSS",
+        "Tecnico TERS Industry",
         3,
         "SIM-T2",
     );
@@ -743,7 +743,7 @@ fn due_tecnici_sulla_stessa_macchina() {
         fields: consent_fields(true, &eph2, &eph_c2, &cert_c, grant),
     };
     let hw = cliente
-        .sign(irss_core_crypto::Domain::PresenceChallenge, &claim.encode())
+        .sign(ters_industry_core_crypto::Domain::PresenceChallenge, &claim.encode())
         .unwrap();
     let inst = claim.sign(&inst_cliente).unwrap();
     broker
