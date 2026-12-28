@@ -1201,15 +1201,14 @@ async fn rifiuto_con_coda_piena() {
             break;
         }
     }
-    for _ in 0..4 {
-        w.answers
-            .try_send(collega::WindowAnswer::Accept {
-                request: session_id,
-                grant: ConsentGrant::COMPLETE,
-            })
-            .unwrap();
-    }
+    // Il rifiuto non passa dalla coda: si alza prima, poi si riempie di Accept.
     *w.refuse.lock().unwrap() = Some(session_id);
+    for _ in 0..4 {
+        let _ = w.answers.try_send(collega::WindowAnswer::Accept {
+            request: session_id,
+            grant: ConsentGrant::COMPLETE,
+        });
+    }
     let refused = loop {
         match prossimo(&mut w.rx).await {
             collega::WindowUpdate::Closed(text) => break text,
