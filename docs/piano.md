@@ -14,7 +14,9 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [x] Tolti `deny.toml` e il job CI `deny` (richiesta di Dima, 26/12).
 - [x] Prova Windows: tecnico, cliente, server, pagina telefono, traduttore; qualità schermo su QUIC; consensi mouse invariati (richiesta di Dima, 26/12).
 - [x] Preparazione chiavette: attesa più lunga e log se manca `server.der` (26/12).
-- [~] Collegamento con chiave hardware e codice monouso (richiesta di Dima, 26/12). Fase 1 fatta: tipi, stati, firme, chiavi simulate. Fase 2 fatta: verifica sul server, prenotazione, associazioni, blocchi, limiti. Fase 3 fatta: canale cifrato, consenso, chiusura, ripresa. Fase 4 fatta: le finestre usano il codice breve, senza PIN, consenso completo o parziale, italiano e inglese. Fase 5 fatta: codici successivi, elenco, input contemporaneo, due tecnici sulla stessa macchina. Resta la fase 6. La fase 7 (pulizia del QR) è fuori, per richiesta di Dima. Il QR del telefono resta.
+- [x] Collegamento con chiave hardware e codice monouso, fasi 1–5 (richiesta di Dima, 26/12). Su `main` dopo le PR #52–#56. Fase 1: tipi, stati, firme, chiavi simulate. Fase 2: verifica sul server, prenotazione, associazioni, blocchi, limiti. Fase 3: canale cifrato, consenso, chiusura, ripresa. Fase 4: finestre con codice breve, senza PIN, consenso completo o parziale, italiano e inglese. Fase 5: codici successivi, elenco, input contemporaneo, due tecnici sulla stessa macchina. Il QR del telefono resta.
+- [ ] Fase 6: PIV e FIDO2 veri. Ferma: manca la YubiKey.
+- [ ] Fase 7: pulizia del QR `IRSS1-` e dell’invito `IRSSJ-`. Fuori, per richiesta di Dima.
 
 ## Cosa resta da fare (riepilogo, 24 dicembre 2026)
 
