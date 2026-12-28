@@ -1,0 +1,27 @@
+[package]
+name = "ters-industry-rete"
+description = "Processo di rete TERS Industry (NT SERVICE\\ters-industry-rete, sessione 0)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+name = "ters_industry_rete"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ters-industry-rete"
+path = "src/main.rs"
+
+[dependencies]
+ters-industry-servizio = { version = "0.0.0", path = "../servizio" }
+ters-industry-sessione-nt = { version = "0.0.0", path = "../sessione-nt" }
+thiserror = "2.0.21"
+
+[target.'cfg(windows)'.dependencies]
+windows-service = "0.8.1"

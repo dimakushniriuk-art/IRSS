@@ -92,6 +92,12 @@ pub fn crea_tubo_solo(_sddl: &str, _nome: &str) -> Result<(), NtError> {
     Err(NtError::SoloWindows)
 }
 
+#[cfg(not(windows))]
+/// Su Unix l'account virtuale non esiste.
+pub fn sid_rete() -> Result<String, NtError> {
+    Err(NtError::SoloWindows)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
