@@ -1,8 +1,13 @@
 # Prove CI: installa i servizi in Program Files, prova, rimuove.
 # Solo sul runner GitHub. Non eseguire sul PC di Dima.
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Continue"
 if (-not $env:GITHUB_ACTIONS) {
     throw "ci-servizi-windows.ps1 gira solo in CI"
+}
+
+function Invoke-Nativo([string]$File, [string[]]$Argomenti) {
+    & $File @Argomenti
+    return $LASTEXITCODE
 }
 
 $dest = Join-Path ${env:ProgramFiles} "TERS Industry"
@@ -14,57 +19,70 @@ if ($LASTEXITCODE -ne 0) { throw "build servizi" }
 Copy-Item "target\debug\ters-industry-servizio.exe" $dest -Force
 Copy-Item "target\debug\ters-industry-rete.exe" $dest -Force
 
-icacls $dest /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F" "Users:(OI)(CI)RX" | Out-Null
-icacls (Join-Path $dest "ters-industry-servizio.exe") /inheritance:r /grant:r "SYSTEM:F" "Administrators:F" "Users:RX" | Out-Null
-icacls (Join-Path $dest "ters-industry-rete.exe") /inheritance:r /grant:r "SYSTEM:F" "Administrators:F" "Users:RX" | Out-Null
+icacls $dest /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F" "Users:(OI)(CI)RX"
+icacls (Join-Path $dest "ters-industry-servizio.exe") /inheritance:r /grant:r "SYSTEM:F" "Administrators:F" "Users:RX"
+icacls (Join-Path $dest "ters-industry-rete.exe") /inheritance:r /grant:r "SYSTEM:F" "Administrators:F" "Users:RX"
 
 $svc = Join-Path $dest "ters-industry-servizio.exe"
 $rete = Join-Path $dest "ters-industry-rete.exe"
 
 function Rimuovi {
-    & $svc remove 2>$null
-    & $rete remove 2>$null
-    sc.exe stop ters-industry-servizio 2>$null | Out-Null
-    sc.exe stop ters-industry-rete 2>$null | Out-Null
-    sc.exe delete ters-industry-servizio 2>$null | Out-Null
-    sc.exe delete ters-industry-rete 2>$null | Out-Null
+    cmd /c "`"$svc`" remove >nul 2>&1"
+    cmd /c "`"$rete`" remove >nul 2>&1"
+    cmd /c "sc.exe stop ters-industry-servizio >nul 2>&1"
+    cmd /c "sc.exe stop ters-industry-rete >nul 2>&1"
+    cmd /c "sc.exe delete ters-industry-servizio >nul 2>&1"
+    cmd /c "sc.exe delete ters-industry-rete >nul 2>&1"
 }
 
 try {
     Rimuovi
-    & $svc install
-    if ($LASTEXITCODE -ne 0) { throw "install servizio" }
-    & $rete install
-    if ($LASTEXITCODE -ne 0) { throw "install rete" }
+    $c = Invoke-Nativo $svc @("install")
+    if ($c -ne 0) { throw "install servizio ($c)" }
+    $c = Invoke-Nativo $rete @("install")
+    if ($c -ne 0) { throw "install rete ($c)" }
     sc.exe start ters-industry-servizio
     sc.exe start ters-industry-rete
-    Start-Sleep -Seconds 2
-    $q1 = & $svc query
-    $q2 = & $rete query
+    Start-Sleep -Seconds 3
+    $q1 = & $svc query | Out-String
+    $q2 = & $rete query | Out-String
+    Write-Host "query servizio: $q1"
+    Write-Host "query rete: $q2"
     if ($q1 -notmatch "Running") { throw "servizio non avviato: $q1" }
     if ($q2 -notmatch "Running") { throw "rete non avviata: $q2" }
 
     $user = "tersci"
     $pass = -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 18 | ForEach-Object { [char]$_ })
-    net user $user $pass /add | Out-Null
+    net user $user $pass /add
+    if ($LASTEXITCODE -ne 0) { throw "creazione utente" }
     $env:TERS_CI_SERVIZI = "1"
     cargo test --locked -p ters-industry-servizio --test ci_servizi -- --nocapture
     if ($LASTEXITCODE -ne 0) { throw "prove admin/tubi" }
+    sc.exe start ters-industry-servizio
+    sc.exe start ters-industry-rete
+    Start-Sleep -Seconds 2
 
     $testExe = Get-ChildItem "target\debug\deps\ci_servizi-*.exe" | Select-Object -First 1
     if (-not $testExe) { throw "manca ci_servizi.exe" }
-    $taskCmd = "cmd /c set TERS_CI_SERVIZI=1&& set TERS_CI_UTENTE=1&& `"$($testExe.FullName)`" --nocapture > `"$env:TEMP\ters-ci-user.txt`" 2>&1"
-    schtasks /Create /TN tersci /TR $taskCmd /SC ONCE /ST 00:00 /RU $user /RP $pass /F | Out-Null
-    schtasks /Run /TN tersci | Out-Null
+    $prova = Join-Path $dest "ci_servizi.exe"
+    Copy-Item $testExe.FullName $prova -Force
+    icacls $prova /grant "Users:RX" | Out-Null
+    $logUser = Join-Path $env:TEMP "ters-ci-user.txt"
+    $taskCmd = "cmd /c set TERS_CI_SERVIZI=1&& set TERS_CI_UTENTE=1&& `"$prova`" --nocapture > `"$logUser`" 2>&1"
+    schtasks /Create /TN tersci /TR $taskCmd /SC ONCE /ST 00:00 /RU $user /RP $pass /F
+    if ($LASTEXITCODE -ne 0) { throw "schtasks create" }
+    schtasks /Run /TN tersci
     $ok = $false
     for ($i = 0; $i -lt 30; $i++) {
         Start-Sleep -Seconds 2
         $info = schtasks /Query /TN tersci /FO LIST /V | Out-String
-        if ($info -match "Ready" -or $info -match "Pronto") { $ok = $true; break }
+        if ($info -match "Ready" -or $info -match "Pronto" -or (Test-Path $logUser)) {
+            if (Test-Path $logUser) { $ok = $true; break }
+        }
     }
     $log = ""
-    if (Test-Path "$env:TEMP\ters-ci-user.txt") {
-        $log = Get-Content "$env:TEMP\ters-ci-user.txt" -Raw
+    if (Test-Path $logUser) {
+        $log = Get-Content $logUser -Raw
         Write-Host $log
     }
     if (-not $ok) { throw "prova utente normale non finita" }
@@ -92,7 +110,7 @@ try {
     }
 }
 finally {
-    schtasks /Delete /TN tersci /F 2>$null | Out-Null
-    net user tersci /delete 2>$null | Out-Null
+    cmd /c "schtasks /Delete /TN tersci /F >nul 2>&1"
+    cmd /c "net user tersci /delete >nul 2>&1"
     Rimuovi
 }
