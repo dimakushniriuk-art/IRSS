@@ -145,6 +145,7 @@ Codice e consenso
 - [ ] **P7.8** Tecnico: **Ask for control** nella colonna della chat. Atteso: nel cliente si riapre la domanda; **ENABLE MOUSE AND KEYBOARD** → il tecnico comanda (cornice ambra), **BLOCK MOUSE AND KEYBOARD** → si ferma.
 - [ ] **P7.8a** Nuova richiesta. Sul cliente attivare **Consenti**, **Parziale** o **Rifiuta** con Tab e Invio o Spazio, senza il mouse. Atteso: la scelta vale. Un tasto inviato dal tecnico non deve attivare quei pulsanti né **End**.
 - [ ] **P7.8b** A sessione aperta, tenere premuto un tasto o un pulsante del mouse, poi far accendere il blocco locale. Rilasciare. Atteso: il tasto o il pulsante non resta premuto. Un clic partito dopo il blocco, fuori da **End**, non passa.
+- [ ] **P7.8d** A sessione aperta, sul cliente c’è una piccola barra in primo piano con il nome del tecnico e **End**. Spostarla. Provare a ridurla a icona: non deve restare ridotta. Coprire la finestra principale: la barra resta visibile. Oscurare lo schermo: la barra resta sopra. Se il tecnico registra, REC compare sulla barra. Coprire la barra con un’altra finestra: la registrazione non deve partire o deve fermarsi.
 - [ ] **P7.8c** Solo su un PC con schermo touch o penna. Toccare Consenti, End e il desktop con il dito e con la penna. Con il blocco locale acceso, annotare se il tocco muove ancora qualcosa e se **End** risponde. Gli hook vedono il tocco solo se Windows lo promuove a mouse; spesso quel mouse risulta iniettato. Senza PC touch: `[-]` e annotare che manca l'hardware.
 
 Chat, lingue e file

@@ -97,6 +97,8 @@ pub struct SessionView {
     phone_qr: Option<(String, egui::TextureHandle)>,
     /// Schermo di privacy già applicato alla finestra.
     privacy_on: bool,
+    /// La barra di sessione è stata disegnata e non è coperta né ridotta a icona.
+    bar_shown: bool,
 }
 
 /// Scelta nella scheda del cellulare.
@@ -105,6 +107,15 @@ enum PhoneUi {
     Ask,
     Hide,
     Stop,
+}
+
+fn session_bar_id() -> egui::ViewportId {
+    egui::ViewportId::from_hash_of("ters-customer-bar")
+}
+
+/// REC vale solo se la barra è stata disegnata e non è ridotta né coperta.
+fn rec_bar_shown(drawn: bool, minimized: Option<bool>, occluded: Option<bool>) -> bool {
+    drawn && minimized != Some(true) && occluded != Some(true)
 }
 
 fn clock(d: Duration) -> String {
@@ -140,6 +151,7 @@ impl SessionView {
             t: &EN,
             phone_qr: None,
             privacy_on: false,
+            bar_shown: false,
         }
     }
 
@@ -203,12 +215,80 @@ impl SessionView {
             egui::vec2(120.0, 36.0),
         );
         let hit = ui.put(end, theme::danger("End"));
-        Self::publish_end(ui, hit.rect);
         if Self::local_end(&hit) {
             self.end();
         }
         ui.ctx().request_repaint_after(Duration::from_millis(250));
         None
+    }
+
+    /// Barra di sessione: sempre sopra, spostabile, non riducibile a icona.
+    fn show_session_bar(&mut self, ctx: &egui::Context, recording: bool) {
+        let id = session_bar_id();
+        let tech = self.info.technician.clone();
+        let mut drawn = false;
+        let mut end_hit = false;
+        ctx.show_viewport_immediate(
+            id,
+            egui::ViewportBuilder::default()
+                .with_title("TERS")
+                .with_inner_size([460.0, 56.0])
+                .with_min_inner_size([360.0, 48.0])
+                .with_resizable(false)
+                .with_minimize_button(false)
+                .with_maximize_button(false)
+                .with_close_button(false)
+                .with_always_on_top()
+                .with_decorations(true),
+            |ui, _class| {
+                if ui.input(|i| i.viewport().minimized) == Some(true) {
+                    ui.ctx()
+                        .send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                }
+                if ui.input(|i| i.viewport().close_requested()) {
+                    ui.ctx()
+                        .send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                }
+                egui::CentralPanel::default()
+                    .frame(
+                        egui::Frame::new()
+                            .fill(theme::SIDE())
+                            .inner_margin(egui::Margin::symmetric(12, 8)),
+                    )
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(bold(tech.clone(), 15.0));
+                            if recording {
+                                ui.label(RichText::new("REC").strong().color(theme::DANGER()))
+                                    .on_hover_text("The technician is recording this session");
+                            }
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    let end = ui
+                                        .add(theme::danger("End").min_size(egui::vec2(90.0, 32.0)));
+                                    Self::publish_end(ui, end.rect);
+                                    if Self::local_end(&end) {
+                                        end_hit = true;
+                                    }
+                                },
+                            );
+                        });
+                    });
+                drawn = true;
+            },
+        );
+        if end_hit {
+            self.end();
+        }
+        let (minimized, occluded) = ctx.input(|i| {
+            i.raw
+                .viewports
+                .get(&id)
+                .map(|v| (v.minimized, v.occluded))
+                .unwrap_or((None, None))
+        });
+        self.bar_shown = rec_bar_shown(drawn, minimized, occluded);
     }
 
     /// Disegna la vista. A sessione chiusa restituisce la scelta del cliente.
@@ -246,6 +326,7 @@ impl SessionView {
         if privacy {
             drop(shared);
             let choice = self.privacy_screen(ui);
+            self.show_session_bar(&ctx, recording);
             self.mark_rec_if_drawn();
             return choice;
         }
@@ -259,6 +340,8 @@ impl SessionView {
             let summary = (files_in, files_out);
             drop(shared);
             let used = self.ever_enabled;
+            self.bar_shown = false;
+            irss_input::set_end_rect(0, 0, 0, 0);
             return self.summary(ui, reason, elapsed, summary, used);
         }
         let control_on = shared.log.control_enabled();
@@ -378,7 +461,6 @@ impl SessionView {
                         let end = ui
                             .add(theme::danger(t.termina).min_size(egui::vec2(90.0, 34.0)))
                             .on_hover_text(t.termina_aiuto);
-                        Self::publish_end(ui, end.rect);
                         if Self::local_end(&end) {
                             self.end();
                         }
@@ -562,6 +644,12 @@ impl SessionView {
             let _ = self.cmds.try_send(UserCmd::Chat(a));
         }
         ctx.request_repaint_after(Duration::from_millis(200));
+        if active {
+            self.show_session_bar(&ctx, recording);
+        } else {
+            self.bar_shown = false;
+            irss_input::set_end_rect(0, 0, 0, 0);
+        }
         self.mark_rec_if_drawn();
         None
     }
@@ -586,13 +674,16 @@ impl SessionView {
         );
     }
 
-    /// Conferma REC solo dopo che la finestra l'ha disegnato.
+    /// Conferma REC solo se la barra di sessione è davvero mostrata.
     fn mark_rec_if_drawn(&self) {
         if let Ok(s) = self.shared.lock()
             && let Some(h) = &s.hub
-            && h.recording_on()
         {
-            h.note_record_shown();
+            if h.recording_on() && self.bar_shown {
+                h.note_record_shown();
+            } else {
+                h.clear_record_shown();
+            }
         }
     }
 
@@ -959,5 +1050,19 @@ impl eframe::App for SessionApp {
         if self.view.draw(ui).is_some() {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
+    }
+}
+
+#[cfg(test)]
+mod bar_tests {
+    use super::rec_bar_shown;
+
+    #[test]
+    fn rec_vale_solo_se_la_barra_e_mostrata() {
+        assert!(rec_bar_shown(true, Some(false), Some(false)));
+        assert!(rec_bar_shown(true, None, None));
+        assert!(!rec_bar_shown(false, Some(false), Some(false)));
+        assert!(!rec_bar_shown(true, Some(true), Some(false)));
+        assert!(!rec_bar_shown(true, Some(false), Some(true)));
     }
 }
