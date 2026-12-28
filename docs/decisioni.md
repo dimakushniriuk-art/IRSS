@@ -1,4 +1,4 @@
-# IRSS: registro delle decisioni (passo 1)
+# TERS Industry: registro delle decisioni (passo 1)
 
 Decisioni prese il 21 dicembre 2026. Dalla domanda 5 in poi Dima ha accettato le proposte consigliate «per adesso»: si possono rivedere. Le domande sono in [passo-01-decisioni.md](passo-01-decisioni.md).
 
@@ -305,4 +305,5 @@ Una chiavetta USB normale si copia: la chiave privata è un file. Serve solo a s
 | 2026-12-26 | Fase 5: dopo il primo collegamento nasce subito un codice nuovo, mandato solo sul canale cifrato (`IRSS-INVITE:`). Il secondo tecnico usa la propria chiave. Il primo consenso vale per l’intervento: i successivi firmano `presence`. Limite 3 tecnici. Tutti comandano insieme, senza gettone. L’invito `IRSSJ-` resta fino alla fase 7 | Ok di Dima alla fase 5. I valori 3 tecnici e consenso unico sono le proposte della specifica, tenute perché Dima non le ha cambiate |
 | 2026-12-27 | La sessione segue il modello TERS-Chat: barra a tutta larghezza, chat in colonna a destra aperta all’avvio e richiudibile. I segni sullo schermo restano solo sulla finestra del tecnico. Restano REC, privacy, blocco mouse locale, pausa video e file, secondo consenso, telefono, traduzione, più tecnici e Termina | Richiesta di Dima: sostituire la sessione con quel modello e tenere le funzioni che il prodotto ha già. I segni non viaggiano sul canale perché il protocollo attuale non li prevede e il cliente non deve ricevere un disegno al posto del comando |
 | 2026-12-28 | Il nome unico è **TERS Industry** (Technical Equipment Remote Support), ovunque: prodotto, repository, crate, comandi e documenti. Dove non si possono usare spazi: `ters-industry`. Sostituisce la scelta del 25/12 di tenere IRSS in repository, crate e codici. Prima cambiano README e istruzioni; il codice cambia tutto insieme in un lavoro dedicato | Richiesta di Dima: un solo nome da per tutto |
+| 2026-12-28 | Controlli automatici ridotti: un nuovo invio ferma il controllo precedente della stessa pull request; con soli documenti parte solo il controllo della documentazione; il pacchetto Windows si crea su `main` o a mano, non sulle pull request | Il repository è privato e i minuti di GitHub sono limitati. Le prove del codice restano tutte. Un errore del solo pacchetto si vede dopo l'unione, oppure prima con «Run workflow» sul ramo |
 

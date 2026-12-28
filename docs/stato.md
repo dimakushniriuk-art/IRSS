@@ -1,4 +1,4 @@
-# IRSS: stato del progetto (memoria)
+# TERS Industry: stato del progetto (memoria)
 
 Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a ogni sessione di lavoro.
 

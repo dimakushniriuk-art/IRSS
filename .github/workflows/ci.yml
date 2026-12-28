@@ -3,12 +3,48 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
+# Un nuovo invio alla stessa pull request ferma il controllo precedente.
+# Su main ogni controllo arriva in fondo.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 env:
   DEV_FEATURES: irss-ca-tool/sim-usb,irss-ui-client/sim-usb,irss-server/sim-usb,irss-ui-tech/sim-usb
 jobs:
+  cambiamenti:
+    # Con soli documenti non servono le prove del codice. Nel dubbio partono.
+    runs-on: ubuntu-latest
+    outputs:
+      codice: ${{ steps.confronto.outputs.codice }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: confronto
+        shell: bash
+        env:
+          EVENTO: ${{ github.event_name }}
+          BASE_PR: ${{ github.event.pull_request.base.sha }}
+          PRIMA: ${{ github.event.before }}
+        run: |
+          codice=true
+          case "$EVENTO" in
+            pull_request) da="$BASE_PR...HEAD" ;;
+            push) da="$PRIMA..HEAD" ;;
+            *) da="" ;;
+          esac
+          if [ -n "$da" ] && elenco=$(git diff --no-renames --name-only "$da") && [ -n "$elenco" ]; then
+            if ! grep -qvE '^(docs/|documentazione/|[^/]+\.md$|LICENSE$)' <<< "$elenco"; then
+              codice=false
+            fi
+          fi
+          echo "codice=$codice" | tee -a "$GITHUB_OUTPUT"
   check:
+    needs: cambiamenti
+    if: needs.cambiamenti.outputs.codice == 'true'
     # Per ora: solo Windows, per poter provare il pacchetto.
     runs-on: windows-latest
     steps:
@@ -98,7 +134,9 @@ jobs:
         run: scripts/prova-telefono.sh
   pacchetto-prova-windows:
     # Programmi di prova per Windows (simulazione delle chiavi, solo sviluppo).
+    # Sulle pull request non parte: usa circa metà del tempo Windows.
     needs: [check, traduzione]
+    if: github.event_name != 'pull_request'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

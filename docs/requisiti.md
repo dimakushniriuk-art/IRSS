@@ -1,4 +1,4 @@
-# IRSS: requisiti di sicurezza tracciabili (passo 2)
+# TERS Industry: requisiti di sicurezza tracciabili (passo 2)
 
 Versione 0.1, 21 dicembre 2026. Ogni requisito ha un ID `REQ-xxx`, il riferimento IEC 62443-4-2
 (CR = requisito di componente; numeri a memoria, **da verificare sul testo della norma**), lo SL-T

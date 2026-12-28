@@ -1,4 +1,4 @@
-# IRSS – Industrial Remote Support System
+# TERS Industry – Technical Equipment Remote Support
 
 ## Che cos'è
 IRSS è un programma per l'assistenza a distanza sulle macchine industriali.

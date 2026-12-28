@@ -1,4 +1,4 @@
-# IRSS: collaudo su PC Windows e cellulare (versione di sviluppo)
+# TERS Industry: collaudo su PC Windows e cellulare (versione di sviluppo)
 
 Procedura passo per passo, da eseguire in ordine, con le caselle da spuntare. Ogni prova ha un codice (es. **P7.4**): nel resoconto basta scrivere il codice e l'esito.
 
@@ -25,7 +25,7 @@ Procedura passo per passo, da eseguire in ordine, con le caselle da spuntare. Og
 
 ## 1. Scaricare il pacchetto
 
-Il pacchetto `irss-prova-windows` viene creato da GitHub Actions a ogni modifica di `main` e resta scaricabile **14 giorni**.
+Il pacchetto `irss-prova-windows` viene creato da GitHub Actions quando cambia il codice su `main`, o con «Run workflow», e resta scaricabile **14 giorni**.
 
 1. ☐ Aprire (da collegati a GitHub) l'elenco delle esecuzioni della CI su `main`:
    https://github.com/dimakushniriuk-art/ters-industry/actions/workflows/ci.yml?query=branch%3Amain
