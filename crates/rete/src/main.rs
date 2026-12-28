@@ -17,6 +17,9 @@ Commands:
       folder is writable by normal users. Not used by the test package.
   remove
       stop and delete the service.
+  collega --config FILE
+      connect to the broker, verify the technician, open the encrypted channel.
+      Screen and commands stay off. Lab only.
 ";
 
 fn main() -> ExitCode {
@@ -30,6 +33,7 @@ fn main() -> ExitCode {
         Some("query") => query(),
         Some("install") => installa(),
         Some("remove") => rimuovi(),
+        Some("collega") => collega(&args[1..]),
         Some(altro) => {
             eprintln!("comando sconosciuto: {altro}");
             ExitCode::from(2)
@@ -59,6 +63,53 @@ fn installa() -> ExitCode {
 fn rimuovi() -> ExitCode {
     eprintln!("remove solo su Windows");
     ExitCode::from(1)
+}
+
+fn collega(args: &[String]) -> ExitCode {
+    let mut config = None;
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == "--config" {
+            config = args.get(i + 1).cloned();
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+    let Some(config) = config else {
+        eprintln!("manca --config FILE");
+        return ExitCode::from(2);
+    };
+    let cfg = match ters_industry_rete::ConfigRete::load(std::path::Path::new(&config)) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::from(1);
+        }
+    };
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    let rt = match tokio::runtime::Runtime::new() {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::from(1);
+        }
+    };
+    match rt.block_on(ters_industry_rete::attendi_e_collega(
+        &cfg,
+        &stop,
+        &|code| println!("codice {code}"),
+        &|nome| {
+            println!("tecnico verificato: {nome}");
+            true
+        },
+    )) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::from(1)
+        }
+    }
 }
 
 #[cfg(windows)]
@@ -162,7 +213,33 @@ mod windows_run {
             wait_hint: Duration::default(),
             process_id: None,
         })?;
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stop_t = std::sync::Arc::clone(&stop);
+        let lavoro = std::thread::spawn(move || {
+            let cfg_path = std::env::current_exe()
+                .ok()
+                .and_then(|p| p.parent().map(|d| d.join("ters-industry-rete.cfg")));
+            let Some(cfg_path) = cfg_path.filter(|p| p.is_file()) else {
+                while !stop_t.load(std::sync::atomic::Ordering::SeqCst) {
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                }
+                return;
+            };
+            let Ok(cfg) = ters_industry_rete::ConfigRete::load(&cfg_path) else {
+                return;
+            };
+            if let Ok(rt) = tokio::runtime::Runtime::new() {
+                let _ = rt.block_on(ters_industry_rete::attendi_e_collega(
+                    &cfg,
+                    &stop_t,
+                    &|_| {},
+                    &|_| true,
+                ));
+            }
+        });
         let _ = rx.recv();
+        stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        let _ = lavoro.join();
         stato.set_service_status(ServiceStatus {
             service_type: TIPO,
             current_state: ServiceState::Stopped,

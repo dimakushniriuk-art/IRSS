@@ -1,6 +1,6 @@
 # Servizio Windows (passi 1–7)
 
-`ters-industry-servizio` è un servizio SYSTEM in sessione 0, senza rete e senza cattura. `ters-industry-rete` è un servizio dedicato con account `NT SERVICE\ters-industry-rete`. Parte prima del Consenti solo per verificare il tecnico. Schermo, comandi e aiuti restano spenti finché il Consenti completo non vale.
+`ters-industry-servizio` è un servizio SYSTEM in sessione 0, senza rete e senza cattura. `ters-industry-rete` è un servizio dedicato con account `NT SERVICE\ters-industry-rete`. Si collega al centralino, verifica il tecnico e apre il canale cifrato da PC a PC. La chat passa dal tubo separato. Schermo, comandi e aiuti restano spenti fino al blocco 3.
 
 I tubi accettano i comandi solo da SYSTEM e da `NT SERVICE\ters-industry-rete`. Il SID della rete è quello vero (`S-1-5-80-…`). Prima istanza esclusiva, connessioni remote rifiutate. L’identità di chi si collega si legge dal token Windows. Il client limita l’impersonazione. Il programma del cliente può chiedere solo «ferma». La chat verso il cliente va su un tubo separato, solo testo, senza comandi. `unsafe` sta solo in `ters-industry-sessione-nt`.
 
@@ -8,7 +8,7 @@ I tubi accettano i comandi solo da SYSTEM e da `NT SERVICE\ters-industry-rete`. 
 
 Senza servizio installato il programma del cliente resta quello del blocco 1. Il pacchetto di prova non installa i servizi. Passi 8–12 (finestre elevate, Winlogon, Ctrl+Alt+Canc, riavvio, installatore) restano fuori.
 
-Prove automatiche: identità rifiutata, token del client, prima istanza esclusiva, inerte, nome del tecnico sostituito dal server, firma di altra sessione/codice/ruolo e firma ripetuta rifiutate, Consenti senza USB o con clic iniettato, `install` fuori da Program Files. Prove sul PC di Dima: collaudo C1E.1–C1E.8.
+Prove automatiche: identità rifiutata, token del client, prima istanza esclusiva, inerte, nome del tecnico sostituito dal server, firma di altra sessione/codice/ruolo e firma ripetuta rifiutate, collegamento con chiavi simulate (verifica, canale, chat sul tubo, stop), Consenti senza USB o con clic iniettato, `install` fuori da Program Files. Prove sul PC di Dima: collaudo C1E.1–C1E.8.
 
 ## Schermate
 
@@ -22,7 +22,7 @@ Nessuna finestra nuova in questo passo. L’installazione reale dei servizi rest
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `9dfa9cfd7dd5676e95efd15eee660bbdb7764fc4741240d6482cc892df6d9187`
+- Impronta dei sorgenti: `032b0c49765b5a29ec5a747c938d86164726813065069719f954a8a3a9afecee`
 - Sorgenti: `crates/servizio`, `crates/rete`, `crates/sessione-nt`
 - Programmi: `ters-industry-servizio`, `ters-industry-rete`
 
@@ -60,6 +60,9 @@ Commands:
       folder is writable by normal users. Not used by the test package.
   remove
       stop and delete the service.
+  collega --config FILE
+      connect to the broker, verify the technician, open the encrypted channel.
+      Screen and commands stay off. Lab only.
 ```
 
 <!-- fine-auto -->

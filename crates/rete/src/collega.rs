@@ -1,0 +1,528 @@
+//! Collegamento al centralino, verifica del tecnico, canale cifrato, chat sul tubo.
+
+use crate::tecnico::{AttesiTecnico, NonceUsati, RichiestaTecnico, nome_da_certificato};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+use ters_industry_core_crypto::{hex, sha256};
+use ters_industry_proto::{
+    Certificate, ConnectClaim, ConnectRole, PendingConnectView, RevocationList, SecretCode,
+    TrustAnchor,
+};
+use ters_industry_transport::client_api::server_now;
+
+#[cfg(feature = "sim-usb")]
+use crate::{chat_verso_cliente, schermo_durante_verifica};
+#[cfg(feature = "sim-usb")]
+use std::sync::Arc;
+#[cfg(feature = "sim-usb")]
+use ters_industry_core_crypto::random_bytes;
+#[cfg(feature = "sim-usb")]
+use ters_industry_hwkey_client::{HwKey, InstallIdentity};
+#[cfg(feature = "sim-usb")]
+use ters_industry_proto::{ApiRequest, ApiResponse, CertKind, CodePart, CodePolicy, ConsentGrant};
+#[cfg(feature = "sim-usb")]
+use ters_industry_transport::client_api::{call, login};
+#[cfg(feature = "sim-usb")]
+use ters_industry_transport::{
+    Event, Outgoing, PeerIdentity, RelayClient, Role, establish_on_relay, run_session,
+};
+#[cfg(feature = "sim-usb")]
+use tokio::sync::mpsc;
+
+#[cfg(all(windows, feature = "sim-usb"))]
+use ters_industry_sessione_nt::{TUBO_CHAT, crea_tubo_solo, sddl_ferma};
+
+/// Centralino e fiducia.
+#[derive(Clone)]
+pub struct Net {
+    /// Indirizzo.
+    pub server: String,
+    /// Certificato del relay.
+    pub cert_server: Vec<u8>,
+    /// Radice.
+    pub anchor: TrustAnchor,
+    /// Revoche.
+    pub crl: RevocationList,
+}
+
+/// Configurazione letta da file `chiave = valore`.
+pub struct ConfigRete {
+    /// Rete.
+    pub net: Net,
+    /// Chiavetta della macchina.
+    pub usb: PathBuf,
+}
+
+impl ConfigRete {
+    /// Carica il file.
+    pub fn load(path: &Path) -> Result<Self, String> {
+        let testo = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+        let mut map = std::collections::HashMap::new();
+        for line in testo.lines() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let Some((k, v)) = line.split_once('=') else {
+                continue;
+            };
+            map.insert(k.trim().to_string(), v.trim().to_string());
+        }
+        let get = |k: &str| {
+            map.get(k)
+                .cloned()
+                .ok_or_else(|| format!("manca {k} nella configurazione"))
+        };
+        let base = path.parent().unwrap_or(Path::new("."));
+        let risolvi = |p: String| {
+            let pb = PathBuf::from(&p);
+            if pb.is_absolute() { pb } else { base.join(pb) }
+        };
+        let cert = std::fs::read(risolvi(get("cert-server")?)).map_err(|e| e.to_string())?;
+        let anchor = TrustAnchor::from_bytes(
+            &std::fs::read(risolvi(get("radice")?)).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+        let crl = RevocationList::from_bytes(
+            &std::fs::read(risolvi(get("revoche")?)).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(Self {
+            net: Net {
+                server: get("server")?,
+                cert_server: cert,
+                anchor,
+                crl,
+            },
+            usb: risolvi(get("usb")?),
+        })
+    }
+}
+
+#[cfg(feature = "sim-usb")]
+impl Net {
+    fn client(&self) -> Result<RelayClient, String> {
+        RelayClient::connect_to(&self.server, &self.cert_server, None).map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(feature = "sim-usb")]
+struct Macchina {
+    key: ters_industry_hwkey_client::sim::SimUsbKey,
+    cert: Certificate,
+    install: InstallIdentity,
+}
+
+#[cfg(feature = "sim-usb")]
+fn apri_macchina(usb: &Path, net: &Net) -> Result<Macchina, String> {
+    let key = ters_industry_hwkey_client::sim::SimUsbKey::open_without_pin(usb)
+        .map_err(|e| e.to_string())?;
+    let cert = Certificate::from_bytes(
+        &std::fs::read(key.cert_path()).map_err(|_| "certificato macchina assente")?,
+    )
+    .map_err(|e| e.to_string())?;
+    cert.verify(&net.anchor, CertKind::Machine, &net.crl, server_now(0))
+        .map_err(|e| e.to_string())?;
+    let install = InstallIdentity::load_or_create(&InstallIdentity::sim_dir(usb))
+        .map_err(|e| e.to_string())?;
+    Ok(Macchina { key, cert, install })
+}
+
+fn claim(
+    message: &str,
+    role: ConnectRole,
+    key_serial: &str,
+    install_id: &str,
+    session: &str,
+    nonce: [u8; 32],
+    fields: Vec<String>,
+) -> ConnectClaim {
+    ConnectClaim {
+        message: message.into(),
+        version: 1,
+        role,
+        key_serial: key_serial.into(),
+        install_id: install_id.into(),
+        session: session.into(),
+        nonce,
+        fields,
+    }
+}
+
+#[cfg(feature = "sim-usb")]
+fn firma(m: &Macchina, claim: &ConnectClaim) -> Result<(Vec<u8>, Vec<u8>), String> {
+    use ters_industry_hwkey_client::HardwareKey;
+    let bytes = claim.encode();
+    let hw = m.key.sign_approval(&bytes).map_err(|e| e.to_string())?;
+    let inst = claim.sign(&m.install).map_err(|e| e.to_string())?;
+    Ok((hw, inst))
+}
+
+#[cfg(feature = "sim-usb")]
+async fn challenge(
+    api: &mut ters_industry_transport::ApiClient,
+    token: [u8; 16],
+) -> Result<[u8; 32], String> {
+    match call(api, &ApiRequest::ConnectChallenge { token }).await? {
+        ApiResponse::ConnectChallenge { nonce, .. } => Ok(nonce),
+        _ => Err("risposta del centralino inattesa".into()),
+    }
+}
+
+/// Verifica il tecnico con i campi attesi e il nonce monouso.
+pub fn verifica_tecnico(
+    net: &Net,
+    pending: &PendingConnectView,
+    offset: i64,
+    nonce: &mut NonceUsati,
+) -> Result<String, String> {
+    let cert = Certificate::from_bytes(&pending.cert).map_err(|e| e.to_string())?;
+    let first = SecretCode(pending.first.0.clone());
+    let second = SecretCode(pending.second.0.clone());
+    let fields = vec![
+        first.0.clone(),
+        second.0.clone(),
+        hex(&sha256(&pending.cert)),
+        hex(&pending.ephemeral),
+    ];
+    let claim = claim(
+        "ConnectRequest",
+        ConnectRole::Technician,
+        &pending.key_serial,
+        &pending.install_id,
+        &hex(&pending.session_id),
+        pending.nonce,
+        fields,
+    );
+    let req = RichiestaTecnico {
+        cert,
+        nome_dal_server: Some(pending.technician.clone()),
+        claim,
+        firma: pending.hw_sig.clone(),
+    };
+    let attesi = AttesiTecnico {
+        message: "ConnectRequest".into(),
+        version: 1,
+        role: ConnectRole::Technician,
+        key_serial: pending.key_serial.clone(),
+        install_id: pending.install_id.clone(),
+        session: hex(&pending.session_id),
+        codice: pending.first.0.clone(),
+        nonce: pending.nonce,
+    };
+    nome_da_certificato(
+        &req,
+        &net.anchor,
+        &net.crl,
+        server_now(offset),
+        &attesi,
+        nonce,
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// Attende il tecnico, verifica, consente e apre il canale. Schermo e comandi restano spenti.
+#[cfg(feature = "sim-usb")]
+pub async fn attendi_e_collega(
+    cfg: &ConfigRete,
+    stop: &AtomicBool,
+    on_code: &(dyn Fn(&str) + Sync),
+    attendi_consenso: &(dyn Fn(&str) -> bool + Sync),
+) -> Result<(), String> {
+    if schermo_durante_verifica() {
+        return Err("schermo acceso durante la verifica".into());
+    }
+    let macchina = apri_macchina(&cfg.usb, &cfg.net)?;
+    let client = cfg.net.client()?;
+    let mut api = client
+        .api()
+        .await
+        .map_err(|e| format!("centralino irraggiungibile ({e})"))?;
+    let (token, _, offset) = login(&mut api, &macchina.cert, &macchina.key, server_now(0)).await?;
+    let first = registra(&mut api, token, &macchina).await?;
+    on_code(first.as_normalized());
+    let pending = loop {
+        if stop.load(Ordering::Relaxed) || !macchina.key.is_present() {
+            return Err("chiave tolta o stop".into());
+        }
+        match call(&mut api, &ApiRequest::PendingConnect { token }).await? {
+            ApiResponse::PendingConnect(Some(view)) => break view,
+            ApiResponse::PendingConnect(None) => {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+            _ => return Err("risposta del centralino inattesa".into()),
+        }
+    };
+    let mut nonce = NonceUsati::default();
+    let nome = verifica_tecnico(&cfg.net, &pending, offset, &mut nonce)?;
+    if !attendi_consenso(&nome) {
+        consenso(&mut api, token, &macchina, &pending, false).await?;
+        return Err("consenso rifiutato".into());
+    }
+    consenso(&mut api, token, &macchina, &pending, true).await?;
+    let io = client
+        .open(pending.session_id, Role::Machine.code(), token)
+        .await
+        .map_err(|e| e.to_string())?;
+    let me = PeerIdentity {
+        anchor: &cfg.net.anchor,
+        crl: &cfg.net.crl,
+        my_cert: &macchina.cert,
+        signer: &macchina.key,
+        expect_subject: &nome,
+    };
+    let channel = establish_on_relay(
+        io,
+        Role::Machine,
+        pending.session_id,
+        &me,
+        server_now(offset),
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    tieni_chat(channel, stop, &cfg.usb).await
+}
+
+#[cfg(feature = "sim-usb")]
+async fn registra(
+    api: &mut ters_industry_transport::ApiClient,
+    token: [u8; 16],
+    macchina: &Macchina,
+) -> Result<CodePart, String> {
+    use ters_industry_hwkey_client::HwKey;
+    let policy = CodePolicy::default();
+    for _ in 0..8 {
+        let first = CodePart::generate(policy).map_err(|e| e.to_string())?;
+        let nonce = challenge(api, token).await?;
+        let claim = claim(
+            "RegisterCode",
+            ConnectRole::Customer,
+            macchina.key.serial(),
+            &macchina.install.id,
+            "",
+            nonce,
+            vec![first.as_normalized().into(), String::new()],
+        );
+        let (hw, inst) = firma(macchina, &claim)?;
+        match call(
+            api,
+            &ApiRequest::RegisterCode {
+                token,
+                code: SecretCode(first.as_normalized().into()),
+                install_id: macchina.install.id.clone(),
+                nonce,
+                hw_sig: hw,
+                install_sig: inst,
+            },
+        )
+        .await
+        {
+            Ok(ApiResponse::CodeRegistered { .. }) => return Ok(first),
+            Ok(_) => return Err("risposta del centralino inattesa".into()),
+            Err(e) if e.contains("already registered") => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Err("codice non registrato".into())
+}
+
+#[cfg(feature = "sim-usb")]
+async fn consenso(
+    api: &mut ters_industry_transport::ApiClient,
+    token: [u8; 16],
+    macchina: &Macchina,
+    pending: &PendingConnectView,
+    accept: bool,
+) -> Result<(), String> {
+    use ters_industry_hwkey_client::HwKey;
+    let nonce = challenge(api, token).await?;
+    let cert = macchina.cert.to_bytes().map_err(|e| e.to_string())?;
+    let mut ephemeral = [0u8; 32];
+    random_bytes(&mut ephemeral).map_err(|e| e.to_string())?;
+    let grant = ConsentGrant::COMPLETE;
+    let mut fields = vec![
+        if accept { "1".into() } else { "0".into() },
+        hex(&pending.ephemeral),
+        hex(&ephemeral),
+        hex(&sha256(&cert)),
+    ];
+    fields.extend(grant.fields());
+    let claim = claim(
+        "ConsentResponse",
+        ConnectRole::Customer,
+        macchina.key.serial(),
+        &macchina.install.id,
+        &hex(&pending.session_id),
+        nonce,
+        fields,
+    );
+    let (hw, inst) = firma(macchina, &claim)?;
+    call(
+        api,
+        &ApiRequest::ConsentResponse {
+            token,
+            session_id: pending.session_id,
+            accept,
+            grant,
+            cert,
+            ephemeral,
+            install_id: macchina.install.id.clone(),
+            nonce,
+            hw_sig: hw,
+            install_sig: inst,
+        },
+    )
+    .await?;
+    Ok(())
+}
+
+#[cfg(feature = "sim-usb")]
+async fn tieni_chat(
+    channel: ters_industry_transport::SecureChannel<ters_industry_transport::RelayStream>,
+    stop: &AtomicBool,
+    usb: &Path,
+) -> Result<(), String> {
+    let (tx, mut rx) = mpsc::channel::<Outgoing>(32);
+    let (ev_tx, mut ev_rx) = mpsc::channel::<Event>(32);
+    let stop_chat = Arc::new(AtomicBool::new(false));
+    let stop_c = Arc::clone(&stop_chat);
+    let tx_in = tx.clone();
+    #[cfg(windows)]
+    let (chat_out_tx, chat_out_rx) = std::sync::mpsc::channel::<Vec<u8>>();
+    #[cfg(windows)]
+    {
+        {
+            let mut g = CHAT_OUT.lock().unwrap_or_else(|e| e.into_inner());
+            *g = Some(chat_out_tx);
+        }
+        std::thread::spawn(move || ponte_chat(tx_in, chat_out_rx, stop_c));
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = tx_in;
+        let _ = stop_c;
+    }
+    let usb_p = usb.to_path_buf();
+    let sessione = run_session(
+        channel,
+        Some(Box::new(move || {
+            usb_p
+                .join(ters_industry_hwkey_client::sim_dir_name())
+                .join("key.cbor")
+                .is_file()
+        })),
+        &mut rx,
+        ev_tx,
+        ters_industry_transport::Flow::new(),
+    );
+    tokio::pin!(sessione);
+    loop {
+        tokio::select! {
+            motivo = &mut sessione => {
+                stop_chat.store(true, Ordering::SeqCst);
+                drop(tx);
+                return Err(format!("canale chiuso: {motivo:?}"));
+            }
+            ev = ev_rx.recv() => {
+                match ev {
+                    Some(Event::Chat(b)) => {
+                        if chat_verso_cliente(&b).is_ok() {
+                            #[cfg(windows)]
+                            scrivi_chat(&b);
+                        }
+                    }
+                    Some(Event::Screen(_)) | Some(Event::Input(_)) => {}
+                    Some(_) => {}
+                    None => {
+                        stop_chat.store(true, Ordering::SeqCst);
+                        return Ok(());
+                    }
+                }
+            }
+            _ = tokio::time::sleep(Duration::from_millis(200)) => {
+                let presente = usb
+                    .join(ters_industry_hwkey_client::sim_dir_name())
+                    .join("key.cbor")
+                    .is_file();
+                if stop.load(Ordering::Relaxed) || !presente {
+                    stop_chat.store(true, Ordering::SeqCst);
+                    return Err("stop o chiave tolta".into());
+                }
+            }
+        }
+    }
+}
+
+#[cfg(all(windows, feature = "sim-usb"))]
+static CHAT_OUT: std::sync::Mutex<Option<std::sync::mpsc::Sender<Vec<u8>>>> =
+    std::sync::Mutex::new(None);
+
+#[cfg(all(windows, feature = "sim-usb"))]
+fn ponte_chat(
+    tx: mpsc::Sender<Outgoing>,
+    rx_out: std::sync::mpsc::Receiver<Vec<u8>>,
+    stop: Arc<AtomicBool>,
+) {
+    while !stop.load(Ordering::SeqCst) {
+        let sddl = sddl_ferma().unwrap_or_else(|_| "D:(A;;GA;;;AU)".into());
+        let Ok(tubo) = crea_tubo_solo(&sddl, TUBO_CHAT) else {
+            std::thread::sleep(Duration::from_millis(200));
+            continue;
+        };
+        if tubo.accetta().is_err() {
+            continue;
+        }
+        if tubo.identita_cliente().ok() != Some(ters_industry_sessione_nt::Identita::Cliente) {
+            tubo.disconnetti();
+            continue;
+        }
+        loop {
+            if stop.load(Ordering::SeqCst) {
+                break;
+            }
+            while let Ok(bytes) = rx_out.try_recv() {
+                if chat_verso_cliente(&bytes).is_ok() {
+                    let _ = tubo.scrivi(&bytes);
+                }
+            }
+            match tubo.disponibili() {
+                Ok(0) => std::thread::sleep(Duration::from_millis(20)),
+                Ok(_) => {
+                    let mut buf = [0u8; 4096];
+                    match tubo.leggi(&mut buf) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) if chat_verso_cliente(&buf[..n]).is_ok() => {
+                            let _ = tx.blocking_send(Outgoing::Chat(buf[..n].to_vec()));
+                        }
+                        Ok(_) => {}
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        tubo.disconnetti();
+    }
+}
+
+#[cfg(all(windows, feature = "sim-usb"))]
+fn scrivi_chat(bytes: &[u8]) {
+    let g = CHAT_OUT.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(tx) = g.as_ref() {
+        let _ = tx.send(bytes.to_vec());
+    }
+}
+
+/// Senza simulazione la rete resta inerte: niente chiave di produzione ancora.
+#[cfg(not(feature = "sim-usb"))]
+pub async fn attendi_e_collega(
+    _cfg: &ConfigRete,
+    stop: &AtomicBool,
+    _on_code: &(dyn Fn(&str) + Sync),
+    _attendi_consenso: &(dyn Fn(&str) -> bool + Sync),
+) -> Result<(), String> {
+    while !stop.load(Ordering::Relaxed) {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    Err("chiave di produzione non collegata in questo blocco".into())
+}

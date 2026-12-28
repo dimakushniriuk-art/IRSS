@@ -23,7 +23,7 @@ use windows::Win32::Storage::FileSystem::{
 };
 use windows::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeClientProcessId,
-    PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
+    PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT, PeekNamedPipe,
 };
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::{
@@ -205,6 +205,17 @@ impl Tubo {
                 .map_err(|e| NtError::Windows(e.to_string()))?;
         }
         identita_da_pid(pid)
+    }
+
+    /// Byte già nel tubo, senza leggere. Serve a non bloccare in lettura.
+    pub fn disponibili(&self) -> Result<u32, NtError> {
+        let mut n = 0u32;
+        // SAFETY: `handle` è un tubo aperto; PeekNamedPipe non consuma i byte.
+        unsafe {
+            PeekNamedPipe(self.handle, None, 0, None, Some(&mut n), None)
+                .map_err(|e| NtError::Windows(e.to_string()))?;
+        }
+        Ok(n)
     }
 
     /// Legge un frame. Zero byte = capo chiuso.

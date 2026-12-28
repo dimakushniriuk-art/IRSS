@@ -5526,11 +5526,16 @@ dependencies = [
 name = "ters-industry-rete"
 version = "0.0.0"
 dependencies = [
+ "tempfile",
  "ters-industry-core-crypto",
+ "ters-industry-hwkey-client",
  "ters-industry-proto",
+ "ters-industry-server",
  "ters-industry-servizio",
  "ters-industry-sessione-nt",
+ "ters-industry-transport",
  "thiserror 2.0.21",
+ "tokio",
  "windows-service",
 ]
 

@@ -20,10 +20,20 @@ path = "src/main.rs"
 
 [dependencies]
 ters-industry-core-crypto = { version = "0.0.0", path = "../core-crypto" }
+ters-industry-hwkey-client = { version = "0.0.0", path = "../hwkey-client" }
 ters-industry-proto = { version = "0.0.0", path = "../proto" }
 ters-industry-servizio = { version = "0.0.0", path = "../servizio" }
 ters-industry-sessione-nt = { version = "0.0.0", path = "../sessione-nt" }
+ters-industry-transport = { version = "0.0.0", path = "../transport" }
 thiserror = "2.0.21"
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "sync", "time"] }
+
+[features]
+sim-usb = ["ters-industry-hwkey-client/sim-usb"]
+
+[dev-dependencies]
+ters-industry-server = { version = "0.0.0", path = "../server" }
+tempfile = "3.27.0"
 
 [target.'cfg(windows)'.dependencies]
 windows-service = "0.8.1"

@@ -12,7 +12,7 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 env:
-  DEV_FEATURES: ters-industry-ca-tool/sim-usb,ters-industry-client/sim-usb,ters-industry-server/sim-usb,ters-industry-technician/sim-usb
+  DEV_FEATURES: ters-industry-ca-tool/sim-usb,ters-industry-client/sim-usb,ters-industry-server/sim-usb,ters-industry-technician/sim-usb,ters-industry-rete/sim-usb
 jobs:
   cambiamenti:
     # Con soli documenti non servono le prove del codice. Nel dubbio partono.

@@ -2,7 +2,14 @@
 //! Parte prima del consenso per verificare il tecnico. Schermo e comandi restano spenti.
 #![forbid(unsafe_code)]
 
+#[cfg(all(feature = "sim-usb", not(debug_assertions)))]
+compile_error!(
+    "La feature `sim-usb` è vietata nei rilasci: le chiavi simulate non danno nessuna protezione."
+);
+
+mod collega;
 mod tecnico;
+pub use collega::{ConfigRete, Net, attendi_e_collega, verifica_tecnico};
 pub use tecnico::{AttesiTecnico, NonceUsati, RichiestaTecnico, nome_da_certificato};
 
 use ters_industry_servizio::{Fase, rete_schermo_accesa, rete_verifica_ammessa};
