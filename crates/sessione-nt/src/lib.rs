@@ -101,8 +101,9 @@ mod win;
 
 #[cfg(windows)]
 pub use consenti_win::{
-    EsitoClick, attendi_processo, chiedi_consenti, integrita_alta, integrita_corrente_alta,
-    lancia_consenti_alto, mostra_consenti, usb_da_cfg, usb_macchina_presente,
+    EsitoClick, attendi_processo, chiedi_consenti, ferma_processo, integrita_alta,
+    integrita_corrente_alta, lancia_consenti_alto, manda_ferma, mostra_consenti, usb_da_cfg,
+    usb_macchina_presente,
 };
 #[cfg(windows)]
 pub use win::{

@@ -18,6 +18,7 @@ ters-industry-hwkey-client = { version = "0.0.0", path = "../hwkey-client" }
 ters-industry-input = { version = "0.0.0", path = "../input" }
 ters-industry-proto = { version = "0.0.0", path = "../proto" }
 ters-industry-screen = { version = "0.0.0", path = "../screen" }
+ters-industry-sessione-nt = { version = "0.0.0", path = "../sessione-nt" }
 ters-industry-transport = { version = "0.0.0", path = "../transport" }
 ters-industry-ui-common = { version = "0.0.0", path = "../ui-common" }
 qrcodegen = "1.8.0"

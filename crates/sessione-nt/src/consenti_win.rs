@@ -395,6 +395,30 @@ pub fn chiedi_consenti(nome: &str) -> Result<bool, NtError> {
     Ok(buf[..n].starts_with(b"SI"))
 }
 
+/// Termina il processo Consenti, se è ancora aperto.
+pub fn ferma_processo(pid: u32) -> Result<(), NtError> {
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
+    if pid == 0 {
+        return Ok(());
+    }
+    // SAFETY: OpenProcess sul PID della finestra Consenti avviata dal servizio.
+    let proc = unsafe { OpenProcess(PROCESS_TERMINATE, false, pid) }
+        .map_err(|e| NtError::Windows(e.to_string()))?;
+    // SAFETY: handle aperto sopra; 1 = uscita forzata per stop.
+    let esito = unsafe { TerminateProcess(proc, 1) };
+    // SAFETY: handle aperto sopra.
+    unsafe {
+        let _ = CloseHandle(proc);
+    }
+    esito.map_err(|e| NtError::Windows(e.to_string()))
+}
+
+/// Il programma del cliente chiede «ferma» sul tubo dedicato.
+pub fn manda_ferma() -> Result<(), NtError> {
+    let tubo = super::connetti_tubo(super::TUBO_FERMA)?;
+    tubo.scrivi(b"FERMA")
+}
+
 /// Attende la fine del processo Consenti.
 pub fn attendi_processo(h: HANDLE) -> Result<u32, NtError> {
     use windows::Win32::System::Threading::{INFINITE, WaitForSingleObject};

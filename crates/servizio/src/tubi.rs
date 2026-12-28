@@ -63,6 +63,7 @@ fn esegui_consenti(nome: &str) -> bool {
     let Ok((pid, handle)) = ters_industry_sessione_nt::lancia_consenti_alto(&exe, nome) else {
         return false;
     };
+    crate::set_consenti_pid(pid);
     let alta = ters_industry_sessione_nt::integrita_alta(pid).unwrap_or(false);
     let code = ters_industry_sessione_nt::attendi_processo(handle).unwrap_or(1);
     let usb_dopo = ters_industry_sessione_nt::usb_macchina_presente(usb.as_deref());
@@ -76,12 +77,32 @@ fn esegui_consenti(nome: &str) -> bool {
     code == 0 && crate::accetta_consenti(&c)
 }
 
+fn gestisci_ferma(chi: ters_industry_sessione_nt::Identita, msg: &[u8]) -> String {
+    if !crate::ferma_dal_cliente_ammesso(chi) {
+        return "NO".into();
+    }
+    if msg.starts_with(b"FERMA") {
+        crate::chiedi_stop(crate::MotivoStop::Cliente);
+        crate::applica_stop_vivo(crate::MotivoStop::Cliente);
+        "OK".into()
+    } else {
+        "NO".into()
+    }
+}
+
 fn ascolta(nome: &str, sddl: fn() -> String, stop: &AtomicBool) {
+    let mut falliti = 0u32;
     while !stop.load(Ordering::SeqCst) {
         let Ok(tubo) = crea_tubo_solo(&sddl(), nome) else {
+            falliti = falliti.saturating_add(1);
+            if falliti > 20 {
+                crate::chiedi_stop(crate::MotivoStop::Cliente);
+                crate::applica_stop_vivo(crate::MotivoStop::Cliente);
+            }
             thread::sleep(Duration::from_millis(200));
             continue;
         };
+        falliti = 0;
         if tubo.accetta().is_err() {
             continue;
         }
@@ -95,6 +116,9 @@ fn ascolta(nome: &str, sddl: fn() -> String, stop: &AtomicBool) {
         let n = tubo.leggi(&mut buf).unwrap_or(0);
         if nome == TUBO_COMANDI {
             let risposta = gestisci_comando(chi, &buf[..n]);
+            let _ = tubo.scrivi(risposta.as_bytes());
+        } else if nome == TUBO_FERMA {
+            let risposta = gestisci_ferma(chi, &buf[..n]);
             let _ = tubo.scrivi(risposta.as_bytes());
         }
         tubo.disconnetti();

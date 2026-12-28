@@ -220,8 +220,48 @@ mod windows_run {
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let stop_t = std::sync::Arc::clone(&stop);
         let tubi = std::thread::spawn(move || ters_industry_servizio::tubi::ciclo(stop_t));
-        let _ = rx.recv();
+        ters_industry_servizio::set_fase(ters_industry_servizio::Fase::VerificaTecnico);
+        let exe = std::env::current_exe().ok();
+        let usb = exe
+            .as_deref()
+            .and_then(ters_industry_sessione_nt::usb_da_cfg);
+        let mut usb_vista = ters_industry_sessione_nt::usb_macchina_presente(usb.as_deref());
+        let mut rete_vista = false;
+        loop {
+            if rx.try_recv().is_ok() {
+                break;
+            }
+            let usb_ora = ters_industry_sessione_nt::usb_macchina_presente(usb.as_deref());
+            if usb_vista && !usb_ora {
+                ters_industry_servizio::chiedi_stop(
+                    ters_industry_servizio::MotivoStop::ChiaveTolta,
+                );
+            }
+            usb_vista = usb_ora;
+            if ters_industry_servizio::stop_chiesto() {
+                let _ = ters_industry_servizio::applica_stop_vivo(
+                    ters_industry_servizio::MotivoStop::Cliente,
+                );
+                let _ = ferma_rete();
+                ters_industry_servizio::riarmo();
+            }
+            match stato_rete() {
+                Some(true) => rete_vista = true,
+                Some(false) if rete_vista => {
+                    let _ = ters_industry_servizio::applica_stop_vivo(
+                        ters_industry_servizio::MotivoStop::Cliente,
+                    );
+                    ters_industry_servizio::riarmo();
+                    rete_vista = false;
+                }
+                _ => {}
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
         stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        let _ = ferma_rete();
+        let _ =
+            ters_industry_servizio::applica_stop_vivo(ters_industry_servizio::MotivoStop::Cliente);
         let _ = tubi.join();
         stato.set_service_status(ServiceStatus {
             service_type: TIPO,
@@ -233,6 +273,33 @@ mod windows_run {
             process_id: None,
         })?;
         Ok(())
+    }
+
+    fn ferma_rete() -> Result<(), String> {
+        let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
+            .map_err(|e| e.to_string())?;
+        let svc = manager
+            .open_service(
+                ters_industry_sessione_nt::NOME_SERVIZIO_RETE,
+                ServiceAccess::STOP | ServiceAccess::QUERY_STATUS,
+            )
+            .map_err(|e| e.to_string())?;
+        let _ = svc.stop();
+        Ok(())
+    }
+
+    /// `Some(true)` in esecuzione, `Some(false)` fermo, `None` non installato.
+    fn stato_rete() -> Option<bool> {
+        let manager =
+            ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT).ok()?;
+        let svc = manager
+            .open_service(
+                ters_industry_sessione_nt::NOME_SERVIZIO_RETE,
+                ServiceAccess::QUERY_STATUS,
+            )
+            .ok()?;
+        let s = svc.query_status().ok()?;
+        Some(s.current_state == ServiceState::Running)
     }
 
     pub fn stato() -> Result<String, String> {
