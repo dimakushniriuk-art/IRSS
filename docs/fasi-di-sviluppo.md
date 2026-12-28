@@ -1,4 +1,4 @@
-# IRSS: fasi di sviluppo
+# TERS Industry: fasi di sviluppo
 
 16 passi in 5 blocchi, dalla prima decisione al prodotto certificato. Durate indicative prese dal documento di progetto iniziale, non verificate. **(critico)** = passo critico per la sicurezza.
 

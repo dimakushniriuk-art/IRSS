@@ -1,4 +1,4 @@
-# IRSS (Industrial Remote Support System): specifica tecnica v1
+# TERS Industry (Technical Equipment Remote Support): specifica tecnica v1
 
 21 dicembre 2026 · copia nel repository della specifica su https://claude.ai/artifact/A3ZnfCUuBmwvP2fcShfS9W
 

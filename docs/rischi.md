@@ -1,4 +1,4 @@
-# IRSS: analisi dei rischi (passo 2)
+# TERS Industry: analisi dei rischi (passo 2)
 
 Versione 0.1, 21 dicembre 2026. Bozza di lavoro nello stile IEC 62443-3-2 (zone, condotti, rischio)
 e CRA (Allegato I). Va rivista da una persona competente prima della certificazione.

@@ -174,7 +174,7 @@ rem IRSS - avvio del programma del cliente dalla chiavetta (solo sviluppo).
 cd /d "%~dp0"
 if not exist "%~dp0irss-ui-client.exe" ( echo Manca irss-ui-client.exe & pause & exit /b 1 )
 if not exist "%~dp0licenza\server.der" ( echo Manca la licenza del centralino & pause & exit /b 1 )
-echo Avvio del programma del cliente. PIN di prova: 123456
+echo Avvio del programma del cliente.
 start "IRSS-cliente" /D "%~dp0" "%~dp0irss-ui-client.exe"
 "@
     Set-Content -Path (Join-Path $prog "AVVIA-CLIENTE.bat") -Value $bat -Encoding ASCII
@@ -205,7 +205,7 @@ rem Il centralino deve essere gia' acceso sul PC del tecnico (AVVIA-SERVER.bat).
 cd /d "%~dp0"
 if not exist "%~dp0irss-ui-tech.exe" ( echo Manca irss-ui-tech.exe & pause & exit /b 1 )
 if not exist "%~dp0licenza\server.der" ( echo Manca la licenza del centralino & pause & exit /b 1 )
-echo Avvio del programma del tecnico. PIN di prova: 222222
+echo Avvio del programma del tecnico.
 echo Il server deve essere acceso sul PC del tecnico.
 start "IRSS-tecnico" /D "%~dp0" "%~dp0irss-ui-tech.exe"
 "@
