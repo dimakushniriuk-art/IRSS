@@ -705,7 +705,7 @@ async fn cellulare_codice_dal_tecnico_e_stato_al_cliente() {
         url: "http://192.0.2.1/t#1.a".into(),
     };
     out.send(Outgoing::Chat(cattivo.to_bytes())).await.unwrap();
-    let url = "https://irss.example.com/t#1.abc.def.ghi";
+    let url = "https://ters-industry.example.com/t#1.abc.def.ghi";
     let buono = ChatWire::PhoneInvite { url: url.into() };
     out.send(Outgoing::Chat(buono.to_bytes())).await.unwrap();
     let stato = ChatWire::PhoneState { connected: true };

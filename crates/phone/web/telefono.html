@@ -352,7 +352,7 @@ video { width: 100%; height: 100%; object-fit: cover; display: block; position: 
   }
 
   // Solo per le prove automatiche: statistiche WebRTC (nessun dato sensibile).
-  window.irssStatistiche = function () { return pc ? pc.getStats() : Promise.resolve(null); };
+  window.tersIndustryStatistiche = function () { return pc ? pc.getStats() : Promise.resolve(null); };
 
   $("avvia").addEventListener("click", avvia);
   $("gira").addEventListener("click", gira);

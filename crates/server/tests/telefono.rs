@@ -58,10 +58,10 @@ async fn http(addr: std::net::SocketAddr, richiesta: String) -> String {
 async fn invito_monouso_e_pacchetti_solo_verso_il_telefono() {
     let (hub, client, _) = centralino(Arc::new(OpenRelay)).await;
     let invito = [5u8; 16];
-    hub.imposta_pagina("https://irss.example/");
+    hub.imposta_pagina("https://ters-industry.example/");
     let tunnel = client.phone([1; 16], [2; 16], invito).await.unwrap();
     assert_eq!(tunnel.media, hub.indirizzo_media());
-    assert_eq!(tunnel.pagina, "https://irss.example");
+    assert_eq!(tunnel.pagina, "https://ters-industry.example");
     let mut uscita = tunnel.uscita;
     let mut entrata = tunnel.entrata;
 

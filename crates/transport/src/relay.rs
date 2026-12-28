@@ -21,7 +21,7 @@ use tokio::sync::Mutex;
 
 const ALPN: &[u8] = b"ters-industry-relay/2";
 const MAGIC: &[u8; 4] = b"TERS";
-/// Versione del saluto. La 1 (IRSS) non si accetta.
+/// Versione del saluto. La 1 (protocollo precedente) non si accetta.
 const PROTO: u8 = 2;
 const KIND_JOIN: u8 = b'J';
 const KIND_API: u8 = b'A';

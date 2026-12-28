@@ -221,8 +221,8 @@ mod tests {
         assert!(Invito::da_frammento(&f.replacen('1', "2", 1)).is_err());
         assert!(Invito::da_frammento(&format!("{f}.x")).is_err());
         assert!(
-            i.indirizzo("https://irss.example/")
-                .starts_with("https://irss.example/t#1.")
+            i.indirizzo("https://ters-industry.example/")
+                .starts_with("https://ters-industry.example/t#1.")
         );
     }
 
