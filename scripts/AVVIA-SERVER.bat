@@ -77,8 +77,9 @@ echo Quando la finestra dice che il centralino e' acceso, il server e' pronto.
 echo La pagina del telefono e' su HTTPS, porta 8443. Sul telefono accetta
 echo l'avviso del certificato di prova.
 echo Poi usa le chiavette:
-echo   tecnico:  IRSS\AVVIA-TECNICO.bat    PIN 222222
-echo   cliente:  IRSS\AVVIA-CLIENTE.bat    PIN 123456
+echo   tecnico:  IRSS\AVVIA-TECNICO.bat
+echo   cliente:  IRSS\AVVIA-CLIENTE.bat
+echo Le finestre attuali non chiedono PIN.
 echo.
 if exist "%~dp0indirizzo-server.txt" (
   echo Indirizzo scritto sulle chiavette:

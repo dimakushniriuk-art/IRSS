@@ -31,7 +31,7 @@ if not errorlevel 1 (
 echo Avvio del server su 127.0.0.1:4433
 echo Quando la finestra dice "Centralino acceso", il server e' acceso.
 echo Poi apri IRSS-cliente.bat e IRSS-tecnico.bat
-echo PIN cliente: 123456    PIN tecnico: 222222
+echo Le finestre attuali non chiedono PIN.
 echo.
 
 start "IRSS - Server" /D "%~dp0" "%~dp0irss-server.exe"

@@ -27,8 +27,21 @@ use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
 const DAY: u64 = 86_400;
-const PIN_CLIENTE: &str = "123456";
-const PIN_TECNICO: &str = "222222";
+
+fn pin_prova() -> String {
+    let mut b = [0u8; 4];
+    irss_core_crypto::random_bytes(&mut b).unwrap();
+    format!("{:06}", u32::from_le_bytes(b) % 1_000_000)
+}
+
+fn pin_diverso(giusto: &str) -> String {
+    loop {
+        let p = pin_prova();
+        if p != giusto {
+            return p;
+        }
+    }
+}
 /// `tech_input_recent` è uno solo per tutto il programma: le prove che lo
 /// guardano girano una alla volta.
 static MOUSE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -75,6 +88,8 @@ struct Mondo {
     id: Arc<MachineIdentity>,
     tecnico: SimUsbKey,
     cert_tecnico: Certificate,
+    pin_cliente: String,
+    pin_tecnico: String,
 }
 
 fn emetti(
@@ -118,13 +133,15 @@ async fn mondo() -> Mondo {
     let now = server_now(0);
     let crl = RevocationList::issue(Env::Dev, vec![], now - 60, now + 7 * DAY, &ca).unwrap();
 
+    let pin_cliente = pin_prova();
+    let pin_tecnico = pin_prova();
     let chiave_cliente = dir.path().join("chiave-cliente");
-    let k = SimUsbKey::provision(&chiave_cliente, "SIM-0001", PIN_CLIENTE).unwrap();
+    let k = SimUsbKey::provision(&chiave_cliente, "SIM-0001", &pin_cliente).unwrap();
     let cert = emetti(&ca, CertKind::Machine, &k, "MAC-0001", "Cliente Prova", 1);
     std::fs::write(k.cert_path(), cert.to_bytes().unwrap()).unwrap();
 
     let chiave_tecnico = dir.path().join("chiave-tecnico");
-    let t = SimUsbKey::provision(&chiave_tecnico, "SIM-T1", PIN_TECNICO).unwrap();
+    let t = SimUsbKey::provision(&chiave_tecnico, "SIM-T1", &pin_tecnico).unwrap();
     let cert_tecnico = emetti(
         &ca,
         CertKind::Technician,
@@ -149,7 +166,7 @@ async fn mondo() -> Mondo {
         anchor,
         crl,
     };
-    let id = Arc::new(rete::open_key(&chiave_cliente, PIN_CLIENTE, &net).unwrap());
+    let id = Arc::new(rete::open_key(&chiave_cliente, &pin_cliente, &net).unwrap());
     Mondo {
         ca,
         dir,
@@ -159,6 +176,8 @@ async fn mondo() -> Mondo {
         id,
         tecnico: t,
         cert_tecnico,
+        pin_cliente,
+        pin_tecnico,
     }
 }
 
@@ -589,10 +608,10 @@ async fn chiave_tolta_in_attesa_rende_il_programma_inerte() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn pin_sbagliato_e_certificato_di_altra_ca_rifiutati() {
     let m = mondo().await;
-    assert!(rete::open_key(&m.chiave_cliente, "000000", &m.net).is_err());
+    assert!(rete::open_key(&m.chiave_cliente, &pin_diverso(&m.pin_cliente), &m.net).is_err());
     let mut altra = m.net.clone();
     altra.anchor = TrustAnchor::new(Env::Dev, &SoftKey::generate().unwrap().public_key());
-    let e = rete::open_key(&m.chiave_cliente, PIN_CLIENTE, &altra)
+    let e = rete::open_key(&m.chiave_cliente, &m.pin_cliente, &altra)
         .err()
         .unwrap();
     assert!(e.contains("is not valid"), "{e}");
@@ -675,7 +694,7 @@ fn collega(m: &Mondo, nome: &str, org: &str, n: u8) -> (SimUsbKey, Certificate) 
     let k = SimUsbKey::provision(
         &m.dir.path().join(format!("chiave-{n}")),
         &format!("SIM-T{n}"),
-        PIN_TECNICO,
+        &m.pin_tecnico,
     )
     .unwrap();
     let c = emetti(&m.ca, CertKind::Technician, &k, nome, org, n);

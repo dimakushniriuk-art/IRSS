@@ -207,11 +207,27 @@ mod tests {
         p
     }
 
+    fn pin_prova() -> String {
+        let mut b = [0u8; 4];
+        irss_core_crypto::random_bytes(&mut b).unwrap();
+        format!("{:06}", u32::from_le_bytes(b) % 1_000_000)
+    }
+
+    fn pin_diverso(giusto: &str) -> String {
+        loop {
+            let p = pin_prova();
+            if p != giusto {
+                return p;
+            }
+        }
+    }
+
     #[test]
     fn prepara_apri_e_firma() {
         let usb = tmp("ok");
-        let k = SimUsbKey::provision(&usb, "SIM-1", "123456").unwrap();
-        let k2 = SimUsbKey::open(&usb, "123456").unwrap();
+        let pin = pin_prova();
+        let k = SimUsbKey::provision(&usb, "SIM-1", &pin).unwrap();
+        let k2 = SimUsbKey::open(&usb, &pin).unwrap();
         assert_eq!(k.public_key(), k2.public_key());
         assert_eq!(k2.serial(), "SIM-1");
         presence_check(&k2).unwrap();
@@ -220,7 +236,7 @@ mod tests {
     #[test]
     fn apre_senza_pin() {
         let usb = tmp("nopin");
-        SimUsbKey::provision(&usb, "SIM-1", "123456").unwrap();
+        SimUsbKey::provision(&usb, "SIM-1", &pin_prova()).unwrap();
         let k = SimUsbKey::open_without_pin(&usb).unwrap();
         assert_eq!(k.serial(), "SIM-1");
         presence_check(&k).unwrap();
@@ -238,7 +254,7 @@ mod tests {
         use irss_proto::{CertKind, Certificate, FORMAT_VERSION};
 
         let usb = tmp("avvio");
-        let k = SimUsbKey::provision(&usb, "SIM-1", "123456").unwrap();
+        let k = SimUsbKey::provision(&usb, "SIM-1", &pin_prova()).unwrap();
         let ca = SoftKey::generate().unwrap();
         let now = 1_800_000_000;
         let body = CertBody {
@@ -269,9 +285,10 @@ mod tests {
     #[test]
     fn pin_errato() {
         let usb = tmp("pin");
-        SimUsbKey::provision(&usb, "SIM-1", "123456").unwrap();
+        let pin = pin_prova();
+        SimUsbKey::provision(&usb, "SIM-1", &pin).unwrap();
         assert!(matches!(
-            SimUsbKey::open(&usb, "000000"),
+            SimUsbKey::open(&usb, &pin_diverso(&pin)),
             Err(HwKeyError::WrongPin)
         ));
     }
@@ -279,7 +296,7 @@ mod tests {
     #[test]
     fn chiave_rimossa() {
         let usb = tmp("rimossa");
-        let k = SimUsbKey::provision(&usb, "SIM-1", "123456").unwrap();
+        let k = SimUsbKey::provision(&usb, "SIM-1", &pin_prova()).unwrap();
         std::fs::remove_dir_all(&usb).unwrap();
         assert!(!k.is_present());
         assert!(matches!(presence_check(&k), Err(HwKeyError::NotPresent)));
@@ -289,7 +306,8 @@ mod tests {
     #[test]
     fn non_sovrascrive_chiave_esistente() {
         let usb = tmp("doppia");
-        SimUsbKey::provision(&usb, "SIM-1", "123456").unwrap();
-        assert!(SimUsbKey::provision(&usb, "SIM-2", "123456").is_err());
+        let pin = pin_prova();
+        SimUsbKey::provision(&usb, "SIM-1", &pin).unwrap();
+        assert!(SimUsbKey::provision(&usb, "SIM-2", &pin).is_err());
     }
 }

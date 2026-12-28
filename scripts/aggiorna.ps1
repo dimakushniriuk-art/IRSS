@@ -269,7 +269,7 @@ function AggiornaPc([string]$sorgente, [string]$installazione) {
     Scrivi "Aggiorno i programmi in $installazione"
     foreach ($nome in @(
         "irss-server.exe", "irss-ui-client.exe", "irss-ui-tech.exe", "irss-ca-tool.exe",
-        "configura-chiavetta.ps1", "aggiorna.ps1",
+        "configura-chiavetta.ps1", "aggiorna.ps1", "pin-prova.ps1",
         "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "LEGGIMI.txt"
     )) {
         $da = Join-Path $sorgente $nome

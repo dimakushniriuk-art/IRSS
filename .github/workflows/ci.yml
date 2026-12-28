@@ -155,6 +155,9 @@ jobs:
           $err = $null
           [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\aggiorna.ps1", [ref]$null, [ref]$err) | Out-Null
           if ($err) { $err | Out-String | Write-Host; exit 1 }
+          $err = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\pin-prova.ps1", [ref]$null, [ref]$err) | Out-Null
+          if ($err) { $err | Out-String | Write-Host; exit 1 }
       - uses: actions/download-artifact@v4
         with:
           name: modelli-traduzione
@@ -164,13 +167,13 @@ jobs:
         run: |
           New-Item -ItemType Directory pacchetto | Out-Null
           Copy-Item target\prova\irss-server.exe, target\prova\irss-ui-client.exe, target\prova\irss-ui-tech.exe, target\prova\irss-ca-tool.exe pacchetto\
-          Copy-Item scripts\configura-chiavetta.ps1, scripts\aggiorna.ps1, scripts\AVVIA-SERVER.bat, scripts\PREPARA-CHIAVETTE.bat, scripts\AGGIORNA.bat pacchetto\
+          Copy-Item scripts\configura-chiavetta.ps1, scripts\aggiorna.ps1, scripts\pin-prova.ps1, scripts\AVVIA-SERVER.bat, scripts\PREPARA-CHIAVETTE.bat, scripts\AGGIORNA.bat pacchetto\
           Copy-Item scripts\LEGGIMI-pacchetto.txt pacchetto\LEGGIMI.txt
           Copy-Item modelli-traduzione pacchetto\modelli-traduzione -Recurse
           if (-not (Test-Path pacchetto\modelli-traduzione\PACCHETTO.sha256)) { throw "manca PACCHETTO.sha256 dei modelli" }
           $attesi = @(
             "irss-server.exe", "irss-ui-client.exe", "irss-ui-tech.exe", "irss-ca-tool.exe",
-            "configura-chiavetta.ps1", "aggiorna.ps1", "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "LEGGIMI.txt"
+            "configura-chiavetta.ps1", "aggiorna.ps1", "pin-prova.ps1", "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "LEGGIMI.txt"
           )
           $trovati = @(Get-ChildItem pacchetto -File | ForEach-Object { $_.Name } | Sort-Object)
           $manca = $attesi | Where-Object { $trovati -notcontains $_ }
@@ -200,6 +203,8 @@ jobs:
           if ($avviaT -match "irss-server.exe") { throw "AVVIA-TECNICO.bat non deve avviare il centralino" }
           $avviaC = Get-Content "$env:RUNNER_TEMP\completa-cliente\IRSS\AVVIA-CLIENTE.bat" -Raw
           if ($avviaC -notmatch "irss-ui-client.exe") { throw "AVVIA-CLIENTE.bat non avvia il cliente" }
+          if ($avviaT -match "PIN.{0,24}\d{4,}") { throw "AVVIA-TECNICO.bat contiene un PIN" }
+          if ($avviaC -match "PIN.{0,24}\d{4,}") { throw "AVVIA-CLIENTE.bat contiene un PIN" }
           $cfgT = Get-Content "$env:RUNNER_TEMP\completa-tecnico\IRSS\irss-tecnico.cfg" -Raw
           $cfgC = Get-Content "$env:RUNNER_TEMP\completa-cliente\IRSS\irss-cliente.cfg" -Raw
           if ($cfgT -notmatch "server = .+:4433") { throw "cfg tecnico senza indirizzo del server" }
@@ -230,11 +235,12 @@ jobs:
             "pacchetto\indirizzo-server.txt",
             "pacchetto\server-setup.log",
             "pacchetto\server-setup.err",
-            "pacchetto\registro-aggiornamento.log"
+            "pacchetto\registro-aggiornamento.log",
+            "pacchetto\pin-prova"
           )
           $attesi = @(
             "irss-server.exe", "irss-ui-client.exe", "irss-ui-tech.exe", "irss-ca-tool.exe",
-            "configura-chiavetta.ps1", "aggiorna.ps1", "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "LEGGIMI.txt"
+            "configura-chiavetta.ps1", "aggiorna.ps1", "pin-prova.ps1", "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "LEGGIMI.txt"
           )
           $trovati = @(Get-ChildItem pacchetto -File | ForEach-Object { $_.Name } | Sort-Object)
           $extra = $trovati | Where-Object { $attesi -notcontains $_ }
@@ -257,6 +263,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Controlla che non torni un PIN fisso
+        run: python scripts/controlla-pin.py
       - name: Controlla la documentazione delle funzioni
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then

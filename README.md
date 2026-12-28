@@ -62,6 +62,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 python scripts/documentazione.py --aggiorna
 python scripts/documentazione.py --controlla
+python scripts/controlla-pin.py
 ```
 
 Le prove vanno eseguite anche con le chiavi simulate. Le opzioni esatte sono in [AGENTS.md](AGENTS.md).

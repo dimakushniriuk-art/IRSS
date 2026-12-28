@@ -27,8 +27,9 @@ $B = $PSScriptRoot
 $D = Join-Path $env:USERPROFILE "IRSS-prova"
 New-Item -ItemType Directory -Force $D | Out-Null
 $Registro = Join-Path $D "registro-chiavette.log"
-$PinCliente = "123456"
-$PinTecnico = "222222"
+$pinScript = Join-Path $PSScriptRoot "pin-prova.ps1"
+if (-not (Test-Path -LiteralPath $pinScript)) { throw "manca pin-prova.ps1 nella cartella dello script" }
+. $pinScript
 # Dimensione massima accettata: evita di toccare dischi esterni grandi (backup).
 $MaxGB = 256
 
@@ -97,19 +98,21 @@ function Programma([string]$radice, [string]$ruolo) {
     }
     $ca = Join-Path $D "ca"
     if ($ruolo -eq "cliente") {
-        Esegui "irss-ca-tool.exe" @("prepara-chiavetta", "--usb", $radice, "--seriale", "SIM-0001", "--pin", $PinCliente) | Out-Null
-        Esegui "irss-ca-tool.exe" @("emetti-macchina", "--ca", $ca, "--usb", $radice, "--pin", $PinCliente, "--macchina", "MAC-0001", "--cliente", "Cliente Prova") | Out-Null
+        $pin = Get-PinProva -Cartella $D -Ruolo cliente
+        Esegui "irss-ca-tool.exe" @("prepara-chiavetta", "--usb", $radice, "--seriale", "SIM-0001", "--pin", $pin) | Out-Null
+        Esegui "irss-ca-tool.exe" @("emetti-macchina", "--ca", $ca, "--usb", $radice, "--pin", $pin, "--macchina", "MAC-0001", "--cliente", "Cliente Prova") | Out-Null
         # Controllo: la chiavetta genera un codice di assistenza firmato.
-        $qr = Esegui "irss-ui-client.exe" @("qr", "--usb", $radice, "--pin", $PinCliente)
+        $qr = Esegui "irss-ui-client.exe" @("qr", "--usb", $radice, "--pin", $pin)
         if ($qr -notmatch "IRSS1-") { throw "controllo non riuscito: nessun codice generato" }
         Scrivi "Chiave del CLIENTE pronta (macchina MAC-0001). Controllo: codice di assistenza generato."
-        Write-Host "PIN della chiave del cliente: $PinCliente"
+        Write-Host "PIN di prova del cliente generato e salvato solo in locale."
     } else {
-        Esegui "irss-ca-tool.exe" @("prepara-chiavetta", "--usb", $radice, "--seriale", "SIM-T1", "--pin", $PinTecnico) | Out-Null
-        Esegui "irss-ca-tool.exe" @("emetti-tecnico", "--ca", $ca, "--usb", $radice, "--pin", $PinTecnico, "--nome", "Mario Rossi", "--ruolo", "Tecnico IRSS", "--clienti", "Cliente Prova") | Out-Null
+        $pin = Get-PinProva -Cartella $D -Ruolo tecnico
+        Esegui "irss-ca-tool.exe" @("prepara-chiavetta", "--usb", $radice, "--seriale", "SIM-T1", "--pin", $pin) | Out-Null
+        Esegui "irss-ca-tool.exe" @("emetti-tecnico", "--ca", $ca, "--usb", $radice, "--pin", $pin, "--nome", "Mario Rossi", "--ruolo", "Tecnico IRSS", "--clienti", "Cliente Prova") | Out-Null
         if (-not (Test-Path (Join-Path $radice "IRSS-SIM\technician.cert"))) { throw "controllo non riuscito: certificato del tecnico mancante" }
         Scrivi "Chiave del TECNICO pronta (Mario Rossi). Controllo: certificato presente."
-        Write-Host "PIN della chiave del tecnico: $PinTecnico"
+        Write-Host "PIN di prova del tecnico generato e salvato solo in locale."
     }
     # Elenco di revoca aggiornato per le prove.
     Esegui "irss-ca-tool.exe" @("revoca", "--ca", $ca) | Out-Null

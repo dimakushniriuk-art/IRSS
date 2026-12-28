@@ -32,7 +32,7 @@ Il pacchetto `irss-prova-windows` viene creato da GitHub Actions quando cambia i
 2. ☐ Cliccare sull'esecuzione più recente con il **segno verde** (in corso = cerchio giallo: aspettare o prendere la precedente verde).
 3. ☐ In fondo alla pagina, sezione **Artifacts**, cliccare **irss-prova-windows**: si scarica `irss-prova-windows.zip`. Gli altri artifact (`impronte-…`, `misure-…`, `sbom-…`) non servono per l'uso.
 4. ☐ In Esplora file: tasto destro sullo zip → **Estrai tutto…** → per esempio `Desktop\IRSS` → Estrai.
-5. ☐ Nella cartella estratta devono esserci: `irss-server.exe`, `irss-ui-client.exe`, `irss-ui-tech.exe`, `irss-ca-tool.exe`, `configura-chiavetta.ps1`, `aggiorna.ps1`, `AVVIA-SERVER.bat`, `PREPARA-CHIAVETTE.bat`, `AGGIORNA.bat` e `LEGGIMI.txt`.
+5. ☐ Nella cartella estratta devono esserci: `irss-server.exe`, `irss-ui-client.exe`, `irss-ui-tech.exe`, `irss-ca-tool.exe`, `configura-chiavetta.ps1`, `aggiorna.ps1`, `pin-prova.ps1`, `AVVIA-SERVER.bat`, `PREPARA-CHIAVETTE.bat`, `AGGIORNA.bat` e `LEGGIMI.txt`.
 
 Annotare: data e numero dell'esecuzione scaricata (si legge in cima alla pagina, es. «ci #123») → ______________
 
@@ -69,7 +69,7 @@ Tutti si avviano con **doppio clic** nella cartella estratta. Ognuno richiama gl
 
 Gli script da 5 a 8 chiedono all'inizio la **lettera della chiavetta del cliente e del tecnico**: con **Invio** senza scrivere nulla si usano le chiavi simulate in cartelle (`%USERPROFILE%\IRSS-prova\chiave-cliente` e `chiave-tecnico`). Ogni script lancia comunque prima la chiusura dei programmi IRSS ancora aperti.
 
-PIN di prova: **cliente `123456`**, **tecnico `222222`**. Cliente di prova «Cliente Prova», macchina `MAC-0001`, tecnico «Mario Rossi».
+Le finestre attuali non chiedono PIN. I comandi vecchi lo chiedono ancora: gli script lo generano al momento e lo tengono solo in locale, fuori da Git. Cliente di prova «Cliente Prova», macchina `MAC-0001`, tecnico «Mario Rossi».
 
 Avvisi di Windows che possono comparire (i programmi di sviluppo non sono firmati):
 - **SmartScreen** «Windows ha protetto il PC»: **Ulteriori informazioni** → **Esegui comunque**.
@@ -123,8 +123,8 @@ Nota: la traduzione è stata provata in CI su Linux, mai su Windows.
 ## P6. Finestra completa del tecnico
 
 - [ ] **P6.1** `6-prova-finestra-tecnico.bat`. Atteso: si apre «IRSS - Technician».
-- [ ] **P6.2** PIN `222222` e Invio (o **Unlock**). Atteso: chiave sbloccata, colonna a sinistra con tecnico e giorni del certificato.
-- [ ] **P6.3** PIN sbagliato (rilanciando la prova): atteso un messaggio chiaro, nessun blocco del programma.
+- [ ] **P6.2** Inserire la chiave del tecnico. Atteso: chiave trovata da sola, senza PIN; colonna a sinistra con tecnico e giorni del certificato.
+- [ ] **P6.3** Togliere la chiave prima della richiesta: atteso ritorno alla schermata della chiave, nessun blocco del programma.
 - [ ] **P6.4** Ctrl+V nel campo del codice (lo script lo ha messo negli appunti). Atteso: bordo verde, «Code verified», macchina `MAC-0001`, tempo di scadenza.
 - [ ] **P6.5** Scegliere i permessi (View, Control, File) e **Connect to the machine**. Atteso: attesa con conto alla rovescia di 2 minuti.
 - [ ] **P6.6** Nel terminale del cliente rispondere `a`. Atteso: sessione aperta; nel cliente **ENABLE MOUSE AND KEYBOARD** dà il comando.
@@ -136,10 +136,10 @@ Nota: la traduzione è stata provata in CI su Linux, mai su Windows.
 - [ ] **P7.1** `7-prova-completa.bat`. Atteso: si aprono «IRSS remote support» (cliente) e «IRSS - Technician».
 
 Codice e consenso
-- [ ] **P7.2** Cliente: PIN `123456` e Invio. Atteso: **QR** grande al centro, tempo, nome macchina, icone copia / e-mail / nuovo codice, testo del codice in piccolo.
+- [ ] **P7.2** Cliente: chiave inserita, senza PIN. Atteso: codice breve al centro, tempo, nome macchina, icone copia / e-mail / nuovo codice.
 - [ ] **P7.3** **E-mail**: si apre il programma di posta con oggetto e testo pronti (se non c'è un programma di posta, annotarlo).
 - [ ] **P7.4** Se c'è un telefono: inquadrare il QR con la fotocamera e annotare cosa legge → ______
-- [ ] **P7.5** Cliente: **Copy**. Tecnico: PIN `222222`, Ctrl+V nel campo del codice, **Connect to the machine**.
+- [ ] **P7.5** Cliente: **Copy**. Tecnico: chiave inserita, senza PIN, Ctrl+V nel campo del codice, **Connect to the machine**.
 - [ ] **P7.6** Cliente: compare la richiesta con «Mario Rossi», ruolo verificato, macchina e i riquadri View / Control / Files. View è acceso; Control e Files sono spenti. Premere **ACCEPT**.
 - [ ] **P7.7** Cliente: domanda per mouse e tastiera → prima **Not now**. Atteso nel tecnico: «Mouse and keyboard: not enabled», i clic non passano.
 - [ ] **P7.8** Tecnico: **Ask for control** nella colonna della chat. Atteso: nel cliente si riapre la domanda; **ENABLE MOUSE AND KEYBOARD** → il tecnico comanda (cornice ambra), **BLOCK MOUSE AND KEYBOARD** → si ferma.
@@ -170,7 +170,7 @@ Il PC e il telefono devono essere sulla **stessa rete Wi-Fi**. Con il telefono i
 
 - [ ] **P8.1** `8-prova-cellulare.bat`. Atteso: riga «Indirizzo di questo PC in rete», poi «Pagina del telefono: https://….trycloudflare.com/t» (la prima volta scarica `cloudflared`).
 - [ ] **P8.2** Se Windows chiede il permesso per `irss-server`: spuntare **Reti private** → **Consenti accesso**.
-- [ ] **P8.3** Fare P7.2, P7.5 e P7.6 (PIN, codice, **ACCEPT**).
+- [ ] **P8.3** Fare P7.2, P7.5 e P7.6 (codice, **ACCEPT**).
 - [ ] **P8.4** Cliente: **Connect phone** (scheda «Show the machine with your phone»), oppure tecnico: pulsante con il telefono nella barra → **Show the QR to the customer**. Atteso: compare il QR.
 - [ ] **P8.5** Telefono: inquadrare il QR con la fotocamera, aprire il link. Atteso: pagina IRSS con certificato valido (nessun avviso del browser).
 - [ ] **P8.6** **Avvia fotocamera** / **Start camera**, consentire fotocamera e microfono.

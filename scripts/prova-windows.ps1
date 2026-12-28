@@ -7,10 +7,12 @@
 #   powershell -ExecutionPolicy Bypass -File .\prova-windows.ps1 -FinestraCliente
 #   powershell -ExecutionPolicy Bypass -File .\prova-windows.ps1 -Telefono
 #
-# -FinestraTecnico: apre la finestra completa del tecnico (chiave e PIN, codice
+# -FinestraTecnico: apre la finestra completa del tecnico (chiave, codice
 # incollato con Ctrl+V, permessi, attesa) invece del comando «assisti».
 # -FinestraCliente: apre le finestre complete di cliente e tecnico: il cliente
-# mostra il codice QR, «Copia codice», «Accetta» e il consenso a mouse e tastiera.
+# mostra il codice, «Copia codice», «Accetta» e il consenso a mouse e tastiera.
+# Le finestre attuali non chiedono PIN. I comandi vecchi lo chiedono ancora:
+# lo script lo genera al momento e lo tiene solo in pin-prova, fuori da Git.
 #
 # -Telefono: come -FinestraCliente, più il video dal cellulare vero senza
 # dominio: la pagina del telefono passa da un tunnel HTTPS temporaneo di
@@ -41,8 +43,9 @@ if (-not $ChiaveTecnico) { $ChiaveTecnico = Join-Path $D "chiave-tecnico" }
 $Modelli = Join-Path $D "modelli-traduzione"
 $RigaModelli = @()
 if (Test-Path $Modelli) { $RigaModelli = @("modelli = $Modelli") }
-$PinCliente = "123456"
-$PinTecnico = "222222"
+$pinScript = Join-Path $B "pin-prova.ps1"
+if (-not (Test-Path -LiteralPath $pinScript)) { throw "manca pin-prova.ps1 nella cartella dello script" }
+. $pinScript
 $Server = "127.0.0.1:4433"
 
 function ScriviUtf8SenzaBom([string]$percorso, [string[]]$righe) {
@@ -68,13 +71,23 @@ if (-not (Test-Path (Join-Path $D "ca\radice.anchor"))) {
 # Elenco di revoca sempre fresco (vale 7 giorni).
 Esegui "irss-ca-tool.exe" @("revoca", "--ca", "ca")
 
-if (-not (Test-Path (Join-Path $ChiaveCliente "IRSS-SIM\machine.cert"))) {
+$chiaveClienteCera = Test-Path (Join-Path $ChiaveCliente "IRSS-SIM\machine.cert")
+$chiaveTecnicoCera = Test-Path (Join-Path $ChiaveTecnico "IRSS-SIM\technician.cert")
+$PinCliente = $null
+$PinTecnico = $null
+if (-not $chiaveClienteCera) {
+    $PinCliente = Get-PinProva -Cartella $D -Ruolo cliente
     Esegui "irss-ca-tool.exe" @("prepara-chiavetta", "--usb", $ChiaveCliente, "--seriale", "SIM-0001", "--pin", $PinCliente)
     Esegui "irss-ca-tool.exe" @("emetti-macchina", "--ca", "ca", "--usb", $ChiaveCliente, "--pin", $PinCliente, "--macchina", "MAC-0001", "--cliente", "Cliente Prova")
+} elseif (-not $FinestraCliente) {
+    $PinCliente = Get-PinProva -Cartella $D -Ruolo cliente -ChiaveEsiste
 }
-if (-not (Test-Path (Join-Path $ChiaveTecnico "IRSS-SIM\technician.cert"))) {
+if (-not $chiaveTecnicoCera) {
+    $PinTecnico = Get-PinProva -Cartella $D -Ruolo tecnico
     Esegui "irss-ca-tool.exe" @("prepara-chiavetta", "--usb", $ChiaveTecnico, "--seriale", "SIM-T1", "--pin", $PinTecnico)
     Esegui "irss-ca-tool.exe" @("emetti-tecnico", "--ca", "ca", "--usb", $ChiaveTecnico, "--pin", $PinTecnico, "--nome", "Mario Rossi", "--ruolo", "Tecnico IRSS", "--clienti", "Cliente Prova")
+} elseif (-not ($FinestraCliente -or $FinestraTecnico)) {
+    $PinTecnico = Get-PinProva -Cartella $D -Ruolo tecnico -ChiaveEsiste
 }
 
 $ExtraServer = @()
@@ -154,8 +167,8 @@ if ($FinestraCliente) {
     Start-Process -FilePath (Join-Path $B "irss-ui-tech.exe") -WorkingDirectory $D -ArgumentList @(
         "finestra", "--config", (Q (Join-Path $D "irss-tecnico.cfg")))
     Write-Host ""
-    Write-Host "Cliente: PIN $PinCliente e Invio, poi «Copia codice»."
-    Write-Host "Tecnico: PIN $PinTecnico e Invio, Ctrl+V nel campo del codice, «COLLEGATI»."
+    Write-Host "Cliente: copia il codice. Le finestre attuali non chiedono PIN."
+    Write-Host "Tecnico: Ctrl+V nel campo del codice, poi «COLLEGATI»."
     Write-Host "Cliente: «ACCETTA», poi «ABILITA MOUSE E TASTIERA» quando vuoi (e «BLOCCA» per toglierli)."
     if ($Telefono) {
         Write-Host ""
@@ -197,7 +210,7 @@ if ($FinestraTecnico) {
     Start-Process -FilePath (Join-Path $B "irss-ui-tech.exe") -WorkingDirectory $D -ArgumentList @(
         "finestra", "--config", (Q $cfg))
     Write-Host ""
-    Write-Host "Nella finestra del tecnico: PIN $PinTecnico, Invio, Ctrl+V nel campo del codice, «Invia richiesta»."
+    Write-Host "Nella finestra del tecnico: Ctrl+V nel campo del codice, poi «Invia richiesta». Le finestre attuali non chiedono PIN."
     Write-Host "Poi nella finestra del CLIENTE rispondi: v (solo visualizzazione) oppure a (accetta tutto), poi Invio."
     Write-Host "Nella finestra della sessione del cliente premi «ABILITA MOUSE E TASTIERA» per dare il comando al tecnico."
     exit 0
