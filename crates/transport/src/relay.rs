@@ -293,6 +293,20 @@ impl RelayHealth {
     }
 }
 
+/// Porte usate solo se il chiamante chiede la porta 0. Distanti tra loro
+/// così un intervallo riservato di Windows non le prende tutte.
+const PORTE_LONTANE: [u16; 8] = [
+    20_000, 28_000, 36_000, 44_000, 22_000, 30_000, 38_000, 46_000,
+];
+
+pub(crate) fn indirizzo_tentativo(addr: SocketAddr, tentativo: u32) -> SocketAddr {
+    if addr.port() != 0 {
+        return addr;
+    }
+    let porta = PORTE_LONTANE[(tentativo as usize) % PORTE_LONTANE.len()];
+    SocketAddr::new(addr.ip(), porta)
+}
+
 /// Relay in ascolto (QUIC e TCP sulla stessa porta).
 pub struct RelayServer {
     endpoint: Endpoint,
@@ -328,10 +342,13 @@ impl RelayServer {
         ));
         cfg.transport_config(transport_config()?);
         // Su Windows la porta effimera può cadere in un intervallo riservato (errore 10013).
-        // Vale per QUIC e, sulla stessa porta, anche per TCP: si riprova con una porta nuova.
+        // Se la porta richiesta è 0, ogni tentativo usa una porta esplicita lontana
+        // dalle precedenti: restare sull'effimera ripete lo stesso intervallo.
+        // Una porta fissa non si cambia: si riprova quella, senza saltare la prova.
         let mut last = None;
-        for _ in 0..8 {
-            match Endpoint::server(cfg.clone(), addr) {
+        for tentativo in 0..8 {
+            let prova = indirizzo_tentativo(addr, tentativo);
+            match Endpoint::server(cfg.clone(), prova) {
                 Ok(endpoint) => {
                     let local = endpoint.local_addr()?;
                     match std::net::TcpListener::bind(local) {
