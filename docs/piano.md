@@ -8,8 +8,8 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 
 ## Cosa resta da fare (riepilogo, 28 dicembre 2026)
 
-- [~] Progetto 1E (solo documento) sul ramo `cursor/progetto-1e`: uso completo del PC. Attende decisioni di Dima. Nessuna richiesta, nessuna CI.
-- [~] Blocco 1 sul ramo `cursor/blocco-1`: fasi 1A–1D e revisione A–E. Niente 0C. Richiesta #62 verso `main`, che contiene anche la #61. La #61 resta aperta e non si unisce. La #62 non si unisce finché Dima non lo dice.
+- [~] Blocco 2 sul ramo `cursor/blocco-2`: fase 0C (nome unico) e 1E passi 1–7. Richiesta #63 in bozza verso `main`, da non unire. Le prove sul PC di Dima restano alla fine. Passi 8–12 (elevate, Winlogon, SAS, riavvio, installatore) fuori.
+- [~] Blocco 1 sul ramo `cursor/blocco-1`: fasi 1A–1D e revisione A–E. Richiesta #62 verso `main`. La #61 resta aperta e non si unisce. Non toccate da questo blocco.
 - [x] Fase 0B: togliere i PIN fissi, generare il PIN di prova al momento, escludere chiavi e certificati di prova da Git, controllo automatico se torna un PIN fisso. Etichetta Git e cambio del nome IRSS restano fuori. Pull request da non unire finché Dima non lo dice.
 - [x] `AGGIORNA.bat` nel pacchetto Windows: aggiorna i programmi sul PC e sulle chiavette già preparate, senza formattare e senza toccare le chiavi (richiesta di Dima, 28/12). Pull request da mergiare quando Dima lo dice.
 

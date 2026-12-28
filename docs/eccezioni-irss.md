@@ -18,6 +18,7 @@ Fuori da questo elenco la CI (`scripts/controlla-nome.py`) fallisce.
 Ogni file storico ha in cima la nota 0C. LICENSE, AGENTS.md e CLAUDE.md spiegano il vecchio nome.
 
 - `docs/eccezioni-irss.md`
+- `docs/collaudo-windows.md`
 - `scripts/AGGIORNA.bat`
 - `scripts/aggiorna.ps1`
 - `scripts/controlla-nome.py`

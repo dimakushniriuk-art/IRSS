@@ -5523,6 +5523,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ters-industry-rete"
+version = "0.0.0"
+dependencies = [
+ "ters-industry-core-crypto",
+ "ters-industry-proto",
+ "ters-industry-servizio",
+ "ters-industry-sessione-nt",
+ "thiserror 2.0.21",
+ "windows-service",
+]
+
+[[package]]
 name = "ters-industry-robustezza"
 version = "0.0.0"
 dependencies = [

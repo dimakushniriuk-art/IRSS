@@ -209,6 +209,21 @@ Per ogni prova: il codice (es. P7.11) e `[x]`, `[!]` o `[-]`; per ogni `[!]` cos
 
 Per ricominciare da zero: `9-chiudi-tutto.bat` e cancellare la cartella `%USERPROFILE%\TERS-Industry-prova` (le chiavette vanno poi riprogrammate, perché la CA di sviluppo cambia).
 
+## Blocco 2 · servizio Windows (passi 1–7) — da fare sul PC di Dima, non in questa sessione
+
+Il pacchetto di prova **non** installa i servizi. Senza servizio il cliente resta quello del blocco 1.
+
+- [ ] **C1E.1** `ters-industry-servizio query`. Atteso: `non installato` (o, se installato a mano, stato visibile). Nessun socket, nessuna cattura.
+- [ ] **C1E.2** (solo se si installa a mano, amministratore) servizio in sessione 0: `sc query ters-industry-servizio`. Un programma utente che prova a mandare mouse/SAS sul tubo comandi è rifiutato. «Ferma» dal cliente è accettato.
+- [ ] **C1E.3** Senza Consenti completo: niente schermo, niente aiuti, niente SAS. Il processo di rete può essere acceso solo per verificare il tecnico.
+- [ ] **C1E.4** `ters-industry-rete`: account `NT SERVICE\ters-industry-rete`, non NETWORK SERVICE. Un programma utente non apre quel processo.
+- [ ] **C1E.5** Identità del tecnico: certificato o nome sostituiti dal centralino → niente Consenti, niente schermo.
+- [ ] **C1E.6** Consenti: un clic (o un tocco). Chiavetta inserita. Clic iniettato rifiutato. Se il tocco del dito è marcato iniettato, annotare se il Consenti parte comunque (tocco ammesso).
+- [ ] **C1E.7** Stop sul Default: chiave tolta, combinazione, End, richiesta del cliente. Atteso: servizio inerte, SAS e schermo spenti. Winlogon e Ctrl+Alt+Canc restano fuori da questo blocco.
+- [ ] **C1E.8** `AGGIORNA.bat` su una chiavetta col nome vecchio (cartella `IRSS` o `IRSS-SIM`): spiega che va preparata di nuovo, non cancella nulla.
+
+Non provato in questa sessione: installazione reale dei servizi, tubo SYSTEM su un PC di Dima, tocco, finestra Consenti ad alta integrità, SAS, Winlogon.
+
 ## Cosa questa versione non può ancora provare
 
 - YubiKey e chiave FIDO2 vere (si usano chiavette o cartelle simulate).
