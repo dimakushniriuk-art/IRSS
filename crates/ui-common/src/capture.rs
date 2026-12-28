@@ -20,6 +20,8 @@ pub struct ScreenCtl<'a> {
     pub select: &'a Receiver<u32>,
     /// Falso: si tiene il collegamento ma non si invia lo schermo.
     pub video: &'a AtomicBool,
+    /// Diventa vero dopo il primo fotogramma inviato. Assente se non serve.
+    pub frame_ready: Option<&'a AtomicBool>,
 }
 
 /// Cattura e invia lo schermo finché `stop` o la sessione si chiude.
@@ -42,6 +44,7 @@ pub fn send_screen(
         reset,
         select,
         video,
+        frame_ready,
     } = *ctl;
     announce(source, out, &mut on_monitor);
     let interval = Duration::from_millis(1000 / u64::from(MAX_FPS));
@@ -69,6 +72,9 @@ pub fn send_screen(
         last = Instant::now();
         if reset.swap(false, Ordering::Relaxed) {
             enc.reset();
+            if let Some(ready) = frame_ready {
+                ready.store(false, Ordering::Relaxed);
+            }
         }
         enc.set_bitrate(flow.bitrate());
         let cur = source.current();
@@ -86,6 +92,9 @@ pub fn send_screen(
                     }
                     if out.blocking_send(Outgoing::Screen(m)).is_err() {
                         return;
+                    }
+                    if let Some(ready) = frame_ready {
+                        ready.store(true, Ordering::Relaxed);
                     }
                 }
             }

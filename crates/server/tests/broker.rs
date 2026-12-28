@@ -540,7 +540,7 @@ fn registro_di_sessione_conservato_solo_dai_due_capi() {
     let audit = SoftKey::generate().unwrap();
     let seal = |role: &str, subj: &str, key: &SoftKey, cert: &Certificate| {
         let mut l = SessionLog::new(id, role, subj, "x", NOW + 3);
-        l.push(NOW + 4, "evento");
+        l.push(NOW + 4, "chat: testo-segreto-assistenza");
         l.ended = NOW + 9;
         SealedLog::seal(&l, key, cert, &audit.public_key())
             .unwrap()
@@ -554,11 +554,10 @@ fn registro_di_sessione_conservato_solo_dai_due_capi() {
         m.broker.store_log(&mt, &tech_log, NOW + 10),
         Err(BrokerError::WrongRole)
     );
-    let h = m.broker.store_log(&t, &tech_log, NOW + 10).unwrap();
-    assert_eq!(h, irss_core_crypto::sha256(&tech_log));
+    // Anche il capo giusto non fa conservare un registro nuovo.
     assert_eq!(
-        m.broker.store_log(&t, &tech_log, NOW + 11),
-        Err(BrokerError::LogAlreadyStored)
+        m.broker.store_log(&t, &tech_log, NOW + 10),
+        Err(BrokerError::LogNotKept)
     );
     // Un altro tecnico abilitato non può consegnarlo.
     let altro = SoftKey::generate().unwrap();
@@ -585,13 +584,17 @@ fn registro_di_sessione_conservato_solo_dai_due_capi() {
         m.broker.store_log(&t2, &m2, NOW + 12),
         Err(BrokerError::UnknownRequest)
     );
-    assert!(
-        m.broker
-            .log()
-            .iter()
-            .any(|e| e.what.contains("registro di sessione")
-                && e.what.contains("tecnico Mario Rossi"))
-    );
+    m.broker.close_session(&t, &id, NOW + 20).unwrap();
+    let a = m
+        .broker
+        .assistances_view()
+        .into_iter()
+        .find(|a| a.machine == "MAC-0001")
+        .unwrap();
+    assert_eq!(a.technician, "Mario Rossi");
+    assert_eq!(a.customer, "Cliente Srl");
+    assert_eq!(a.started, NOW + 2);
+    assert_eq!(a.ended, Some(NOW + 20));
 }
 
 #[test]
@@ -628,28 +631,32 @@ fn registro_grande_consegnato_a_pezzi() {
             .is_err()
     );
     let mut off = 0;
-    let h = loop {
+    let mut esito = None;
+    while off < bytes.len() {
         let end = (off + part).min(bytes.len());
-        match m
-            .broker
-            .store_log_part(
-                &mt,
-                off as u64,
-                bytes.len() as u64,
-                &bytes[off..end],
-                NOW + 10,
-            )
-            .unwrap()
-        {
-            Ok(h) => break h,
-            Err(next) => {
+        match m.broker.store_log_part(
+            &mt,
+            off as u64,
+            bytes.len() as u64,
+            &bytes[off..end],
+            NOW + 10,
+        ) {
+            Ok(Ok(_)) => esito = Some(Ok(())),
+            Ok(Err(next)) => {
                 assert_eq!(next, end as u64);
                 off = end;
             }
+            Err(e) => {
+                esito = Some(Err(e));
+                break;
+            }
         }
-    };
-    assert_eq!(h, irss_core_crypto::sha256(&bytes));
-    // Il registro è leggibile con la chiave dei registri.
+        if matches!(esito, Some(Ok(()))) {
+            break;
+        }
+    }
+    assert_eq!(esito, Some(Err(BrokerError::LogNotKept)));
+    // Il registro resta leggibile solo con la chiave dei registri, fuori dal centralino.
     let anchor = irss_proto::TrustAnchor::new(irss_proto::Env::Dev, &m.ca.public_key());
     let (aperto, _) = SealedLog::from_bytes(&bytes)
         .unwrap()
@@ -657,6 +664,93 @@ fn registro_grande_consegnato_a_pezzi() {
         .unwrap();
     assert_eq!(aperto.events.len(), 400);
     let _ = t;
+}
+
+#[test]
+fn registro_nuovo_non_finisce_sul_disco_e_quello_vecchio_resta() {
+    let dir = std::env::temp_dir().join(format!(
+        "irss-assist-{}",
+        irss_core_crypto::hex(&irss_core_crypto::random_nonce().unwrap())
+    ));
+    let m = mondo();
+    let anchor = TrustAnchor::new(Env::Dev, &m.ca.public_key());
+    let crl = RevocationList::issue(Env::Dev, vec![], NOW - 60, NOW + 7 * DAY, &m.ca).unwrap();
+    let mut broker = Broker::with_storage(anchor, crl, &dir, NOW).unwrap();
+    broker
+        .register_machine(
+            cert(
+                &m.ca,
+                CertKind::Machine,
+                &m.cliente,
+                "MAC-0001",
+                "Cliente Srl",
+                &[],
+                1,
+            ),
+            NOW,
+        )
+        .unwrap();
+    let cert_t = m.cert_tecnico.clone();
+    let t = login(&mut broker, &m.tecnico, &cert_t).unwrap();
+    let mc = cert_fn2(&m);
+    let mt = login(&mut broker, &m.cliente, &mc).unwrap();
+    let q = qr(&m);
+    let id = broker.request_session(&t, &q, Profile::FULL, NOW).unwrap();
+    let d = risposta(id, true, Profile::FULL, &m.cliente);
+    broker.decide_with_login(&mt, &d, NOW + 2).unwrap();
+    let logs = dir.join("registri-sessione");
+    std::fs::create_dir_all(&logs).unwrap();
+    let vecchio = logs.join("gia-presente.irsslog");
+    std::fs::write(&vecchio, b"registro-esistente-da-non-cancellare").unwrap();
+    let audit = SoftKey::generate().unwrap();
+    let mut log = SessionLog::new(id, "tecnico", "Mario Rossi", "MAC-0001", NOW + 3);
+    log.push(NOW + 4, "chat testo-chat-unico-1d");
+    log.push(NOW + 5, "file rapporto-unico-1d.bin");
+    log.ended = NOW + 9;
+    let bytes = SealedLog::seal(&log, &m.tecnico, &cert_t, &audit.public_key())
+        .unwrap()
+        .to_bytes()
+        .unwrap();
+    assert_eq!(
+        broker.store_log(&t, &bytes, NOW + 10),
+        Err(BrokerError::LogNotKept)
+    );
+    broker.close_session(&t, &id, NOW + 20).unwrap();
+    assert!(
+        broker.assistances_view().iter().all(|a| a.ended.is_none()),
+        "con archivio le assistenze chiuse non restano in RAM"
+    );
+    assert_eq!(
+        std::fs::read(&vecchio).unwrap(),
+        b"registro-esistente-da-non-cancellare"
+    );
+    let nuovo = logs.join(format!("{}-tecnico.irsslog", irss_core_crypto::hex(&id)));
+    assert!(!nuovo.exists());
+    let mut visto = String::new();
+    fn walk(p: &std::path::Path, out: &mut String) {
+        let Ok(rd) = std::fs::read_dir(p) else {
+            if let Ok(b) = std::fs::read(p) {
+                out.push_str(&String::from_utf8_lossy(&b));
+            }
+            return;
+        };
+        for e in rd.flatten() {
+            walk(&e.path(), out);
+        }
+    }
+    walk(&dir, &mut visto);
+    assert!(!visto.contains("testo-chat-unico-1d"));
+    assert!(!visto.contains("rapporto-unico-1d.bin"));
+    let a = broker.assistance_lookup(&id).unwrap();
+    assert_eq!(a.technician, "Mario Rossi");
+    assert_eq!(a.customer, "Cliente Srl");
+    assert_eq!(a.machine, "MAC-0001");
+    assert_eq!(a.started, NOW + 2);
+    assert_eq!(a.ended, Some(NOW + 20));
+    let page = broker.assistances_closed_page(0);
+    assert!(page.iter().any(|row| row.machine == "MAC-0001"));
+    drop(broker);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -711,22 +805,22 @@ fn battito_chiude_per_durata_inattivita_e_revoca() {
         m.broker.session_pulse(&t, &id, NOW + 4).unwrap(),
         (true, String::new())
     );
+    // 24 ore senza battito di entrambi: la sessione abbandonata si chiude.
+    let _ = m.broker.pending_for("MAC-0001", NOW + 4 + 24 * 3600);
     assert!(
-        !m.broker
-            .session_pulse(&t, &id, NOW + 4 + SESSION_IDLE + 1)
-            .unwrap()
-            .0
+        m.broker.sessions_view().iter().all(|s| s.0 != id),
+        "la sessione senza battito di entrambi è rimasta aperta"
     );
 
     let mut m = mondo();
     let (t, mt, id) = accettata(&mut m);
     m.broker.authorize_join(&id, 2, &t, NOW + 3).unwrap();
     m.broker.authorize_join(&id, 1, &mt, NOW + 3).unwrap();
-    assert_eq!(
-        m.broker
-            .session_pulse(&mt, &id, NOW + 2 + SESSION_LIVE + 1)
-            .unwrap(),
-        (false, "maximum session duration".into())
+    // Oltre 8 ore senza battito di entrambi: abbandonata, non per la durata.
+    let _ = m.broker.pending_for("MAC-0001", NOW + 2 + SESSION_LIVE + 1);
+    assert!(
+        m.broker.sessions_view().iter().all(|s| s.0 != id),
+        "la sessione senza battito di entrambi è rimasta aperta"
     );
 
     let mut m = mondo();

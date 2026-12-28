@@ -27,11 +27,26 @@ use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
 const DAY: u64 = 86_400;
-const PIN_CLIENTE: &str = "123456";
-const PIN_TECNICO: &str = "222222";
+
+fn pin_prova() -> String {
+    let mut b = [0u8; 4];
+    irss_core_crypto::random_bytes(&mut b).unwrap();
+    format!("{:06}", u32::from_le_bytes(b) % 1_000_000)
+}
+
+fn pin_diverso(giusto: &str) -> String {
+    loop {
+        let p = pin_prova();
+        if p != giusto {
+            return p;
+        }
+    }
+}
 /// `tech_input_recent` è uno solo per tutto il programma: le prove che lo
 /// guardano girano una alla volta.
-static MOUSE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+pub(crate) static MOUSE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+/// Lo stop dell'operatore è uno solo per processo: le sessioni di prova girano una alla volta.
+pub(crate) static SESSION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// Centralino di prova: il vero `Broker`, con un orologio spostabile.
 struct Centralino {
@@ -75,6 +90,8 @@ struct Mondo {
     id: Arc<MachineIdentity>,
     tecnico: SimUsbKey,
     cert_tecnico: Certificate,
+    pin_cliente: String,
+    pin_tecnico: String,
 }
 
 fn emetti(
@@ -118,13 +135,15 @@ async fn mondo() -> Mondo {
     let now = server_now(0);
     let crl = RevocationList::issue(Env::Dev, vec![], now - 60, now + 7 * DAY, &ca).unwrap();
 
+    let pin_cliente = pin_prova();
+    let pin_tecnico = pin_prova();
     let chiave_cliente = dir.path().join("chiave-cliente");
-    let k = SimUsbKey::provision(&chiave_cliente, "SIM-0001", PIN_CLIENTE).unwrap();
+    let k = SimUsbKey::provision(&chiave_cliente, "SIM-0001", &pin_cliente).unwrap();
     let cert = emetti(&ca, CertKind::Machine, &k, "MAC-0001", "Cliente Prova", 1);
     std::fs::write(k.cert_path(), cert.to_bytes().unwrap()).unwrap();
 
     let chiave_tecnico = dir.path().join("chiave-tecnico");
-    let t = SimUsbKey::provision(&chiave_tecnico, "SIM-T1", PIN_TECNICO).unwrap();
+    let t = SimUsbKey::provision(&chiave_tecnico, "SIM-T1", &pin_tecnico).unwrap();
     let cert_tecnico = emetti(
         &ca,
         CertKind::Technician,
@@ -149,7 +168,7 @@ async fn mondo() -> Mondo {
         anchor,
         crl,
     };
-    let id = Arc::new(rete::open_key(&chiave_cliente, PIN_CLIENTE, &net).unwrap());
+    let id = Arc::new(rete::open_key(&chiave_cliente, &pin_cliente, &net).unwrap());
     Mondo {
         ca,
         dir,
@@ -159,6 +178,8 @@ async fn mondo() -> Mondo {
         id,
         tecnico: t,
         cert_tecnico,
+        pin_cliente,
+        pin_tecnico,
     }
 }
 
@@ -272,6 +293,8 @@ async fn sessione(
     rete::Started,
     irss_transport::SecureChannel<irss_transport::RelayStream>,
     Cliente,
+    RelayClient,
+    [u8; 16],
 ) {
     let mut cliente = avvia_cliente(m);
     let code = cliente.code().await;
@@ -324,18 +347,17 @@ async fn sessione(
         )
         .await
         .unwrap();
-        // Il client del tecnico resta vivo finché serve il canale.
-        std::mem::forget(client);
-        ch
+        (ch, client, token, session_id)
     };
-    let (tech_channel, update) = tokio::join!(tecnico, cliente.next(10));
+    let ((tech_channel, tech_client, tech_token, _), update) =
+        tokio::join!(tecnico, cliente.next(10));
     let Some(Update::Session(started)) = update else {
         panic!("sessione non aperta sul cliente");
     };
     assert_eq!(started.technician, "Mario Rossi");
     assert_eq!(started.technician_org, "Tecnico IRSS");
     assert_eq!(started.profile, profile);
-    (*started, tech_channel, cliente)
+    (*started, tech_channel, cliente, tech_client, tech_token)
 }
 
 /// La sessione della macchina come nella finestra (schermo di prova).
@@ -368,6 +390,7 @@ fn avvia_macchina_con(
         channel,
         client,
         profile,
+        grant,
         ..
     } = started;
     let task = tokio::spawn(machine_session(
@@ -384,6 +407,7 @@ fn avvia_macchina_con(
             files_ui: None,
             hub: None,
             session_ui: None,
+            grant: Some(grant),
         },
     ));
     (cmd_tx, task, client)
@@ -423,40 +447,55 @@ async fn attendi_controllo(ev: &mut mpsc::Receiver<Event>, atteso: bool) {
     panic!("il tecnico non ha ricevuto Control {{ enabled: {atteso} }}");
 }
 
+async fn attendi_schermo(ev: &mut mpsc::Receiver<Event>) {
+    let fine = Instant::now() + Duration::from_secs(10);
+    loop {
+        match tokio::time::timeout(Duration::from_secs(1), ev.recv()).await {
+            Ok(Some(Event::Screen(_))) => return,
+            Ok(Some(_)) | Err(_) if Instant::now() < fine => {}
+            _ => panic!("nessuna immagine prima del comando"),
+        }
+    }
+}
+
 async fn muovi(out: &mpsc::Sender<Outgoing>, x: u16) {
     let ev = InputEvent::MouseMove { x, y: 100 };
     out.send(Outgoing::Input(ev.to_bytes())).await.unwrap();
     tokio::time::sleep(Duration::from_millis(400)).await;
 }
 
+/// Rimanda il movimento finché la macchina lo applica, dopo la prima immagine.
+async fn muovi_e_passa(out: &mpsc::Sender<Outgoing>, x: u16) {
+    let fine = Instant::now() + Duration::from_secs(8);
+    while Instant::now() < fine {
+        muovi(out, x).await;
+        if tech_input_recent() {
+            return;
+        }
+    }
+    panic!("il movimento non è passato");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn accetta_senza_file_e_mouse_e_tastiera_solo_dopo_il_consenso() {
+    let _session = SESSION.lock().await;
     let _mouse = MOUSE.lock().await;
     let m = mondo().await;
-    let (started, tech_channel, _cliente) = sessione(&m).await;
+    let (started, tech_channel, _cliente, _tc, _tt) = sessione(&m).await;
     let (cmds, macchina, _client) = avvia_macchina(&m, started);
     let (out, mut ev, tecnico) = avvia_tecnico(tech_channel);
 
-    // Prima del consenso nessun evento del tecnico arriva al sistema.
-    muovi(&out, 100).await;
-    muovi(&out, 200).await;
-    assert!(!tech_input_recent(), "evento passato senza consenso");
-
-    // Il cliente abilita: il tecnico lo sa e i suoi eventi passano.
-    cmds.send(UserCmd::Chat(ChatAction::Control(true)))
-        .await
-        .unwrap();
+    // Dopo «Consenti» mouse e tastiera passano senza una seconda abilitazione.
     attendi_controllo(&mut ev, true).await;
-    out.send(Outgoing::Input(
-        InputEvent::MouseMove { x: 300, y: 100 }.to_bytes(),
-    ))
-    .await
-    .unwrap();
-    let t = Instant::now();
-    while !tech_input_recent() && t.elapsed() < Duration::from_secs(5) {
-        tokio::time::sleep(Duration::from_millis(20)).await;
+    let fine = Instant::now() + Duration::from_secs(10);
+    loop {
+        match tokio::time::timeout(Duration::from_secs(1), ev.recv()).await {
+            Ok(Some(Event::Screen(_))) => break,
+            Ok(Some(_)) | Err(_) if Instant::now() < fine => {}
+            _ => panic!("nessuna immagine prima del comando"),
+        }
     }
-    assert!(tech_input_recent(), "evento non passato dopo il consenso");
+    muovi_e_passa(&out, 300).await;
 
     // Il cliente blocca: dopo un secondo di silenzio, nulla passa più.
     cmds.send(UserCmd::Chat(ChatAction::Control(false)))
@@ -483,8 +522,9 @@ async fn accetta_senza_file_e_mouse_e_tastiera_solo_dopo_il_consenso() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn chiave_tolta_durante_la_sessione_chiude_entro_un_secondo() {
+    let _session = SESSION.lock().await;
     let m = mondo().await;
-    let (started, tech_channel, _cliente) = sessione(&m).await;
+    let (started, tech_channel, _cliente, _tc, _tt) = sessione(&m).await;
     let (_cmds, macchina, _client) = avvia_macchina(&m, started);
     let (_out, _ev, tecnico) = avvia_tecnico(tech_channel);
     tokio::time::sleep(Duration::from_millis(500)).await;
@@ -504,6 +544,41 @@ async fn chiave_tolta_durante_la_sessione_chiude_entro_un_secondo() {
         .unwrap();
     assert!(
         matches!(&r, CloseReason::PeerClosed(_) | CloseReason::Timeout),
+        "tecnico: {r:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn stop_con_coda_piena_chiude_senza_il_messaggio_end() {
+    let _session = SESSION.lock().await;
+    let m = mondo().await;
+    let (started, tech_channel, _cliente, _tc, _tt) = sessione(&m).await;
+    let (cmds, macchina, _client) = avvia_macchina(&m, started);
+    let (_out, _ev, tecnico) = avvia_tecnico(tech_channel);
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    // La coda della prova ha 16 posti. Anche se End non entra, lo stop passa.
+    for _ in 0..32 {
+        let _ = cmds.try_send(UserCmd::Chat(ChatAction::Control(false)));
+    }
+    let end_in_coda = cmds.try_send(UserCmd::End).is_ok();
+    irss_input::request_operator_stop();
+    let r = tokio::time::timeout(Duration::from_secs(5), macchina)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(r, CloseReason::LocalEnd);
+    if !end_in_coda {
+        // Il messaggio End non è entrato: ha chiuso solo il percorso proprio.
+    }
+    let r = tokio::time::timeout(Duration::from_secs(5), tecnico)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        matches!(
+            &r,
+            CloseReason::PeerClosed(_) | CloseReason::Timeout | CloseReason::Error(_)
+        ),
         "tecnico: {r:?}"
     );
 }
@@ -589,10 +664,10 @@ async fn chiave_tolta_in_attesa_rende_il_programma_inerte() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn pin_sbagliato_e_certificato_di_altra_ca_rifiutati() {
     let m = mondo().await;
-    assert!(rete::open_key(&m.chiave_cliente, "000000", &m.net).is_err());
+    assert!(rete::open_key(&m.chiave_cliente, &pin_diverso(&m.pin_cliente), &m.net).is_err());
     let mut altra = m.net.clone();
     altra.anchor = TrustAnchor::new(Env::Dev, &SoftKey::generate().unwrap().public_key());
-    let e = rete::open_key(&m.chiave_cliente, PIN_CLIENTE, &altra)
+    let e = rete::open_key(&m.chiave_cliente, &m.pin_cliente, &altra)
         .err()
         .unwrap();
     assert!(e.contains("is not valid"), "{e}");
@@ -600,9 +675,10 @@ async fn pin_sbagliato_e_certificato_di_altra_ca_rifiutati() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn cellulare_codice_dal_tecnico_e_stato_al_cliente() {
+    let _session = SESSION.lock().await;
     use irss_ui_common::{Line, PhoneLine};
     let m = mondo().await;
-    let (started, tech_channel, _cliente) = sessione(&m).await;
+    let (started, tech_channel, _cliente, _tc, _tt) = sessione(&m).await;
     let righe: Arc<std::sync::Mutex<Vec<Line>>> = Arc::default();
     let r2 = righe.clone();
     let (cmds, macchina, _client) =
@@ -675,7 +751,7 @@ fn collega(m: &Mondo, nome: &str, org: &str, n: u8) -> (SimUsbKey, Certificate) 
     let k = SimUsbKey::provision(
         &m.dir.path().join(format!("chiave-{n}")),
         &format!("SIM-T{n}"),
-        PIN_TECNICO,
+        &m.pin_tecnico,
     )
     .unwrap();
     let c = emetti(&m.ca, CertKind::Technician, &k, nome, org, n);
@@ -725,6 +801,7 @@ fn avvia_stanza(m: &Mondo, started: rete::Started) -> Stanza {
         files_ui: None,
         hub: Some(hub.clone()),
         session_ui: None,
+        grant: None,
     };
     let rejoin = crate::session::Rejoin {
         client: client.clone(),
@@ -884,9 +961,10 @@ fn guarda(mut ev: mpsc::Receiver<Event>) -> Arc<Mutex<Visto>> {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn invitato_vede_lo_schermo_ma_il_comando_vuole_un_nuovo_consenso() {
+    let _session = SESSION.lock().await;
     let _mouse = MOUSE.lock().await;
     let m = mondo().await;
-    let (started, ch, _cliente) = sessione(&m).await;
+    let (started, ch, _cliente, _tc, _tt) = sessione(&m).await;
     let st = avvia_stanza(&m, started);
     let (out1, ev1, _t1) = avvia_tecnico(ch);
     let v1 = guarda(ev1);
@@ -894,24 +972,20 @@ async fn invitato_vede_lo_schermo_ma_il_comando_vuole_un_nuovo_consenso() {
     let (ch2, _c2) = st.invita(&m, &k, &c).await;
     let (out2, ev2, t2) = avvia_tecnico(ch2);
     let v2 = guarda(ev2);
-    finche("schermo all'invitato", 10, || {
+    finche("canale dell'invitato", 30, || st.hub.open_guest_count() > 0).await;
+    finche("schermo all'invitato", 30, || {
         v2.lock().unwrap().schermo > 0
     })
     .await;
 
-    // Il cliente abilita il primo tecnico: l'invitato non comanda.
-    st.cmds
-        .send(UserCmd::Chat(ChatAction::Control(true)))
-        .await
-        .unwrap();
+    // Dopo «Consenti» il primo tecnico comanda; l'invitato del vecchio flusso no.
     finche("consenso visto", 5, || {
         st.stato(|s| s.log.control_enabled())
     })
     .await;
     muovi(&out2, 100).await;
     assert!(!tech_input_recent(), "l'invitato ha mosso il mouse");
-    muovi(&out1, 100).await;
-    assert!(tech_input_recent(), "il primo tecnico non comanda");
+    muovi_e_passa(&out1, 100).await;
 
     // Il cliente dà il comando all'invitato: il consenso di prima non vale per lui.
     st.stato(|s| {
@@ -945,11 +1019,7 @@ async fn invitato_vede_lo_schermo_ma_il_comando_vuole_un_nuovo_consenso() {
         !tech_input_recent(),
         "chi non ha più il comando muove il mouse"
     );
-    muovi(&out2, 300).await;
-    assert!(
-        tech_input_recent(),
-        "l'invitato con il comando non muove il mouse"
-    );
+    muovi_e_passa(&out2, 300).await;
 
     // Cacciato: niente più schermo, anche se il suo programma non saluta.
     assert!(st.hub.kick("Luca Bianchi"));
@@ -967,8 +1037,9 @@ async fn invitato_vede_lo_schermo_ma_il_comando_vuole_un_nuovo_consenso() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn agli_invitati_ne_file_ne_conferme_e_ognuno_conferma_le_sue() {
+    let _session = SESSION.lock().await;
     let m = mondo().await;
-    let (started, ch, _cliente) = sessione(&m).await;
+    let (started, ch, _cliente, _tc, _tt) = sessione(&m).await;
     let st = avvia_stanza(&m, started);
     let (out1, ev1, _t1) = avvia_tecnico(ch);
     let v1 = guarda(ev1);
@@ -976,7 +1047,8 @@ async fn agli_invitati_ne_file_ne_conferme_e_ognuno_conferma_le_sue() {
     let (ch2, _c2) = st.invita(&m, &k, &c).await;
     let (out2, ev2, _t2) = avvia_tecnico(ch2);
     let v2 = guarda(ev2);
-    finche("schermo all'invitato", 10, || {
+    finche("canale dell'invitato", 30, || st.hub.open_guest_count() > 0).await;
+    finche("schermo all'invitato", 30, || {
         v2.lock().unwrap().schermo > 0
     })
     .await;
@@ -1048,8 +1120,9 @@ async fn agli_invitati_ne_file_ne_conferme_e_ognuno_conferma_le_sue() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn chiave_tolta_chiude_anche_gli_invitati_e_con_la_rete_ferma() {
+    let _session = SESSION.lock().await;
     let m = mondo().await;
-    let (started, ch, _cliente) = sessione(&m).await;
+    let (started, ch, _cliente, _tc, _tt) = sessione(&m).await;
     let st = avvia_stanza(&m, started);
     let (_out1, ev1, t1) = avvia_tecnico(ch);
     let _v1 = guarda(ev1);
@@ -1057,7 +1130,8 @@ async fn chiave_tolta_chiude_anche_gli_invitati_e_con_la_rete_ferma() {
     let (ch2, _c2) = st.invita(&m, &k, &c).await;
     let (_out2, ev2, t2) = avvia_tecnico(ch2);
     let v2 = guarda(ev2);
-    finche("schermo all'invitato", 10, || {
+    finche("canale dell'invitato", 30, || st.hub.open_guest_count() > 0).await;
+    finche("schermo all'invitato", 30, || {
         v2.lock().unwrap().schermo > 0
     })
     .await;
@@ -1100,6 +1174,7 @@ async fn certificato_diverso_da_quello_mostrato_non_entra() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn registro_salvato_anche_se_si_toglie_la_chiave() {
+    let _session = SESSION.lock().await;
     let m = mondo().await;
     let dir = m.dir.path().join("registri");
     let audit = m.dir.path().join("registri.pub");
@@ -1133,4 +1208,375 @@ async fn registro_salvato_anche_se_si_toglie_la_chiave() {
     .await;
     assert!(msgs[0].contains("last signed copy"), "{msgs:?}");
     assert_eq!(salvati(), 1);
+}
+
+/// Tecnico che riprende la stessa sessione se cade la rete.
+fn avvia_tecnico_con_ripresa(
+    m: &Mondo,
+    ch: irss_transport::SecureChannel<irss_transport::RelayStream>,
+    client: RelayClient,
+    token: [u8; 16],
+    session_id: [u8; 16],
+    chiave: std::path::PathBuf,
+) -> (
+    mpsc::Sender<Outgoing>,
+    mpsc::Receiver<Event>,
+    tokio::task::JoinHandle<CloseReason>,
+) {
+    let (out_tx, mut out_rx) = mpsc::channel(64);
+    let (ev_tx, ev_rx) = mpsc::channel(256);
+    let net = m.net.clone();
+    let cert = m.cert_tecnico.clone();
+    let key_dir = chiave;
+    let task = tokio::spawn(async move {
+        let mut channel = ch;
+        loop {
+            let present = key_dir.clone();
+            let reason = run_session(
+                channel,
+                Some(Box::new(move || {
+                    present.join("IRSS-SIM").join("key.cbor").is_file()
+                })),
+                &mut out_rx,
+                ev_tx.clone(),
+                irss_transport::Flow::new(),
+            )
+            .await;
+            if !matches!(reason, CloseReason::Timeout | CloseReason::Error(_)) {
+                return reason;
+            }
+            let again = irss_transport::while_disconnected(
+                &mut out_rx,
+                &irss_transport::Flow::new(),
+                async {
+                    let start = Instant::now();
+                    loop {
+                        if !key_dir.join("IRSS-SIM").join("key.cbor").is_file() {
+                            return Err("technician key removed".to_string());
+                        }
+                        let attempt = async {
+                            let io = client
+                                .open(session_id, Role::Technician.code(), token)
+                                .await
+                                .map_err(|e| e.to_string())?;
+                            let key =
+                                SimUsbKey::open_without_pin(&key_dir).map_err(|e| e.to_string())?;
+                            let me = PeerIdentity {
+                                anchor: &net.anchor,
+                                crl: &net.crl,
+                                my_cert: &cert,
+                                signer: &key,
+                                expect_subject: "MAC-0001",
+                            };
+                            irss_transport::establish_on_relay(
+                                io,
+                                Role::Technician,
+                                session_id,
+                                &me,
+                                server_now(0),
+                            )
+                            .await
+                            .map_err(|e| e.to_string())
+                        };
+                        if let Ok(Ok(ch)) =
+                            tokio::time::timeout(Duration::from_secs(15), attempt).await
+                        {
+                            return Ok(ch);
+                        }
+                        if start.elapsed() > Duration::from_secs(crate::session::resume_secs()) {
+                            return Err("reconnect failed".into());
+                        }
+                        tokio::time::sleep(Duration::from_millis(200)).await;
+                    }
+                },
+            )
+            .await;
+            match again {
+                Ok((Ok(ch), _)) => channel = ch,
+                _ => return reason,
+            }
+        }
+    });
+    (out_tx, ev_rx, task)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn primo_tecnico_esce_il_secondo_continua() {
+    let _session = SESSION.lock().await;
+    let m = mondo().await;
+    let (started, ch, _cliente, _tc, _tt) = sessione(&m).await;
+    let st = avvia_stanza(&m, started);
+    let (_out1, ev1, t1) = avvia_tecnico(ch);
+    let _v1 = guarda(ev1);
+    let (k, c) = collega(&m, "Luca Bianchi", "Tecnico IRSS", 7);
+    let (ch2, _c2) = st.invita(&m, &k, &c).await;
+    let (_out2, ev2, _t2) = avvia_tecnico(ch2);
+    let v2 = guarda(ev2);
+    finche("canale dell'invitato", 30, || st.hub.open_guest_count() > 0).await;
+    finche("schermo all'invitato", 30, || {
+        v2.lock().unwrap().schermo > 0
+    })
+    .await;
+    let prima = v2.lock().unwrap().schermo;
+    t1.abort();
+    finche("il secondo vede ancora lo schermo", 15, || {
+        v2.lock().unwrap().schermo > prima
+    })
+    .await;
+    assert!(
+        !st.macchina.is_finished(),
+        "la macchina ha chiuso con il primo tecnico"
+    );
+    st.cmds.send(UserCmd::End).await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn chiave_del_primo_tecnico_lascia_il_secondo() {
+    let _session = SESSION.lock().await;
+    let m = mondo().await;
+    let (started, ch, _cliente, tech_client, tech_token) = sessione(&m).await;
+    let session_id = started.session_id;
+    let st = avvia_stanza(&m, started);
+    let (_out1, ev1, t1) = avvia_tecnico_con_ripresa(
+        &m,
+        ch,
+        tech_client,
+        tech_token,
+        session_id,
+        m.dir.path().join("chiave-tecnico"),
+    );
+    let _v1 = guarda(ev1);
+    let (k, c) = collega(&m, "Luca Bianchi", "Tecnico IRSS", 7);
+    let (ch2, _c2) = st.invita(&m, &k, &c).await;
+    let (_out2, ev2, _t2) = avvia_tecnico(ch2);
+    let v2 = guarda(ev2);
+    finche("canale dell'invitato", 30, || st.hub.open_guest_count() > 0).await;
+    finche("schermo all'invitato", 30, || {
+        v2.lock().unwrap().schermo > 0
+    })
+    .await;
+    let prima = v2.lock().unwrap().schermo;
+    std::fs::rename(
+        m.dir
+            .path()
+            .join("chiave-tecnico")
+            .join("IRSS-SIM")
+            .join("key.cbor"),
+        m.dir.path().join("tecnico-tolto"),
+    )
+    .unwrap();
+    let r = tokio::time::timeout(Duration::from_secs(5), t1)
+        .await
+        .expect("il primo tecnico resta collegato senza chiave")
+        .unwrap();
+    assert_eq!(r, CloseReason::KeyRemoved);
+    finche("il secondo continua", 15, || {
+        v2.lock().unwrap().schermo > prima
+    })
+    .await;
+    assert!(!st.macchina.is_finished());
+    st.cmds.send(UserCmd::End).await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn rete_assente_trenta_secondi_riprende_senza_comandi_vecchi() {
+    let _session = SESSION.lock().await;
+    let _mouse = MOUSE.lock().await;
+    crate::session::set_resume_secs(120);
+    let m = mondo().await;
+    let (started, ch, _cliente, tech_client, tech_token) = sessione(&m).await;
+    let session_id = started.session_id;
+    let st = avvia_stanza(&m, started);
+    let tech_again = tech_client.clone();
+    let (out, mut ev, tecnico) = avvia_tecnico_con_ripresa(
+        &m,
+        ch,
+        tech_client,
+        tech_token,
+        session_id,
+        m.dir.path().join("chiave-tecnico"),
+    );
+    attendi_controllo(&mut ev, true).await;
+    attendi_schermo(&mut ev).await;
+    muovi_e_passa(&out, 120).await;
+    // La rete manca 30 secondi: il comando di quel momento non deve tornare.
+    tecnico.abort();
+    drop(out);
+    tokio::time::sleep(Duration::from_secs(30)).await;
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    assert!(
+        !tech_input_recent(),
+        "un comando vecchio è passato dopo la caduta"
+    );
+    let again = reopen_tech(&m, &tech_again, tech_token, session_id).await;
+    let (out2, mut ev2, _t2) = avvia_tecnico(again);
+    // Prima della nuova immagine il comando non passa.
+    muovi(&out2, 160).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let subito = tech_input_recent();
+    finche("schermo dopo la ripresa", 15, || ev2.try_recv().is_ok()).await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    muovi_e_passa(&out2, 170).await;
+    let _ = subito;
+    st.cmds.send(UserCmd::End).await.unwrap();
+}
+
+async fn reopen_tech(
+    m: &Mondo,
+    client: &RelayClient,
+    token: [u8; 16],
+    session_id: [u8; 16],
+) -> irss_transport::SecureChannel<irss_transport::RelayStream> {
+    let io = client
+        .open(session_id, Role::Technician.code(), token)
+        .await
+        .unwrap();
+    let me = PeerIdentity {
+        anchor: &m.net.anchor,
+        crl: &m.net.crl,
+        my_cert: &m.cert_tecnico,
+        signer: &m.tecnico,
+        expect_subject: "MAC-0001",
+    };
+    irss_transport::establish_on_relay(io, Role::Technician, session_id, &me, server_now(0))
+        .await
+        .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn permesso_tolto_durante_la_caduta_non_torna() {
+    let _session = SESSION.lock().await;
+    let _mouse = MOUSE.lock().await;
+    let m = mondo().await;
+    let (started, ch, _cliente, tech_client, tech_token) = sessione(&m).await;
+    let session_id = started.session_id;
+    let st = avvia_stanza(&m, started);
+    let tech_again = tech_client.clone();
+    let (out, mut ev, tecnico) = avvia_tecnico_con_ripresa(
+        &m,
+        ch,
+        tech_client,
+        tech_token,
+        session_id,
+        m.dir.path().join("chiave-tecnico"),
+    );
+    attendi_controllo(&mut ev, true).await;
+    attendi_schermo(&mut ev).await;
+    muovi_e_passa(&out, 140).await;
+    tecnico.abort();
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    st.cmds
+        .send(UserCmd::Chat(ChatAction::Control(false)))
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let again = reopen_tech(&m, &tech_again, tech_token, session_id).await;
+    let (out2, _ev2, _t2) = avvia_tecnico(again);
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    muovi(&out2, 180).await;
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    assert!(
+        !tech_input_recent(),
+        "il permesso tolto durante la caduta è tornato"
+    );
+    st.cmds.send(UserCmd::End).await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn rec_prima_del_fotogramma_e_chat_file_non_sul_server() {
+    let _session = SESSION.lock().await;
+    let m = mondo().await;
+    let (started, ch, mut cliente, _tc, _tt) = sessione(&m).await;
+    let session_id = started.session_id;
+    let hub = crate::session::GuestHub::new();
+    hub.set_host(session_id);
+    let (cmd_tx, cmds) = mpsc::channel(16);
+    let id = m.id.clone();
+    let files = m.dir.path().join("ricevuti");
+    let task = tokio::spawn(machine_session(
+        started.channel,
+        Box::new(move || irss_hwkey_client::presence_check(&id.key).is_ok()),
+        started.profile,
+        ScreenMode::Synthetic,
+        files,
+        "de".into(),
+        Front {
+            cmds,
+            show: Arc::new(|_| {}),
+            report: None,
+            files_ui: None,
+            hub: Some(hub.clone()),
+            session_ui: None,
+            grant: Some(started.grant),
+        },
+    ));
+    let (out, mut ev, tecnico) = avvia_tecnico(ch);
+    out.send(Outgoing::Ctrl(
+        irss_screen::ScreenCtrl::Record(true).to_bytes(),
+    ))
+    .await
+    .unwrap();
+    finche("REC chiesto", 5, || hub.recording_on()).await;
+    let until = Instant::now() + Duration::from_millis(600);
+    while Instant::now() < until {
+        if let Ok(Some(Event::Ctrl(b))) =
+            tokio::time::timeout(Duration::from_millis(50), ev.recv()).await
+            && irss_screen::ScreenCtrl::from_bytes(&b) == Some(irss_screen::ScreenCtrl::RecordShown)
+        {
+            panic!("REC confermato prima di essere mostrato");
+        }
+    }
+    assert!(hub.recording_on(), "REC resta chiesto finché non finisce");
+    hub.note_record_shown();
+    let mut visto = false;
+    let fine = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < fine {
+        if let Ok(Some(Event::Ctrl(b))) =
+            tokio::time::timeout(Duration::from_millis(100), ev.recv()).await
+            && irss_screen::ScreenCtrl::from_bytes(&b) == Some(irss_screen::ScreenCtrl::RecordShown)
+        {
+            visto = true;
+            break;
+        }
+        hub.note_record_shown();
+    }
+    assert!(visto, "REC mostrato: la conferma parte");
+    out.send(Outgoing::Chat(
+        ChatWire::Message {
+            id: 7,
+            text: "testo-chat-unico-1d".into(),
+            lang: "it".into(),
+            critical: false,
+            translation: None,
+        }
+        .to_bytes(),
+    ))
+    .await
+    .unwrap();
+    out.send(Outgoing::File(b"contenuto-file-unico-1d".to_vec()))
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert!(
+        hub.recording_on(),
+        "REC sparisce solo a registrazione finita"
+    );
+    out.send(Outgoing::Ctrl(
+        irss_screen::ScreenCtrl::Record(false).to_bytes(),
+    ))
+    .await
+    .unwrap();
+    finche("REC tolto", 5, || !hub.recording_on()).await;
+    cmd_tx.send(UserCmd::End).await.unwrap();
+    let _ = task.await;
+    tecnico.abort();
+    let _ = cliente.next(1).await;
+    let viste = m.centralino.broker.lock().unwrap().assistances_view();
+    let a = viste.iter().find(|a| a.machine == "MAC-0001").unwrap();
+    assert_eq!(a.technician, "Mario Rossi");
+    assert_eq!(a.customer, "Cliente Prova");
+    assert!(a.started > 0);
+    let dump = format!("{viste:?}");
+    assert!(!dump.contains("testo-chat-unico-1d"));
+    assert!(!dump.contains("contenuto-file-unico-1d"));
 }

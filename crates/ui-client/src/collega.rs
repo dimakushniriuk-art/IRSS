@@ -15,13 +15,10 @@ use irss_transport::{
     CloseReason, PeerIdentity, RelayClient, Role, establish_on_relay, run_session,
 };
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::mpsc;
-
-/// Attesa massima della ripresa dopo una caduta di rete.
-pub const RESUME_SECS: u64 = 120;
 
 /// Identità aperta senza PIN, con installazione.
 pub struct OpenCustomer {
@@ -77,6 +74,8 @@ pub enum WindowUpdate {
         answer_by: u64,
         /// Differenza di orologio.
         offset: i64,
+        /// Richiesta a cui rispondere.
+        request: [u8; 16],
     },
     /// Richiesta chiusa senza sessione.
     Closed(String),
@@ -87,16 +86,35 @@ pub enum WindowUpdate {
 /// Risposta del cliente nella finestra.
 #[derive(Debug, Clone, Copy)]
 pub enum WindowAnswer {
-    /// Consenti con questo consenso.
-    Accept(ConsentGrant),
-    /// Rifiuta.
-    Reject,
+    /// Consenti con questo consenso, per questa richiesta.
+    Accept {
+        /// Sessione a cui risponde.
+        request: [u8; 16],
+        /// Consenso.
+        grant: ConsentGrant,
+    },
+    /// Rifiuta questa richiesta.
+    Reject {
+        /// Sessione a cui risponde.
+        request: [u8; 16],
+    },
+}
+
+impl WindowAnswer {
+    /// Richiesta a cui è legata la risposta.
+    pub fn request(&self) -> [u8; 16] {
+        match self {
+            Self::Accept { request, .. } | Self::Reject { request } => *request,
+        }
+    }
 }
 
 /// Comandi della finestra.
 pub struct WindowControl {
     /// Risposte.
     pub answers: mpsc::Receiver<WindowAnswer>,
+    /// Rifiuto locale: vale anche se la coda è piena o la rete è ferma.
+    pub refuse: Arc<Mutex<Option<[u8; 16]>>>,
     /// Codice nuovo chiesto dal cliente.
     pub new_code: Arc<AtomicBool>,
     /// Finestra chiusa.
@@ -219,6 +237,7 @@ pub async fn wait_for_window(
     send: Box<dyn Fn(WindowUpdate) + Send + Sync>,
 ) -> Result<Started, String> {
     let send = &*send;
+    let mut refused: Option<[u8; 16]> = None;
     loop {
         if ctl.stop.load(Ordering::Relaxed) {
             return Err("stopped".into());
@@ -330,18 +349,46 @@ pub async fn wait_for_window(
                             continue;
                         }
                     };
+                    if refused == Some(view.session_id) {
+                        let _ = consent(
+                            &mut api,
+                            token,
+                            &open,
+                            &view,
+                            false,
+                            ConsentGrant::VIEW_ONLY,
+                            false,
+                        )
+                        .await;
+                        send(WindowUpdate::Closed("You refused the connection.".into()));
+                        continue;
+                    }
                     send(WindowUpdate::Request {
                         technician: tech_cert.subject.clone(),
                         org: tech_cert.organization.clone(),
                         answer_by: view.answer_by,
                         offset,
+                        request: view.session_id,
                     });
+                    let mut withdrawn = false;
                     let answer = loop {
                         if server_now(offset) > view.answer_by {
                             break None;
                         }
+                        if refuse_of(&ctl, view.session_id) {
+                            break Some(WindowAnswer::Reject {
+                                request: view.session_id,
+                            });
+                        }
                         tokio::select! {
-                            a = ctl.answers.recv() => break a,
+                            a = ctl.answers.recv() => {
+                                if refuse_of(&ctl, view.session_id) {
+                                    break Some(WindowAnswer::Reject {
+                                        request: view.session_id,
+                                    });
+                                }
+                                break a;
+                            }
                             () = tokio::time::sleep(Duration::from_millis(250)) => {
                                 if ctl.stop.load(Ordering::Relaxed) {
                                     return Err("stopped".into());
@@ -350,18 +397,45 @@ pub async fn wait_for_window(
                                     send(WindowUpdate::KeyRemoved);
                                     return Err("customer key removed".into());
                                 }
+                                match call(&mut api, &ApiRequest::PendingConnect { token }).await {
+                                    Ok(ApiResponse::PendingConnect(Some(now)))
+                                        if now.session_id == view.session_id => {}
+                                    Ok(ApiResponse::PendingConnect(_)) => {
+                                        withdrawn = true;
+                                        send(WindowUpdate::Closed(
+                                            "The request is no longer open.".into(),
+                                        ));
+                                        break None;
+                                    }
+                                    Err(_) if refuse_of(&ctl, view.session_id) => {
+                                        refused = Some(view.session_id);
+                                        break Some(WindowAnswer::Reject {
+                                            request: view.session_id,
+                                        });
+                                    }
+                                    _ => {}
+                                }
                             }
                         }
                     };
                     let Some(answer) = answer else {
-                        send(WindowUpdate::Closed(
-                            "No answer within 2 minutes: the request was refused.".into(),
-                        ));
+                        if !withdrawn {
+                            send(WindowUpdate::Closed(
+                                "No answer within 2 minutes: the request was refused.".into(),
+                            ));
+                        }
                         break;
                     };
+                    if answer.request() != view.session_id {
+                        send(WindowUpdate::Closed(
+                            "That answer belonged to another request.".into(),
+                        ));
+                        continue;
+                    }
                     match answer {
-                        WindowAnswer::Reject => {
-                            let _ = consent(
+                        WindowAnswer::Reject { .. } => {
+                            refused = Some(view.session_id);
+                            let sent = consent(
                                 &mut api,
                                 token,
                                 &open,
@@ -370,11 +444,18 @@ pub async fn wait_for_window(
                                 ConsentGrant::VIEW_ONLY,
                                 false,
                             )
-                            .await;
+                            .await
+                            .is_ok();
+                            if sent {
+                                refused = None;
+                            }
                             send(WindowUpdate::Closed("You refused the connection.".into()));
-                            break;
+                            if sent {
+                                break;
+                            }
+                            continue;
                         }
-                        WindowAnswer::Accept(grant) => {
+                        WindowAnswer::Accept { grant, .. } => {
                             consent(&mut api, token, &open, &view, true, grant, false).await?;
                             let io = client
                                 .open(view.session_id, Role::Machine.code(), token)
@@ -420,6 +501,18 @@ pub async fn wait_for_window(
                 }
             }
         }
+    }
+}
+
+fn refuse_of(ctl: &WindowControl, id: [u8; 16]) -> bool {
+    let Ok(mut slot) = ctl.refuse.lock() else {
+        return false;
+    };
+    if *slot == Some(id) {
+        *slot = None;
+        true
+    } else {
+        false
     }
 }
 
@@ -560,7 +653,7 @@ async fn resume(net: &Net, open: &OpenCustomer, linked: &Resume<'_>) -> Result<C
         if let Ok(Ok(ch)) = tokio::time::timeout(Duration::from_secs(15), attempt).await {
             return Ok(ch);
         }
-        if start.elapsed() > Duration::from_secs(RESUME_SECS) {
+        if start.elapsed() > Duration::from_secs(crate::session::resume_secs()) {
             return Err("reconnect failed".into());
         }
         tokio::time::sleep(Duration::from_millis(500)).await;

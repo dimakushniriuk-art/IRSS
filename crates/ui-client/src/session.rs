@@ -2,10 +2,9 @@
 //! dal profilo accettato e dal consenso del cliente, chat e file (nella
 //! finestra o nel terminale).
 //!
-//! Mouse e tastiera del tecnico partono sempre **bloccati**, anche se il
-//! profilo accettato comprende il controllo: passano solo dopo che il cliente
-//! li abilita (pulsante nella finestra o `/comando si`), e il cliente li può
-//! bloccare di nuovo in ogni momento.
+//! Mouse e tastiera del tecnico partono accesi solo se il consenso li ha
+//! concessi. Non c'è una seconda abilitazione. Il cliente li può bloccare
+//! dopo, e riaccenderli solo se il consenso li comprende.
 
 use irss_chat::{ChatWire, Side};
 use irss_input::{Injector, InputEvent, InputGate, LogInjector};
@@ -26,6 +25,55 @@ use tokio::sync::{Notify, mpsc};
 /// Schermo solo senza perdita (`--senza-perdita`): più banda, mai sfocato.
 /// Predefinito: video VP8 in movimento, nitido appena lo schermo è fermo.
 pub static LOSSLESS: AtomicBool = AtomicBool::new(false);
+
+/// Attesa massima della ripresa dopo una caduta di rete, in secondi.
+pub static RESUME_SECS: AtomicU64 = AtomicU64::new(120);
+
+/// Imposta la finestra di ripresa (`resume-secs`, da 30 a 600).
+pub fn set_resume_secs(secs: u64) {
+    RESUME_SECS.store(secs.clamp(30, 600), Ordering::Relaxed);
+}
+
+/// Secondi concessi per riprendere la stessa sessione.
+pub fn resume_secs() -> u64 {
+    RESUME_SECS.load(Ordering::Relaxed)
+}
+
+/// Manda la conferma REC finché la sessione è aperta.
+async fn record_shown_loop(hub: GuestHub, stop: Arc<AtomicBool>) {
+    loop {
+        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+        if stop.load(Ordering::Relaxed) {
+            break;
+        }
+        if !hub.record_shown_fresh() {
+            continue;
+        }
+        let msg = Outgoing::Ctrl(irss_screen::ScreenCtrl::RecordShown.to_bytes());
+        for tx in hub.record_outs() {
+            let _ = tx.try_send(msg.clone());
+        }
+    }
+}
+
+/// Dopo lo stop dell'operatore, oscuramento e blocco non tornano fino a fine sessione.
+pub fn want_after_stop(
+    mut want: irss_screen::SessionWant,
+    stopped: bool,
+) -> irss_screen::SessionWant {
+    if stopped {
+        want.privacy = false;
+        want.local_lock = false;
+    }
+    want
+}
+
+/// Se gli hook non partono, oscuramento e blocco non si accettano.
+pub fn refuse_without_hooks(mut want: irss_screen::SessionWant) -> irss_screen::SessionWant {
+    want.privacy = false;
+    want.local_lock = false;
+    want
+}
 
 /// Tecnici di **questa** sessione oltre al primo, e chi ha il comando.
 ///
@@ -72,6 +120,8 @@ struct HubState {
     /// Verso il primo tecnico (senza ripassare dagli invitati).
     host_out: Option<mpsc::Sender<Outgoing>>,
     link: Option<Arc<ChatLink>>,
+    /// Vero dopo il primo fotogramma inviato su questo collegamento.
+    frame_ready: Arc<AtomicBool>,
     /// Chiede un'immagine intera alla cattura.
     reset: Option<Arc<AtomicBool>>,
     last_reset: Option<Instant>,
@@ -85,6 +135,17 @@ struct HubState {
     host_name: String,
     /// Codice di invito in corso, da ripetere a chi entra dopo.
     invite: Option<String>,
+    /// Tecnici che hanno chiesto di registrare.
+    recording: HashSet<[u8; 16]>,
+    /// Ultima volta che la finestra ha disegnato REC (millisecondi Unix).
+    shown_ms: Option<u64>,
+}
+
+fn record_now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 impl HubState {
@@ -184,6 +245,12 @@ impl GuestHub {
         self.state().accepted.keys().copied().collect()
     }
 
+    /// Invitati il cui canale è già aperto su questo PC.
+    #[cfg(test)]
+    pub fn open_guest_count(&self) -> usize {
+        self.state().guests.len()
+    }
+
     /// Ultimo tecnico sul puntatore.
     pub fn actor(&self) -> Option<(String, u16, u16)> {
         self.state().actor.clone()
@@ -193,6 +260,56 @@ impl GuestHub {
     #[cfg(test)]
     pub fn set_host_out(&self, tx: mpsc::Sender<Outgoing>) {
         self.state().host_out = Some(tx);
+    }
+
+    /// Un tecnico chiede di mostrare o togliere REC.
+    pub fn set_recording(&self, who: [u8; 16], on: bool) {
+        let mut s = self.state();
+        if on {
+            s.recording.insert(who);
+        } else {
+            s.recording.remove(&who);
+            if s.recording.is_empty() {
+                s.shown_ms = None;
+            }
+        }
+    }
+
+    /// Vero se almeno un tecnico sta registrando o aspetta REC.
+    pub fn recording_on(&self) -> bool {
+        !self.state().recording.is_empty()
+    }
+
+    /// La finestra ha appena disegnato REC.
+    pub fn note_record_shown(&self) {
+        self.state().shown_ms = Some(record_now_ms());
+    }
+
+    /// REC non è più a schermo.
+    pub fn clear_record_shown(&self) {
+        self.state().shown_ms = None;
+    }
+
+    /// Conferma solo se REC è stato disegnato da poco.
+    pub fn record_shown_fresh(&self) -> bool {
+        let s = self.state();
+        !s.recording.is_empty() && irss_screen::record_confirm_alive(s.shown_ms, record_now_ms())
+    }
+
+    /// Canali dei tecnici che aspettano la conferma di REC.
+    pub fn record_outs(&self) -> Vec<mpsc::Sender<Outgoing>> {
+        let s = self.state();
+        let mut out = Vec::new();
+        for who in &s.recording {
+            if *who == s.host {
+                if let Some(tx) = &s.host_out {
+                    out.push(tx.clone());
+                }
+            } else if let Some(g) = s.guests.get(who) {
+                out.push(g.out.clone());
+            }
+        }
+        out
     }
 
     /// Manda il codice di invito sul canale cifrato.
@@ -355,7 +472,7 @@ impl GuestHub {
         } else {
             s.commander() == Some(who)
         };
-        if allowed {
+        if allowed && s.frame_ready.load(Ordering::Relaxed) {
             if let Ok(irss_input::InputEvent::MouseMove { x, y }) =
                 irss_input::InputEvent::from_bytes(&bytes)
             {
@@ -384,6 +501,16 @@ impl GuestHub {
 
     fn link(&self) -> Option<Arc<ChatLink>> {
         self.state().link.clone()
+    }
+
+    /// Segnale del primo fotogramma di questo collegamento.
+    pub fn frame_ready(&self) -> Arc<AtomicBool> {
+        self.state().frame_ready.clone()
+    }
+
+    /// Dopo una caduta i comandi aspettano di nuovo la prima immagine.
+    pub fn clear_frame(&self) {
+        self.state().frame_ready.store(false, Ordering::Relaxed);
     }
 
     /// Blocca subito mouse e tastiera di chiunque e chiude gli invitati.
@@ -532,6 +659,8 @@ pub struct Front {
     pub hub: Option<GuestHub>,
     /// Stato dei comandi di sessione per la finestra (`None`: terminale).
     pub session_ui: Option<Arc<dyn Fn(irss_screen::SessionWant) + Send + Sync>>,
+    /// Consenso del cliente. `None`: si ricava dal profilo, mouse e tastiera insieme.
+    pub grant: Option<irss_proto::ConsentGrant>,
 }
 
 /// Interfaccia da terminale.
@@ -566,6 +695,7 @@ pub fn console_front(peer: &str) -> Front {
         files_ui: None,
         hub: None,
         session_ui: None,
+        grant: None,
     }
 }
 
@@ -621,10 +751,14 @@ async fn machine_session_inner(
     front: Front,
     rejoin: Option<Rejoin>,
 ) -> CloseReason {
+    let grant = front
+        .grant
+        .unwrap_or_else(|| irss_proto::ConsentGrant::from_profile(profile));
     let hub = front.hub.clone().unwrap_or_default();
     if let Some(r) = rejoin.as_ref() {
         hub.set_host(r.session_id);
     }
+    irss_input::arm_operator_stop(std::time::Duration::from_millis(irss_input::hold_ms()));
     let (wire_tx, out_rx) = mpsc::channel(8);
     let (out_tx, mut fan_rx) = mpsc::channel(8);
     let (ev_tx, mut ev_rx) = mpsc::channel(64);
@@ -675,12 +809,40 @@ async fn machine_session_inner(
         let session_now = session_now.clone();
         let files_granted = profile.files;
         Arc::new(move |want: irss_screen::SessionWant| {
-            let applied = irss_screen::SessionWant {
+            let mut applied = irss_screen::SessionWant {
                 video: want.video,
-                privacy: want.privacy,
-                local_lock: want.local_lock,
+                // Oscuramento e blocco locale solo con consenso completo.
+                privacy: want.privacy && grant.complete,
+                local_lock: want.local_lock && grant.complete,
                 files: want.files && files_granted,
             };
+            applied = want_after_stop(applied, irss_input::operator_stop_requested());
+            let hooks = if applied.local_lock {
+                irss_input::set_local_blocked(true)
+            } else if applied.privacy {
+                irss_input::start_guard()
+            } else {
+                let _ = irss_input::set_local_blocked(false);
+                Ok(())
+            };
+            if let Err(e) = hooks {
+                applied = refuse_without_hooks(applied);
+                let _ = irss_input::set_local_blocked(false);
+                show(irss_ui_common::Line::System(
+                    "Local lock is not available.".into(),
+                ));
+                let note = irss_chat::ChatWire::Message {
+                    id: 0,
+                    text: format!("Local lock is not available: {e}"),
+                    lang: "en".into(),
+                    critical: false,
+                    translation: None,
+                };
+                let _ = out.try_send(Outgoing::Ctrl(
+                    irss_screen::ScreenCtrl::SessionState(applied).to_bytes(),
+                ));
+                let _ = out.try_send(Outgoing::Chat(note.to_bytes()));
+            }
             let changed = session_now.lock().map(|s| *s != applied).unwrap_or(true);
             let was_video = video_on.swap(applied.video, Ordering::Relaxed);
             if applied.video && !was_video {
@@ -709,11 +871,20 @@ async fn machine_session_inner(
         wire_tx.clone(),
         apply_session.clone(),
     );
+    let rec_hub = hub.clone();
+    let rec_stop = stop.clone();
+    let rec_task = tokio::spawn(record_shown_loop(rec_hub, rec_stop));
     apply_session(irss_screen::SessionWant::start(profile.files));
+    let (mouse_on, keyboard_on) = grant.devices();
+    if (mouse_on || keyboard_on)
+        && let Some(m) = link.apply(irss_ui_common::ChatAction::Control(true))
+    {
+        let _ = out_tx.try_send(m);
+    }
     // Solo per il primo tecnico: gli invitati hanno già avuto la loro copia.
     let host_tx = wire_tx;
     let ctl_tx = in_tx.clone();
-    let enabled = Arc::new(AtomicBool::new(false));
+    let enabled = Arc::new(AtomicBool::new(grant.devices() != (false, false)));
     // Perché chiudere, anche quando il canale è fermo o sta riconnettendo.
     let (cut_tx, cut_rx) = tokio::sync::watch::channel::<Option<CloseReason>>(None);
     let commands = {
@@ -772,6 +943,7 @@ async fn machine_session_inner(
         let out = out_tx.clone();
         let flow = flow.clone();
         let in_tx = in_tx.clone();
+        let frame_ready = hub.frame_ready();
         std::thread::spawn(move || {
             let mut source = match open_source(mode) {
                 Ok(s) => s,
@@ -795,6 +967,7 @@ async fn machine_session_inner(
                     reset: &reset_enc,
                     select: &sel_rx,
                     video: &video_on,
+                    frame_ready: Some(frame_ready.as_ref()),
                 },
                 |m| {
                     let _ = in_tx.send(InputMsg::Monitor {
@@ -837,8 +1010,9 @@ async fn machine_session_inner(
     drop(out_tx);
 
     let injector = std::thread::spawn(move || {
-        // Bloccato finché il cliente non abilita mouse e tastiera.
-        let mut gate = InputGate::paused(profile);
+        // Mouse e tastiera partono accesi solo se il consenso li ha concessi.
+        let (mouse, keyboard) = grant.devices();
+        let mut gate = InputGate::granted(profile, mouse, keyboard);
         let mut inj = match open_injector(mode) {
             Ok(i) => i,
             Err(e) => {
@@ -931,6 +1105,7 @@ async fn machine_session_inner(
                                 let _ = sel_tx.send(id);
                             }
                             Some(ScreenCtrl::Session(want)) => apply_session(want),
+                            Some(ScreenCtrl::Record(on)) => hub.set_recording(hub.host(), on),
                             _ => {}
                         }
                     }
@@ -946,6 +1121,7 @@ async fn machine_session_inner(
     let watchdog = {
         let p = presence.clone();
         let hub = hub.clone();
+        let cut_tx = cut_tx.clone();
         tokio::spawn(async move {
             loop {
                 tokio::time::sleep(KEY_CHECK).await;
@@ -954,6 +1130,37 @@ async fn machine_session_inner(
                     let _ = cut_tx.send(Some(CloseReason::KeyRemoved));
                     // Tenuto aperto: chi aspetta il motivo deve poterlo leggere.
                     cut_tx.closed().await;
+                    break;
+                }
+            }
+        })
+    };
+    let stop_watch = {
+        let cut = cut_tx.clone();
+        let input = in_tx.clone();
+        let apply = apply_session.clone();
+        let link = link.clone();
+        let capture_stop = stop.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                irss_input::poll_operator_stop();
+                if irss_input::operator_stop_requested() {
+                    // Prima si chiude in locale: la coda dei comandi può essere piena.
+                    apply(irss_screen::SessionWant {
+                        video: false,
+                        privacy: false,
+                        local_lock: false,
+                        files: false,
+                    });
+                    let _ = input.send(InputMsg::Control(false));
+                    let _ = input.send(InputMsg::LocalLock(false));
+                    let _ = link.apply(irss_ui_common::ChatAction::PhoneStop);
+                    capture_stop.store(true, Ordering::Relaxed);
+                    let _ = cut.send(Some(CloseReason::LocalEnd));
+                    break;
+                }
+                if cut.is_closed() {
                     break;
                 }
             }
@@ -1011,6 +1218,7 @@ async fn machine_session_inner(
         };
         link.lost();
         reset_enc.store(true, Ordering::Relaxed);
+        hub.clear_frame();
         (front.show)(irss_ui_common::Line::System(
             "Network lost: reconnecting to the same session…".into(),
         ));
@@ -1056,10 +1264,13 @@ async fn machine_session_inner(
     // risponde, il tecnico è già fuori.
     let _ = in_tx.send(InputMsg::Control(false));
     let _ = in_tx.send(InputMsg::LocalLock(false));
+    let _ = link.apply(irss_ui_common::ChatAction::PhoneStop);
     hub.close();
     flow.close();
     stop.store(true, Ordering::Relaxed);
+    rec_task.abort();
     commands.abort();
+    stop_watch.abort();
     watchdog.abort();
     if let Some(p) = pulse {
         p.abort();
@@ -1085,6 +1296,8 @@ async fn machine_session_inner(
         }
     };
     let _ = tokio::join!(teardown, tell);
+    irss_input::clear_operator_stop();
+    irss_input::disarm_operator_stop();
     reason
 }
 
@@ -1147,7 +1360,7 @@ async fn try_rejoin(r: &Rejoin) -> Result<SecureChannel<irss_transport::RelayStr
         if let Ok(Ok(ch)) = attempt {
             return Ok(ch);
         }
-        if start.elapsed() > std::time::Duration::from_secs(60) {
+        if start.elapsed() > std::time::Duration::from_secs(resume_secs()) {
             return Err("reconnect failed".into());
         }
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
@@ -1207,13 +1420,15 @@ pub async fn guest_session(
                     }
                 }
                 Event::Ctrl(b) if b == b"need-full" => hub_ev.state().want_full(),
-                Event::Ctrl(b) => {
-                    if let Some(irss_screen::ScreenCtrl::Session(want)) =
-                        irss_screen::ScreenCtrl::from_bytes(&b)
-                    {
+                Event::Ctrl(b) => match irss_screen::ScreenCtrl::from_bytes(&b) {
+                    Some(irss_screen::ScreenCtrl::Session(want)) => {
                         hub_ev.apply_session(want);
                     }
-                }
+                    Some(irss_screen::ScreenCtrl::Record(on)) => {
+                        hub_ev.set_recording(session_id, on);
+                    }
+                    _ => {}
+                },
                 Event::Screen(_) | Event::File(_) => {}
             }
         }
@@ -1231,6 +1446,10 @@ pub async fn guest_session(
         let mut s = hub.state();
         s.guests.remove(&session_id);
         s.busy.remove(&session_id);
+        s.recording.remove(&session_id);
+        if s.recording.is_empty() {
+            s.shown_ms = None;
+        }
         if let Some(tx) = &s.input {
             let _ = tx.send(InputMsg::ReleaseFrom(session_id));
         }
@@ -1249,4 +1468,52 @@ async fn close_on_broker(r: &Rejoin) -> Result<(), String> {
     )
     .await?;
     Ok(())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod stop_tests {
+    use super::{refuse_without_hooks, want_after_stop};
+
+    #[test]
+    fn dopo_lo_stop_oscuramento_e_blocco_non_tornano() {
+        let want = irss_screen::SessionWant {
+            video: true,
+            privacy: true,
+            local_lock: true,
+            files: true,
+        };
+        let kept = want_after_stop(want, false);
+        assert!(kept.privacy && kept.local_lock);
+        let stopped = want_after_stop(want, true);
+        assert!(!stopped.privacy && !stopped.local_lock);
+        assert!(stopped.video && stopped.files);
+    }
+
+    #[tokio::test]
+    async fn il_ciclo_rec_si_ferma_con_la_sessione() {
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let hub = super::GuestHub::new();
+        let task = tokio::spawn(super::record_shown_loop(hub, stop.clone()));
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        assert!(!task.is_finished());
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        tokio::time::timeout(std::time::Duration::from_secs(2), task)
+            .await
+            .expect("il ciclo REC deve uscire a fine sessione")
+            .expect("ciclo REC");
+    }
+
+    #[test]
+    fn senza_hook_oscuramento_e_blocco_non_si_accettano() {
+        let want = irss_screen::SessionWant {
+            video: true,
+            privacy: true,
+            local_lock: true,
+            files: true,
+        };
+        let refused = refuse_without_hooks(want);
+        assert!(!refused.privacy && !refused.local_lock);
+        assert!(refused.video && refused.files);
+    }
 }

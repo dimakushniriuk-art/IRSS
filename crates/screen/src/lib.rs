@@ -14,7 +14,9 @@ mod pointer;
 mod record;
 mod source;
 pub mod video;
-pub use monitors::{MonitorInfo, ScreenCtrl, SessionWant, synthetic_monitors};
+pub use monitors::{
+    MonitorInfo, RECORD_LOST_MS, ScreenCtrl, SessionWant, record_confirm_alive, synthetic_monitors,
+};
 pub use pointer::draw_pointer;
 pub use record::ScreenRecord;
 #[cfg(windows)]

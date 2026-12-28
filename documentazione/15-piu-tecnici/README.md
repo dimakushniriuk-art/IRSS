@@ -1,6 +1,6 @@
 # Più tecnici sulla stessa macchina
 
-Sul nuovo collegamento, dopo il primo tecnico il cliente registra subito un codice nuovo. Quel codice arriva ai tecnici già collegati solo sul canale cifrato e compare come «Invite code» nella colonna della chat. Il collega lo scrive nella stessa casella del codice cliente e usa la propria chiave. Il cliente non preme nulla. Tutti vedono l’elenco. Mouse e tastiera di tutti restano attivi insieme. Limite: 3 tecnici. Se il codice scade, se ne crea uno nuovo. Quando esce l’ultimo tecnico, l’intervento finisce.
+Sul nuovo collegamento, dopo il primo tecnico il cliente registra subito un codice nuovo. Quel codice arriva ai tecnici già collegati solo sul canale cifrato e compare come «Invite code» nella colonna della chat. Il collega lo scrive nella stessa casella del codice cliente e usa la propria chiave. Il cliente non preme nulla e vede l’avviso con il nome. Il secondo tecnico riceve al massimo i permessi già dati. Tutti vedono l’elenco. Mouse e tastiera di tutti restano attivi insieme, ciascuno solo se quel dispositivo è stato concesso. Limite: 3 tecnici. Se il codice scade, se ne crea uno nuovo. Se il primo tecnico esce o toglie la chiave, il suo collegamento si chiude e gli altri restano. Quando esce l’ultimo tecnico, l’intervento finisce.
 
 Il vecchio invito `IRSSJ-…` resta fino alla fase di pulizia: nuovo «Accetta», sola visione, un gettone di comando, fino a 10 tecnici.
 
@@ -28,7 +28,7 @@ Due tecnici insieme, con codice di invito e schermo del cliente. La schermata so
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `7b04784943212593b9bab9f3c716e27b77d75a64e2b41e42110fcd4bc05e7a95`
+- Impronta dei sorgenti: `7edd46d99e8bf727b6de68529eccd71bd32a51957729462dd5d918751160cf70`
 - Sorgenti: `crates/server`, `crates/ui-common`, `crates/ui-tech`, `crates/ui-client`
 - Programmi: `irss-ui-tech`, `irss-ui-client`
 

@@ -75,6 +75,18 @@ pub enum ScreenCtrl {
     Session(SessionWant),
     /// La macchina conferma lo stato applicato.
     SessionState(SessionWant),
+    /// Il tecnico chiede di mostrare (`true`) o togliere (`false`) REC.
+    Record(bool),
+    /// Il PC del cliente conferma che REC è visibile.
+    RecordShown,
+}
+
+/// Senza conferma di REC per questo tempo la registrazione si ferma.
+pub const RECORD_LOST_MS: u64 = 2_000;
+
+/// Vero se l'ultima conferma di REC è ancora valida.
+pub fn record_confirm_alive(last_ms: Option<u64>, now_ms: u64) -> bool {
+    last_ms.is_some_and(|at| now_ms.saturating_sub(at) <= RECORD_LOST_MS)
 }
 
 impl ScreenCtrl {
@@ -142,5 +154,19 @@ mod tests {
         );
         assert!(SessionWant::start(true).files);
         assert!(SessionWant::default().video);
+        let rec = ScreenCtrl::Record(true).to_bytes();
+        assert_eq!(ScreenCtrl::from_bytes(&rec), Some(ScreenCtrl::Record(true)));
+        let shown = ScreenCtrl::RecordShown.to_bytes();
+        assert_eq!(
+            ScreenCtrl::from_bytes(&shown),
+            Some(ScreenCtrl::RecordShown)
+        );
+    }
+
+    #[test]
+    fn conferma_rec_scade_con_orologio_simulato() {
+        assert!(!record_confirm_alive(None, 10));
+        assert!(record_confirm_alive(Some(1_000), 3_000));
+        assert!(!record_confirm_alive(Some(1_000), 3_001));
     }
 }

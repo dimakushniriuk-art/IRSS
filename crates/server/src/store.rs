@@ -5,7 +5,7 @@
 //! restano file in `registri-sessione/`. Il registro eventi a catena resta
 //! `registro.log`.
 
-use crate::{AcceptedSession, Broker, Request, RequestState};
+use crate::{AcceptedSession, Assistance, Broker, Request, RequestState};
 use irss_proto::{Certificate, NonceStore, Profile, RevocationList};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::path::{Path, PathBuf};
@@ -83,6 +83,14 @@ CREATE TABLE IF NOT EXISTS blocchi (
     motivo TEXT NOT NULL,
     da INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS assistenze (
+    id BLOB PRIMARY KEY,
+    tecnico TEXT NOT NULL,
+    cliente TEXT NOT NULL,
+    macchina TEXT NOT NULL,
+    inizio INTEGER NOT NULL,
+    fine INTEGER
+);
 CREATE TABLE IF NOT EXISTS registri (
     sessione BLOB NOT NULL,
     ruolo TEXT NOT NULL,
@@ -120,6 +128,11 @@ impl Store {
         conn.execute_batch(SCHEMA)
             .map_err(|e| format!("schema: {e}"))?;
         let _ = conn.execute("ALTER TABLE richieste ADD COLUMN stanza BLOB", []);
+        let _ = conn.execute(
+            "ALTER TABLE richieste ADD COLUMN pulse_macchina INTEGER",
+            [],
+        );
+        let _ = conn.execute("ALTER TABLE richieste ADD COLUMN pulse_tecnico INTEGER", []);
         Ok(Store { conn, dir })
     }
 
@@ -361,7 +374,7 @@ impl Store {
                             stato, profilo_vista, profilo_controllo, profilo_file, lingua,
                             scade, accettata_a, entrato_macchina, entrato_tecnico, chiusa,
                             seriale_macchina, scade_macchina, seriale_tecnico, scade_tecnico,
-                            ultimo_battito, stanza
+                            ultimo_battito, stanza, pulse_macchina, pulse_tecnico
                      FROM richieste WHERE scade >= ?1",
                 )
                 .map_err(|e| format!("lettura richieste: {e}"))?;
@@ -407,6 +420,43 @@ impl Store {
                         technician,
                         at: at as u64,
                         stored: [st != 0, sm != 0],
+                    },
+                );
+            }
+        }
+        broker.assistances.clear();
+        broker.assist_dirty.clear();
+        {
+            let mut stmt = self.conn.prepare(
+                "SELECT id, tecnico, cliente, macchina, inizio, fine FROM assistenze WHERE fine IS NULL",
+            )
+                .map_err(|e| format!("lettura assistenze: {e}"))?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, Vec<u8>>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, i64>(4)?,
+                        row.get::<_, Option<i64>>(5)?,
+                    ))
+                })
+                .map_err(|e| format!("lettura assistenze: {e}"))?;
+            for row in rows {
+                let (id, technician, customer, machine, started, ended) =
+                    row.map_err(|e| format!("lettura assistenze: {e}"))?;
+                let id: [u8; 16] = id
+                    .try_into()
+                    .map_err(|_| "id assistenza di lunghezza errata".to_string())?;
+                broker.assistances.insert(
+                    id,
+                    Assistance {
+                        technician,
+                        customer,
+                        machine,
+                        started: started as u64,
+                        ended: ended.map(|t| t as u64),
                     },
                 );
             }
@@ -549,10 +599,11 @@ impl Store {
                         stato, profilo_vista, profilo_controllo, profilo_file, lingua,
                         scade, accettata_a, entrato_macchina, entrato_tecnico, chiusa,
                         seriale_macchina, scade_macchina, seriale_tecnico, scade_tecnico,
-                        ultimo_battito, stanza
+                        ultimo_battito, stanza, pulse_macchina, pulse_tecnico
                      ) VALUES (
                         ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
-                        ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24
+                        ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24,
+                        ?25, ?26
                      )",
                 )
                 .map_err(|e| format!("salvataggio: {e}"))?;
@@ -583,6 +634,8 @@ impl Store {
                     req.tech_until as i64,
                     req.last_pulse.map(|t| t as i64),
                     req.room.as_ref().map(|r| r.as_slice()),
+                    req.pulse_machine.map(|t| t as i64),
+                    req.pulse_tech.map(|t| t as i64),
                 ])
                 .map_err(|e| format!("salvataggio richieste: {e}"))?;
             }
@@ -623,6 +676,30 @@ impl Store {
             for (nonce, exp) in broker.nonces.entries() {
                 ins.execute(params![nonce.as_slice(), exp as i64])
                     .map_err(|e| format!("salvataggio codici: {e}"))?;
+            }
+        }
+        {
+            // Le assistenze non si cancellano: si scrivono solo le righe cambiate.
+            let mut ins = tx
+                .prepare(
+                    "INSERT INTO assistenze (id, tecnico, cliente, macchina, inizio, fine)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                     ON CONFLICT(id) DO UPDATE SET fine = excluded.fine",
+                )
+                .map_err(|e| format!("salvataggio assistenze: {e}"))?;
+            for id in &broker.assist_dirty {
+                let Some(a) = broker.assistances.get(id) else {
+                    continue;
+                };
+                ins.execute(params![
+                    id.as_slice(),
+                    a.technician,
+                    a.customer,
+                    a.machine,
+                    a.started as i64,
+                    a.ended.map(|t| t as i64),
+                ])
+                .map_err(|e| format!("salvataggio assistenze: {e}"))?;
             }
         }
         tx.commit().map_err(|e| format!("salvataggio: {e}"))?;
@@ -693,6 +770,75 @@ impl Store {
             )
             .map_err(|e| format!("meta: {e}"))?;
         Ok(())
+    }
+
+    /// Un'assistenza, aperta o chiusa.
+    pub fn assistance(&self, id: &crate::Id) -> Result<Option<crate::Assistance>, String> {
+        self.conn
+            .query_row(
+                "SELECT tecnico, cliente, macchina, inizio, fine FROM assistenze WHERE id = ?1",
+                params![id.as_slice()],
+                |row| {
+                    Ok(crate::Assistance {
+                        technician: row.get(0)?,
+                        customer: row.get(1)?,
+                        machine: row.get(2)?,
+                        started: row.get::<_, i64>(3)? as u64,
+                        ended: row.get::<_, Option<i64>>(4)?.map(|t| t as u64),
+                    })
+                },
+            )
+            .optional()
+            .map_err(|e| format!("lettura assistenza: {e}"))
+    }
+
+    /// Pagina delle assistenze chiuse, dalla più recente.
+    pub fn assistances_closed_page(
+        &self,
+        page: usize,
+        size: usize,
+    ) -> Result<Vec<crate::Assistance>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT tecnico, cliente, macchina, inizio, fine FROM assistenze
+                 WHERE fine IS NOT NULL
+                 ORDER BY inizio DESC, macchina ASC
+                 LIMIT ?1 OFFSET ?2",
+            )
+            .map_err(|e| format!("lettura assistenze: {e}"))?;
+        let rows = stmt
+            .query_map(
+                params![size as i64, page.saturating_mul(size) as i64],
+                |row| {
+                    Ok(crate::Assistance {
+                        technician: row.get(0)?,
+                        customer: row.get(1)?,
+                        machine: row.get(2)?,
+                        started: row.get::<_, i64>(3)? as u64,
+                        ended: row.get::<_, Option<i64>>(4)?.map(|t| t as u64),
+                    })
+                },
+            )
+            .map_err(|e| format!("lettura assistenze: {e}"))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(|e| format!("lettura assistenze: {e}"))?);
+        }
+        Ok(out)
+    }
+
+    /// Quante assistenze chiuse.
+    pub fn assistances_closed_count(&self) -> Result<usize, String> {
+        let n: i64 = self
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM assistenze WHERE fine IS NOT NULL",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|e| format!("lettura assistenze: {e}"))?;
+        Ok(n as usize)
     }
 }
 
@@ -918,6 +1064,24 @@ fn read_request(row: &rusqlite::Row<'_>) -> Result<([u8; 16], Request), rusqlite
         tech_serial: blob16(row.get(20)?)?,
         tech_until: row.get::<_, i64>(21)? as u64,
         last_pulse: row.get::<_, Option<i64>>(22)?.map(|t| t as u64),
+        pulse_machine: row
+            .get::<_, Option<i64>>(24)?
+            .map(|t| t as u64)
+            .or_else(|| {
+                (row.get::<_, i64>(15).ok()? != 0)
+                    .then(|| row.get::<_, Option<i64>>(22).ok().flatten())
+                    .flatten()
+                    .map(|t| t as u64)
+            }),
+        pulse_tech: row
+            .get::<_, Option<i64>>(25)?
+            .map(|t| t as u64)
+            .or_else(|| {
+                (row.get::<_, i64>(16).ok()? != 0)
+                    .then(|| row.get::<_, Option<i64>>(22).ok().flatten())
+                    .flatten()
+                    .map(|t| t as u64)
+            }),
         room: match row.get::<_, Option<Vec<u8>>>(23)? {
             Some(b) => Some(blob16(b)?),
             None => None,

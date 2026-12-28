@@ -8,13 +8,13 @@ Un file per programma:
                        Si puo' anche fare doppio clic su irss-server.exe
                        se irss-ca-tool.exe e' nella stessa cartella.
                        Lascia aperta la finestra del server.
-2. IRSS-cliente.bat    apre la finestra del cliente. PIN 123456
-3. IRSS-tecnico.bat    apre la finestra del tecnico. PIN 222222
+2. IRSS-cliente.bat    apre la finestra del cliente. Nessun PIN.
+3. IRSS-tecnico.bat    apre la finestra del tecnico. Nessun PIN.
 4. IRSS-aggiorna.bat   aggiorna i programmi dopo una modifica
 
 Ordine: prima il server, poi cliente e tecnico.
-Nel cliente: PIN, Invio, Copia codice.
-Nel tecnico: PIN, Invio, Ctrl+V, COLLEGATI.
+Nel cliente: Copia codice. Le finestre attuali non chiedono PIN.
+Nel tecnico: Ctrl+V, COLLEGATI.
 Nel cliente: ACCETTA.
 
 Se il cliente dice "Program not configured", chiudi quella finestra

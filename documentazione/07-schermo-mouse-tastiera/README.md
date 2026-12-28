@@ -4,15 +4,11 @@ Il cliente invia lo schermo al tecnico. In movimento usa VP8; a schermo fermo l�
 
 Se cambia la risoluzione del video, o se manca un pezzo, il decoder riparte da un’immagine chiave. I delta arrivati prima di quella chiave si ignorano: non si chiede un fotogramma intero a ogni delta, altrimenti sulla rete scarsa il mouse resta indietro. I datagrammi fuori ordine si rimettono in sequenza; uno arrivato in ritardo, dopo che il messaggio è già stato consegnato, non si applica: altrimenti il cursore può sparire dallo schermo del tecnico.
 
-Mouse e tastiera del tecnico arrivano alla macchina solo se:
+Mouse e tastiera del tecnico arrivano alla macchina solo se il consenso li ha concessi, ciascuno per conto suo, e solo dopo la prima immagine aggiornata. Dopo una caduta di rete i comandi aspettano di nuovo quella immagine. Non c’è una seconda abilitazione. Il cliente può bloccarli dopo. Nel vecchio invito `IRSSJ-` resta il gettone di comando, fino alla fase di pulizia.
 
-- il cliente ha accettato il permesso di comando;
-- il cliente ha poi abilitato mouse e tastiera;
-- il tecnico ha il gettone di comando (se ci sono più tecnici).
+Sulla macchina il filtro `InputGate` parte acceso solo per i dispositivi concessi. Il tecnico non può concedersi mouse o tastiera da solo.
 
-Sulla macchina il filtro `InputGate` parte bloccato. Il tecnico non può abilitarsi da solo: può solo chiedere («Ask for control»).
-
-Dalla barra il tecnico può, senza chiudere il collegamento: fermare il video, coprire il monitor del cliente con «Supporto remoto collegato e sta lavorando», bloccare mouse e touch locali, e fermare i file nei due sensi. Il pulsante REC registra lo schermo visto, anche a video in pausa, e salva da sola un file WebM con la durata vera. Lo schermo riempie la finestra: se le proporzioni non coincidono, i bordi si tagliano e il mouse resta allineato all’immagine.
+Dalla barra il tecnico può, senza chiudere il collegamento: fermare il video, coprire il monitor del cliente con «Supporto remoto collegato e sta lavorando», bloccare mouse e touch locali, e fermare i file nei due sensi. Il blocco locale non usa più `BlockInput`: il mouse fisico può raggiungere **End** sulla barra di sessione del cliente, e Ctrl+Maiusc+F12 tenuto ferma la sessione. Gli eventi iniettati dal tecnico non attivano quello stop. Un tasto o un pulsante premuto prima del blocco si può ancora rilasciare. Se gli hook non partono, oscuramento e blocco non si accettano. Touch e penna non arrivano agli hook come eventi propri: Windows può promuoverli a mouse e marcarli iniettati; la prova chiede un PC con schermo touch. Il pulsante REC registra lo schermo visto, anche a video in pausa, e salva da sola un file WebM con la durata vera. La registrazione parte solo dopo che il PC del cliente mostra REC e lo conferma, e si ferma se la conferma si perde. A fine sessione il ciclo che conferma REC si ferma. Dopo una ripresa lo stato di REC si riallinea. Lo schermo riempie la finestra: se le proporzioni non coincidono, i bordi si tagliano e il mouse resta allineato all’immagine.
 
 Su Windows la cattura usa DXGI / Windows.Graphics.Capture. Fuori da Windows, in laboratorio, lo schermo è sintetico (gradiente e un quadrato bianco). Sul cliente, durante la sessione, la chat comune sta nella colonna a destra. Il tecnico può segnare lo schermo nella sua finestra (penna, freccia, forme, testo, passi). I segni restano sul PC del tecnico e non cambiano lo schermo del cliente. Mentre la penna è accesa, mouse e tastiera non partono verso la macchina.
 
@@ -50,7 +46,7 @@ La cattura e l’input veri su Windows restano da collaudare con Dima.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `7e2f730f66a9fe12cb53bc061230857d9c053ed86afb8e466efdd4945ad018cf`
+- Impronta dei sorgenti: `fea05017be4cb9699340af43068c49325296a30fe1b6554955035708fb31887b`
 - Sorgenti: `crates/screen`, `crates/input`, `crates/ui-tech/src/viewer.rs`, `crates/ui-client/src/window.rs`
 - Programmi: `irss-ui-client`, `irss-ui-tech`
 

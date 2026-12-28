@@ -6,13 +6,13 @@ Impostazioni in `irss-tecnico.cfg` (`lingua-ui` = `it` o `en`). Il comando `assi
 
 La finestra si può mettere in italiano o in inglese dal selettore in alto. Sotto i 640 px la colonna di sinistra sparisce; sotto i 1100 px sparisce la colonna di destra. Ogni pagina si scorre. In sessione lo schermo del cliente riempie lo spazio a sinistra; la barra sta sopra, a tutta larghezza. La chat sta in una colonna a destra, aperta all’avvio. Nella colonna stanno i partecipanti, l’invito, lo stato del mouse e «Ask for control». **Hide** riduce la chat a una striscia; il pulsante la riapre e mostra i messaggi non letti. Il telefono resta una finestra spostabile, a sinistra della chat.
 
-La barra è in gruppi: pausa video, occhio, lucchetto (blocco mouse locale) e cartella; poi il pulsante **REC** (fotocamera e scritta insieme); poi schermo e 1:1; poi la penna per i segni sullo schermo; poi chat, telefono e invio file; infine **End**. Ogni icona ha bordo anche da spenta. Se i file non sono concessi, la cartella resta visibile in grigio. REC registra ciò che il tecnico vede, anche a schermo fermo o in pausa, e salva da sola un file WebM (VP8) nella cartella dei file ricevuti; un secondo clic ferma e salva. La durata del file segue il tempo vero. Non ci sono ricerca né testi di sicurezza. I segni (freccia, rettangolo, ellisse, tratto, testo, passo numerato, quattro colori, annulla, cancella) restano solo sulla finestra del tecnico: non viaggiano sul canale e non arrivano al cliente. Mentre si disegna, il mouse resta su questo PC.
+La barra è in gruppi: pausa video, occhio, lucchetto (blocco mouse locale) e cartella; poi il pulsante **REC** (fotocamera e scritta insieme); poi schermo e 1:1; poi la penna per i segni sullo schermo; poi chat, telefono e invio file; infine **End**. Ogni icona ha bordo anche da spenta. Se i file non sono concessi, la cartella resta visibile in grigio. REC registra ciò che il tecnico vede, anche a schermo fermo o in pausa, e salva da sola un file WebM (VP8) nella cartella dei file ricevuti; un secondo clic ferma e salva. Il tecnico non chiede il permesso: la registrazione parte solo dopo che il PC del cliente conferma di mostrare REC, e si ferma se quella conferma si perde. La durata del file segue il tempo vero. Non ci sono ricerca né testi di sicurezza. I segni (freccia, rettangolo, ellisse, tratto, testo, passo numerato, quattro colori, annulla, cancella) restano solo sulla finestra del tecnico: non viaggiano sul canale e non arrivano al cliente. Mentre si disegna, il mouse resta su questo PC.
 
 Con un clic sullo schermo la tastiera va alla macchina, compresi Tab, Spazio, Invio, Esc e Ctrl. Se la finestra perde il fuoco, i tasti premuti si rilasciano.
 
-«Ask for control» compare solo se il cliente ha concesso il controllo per questa sessione.
+Dopo il consenso, mouse e tastiera concessi partono accesi. «Ask for control» serve solo se il cliente li ha bloccati dopo. Oscuramento e blocco del mouse locale restano spenti se il consenso non è completo. Se il tecnico annulla l’attesa, la richiesta si chiude e non resta aperta per un consenso tardivo.
 
-Se la rete cade, il programma si ricollega da solo. Mouse e tastiera usati nel frattempo non partono.
+Se la rete cade, il programma si ricollega da solo entro `resume-secs` in `irss-tecnico.cfg` (predefinito 120). Mouse e tastiera usati nel frattempo non partono. I comandi ripartono solo dopo la prima immagine aggiornata. Dopo la ripresa il tecnico rimanda se REC deve restare acceso o spento, così una conferma persa non lascia REC acceso. Togliere la chiave chiude solo i collegamenti di quel tecnico, in ogni scheda.
 
 I modelli di traduzione si caricano solo se il pacchetto è integro: un modello in cartella ma non elencato in `PACCHETTO.sha256` fa rifiutare tutto il pacchetto.
 
@@ -63,7 +63,7 @@ Segni sullo schermo del tecnico (restano su questo PC):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `8e8c92cb4824581198d2e0442ba36a9d1f31e4e32908dc18d20927cc1d030695`
+- Impronta dei sorgenti: `ecba8264d20e9d3d8d3668898b9c8494e364f11b5cf30f0c394cad9ce7171f7f`
 - Sorgenti: `crates/ui-tech`
 - Programmi: `irss-ui-tech`
 

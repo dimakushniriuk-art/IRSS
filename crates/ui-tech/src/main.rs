@@ -156,6 +156,7 @@ fn assisti(args: &[String]) -> Result<(), String> {
         client,
         machine,
         granted,
+        complete: _,
         session_id,
         token,
         offset,
@@ -201,12 +202,20 @@ fn assisti(args: &[String]) -> Result<(), String> {
         files_dir.clone(),
     ));
     let reason = if args.iter().any(|a| a == "--senza-finestra") {
-        rt.block_on(headless(channel, &machine, link_cfg, &rec, rejoin.clone()))
+        rt.block_on(headless(
+            channel,
+            &machine,
+            link_cfg,
+            &rec,
+            rejoin.clone(),
+            Some(id.clone()),
+        ))
     } else {
         let info = viewer::SessionInfo {
             machine: channel.peer.subject.clone(),
             customer: channel.peer.organization.clone(),
             granted,
+            complete: granted.control && granted.files,
             requested,
             language,
         };
@@ -216,7 +225,17 @@ fn assisti(args: &[String]) -> Result<(), String> {
             session: session_id,
             token,
         };
-        windowed(&rt, channel, info, me, link_cfg, &rec, phone, rejoin)?
+        windowed(
+            &rt,
+            channel,
+            info,
+            me,
+            link_cfg,
+            &rec,
+            phone,
+            rejoin,
+            Some(id.clone()),
+        )?
     };
     println!("Session closed: {reason}");
     copies.abort();
@@ -242,6 +261,7 @@ async fn headless(
     link_cfg: irss_ui_common::LinkConfig,
     rec: &irss_ui_common::Recorder,
     rejoin: Option<rete::TechRejoin>,
+    presence: Option<std::sync::Arc<rete::TechIdentity>>,
 ) -> irss_transport::CloseReason {
     use irss_transport::console::console_lines;
     use irss_transport::{Event, Outgoing, run_session, while_disconnected};
@@ -324,7 +344,10 @@ async fn headless(
     };
     let mut channel = channel;
     let reason = loop {
-        let reason = run_session(channel, None, &mut out_rx, ev_tx.clone(), flow.clone()).await;
+        let watch = presence
+            .clone()
+            .map(|id| Box::new(move || id.present()) as Box<dyn FnMut() -> bool + Send>);
+        let reason = run_session(channel, watch, &mut out_rx, ev_tx.clone(), flow.clone()).await;
         if !rete::reconnectable(&reason) {
             break reason;
         }
@@ -378,6 +401,7 @@ fn windowed(
     rec: &irss_ui_common::Recorder,
     phone: cellulare::PhoneLink,
     rejoin: Option<rete::TechRejoin>,
+    presence: Option<std::sync::Arc<rete::TechIdentity>>,
 ) -> Result<irss_transport::CloseReason, String> {
     use irss_transport::Outgoing;
     use irss_ui_common::system_fonts;
@@ -408,7 +432,15 @@ fn windowed(
     first.me = me;
     let shared = Arc::new(Mutex::new(first));
     let save_dir = link_cfg.dest.clone();
-    let running = rete::start_session(rt.handle(), channel, link_cfg, rec, shared.clone(), rejoin);
+    let running = rete::start_session(
+        rt.handle(),
+        channel,
+        link_cfg,
+        rec,
+        shared.clone(),
+        rejoin,
+        presence,
+    );
     let out_tx = running.out.clone();
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()

@@ -114,7 +114,10 @@ impl TechApp {
         theme::apply(&ctx);
         let (tx, rx) = channel();
         let (cfg, net, phase) = match cfg.and_then(|c| Net::from_config(&c).map(|n| (c, n))) {
-            Ok((c, n)) => (Some(c), Some(n), Self::key_phase(None)),
+            Ok((c, n)) => {
+                rete::set_resume_secs(c.resume_secs);
+                (Some(c), Some(n), Self::key_phase(None))
+            }
             Err(e) => (None, None, Phase::Setup(e)),
         };
         let history = cfg
@@ -272,11 +275,19 @@ impl TechApp {
         self.last_check = Instant::now();
         if let Some(id) = &self.identity
             && !id.present()
-            && !matches!(self.phase, Phase::Session(..) | Phase::Setup(_))
+            && !matches!(self.phase, Phase::Setup(_))
         {
-            self.identity = None;
-            self.open = None;
-            self.ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            if let Phase::Session(v, _) = &mut self.phase {
+                v.end();
+            }
+            for tab in &mut self.tabs {
+                tab.viewer.end();
+            }
+            if !matches!(self.phase, Phase::Session(..)) && self.tabs.is_empty() {
+                self.identity = None;
+                self.open = None;
+                self.ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
         }
         if let Phase::Key { found, chosen, .. } = &mut self.phase {
             let roots = match self.cfg.as_ref().and_then(|c| c.chiave.clone()) {
@@ -354,6 +365,7 @@ impl TechApp {
             machine: acc.channel.peer.subject.clone(),
             customer: acc.channel.peer.organization.clone(),
             granted: acc.granted,
+            complete: acc.complete,
             requested: acc.granted,
             language: acc.language.clone(),
         };
@@ -411,7 +423,15 @@ impl TechApp {
             offset,
         });
         let client = Arc::new(client);
-        let running = rete::start_session(&self.rt, channel, link_cfg, &rec, shared, rejoin);
+        let running = rete::start_session(
+            &self.rt,
+            channel,
+            link_cfg,
+            &rec,
+            shared,
+            rejoin,
+            Some(id.clone()),
+        );
         let mut viewer = Viewer::new(running.shared, running.out, info.clone(), running.link)
             .with_recorder(rec.clone())
             .with_save_dir(files_dir.clone())

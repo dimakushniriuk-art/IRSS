@@ -1,6 +1,11 @@
 @echo off
+setlocal EnableDelayedExpansion
 rem Preparazione comune: sblocco file, CA di sviluppo, chiavi simulate, file .cfg.
 cd /d "%~dp0"
+if not exist "%~dp0pin-prova.ps1" (
+  echo Manca pin-prova.ps1.
+  exit /b 1
+)
 powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-ChildItem -LiteralPath '%~dp0' -File | Unblock-File" >nul 2>&1
 
 if not exist "%~dp0irss-ca-tool.exe" (
@@ -22,17 +27,29 @@ if errorlevel 1 (
 
 if not exist "%~dp0chiave-cliente\IRSS-SIM\machine.cert" (
   echo Creo la chiave simulata del cliente...
-  "%~dp0irss-ca-tool.exe" prepara-chiavetta --usb "%~dp0chiave-cliente" --seriale SIM-0001 --pin 123456
+  set "PIN_CLIENTE="
+  for /f "usebackq delims=" %%P in (`powershell -NoProfile -ExecutionPolicy Bypass -Command ". '%~dp0pin-prova.ps1'; Get-PinProva -Cartella '%~dp0.' -Ruolo cliente"`) do set "PIN_CLIENTE=%%P"
+  if not defined PIN_CLIENTE (
+    echo PIN di prova del cliente non generato.
+    exit /b 1
+  )
+  "%~dp0irss-ca-tool.exe" prepara-chiavetta --usb "%~dp0chiave-cliente" --seriale SIM-0001 --pin !PIN_CLIENTE!
   if errorlevel 1 exit /b 1
-  "%~dp0irss-ca-tool.exe" emetti-macchina --ca "%~dp0ca" --usb "%~dp0chiave-cliente" --pin 123456 --macchina MAC-0001 --cliente "Cliente Prova"
+  "%~dp0irss-ca-tool.exe" emetti-macchina --ca "%~dp0ca" --usb "%~dp0chiave-cliente" --pin !PIN_CLIENTE! --macchina MAC-0001 --cliente "Cliente Prova"
   if errorlevel 1 exit /b 1
 )
 
 if not exist "%~dp0chiave-tecnico\IRSS-SIM\technician.cert" (
   echo Creo la chiave simulata del tecnico...
-  "%~dp0irss-ca-tool.exe" prepara-chiavetta --usb "%~dp0chiave-tecnico" --seriale SIM-T1 --pin 222222
+  set "PIN_TECNICO="
+  for /f "usebackq delims=" %%P in (`powershell -NoProfile -ExecutionPolicy Bypass -Command ". '%~dp0pin-prova.ps1'; Get-PinProva -Cartella '%~dp0.' -Ruolo tecnico"`) do set "PIN_TECNICO=%%P"
+  if not defined PIN_TECNICO (
+    echo PIN di prova del tecnico non generato.
+    exit /b 1
+  )
+  "%~dp0irss-ca-tool.exe" prepara-chiavetta --usb "%~dp0chiave-tecnico" --seriale SIM-T1 --pin !PIN_TECNICO!
   if errorlevel 1 exit /b 1
-  "%~dp0irss-ca-tool.exe" emetti-tecnico --ca "%~dp0ca" --usb "%~dp0chiave-tecnico" --pin 222222 --nome "Mario Rossi" --ruolo "Tecnico IRSS" --clienti "Cliente Prova"
+  "%~dp0irss-ca-tool.exe" emetti-tecnico --ca "%~dp0ca" --usb "%~dp0chiave-tecnico" --pin !PIN_TECNICO! --nome "Mario Rossi" --ruolo "Tecnico IRSS" --clienti "Cliente Prova"
   if errorlevel 1 exit /b 1
 )
 

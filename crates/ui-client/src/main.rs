@@ -256,10 +256,7 @@ async fn run(args: &[String]) -> Result<(), String> {
         ),
         None => None,
     };
-    // Registri rimasti indietro dalle sessioni precedenti.
-    for m in irss_transport::client_api::send_pending_logs(&mut api, token, &logs_dir).await {
-        println!("{m}");
-    }
+    // I registri restano su questo PC: il centralino non li conserva più.
     println!("Waiting for support requests. Remove the key to exit.");
 
     let view = loop {
@@ -430,19 +427,7 @@ async fn run(args: &[String]) -> Result<(), String> {
             Err(e) => println!("Session log not saved: {e}"),
         }
         if audit.is_some() {
-            // La sessione potrebbe aver chiuso il collegamento: nuovo login.
-            let sent = async {
-                let mut api = client.api().await.map_err(|e| e.to_string())?;
-                let (token, _, _) = login(&mut api, &cert, &*key, server_now(0)).await?;
-                Ok::<_, String>(
-                    irss_transport::client_api::send_pending_logs(&mut api, token, &logs_dir).await,
-                )
-            }
-            .await;
-            match sent {
-                Ok(msgs) => msgs.iter().for_each(|m| println!("{m}")),
-                Err(e) => println!("Log not delivered now ({e}): retrying at next start."),
-            }
+            // Il registro resta su questo PC. Il centralino non lo riceve.
         }
     }
     client.shutdown().await;
@@ -505,6 +490,7 @@ async fn session_window(
                     })
                         as Arc<dyn Fn(irss_screen::SessionWant) + Send + Sync>)
                 },
+                grant: None,
             },
             rejoin,
         )

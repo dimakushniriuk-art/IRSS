@@ -8,7 +8,7 @@ Quando si passa a un'altra scheda il microfono del telefono si spegne. Chiudere 
 
 La cronologia sul PC del tecnico (`Recent sessions`) è solo memoria locale: per ricollegarsi serve sempre un codice nuovo del cliente.
 
-Revoca o blocco chiudono subito le sessioni di quel soggetto.
+Revoca o blocco chiudono subito le sessioni di quel soggetto. Durata e inattività non chiudono la sessione. Togliere la chiave del tecnico chiude le sue schede; le sessioni degli altri tecnici restano.
 
 ## Schermate
 
@@ -38,7 +38,7 @@ Indicatori della sessione (vedere, comando, file, schermo, chat a destra, Termin
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `08acf6a97c7e6acfd5aa30d64ccbfe324617f64172d891bb21c7bb58db2b6395`
+- Impronta dei sorgenti: `4e2b052ce983e8b01964ea02237a9b776c3166aa4fa34261b7f24d1067e308ef`
 - Sorgenti: `crates/server`, `crates/transport`, `crates/ui-tech`
 - Programmi: `irss-server`, `irss-ui-tech`
 

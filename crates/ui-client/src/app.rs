@@ -49,6 +49,7 @@ struct Request {
     org: String,
     answer_by: u64,
     offset: i64,
+    request: [u8; 16],
     /// Consenso parziale: mouse, tastiera e file si accendono con un clic.
     partial: bool,
     mouse: bool,
@@ -68,6 +69,7 @@ struct Waiting {
     notice: Option<String>,
     copied: Option<Instant>,
     answers: mpsc::Sender<WindowAnswer>,
+    refuse: Arc<Mutex<Option<[u8; 16]>>>,
     new_code: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
 }
@@ -127,7 +129,10 @@ impl ClientApp {
         theme::apply(&ctx);
         let (tx, rx) = channel();
         let (cfg, net, phase) = match cfg.and_then(|c| Net::from_config(&c).map(|n| (c, n))) {
-            Ok((c, n)) => (Some(c), Some(n), key_phase(None)),
+            Ok((c, n)) => {
+                crate::session::set_resume_secs(c.resume_secs);
+                (Some(c), Some(n), key_phase(None))
+            }
             Err(e) => (None, None, Phase::Setup(e)),
         };
         let ui_lang = cfg
@@ -221,14 +226,17 @@ impl ClientApp {
             return;
         };
         let (answers, answers_rx) = mpsc::channel(4);
+        let refuse = Arc::new(Mutex::new(None));
         let new_code = Arc::new(AtomicBool::new(false));
         let stop = Arc::new(AtomicBool::new(false));
+        irss_input::watch_local_pointer();
         let tx = self.tx.clone();
         let ctx = self.ctx.clone();
         let net = net.clone();
         let open = open.clone();
         let new_code_task = new_code.clone();
         let stop_task = stop.clone();
+        let refuse_task = refuse.clone();
         self.rt.spawn(async move {
             let send = {
                 let tx = tx.clone();
@@ -243,6 +251,7 @@ impl ClientApp {
                 open,
                 WindowControl {
                     answers: answers_rx,
+                    refuse: refuse_task,
                     new_code: new_code_task,
                     stop: stop_task,
                 },
@@ -271,6 +280,7 @@ impl ClientApp {
             notice,
             copied: None,
             answers,
+            refuse,
             new_code,
             stop,
         }));
@@ -313,12 +323,14 @@ impl ClientApp {
                             org,
                             answer_by,
                             offset,
+                            request,
                         } => {
                             w.request = Some(Request {
                                 technician,
                                 org,
                                 answer_by,
                                 offset,
+                                request,
                                 partial: false,
                                 mouse: false,
                                 keyboard: false,
@@ -379,6 +391,7 @@ impl ClientApp {
             Box::new(move || irss_hwkey_client::presence_check(&id.key).is_ok())
         };
         crate::session::LOSSLESS.store(cfg.senza_perdita, Ordering::Relaxed);
+        irss_input::configure_hold(std::time::Duration::from_millis(cfg.stop_hold_ms));
         let mode = if cfg!(windows) && !cfg.schermo_finto {
             ScreenMode::Real
         } else {
@@ -504,6 +517,7 @@ impl ClientApp {
                 files_ui,
                 hub: Some(hub),
                 session_ui,
+                grant: Some(grant),
             };
             let reason = if let Some(rejoin) = rejoin {
                 crate::session::machine_session_rejoin(
@@ -642,7 +656,7 @@ impl ClientApp {
                     ui.label(theme::kicker(t.tuo_codice, theme::ACCENT()));
                     ui.label(
                         RichText::new(code)
-                            .font(egui::FontId::new(42.0, egui::FontFamily::Monospace))
+                            .font(egui::FontId::new(48.0, egui::FontFamily::Monospace))
                             .color(theme::TEXT()),
                     );
                     ui.add_space(8.0);
@@ -816,20 +830,21 @@ impl ClientApp {
                         });
                     });
                     ui.add_space(6.0);
-                    if ui
-                        .add(
-                            theme::primary(
-                                if r.partial {
-                                    t.accetta
-                                } else {
-                                    t.consenti_completo
-                                },
-                                18.0,
-                            )
-                            .min_size(egui::vec2(ui.available_width(), 52.0)),
+                    let consenti = ui.add(
+                        theme::primary(
+                            if r.partial {
+                                t.accetta
+                            } else {
+                                t.consenti_completo
+                            },
+                            18.0,
                         )
-                        .clicked()
-                    {
+                        .min_size(egui::vec2(ui.available_width(), 52.0)),
+                    );
+                    if irss_input::local_activation(
+                        consenti.clicked(),
+                        consenti.clicked_by(egui::PointerButton::Primary),
+                    ) {
                         let grant = if r.partial {
                             ConsentGrant {
                                 complete: false,
@@ -840,36 +855,43 @@ impl ClientApp {
                         } else {
                             ConsentGrant::COMPLETE
                         };
-                        answer = Some(WindowAnswer::Accept(grant));
+                        answer = Some(WindowAnswer::Accept {
+                            request: r.request,
+                            grant,
+                        });
                     }
                     ui.add_space(6.0);
-                    if ui
-                        .add(
-                            egui::Button::new(bold(t.parziale, 16.0))
-                                .min_size(egui::vec2(ui.available_width(), 44.0)),
-                        )
-                        .clicked()
-                    {
+                    let parziale = ui.add(
+                        egui::Button::new(bold(t.parziale, 16.0))
+                            .min_size(egui::vec2(ui.available_width(), 44.0)),
+                    );
+                    if irss_input::local_activation(
+                        parziale.clicked(),
+                        parziale.clicked_by(egui::PointerButton::Primary),
+                    ) {
                         r.partial = !r.partial;
                     }
                     ui.add_space(6.0);
-                    if ui
-                        .add(
-                            egui::Button::new(bold(t.rifiuta, 17.0).color(theme::DANGER_TEXT()))
-                                .min_size(egui::vec2(ui.available_width(), 52.0)),
-                        )
-                        .clicked()
-                    {
-                        answer = Some(WindowAnswer::Reject);
+                    let rifiuta = ui.add(
+                        egui::Button::new(bold(t.rifiuta, 17.0).color(theme::DANGER_TEXT()))
+                            .min_size(egui::vec2(ui.available_width(), 52.0)),
+                    );
+                    if irss_input::local_activation(
+                        rifiuta.clicked(),
+                        rifiuta.clicked_by(egui::PointerButton::Primary),
+                    ) {
+                        answer = Some(WindowAnswer::Reject { request: r.request });
                     }
                 });
             });
         if let Some(a) = answer {
-            if w.answers.try_send(a).is_ok() {
-                r.answered = true;
-            }
-            if matches!(a, WindowAnswer::Reject) {
+            if matches!(a, WindowAnswer::Reject { .. }) {
+                if let Ok(mut slot) = w.refuse.lock() {
+                    *slot = Some(a.request());
+                }
                 w.request = None;
+            } else if w.answers.try_send(a).is_ok() {
+                r.answered = true;
             }
         }
     }

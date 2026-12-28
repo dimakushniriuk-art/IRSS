@@ -1,5 +1,5 @@
 //! Vista della sessione sul PC del cliente: chi è collegato, mouse e tastiera
-//! del tecnico (bloccati finché il cliente non li abilita), permessi, chat,
+//! del tecnico (accesi se il consenso li ha concessi), permessi, chat,
 //! «Termina» e riepilogo finale.
 
 use crate::session::{UserCmd, tech_input_recent};
@@ -85,10 +85,7 @@ pub struct SessionView {
     ended: bool,
     /// Chi ha il comando adesso.
     commander: String,
-    /// Richiesta di mouse e tastiera da mostrare in primo piano.
-    prompt: bool,
-    asks_seen: u32,
-    /// Il cliente ha abilitato mouse e tastiera almeno una volta.
+    /// Il cliente ha avuto mouse e tastiera accesi almeno una volta.
     ever_enabled: bool,
     /// Messaggi di fine sessione (registro); `None` mentre si salva.
     pub notes: Option<Vec<String>>,
@@ -100,6 +97,8 @@ pub struct SessionView {
     phone_qr: Option<(String, egui::TextureHandle)>,
     /// Schermo di privacy già applicato alla finestra.
     privacy_on: bool,
+    /// La barra di sessione è stata disegnata e non è coperta né ridotta a icona.
+    bar_shown: bool,
 }
 
 /// Scelta nella scheda del cellulare.
@@ -108,6 +107,15 @@ enum PhoneUi {
     Ask,
     Hide,
     Stop,
+}
+
+fn session_bar_id() -> egui::ViewportId {
+    egui::ViewportId::from_hash_of("ters-customer-bar")
+}
+
+/// REC vale solo se la barra è stata disegnata e non è ridotta né coperta.
+fn rec_bar_shown(drawn: bool, minimized: Option<bool>, occluded: Option<bool>) -> bool {
+    drawn && minimized != Some(true) && occluded != Some(true)
 }
 
 fn clock(d: Duration) -> String {
@@ -120,8 +128,7 @@ fn clock(d: Duration) -> String {
 }
 
 impl SessionView {
-    /// Nuova vista. Se il profilo accettato comprende il controllo, la
-    /// richiesta di abilitare mouse e tastiera compare subito.
+    /// Nuova vista. Mouse e tastiera sono già quelli del consenso.
     pub fn new(
         shared: Arc<Mutex<ClientShared>>,
         cmds: mpsc::Sender<UserCmd>,
@@ -133,35 +140,65 @@ impl SessionView {
             shared,
             cmds,
             chat,
-            prompt: info.profile.control,
             commander: info.technician.clone(),
             info,
             started: Instant::now(),
             closed_after: None,
             ended: false,
-            asks_seen: 0,
             ever_enabled: false,
             notes: None,
             offer_new: false,
             t: &EN,
             phone_qr: None,
             privacy_on: false,
+            bar_shown: false,
         }
     }
 
     fn end(&mut self) {
-        if !self.ended {
-            self.ended = true;
-            let _ = self.cmds.try_send(UserCmd::End);
-        }
+        // Percorso proprio: non dipende dalla coda della chat. Un secondo clic riprova.
+        irss_input::request_operator_stop();
+        let _ = self.cmds.try_send(UserCmd::End);
+        self.ended = true;
+    }
+
+    fn local_end(hit: &egui::Response) -> bool {
+        irss_input::local_activation(hit.clicked(), hit.clicked_by(egui::PointerButton::Primary))
+    }
+
+    fn publish_end(ui: &egui::Ui, rect: egui::Rect) {
+        let ctx = ui.ctx();
+        let ppp = ctx.pixels_per_point();
+        let origin = ctx
+            .input(|i| i.viewport().inner_rect)
+            .map(|r| r.min)
+            .unwrap_or(egui::Pos2::ZERO);
+        let x0 = ((origin.x + rect.min.x) * ppp).round() as i32;
+        let y0 = ((origin.y + rect.min.y) * ppp).round() as i32;
+        let x1 = ((origin.x + rect.max.x) * ppp).round() as i32;
+        let y1 = ((origin.y + rect.max.y) * ppp).round() as i32;
+        irss_input::set_end_rect(x0, y0, x1, y1);
+    }
+
+    fn publish_phone(ui: &egui::Ui, rect: egui::Rect) {
+        let ctx = ui.ctx();
+        let ppp = ctx.pixels_per_point();
+        let origin = ctx
+            .input(|i| i.viewport().inner_rect)
+            .map(|r| r.min)
+            .unwrap_or(egui::Pos2::ZERO);
+        let x0 = ((origin.x + rect.min.x) * ppp).round() as i32;
+        let y0 = ((origin.y + rect.min.y) * ppp).round() as i32;
+        let x1 = ((origin.x + rect.max.x) * ppp).round() as i32;
+        let y1 = ((origin.y + rect.max.y) * ppp).round() as i32;
+        irss_input::set_phone_rect(x0, y0, x1, y1);
     }
 
     fn set_control(&mut self, on: bool) {
         let _ = self.cmds.try_send(UserCmd::Chat(ChatAction::Control(on)));
-        self.prompt = false;
     }
 
-    /// Schermo nero chiesto dal tecnico. «End» resta disponibile se il mouse locale non è bloccato.
+    /// Schermo nero chiesto dal tecnico. «End» resta visibile e raggiungibile.
     fn privacy_screen(&mut self, ui: &mut egui::Ui) -> Option<EndChoice> {
         let rect = ui.max_rect();
         ui.painter().rect_filled(rect, 0.0, egui::Color32::BLACK);
@@ -172,19 +209,91 @@ impl SessionView {
             egui::FontId::proportional(28.0),
             egui::Color32::WHITE,
         );
+        self.paint_rec(ui, rect);
         let end = egui::Rect::from_center_size(
             rect.center_bottom() - egui::vec2(0.0, 48.0),
             egui::vec2(120.0, 36.0),
         );
-        if ui.put(end, theme::danger("End")).clicked() {
+        let hit = ui.put(end, theme::danger("End"));
+        if Self::local_end(&hit) {
             self.end();
         }
         ui.ctx().request_repaint_after(Duration::from_millis(250));
         None
     }
 
+    /// Barra di sessione: sempre sopra, spostabile, non riducibile a icona.
+    fn show_session_bar(&mut self, ctx: &egui::Context, recording: bool) {
+        let id = session_bar_id();
+        let tech = self.info.technician.clone();
+        let mut drawn = false;
+        let mut end_hit = false;
+        ctx.show_viewport_immediate(
+            id,
+            egui::ViewportBuilder::default()
+                .with_title("TERS")
+                .with_inner_size([460.0, 56.0])
+                .with_min_inner_size([360.0, 48.0])
+                .with_resizable(false)
+                .with_minimize_button(false)
+                .with_maximize_button(false)
+                .with_close_button(false)
+                .with_always_on_top()
+                .with_decorations(true),
+            |ui, _class| {
+                if ui.input(|i| i.viewport().minimized) == Some(true) {
+                    ui.ctx()
+                        .send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                }
+                if ui.input(|i| i.viewport().close_requested()) {
+                    ui.ctx()
+                        .send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                }
+                egui::CentralPanel::default()
+                    .frame(
+                        egui::Frame::new()
+                            .fill(theme::SIDE())
+                            .inner_margin(egui::Margin::symmetric(12, 8)),
+                    )
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(bold(tech.clone(), 15.0));
+                            if recording {
+                                ui.label(RichText::new("REC").strong().color(theme::DANGER()))
+                                    .on_hover_text("The technician is recording this session");
+                            }
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    let end = ui
+                                        .add(theme::danger("End").min_size(egui::vec2(90.0, 32.0)));
+                                    Self::publish_end(ui, end.rect);
+                                    if Self::local_end(&end) {
+                                        end_hit = true;
+                                    }
+                                },
+                            );
+                        });
+                    });
+                drawn = true;
+            },
+        );
+        if end_hit {
+            self.end();
+        }
+        let (minimized, occluded) = ctx.input(|i| {
+            i.raw
+                .viewports
+                .get(&id)
+                .map(|v| (v.minimized, v.occluded))
+                .unwrap_or((None, None))
+        });
+        self.bar_shown = rec_bar_shown(drawn, minimized, occluded);
+    }
+
     /// Disegna la vista. A sessione chiusa restituisce la scelta del cliente.
     pub fn draw(&mut self, ui: &mut egui::Ui) -> Option<EndChoice> {
+        irss_input::poll_operator_stop();
         let ctx = ui.ctx().clone();
         let shared_arc = self.shared.clone();
         let Ok(mut shared) = shared_arc.lock() else {
@@ -194,7 +303,6 @@ impl SessionView {
         let active = closed.is_none();
         if !active && self.closed_after.is_none() {
             self.closed_after = Some(self.started.elapsed());
-            self.prompt = false;
         }
         let session = shared.session;
         let privacy = active && session.privacy;
@@ -211,9 +319,16 @@ impl SessionView {
         } else if privacy {
             crate::privacy::exclude_from_capture(true);
         }
+        let recording = shared.hub.as_ref().is_some_and(|h| h.recording_on());
+        if !recording && let Some(h) = &shared.hub {
+            h.clear_record_shown();
+        }
         if privacy {
             drop(shared);
-            return self.privacy_screen(ui);
+            let choice = self.privacy_screen(ui);
+            self.show_session_bar(&ctx, recording);
+            self.mark_rec_if_drawn();
+            return choice;
         }
         if ctx.input(|i| i.viewport().close_requested()) {
             // Chiudere la finestra chiude la sessione, senza domande.
@@ -225,21 +340,12 @@ impl SessionView {
             let summary = (files_in, files_out);
             drop(shared);
             let used = self.ever_enabled;
+            self.bar_shown = false;
+            irss_input::set_end_rect(0, 0, 0, 0);
             return self.summary(ui, reason, elapsed, summary, used);
         }
         let control_on = shared.log.control_enabled();
         self.ever_enabled |= control_on;
-        let asks = shared.log.control_requests();
-        if asks > self.asks_seen {
-            self.asks_seen = asks;
-            if !control_on && self.info.profile.control {
-                self.prompt = true;
-                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-                ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
-                    egui::UserAttentionType::Critical,
-                ));
-            }
-        }
         // Un clic arrivato mentre il tecnico usa mouse e tastiera potrebbe
         // essere suo: niente conferme e niente consensi in quel momento.
         let locked = control_on && tech_input_recent();
@@ -347,12 +453,15 @@ impl SessionView {
                     if phone.connected {
                         art::icon(ui, Icon::Phone, 16.0, theme::OK()).on_hover_text("Phone");
                     }
+                    if recording {
+                        ui.label(RichText::new("REC").strong().color(theme::DANGER()))
+                            .on_hover_text("The technician is recording this session");
+                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
+                        let end = ui
                             .add(theme::danger(t.termina).min_size(egui::vec2(90.0, 34.0)))
-                            .on_hover_text(t.termina_aiuto)
-                            .clicked()
-                        {
+                            .on_hover_text(t.termina_aiuto);
+                        if Self::local_end(&end) {
                             self.end();
                         }
                         let chat_tip = if unread > 0 && !self.chat.open {
@@ -520,10 +629,6 @@ impl SessionView {
         }
         drop(shared);
 
-        if self.prompt && active {
-            self.consent_modal(&ctx, locked);
-        }
-
         if ctx.egui_wants_keyboard_input() {
             for ev in ctx.input(|i| i.events.clone()) {
                 if let egui::Event::PasteImage(img) = ev
@@ -539,7 +644,47 @@ impl SessionView {
             let _ = self.cmds.try_send(UserCmd::Chat(a));
         }
         ctx.request_repaint_after(Duration::from_millis(200));
+        if active {
+            self.show_session_bar(&ctx, recording);
+        } else {
+            self.bar_shown = false;
+            irss_input::set_end_rect(0, 0, 0, 0);
+        }
+        self.mark_rec_if_drawn();
         None
+    }
+
+    /// REC sul PC del cliente, anche sopra lo schermo oscurato.
+    fn paint_rec(&self, ui: &egui::Ui, rect: egui::Rect) {
+        let on = self
+            .shared
+            .lock()
+            .ok()
+            .and_then(|s| s.hub.clone())
+            .is_some_and(|h| h.recording_on());
+        if !on {
+            return;
+        }
+        ui.painter().text(
+            rect.left_top() + egui::vec2(24.0, 24.0),
+            egui::Align2::LEFT_TOP,
+            "REC",
+            egui::FontId::proportional(28.0),
+            theme::DANGER(),
+        );
+    }
+
+    /// Conferma REC solo se la barra di sessione è davvero mostrata.
+    fn mark_rec_if_drawn(&self) {
+        if let Ok(s) = self.shared.lock()
+            && let Some(h) = &s.hub
+        {
+            if h.recording_on() && self.bar_shown {
+                h.note_record_shown();
+            } else {
+                h.clear_record_shown();
+            }
+        }
     }
 
     /// Chi è collegato, verificato dal certificato IRSS.
@@ -640,16 +785,18 @@ impl SessionView {
         theme::card(fill, stroke).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(theme::kicker(t.tel_titolo, theme::INFO()));
+            if !st.connected {
+                irss_input::set_phone_rect(0, 0, 0, 0);
+            }
             if st.connected {
                 ui.horizontal(|ui| {
                     theme::dot(ui, theme::OK(), 5.0);
                     ui.label(bold(t.tel_collegato, 17.0).color(theme::OK()));
                 });
                 ui.add_space(6.0);
-                if ui
-                    .add_enabled(!locked, theme::danger(t.tel_stacca))
-                    .clicked()
-                {
+                let detach = ui.add(theme::danger(t.tel_stacca));
+                Self::publish_phone(ui, detach.rect);
+                if detach.clicked() {
                     out = Some(PhoneUi::Stop);
                 }
                 return;
@@ -758,61 +905,6 @@ impl SessionView {
                     theme::INFO(),
                 );
             });
-        }
-    }
-
-    /// Richiesta in primo piano: il tecnico chiede mouse e tastiera.
-    fn consent_modal(&mut self, ctx: &egui::Context, locked: bool) {
-        let mut choice = None;
-        let t = self.t;
-        egui::Modal::new(egui::Id::unique("consenso-comando"))
-            .frame(
-                egui::Frame::new()
-                    .fill(theme::PANEL())
-                    .stroke(egui::Stroke::new(2.0, theme::ACCENT()))
-                    .corner_radius(egui::CornerRadius::same(18))
-                    .inner_margin(egui::Margin::same(24)),
-            )
-            .show(ctx, |ui| {
-                ui.set_width(theme::modal_width(ctx, 480.0));
-                ui.set_max_height((ctx.content_rect().height() - 48.0).max(200.0));
-                theme::modal_body(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        art::icon(ui, Icon::Cursor, 22.0, theme::ACCENT());
-                        ui.label(theme::kicker(t.richiesta_tecnico, theme::ACCENT()));
-                    });
-                    ui.label(bold(f1(t.chiede_mouse, &self.commander), 22.0));
-                    ui.add_space(6.0);
-                    ui.label(t.potra);
-                    ui.label(RichText::new(t.puoi_bloccarlo).color(theme::MUTED()));
-                    ui.add_space(14.0);
-                    if ui
-                        .add_enabled(
-                            !locked,
-                            theme::primary(t.abilita, 16.0)
-                                .wrap()
-                                .min_size(egui::vec2(ui.available_width(), 48.0)),
-                        )
-                        .clicked()
-                    {
-                        choice = Some(true);
-                    }
-                    ui.add_space(4.0);
-                    if ui
-                        .add(
-                            egui::Button::new((egui::Atom::grow(), t.non_ora, egui::Atom::grow()))
-                                .min_size(egui::vec2(ui.available_width(), 40.0)),
-                        )
-                        .clicked()
-                    {
-                        choice = Some(false);
-                    }
-                });
-            });
-        match choice {
-            Some(true) => self.set_control(true),
-            Some(false) => self.prompt = false,
-            None => {}
         }
     }
 
@@ -958,5 +1050,19 @@ impl eframe::App for SessionApp {
         if self.view.draw(ui).is_some() {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
+    }
+}
+
+#[cfg(test)]
+mod bar_tests {
+    use super::rec_bar_shown;
+
+    #[test]
+    fn rec_vale_solo_se_la_barra_e_mostrata() {
+        assert!(rec_bar_shown(true, Some(false), Some(false)));
+        assert!(rec_bar_shown(true, None, None));
+        assert!(!rec_bar_shown(false, Some(false), Some(false)));
+        assert!(!rec_bar_shown(true, Some(true), Some(false)));
+        assert!(!rec_bar_shown(true, Some(false), Some(true)));
     }
 }

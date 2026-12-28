@@ -545,7 +545,7 @@ fn push_str(out: &mut Vec<u8>, s: &str) {
 /// Consenso del cliente: completo, oppure parziale.
 ///
 /// Il video è sempre concesso e non è una scelta. Mouse e tastiera restano
-/// distinti nella firma; la sessione attuale li usa ancora insieme.
+/// distinti: la macchina lascia passare solo il dispositivo concesso.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ConsentGrant {
     /// Accesso completo: mouse, tastiera e file.
@@ -584,6 +584,30 @@ impl ConsentGrant {
                 view: true,
                 control: self.mouse || self.keyboard,
                 files: self.files,
+            }
+        }
+    }
+
+    /// Mouse e tastiera concessi. Il consenso completo li include entrambi.
+    pub fn devices(self) -> (bool, bool) {
+        if self.complete {
+            (true, true)
+        } else {
+            (self.mouse, self.keyboard)
+        }
+    }
+
+    /// Consenso ricavato dal profilo del vecchio collegamento, dove mouse e
+    /// tastiera viaggiano ancora insieme.
+    pub fn from_profile(profile: crate::session::Profile) -> Self {
+        if profile.control && profile.files {
+            Self::COMPLETE
+        } else {
+            Self {
+                complete: false,
+                mouse: profile.control,
+                keyboard: profile.control,
+                files: profile.files,
             }
         }
     }

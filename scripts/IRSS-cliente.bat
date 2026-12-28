@@ -46,6 +46,5 @@ if not exist "%~dp0irss-cliente.cfg" (
 )
 
 echo Apro la finestra del cliente.
-echo PIN: 123456
 start "IRSS - cliente" /D "%~dp0" "%~dp0irss-ui-client.exe" finestra --config "%~dp0irss-cliente.cfg"
 exit /b 0

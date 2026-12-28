@@ -50,6 +50,12 @@ pub struct Shared {
     pub me: String,
     /// Rete caduta, riconnessione in corso: mouse e tastiera non partono.
     pub reconnecting: bool,
+    /// Vero dopo la prima immagine aggiornata di questo collegamento.
+    pub frame_ready: bool,
+    /// Conferme REC arrivate dal PC del cliente.
+    pub record_acks: u64,
+    /// Il tecnico vuole REC sul cliente: registrazione in corso o in attesa.
+    pub record_wanted: bool,
     /// Comandi di sessione confermati dalla macchina.
     pub session: irss_screen::SessionWant,
     rx_since: Option<Instant>,
@@ -101,6 +107,8 @@ pub struct SessionInfo {
     pub customer: String,
     /// Profilo concesso dal cliente.
     pub granted: Profile,
+    /// Consenso completo. Senza, niente oscuramento né blocco locale.
+    pub complete: bool,
     /// Profilo chiesto dal tecnico.
     pub requested: Profile,
     /// Lingua del cliente.
@@ -139,6 +147,12 @@ pub struct Viewer {
     recording: Option<irss_screen::ScreenRecord>,
     /// Ultimo fotogramma preso per la registrazione.
     record_at: Option<Instant>,
+    /// REC chiesto, in attesa che il PC del cliente lo mostri.
+    record_wait: Option<Instant>,
+    /// Ultima conferma REC ricevuta.
+    record_ack: Option<Instant>,
+    /// Conferme REC già viste.
+    record_acks_seen: u64,
     /// Il cliente ha abilitato mouse e tastiera.
     control_on: bool,
     /// Cellulare del cliente (video e voce).
@@ -272,6 +286,9 @@ impl Viewer {
             save_dir: std::env::temp_dir().join("IRSS-ricevuti"),
             recording: None,
             record_at: None,
+            record_wait: None,
+            record_ack: None,
+            record_acks_seen: 0,
             control_on: false,
             phone: PhonePanel::new(None),
             phone_out: Vec::new(),
@@ -334,6 +351,7 @@ impl Viewer {
         if closed {
             self.finish_record();
         } else {
+            self.poll_record();
             self.capture_record_frame(ctx);
         }
     }
@@ -421,10 +439,59 @@ impl Viewer {
     }
 
     fn toggle_record(&mut self) {
-        if self.recording.is_some() {
+        if self.recording.is_some() || self.record_wait.is_some() {
             self.finish_record();
             return;
         }
+        // Il tecnico non chiede il permesso: chiede solo che REC sia visibile.
+        let _ = self.out.try_send(Outgoing::Ctrl(
+            irss_screen::ScreenCtrl::Record(true).to_bytes(),
+        ));
+        self.record_wait = Some(Instant::now());
+        self.record_ack = None;
+        self.set_record_wanted(true);
+    }
+
+    fn set_record_wanted(&self, on: bool) {
+        if let Ok(mut s) = self.shared.lock() {
+            s.record_wanted = on;
+        }
+    }
+
+    /// Avvia la registrazione solo dopo REC, e la ferma se la conferma si perde.
+    fn poll_record(&mut self) {
+        let acks = self.shared.lock().ok().map(|s| s.record_acks).unwrap_or(0);
+        if acks != self.record_acks_seen {
+            self.record_acks_seen = acks;
+            self.record_ack = Some(Instant::now());
+        }
+        let alive = self.record_ack.is_some_and(|at| {
+            irss_screen::record_confirm_alive(Some(0), at.elapsed().as_millis() as u64)
+        });
+        if self.record_wait.is_some() && alive {
+            self.begin_record();
+        } else if let Some(asked) = self.record_wait
+            && asked.elapsed() > Duration::from_millis(irss_screen::RECORD_LOST_MS)
+        {
+            self.record_wait = None;
+            self.set_record_wanted(false);
+            let _ = self.out.try_send(Outgoing::Ctrl(
+                irss_screen::ScreenCtrl::Record(false).to_bytes(),
+            ));
+            if let Ok(mut s) = self.shared.lock() {
+                s.push_chat("Recording did not start: REC was not shown.".into());
+            }
+        }
+        if self.recording.is_some() && !alive {
+            self.finish_record();
+            if let Ok(mut s) = self.shared.lock() {
+                s.push_chat("Recording stopped: REC confirmation lost.".into());
+            }
+        }
+    }
+
+    fn begin_record(&mut self) {
+        self.record_wait = None;
         let mut rec = irss_screen::ScreenRecord::new(irss_ui_common::MAX_FPS);
         if let Some(frame) = self
             .shared
@@ -467,10 +534,21 @@ impl Viewer {
     }
 
     fn finish_record(&mut self) {
+        self.set_record_wanted(false);
+        let waiting = self.record_wait.take().is_some();
         let Some(rec) = self.recording.take() else {
+            if waiting {
+                let _ = self.out.try_send(Outgoing::Ctrl(
+                    irss_screen::ScreenCtrl::Record(false).to_bytes(),
+                ));
+            }
             return;
         };
         self.record_at = None;
+        self.record_ack = None;
+        let _ = self.out.try_send(Outgoing::Ctrl(
+            irss_screen::ScreenCtrl::Record(false).to_bytes(),
+        ));
         let _ = std::fs::create_dir_all(&self.save_dir);
         let path = self
             .save_dir
@@ -493,6 +571,15 @@ impl Viewer {
     }
 
     fn send_input(&self, ev: InputEvent) {
+        // Comandi solo dopo la prima immagine aggiornata, e non durante la ripresa.
+        let ready = self
+            .shared
+            .lock()
+            .ok()
+            .is_some_and(|s| s.frame_ready && !s.reconnecting && s.decoder.frame().is_some());
+        if !ready {
+            return;
+        }
         // Coda piena: l'evento si perde invece di bloccare la finestra.
         let _ = self.out.try_send(Outgoing::Input(ev.to_bytes()));
     }
@@ -1401,7 +1488,11 @@ impl Viewer {
         // Il lucchetto è già tenuto: un secondo `lock` sulla stessa Mutex blocca la finestra.
         let may = may_command(&shared, g);
         let reconnecting = shared.reconnecting;
-        let ctl = may && !reconnecting && shared.log.control_enabled();
+        let ctl = may
+            && !reconnecting
+            && shared.frame_ready
+            && shared.decoder.frame().is_some()
+            && shared.log.control_enabled();
         if active {
             let a = self.phone.poll(&ctx, &shared.log);
             self.phone_out.extend(a);
@@ -1547,6 +1638,7 @@ impl Viewer {
                 central = Some((panel, image_rect, visible, ui.layer_id(), true));
             });
         if active {
+            self.poll_record();
             self.capture_record_frame(&ctx);
         } else {
             self.finish_record();
@@ -1853,7 +1945,7 @@ impl Viewer {
                                 } else {
                                     "Privacy screen: black screen on the customer's PC"
                                 },
-                                active,
+                                active && self.info.complete,
                             )
                             .clicked()
                             {
@@ -1870,7 +1962,7 @@ impl Viewer {
                                 } else {
                                     "Lock local mouse and touch on the customer's PC"
                                 },
-                                active,
+                                active && self.info.complete,
                             )
                             .clicked()
                             {
@@ -2526,11 +2618,52 @@ mod tests {
             machine: "MAC-1".into(),
             customer: "Rossi".into(),
             granted: Profile::FULL,
+            complete: true,
             requested: Profile::FULL,
             language: "it".into(),
         };
         let shared = Arc::new(Mutex::new(Shared::default()));
+        {
+            let mut enc = irss_screen::Encoder::new();
+            let frame = irss_screen::Frame::black(8, 8);
+            let mut s = shared.lock().unwrap();
+            for m in enc.encode(frame).unwrap() {
+                let _ = s.decoder.apply(&m);
+            }
+            s.frame_ready = s.decoder.frame().is_some();
+        }
         (Viewer::new(shared, out, info, link), rx)
+    }
+
+    #[test]
+    fn senza_immagine_i_comandi_non_partono() {
+        let (out, mut rx) = mpsc::channel(8);
+        let link = ChatLink::start(
+            irss_ui_common::LinkConfig {
+                side: irss_chat::Side::Technician,
+                lang: "it".into(),
+                files_allowed: false,
+                dest: std::env::temp_dir().join("irss-test-viewer-vuoto"),
+                translator: None,
+                flow: None,
+                report: None,
+                files_ui: None,
+            },
+            out.clone(),
+            Arc::new(|_| {}),
+        );
+        let info = SessionInfo {
+            machine: "MAC-1".into(),
+            customer: "Rossi".into(),
+            granted: Profile::FULL,
+            complete: true,
+            requested: Profile::FULL,
+            language: "it".into(),
+        };
+        let shared = Arc::new(Mutex::new(Shared::default()));
+        let v = Viewer::new(shared, out, info, link);
+        v.send_input(InputEvent::MouseMove { x: 1, y: 1 });
+        assert!(inputs(&mut rx).is_empty());
     }
 
     fn inputs(rx: &mut mpsc::Receiver<Outgoing>) -> Vec<InputEvent> {
@@ -2731,6 +2864,46 @@ mod tests {
         s.party = Some(party(Some("Anna".to_string())));
         assert!(!may_command(&s, Profile::VIEW_ONLY));
         assert!(may_command(&s, Profile::FULL));
+    }
+
+    #[test]
+    fn registrazione_parte_solo_dopo_rec_e_si_ferma_se_manca() {
+        let (mut v, mut rx) = viewer();
+        v.toggle_record();
+        assert!(v.recording.is_none(), "nessun fotogramma prima di REC");
+        let mut chiesto = false;
+        while let Ok(m) = rx.try_recv() {
+            if let Outgoing::Ctrl(b) = m
+                && irss_screen::ScreenCtrl::from_bytes(&b)
+                    == Some(irss_screen::ScreenCtrl::Record(true))
+            {
+                chiesto = true;
+            }
+        }
+        assert!(chiesto);
+        v.poll_record();
+        assert!(v.recording.is_none());
+        if let Ok(mut s) = v.shared.lock() {
+            s.record_acks = 1;
+        }
+        v.poll_record();
+        assert!(v.recording.as_ref().is_some_and(|r| !r.is_empty()));
+        // Conferma persa: la registrazione si ferma. L'orologio è quello simulato
+        // nella funzione di scadenza; qui si arretra l'ultima conferma.
+        v.record_ack =
+            Some(Instant::now() - Duration::from_millis(irss_screen::RECORD_LOST_MS + 1));
+        v.poll_record();
+        assert!(v.recording.is_none());
+        let mut spento = false;
+        while let Ok(m) = rx.try_recv() {
+            if let Outgoing::Ctrl(b) = m
+                && irss_screen::ScreenCtrl::from_bytes(&b)
+                    == Some(irss_screen::ScreenCtrl::Record(false))
+            {
+                spento = true;
+            }
+        }
+        assert!(spento, "REC sparisce solo a registrazione finita");
     }
 
     #[test]

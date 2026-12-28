@@ -212,6 +212,8 @@ impl Broker {
                 tech_serial: tech.serial,
                 tech_until: tech.not_after,
                 last_pulse: None,
+                pulse_machine: None,
+                pulse_tech: None,
                 room: room.map(|(id, _)| id),
             },
         );
@@ -373,6 +375,7 @@ impl Broker {
                     stored: [false; 2],
                 },
             );
+            self.note_assistance_start(offer.session_id, &live.machine, &live.technician, now);
             if let Some(c) = self.connects.get_mut(&offer.session_id) {
                 c.state = WaitState::Accepted;
                 c.grant = Some(offer.grant);
@@ -410,6 +413,41 @@ impl Broker {
             );
             Ok(ConnectWait::Rejected)
         }
+    }
+
+    /// Il tecnico annulla la propria richiesta ancora in attesa.
+    /// Il codice del cliente non si brucia: una richiesta nuova può usarlo.
+    pub fn connect_cancel(
+        &mut self,
+        token: &Id,
+        session_id: &Id,
+        now: u64,
+    ) -> Result<(), BrokerError> {
+        self.expire_connects(now);
+        let tech = self.tech(token, now)?;
+        let Some(live) = self.connects.get(session_id).cloned() else {
+            return Err(BrokerError::UnknownRequest);
+        };
+        if live.technician != tech.subject {
+            return Err(BrokerError::UnknownRequest);
+        }
+        if live.state != WaitState::Pending {
+            return Err(BrokerError::UnknownRequest);
+        }
+        if let Some(c) = self.connects.get_mut(session_id) {
+            c.state = WaitState::Rejected;
+        }
+        if let Some(r) = self.requests.get_mut(session_id) {
+            r.state = RequestState::Rejected;
+        }
+        let _ = self
+            .codes
+            .cancel_reserve(&live.first, &live.technician, now);
+        self.record(
+            now,
+            format!("richiesta di collegamento annullata da {}", tech.subject),
+        );
+        Ok(())
     }
 
     /// Esito visto dal tecnico.

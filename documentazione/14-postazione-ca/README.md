@@ -28,7 +28,7 @@ Comandi di `irss-ca-tool`, compreso `postazione`:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `ee29e1d5164d656579f7128ee29ed1ecfeeb334f564b8a9d4363fa8b756edbea`
+- Impronta dei sorgenti: `5f71a82360d31f61724e6343475bc4f909d49b10cd0cdf5f3afa0685678d1e3b`
 - Sorgenti: `crates/ca-tool`
 - Programmi: `irss-ca-tool`
 

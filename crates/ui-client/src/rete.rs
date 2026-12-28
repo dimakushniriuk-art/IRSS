@@ -11,7 +11,7 @@ use irss_proto::{
     ApiRequest, ApiResponse, ApiState, CertBody, CertKind, Certificate, DecisionBody,
     FORMAT_VERSION, PendingView, Profile, RevocationList, SignedDecision, SignedQr, TrustAnchor,
 };
-use irss_transport::client_api::{call, login, send_pending_logs, server_now};
+use irss_transport::client_api::{call, login, server_now};
 use irss_transport::{ApiClient, PeerIdentity, RelayClient, Role, establish_on_relay};
 use irss_ui_common::testi::{EN, f1};
 use std::path::{Path, PathBuf};
@@ -233,7 +233,7 @@ pub async fn wait_for_technician(
     net: Net,
     id: Arc<MachineIdentity>,
     lang: String,
-    logs_dir: PathBuf,
+    _logs_dir: PathBuf,
     mut ctl: Control,
     send: Box<dyn Fn(Update) + Send + Sync>,
 ) {
@@ -272,8 +272,7 @@ pub async fn wait_for_technician(
         };
         delay = 1;
         send(Update::Online);
-        // Registri rimasti indietro dalle sessioni precedenti.
-        let _ = send_pending_logs(&mut api, token, &logs_dir).await;
+        // I registri restano su questo PC: il centralino non li conserva più.
         match serve(
             &net, &id, &lang, &mut ctl, send, &client, &mut api, token, offset,
         )
@@ -771,21 +770,7 @@ pub async fn finish_log(
         ),
         Err(e) => msgs.push(format!("Session log not saved: {e}")),
     }
-    if audit.is_none() {
-        return msgs;
-    }
-    let sent = async {
-        let mut api = client.api().await.map_err(|e| e.to_string())?;
-        let (token, _, _) = login(&mut api, &id.cert, &id.key, server_now(0)).await?;
-        Ok::<_, String>(send_pending_logs(&mut api, token, logs_dir).await)
-    }
-    .await;
-    match sent {
-        Ok(m) => msgs.extend(m),
-        Err(e) => msgs.push(format!(
-            "Log not delivered now ({e}): retrying at the next session."
-        )),
-    }
+    let _ = (client, audit);
     msgs
 }
 

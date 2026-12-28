@@ -7,6 +7,18 @@
 //! rilascia tutti i tasti premuti a fine sessione.
 #![forbid(unsafe_code)]
 
+mod local;
+mod stop;
+
+pub use local::{HoldFilter, local_blocked, set_local_blocked, start_guard, watch_local_pointer};
+pub use stop::{
+    ComboWatch, DEFAULT_HOLD, PhysKey, StopCombo, StopKey, arm_operator_stop, clear_operator_stop,
+    configure_hold, disarm_operator_stop, end_contains, feed_physical_key, hold_ms,
+    last_key_injected, last_pointer_injected, local_activation, note_key, note_pointer,
+    operator_stop_requested, poll_operator_stop, request_operator_stop, set_end_rect,
+    set_phone_rect,
+};
+
 use irss_proto::session::Profile;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -29,6 +41,9 @@ pub enum InputError {
     /// Il sistema non ha accettato l'evento.
     #[error("event inject failed: {0}")]
     Inject(String),
+    /// Gli hook del blocco locale non sono partiti.
+    #[error("local input lock unavailable: {0}")]
+    Hook(String),
 }
 
 /// Pulsante del mouse.
@@ -132,6 +147,8 @@ impl InputEvent {
 #[derive(Debug)]
 pub struct InputGate {
     profile: Profile,
+    mouse: bool,
+    keyboard: bool,
     enabled: bool,
     keys_down: HashSet<KeyCode>,
     buttons_down: HashSet<Button>,
@@ -160,6 +177,8 @@ impl InputGate {
     pub fn paused(profile: Profile) -> Self {
         InputGate {
             profile,
+            mouse: profile.control,
+            keyboard: profile.control,
             enabled: false,
             keys_down: HashSet::new(),
             buttons_down: HashSet::new(),
@@ -170,11 +189,25 @@ impl InputGate {
         }
     }
 
+    /// Filtro già acceso per i dispositivi concessi. Mouse e tastiera partono
+    /// attivi se il consenso li comprende: non c'è una seconda abilitazione.
+    pub fn granted(profile: Profile, mouse: bool, keyboard: bool) -> Self {
+        let mut g = Self::paused(Profile {
+            view: profile.view,
+            control: mouse || keyboard,
+            files: profile.files,
+        });
+        g.mouse = mouse;
+        g.keyboard = keyboard;
+        g.enabled = mouse || keyboard;
+        g
+    }
+
     /// Il cliente abilita o blocca mouse e tastiera. Abilitare è possibile solo
-    /// se il profilo accettato comprende il controllo. Bloccando, restituisce
+    /// se il consenso comprende almeno uno dei due. Bloccando, restituisce
     /// gli eventi per rilasciare tasti e pulsanti rimasti premuti.
     pub fn set_enabled(&mut self, on: bool) -> Result<Vec<InputEvent>, InputError> {
-        if on && !self.profile.control {
+        if on && !(self.mouse || self.keyboard) {
             return Err(InputError::Rejected("the customer granted view only"));
         }
         self.enabled = on;
@@ -202,12 +235,24 @@ impl InputGate {
         ev: InputEvent,
         now: Instant,
     ) -> Result<Option<InputEvent>, InputError> {
-        if !self.profile.control {
+        if !self.profile.control && !(self.mouse || self.keyboard) {
             return Err(InputError::Rejected("the customer granted view only"));
         }
         if !self.enabled {
             return Err(InputError::Rejected(
                 "the customer has not enabled mouse and keyboard",
+            ));
+        }
+        let mouse_event = matches!(
+            ev,
+            InputEvent::MouseMove { .. } | InputEvent::Button { .. } | InputEvent::Wheel { .. }
+        );
+        if mouse_event && !self.mouse {
+            return Err(InputError::Rejected("the customer did not grant the mouse"));
+        }
+        if !mouse_event && !self.keyboard {
+            return Err(InputError::Rejected(
+                "the customer did not grant the keyboard",
             ));
         }
         // Un rilascio scartato lascerebbe il pulsante premuto sulla macchina.
@@ -379,9 +424,6 @@ impl Injector for LogInjector {
         Ok(())
     }
 }
-
-mod local;
-pub use local::set_local_blocked;
 
 #[cfg(windows)]
 mod windows;
@@ -567,5 +609,50 @@ mod tests {
             }]
         );
         let _ = up;
+    }
+
+    #[test]
+    fn solo_mouse_non_lascia_passare_la_tastiera() {
+        let mut g = InputGate::granted(full(), true, false);
+        let now = Instant::now();
+        assert!(g.check(InputEvent::MouseMove { x: 1, y: 1 }, now).is_ok());
+        assert!(
+            g.check(
+                InputEvent::Key {
+                    key: KeyCode::Char('a'),
+                    down: true,
+                },
+                now,
+            )
+            .is_err()
+        );
+        assert!(g.check(InputEvent::Text("a".into()), now).is_err());
+    }
+
+    #[test]
+    fn solo_tastiera_non_lascia_passare_il_mouse() {
+        let mut g = InputGate::granted(full(), false, true);
+        let now = Instant::now();
+        assert!(
+            g.check(
+                InputEvent::Key {
+                    key: KeyCode::Char('a'),
+                    down: true,
+                },
+                now,
+            )
+            .is_ok()
+        );
+        assert!(g.check(InputEvent::MouseMove { x: 1, y: 1 }, now).is_err());
+        assert!(
+            g.check(
+                InputEvent::Button {
+                    button: Button::Left,
+                    down: true,
+                },
+                now,
+            )
+            .is_err()
+        );
     }
 }

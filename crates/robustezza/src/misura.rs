@@ -242,6 +242,7 @@ pub async fn prova(w: u32, h: u32, link: Link, secondi: u64, moving: bool) -> Ri
                     reset: &reset,
                     select: &sel_rx,
                     video: &video,
+                    frame_ready: None,
                 },
                 |_| {},
             );

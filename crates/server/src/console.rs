@@ -546,7 +546,34 @@ fn revoche(c: &Console, who: &str) -> String {
     )
 }
 
-fn registro(c: &Console, who: &str) -> String {
+fn quando(ts: u64) -> String {
+    let secs = ts % 86_400;
+    let days = (ts / 86_400) as i64;
+    let (y, m, d) = civil_from_days(days);
+    format!(
+        "{y:04}-{m:02}-{d:02} {:02}:{:02}:{:02} UTC",
+        secs / 3600,
+        (secs % 3600) / 60,
+        secs % 60
+    )
+}
+
+/// Data civile da giorni Unix, algoritmo di Howard Hinnant.
+fn civil_from_days(days: i64) -> (i32, u32, u32) {
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    (y as i32, m as u32, d as u32)
+}
+
+fn registro(c: &Console, who: &str, page: usize) -> String {
     let log_path = c.dati.join("registro.log");
     let seals_path = c.dati.join("registro.firme");
     let pub_path = c.dati.join("firme-registro.pub");
@@ -567,13 +594,58 @@ fn registro(c: &Console, who: &str) -> String {
         .into_iter()
         .map(|(n, h, s)| format!("<li>{} · {} · {}</li>", esc(&n), esc(&h), esc(&s)))
         .collect::<String>();
+    let aiuti = {
+        let mut rows: Vec<Vec<String>> = broker(c)
+            .assistances_view()
+            .into_iter()
+            .filter(|a| a.ended.is_none())
+            .map(|a| {
+                vec![
+                    a.technician,
+                    a.customer,
+                    a.machine,
+                    quando(a.started),
+                    "aperta".into(),
+                ]
+            })
+            .collect();
+        rows.extend(
+            broker(c)
+                .assistances_closed_page(page)
+                .into_iter()
+                .map(|a| {
+                    vec![
+                        a.technician,
+                        a.customer,
+                        a.machine,
+                        quando(a.started),
+                        a.ended.map(quando).unwrap_or_else(|| "aperta".into()),
+                    ]
+                }),
+        );
+        let pages = broker(c)
+            .assistances_closed_count()
+            .div_ceil(crate::ASSIST_PAGE)
+            .max(1);
+        let nav = format!(
+            "<p>Pagina {} di {pages}. <a href=\"/console/registro?pagina={}\">Precedente</a> · <a href=\"/console/registro?pagina={}\">Successiva</a></p>",
+            page + 1,
+            page.max(1),
+            (page + 2).min(pages),
+        );
+        format!(
+            "{}{nav}",
+            tabella(&["Tecnico", "Cliente", "Macchina", "Inizio", "Fine"], &rows)
+        )
+    };
     pagina(
         "Registro",
         &format!(
             "<p>{}</p>\
              <p><a href=\"/console/registro/esporta\">Esporta per un controllo</a> · il registro non si modifica.</p>\
              <h2>Ultimi eventi del centralino</h2>{}\
-             <h2>Registri di sessione conservati (solo impronta)</h2><ul>{logs}</ul>",
+             <h2>Assistenze (tecnico, cliente, macchina, inizio, fine)</h2>{aiuti}\
+             <h2>Registri di sessione già conservati (solo impronta)</h2><ul>{logs}</ul>",
             esc(&verifica),
             tabella(&["Quando", "Evento"], &rows)
         ),
@@ -710,7 +782,18 @@ pub async fn rispondi(
             }
             (Method::GET, "/console/registro") => {
                 registra_consultazione(c, &who, "registro", now, "consultazione del registro");
-                html(StatusCode::OK, registro(c, &who), None)
+                let page = req
+                    .uri()
+                    .query()
+                    .and_then(|q| {
+                        q.split('&').find_map(|p| {
+                            p.strip_prefix("pagina=")
+                                .and_then(|n| n.parse::<usize>().ok())
+                        })
+                    })
+                    .unwrap_or(1)
+                    .saturating_sub(1);
+                html(StatusCode::OK, registro(c, &who, page), None)
             }
             (Method::GET, "/console/esci") => {
                 if let Some(id) = cookie_sessione(&req) {

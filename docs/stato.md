@@ -4,6 +4,7 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 
 ## Dove siamo (28 dicembre 2026)
 
+- **Fase 0B, PIN di prova (28/12):** sul ramo `cursor/fase-0b-pin`, richiesta #61, i PIN fissi sono usciti da script, documenti e prove. I comandi vecchi che chiedono ancora `--pin` ricevono un PIN generato al momento, salvato solo in `pin-prova/` locale, fuori da Git. Le finestre attuali non chiedono PIN. `.gitignore` esclude chiavi e certificati di prova. `IRSS-aggiorna.bat` copia anche `pin-prova.ps1`; `1-controlla-pc.bat` lo elenca. `python scripts/controlla-pin.py` fallisce se torna un PIN fisso; `--prova` controlla gli schemi con cifre generate al momento e non segnala alfabeti né numeri normali. Il controllo non contiene il valore. Il repository resta pubblico: nessun segreto in commit o richiesta. Non si crea ancora l’etichetta Git e non si cambia il nome IRSS. Le analisi del 25/12 non si allegano. Prove locali su Linux (WSL): `cargo fmt`, clippy e test con e senza `sim-usb`, rilascio senza simulazione, `sim-usb` rifiutato in rilascio, documentazione e controllo PIN. Non provato sul PC Windows di Dima né con le chiavette vere. Pull request da non unire finché Dima non lo dice.
 - **Aggiornamento del PC e delle chiavette (28/12, richiesta di Dima):** nel pacchetto Windows c’è `AGGIORNA.bat`. Si avvia dalla cartella del pacchetto nuovo. Aggiorna i programmi sul PC e, se sono inserite, le chiavette già preparate. Non formatta e non tocca le chiavi in `IRSS-SIM`. CA, dati e certificato del centralino restano. Da provare sul PC di Dima con le chiavette vere. Unito con la PR #59, richiesta di Dima.
 - **Nome e controlli (28/12, richiesta di Dima):** il nome unico è TERS Industry (PR #60). README, licenza e titoli lo usano; il codice usa ancora IRSS e cambia in un lavoro dedicato. La CI fa partire le prove del codice solo se cambia il codice; il pacchetto Windows si crea su `main` o a mano.
 - **Chiavi (28/12, scelta di Dima):** per ora 2 chiavette USB normali che simulano le chiavi hardware. Le chiavi vere si comprano e si configurano alla fine, prima di lavorare con clienti veri. Il modello è da scegliere.
@@ -11,8 +12,10 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 - **Collegamento chiave e codice, fasi 1–5 su `main` (26/12, richiesta di Dima):** le PR #52–#56 sono mergiate. Sul prodotto: codice monouso, verifica sul centralino, canale cifrato e consenso, finestre con codice breve senza PIN, due o tre tecnici sulla stessa macchina. In sviluppo restano le chiavi simulate, senza PIN. Il QR del telefono resta. I comandi e i codici vecchi (`IRSS1-`, `IRSSJ-`, `qr`, `attendi`, `assisti`) restano perché la fase 7 è fuori.
 - **Fase 6 ferma (26/12):** PIV e FIDO2 veri, tocco e rimozione della YubiKey. Manca l’hardware: `PivKey::open` e l’omologo FIDO2 rifiutano finché non c’è la chiave. Non si apre un ramo finché Dima non ha le YubiKey.
 - **Fase 7 fuori (26/12, richiesta di Dima):** non si toglie il QR `IRSS1-`, l’invito `IRSSJ-`, né i comandi vecchi.
-- **Da dove ripartire:** collaudo sul PC Windows di Dima con il pacchetto `irss-prova-windows`; chiavette USB vere; dominio e HTTPS; telefoni veri; poi la fase 6 quando ci sono le YubiKey. I problemi di CI e di prova si sistemano uno alla volta.
-- **Verifica di `main` `7ea4571` (28/12, senza correzioni):** la CI GitHub [run 52196507492](https://github.com/dimakushniriuk-art/IRSS/actions/runs/52196507492) è verde: tutti e 7 i job (`documentazione`, `check` Windows, `telefono` Chromium/Firefox/WebKit, `traduzione`, `pacchetto-prova-windows`). Su `main` `8d83208` la CI era verde, compreso `pacchetto-prova-windows`. Su `f359c44` il job `check` era caduto su `rete_scarsa_sessione_reattiva` (socket Windows 10013). Su `9d99f72` era caduto `telefono (firefox)` (`page.goto` timeout 30 s). `LEGGIMI-pacchetto.txt` e `docs/collaudo-windows.md` parlano ancora di PIN e QR di assistenza. `documentazione/01-ca-e-chiavette/README.md` dice ancora che le finestre chiedono il PIN.
+- **Blocco 1 (28/12):** Dima ha chiesto di eseguire 1A, 1B, 1C e 1D di seguito sul ramo `cursor/blocco-1`, partito da `cursor/fase-0b-pin` `e34041e`. Poi ha approvato l’impostazione della revisione e chiesto le correzioni A–E, un commit per gruppo. Fase 1A: stop proprio fuori dalla coda, Ctrl+Maiusc+F12 tenuto 2 secondi, End sempre visibile, hook locali al posto di `BlockInput`. Fase 1B: consenso una sola volta, mouse e tastiera separati, risposta legata alla richiesta, rifiuto anche a coda piena, secondo tecnico senza nuovo clic. Fase 1C: la chiave del tecnico chiude solo il suo collegamento; ripresa entro `resume-secs` (120); comandi solo dopo la prima immagine; il cliente stacca il telefono anche con mouse locale bloccato. Fase 1D: REC sul cliente, registri nuovi fuori dal centralino. Revisione: se gli hook non partono il blocco non si accende; si sopprime solo il rilascio di una pressione già soppressa; End, Consenti e Rifiuta ignorano anche i tasti iniettati; dopo lo stop oscuramento e blocco non tornano; barra di sessione sempre visibile sul cliente; ciclo REC fermo a fine sessione e riallineato dopo la ripresa; sessione chiusa solo se mancano i battiti di entrambi oltre `abbandono-secs`; assistenze chiuse a pagine; date UTC in console; `inputs` fissato a `=0.1.1`. Prove locali su Linux (WSL): `cargo fmt`, clippy e test con e senza `sim-usb`, `cargo check -p irss-input --target x86_64-pc-windows-gnu`, documentazione e controllo PIN. La barra e il touch restano da provare sul PC di Dima (P7.8a–P7.8d).
+- **Fase 1D (28/12):** il tecnico registra senza chiedere il permesso. Sul PC del cliente REC resta visibile per tutta la registrazione, anche a schermo oscurato. La registrazione parte solo dopo la conferma che REC è mostrato e si ferma se la conferma si perde. Il centralino non conserva i registri nuovi di sessione: restano tecnico, cliente, macchina, inizio e fine. I registri già sul centralino non si cancellano. Il registro locale sui due PC resta. Il log giornaliero e la gestione delle chiavi per l’IT restano alla tappa 3: sul centralino non si può più rileggere chat, file o conferme di un’assistenza nuova.
+- **Da dove ripartire:** revisione del blocco 1 sul ramo `cursor/blocco-1`, richiesta #62 verso `main` da non unire finché Dima non lo dice. La #61 resta aperta e non si chiude. CI avviata a mano sul ramo per il pacchetto Windows. La 0C e la 1E restano fuori. Restano collaudo sul PC Windows di Dima con il pacchetto `irss-prova-windows`; chiavette USB vere; dominio e HTTPS; telefoni veri; poi la fase 6 quando ci sono le YubiKey. I problemi di CI e di prova si sistemano uno alla volta.
+- **Verifica di `main` `7ea4571` (28/12, senza correzioni):** la CI GitHub [run 52196507492](https://github.com/dimakushniriuk-art/IRSS/actions/runs/52196507492) è verde: tutti e 7 i job (`documentazione`, `check` Windows, `telefono` Chromium/Firefox/WebKit, `traduzione`, `pacchetto-prova-windows`). Su `main` `8d83208` la CI era verde, compreso `pacchetto-prova-windows`. Su `f359c44` il job `check` era caduto su `rete_scarsa_sessione_reattiva` (socket Windows 10013). Su `9d99f72` era caduto `telefono (firefox)` (`page.goto` timeout 30 s). Prima della fase 0B, `LEGGIMI-pacchetto.txt` e `docs/collaudo-windows.md` parlavano ancora di PIN fissi e QR di assistenza. `documentazione/01-ca-e-chiavette/README.md` diceva ancora che le finestre chiedono il PIN. Le schermate storiche del PIN restano: campo vuoto o pallini, nessuna cifra.
 
 ## Dove siamo (27 dicembre 2026)
 
@@ -48,7 +51,7 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 - **Sessione del tecnico, secondo giro (24/12, richiesta di Dima):** il video riempie la finestra senza fascia chiara; il mouse resta allineato anche se i bordi sono tagliati. Il pulsante **REC** (fotocamera e scritta insieme) è sempre in barra; un secondo clic salva da solo un file WebM, apribile su Windows. La barra è in gruppi: controlli (pausa, occhio, lucchetto, cartella), REC, vista, chat/telefono/file, End. Chat, telefono e 1:1 hanno lo stesso riquadro delle altre icone. Anche senza permesso file la cartella resta visibile. La chat a comparsa resta sotto la barra e dentro la finestra. I riepiloghi non mostrano più «istruzioni confermate». Su `main` dopo il merge di quel lavoro.
 - **CI Windows (24/12):** la PR #38 ha tolto `prelude::*` inutilizzato in `crates/ui-client/src/privacy.rs`. Il job `check (windows-latest)` torna a passare clippy `-D warnings`.
 - **Interfaccia del server (24/12, richiesta di Dima):** sul PC `irss-server.exe` da solo si chiudeva subito, perché era solo a riga di comando. Ora senza argomenti apre la finestra «IRSS - Server», crea la CA di sviluppo se manca `irss-ca-tool` nella stessa cartella, e resta acceso finché la finestra è aperta. Ascolto di laboratorio: `127.0.0.1:4433`. `avvia` resta per il terminale. `IRSS-server.bat` apre la stessa finestra. Provato con finestra vera su Linux (Xvfb). Da provare sul PC Windows di Dima.
-- **Avvio semplice su Windows (24/12, richiesta di Dima):** nel pacchetto di prova ci sono `IRSS-server.bat`, `IRSS-cliente.bat`, `IRSS-tecnico.bat` e `IRSS-aggiorna.bat`: un file per programma, CA e chiavi simulate create da sole, PIN `123456` e `222222`. `IRSS-aggiorna.bat` sostituisce i programmi dopo una modifica e lascia CA, chiavi e dati. I file `irss-cliente.cfg` e `irss-tecnico.cfg` stanno nel pacchetto e vengono riscritti dai `.bat`: senza `irss-cliente.cfg` il cliente mostra «Program not configured». Pull request #35 mergiata: `main` è a `01fda74`.
+- **Avvio semplice su Windows (24/12, richiesta di Dima):** nel pacchetto di prova ci sono `IRSS-server.bat`, `IRSS-cliente.bat`, `IRSS-tecnico.bat` e `IRSS-aggiorna.bat`: un file per programma, CA e chiavi simulate create da sole, con PIN di prova allora fissi (valori tolti, ormai bruciati). `IRSS-aggiorna.bat` sostituisce i programmi dopo una modifica e lascia CA, chiavi e dati. I file `irss-cliente.cfg` e `irss-tecnico.cfg` stanno nel pacchetto e vengono riscritti dai `.bat`: senza `irss-cliente.cfg` il cliente mostra «Program not configured». Pull request #35 mergiata: `main` è a `01fda74`.
 - **Sessione del tecnico (24/12, richiesta di Dima):** dalla barra si ferma il video senza chiudere il collegamento, si copre il monitor del cliente («Supporto remoto collegato e sta lavorando»), si bloccano mouse e touch locali e si fermano i file nei due sensi. La fotocamera registra ciò che il tecnico vede e salvava un file IVF (poi sostituito da WebM). Ricerca e testi di sicurezza non ci sono più. La chat è una finestra a comparsa, come il telefono; partecipanti e stato del mouse stanno nel menu Session della chat; il video riempie la finestra. Pull request #36 mergiata: `main` è a `7cd73e3`.
 - **Prima pagina e chat del cliente (24/12, richiesta di Dima):** la pagina del codice mostra QR, tempo, macchina e icone; i testi lunghi stanno al passaggio del mouse. La richiesta Accetta usa tre riquadri View / Control / Files. Appena il tecnico entra, sul cliente si apre la chat comune `ChatWindow` a comparsa, senza un secondo modello. Provato con finestre vere su Linux (Xvfb): QR letto, Accetta, chat nei due sensi. Da provare su Windows. Pull request #39 mergiata: `main` è a `122399c`.
 - **Chiavette complete (24/12, richiesta di Dima):** `configura-chiavetta-cliente.bat` e `configura-chiavetta-tecnico.bat` (script `scripts/configura-chiavetta.ps1`) formattano, scrivono la licenza, copiano i programmi e lo script di avvio. Cliente: `IRSS\AVVIA-CLIENTE.bat`. Tecnico: `IRSS\AVVIA-TECNICO.bat` avvia il centralino e poi il programma del tecnico. Stesse difese delle chiavette (solo USB, conferma della lettera, niente dischi interni). Da provare sul PC di Dima: questa sessione cloud non vede l’unità E:.
@@ -123,6 +126,7 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 
 | Data | Fatto | Perché |
 |---|---|---|
+| 2026-12-28 | Fase 0B: PIN fissi tolti; PIN di prova generato al momento; chiavi e certificati di prova fuori da Git; controllo automatico se torna un PIN fisso. Correzione: `pin-prova.ps1` copiato ed elencato; controllo PIN allargato e provato | Il repository è pubblico e i PIN già comparsi sono bruciati. I comandi vecchi chiedono ancora `--pin`. Senza `pin-prova.ps1` l’avvio di prova si ferma |
 | 2026-12-28 | PR #58 mergiata: `main` a `7ea4571`. Documenti delle fasi 1–5 riallineati su quel commit | Dima ha unito la sessione TERS-Chat; la PR #57 resta aperta finché non lo dice |
 | 2026-12-27 | Sessione: barra a tutta larghezza, chat in colonna a destra richiudibile, segni locali sullo schermo del tecnico | Dima ha chiesto di sostituire la sessione con il modello TERS-Chat, tenendo le funzioni già presenti nel prodotto |
 | 2026-12-26 | Fasi 1–5 del collegamento mergiate in `main` (PR #52–#56). Fase 6 ferma senza YubiKey. Fase 7 fuori | Richiesta di Dima: unire il lavoro finito; i problemi si sistemano dopo, uno alla volta |
@@ -185,26 +189,31 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 F=irss-ca-tool/sim-usb,irss-ui-client/sim-usb,irss-server/sim-usb,irss-ui-tech/sim-usb
 cargo build --workspace --features $F
 B=target/debug
+# I comandi vecchi chiedono ancora --pin. Generarlo al momento e non scriverlo nei documenti.
+# Su Windows: . .\scripts\pin-prova.ps1 ; poi Get-PinProva. Il valore resta solo in pin-prova/, fuori da Git.
+$PIN_CLIENTE='<PIN generato>'
+$PIN_TECNICO='<PIN generato>'
+$PIN_ADMIN='<PIN generato>'
 $B/irss-ca-tool init --ca ./ca --dev
-$B/irss-ca-tool prepara-chiavetta --usb /percorso/chiavetta --seriale SIM-0001 --pin 123456
-$B/irss-ca-tool emetti-macchina --ca ./ca --usb /percorso/chiavetta --pin 123456 --macchina MAC-0001 --cliente "Cliente Prova"
-$B/irss-ui-client qr --usb /percorso/chiavetta --pin 123456
+$B/irss-ca-tool prepara-chiavetta --usb /percorso/chiavetta --seriale SIM-0001 --pin $PIN_CLIENTE
+$B/irss-ca-tool emetti-macchina --ca ./ca --usb /percorso/chiavetta --pin $PIN_CLIENTE --macchina MAC-0001 --cliente "Cliente Prova"
+$B/irss-ui-client qr --usb /percorso/chiavetta --pin $PIN_CLIENTE
 $B/irss-server verifica-qr --radice ca/radice.anchor --cert /percorso/chiavetta/IRSS-SIM/machine.cert --revoche ca/revoche.crl IRSS1-...
 $B/irss-ca-tool revoca --ca ./ca --seriale <seriale del certificato>
 
 # Tappa 2: tecnico, richiesta e «Accetta» (seconda chiavetta per il tecnico)
-$B/irss-ca-tool prepara-chiavetta --usb /percorso/chiavetta-tecnico --seriale SIM-T1 --pin 222222
-$B/irss-ca-tool emetti-tecnico --ca ./ca --usb /percorso/chiavetta-tecnico --pin 222222 --nome "Mario Rossi" --ruolo "Tecnico IRSS" --clienti "Cliente Prova"
-$B/irss-server prova-sessione --ca ./ca --usb-cliente /percorso/chiavetta --pin-cliente 123456 --usb-tecnico /percorso/chiavetta-tecnico --pin-tecnico 222222
+$B/irss-ca-tool prepara-chiavetta --usb /percorso/chiavetta-tecnico --seriale SIM-T1 --pin $PIN_TECNICO
+$B/irss-ca-tool emetti-tecnico --ca ./ca --usb /percorso/chiavetta-tecnico --pin $PIN_TECNICO --nome "Mario Rossi" --ruolo "Tecnico IRSS" --clienti "Cliente Prova"
+$B/irss-server prova-sessione --ca ./ca --usb-cliente /percorso/chiavetta --pin-cliente $PIN_CLIENTE --usb-tecnico /percorso/chiavetta-tecnico --pin-tecnico $PIN_TECNICO
 ```
 
 # Tappe 3-4: centralino di rete, «Accetta» e canale cifrato (tre finestre del terminale)
 $B/irss-server avvia --ascolta 127.0.0.1:4433 --cert-server server.der --radice ca/radice.anchor --revoche ca/revoche.crl --dati ./dati
 # La chiave resta in server.key. Ai riavvii il certificato non cambia.
 # Archivio: dati/centralino.sqlite. Copie: dati/backup/. Ripristino: irss-server ripristina --dati ./dati
-$B/irss-ui-client attendi --server 127.0.0.1:4433 --cert-server server.der --usb /percorso/chiavetta --pin 123456 --radice ca/radice.anchor --revoche ca/revoche.crl
-$B/irss-ui-client qr --usb /percorso/chiavetta --pin 123456 --server 127.0.0.1:4433 --cert-server server.der
-$B/irss-ui-tech assisti --server 127.0.0.1:4433 --cert-server server.der --usb /percorso/chiavetta-tecnico --pin 222222 --radice ca/radice.anchor --revoche ca/revoche.crl --codice IRSS1-...
+$B/irss-ui-client attendi --server 127.0.0.1:4433 --cert-server server.der --usb /percorso/chiavetta --pin $PIN_CLIENTE --radice ca/radice.anchor --revoche ca/revoche.crl
+$B/irss-ui-client qr --usb /percorso/chiavetta --pin $PIN_CLIENTE --server 127.0.0.1:4433 --cert-server server.der
+$B/irss-ui-tech assisti --server 127.0.0.1:4433 --cert-server server.der --usb /percorso/chiavetta-tecnico --pin $PIN_TECNICO --radice ca/radice.anchor --revoche ca/revoche.crl --codice IRSS1-...
 # Nuovo collegamento (fase 3), chiavi simulate senza PIN. Prima: associazioni.txt in ./dati
 $B/irss-ui-client collega --server 127.0.0.1:4433 --cert-server server.der --usb /percorso/chiavetta --radice ca/radice.anchor --revoche ca/revoche.crl --si --consenti completo
 $B/irss-ui-tech collega --server 127.0.0.1:4433 --cert-server server.der --usb /percorso/chiavetta-tecnico --radice ca/radice.anchor --revoche ca/revoche.crl --codice CODICE
@@ -216,11 +225,11 @@ $B/irss-server esporta-registro --dati ./dati --uscita registro-export.txt
 
 # Console HTTPS (serve un certificato PEM; in laboratorio va bene quello del centralino se è PEM,
 # altrimenti un certificato di prova). Login con chiave amministratore, non con password.
-$B/irss-ca-tool prepara-chiavetta --usb /percorso/chiavetta-admin --seriale SIM-A1 --pin 333333
-$B/irss-ca-tool emetti-amministratore --ca ./ca --usb /percorso/chiavetta-admin --pin 333333 --nome "Dima"
+$B/irss-ca-tool prepara-chiavetta --usb /percorso/chiavetta-admin --seriale SIM-A1 --pin $PIN_ADMIN
+$B/irss-ca-tool emetti-amministratore --ca ./ca --usb /percorso/chiavetta-admin --pin $PIN_ADMIN --nome "Dima"
 $B/irss-server avvia --ascolta 127.0.0.1:4433 --cert-server server.der --radice ca/radice.anchor --revoche ca/revoche.crl --dati ./dati --console 127.0.0.1:8443 --console-cert console.pem --console-chiave console.key
 # Aprire https://127.0.0.1:8443/console , copiare la sfida, poi:
-$B/irss-server firma-console --usb /percorso/chiavetta-admin --pin 333333 --sfida HEX
+$B/irss-server firma-console --usb /percorso/chiavetta-admin --pin $PIN_ADMIN --sfida HEX
 # Incollare certificato e firma nella pagina.
 
 # Postazione CA, separata dal centralino:

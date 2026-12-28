@@ -4,7 +4,7 @@ La console del centralino è solo HTTPS. Si entra con il certificato dell’ammi
 
 Pagine: salute, macchine, tecnici, sessioni, richieste, revoche, registro. Azioni: chiudere una sessione, bloccare o sbloccare, caricare certificati e revoche già firmati.
 
-La console governa il servizio. Non legge schermo, chat, file né i registri di sessione cifrati. Ogni azione va nel registro eventi. La pagina sessioni si aggiorna da sola ogni 5 secondi.
+La console governa il servizio. Non legge schermo, chat, file né i registri di sessione cifrati. Nella pagina del registro elenca le assistenze con tecnico, cliente, macchina, inizio e fine in data e ora UTC, e i registri già conservati solo per impronta. Le assistenze chiuse si scorrono a pagine. Ogni azione va nel registro eventi. La pagina sessioni si aggiorna da sola ogni 5 secondi.
 
 In laboratorio: `https://127.0.0.1:8443/console` con un certificato PEM di prova. Il dominio pubblico resta a Dima. La pagina si adatta alla larghezza: menu a capo, tabelle con scorrimento, campi a tutta larghezza.
 
@@ -32,7 +32,7 @@ In laboratorio: `https://127.0.0.1:8443/console` con un certificato PEM di prova
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `ff6c355a570587f8afd459aa4d4c8e521b50a0e4c24db55be322be87f3f06e80`
+- Impronta dei sorgenti: `d78005ed56555676def77a91b234d08748e14d992a05dbe01a13e511e6c3d353`
 - Sorgenti: `crates/server/src/console.rs`, `crates/server`
 - Programmi: `irss-server`
 
