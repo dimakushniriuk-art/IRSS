@@ -2,6 +2,11 @@
 
 Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a ogni sessione di lavoro.
 
+## Dove siamo (27 dicembre 2026)
+
+- **Sessione allineata al modello TERS-Chat (27/12, richiesta di Dima):** sul ramo `cursor/sessione-modello-chat-f8a7` la sessione di cliente e tecnico segue il modello HTML. Barra a tutta larghezza in alto. Chat in colonna a destra (`CHAT_DOCK` 416 px), aperta all’avvio; **Hide** la riduce a una striscia (`CHAT_RAIL` 56 px) con i non letti. Il tecnico può segnare lo schermo nella sua finestra (penna, freccia, forme, testo, passi, quattro colori, annulla, cancella). I segni restano sul PC del tecnico: il canale non li porta al cliente. Restano REC, schermo privacy, blocco mouse locale, pausa video e file, secondo consenso sul mouse, telefono, traduzione, invito del collega, Termina. Provato con finestre vere su Linux (Xvfb). Da provare su Windows. Pull request da mergiare quando Dima lo dice. La PR #57 (solo documenti dopo le fasi 1–5) è ancora aperta su `main`.
+- **Bind del relay anche sul TCP (27/12):** la CI Windows della PR #58 è caduta su `RelayServer::bind` con errore 10013. QUIC aveva già un ritento; il TCP sulla stessa porta no. Ora anche quel bind riprova fino a 8 volte.
+
 ## Dove siamo (26 dicembre 2026)
 
 - **Collegamento chiave e codice, fase 5 (26/12, ok di Dima):** sul ramo `cursor/collegamento-fase5-81ca`, sopra la fase 4 (PR #55), due tecnici lavorano sulla stessa macchina. Dopo il primo collegamento il cliente registra subito un codice nuovo e lo manda solo sul canale cifrato. Il secondo tecnico entra con la propria chiave; il cliente non preme nulla e vede l’avviso. Ognuno ha un canale proprio. Tutti vedono l’elenco. Mouse e tastiera di tutti passano insieme; all’uscita di un tecnico si rilasciano solo i suoi tasti. Limite 3 tecnici. Se il codice di invito scade, se ne crea uno nuovo. L’ultimo tecnico che esce chiude l’intervento. Il vecchio invito `IRSSJ-` resta fino alla fase 7. Da qui si riparte con la fase 6. Pull request da mergiare quando Dima lo dice.
@@ -106,6 +111,8 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 
 | Data | Fatto | Perché |
 |---|---|---|
+| 2026-12-27 | Sessione: barra a tutta larghezza, chat in colonna a destra richiudibile, segni locali sullo schermo del tecnico | Dima ha chiesto di sostituire la sessione con il modello TERS-Chat, tenendo le funzioni già presenti nel prodotto |
+
 | 2026-12-26 | Fase 3 del nuovo collegamento: inoltro, consenso completo/parziale, canale TLS esistente, chiusura e ripresa con chiavi nuove | Ok di Dima: due programmi si collegano con chiavi simulate, senza cambiare ancora le finestre |
 | 2026-12-25 | Relay: chiudere un’attesa TCP chiude il socket; prova di riconnessione più larga | La CI Windows cadeva sull’handshake dopo una caduta TCP, appesa fino al tetto di 135 s |
 | 2026-12-25 | Un delta VP8 senza immagine chiave si ignora, invece di far fallire il decoder | Sulla rete scarsa ogni delta dopo un reset chiedeva un fotogramma intero; la CI Windows cadeva su `rete_scarsa` con mediana oltre 1,5 s |

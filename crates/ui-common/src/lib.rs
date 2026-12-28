@@ -1,6 +1,5 @@
 //! IRSS - parti comuni delle finestre di cliente e tecnico: caratteri di
-//! sistema e chat in stile «finestra libera» (spostabile, nascondibile,
-//! ridimensionabile, con immagini e file).
+//! sistema e chat della sessione (colonna a destra, con immagini e file).
 #![forbid(unsafe_code)]
 
 use egui::RichText;
@@ -600,8 +599,13 @@ impl ChatLog {
     }
 }
 
-/// Finestra della chat: si sposta, si ridimensiona, si riduce e si chiude;
-/// si riapre con il pulsante «Chat».
+/// Larghezza della colonna chat nella sessione, come nel modello TERS.
+pub const CHAT_DOCK: f32 = 416.0;
+
+/// Striscia per riaprire la chat: il pulsante da 40 px resta intero, con margine.
+pub const CHAT_RAIL: f32 = 56.0;
+
+/// Chat della sessione: colonna a destra, richiudibile, con immagini e file.
 #[derive(Debug)]
 pub struct ChatWindow {
     role: Role,
@@ -696,6 +700,77 @@ impl ChatWindow {
         if ui.button(label).clicked() {
             self.open = !self.open;
         }
+    }
+
+    /// Larghezza della colonna, dentro la finestra.
+    pub fn dock_width(available: f32) -> f32 {
+        CHAT_DOCK.min((available - 280.0).max(280.0))
+    }
+
+    /// Colonna a destra. `header` disegna partecipanti e stato sopra i messaggi.
+    pub fn show_dock(
+        &mut self,
+        ui: &mut egui::Ui,
+        log: &mut ChatLog,
+        enabled: bool,
+        header: impl FnOnce(&mut egui::Ui),
+    ) -> Vec<ChatAction> {
+        let mut actions = self.common(ui.ctx(), enabled);
+        self.seen = log.unread;
+        ui.horizontal(|ui| {
+            ui.label(crate::bold("Chat", 16.0));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .add(
+                        egui::Button::new(crate::bold("Hide", 13.0))
+                            .fill(theme::PANEL())
+                            .stroke(egui::Stroke::new(1.0, theme::LINE()))
+                            .corner_radius(egui::CornerRadius::same(255))
+                            .min_size(egui::vec2(64.0, 32.0)),
+                    )
+                    .on_hover_text("Hide chat")
+                    .clicked()
+                {
+                    self.open = false;
+                }
+            });
+        });
+        ui.separator();
+        header(ui);
+        ui.separator();
+        self.contents(ui, log, enabled, &mut actions);
+        actions
+    }
+
+    /// Striscia per riaprire la chat, con i messaggi non letti.
+    pub fn show_rail(&mut self, ui: &mut egui::Ui, log: &ChatLog) {
+        let unread = self.unread(log);
+        ui.vertical_centered(|ui| {
+            ui.add_space(8.0);
+            let tip = if unread > 0 {
+                format!("Open chat ({})", unread.min(99))
+            } else {
+                "Open chat".into()
+            };
+            if crate::art::icon_button(
+                ui,
+                crate::art::Icon::Chat,
+                theme::NAVY(),
+                theme::ON_ACCENT(),
+                &tip,
+            )
+            .clicked()
+            {
+                self.open = true;
+            }
+            if unread > 0 {
+                ui.label(
+                    egui::RichText::new(unread.min(99).to_string())
+                        .small()
+                        .color(theme::ACCENT()),
+                );
+            }
+        });
     }
 
     /// Disegna la finestra e restituisce le azioni richieste.

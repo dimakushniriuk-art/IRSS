@@ -1,12 +1,12 @@
 # Più tecnici sulla stessa macchina
 
-Sul nuovo collegamento, dopo il primo tecnico il cliente registra subito un codice nuovo. Quel codice arriva ai tecnici già collegati solo sul canale cifrato e compare come «Invite code» nel menu Session. Il collega lo scrive nella stessa casella del codice cliente e usa la propria chiave. Il cliente non preme nulla. Tutti vedono l’elenco. Mouse e tastiera di tutti restano attivi insieme. Limite: 3 tecnici. Se il codice scade, se ne crea uno nuovo. Quando esce l’ultimo tecnico, l’intervento finisce.
+Sul nuovo collegamento, dopo il primo tecnico il cliente registra subito un codice nuovo. Quel codice arriva ai tecnici già collegati solo sul canale cifrato e compare come «Invite code» nella colonna della chat. Il collega lo scrive nella stessa casella del codice cliente e usa la propria chiave. Il cliente non preme nulla. Tutti vedono l’elenco. Mouse e tastiera di tutti restano attivi insieme. Limite: 3 tecnici. Se il codice scade, se ne crea uno nuovo. Quando esce l’ultimo tecnico, l’intervento finisce.
 
 Il vecchio invito `IRSSJ-…` resta fino alla fase di pulizia: nuovo «Accetta», sola visione, un gettone di comando, fino a 10 tecnici.
 
 ## Schermate
 
-I partecipanti del tecnico stanno nel menu Session della chat a comparsa (`Tech Lab · command`, Release, Invite colleague).
+I partecipanti del tecnico stanno nella colonna della chat (`Participants`, Release, Invite colleague).
 
 ![Partecipanti nella chat](barra-partecipanti.png)
 
@@ -14,15 +14,13 @@ Finestra del cliente durante la stessa sessione:
 
 ![Cliente in sessione](cliente-in-sessione.png)
 
-L’invito al collega parte dal menu Session della chat (`Invite colleague`).
+L’invito al collega parte dalla colonna della chat (`Invite colleague`).
 
-![Invito dal menu Session](invito-da-ctrlk.png)
+![Invito dalla chat](invito-da-ctrlk.png)
 
-Due tecnici insieme sul nuovo collegamento, con codice di invito e schermo del cliente:
+Due tecnici insieme, con codice di invito e schermo del cliente. La schermata sotto è della sessione precedente: la colonna della chat nuova è nelle schermate sopra. La prova con due tecnici insieme sul PC Windows resta da fare.
 
 ![Due tecnici insieme](due-tecnici-insieme.png)
-
-La prova con due tecnici veri insieme sul PC Windows resta da fare.
 
 <!-- inizio-auto -->
 ## Aggiornamento automatico
@@ -30,7 +28,7 @@ La prova con due tecnici veri insieme sul PC Windows resta da fare.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `94d897899bc6bbfa9c30d0724eb1467dcf08964bedcfd0f1d885e0d7c622ec6d`
+- Impronta dei sorgenti: `7b04784943212593b9bab9f3c716e27b77d75a64e2b41e42110fcd4bc05e7a95`
 - Sorgenti: `crates/server`, `crates/ui-common`, `crates/ui-tech`, `crates/ui-client`
 - Programmi: `irss-ui-tech`, `irss-ui-client`
 

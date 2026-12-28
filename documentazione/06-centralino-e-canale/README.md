@@ -1,6 +1,6 @@
 # Centralino e canale cifrato
 
-`irss-server` senza argomenti apre la finestra e accende centralino e relay sulla stessa porta. `irss-server avvia` fa lo stesso da terminale. Il centralino fa incontrare tecnico e macchina. Il relay inoltra i pacchetti e non legge schermo, chat, file né registri di sessione.
+`irss-server` senza argomenti apre la finestra e accende centralino e relay sulla stessa porta. Se Windows rifiuta quella porta (errore 10013), il bind riprova. `irss-server avvia` fa lo stesso da terminale. Il centralino fa incontrare tecnico e macchina. Il relay inoltra i pacchetti e non legge schermo, chat, file né registri di sessione.
 
 Dopo «Accetta» i due capi aprono un canale TLS 1.3 da capo a capo, legato alle chiavi hardware (firma dell’exporter TLS). Il relay resta cieco.
 
@@ -44,7 +44,7 @@ Sessioni viste dalla console (il centralino vede i nomi, non i contenuti):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `fcc04cc75e603e58281aa9fa8a7a4abcef30dc819a838a064945af2811e2010c`
+- Impronta dei sorgenti: `3760675c2ee58a719f4174bf21fcbcf9d9d9da2b2dc2b1dec4406a3869e586c1`
 - Sorgenti: `crates/server`, `crates/transport`
 - Programmi: `irss-server`
 

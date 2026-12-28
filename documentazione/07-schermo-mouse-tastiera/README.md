@@ -14,7 +14,7 @@ Sulla macchina il filtro `InputGate` parte bloccato. Il tecnico non può abilita
 
 Dalla barra il tecnico può, senza chiudere il collegamento: fermare il video, coprire il monitor del cliente con «Supporto remoto collegato e sta lavorando», bloccare mouse e touch locali, e fermare i file nei due sensi. Il pulsante REC registra lo schermo visto, anche a video in pausa, e salva da sola un file WebM con la durata vera. Lo schermo riempie la finestra: se le proporzioni non coincidono, i bordi si tagliano e il mouse resta allineato all’immagine.
 
-Su Windows la cattura usa DXGI / Windows.Graphics.Capture. Fuori da Windows, in laboratorio, lo schermo è sintetico (gradiente e un quadrato bianco). Sul cliente, durante la sessione, la chat comune resta a comparsa sopra la pagina dei consensi.
+Su Windows la cattura usa DXGI / Windows.Graphics.Capture. Fuori da Windows, in laboratorio, lo schermo è sintetico (gradiente e un quadrato bianco). Sul cliente, durante la sessione, la chat comune sta nella colonna a destra. Il tecnico può segnare lo schermo nella sua finestra (penna, freccia, forme, testo, passi). I segni restano sul PC del tecnico e non cambiano lo schermo del cliente. Mentre la penna è accesa, mouse e tastiera non partono verso la macchina.
 
 ## Schermate
 
@@ -38,6 +38,10 @@ Le due finestre durante la sessione:
 
 ![Due finestre](due-finestre.png)
 
+Segni locali sulla finestra del tecnico:
+
+![Annotazioni locali](annotazioni-locali.png)
+
 La cattura e l’input veri su Windows restano da collaudare con Dima.
 
 <!-- inizio-auto -->
@@ -46,7 +50,7 @@ La cattura e l’input veri su Windows restano da collaudare con Dima.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `1b665fa3fbc3bb41939a8cd105205b8d7898f2f3400e5d1502fbe6ed1797e30b`
+- Impronta dei sorgenti: `7e2f730f66a9fe12cb53bc061230857d9c053ed86afb8e466efdd4945ad018cf`
 - Sorgenti: `crates/screen`, `crates/input`, `crates/ui-tech/src/viewer.rs`, `crates/ui-client/src/window.rs`
 - Programmi: `irss-ui-client`, `irss-ui-tech`
 

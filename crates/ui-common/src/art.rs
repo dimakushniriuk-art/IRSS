@@ -69,6 +69,20 @@ pub enum Icon {
     Camera,
     /// Pausa del video.
     Pause,
+    /// Annotazione sullo schermo.
+    Pen,
+    /// Selezione di un segno.
+    MarkSelect,
+    /// Rettangolo di annotazione.
+    MarkBox,
+    /// Ellisse di annotazione.
+    MarkOval,
+    /// Testo di annotazione.
+    MarkText,
+    /// Passo numerato.
+    MarkStep,
+    /// Annulla l'ultimo segno.
+    MarkUndo,
 }
 
 /// Disegna un'icona nel riquadro `rect` con il colore `color`.
@@ -310,6 +324,56 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
         Icon::Pause => {
             line(&[(8.0, 5.0), (8.0, 19.0)]);
             line(&[(16.0, 5.0), (16.0, 19.0)]);
+        }
+        Icon::Pen => {
+            line(&[
+                (5.0, 19.0),
+                (8.0, 16.0),
+                (17.0, 7.0),
+                (19.0, 9.0),
+                (10.0, 18.0),
+                (5.0, 19.0),
+            ]);
+            line(&[(15.5, 5.5), (18.5, 8.5)]);
+        }
+        Icon::MarkSelect => {
+            line(&[
+                (6.0, 4.0),
+                (6.0, 18.0),
+                (10.0, 14.0),
+                (13.0, 20.0),
+                (15.5, 19.0),
+                (12.5, 13.0),
+                (18.0, 13.0),
+                (6.0, 4.0),
+            ]);
+        }
+        Icon::MarkBox => {
+            rrect(5.0, 6.0, 19.0, 18.0, 1.5);
+        }
+        Icon::MarkOval => {
+            circle(12.0, 12.0, 7.0);
+        }
+        Icon::MarkText => {
+            line(&[(6.0, 6.0), (18.0, 6.0)]);
+            line(&[(12.0, 6.0), (12.0, 18.0)]);
+            line(&[(9.0, 18.0), (15.0, 18.0)]);
+        }
+        Icon::MarkStep => {
+            circle(12.0, 12.0, 7.5);
+            line(&[(12.0, 8.0), (12.0, 16.0)]);
+            line(&[(9.5, 10.0), (12.0, 8.0)]);
+        }
+        Icon::MarkUndo => {
+            line(&[(8.0, 7.0), (4.0, 11.0), (8.0, 15.0)]);
+            line(&[(4.0, 11.0), (14.0, 11.0)]);
+            let arc: Vec<Pos2> = (0..=12)
+                .map(|i| {
+                    let a = -0.2 + 2.4 * i as f32 / 12.0;
+                    at(14.0 + 5.0 * a.cos(), 13.5 + 5.0 * a.sin())
+                })
+                .collect();
+            p.add(Shape::line(arc, s));
         }
     }
 }

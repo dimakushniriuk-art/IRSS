@@ -4,6 +4,10 @@ Lista unica dei lavori, da aggiornare a ogni passo chiuso. Le scelte e il loro p
 
 Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per la sicurezza
 
+## Cosa resta da fare (riepilogo, 27 dicembre 2026)
+
+- [x] Sessione di cliente e tecnico allineata al modello TERS-Chat: barra a tutta larghezza, chat in colonna a destra, segni locali sullo schermo del tecnico. Restano le funzioni già presenti (richiesta di Dima, 27/12). Pull request da mergiare quando Dima lo dice.
+
 ## Cosa resta da fare (riepilogo, 26 dicembre 2026)
 
 - [x] CI per ora solo prova Windows: check Windows e pacchetto con i quattro programmi (richiesta di Dima, 26/12). Telefono e traduzione tornano perché servono a quella prova. Riproducibile, misure, fuzz e check Linux restano fuori.

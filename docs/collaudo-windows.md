@@ -141,10 +141,10 @@ Codice e consenso
 - [ ] **P7.5** Cliente: **Copy**. Tecnico: PIN `222222`, Ctrl+V nel campo del codice, **Connect to the machine**.
 - [ ] **P7.6** Cliente: compare la richiesta con «Mario Rossi», ruolo verificato, macchina e i riquadri View / Control / Files. View è acceso; Control e Files sono spenti. Premere **ACCEPT**.
 - [ ] **P7.7** Cliente: domanda per mouse e tastiera → prima **Not now**. Atteso nel tecnico: «Mouse and keyboard: not enabled», i clic non passano.
-- [ ] **P7.8** Tecnico: **Ask for control** nel menu Session della chat. Atteso: nel cliente si riapre la domanda; **ENABLE MOUSE AND KEYBOARD** → il tecnico comanda (cornice ambra), **BLOCK MOUSE AND KEYBOARD** → si ferma.
+- [ ] **P7.8** Tecnico: **Ask for control** nella colonna della chat. Atteso: nel cliente si riapre la domanda; **ENABLE MOUSE AND KEYBOARD** → il tecnico comanda (cornice ambra), **BLOCK MOUSE AND KEYBOARD** → si ferma.
 
 Chat, lingue e file
-- [ ] **P7.9** Appena la sessione è aperta, sul cliente compare da sola la chat a comparsa. Sul tecnico aprirla dalla barra. Scrivere più messaggi nei due sensi. La finestra della chat si sposta, si allarga, si riduce.
+- [ ] **P7.9** Appena la sessione è aperta, cliente e tecnico hanno la chat in colonna a destra, già aperta. Scrivere più messaggi nei due sensi. **Hide** chiude la colonna; il pulsante sulla striscia la riapre e mostra i non letti. Sul tecnico, la penna apre i segni sullo schermo: restano sulla sua finestra e il mouse non va alla macchina finché la penna è accesa.
 - [ ] **P7.9a** Tecnico: **REC** in barra (fotocamera e scritta). Atteso: il pulsante diventa rosso. Dopo qualche secondo di nuovo **REC**. Atteso: file `irss-registrazione-….webm` in `%USERPROFILE%\IRSS-ricevuti`, apribile come video, con durata vicina al tempo vero anche se il video è in pausa. Lo schermo riempie la finestra, senza fascia chiara. Chat e telefono aperti insieme non si coprono.
 - [ ] **P7.10** Incollare un'immagine con Ctrl+V (es. fatta con Win+Shift+S). Atteso: anteprima nella chat; clic sull'anteprima = immagine a grandezza piena.
 - [ ] **P7.11** Trascinare un file nella finestra (cliente→tecnico e tecnico→cliente). Atteso: arriva in `%USERPROFILE%\IRSS-ricevuti`. Annotare se il trascinamento funziona: sì / no.

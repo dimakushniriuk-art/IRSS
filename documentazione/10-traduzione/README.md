@@ -24,7 +24,7 @@ Menu lingua nella chat del cliente:
 
 ![Lingua chat cliente](lingua-chat-cliente.png)
 
-I testi di sicurezza e la ricerca Ctrl+K non ci sono più. La chat tiene l’originale e la traduzione.
+I testi di sicurezza e la ricerca Ctrl+K non ci sono più. La chat a destra tiene l’originale e la traduzione.
 
 ![Chat del tecnico](testi-sicurezza.png)
 

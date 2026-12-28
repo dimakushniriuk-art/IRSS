@@ -326,13 +326,33 @@ impl RelayServer {
         ));
         cfg.transport_config(transport_config()?);
         // Su Windows la porta effimera può cadere in un intervallo riservato (errore 10013).
+        // Vale per QUIC e, sulla stessa porta, anche per TCP: si riprova con una porta nuova.
         let mut last = None;
-        let mut bound = None;
         for _ in 0..8 {
             match Endpoint::server(cfg.clone(), addr) {
                 Ok(endpoint) => {
-                    bound = Some(endpoint);
-                    break;
+                    let local = endpoint.local_addr()?;
+                    match std::net::TcpListener::bind(local) {
+                        Ok(tcp) => {
+                            tcp.set_nonblocking(true)?;
+                            return Ok(RelayServer {
+                                endpoint,
+                                tcp,
+                                tls: tls_tcp,
+                                cert,
+                                limits: RelayLimits::default(),
+                                phone: None,
+                                health: RelayHealth::default(),
+                            });
+                        }
+                        Err(e)
+                            if e.kind() == std::io::ErrorKind::PermissionDenied
+                                || e.kind() == std::io::ErrorKind::AddrInUse =>
+                        {
+                            last = Some(e);
+                        }
+                        Err(e) => return Err(e.into()),
+                    }
                 }
                 Err(e)
                     if e.kind() == std::io::ErrorKind::PermissionDenied
@@ -343,26 +363,9 @@ impl RelayServer {
                 Err(e) => return Err(e.into()),
             }
         }
-        let endpoint = match bound {
-            Some(e) => e,
-            None => {
-                return Err(last
-                    .unwrap_or_else(|| std::io::Error::other("relay bind failed"))
-                    .into());
-            }
-        };
-        let local = endpoint.local_addr()?;
-        let tcp = std::net::TcpListener::bind(local)?;
-        tcp.set_nonblocking(true)?;
-        Ok(RelayServer {
-            endpoint,
-            tcp,
-            tls: tls_tcp,
-            cert,
-            limits: RelayLimits::default(),
-            phone: None,
-            health: RelayHealth::default(),
-        })
+        Err(last
+            .unwrap_or_else(|| std::io::Error::other("relay bind failed"))
+            .into())
     }
 
     /// Contatori aggiornati mentre il relay serve.

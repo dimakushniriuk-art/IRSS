@@ -22,11 +22,11 @@ Il cliente vede il permesso file nella richiesta:
 
 ![Cliente consente i file](cliente-consente-file.png)
 
-Barra file nella sessione del tecnico (percorso, Invia file, Scegli file, cartella, File):
+Colonna della chat del tecnico, con i comandi file in basso (percorso, Invia file, cartella):
 
 ![Barra file del tecnico](barra-file-tecnico.png)
 
-Chat del cliente con i comandi file in basso (Invia file, Scegli file, cartella):
+Chat del cliente a destra, con i comandi file in basso (Invia file, cartella):
 
 ![Chat e file del cliente](cliente-chat-e-file.png)
 
@@ -38,7 +38,7 @@ In laboratorio il trascinamento e i dialoghi di Windows restano da provare sul P
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `d9ded8c41fbca121f3670a7502c953f13bfd92c09f9330153a71d670943476bb`
+- Impronta dei sorgenti: `1324cde7e34807091d1124c5b2e0c5dfda86569617ebd87b3142f3e4af495435`
 - Sorgenti: `crates/files`, `crates/ui-common`
 - Programmi: `irss-ui-client`, `irss-ui-tech`
 

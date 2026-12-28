@@ -11,7 +11,8 @@ use irss_ui_common::art::{self, Icon};
 
 use crate::cellulare::{PhoneLink, PhonePanel};
 use irss_ui_common::{
-    ChatAction, ChatLink, ChatLog, ChatWindow, Line, Role, save_pasted_image, theme,
+    CHAT_DOCK, CHAT_RAIL, ChatAction, ChatLink, ChatLog, ChatWindow, Line, Role, save_pasted_image,
+    theme,
 };
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
@@ -157,6 +158,73 @@ pub struct Viewer {
     bar_h: f32,
     /// Alto del riquadro centrale, dove parte la barra.
     page_top: f32,
+    /// Annotazione locale sullo schermo del tecnico.
+    annotate: bool,
+    /// Segni già chiusi, in coordinate 0..=1 dello schermo remoto.
+    marks: Vec<Mark>,
+    /// Segno in corso.
+    draft: Option<Mark>,
+    mark_tool: MarkTool,
+    mark_color: u8,
+    mark_pick: Option<usize>,
+    mark_undo: Vec<Vec<Mark>>,
+    ink_text: String,
+    ink_at: Option<[f32; 2]>,
+    drag_from: Option<[f32; 2]>,
+    /// Larghezza vera della colonna chat (o della striscia).
+    chat_w: f32,
+}
+
+/// Inchiostri dell'annotazione, leggibili sullo schermo remoto.
+const INK: [egui::Color32; 4] = [
+    egui::Color32::from_rgb(0xff, 0x51, 0x47),
+    egui::Color32::from_rgb(0xff, 0xcf, 0x33),
+    egui::Color32::from_rgb(0x35, 0xbc, 0xff),
+    egui::Color32::WHITE,
+];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MarkTool {
+    Select,
+    Arrow,
+    Box,
+    Oval,
+    Pen,
+    Text,
+    Step,
+}
+
+#[derive(Clone)]
+enum Mark {
+    Pen {
+        color: u8,
+        pts: Vec<[f32; 2]>,
+    },
+    Arrow {
+        color: u8,
+        a: [f32; 2],
+        b: [f32; 2],
+    },
+    Rect {
+        color: u8,
+        a: [f32; 2],
+        b: [f32; 2],
+    },
+    Oval {
+        color: u8,
+        a: [f32; 2],
+        b: [f32; 2],
+    },
+    Text {
+        color: u8,
+        at: [f32; 2],
+        text: String,
+    },
+    Step {
+        color: u8,
+        at: [f32; 2],
+        n: u8,
+    },
 }
 
 impl Viewer {
@@ -168,8 +236,8 @@ impl Viewer {
         link: Arc<ChatLink>,
     ) -> Self {
         let mut chat = ChatWindow::new(Role::Technician, &info.machine).with_lang(&link.lang());
-        // Come il telefono: la chat parte chiusa e si apre a comparsa.
-        chat.open = false;
+        // La chat parte aperta, nella colonna a destra.
+        chat.open = true;
         if let Ok(mut s) = shared.lock() {
             let (r, g) = (info.requested, info.granted);
             if (r.control && !g.control) || (r.files && !g.files) {
@@ -213,6 +281,17 @@ impl Viewer {
             rec: None,
             bar_h: 96.0,
             page_top: 0.0,
+            annotate: false,
+            marks: Vec::new(),
+            draft: None,
+            mark_tool: MarkTool::Pen,
+            mark_color: 0,
+            mark_pick: None,
+            mark_undo: Vec::new(),
+            ink_text: String::new(),
+            ink_at: None,
+            drag_from: None,
+            chat_w: CHAT_DOCK,
         }
     }
 
@@ -736,32 +815,32 @@ impl Viewer {
         }
     }
 
-    /// Chat a comparsa, con il menu di sessione (partecipanti e comando).
-    fn chat_popup(
+    /// Colonna chat a destra, con partecipanti e stato del comando.
+    fn chat_dock(
         &mut self,
-        ctx: &egui::Context,
+        ui: &mut egui::Ui,
         active: bool,
         may: bool,
         ctl: bool,
     ) -> Vec<ChatAction> {
+        let area = ui.ctx().content_rect();
         if !self.chat.open {
-            return if let Ok(mut shared) = self.shared.lock() {
-                self.chat.show(ctx, &mut shared.log, active)
-            } else {
-                Vec::new()
-            };
+            self.chat_w = CHAT_RAIL;
+            egui::Panel::right("chat-rail-tecnico")
+                .resizable(false)
+                .exact_size(CHAT_RAIL)
+                .frame(
+                    egui::Frame::new()
+                        .fill(theme::SIDE())
+                        .inner_margin(egui::Margin::symmetric(6, 8)),
+                )
+                .show(ui, |ui| {
+                    if let Ok(shared) = self.shared.lock() {
+                        self.chat.show_rail(ui, &shared.log);
+                    }
+                });
+            return Vec::new();
         }
-        let mut actions = Vec::new();
-        let mut open = true;
-        let area = ctx.content_rect();
-        let top = popup_top(self.page_top.max(area.top()), self.bar_h);
-        let max_w = (area.width() - 24.0).clamp(280.0, 560.0);
-        let chat_w = 500.0_f32.min(max_w);
-        let max_h = (area.bottom() - top - 12.0).max(160.0);
-        let chat_area = egui::Rect::from_min_max(
-            egui::pos2(area.left() + 8.0, top),
-            egui::pos2(area.right() - 8.0, area.bottom() - 8.0),
-        );
         let mut party_click = None;
         let mut invite = None;
         let mut party = None;
@@ -784,25 +863,30 @@ impl Viewer {
                 "View only: another technician has the command".into()
             }
             None if !may => "View only: the customer did not grant mouse and keyboard".into(),
+            None if self.annotate => "Annotating · mouse stays on this PC".into(),
             None if !ctl => "Mouse blocked · Ask for control".into(),
             None if self.remote_focus => "Controlling · click outside to take back".into(),
             None => "Click the screen to control".into(),
         };
         let mut ask = false;
-        egui::Window::new(format!("Chat with {}", self.info.machine))
-            .id(egui::Id::unique("chat-tecnico"))
-            .open(&mut open)
-            .collapsible(true)
+        let dock = ChatWindow::dock_width(area.width());
+        let shown = egui::Panel::right("chat-tecnico")
             .resizable(true)
-            .constrain(true)
-            .constrain_to(chat_area)
-            .max_size([max_w, max_h])
-            .default_size([chat_w, max_h.min(520.0)])
-            .default_pos(egui::pos2(chat_area.right() - chat_w - 4.0, top))
-            .show(ctx, |ui| {
-                egui::CollapsingHeader::new("Session")
-                    .default_open(true)
-                    .show(ui, |ui| {
+            .default_size(dock)
+            .min_size(280.0)
+            .max_size((area.width() - 280.0).max(280.0))
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::SIDE())
+                    .inner_margin(egui::Margin::symmetric(12, 10)),
+            )
+            .show(ui, |ui| {
+                if let Ok(mut shared) = self.shared.lock() {
+                    self.chat.show_dock(ui, &mut shared.log, active, |ui| {
+                        ui.label(irss_ui_common::bold(
+                            format!("{} · {}", self.info.customer, self.info.machine),
+                            14.0,
+                        ));
                         if let Some(party) = &party {
                             party_click = irss_ui_common::party::bar(ui, party, false, &me);
                         }
@@ -818,13 +902,13 @@ impl Viewer {
                         if active && may && !ctl && ui.button("Ask for control").clicked() {
                             ask = true;
                         }
-                    });
-                ui.separator();
-                if let Ok(mut shared) = self.shared.lock() {
-                    actions = self.chat.show_in(ui, &mut shared.log, active);
+                    })
+                } else {
+                    Vec::new()
                 }
             });
-        self.chat.open = open;
+        self.chat_w = shown.response.rect.width();
+        let actions = shown.inner;
         if ask {
             self.ask_control();
         }
@@ -842,6 +926,432 @@ impl Viewer {
             s.repaint();
         }
         actions
+    }
+
+    fn ink_color(color: u8) -> egui::Color32 {
+        INK[usize::from(color).min(INK.len() - 1)]
+    }
+
+    fn image_pos(image: egui::Rect, [x, y]: [f32; 2]) -> egui::Pos2 {
+        egui::pos2(
+            image.left() + x * image.width(),
+            image.top() + y * image.height(),
+        )
+    }
+
+    /// Disegna i segni sull'immagine remota. Restano solo su questo PC.
+    fn paint_marks(&self, painter: &egui::Painter, image: egui::Rect) {
+        let paint = |mark: &Mark, selected: bool| {
+            let color = Self::ink_color(match mark {
+                Mark::Pen { color, .. }
+                | Mark::Arrow { color, .. }
+                | Mark::Rect { color, .. }
+                | Mark::Oval { color, .. }
+                | Mark::Text { color, .. }
+                | Mark::Step { color, .. } => *color,
+            });
+            let stroke = egui::Stroke::new(if selected { 3.5 } else { 2.5 }, color);
+            match mark {
+                Mark::Pen { pts, .. } if pts.len() >= 2 => {
+                    let line: Vec<egui::Pos2> =
+                        pts.iter().map(|p| Self::image_pos(image, *p)).collect();
+                    painter.add(egui::Shape::line(line, stroke));
+                }
+                Mark::Arrow { a, b, .. } => {
+                    let a = Self::image_pos(image, *a);
+                    let b = Self::image_pos(image, *b);
+                    painter.line_segment([a, b], stroke);
+                    let d = b - a;
+                    let len = d.length().max(1.0);
+                    let u = d / len;
+                    let n = egui::vec2(-u.y, u.x);
+                    let head = 12.0;
+                    painter.line_segment([b, b - u * head + n * 5.0], stroke);
+                    painter.line_segment([b, b - u * head - n * 5.0], stroke);
+                }
+                Mark::Rect { a, b, .. } => {
+                    let rect = egui::Rect::from_two_pos(
+                        Self::image_pos(image, *a),
+                        Self::image_pos(image, *b),
+                    );
+                    painter.rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Middle);
+                }
+                Mark::Oval { a, b, .. } => {
+                    let rect = egui::Rect::from_two_pos(
+                        Self::image_pos(image, *a),
+                        Self::image_pos(image, *b),
+                    );
+                    let c = rect.center();
+                    let rx = rect.width() * 0.5;
+                    let ry = rect.height() * 0.5;
+                    let pts: Vec<egui::Pos2> = (0..=32)
+                        .map(|i| {
+                            let t = std::f32::consts::TAU * i as f32 / 32.0;
+                            egui::pos2(c.x + rx * t.cos(), c.y + ry * t.sin())
+                        })
+                        .collect();
+                    painter.add(egui::Shape::line(pts, stroke));
+                }
+                Mark::Text { at, text, .. } => {
+                    painter.text(
+                        Self::image_pos(image, *at),
+                        egui::Align2::LEFT_TOP,
+                        text,
+                        egui::FontId::proportional(16.0),
+                        color,
+                    );
+                }
+                Mark::Step { at, n, .. } => {
+                    let c = Self::image_pos(image, *at);
+                    painter.circle_filled(c, 11.0, color);
+                    painter.text(
+                        c,
+                        egui::Align2::CENTER_CENTER,
+                        n.to_string(),
+                        egui::FontId::proportional(13.0),
+                        egui::Color32::from_rgb(0x17, 0x17, 0x17),
+                    );
+                }
+                Mark::Pen { .. } => {}
+            }
+        };
+        for (i, mark) in self.marks.iter().enumerate() {
+            paint(mark, self.mark_pick == Some(i));
+        }
+        if let Some(draft) = &self.draft {
+            paint(draft, false);
+        }
+    }
+
+    fn remember_marks(&mut self) {
+        self.mark_undo.push(self.marks.clone());
+        if self.mark_undo.len() > 40 {
+            self.mark_undo.remove(0);
+        }
+    }
+
+    fn undo_marks(&mut self) {
+        if let Some(prev) = self.mark_undo.pop() {
+            self.marks = prev;
+            self.draft = None;
+            self.mark_pick = None;
+            self.ink_at = None;
+        }
+    }
+
+    fn commit_draft(&mut self) {
+        if let Some(draft) = self.draft.take() {
+            let keep = match &draft {
+                Mark::Pen { pts, .. } => pts.len() >= 2,
+                Mark::Arrow { a, b, .. } | Mark::Rect { a, b, .. } | Mark::Oval { a, b, .. } => {
+                    (a[0] - b[0]).abs() + (a[1] - b[1]).abs() > 0.01
+                }
+                Mark::Text { text, .. } => !text.trim().is_empty(),
+                Mark::Step { .. } => true,
+            };
+            if keep {
+                self.remember_marks();
+                self.marks.push(draft);
+            }
+        }
+    }
+
+    fn hit_mark(mark: &Mark, p: [f32; 2]) -> bool {
+        let near = |a: [f32; 2]| (a[0] - p[0]).hypot(a[1] - p[1]) < 0.03;
+        match mark {
+            Mark::Pen { pts, .. } => pts.iter().any(|q| near(*q)),
+            Mark::Arrow { a, b, .. } => {
+                near(*a) || near(*b) || near([(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5])
+            }
+            Mark::Rect { a, b, .. } | Mark::Oval { a, b, .. } => {
+                let min_x = a[0].min(b[0]) - 0.02;
+                let max_x = a[0].max(b[0]) + 0.02;
+                let min_y = a[1].min(b[1]) - 0.02;
+                let max_y = a[1].max(b[1]) + 0.02;
+                p[0] >= min_x && p[0] <= max_x && p[1] >= min_y && p[1] <= max_y
+            }
+            Mark::Text { at, .. } | Mark::Step { at, .. } => {
+                near(*at) || (at[0] - p[0]).abs() < 0.08 && (p[1] - at[1]).abs() < 0.04
+            }
+        }
+    }
+
+    fn shift_mark(mark: &mut Mark, dx: f32, dy: f32) {
+        let shift = |p: &mut [f32; 2]| {
+            p[0] = (p[0] + dx).clamp(0.0, 1.0);
+            p[1] = (p[1] + dy).clamp(0.0, 1.0);
+        };
+        match mark {
+            Mark::Pen { pts, .. } => pts.iter_mut().for_each(shift),
+            Mark::Arrow { a, b, .. } | Mark::Rect { a, b, .. } | Mark::Oval { a, b, .. } => {
+                shift(a);
+                shift(b);
+            }
+            Mark::Text { at, .. } | Mark::Step { at, .. } => shift(at),
+        }
+    }
+
+    fn next_step(&self) -> u8 {
+        self.marks
+            .iter()
+            .filter_map(|m| match m {
+                Mark::Step { n, .. } => Some(*n),
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0)
+            .saturating_add(1)
+            .min(99)
+    }
+
+    fn place_text(&mut self) {
+        let text = self.ink_text.trim().to_owned();
+        if let Some(at) = self.ink_at.take()
+            && !text.is_empty()
+        {
+            self.remember_marks();
+            self.marks.push(Mark::Text {
+                color: self.mark_color,
+                at,
+                text: text.chars().take(120).collect(),
+            });
+        }
+        self.ink_text.clear();
+    }
+
+    fn annotate_pointer(&mut self, resp: &egui::Response, image: egui::Rect) {
+        let Some(p) = resp.interact_pointer_pos() else {
+            if resp.drag_stopped() {
+                self.commit_draft();
+                self.drag_from = None;
+            }
+            return;
+        };
+        if !image.contains(p) && !resp.dragged() && !resp.drag_stopped() {
+            return;
+        }
+        let at = Self::mark_at(p, image);
+        match self.mark_tool {
+            MarkTool::Pen => {
+                if resp.drag_started() || resp.clicked() {
+                    self.draft = Some(Mark::Pen {
+                        color: self.mark_color,
+                        pts: vec![at],
+                    });
+                } else if resp.dragged()
+                    && let Some(Mark::Pen { pts, .. }) = &mut self.draft
+                {
+                    pts.push(at);
+                }
+                if resp.drag_stopped() || (resp.clicked() && !resp.dragged()) {
+                    self.commit_draft();
+                }
+            }
+            MarkTool::Arrow | MarkTool::Box | MarkTool::Oval => {
+                if resp.drag_started() || resp.clicked() {
+                    self.drag_from = Some(at);
+                    self.draft = Some(Self::shape_mark(self.mark_tool, self.mark_color, at, at));
+                } else if resp.dragged()
+                    && let Some(start) = self.drag_from
+                {
+                    self.draft = Some(Self::shape_mark(self.mark_tool, self.mark_color, start, at));
+                }
+                if resp.drag_stopped() {
+                    self.commit_draft();
+                    self.drag_from = None;
+                }
+            }
+            MarkTool::Text => {
+                if resp.clicked() {
+                    self.place_text();
+                    self.ink_at = Some(at);
+                    self.ink_text.clear();
+                }
+            }
+            MarkTool::Step => {
+                if resp.clicked() {
+                    self.remember_marks();
+                    self.marks.push(Mark::Step {
+                        color: self.mark_color,
+                        at,
+                        n: self.next_step(),
+                    });
+                }
+            }
+            MarkTool::Select => {
+                if resp.drag_started() || resp.clicked() {
+                    self.mark_pick = self.marks.iter().rposition(|mark| Self::hit_mark(mark, at));
+                    self.drag_from = self.mark_pick.map(|_| at);
+                    if self.mark_pick.is_some() && resp.drag_started() {
+                        self.remember_marks();
+                    }
+                } else if resp.dragged()
+                    && let (Some(i), Some(from)) = (self.mark_pick, self.drag_from)
+                {
+                    if let Some(mark) = self.marks.get_mut(i) {
+                        Self::shift_mark(mark, at[0] - from[0], at[1] - from[1]);
+                    }
+                    self.drag_from = Some(at);
+                }
+                if resp.drag_stopped() {
+                    self.drag_from = None;
+                }
+            }
+        }
+    }
+
+    fn shape_mark(tool: MarkTool, color: u8, a: [f32; 2], b: [f32; 2]) -> Mark {
+        match tool {
+            MarkTool::Box => Mark::Rect { color, a, b },
+            MarkTool::Oval => Mark::Oval { color, a, b },
+            _ => Mark::Arrow { color, a, b },
+        }
+    }
+
+    fn paint_ink_tools(&mut self, ui: &mut egui::Ui, visible: egui::Rect) {
+        let tools = [
+            (MarkTool::Select, Icon::MarkSelect, "Select and move"),
+            (MarkTool::Arrow, Icon::Arrow, "Arrow"),
+            (MarkTool::Box, Icon::MarkBox, "Rectangle"),
+            (MarkTool::Oval, Icon::MarkOval, "Ellipse"),
+            (MarkTool::Pen, Icon::Pen, "Freehand"),
+            (MarkTool::Text, Icon::MarkText, "Text"),
+            (MarkTool::Step, Icon::MarkStep, "Numbered step"),
+        ];
+        let width = 7.0 * 36.0 + 5.0 * 36.0 + 28.0;
+        let origin = egui::pos2(visible.center().x - width * 0.5, visible.bottom() - 52.0);
+        egui::Area::new(egui::Id::unique("ink-tools"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(origin)
+            .show(ui.ctx(), |ui| {
+                egui::Frame::new()
+                    .fill(theme::PANEL())
+                    .stroke(egui::Stroke::new(1.0, theme::LINE()))
+                    .corner_radius(egui::CornerRadius::same(20))
+                    .inner_margin(egui::Margin::symmetric(6, 4))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 2.0;
+                            for (tool, icon, tip) in tools {
+                                if ink_button(ui, icon, self.mark_tool == tool, tip).clicked() {
+                                    self.place_text();
+                                    self.commit_draft();
+                                    self.mark_tool = tool;
+                                }
+                            }
+                            let color = Self::ink_color(self.mark_color);
+                            let (rect, resp) = ui
+                                .allocate_exact_size(egui::vec2(32.0, 32.0), egui::Sense::click());
+                            ui.painter().circle_filled(rect.center(), 8.0, color);
+                            ui.painter().circle_stroke(
+                                rect.center(),
+                                8.0,
+                                egui::Stroke::new(1.0, theme::LINE()),
+                            );
+                            if resp
+                                .on_hover_text("Change color")
+                                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                .clicked()
+                            {
+                                self.mark_color = (self.mark_color + 1) % 4;
+                            }
+                            if ink_button(ui, Icon::MarkUndo, false, "Undo").clicked() {
+                                self.undo_marks();
+                            }
+                            if ink_button(ui, Icon::Close, false, "Delete selected").clicked()
+                                && let Some(i) = self.mark_pick
+                                && i < self.marks.len()
+                            {
+                                self.remember_marks();
+                                self.marks.remove(i);
+                                self.mark_pick = None;
+                            }
+                            if ui
+                                .add_enabled(
+                                    !self.marks.is_empty(),
+                                    egui::Button::new("Clear").min_size(egui::vec2(0.0, 32.0)),
+                                )
+                                .on_hover_text("Clear all annotations")
+                                .clicked()
+                            {
+                                self.remember_marks();
+                                self.marks.clear();
+                                self.draft = None;
+                                self.mark_pick = None;
+                            }
+                            if ink_button(ui, Icon::Check, true, "Finish annotating").clicked() {
+                                self.place_text();
+                                self.commit_draft();
+                                self.annotate = false;
+                            }
+                        });
+                    });
+            });
+        let ctx = ui.ctx();
+        if !ctx.egui_wants_keyboard_input() {
+            let undo = ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Z));
+            let delete = ctx
+                .input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace));
+            if undo {
+                self.undo_marks();
+            }
+            if delete
+                && let Some(i) = self.mark_pick
+                && i < self.marks.len()
+            {
+                self.remember_marks();
+                self.marks.remove(i);
+                self.mark_pick = None;
+            }
+        }
+    }
+
+    fn paint_ink_text(&mut self, ui: &mut egui::Ui, image: egui::Rect) {
+        let Some(at) = self.ink_at else {
+            return;
+        };
+        let pos = Self::image_pos(image, at);
+        let mut commit = false;
+        egui::Area::new(egui::Id::unique("ink-text"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(pos)
+            .show(ui.ctx(), |ui| {
+                let edit = ui.add(
+                    egui::TextEdit::singleline(&mut self.ink_text)
+                        .hint_text("Type here…")
+                        .desired_width(180.0)
+                        .char_limit(120),
+                );
+                edit.request_focus();
+                if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    commit = true;
+                }
+            });
+        if commit {
+            self.place_text();
+        }
+    }
+
+    /// Avviso di annotazione, leggibile su uno schermo chiaro o scuro.
+    fn paint_annotate_hint(painter: &egui::Painter, visible: egui::Rect) {
+        let galley = painter.layout_no_wrap(
+            "Annotating · mouse stays on this PC".to_owned(),
+            egui::FontId::proportional(13.0),
+            egui::Color32::WHITE,
+        );
+        let pad = egui::vec2(8.0, 5.0);
+        let origin = visible.left_top() + egui::vec2(10.0, 10.0);
+        let rect = egui::Rect::from_min_size(origin, galley.size() + pad * 2.0);
+        painter.rect_filled(rect, 6.0, egui::Color32::from_black_alpha(190));
+        painter.galley(origin + pad, galley, egui::Color32::WHITE);
+    }
+
+    /// Punto del tratto, in coordinate 0..=1 dell'immagine.
+    fn mark_at(p: egui::Pos2, image: egui::Rect) -> [f32; 2] {
+        [
+            ((p.x - image.left()) / image.width().max(1.0)).clamp(0.0, 1.0),
+            ((p.y - image.top()) / image.height().max(1.0)).clamp(0.0, 1.0),
+        ]
     }
 
     /// Disegna la sessione. A sessione chiusa restituisce la scelta del tecnico.
@@ -912,10 +1422,17 @@ impl Viewer {
             return self.summary(ui, reason, elapsed, files_in, files_out);
         }
 
-        // Schermo del cliente a tutta finestra. Chat e telefono sono finestre
-        // a comparsa, come su TeamViewer: non tolgono spazio all'immagine.
-        // Partecipanti e stato del mouse stanno nel menu Session della chat.
-        let mut actions = Vec::new();
+        // Colonna chat a destra, poi lo schermo nel riquadro che resta.
+        // Partecipanti e stato del mouse stanno sopra i messaggi.
+        let unread = self.chat.unread(&shared.log);
+        let video_on = shared.session.video;
+        let me = shared.me.clone();
+        drop(shared);
+        self.chat.set_files(self.link.files_ui());
+        // Barra a tutta larghezza, poi chat a destra, poi lo schermo.
+        self.page_top = ctx.content_rect().top();
+        self.bar_h = self.toolbar(ui, active, may, elapsed, rate, unread);
+        let mut actions = self.chat_dock(ui, active, may, ctl);
         let mut central = None;
         let mut page_top = ctx.content_rect().top();
         egui::CentralPanel::default()
@@ -923,7 +1440,7 @@ impl Viewer {
             .show(ui, |ui| {
                 let full = ui.max_rect();
                 page_top = full.top();
-                // Video a tutta finestra: la barra resta sopra, in primo piano.
+                // Video nel riquadro rimasto: la barra resta sopra, in primo piano.
                 let screen_rect = full;
                 let mut ui = ui.new_child(
                     egui::UiBuilder::new()
@@ -933,7 +1450,11 @@ impl Viewer {
                 ui.set_clip_rect(screen_rect.expand(4.0));
                 let ui = &mut ui;
                 let panel = ui.max_rect();
-                let Some(tex) = &self.tex else {
+                let Some((tex_id, img)) = self
+                    .tex
+                    .as_ref()
+                    .map(|tex| (tex.id(), tex.resolution_vec2()))
+                else {
                     ui.centered_and_justified(|ui| {
                         ui.label(
                             egui::RichText::new(if active {
@@ -947,7 +1468,6 @@ impl Viewer {
                     central = Some((panel, panel, panel, ui.layer_id(), false));
                     return;
                 };
-                let img = tex.resolution_vec2();
                 let sense = egui::Sense::click_and_drag();
                 let clip = ui.clip_rect();
                 let (resp, image_rect) = if self.real_size {
@@ -960,7 +1480,7 @@ impl Viewer {
                         .auto_shrink(false)
                         .scroll_source(source)
                         .show(ui, |ui| {
-                            ui.add(egui::Image::new((tex.id(), img)).sense(sense))
+                            ui.add(egui::Image::new((tex_id, img)).sense(sense))
                         })
                         .inner;
                     let image_rect = resp.rect;
@@ -971,7 +1491,7 @@ impl Viewer {
                     let (rect, resp) = ui.allocate_exact_size(avail, sense);
                     let image_rect = cover_rect(rect, img);
                     ui.painter().with_clip_rect(rect).image(
-                        tex.id(),
+                        tex_id,
                         image_rect,
                         egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
                         egui::Color32::WHITE,
@@ -990,7 +1510,13 @@ impl Viewer {
                     egui::Stroke::new(w, c),
                     egui::StrokeKind::Inside,
                 );
-                let video_on = shared.session.video;
+                self.paint_marks(&ui.painter().with_clip_rect(visible), image_rect);
+                if self.annotate && active {
+                    self.annotate_pointer(&resp, image_rect);
+                    Self::paint_annotate_hint(ui.painter(), visible);
+                    self.paint_ink_tools(ui, visible);
+                    self.paint_ink_text(ui, image_rect);
+                }
                 if active && !video_on {
                     ui.painter()
                         .rect_filled(visible, 4.0, egui::Color32::from_black_alpha(160));
@@ -1002,48 +1528,32 @@ impl Viewer {
                         egui::Color32::WHITE,
                     );
                 }
-                if (resp.clicked() || resp.drag_started()) && ctl && active {
+                if (resp.clicked() || resp.drag_started()) && ctl && active && !self.annotate {
                     self.remote_focus = true;
                     ui.memory_mut(|m| m.stop_text_input());
                 }
                 if self.remote_focus
                     && let Some(p) = self.pointer
-                    && !shared.me.is_empty()
+                    && !me.is_empty()
                 {
                     ui.painter().text(
                         p + egui::vec2(12.0, 14.0),
                         egui::Align2::LEFT_TOP,
-                        &shared.me,
+                        &me,
                         egui::FontId::proportional(12.0),
                         theme::ACCENT(),
                     );
                 }
                 central = Some((panel, image_rect, visible, ui.layer_id(), true));
             });
-        let unread = self.chat.unread(&shared.log);
-        drop(shared);
         if active {
             self.capture_record_frame(&ctx);
         } else {
             self.finish_record();
         }
-        let panel = central.map_or(ctx.content_rect(), |c| c.0);
-
-        // La barra sta in primo piano sopra il video a tutta finestra.
-        let bar_area = egui::Rect::from_min_max(egui::pos2(panel.left(), page_top), panel.max);
         self.page_top = page_top;
-        self.bar_h = self.toolbar(&ctx, bar_area, active, may, elapsed, rate, unread);
-        self.chat.set_files(self.link.files_ui());
-        actions.append(&mut self.chat_popup(&ctx, active, may, ctl));
         if active {
-            let top = popup_top(self.page_top.max(ctx.content_rect().top()), self.bar_h);
-            let chat_w = if self.chat.open {
-                let max_w = (ctx.content_rect().width() - 24.0).clamp(280.0, 560.0);
-                500.0_f32.min(max_w)
-            } else {
-                0.0
-            };
-            let a = self.phone.window(&ctx, top, chat_w);
+            let a = self.phone.window(&ctx, self.page_top + 8.0, self.chat_w);
             self.phone_out.extend(a);
         }
         actions.append(&mut self.phone_out);
@@ -1075,6 +1585,7 @@ impl Viewer {
             && ctl
             && active
             && !modal_open
+            && !self.annotate
         {
             let over = |p: egui::Pos2| visible.contains(p) && ctx.layer_id_at(p) == Some(layer);
             // Clic fuori dallo schermo: mouse e tastiera tornano al tecnico.
@@ -1186,12 +1697,11 @@ impl Viewer {
         None
     }
 
-    /// Barra mobile sopra lo schermo.
+    /// Barra della sessione, a tutta larghezza sopra schermo e chat.
     #[allow(clippy::too_many_arguments)]
     fn toolbar(
         &mut self,
-        ctx: &egui::Context,
-        panel: egui::Rect,
+        ui: &mut egui::Ui,
         active: bool,
         may: bool,
         elapsed: Duration,
@@ -1201,25 +1711,20 @@ impl Viewer {
         let g = self.info.granted;
         // Sotto ~1400 px «Ask for control» diventa icona: i pulsanti TERS sono più
         // larghi e, altrimenti, End finisce sulla riga sotto.
-        let compact = panel.width() < 1400.0;
-        let bar = egui::Area::new(egui::Id::unique("barra-sessione"))
-            .order(egui::Order::Foreground)
-            .pivot(egui::Align2::CENTER_TOP)
-            .fixed_pos(egui::pos2(panel.center().x, panel.top() + 8.0))
-            .show(ctx, |ui| {
-                ui.set_max_width((panel.width() - 16.0).max(200.0));
+        let compact = ui.ctx().content_rect().width() < 1400.0;
+        let bar = egui::Panel::top("barra-sessione")
+            .frame(
                 egui::Frame::new()
                     .fill(theme::PANEL())
-                    .corner_radius(egui::CornerRadius::same(26))
-                    .inner_margin(egui::Margin { left: 10, right: 8, top: 7, bottom: 7 })
-                    .shadow(egui::Shadow {
-                        offset: [0, 8],
-                        blur: 28,
-                        spread: 0,
-                        color: egui::Color32::from_rgba_premultiplied(0x0D, 0x0D, 0x0D, 0x30),
-                    })
-                    .show(ui, |ui| {
-                        ui.horizontal_wrapped(|ui| {
+                    .inner_margin(egui::Margin {
+                        left: 10,
+                        right: 8,
+                        top: 7,
+                        bottom: 7,
+                    }),
+            )
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
                             let (r, _) =
                                 ui.allocate_exact_size(egui::vec2(44.0, 40.0), egui::Sense::hover());
                             art::machine(
@@ -1452,6 +1957,45 @@ impl Viewer {
                             {
                                 self.real_size = !self.real_size;
                             }
+                            if bar_tool(
+                                ui,
+                                Icon::Pen,
+                                self.annotate,
+                                theme::NAVY(),
+                                if self.annotate {
+                                    "Stop annotating"
+                                } else {
+                                    "Annotate screen"
+                                },
+                            )
+                            .clicked()
+                            {
+                                self.annotate = !self.annotate;
+                                if self.annotate {
+                                    self.take_back();
+                                } else {
+                                    self.place_text();
+                                    self.commit_draft();
+                                }
+                            }
+                            if !self.marks.is_empty()
+                                && ui
+                                    .add(
+                                        egui::Button::new(irss_ui_common::bold("Clear", 13.0))
+                                            .fill(theme::PANEL())
+                                            .stroke(egui::Stroke::new(1.0, theme::LINE()))
+                                            .corner_radius(egui::CornerRadius::same(13))
+                                            .min_size(egui::vec2(0.0, 40.0)),
+                                    )
+                                    .on_hover_text("Clear annotations")
+                                    .clicked()
+                            {
+                                self.remember_marks();
+                                self.marks.clear();
+                                self.draft = None;
+                                self.mark_pick = None;
+                                self.ink_at = None;
+                            }
                             ui.separator();
                             let chat = bar_tool(ui, Icon::Chat, self.chat.open, theme::NAVY(), "Chat");
                             if unread > 0 && !self.chat.open {
@@ -1559,8 +2103,7 @@ impl Viewer {
                             } else if ui.add(theme::primary("Summary", 14.0).min_size(egui::vec2(0.0, 40.0))).clicked() {
                                 self.show_summary = true;
                             }
-                        });
-                    });
+                });
             });
         bar.response.rect.height()
     }
@@ -1828,15 +2371,30 @@ impl Viewer {
     }
 }
 
-/// Alto della chat a comparsa: sotto la barra, così il titolo resta visibile.
-fn popup_top(page_top: f32, bar_h: f32) -> f32 {
-    page_top + 8.0 + bar_h.max(56.0) + 12.0
-}
-
 impl Drop for Viewer {
     fn drop(&mut self) {
         self.finish_record();
     }
+}
+
+/// Pulsante piccolo della barra di annotazione.
+fn ink_button(ui: &mut egui::Ui, icon: Icon, on: bool, tip: &str) -> egui::Response {
+    let (fill, fg) = if on {
+        (theme::NAVY(), theme::ON_ACCENT())
+    } else {
+        (theme::PANEL(), theme::TEXT())
+    };
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(32.0, 32.0), egui::Sense::click());
+    let fill = if resp.hovered() {
+        fill.gamma_multiply(0.92)
+    } else {
+        fill
+    };
+    ui.painter()
+        .rect_filled(rect, egui::CornerRadius::same(16), fill);
+    art::paint_icon(ui.painter(), rect.shrink(7.0), icon, fg);
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(tip)
 }
 
 /// Icona 40×40 della barra, con bordo, così si vede che si può cliccare.
@@ -2121,10 +2679,27 @@ mod tests {
     }
 
     #[test]
-    fn la_chat_parte_sotto_la_barra() {
-        let top = popup_top(48.0, 54.0);
-        assert!(top > 48.0 + 8.0 + 54.0);
-        assert_eq!(top, 48.0 + 8.0 + 56.0 + 12.0);
+    fn la_colonna_chat_lascia_spazio_allo_schermo() {
+        assert_eq!(ChatWindow::dock_width(1440.0), CHAT_DOCK);
+        assert!(ChatWindow::dock_width(500.0) <= 280.0);
+        assert!(ChatWindow::dock_width(500.0) >= 280.0);
+    }
+
+    #[test]
+    fn il_tratto_resta_sull_immagine() {
+        let image = egui::Rect::from_min_size(egui::pos2(10.0, 20.0), egui::vec2(100.0, 50.0));
+        let [x, y] = Viewer::mark_at(egui::pos2(60.0, 45.0), image);
+        assert!((x - 0.5).abs() < 0.001);
+        assert!((y - 0.5).abs() < 0.001);
+        let [x0, y0] = Viewer::mark_at(egui::pos2(0.0, 0.0), image);
+        assert_eq!([x0, y0], [0.0, 0.0]);
+        let step = Mark::Step {
+            color: 0,
+            at: [0.5, 0.5],
+            n: 1,
+        };
+        assert!(Viewer::hit_mark(&step, [0.5, 0.5]));
+        assert!(!Viewer::hit_mark(&step, [0.1, 0.1]));
     }
 
     #[test]

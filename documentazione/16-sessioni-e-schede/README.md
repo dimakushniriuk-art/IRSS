@@ -28,7 +28,7 @@ Cronologia nel programma del tecnico:
 
 ![Cronologia tecnico](cronologia-tecnico.png)
 
-Indicatori della sessione (vedere, comando, file, schermo, Termina):
+Indicatori della sessione (vedere, comando, file, schermo, chat a destra, Termina):
 
 ![Indicatori sessione](indicatori-sessione.png)
 
@@ -38,7 +38,7 @@ Indicatori della sessione (vedere, comando, file, schermo, Termina):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `71a908efc3e32e0b59b419bee52985349ee4cc0514af09cf1d75b6276b4a8065`
+- Impronta dei sorgenti: `08acf6a97c7e6acfd5aa30d64ccbfe324617f64172d891bb21c7bb58db2b6395`
 - Sorgenti: `crates/server`, `crates/transport`, `crates/ui-tech`
 - Programmi: `irss-server`, `irss-ui-tech`
 

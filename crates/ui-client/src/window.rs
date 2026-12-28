@@ -434,8 +434,40 @@ impl SessionView {
         if let Ok(files) = shared.files.lock() {
             self.chat.set_files(files.clone());
         }
-        // Stesso modello della chat comune: finestra a comparsa, aperta all'avvio.
-        let mut actions = self.chat.show(&ctx, &mut shared.log, true);
+        // Stesso modello della chat comune: colonna a destra, aperta all'avvio.
+        let mut actions = if self.chat.open {
+            let dock = ChatWindow::dock_width(ctx.content_rect().width());
+            egui::Panel::right("chat-cliente")
+                .resizable(true)
+                .default_size(dock)
+                .min_size(280.0)
+                .max_size((ctx.content_rect().width() - 280.0).max(280.0))
+                .frame(
+                    egui::Frame::new()
+                        .fill(theme::SIDE())
+                        .inner_margin(egui::Margin::symmetric(12, 10)),
+                )
+                .show(ui, |ui| {
+                    self.chat.show_dock(ui, &mut shared.log, true, |ui| {
+                        ui.label(bold(self.info.technician.clone(), 14.0));
+                        ui.label(RichText::new("Session chat").small().color(theme::MUTED()));
+                    })
+                })
+                .inner
+        } else {
+            egui::Panel::right("chat-rail-cliente")
+                .resizable(false)
+                .exact_size(irss_ui_common::CHAT_RAIL)
+                .frame(
+                    egui::Frame::new()
+                        .fill(theme::SIDE())
+                        .inner_margin(egui::Margin::symmetric(6, 8)),
+                )
+                .show(ui, |ui| {
+                    self.chat.show_rail(ui, &shared.log);
+                });
+            Vec::new()
+        };
 
         egui::CentralPanel::default()
             .frame(
@@ -444,55 +476,41 @@ impl SessionView {
                     .inner_margin(egui::Margin::same(24)),
             )
             .show(ui, |ui| {
-                // Con la chat aperta il consenso a mouse e tastiera resta visibile.
-                let avail = ui.available_width();
-                let left = if self.chat.open {
-                    let chat_w = 500.0_f32.min((avail - 24.0).clamp(280.0, 560.0));
-                    (avail - chat_w - 16.0).max(320.0)
-                } else {
-                    avail
-                };
-                ui.allocate_ui_with_layout(
-                    egui::vec2(left, ui.available_height()),
-                    egui::Layout::top_down(egui::Align::Min),
-                    |ui| {
-                        theme::page(ui, |ui| {
-                            self.who(ui);
-                            ui.add_space(12.0);
-                            self.control_card(ui, control_on, locked);
-                            ui.add_space(12.0);
-                            self.permissions(ui, control_on);
-                            ui.add_space(12.0);
-                            phone_ui = self.phone_card(ui, &phone, locked);
-                            if pending > 0 {
-                                ui.add_space(12.0);
-                                theme::card(theme::DANGER_SOFT(), theme::DANGER()).show(ui, |ui| {
-                                    ui.set_width(ui.available_width());
-                                    ui.label(
-                                        bold(
-                                            if pending == 1 {
-                                                t.istr_una.to_string()
-                                            } else {
-                                                f1(t.istr_n, pending)
-                                            },
-                                            15.0,
-                                        )
-                                        .color(theme::DANGER_TEXT()),
-                                    );
-                                    if !self.chat.open && ui.button(t.apri_chat).clicked() {
-                                        self.chat.open = true;
-                                    }
-                                });
-                            }
-                            ui.add_space(14.0);
+                theme::page(ui, |ui| {
+                    self.who(ui);
+                    ui.add_space(12.0);
+                    self.control_card(ui, control_on, locked);
+                    ui.add_space(12.0);
+                    self.permissions(ui, control_on);
+                    ui.add_space(12.0);
+                    phone_ui = self.phone_card(ui, &phone, locked);
+                    if pending > 0 {
+                        ui.add_space(12.0);
+                        theme::card(theme::DANGER_SOFT(), theme::DANGER()).show(ui, |ui| {
+                            ui.set_width(ui.available_width());
                             ui.label(
-                                RichText::new(t.piede_sessione)
-                                    .small()
-                                    .color(theme::MUTED()),
+                                bold(
+                                    if pending == 1 {
+                                        t.istr_una.to_string()
+                                    } else {
+                                        f1(t.istr_n, pending)
+                                    },
+                                    15.0,
+                                )
+                                .color(theme::DANGER_TEXT()),
                             );
+                            if !self.chat.open && ui.button(t.apri_chat).clicked() {
+                                self.chat.open = true;
+                            }
                         });
-                    },
-                );
+                    }
+                    ui.add_space(14.0);
+                    ui.label(
+                        RichText::new(t.piede_sessione)
+                            .small()
+                            .color(theme::MUTED()),
+                    );
+                });
             });
         match phone_ui {
             Some(PhoneUi::Ask) => actions.push(ChatAction::PhoneAsk),
