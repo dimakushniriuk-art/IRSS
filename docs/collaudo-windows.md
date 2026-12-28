@@ -14,7 +14,7 @@ Procedura passo per passo, da eseguire in ordine, con le caselle da spuntare. Og
 | | Cosa | Obbligatorio |
 |---|---|---|
 | ☐ | PC con Windows 10 o 11, utente con diritti di amministratore | sì |
-| ☐ | Account GitHub con accesso al repository privato `dimakushniriuk-art/irss` (per scaricare il pacchetto) | sì |
+| ☐ | Account GitHub con accesso al repository privato `dimakushniriuk-art/ters-industry` (per scaricare il pacchetto) | sì |
 | ☐ | Connessione a Internet (solo per scaricare il pacchetto, `cloudflared` e i modelli di traduzione) | sì |
 | ☐ | Cellulare (iPhone o Android) sulla **stessa rete Wi-Fi** del PC, non la rete «ospiti» | per P8 |
 | ☐ | Cuffia con microfono collegata al PC | consigliata per P8 |
@@ -28,7 +28,7 @@ Procedura passo per passo, da eseguire in ordine, con le caselle da spuntare. Og
 Il pacchetto `irss-prova-windows` viene creato da GitHub Actions a ogni modifica di `main` e resta scaricabile **14 giorni**.
 
 1. ☐ Aprire (da collegati a GitHub) l'elenco delle esecuzioni della CI su `main`:
-   https://github.com/dimakushniriuk-art/irss/actions/workflows/ci.yml?query=branch%3Amain
+   https://github.com/dimakushniriuk-art/ters-industry/actions/workflows/ci.yml?query=branch%3Amain
 2. ☐ Cliccare sull'esecuzione più recente con il **segno verde** (in corso = cerchio giallo: aspettare o prendere la precedente verde).
 3. ☐ In fondo alla pagina, sezione **Artifacts**, cliccare **irss-prova-windows**: si scarica `irss-prova-windows.zip`. Gli altri artifact (`impronte-…`, `misure-…`, `sbom-…`) non servono per l'uso.
 4. ☐ In Esplora file: tasto destro sullo zip → **Estrai tutto…** → per esempio `Desktop\IRSS` → Estrai.
