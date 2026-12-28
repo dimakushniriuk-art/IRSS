@@ -63,6 +63,12 @@ copy /Y "%SRC%\IRSS-cliente.bat" "%~dp0" >nul
 copy /Y "%SRC%\IRSS-tecnico.bat" "%~dp0" >nul
 copy /Y "%SRC%\IRSS-aggiorna.bat" "%~dp0" >nul
 copy /Y "%SRC%\_irss-comune.bat" "%~dp0" >nul
+copy /Y "%SRC%\pin-prova.ps1" "%~dp0" >nul
+if not exist "%~dp0pin-prova.ps1" (
+  echo Manca pin-prova.ps1 nello zip nuovo.
+  pause
+  exit /b 1
+)
 if exist "%SRC%\irss-cliente.cfg" copy /Y "%SRC%\irss-cliente.cfg" "%~dp0" >nul
 if exist "%SRC%\irss-tecnico.cfg" copy /Y "%SRC%\irss-tecnico.cfg" "%~dp0" >nul
 if exist "%SRC%\LEGGIMI.txt" copy /Y "%SRC%\LEGGIMI.txt" "%~dp0" >nul

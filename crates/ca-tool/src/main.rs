@@ -809,13 +809,25 @@ mod prove {
     use irss_hwkey_client::sim::SimUsbKey;
     use irss_proto::Certificate;
 
-    struct Banco(PathBuf);
+    fn pin_prova() -> String {
+        let mut b = [0u8; 4];
+        irss_core_crypto::random_bytes(&mut b).unwrap();
+        format!("{:06}", u32::from_le_bytes(b) % 1_000_000)
+    }
+
+    struct Banco {
+        dir: PathBuf,
+        pin: String,
+    }
 
     impl Banco {
         fn new(nome: &str) -> Self {
             let d = std::env::temp_dir().join(format!("irss-ca-{nome}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&d);
-            let b = Banco(d);
+            let b = Banco {
+                dir: d,
+                pin: pin_prova(),
+            };
             b.run("init --ca CA --dev").unwrap();
             b
         }
@@ -825,7 +837,7 @@ mod prove {
             let args: Vec<String> = riga
                 .split(' ')
                 .map(|a| match a {
-                    "CA" | "USB" | "USB2" | "ALTRA" => self.0.join(a).display().to_string(),
+                    "CA" | "USB" | "USB2" | "ALTRA" => self.dir.join(a).display().to_string(),
                     a => a.replace('_', " "),
                 })
                 .collect();
@@ -833,15 +845,16 @@ mod prove {
         }
 
         fn chiavetta(&self, usb: &str) {
-            std::fs::create_dir_all(self.0.join(usb)).unwrap();
+            std::fs::create_dir_all(self.dir.join(usb)).unwrap();
             self.run(&format!(
-                "prepara-chiavetta --usb {usb} --seriale {usb} --pin 123456"
+                "prepara-chiavetta --usb {usb} --seriale {usb} --pin {}",
+                self.pin
             ))
             .unwrap();
         }
 
         fn chiave(&self, usb: &str) -> SimUsbKey {
-            SimUsbKey::open(&self.0.join(usb), "123456").unwrap()
+            SimUsbKey::open(&self.dir.join(usb), &self.pin).unwrap()
         }
 
         fn tecnico(&self) -> irss_proto::CertBody {
@@ -850,32 +863,44 @@ mod prove {
                 .peek()
                 .unwrap()
         }
+
+        fn emetti(&self) -> String {
+            format!(
+                "emetti-tecnico --ca CA --usb USB --pin {} --nome Mario --ruolo t --clienti Alfa",
+                self.pin
+            )
+        }
+
+        fn rinnova(&self) -> String {
+            format!("rinnova --ca CA --usb USB --pin {}", self.pin)
+        }
+
+        fn riserva(&self) -> String {
+            format!(
+                "riserva --ca CA --usb USB --pin {} --usb-riserva USB2 --pin-riserva {}",
+                self.pin, self.pin
+            )
+        }
     }
 
     impl Drop for Banco {
         fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
+            let _ = std::fs::remove_dir_all(&self.dir);
         }
     }
-
-    const EMETTI: &str =
-        "emetti-tecnico --ca CA --usb USB --pin 123456 --nome Mario --ruolo t --clienti Alfa";
-    const RINNOVA: &str = "rinnova --ca CA --usb USB --pin 123456";
-    const RISERVA: &str =
-        "riserva --ca CA --usb USB --pin 123456 --usb-riserva USB2 --pin-riserva 123456";
 
     #[test]
     fn rinnovo_e_riserva_di_un_certificato_buono() {
         let b = Banco::new("buono");
         b.chiavetta("USB");
         b.chiavetta("USB2");
-        b.run(EMETTI).unwrap();
+        b.run(&b.emetti()).unwrap();
         let prima = b.tecnico();
-        b.run(RINNOVA).unwrap();
+        b.run(&b.rinnova()).unwrap();
         let dopo = b.tecnico();
         assert_ne!(prima.serial, dopo.serial);
         assert_eq!(prima.customers, dopo.customers);
-        b.run(RISERVA).unwrap();
+        b.run(&b.riserva()).unwrap();
         assert!(b.chiave("USB2").tech_cert_path().exists());
     }
 
@@ -886,14 +911,14 @@ mod prove {
         let b = Banco::new("falso");
         b.chiavetta("USB");
         b.chiavetta("USB2");
-        b.run(EMETTI).unwrap();
+        b.run(&b.emetti()).unwrap();
         let mut body = b.tecnico();
         body.customers = vec!["Alfa".into(), "Beta".into()];
         let falsa = SoftKey::generate().unwrap();
         let cert = Certificate::issue(body, &falsa).unwrap();
         std::fs::write(b.chiave("USB").tech_cert_path(), cert.to_bytes().unwrap()).unwrap();
-        assert!(b.run(RINNOVA).is_err());
-        assert!(b.run(RISERVA).is_err());
+        assert!(b.run(&b.rinnova()).is_err());
+        assert!(b.run(&b.riserva()).is_err());
         assert!(!b.chiave("USB2").tech_cert_path().exists());
     }
 
@@ -901,17 +926,17 @@ mod prove {
     fn un_certificato_revocato_non_si_rinnova() {
         let b = Banco::new("revocato");
         b.chiavetta("USB");
-        b.run(EMETTI).unwrap();
+        b.run(&b.emetti()).unwrap();
         let s = hex(&b.tecnico().serial);
         b.run(&format!("revoca --ca CA --seriale {s}")).unwrap();
-        assert!(b.run(RINNOVA).is_err());
+        assert!(b.run(&b.rinnova()).is_err());
     }
 
     /// Elenco illeggibile: nessuna lista nuova, che riabiliterebbe i revocati.
     #[test]
     fn elenco_illeggibile_ferma_la_revoca() {
         let b = Banco::new("elenco");
-        let ca = b.0.join("CA");
+        let ca = b.dir.join("CA");
         let prima = std::fs::read(ca.join(CRL)).unwrap();
         std::fs::write(ca.join(REVOKED), [0xff, 0xfe, 0x00]).unwrap();
         assert!(b.run("revoca --ca CA").is_err());
@@ -922,7 +947,7 @@ mod prove {
     #[test]
     fn i_seriali_non_si_attaccano() {
         let b = Banco::new("seriali");
-        let ca = b.0.join("CA");
+        let ca = b.dir.join("CA");
         std::fs::write(ca.join(REVOKED), "11".repeat(16)).unwrap();
         b.run(&format!("revoca --ca CA --seriale {}", "22".repeat(16)))
             .unwrap();
@@ -933,8 +958,11 @@ mod prove {
     fn giorni_fuori_misura_rifiutati() {
         let b = Banco::new("giorni");
         b.chiavetta("USB");
-        assert!(b.run(&format!("{EMETTI} --giorni {}", u64::MAX)).is_err());
-        assert!(b.run(&format!("{EMETTI} --giorni 0")).is_err());
+        assert!(
+            b.run(&format!("{} --giorni {}", b.emetti(), u64::MAX))
+                .is_err()
+        );
+        assert!(b.run(&format!("{} --giorni 0", b.emetti())).is_err());
     }
 
     #[test]

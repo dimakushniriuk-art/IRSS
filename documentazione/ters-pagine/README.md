@@ -10,8 +10,8 @@ Le immagini vengono da una prova su Linux (Xvfb), con chiavi USB simulate (`sim-
 
 | File | Pagina |
 |---|---|
-| [ters-pagina-01-cliente-pin.png](ters-pagina-01-cliente-pin.png) | PIN della chiave, campo vuoto |
-| [ters-pagina-02-cliente-pin-inserito.png](ters-pagina-02-cliente-pin-inserito.png) | PIN inserito |
+| [ters-pagina-01-cliente-pin.png](ters-pagina-01-cliente-pin.png) | Vecchia richiesta di PIN, campo vuoto (nessuna cifra). Non cancellata |
+| [ters-pagina-02-cliente-pin-inserito.png](ters-pagina-02-cliente-pin-inserito.png) | Vecchia richiesta di PIN, solo pallini mascherati (nessuna cifra). Non cancellata |
 | [ters-pagina-03-cliente-qr.png](ters-pagina-03-cliente-qr.png) | Codice di assistenza e QR |
 | [ters-pagina-04-cliente-accetta.png](ters-pagina-04-cliente-accetta.png) | Richiesta del tecnico, solo vista |
 | [ters-pagina-05-cliente-consenso-file.png](ters-pagina-05-cliente-consenso-file.png) | Richiesta del tecnico, vista, controllo e file |
@@ -25,7 +25,7 @@ Le immagini vengono da una prova su Linux (Xvfb), con chiavi USB simulate (`sim-
 
 | File | Pagina |
 |---|---|
-| [ters-pagina-11-tecnico-chiave-pin.png](ters-pagina-11-tecnico-chiave-pin.png) | Chiave trovata e PIN |
+| [ters-pagina-11-tecnico-chiave-pin.png](ters-pagina-11-tecnico-chiave-pin.png) | Vecchia richiesta di PIN, campo vuoto (nessuna cifra). Non cancellata |
 | [ters-pagina-12-tecnico-nuova-sessione.png](ters-pagina-12-tecnico-nuova-sessione.png) | Nuova sessione |
 | [ters-pagina-41-tecnico-cronologia.png](ters-pagina-41-tecnico-cronologia.png) | Cronologia delle sessioni recenti |
 | [ters-pagina-13-tecnico-codice-permessi.png](ters-pagina-13-tecnico-codice-permessi.png) | Codice letto e permessi |

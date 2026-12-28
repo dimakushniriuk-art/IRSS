@@ -46,6 +46,5 @@ if not exist "%~dp0irss-tecnico.cfg" (
 )
 
 echo Apro la finestra del tecnico.
-echo PIN: 222222
 start "IRSS - tecnico" /D "%~dp0" "%~dp0irss-ui-tech.exe" finestra --config "%~dp0irss-tecnico.cfg"
 exit /b 0

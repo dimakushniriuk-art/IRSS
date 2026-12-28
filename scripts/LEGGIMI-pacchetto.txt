@@ -26,8 +26,8 @@ Nella cartella usa questi file:
 
 Sulle chiavette:
 
-- chiavetta del tecnico:  IRSS\AVVIA-TECNICO.bat    PIN 222222
-- chiavetta del cliente:  IRSS\AVVIA-CLIENTE.bat    PIN 123456
+- chiavetta del tecnico:  IRSS\AVVIA-TECNICO.bat
+- chiavetta del cliente:  IRSS\AVVIA-CLIENTE.bat
 
 Ordine di lavoro:
 1. Prepara le due chiavette.
@@ -35,8 +35,8 @@ Ordine di lavoro:
 3. Inserisci la chiavetta del tecnico e apri AVVIA-TECNICO.bat
 4. Sul PC del cliente inserisci la chiavetta del cliente e apri AVVIA-CLIENTE.bat
 
-Nel cliente: PIN, Invio, copia il codice.
-Nel tecnico: PIN, Invio, incolla il codice, COLLEGATI.
+Nel cliente: copia il codice. Le finestre attuali non chiedono PIN.
+Nel tecnico: incolla il codice, COLLEGATI.
 Nel cliente: sul riquadro Control deve essere acceso, poi ACCETTA.
 Poi, sempre sul cliente: ENABLE MOUSE AND KEYBOARD.
 Da quel momento il tecnico usa mouse e tastiera del PC del cliente.

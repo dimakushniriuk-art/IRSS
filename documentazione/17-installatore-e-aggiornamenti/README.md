@@ -20,7 +20,7 @@ L’installazione sul PC Windows di Dima resta da collaudare. L’obiettivo clie
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `808f7bb59384659635f062274010adbdb7e896eac2309e426b07abeed1a04204`
+- Impronta dei sorgenti: `a839b8fa487fe2cdfd8d0e785cf7d202c6cd2791876b957a0a3634ec5f211eee`
 - Sorgenti: `crates/installer`, `crates/updater`, `crates/ca-tool`
 - Programmi: `irss-installer`, `irss-updater`, `irss-ca-tool`
 

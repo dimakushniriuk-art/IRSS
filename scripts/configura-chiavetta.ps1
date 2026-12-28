@@ -32,8 +32,9 @@ $B = $PSScriptRoot
 $D = $B
 New-Item -ItemType Directory -Force $D | Out-Null
 $Registro = Join-Path $D "registro-chiavette.log"
-$PinCliente = "123456"
-$PinTecnico = "222222"
+$pinScript = Join-Path $PSScriptRoot "pin-prova.ps1"
+if (-not (Test-Path -LiteralPath $pinScript)) { throw "manca pin-prova.ps1 nella cartella del pacchetto" }
+. $pinScript
 $MaxGB = 256
 $Porta = 4433
 
@@ -196,16 +197,18 @@ function Assicura-CaELicenzaServer {
 function ProgrammaChiave([string]$radice, [string]$ruolo) {
     $ca = Join-Path $D "ca"
     if ($ruolo -eq "cliente") {
-        EseguiDa $B "irss-ca-tool.exe" @("prepara-chiavetta", "--usb", $radice, "--seriale", "SIM-0001", "--pin", $PinCliente) | Out-Null
-        EseguiDa $B "irss-ca-tool.exe" @("emetti-macchina", "--ca", $ca, "--usb", $radice, "--pin", $PinCliente, "--macchina", "MAC-0001", "--cliente", "Cliente Prova") | Out-Null
-        $qr = EseguiDa $B "irss-ui-client.exe" @("qr", "--usb", $radice, "--pin", $PinCliente)
+        $pin = Get-PinProva -Cartella $D -Ruolo cliente
+        EseguiDa $B "irss-ca-tool.exe" @("prepara-chiavetta", "--usb", $radice, "--seriale", "SIM-0001", "--pin", $pin) | Out-Null
+        EseguiDa $B "irss-ca-tool.exe" @("emetti-macchina", "--ca", $ca, "--usb", $radice, "--pin", $pin, "--macchina", "MAC-0001", "--cliente", "Cliente Prova") | Out-Null
+        $qr = EseguiDa $B "irss-ui-client.exe" @("qr", "--usb", $radice, "--pin", $pin)
         if ($qr -notmatch "IRSS1-") { throw "controllo non riuscito: nessun codice generato" }
-        Scrivi "Licenza CLIENTE pronta (MAC-0001). PIN $PinCliente"
+        Scrivi "Licenza CLIENTE pronta (MAC-0001). PIN di prova generato e salvato solo in locale."
     } else {
-        EseguiDa $B "irss-ca-tool.exe" @("prepara-chiavetta", "--usb", $radice, "--seriale", "SIM-T1", "--pin", $PinTecnico) | Out-Null
-        EseguiDa $B "irss-ca-tool.exe" @("emetti-tecnico", "--ca", $ca, "--usb", $radice, "--pin", $PinTecnico, "--nome", "Mario Rossi", "--ruolo", "Tecnico IRSS", "--clienti", "Cliente Prova") | Out-Null
+        $pin = Get-PinProva -Cartella $D -Ruolo tecnico
+        EseguiDa $B "irss-ca-tool.exe" @("prepara-chiavetta", "--usb", $radice, "--seriale", "SIM-T1", "--pin", $pin) | Out-Null
+        EseguiDa $B "irss-ca-tool.exe" @("emetti-tecnico", "--ca", $ca, "--usb", $radice, "--pin", $pin, "--nome", "Mario Rossi", "--ruolo", "Tecnico IRSS", "--clienti", "Cliente Prova") | Out-Null
         if (-not (Test-Path (Join-Path $radice "IRSS-SIM\technician.cert"))) { throw "certificato del tecnico mancante" }
-        Scrivi "Licenza TECNICO pronta (Mario Rossi). PIN $PinTecnico"
+        Scrivi "Licenza TECNICO pronta (Mario Rossi). PIN di prova generato e salvato solo in locale."
     }
 }
 
@@ -231,7 +234,7 @@ rem IRSS - avvio del programma del cliente dalla chiavetta (solo sviluppo).
 cd /d "%~dp0"
 if not exist "%~dp0irss-ui-client.exe" ( echo Manca irss-ui-client.exe & pause & exit /b 1 )
 if not exist "%~dp0licenza\server.der" ( echo Manca la licenza del centralino & pause & exit /b 1 )
-echo Avvio del programma del cliente. PIN di prova: 123456
+echo Avvio del programma del cliente.
 start "IRSS-cliente" /D "%~dp0" "%~dp0irss-ui-client.exe"
 "@
     Set-Content -Path (Join-Path $prog "AVVIA-CLIENTE.bat") -Value $bat -Encoding ASCII
@@ -262,7 +265,7 @@ rem Il centralino deve essere gia' acceso sul PC del tecnico (AVVIA-SERVER.bat).
 cd /d "%~dp0"
 if not exist "%~dp0irss-ui-tech.exe" ( echo Manca irss-ui-tech.exe & pause & exit /b 1 )
 if not exist "%~dp0licenza\server.der" ( echo Manca la licenza del centralino & pause & exit /b 1 )
-echo Avvio del programma del tecnico. PIN di prova: 222222
+echo Avvio del programma del tecnico.
 echo Il server deve essere acceso sul PC del tecnico.
 start "IRSS-tecnico" /D "%~dp0" "%~dp0irss-ui-tech.exe"
 "@
@@ -358,9 +361,9 @@ function Scegli-E-Formatta([string]$ruolo, [string[]]$escludiLettere) {
             Write-Host ""
             Write-Host "Chiavetta $nomeRuolo pronta su $($scelta.Lettera):\"
             if ($ruolo -eq "cliente") {
-                Write-Host "Avvio: $($scelta.Lettera):\IRSS\AVVIA-CLIENTE.bat    PIN 123456"
+                Write-Host "Avvio: $($scelta.Lettera):\IRSS\AVVIA-CLIENTE.bat"
             } else {
-                Write-Host "Avvio: $($scelta.Lettera):\IRSS\AVVIA-TECNICO.bat    PIN 222222"
+                Write-Host "Avvio: $($scelta.Lettera):\IRSS\AVVIA-TECNICO.bat"
             }
             return $scelta.Lettera
         } catch {
@@ -405,8 +408,9 @@ if ($Ruolo -eq "entrambe") {
     Write-Host ""
     Write-Host "Le due chiavette sono pronte."
     Write-Host "1. Sul PC del tecnico: AVVIA-SERVER.bat"
-    Write-Host "2. Chiavetta del tecnico: IRSS\AVVIA-TECNICO.bat    PIN 222222"
-    Write-Host "3. Chiavetta del cliente: IRSS\AVVIA-CLIENTE.bat    PIN 123456"
+    Write-Host "2. Chiavetta del tecnico: IRSS\AVVIA-TECNICO.bat"
+    Write-Host "3. Chiavetta del cliente: IRSS\AVVIA-CLIENTE.bat"
+    Write-Host "Le finestre attuali non chiedono PIN."
     Write-Host "Registro: $Registro"
     exit 0
 }

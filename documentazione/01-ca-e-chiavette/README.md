@@ -26,17 +26,19 @@ Comandi di `irss-ca-tool`:
 
 ![Comandi della CA](comandi-ca-tool.png)
 
-Il programma del tecnico trova la chiave e chiede il PIN:
+Le schermate sotto mostrano ancora la vecchia richiesta di PIN. Il campo è vuoto: non ci sono cifre. Non si cancellano. Oggi le finestre trovano la chiave da sole e non chiedono PIN.
+
+Il programma del tecnico trova la chiave e, nella schermata storica, chiedeva il PIN:
 
 ![Tecnico: chiave trovata](tecnico-chiave-trovata.png)
 
-Il programma del cliente chiede il PIN della chiave della macchina:
+Il programma del cliente, nella schermata storica, chiedeva il PIN della chiave della macchina:
 
 ![Cliente: PIN](cliente-pin.png)
 
 ## Limiti di laboratorio
 
-La chiave simulata è un file copiabile; il PIN non la cifra. In sviluppo la stessa chiave si può aprire anche senza PIN (`open_without_pin`); le finestre attuali chiedono ancora il PIN. C’è l’interfaccia `HardwareKey` (certificato, firma di presenza, firma di approvazione) per il nuovo collegamento. Sulla simulazione la firma di approvazione non ha un tocco hardware. La CA di sviluppo ha la chiave in un file. Le YubiKey vere restano da provare con Dima.
+La chiave simulata è un file copiabile; il PIN non la cifra. In sviluppo la stessa chiave si può aprire anche senza PIN (`open_without_pin`); le finestre attuali non chiedono PIN. I comandi vecchi (`qr`, `attendi`, `assisti`, `prepara-chiavetta`) chiedono ancora `--pin`: gli script di prova lo generano al momento e lo tengono solo in locale. C’è l’interfaccia `HardwareKey` (certificato, firma di presenza, firma di approvazione) per il nuovo collegamento. Sulla simulazione la firma di approvazione non ha un tocco hardware. La CA di sviluppo ha la chiave in un file. Le YubiKey vere restano da provare con Dima.
 
 <!-- inizio-auto -->
 ## Aggiornamento automatico
@@ -44,7 +46,7 @@ La chiave simulata è un file copiabile; il PIN non la cifra. In sviluppo la ste
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `f9c6e6e05afebbbd91b8442232b96d86c9a68d69f0938a694c4d1b3e77586cc2`
+- Impronta dei sorgenti: `c8ff0b76e72aefea0eef9d93e031121ebc5fe189a793c1e14b2ab2d8c17d58e7`
 - Sorgenti: `crates/ca-tool`, `crates/hwkey-client`, `crates/hwkey-tech`, `crates/core-crypto`, `crates/proto`
 - Programmi: `irss-ca-tool`
 
