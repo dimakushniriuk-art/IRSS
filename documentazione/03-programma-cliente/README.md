@@ -2,6 +2,8 @@
 
 `ters-industry-client` senza argomenti apre la finestra completa. Serve all’operatore davanti alla macchina: chiave valida, codice breve da dare all’assistenza, consenso completo o parziale, Termina. Senza chiave valida non appare nessuna finestra. Non c’è PIN.
 
+Il programma usa il servizio solo se è installato e il tubo risponde. Senza servizio resta il blocco 1. Se il servizio c’è ma non risponde, l’accesso completo si nega.
+
 Impostazioni in `ters-industry-cliente.cfg` (centralino, certificato, radice, revoche, cartella file, `lingua-ui` = `it` o `en`). I comandi `qr` e `attendi` restano per le prove fino alla fase di pulizia. Il comando `collega` prova lo stesso collegamento da terminale.
 
 La finestra si può mettere in italiano o in inglese dal selettore in alto. Ogni pagina resta nel riquadro: si scorre se la finestra è bassa o stretta. La pagina del codice mostra il codice a gruppi, il tempo, la macchina e le icone per copiare e per un codice nuovo. Il QR del telefono resta, un invito per ogni collegamento, e non autorizza il tecnico.
@@ -34,7 +36,7 @@ Togliere la chiave del cliente chiude tutto, telefono compreso. Il cliente può 
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `4c2eb8c5339cb21100a7b2edf4fcd8fefe8d72f2494c9d1630c79e0ad39b822b`
+- Impronta dei sorgenti: `bc3a4dc6f4f8bbd8fe26353cada400e687838e3aa6a105a32e64c27046c194d6`
 - Sorgenti: `crates/ui-client`
 - Programmi: `ters-industry-client`
 

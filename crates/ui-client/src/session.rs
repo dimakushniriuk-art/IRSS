@@ -1156,10 +1156,7 @@ async fn machine_session_inner(
                 tokio::time::sleep(std::time::Duration::from_millis(50)).await;
                 ters_industry_input::poll_operator_stop();
                 if ters_industry_input::operator_stop_requested() {
-                    #[cfg(windows)]
-                    {
-                        let _ = ters_industry_sessione_nt::manda_ferma();
-                    }
+                    crate::servizio::ferma_se_pronto();
                     // Prima si chiude in locale: la coda dei comandi può essere piena.
                     apply(ters_industry_screen::SessionWant {
                         video: false,

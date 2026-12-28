@@ -847,7 +847,7 @@ impl ClientApp {
                         consenti.clicked(),
                         consenti.clicked_by(egui::PointerButton::Primary),
                     ) {
-                        let grant = if r.partial {
+                        let grant = if r.partial || !crate::servizio::completo_ammesso() {
                             ConsentGrant {
                                 complete: false,
                                 mouse: r.mouse,

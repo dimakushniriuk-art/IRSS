@@ -15,6 +15,13 @@ use thiserror::Error;
 pub const ACCOUNT_RETE: &str = r"NT SERVICE\ters-industry-rete";
 /// Nome del servizio di rete (coincide con l'account virtuale).
 pub const NOME_SERVIZIO_RETE: &str = "ters-industry-rete";
+/// Nome del servizio SYSTEM.
+pub const NOME_SERVIZIO: &str = "ters-industry-servizio";
+
+#[cfg(windows)]
+fn super_nome_servizio() -> &'static str {
+    NOME_SERVIZIO
+}
 
 /// Prefisso dei tubi named pipe.
 pub const PREFISSO_TUBO: &str = r"\\.\pipe\TERS-Industry-";
@@ -109,7 +116,7 @@ pub use consenti_win::{
 pub use win::{
     Tubo, connetti_tubo, crea_tubo_solo, identita_corrente, in_program_files,
     installazione_ammessa, scrivibile_da_utenti, sddl_ferma, sddl_system_e_rete,
-    sid_corrente_e_system, sid_rete,
+    servizio_installato, servizio_verificato, sid_corrente_e_system, sid_rete,
 };
 
 #[cfg(not(windows))]

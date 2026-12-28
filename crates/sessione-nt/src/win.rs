@@ -534,6 +534,40 @@ pub fn scrivibile_da_utenti(path: &Path) -> Result<bool, NtError> {
     Ok(false)
 }
 
+/// Vero se `ters-industry-servizio` è nel gestore servizi.
+pub fn servizio_installato() -> bool {
+    use windows::Win32::System::Services::{
+        CloseServiceHandle, OpenSCManagerW, OpenServiceW, SC_MANAGER_CONNECT, SERVICE_QUERY_STATUS,
+    };
+    let nome = wide(super::super_nome_servizio());
+    // SAFETY: OpenSCManagerW senza nome apre il gestore locale in sola connessione.
+    let scm = match unsafe { OpenSCManagerW(None, None, SC_MANAGER_CONNECT) } {
+        Ok(h) => h,
+        Err(_) => return false,
+    };
+    // SAFETY: `scm` aperto sopra; `nome` NUL-terminato.
+    let svc = unsafe { OpenServiceW(scm, PCWSTR(nome.as_ptr()), SERVICE_QUERY_STATUS) };
+    // SAFETY: handle del gestore.
+    unsafe {
+        let _ = CloseServiceHandle(scm);
+    }
+    match svc {
+        Ok(h) => {
+            // SAFETY: handle del servizio.
+            unsafe {
+                let _ = CloseServiceHandle(h);
+            }
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+/// Servizio installato e tubo «ferma» raggiungibile.
+pub fn servizio_verificato() -> bool {
+    servizio_installato() && connetti_tubo(super::TUBO_FERMA).is_ok()
+}
+
 /// `install` accetta solo un eseguibile in Program Files, file e cartella non scrivibili da utenti.
 pub fn installazione_ammessa(exe: &Path) -> Result<(), NtError> {
     if !exe.is_file() {

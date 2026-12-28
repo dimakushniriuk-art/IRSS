@@ -24,6 +24,8 @@ mod qr;
 #[cfg(feature = "sim-usb")]
 mod rete;
 #[cfg(feature = "sim-usb")]
+mod servizio;
+#[cfg(feature = "sim-usb")]
 mod session;
 #[cfg(feature = "sim-usb")]
 mod window;

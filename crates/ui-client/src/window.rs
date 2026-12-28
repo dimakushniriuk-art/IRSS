@@ -158,10 +158,7 @@ impl SessionView {
     fn end(&mut self) {
         // Percorso proprio: non dipende dalla coda della chat. Un secondo clic riprova.
         ters_industry_input::request_operator_stop();
-        #[cfg(windows)]
-        {
-            let _ = ters_industry_sessione_nt::manda_ferma();
-        }
+        crate::servizio::ferma_se_pronto();
         let _ = self.cmds.try_send(UserCmd::End);
         self.ended = true;
     }

@@ -606,8 +606,8 @@ pub async fn cli(args: &[String]) -> Result<(), String> {
         eprintln!("WARNING: simulated key, for development only.");
     }
     let grant = match opt("--consenti").as_deref() {
-        Some("completo") | None => ConsentGrant::COMPLETE,
-        Some("parziale") => ConsentGrant {
+        Some("completo") | None if crate::servizio::completo_ammesso() => ConsentGrant::COMPLETE,
+        Some("completo") | None | Some("parziale") => ConsentGrant {
             complete: false,
             mouse: args.iter().any(|a| a == "--mouse"),
             keyboard: args.iter().any(|a| a == "--tastiera"),

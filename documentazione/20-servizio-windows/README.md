@@ -10,7 +10,7 @@ Dopo la verifica, `ters-industry-rete` chiede Consenti al servizio. Il servizio 
 
 Chiave tolta, combinazione, End e «Ferma» del cliente chiudono rete e finestra Consenti. Il servizio torna inerte. Se un tubo non si crea più, o se la rete cade dopo essere partita, si torna inerti.
 
-Senza servizio installato il programma del cliente resta quello del blocco 1. Il pacchetto di prova non installa i servizi. Passi 8–12 (finestre elevate, Winlogon, Ctrl+Alt+Canc, riavvio, installatore) restano fuori.
+Senza servizio installato il programma del cliente resta quello del blocco 1. Se il servizio è installato ma non risponde, niente accesso completo. Il pacchetto di prova non installa i servizi. I passi elevate, Winlogon, Ctrl+Alt+Canc, riavvio e installatore restano fuori da questo blocco.
 
 Prove automatiche: identità rifiutata, token del client, prima istanza esclusiva, inerte, nome del tecnico sostituito dal server, firma di altra sessione/codice/ruolo e firma ripetuta rifiutate, collegamento con chiavi simulate (verifica, canale, chat sul tubo, stop), Consenti senza USB o con clic iniettato, `install` fuori da Program Files. Prove sul PC di Dima: collaudo C1E.1–C1E.8.
 
@@ -26,7 +26,7 @@ La finestra Consenti (Allow / Deny, nome dal certificato) si apre dal servizio. 
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `4ef846b694069c33972993033894e4fb8c83c2cd245b8db9623edac7945201bf`
+- Impronta dei sorgenti: `19d7a9b458af2627f141673e4186a6a0902ca6353bd5f0538c17684bc9da3c64`
 - Sorgenti: `crates/servizio`, `crates/rete`, `crates/sessione-nt`
 - Programmi: `ters-industry-servizio`, `ters-industry-rete`
 
