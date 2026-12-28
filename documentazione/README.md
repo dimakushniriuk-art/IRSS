@@ -1,4 +1,4 @@
-# Documentazione delle funzioni IRSS
+# Documentazione delle funzioni di TERS Industry
 
 Questa cartella è separata da `docs/`. `docs/` resta la memoria di progetto (stato, piano, decisioni). Qui c’è la descrizione di ogni funzione completa, con le schermate prese dal laboratorio.
 

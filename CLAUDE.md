@@ -1,10 +1,10 @@
-# IRSS: istruzioni per chi lavora nel repository
+# TERS Industry: istruzioni per chi lavora nel repository
 
 Queste istruzioni valgono per Claude Code, Cursor e qualsiasi altro strumento. `CLAUDE.md` e `AGENTS.md` devono restare identici: se ne cambi uno, copia lo stesso testo nell'altro.
 
 ## Fonte unica
 
-- La memoria del progetto è il repository GitHub `dimakushniriuk-art/IRSS`, ramo `main`. Codice, documenti, stato e decisioni vivono solo lì.
+- La memoria del progetto è il repository GitHub `dimakushniriuk-art/ters-industry`, ramo `main`. Codice, documenti, stato e decisioni vivono solo lì.
 - Le chat di Claude Code e di Cursor **non si vedono tra loro**. Ogni scelta, avanzamento o lavoro aperto va scritto nei documenti del repository, altrimenti l'altro strumento non lo sa.
 - Prima di iniziare: `git fetch origin` e allinearsi a `origin/main`. Se c'è una pull request aperta dell'altro strumento, leggerla prima di partire.
 - A fine lavoro: commit, push e pull request verso `main`. Merge quando la CI è verde. Dopo il merge, l'altro strumento deve fare pull. Un lavoro non pushato non esiste per l'altro lato.
@@ -15,7 +15,7 @@ Queste istruzioni valgono per Claude Code, Cursor e qualsiasi altro strumento. `
 
 - Prima di tutto leggere `docs/stato.md` (dove siamo, da dove ripartire) e `docs/piano.md` (lista dei lavori).
 - A ogni lavoro chiuso: spuntare `docs/piano.md`, aggiornare `docs/stato.md`, e scrivere in `docs/decisioni.md` ogni nuova scelta con il suo perché.
-- Il prodotto visibile si chiama **TERS**. Il repository, i crate e i codici `IRSS1-` / `IRSSJ-` restano IRSS. Proprietario: Dima. Lingua dei documenti e dei messaggi: italiano.
+- Il nome unico è **TERS Industry** (Technical Equipment Remote Support), ovunque. Dove non si possono usare spazi: `ters-industry`. IRSS è il vecchio nome: non usarlo in testi nuovi. Crate, comandi e codici `IRSS1-` / `IRSSJ-` lo hanno ancora e si cambiano tutti insieme, in un lavoro dedicato, non a pezzi. Proprietario: Dima. Lingua dei documenti e dei messaggi: italiano.
 - Regole: niente `unsafe`; solo licenze permissive; `cargo fmt`, `cargo clippy -D warnings` e test con e senza `--features irss-ca-tool/sim-usb,irss-ui-client/sim-usb,irss-server/sim-usb,irss-ui-tech/sim-usb`.
 - La feature `sim-usb` è solo per sviluppo: non deve mai compilare in rilascio.
 - Clean room: non leggere né copiare codice GPL/AGPL (per esempio RustDesk); registrare le fonti consultate in `docs/clean-room.md`.
