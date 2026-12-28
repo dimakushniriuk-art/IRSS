@@ -1,174 +1,185 @@
 # Progetto 1E: uso completo del PC (solo progetto)
 
-28 dicembre 2026. Nessun codice. Attende le decisioni di Dima.
+28 dicembre 2026. Nessun codice. Impostazione approvata da Dima.
 
-Oggi il programma del cliente gira nella sessione dell’utente. Vede e comanda il desktop normale. Non vede le finestre di amministratore sul desktop sicuro, non vede la schermata di blocco o di accesso, non può mandare Ctrl+Alt+Canc, e un riavvio chiude l’assistenza. La 1E serve a coprire tutto il PC, con lo stesso stop (chiave, combinazione, barra) che già c’è.
+Oggi il programma del cliente gira nella sessione dell’utente. Vede e comanda il desktop normale. Non vede le finestre di amministratore, non vede blocco e accesso, non può mandare Ctrl+Alt+Canc, e un riavvio chiude l’assistenza. La 1E copre tutto il PC, con lo stesso stop (chiave, combinazione, barra).
 
-La decisione del 21 dicembre («niente servizio SYSTEM in V1») resta valida finché Dima non la sostituisce.
+## Decisioni di Dima (28/12)
+
+- Servizio SYSTEM: sì. Sostituisce la decisione del 21 dicembre («niente servizio SYSTEM in V1»).
+- `unsafe`: solo in un crate Windows separato (`irss-sessione-nt`), corto e rivisto. Il resto resta `forbid`.
+- Installazione in `Program Files`. La chiavetta resta solo per la chiave.
+- Politica SAS: sì in installazione, con ripristino in rimozione.
+- Ripresa dopo riavvio: 10 minuti, una volta, senza codice nuovo, solo quel tecnico, chiave inserita.
+- Consenso parziale: mai UAC, mai schermata di accesso, mai riavvio assistito.
+- Password di Windows: le scrive solo chi è alla macchina, mai il tecnico.
+- Più utenti e cambio utente veloce: fuori dalla 1E.
+- Authenticode: obbligatorio prima del primo cliente. In laboratorio gli eseguibili possono restare non firmati.
 
 ## 1. Che cosa deve fare
 
-Con consenso completo e chiave del cliente inserita, il tecnico deve:
+Con consenso **completo** e chiave del cliente inserita, il tecnico deve:
 
-- vedere e usare le finestre che Windows alza come amministratore (UAC);
-- mandare tutti i tasti, anche Ctrl+Alt+Canc (la sequenza di attenzione sicura);
-- vedere e usare la schermata di blocco e quella di accesso;
-- riavviare il PC e riprendere l’assistenza una sola volta, come al punto 5.
+- vedere e usare le finestre elevate sul desktop dell’utente (programmi «Esegui come amministratore»);
+- vedere UAC, blocco e accesso (desktop Winlogon);
+- mandare Ctrl+Alt+Canc;
+- riavviare e riprendere una sola volta, come al punto 5.
 
-Con consenso parziale, o senza chiave, niente di tutto questo. Il desktop normale resta come oggi.
+Non deve mai scrivere password di Windows (UAC con credenziali, schermata di accesso). Quelle le batte chi è al PC.
 
-Il cliente resta padrone: può chiudere in ogni momento, anche su quelle schermate.
+Con consenso parziale, o senza chiave: niente di tutto questo. Il desktop normale resta come oggi.
+
+Il cliente resta padrone: può chiudere in ogni momento, anche su UAC, blocco e accesso.
 
 ## 2. Architettura
 
-Windows tiene i servizi in **sessione 0**, senza schermo. Il desktop dell’utente, il desktop sicuro (UAC, blocco, accesso) e la sessione 0 sono tre posti diversi. Un solo programma nella sessione dell’utente non può coprire gli altri due.
+Windows tiene i servizi in **sessione 0**, senza schermo. Il desktop dell’utente (`Winsta0\Default`), il desktop sicuro (`Winsta0\Winlogon`) e la sessione 0 sono tre posti diversi.
 
-Tre pezzi:
+| Pezzo | Dove gira | Rete | Ruolo |
+|---|---|---|---|
+| Servizio `irss-servizio` | LocalSystem, sessione 0 | **mai** | Accende e spegne gli altri pezzi, tubo locale, USB, biglietto, `SendSAS`. Non apre socket, non legge byte di rete. |
+| Programma del cliente `irss-ui-client` | sessione utente, come oggi | sì | Chiave, codice, consenso, chat, canale col centralino. |
+| Aiuto di sessione | sessione console, desktop **Default**, integrità **alta**, lanciato dal servizio | no | Cattura e tasti sulle finestre elevate. Barra, hook, stop. |
+| Aiuto Winlogon | sessione console, desktop **Winlogon**, SYSTEM, solo mentre quel desktop è attivo | no | Cattura e mouse su UAC, blocco e accesso. Barra e stop. **Nessun tasto del tecnico.** |
+| Rete di ripresa | dopo il riavvio, token povero (non SYSTEM) | sì | Solo allora parla col centralino. Pochi permessi, niente cattura, niente tasti. |
 
-| Pezzo | Dove gira | Ruolo |
+Come si parlano: named pipe locale, comandi pochi e fissi (accendi aiuto, spegni, SAS, prepara ripresa, spegni). Nessun «esegui questo file». Schermo e tasti non passano dal servizio.
+
+Il servizio segue il cambio di desktop. Sul Default accende l’aiuto elevato; su Winlogon accende l’aiuto SYSTEM e spegne l’altro. Più utenti Windows: fuori.
+
+### Finestre elevate (UIPI)
+
+Un aiuto col **token medio dell’utente** non comanda le finestre alte: UIPI scarta `SendInput`, e gli hook a basso livello **non vedono** i tasti destinati a quelle finestre. Stop, blocco locale e barra di quell’aiuto non coprono l’amministratore.
+
+Due strade:
+
+| | `uiAccess` firmato, `asInvoker` | Processo **elevato** (integrità alta) avviato dal servizio |
 |---|---|---|
-| Servizio `irss-servizio` | LocalSystem, sessione 0, avvio automatico | Resta acceso. Da solo non cattura, non scrive tasti, non apre finestre. Accende e spegne l’aiuto, ascolta lo stop, tiene il biglietto di ripresa. |
-| Programma del cliente `irss-ui-client` | sessione dell’utente, come oggi | Chiave, codice, consenso, chat, barra, canale col centralino. È l’unico che parla col tecnico. |
-| Aiuto di sessione | lanciato dal servizio nella sessione console, sul desktop **attuale** (normale o Winlogon) | Cattura lo schermo di quel desktop e ci scrive mouse e tastiera. Sulla barra di quel desktop: nome del tecnico, REC, **End**. |
+| Cosa chiede Windows | Authenticode, `Program Files`, manifesto `uiAccess`, bit sul token (`SeTcbPrivilege`) | Il servizio lancia l’aiuto nella sessione con integrità alta |
+| Utente al PC non amministratore | Microsoft: parte a «medium+» e **non** arriva alle finestre High | Arriva alle finestre High sul Default, perché è allo stesso livello |
+| Desktop Winlogon (UAC, accesso) | No. L’integrità System sta su un altro desktop | No. Serve l’aiuto SYSTEM su Winlogon |
+| Se l’aiuto è infetto | Meno privilegi sul disco | Integrità alta: più danni sul desktop utente |
 
-Come si parlano:
+**Scelta: processo elevato avviato dal servizio** sul desktop Default. In fabbrica chi è alla macchina spesso non è amministratore locale; `uiAccess` da solo non basta. Authenticode e `Program Files` restano, perché Dima li ha chiesti e perché l’aiuto Winlogon e il servizio comunque ci stanno.
 
-1. Il servizio apre una named pipe locale, solo su quel PC, con elenco di chi può collegarsi: SYSTEM e l’utente della sessione.
-2. Il programma del cliente si collega dopo che la chiave è stata verificata e il consenso è completo.
-3. I comandi sul tubo sono pochi e fissi: accendi aiuto, spegni aiuto, manda Ctrl+Alt+Canc, prepara ripresa, spegni. Nessun «esegui questo file», nessun percorso scelto dal chiamante.
-4. Lo schermo e i tasti **non** passano dal servizio: l’aiuto li manda al programma del cliente (o, dopo un riavvio prima del login, il servizio inoltra solo mentre l’aiuto è sul desktop di accesso).
+Cosa cambia rispetto a un aiuto «utente»:
 
-Come si riconoscono:
+- **Stop.** Combinazione e **End** dell’aiuto elevato vedono anche i tasti fisici delle finestre amministratore. Un tasto del tecnico resta iniettato e non ferma. Su Winlogon vale l’altro aiuto (punto 4).
+- **Blocco locale.** Gli hook dell’aiuto elevato coprono anche i tasti di quelle finestre. Il rilascio di una pressione precedente resta come nel blocco 1.
+- **Barra.** Sta sopra le finestre High del Default. Non sta sul desktop sicuro: lì c’è la barra dell’aiuto Winlogon.
 
-- il tubo rifiuta chi non è quel servizio o quel programma;
-- il servizio legge il processo collegato (pid, percorso del file) e lo accetta solo se è il binario installato, con la stessa impronta SHA-256 del manifesto firmato;
-- il primo scambio è una sfida firmata con la chiave della macchina: un programma locale che copia il tubo non ha la chiave;
-- l’aiuto è avviato solo dal servizio, dallo stesso file in `Program Files`, mai da una cartella scrivibile dall’utente.
-
-Il servizio segue il cambio di sessione e di desktop (login, blocco, UAC, cambio utente). Quando il desktop attivo cambia, spegne l’aiuto vecchio e ne avvia uno nuovo lì. Non resta attaccato a uno schermo spento.
+`uiAccess` non si usa. Non dà Winlogon e, senza utente amministratore, non dà le finestre High.
 
 ## 3. Quando il servizio è attivo
 
-Dopo l’installazione il servizio **parte con Windows**. Questo non significa che assista. Senza chiave del cliente e senza consenso completo è **inerte**.
+Parte con Windows. Senza chiave e senza consenso completo è **inerte**.
 
-Può fare:
+Può fare: esistere; ascoltare il tubo; vedere la USB; dopo un riavvio leggere il biglietto e, se vale, avviare aiuto Winlogon e processo rete di ripresa.
 
-- esistere, scrivere nel registro eventi di Windows che è inerte;
-- ascoltare il tubo;
-- vedere se la chiave USB della macchina è inserita;
-- dopo un riavvio, leggere il biglietto di ripresa (punto 5) e, solo se è valido, ricollegarsi.
+Non può mai: catturare o scrivere tasti da solo; aprire rete; eseguire un file scelto da altri; tenere un aiuto dopo stop, chiave tolta, consenso revocato o fine sessione.
 
-Non può mai fare, in nessuno stato:
-
-- catturare lo schermo o scrivere tasti senza consenso completo in corso;
-- mandare Ctrl+Alt+Canc senza consenso completo in corso;
-- avviare l’aiuto su un desktop senza quel consenso (eccezione: la sola ripresa del punto 5, con biglietto valido e chiave inserita);
-- eseguire un file scelto da altri, aprire una shell, cambiare altri servizi;
-- accettare comandi da rete: il centralino parla solo col programma del cliente (o, in ripresa, col servizio che usa lo stesso canale già previsto, legato alle chiavi);
-- tenere un aiuto acceso dopo lo stop, dopo la chiave tolta, dopo il consenso revocato o a fine sessione.
-
-Il consenso parziale non accende l’aiuto. Oscuramento e blocco locale restano come oggi, solo sul desktop dell’utente.
+Il consenso parziale non accende nessun aiuto né la ripresa.
 
 ## 4. Stop sul desktop sicuro e in accesso
 
-Oggi: togliere la chiave, **End** sulla barra, Ctrl+Maiusc+F12 tenuto 2 secondi. Tutto deve valere anche su UAC, blocco e accesso.
+Chiave, **End**, Ctrl+Maiusc+F12 tenuto `stop-hold-ms`. Anche su UAC, blocco e accesso.
 
-- **Chiave.** Il servizio, in sessione 0, vede la rimozione USB anche a schermo bloccato. Toglie l’aiuto e chiude. Non aspetta il programma dell’utente, che lì non c’è.
-- **Combinazione.** Gli hook di oggi vivono nel programma dell’utente e non coprono Winlogon. L’aiuto sul desktop attivo installa gli stessi hook lì. Contano solo i tasti fisici, non quelli del tecnico. Stesso tempo (`stop-hold-ms`).
-- **Barra.** L’aiuto disegna la stessa barra piccola (nome, REC, **End**) sul desktop dove si trova, in primo piano, non riducibile a icona. Il rettangolo di End per gli hook è quello. Sulla schermata di accesso non c’è la chat: solo la barra.
+- **Chiave.** Il servizio in sessione 0 vede la USB anche a schermo bloccato. Non aspetta il programma utente.
+- **Combinazione.** Ogni aiuto installa gli hook sul **proprio** desktop. Solo tasti fisici.
+- **Barra.** Ciascun aiuto ha la barra su quel desktop. Su accesso: solo nome, REC, **End**.
 
-Dopo lo stop: aiuto spento, niente oscuramento né blocco, niente Ctrl+Alt+Canc, niente nuovo aiuto fino a una sessione nuova. Come già deciso per il blocco 1.
+Dopo lo stop: aiuti spenti, niente SAS, niente nuovo aiuto fino a una sessione nuova.
 
 ## 5. Riavvio e ripresa
 
-Una sola ripresa, a scadenza, solo con la chiave inserita, solo per il tecnico che ha chiesto il riavvio.
+Una sola ripresa, 10 minuti, chiave inserita, solo il tecnico che ha riavviato, senza codice nuovo.
 
-Prima del riavvio il programma del cliente chiede al servizio di scrivere un **biglietto** in una cartella di sistema non scrivibile dall’utente. Il biglietto è cifrato e firmato. Contiene: identificativo di sessione, seriale del certificato di quel tecnico, permessi già concessi, scadenza, numero usa-e-getta. Proposta di scadenza: 10 minuti, configurabile, minimo sopra `resume-secs` (600).
+Il cliente chiede al servizio un **biglietto** (cartella di sistema, cifrato e firmato): sessione, seriale del tecnico, permessi, scadenza 10 minuti, numero usa-e-getta.
 
-Al riavvio:
+Al riavvio il servizio **non** si collega in rete. Se il biglietto è valido e la chiave c’è: avvia l’aiuto Winlogon (cattura e mouse, niente tasti del tecnico) e un **processo rete** a parte, con token povero, che riprende col centralino. Al primo collegamento riuscito, o alla scadenza, il biglietto si cancella.
 
-1. il servizio parte, inerte;
-2. se manca il biglietto, o è scaduto, o è già stato usato: lo cancella e resta inerte;
-3. se la chiave USB non c’è: aspetta fino alla scadenza, poi cancella;
-4. se chiave e biglietto tornano: avvia l’aiuto sul desktop di accesso, si ricollega al centralino come ripresa di quella sessione, solo con quel tecnico;
-5. al primo collegamento riuscito, o alla scadenza, il biglietto si cancella. Non esiste una seconda ripresa.
-
-Se al riavvio entra un altro utente, o un altro tecnico, la ripresa non parte. I comandi restano bloccati finché non c’è la prima immagine, come già in 1C.
-
-Il centralino deve accettare questa ripresa senza un codice nuovo. Oggi la ripresa di rete è un’altra cosa (caduta, stessi processi). Serve una regola nuova, da confermare.
+Se manca il biglietto, è scaduto, è già usato, manca la chiave, entra un altro utente o un altro tecnico: niente ripresa. I comandi restano fermi finché non c’è la prima immagine.
 
 ## 6. Minacce
 
 | Minaccia | Difesa |
 |---|---|
-| Un programma locale si fa passare per il cliente e chiede al servizio cattura, tasti o Ctrl+Alt+Canc | Tubo con elenco chiuso; si accetta solo il binario installato (percorso e SHA-256 del manifesto); sfida firmata dalla chiave della macchina; elenco corto di comandi, senza percorsi scelti dal chiamante |
-| Il programma dell’utente (o un infetto) usa il servizio per diventare SYSTEM: lanciare un file, una shell, scrivere in cartelle protette | Il servizio non lancia mai un eseguibile scelto da altri: solo l’aiuto, dallo stesso installato. Non espone una shell. L’aiuto non eredita un token SYSTEM sul desktop utente: sul desktop normale gira nel token dell’utente; sul desktop Winlogon gira SYSTEM **solo** per cattura, input, barra e stop, mai per aprire file dell’utente |
-| Si sostituisce `irss-ui-client.exe`, l’aiuto o il servizio (cartella, aggiornamento fasullo, DLL accanto) | I file stanno in `Program Files`, non scrivibili senza amministratore. Il servizio verifica l’impronta prima di parlare e prima di lanciare. Aggiornamento solo con manifesto firmato, come oggi. Dopo la rimozione non resta il servizio. Finché la firma Authenticode manca (scelta attuale «Aspettare»), resta il buco di Windows sugli eseguibili non firmati: va detto al cliente |
+| Programma locale che si finge cliente | Tubo chiuso; sfida firmata dalla chiave; comandi fissi. Vedi sotto: percorso e hash non bastano |
+| Aumento di privilegi verso SYSTEM | Il servizio non lancia file scelti da altri. L’aiuto Default è alto, non SYSTEM. L’aiuto Winlogon è SYSTEM solo su quel desktop, senza rete e senza file utente. La rete di ripresa non è SYSTEM |
+| File sostituiti | `Program Files`; manifesto firmato; Authenticode prima dei clienti. Rimozione: niente servizio residuo |
 
-Ctrl+Alt+Canc da programma è permesso da Windows solo a un servizio, e solo se la politica `SoftwareSASGeneration` lo consente. Anche con la politica aperta, un programma utente normale non può mandarla.
+### Percorso e SHA-256 non bastano
 
-## 7. Senza `unsafe` nel progetto
+Un altro programma **dello stesso utente**, stessa integrità, può aprire il processo già collegato al tubo e scriverci dentro (codice o memoria). A quel punto il file su disco e l’hash letta all’avvio non dicono più chi parla.
 
-Regola attuale: `#![forbid(unsafe_code)]` nei crate TERS. Usare una libreria che al suo interno ha `unsafe` è già accettato (come `winsafe`, `enigo`, il decoder VP8). Scrivere `unsafe` nei crate TERS no.
+Che cosa ottiene al massimo: i comandi corti del tubo **mentre** una sessione con consenso completo e chiave inserita è già aperta (accendere l’aiuto, SAS, biglietto di ripresa, stop). Non ottiene una shell SYSTEM, non lancia un suo exe, non apre una sessione nuova: il servizio controlla da solo USB e consenso già conservato (decisione firmata), non «quello che il processo dice adesso».
 
-| Pezzo della 1E | Si può senza `unsafe` nei crate TERS? | Libreria | Licenza | Ultima versione vista (crates.io, 28/12/2026) | Alternativa |
-|---|---|---|---|---|---|
-| Ciclo di vita del servizio (avvio, stop, installa) | Sì | `windows-service` | MIT OR Apache-2.0 | 0.8.1, 8 maggio 2026 | `windows` 0.101.0 (MIT OR Apache-2.0, 30 novembre 2026): le API del gestore servizi sono `unsafe fn` |
-| Tubo locale | Sì, per aprire e leggere | `tokio` named pipe, già in TERS | MIT | in lock 1.55.0; su crates.io 1.55.1 del 27 dicembre 2026 | `interprocess` 2.4.11 (0BSD OR Apache-2.0, 30 novembre 2026) |
-| Lanciare l’aiuto in un’altra sessione / su Winlogon (`WTSQueryUserToken`, `CreateProcessAsUser`, desktop) | No | `windows` 0.101.0 espone queste funzioni come `unsafe fn` | MIT OR Apache-2.0 | 0.101.0, 30 novembre 2026 | `win_run` 0.2.1 (MIT, 16 maggio 2023): poco usato, fermo, copre solo il lancio, non SAS né cattura Winlogon. `winsafe` 0.0.29 (MIT, 1 settembre 2026), già in TERS: non copre WTS né SAS |
-| Ctrl+Alt+Canc (`SendSAS` in `sas.dll`) | No | `windows::…::SendSAS` è `unsafe fn` | MIT OR Apache-2.0 | stessa `windows` 0.101.0 | Caricare `sas.dll` con `libloading` 0.9.1 (ISC, 13 novembre 2026) richiede comunque `unsafe` |
-| Cattura del desktop sicuro | No in TERS oggi | DXGI / `xcap` non coprono Winlogon. Serve GDI sul desktop giusto dopo `SetThreadDesktop`, API `unsafe` in `windows` | — | — | `winsafe` ha pezzi GDI sicuri per il chiamante, ma non il cambio di desktop WTS |
+Come si limita:
 
-Esito: **il servizio inerte e il tubo si possono scrivere rispettando il divieto. L’uso completo del PC (UAC, blocco, accesso, Ctrl+Alt+Canc, aiuto sull’altro desktop) no**, se il divieto resta chiuso.
+- all’attacco del tubo il servizio impersona, tiene **quella** istanza, non riammette altri client;
+- USB e scadenza del consenso li rilegge il servizio, non il cliente;
+- dopo lo stop o la chiave tolta il tubo non accetta più accendi/SAS/biglietto;
+- non esiste un comando «esegui».
 
-Tre strade, da scegliere:
+Non si può impedire, senza Protezione processi Microsoft (PPL, firma speciale), che un infetto nello stesso utente buchi `irss-ui-client` già in sessione. Il danno resta quella sessione, non il PC come SYSTEM.
 
-1. **Permettere un isolotto** in un crate solo Windows (`irss-sessione-nt`), con `unsafe` elencato, corto, rivisto a mano, senza copiare codice GPL. Il resto di TERS resta `forbid`.
-2. **Aspettare** una libreria permissiva che copra lancio in sessione, SAS e desktop Winlogon con API sicure. Oggi non c’è.
-3. **Non fare la 1E.** Resta il limite attuale: l’operatore gestisce UAC, blocco e riavvio a mano.
+## 7. Campi password (UAC e accesso)
 
-Senza una di queste tre, il codice della 1E non si può accettare.
+Dima: la password di Windows la scrive solo chi è alla macchina.
 
-Fonti consultate (solo documentazione pubblica, niente codice GPL): schede crates.io delle librerie sopra; `SendSAS` su Microsoft Learn. Registro in [clean-room.md](clean-room.md).
+Su Winlogon l’aiuto SYSTEM **non inietta tastiera**. Solo il mouse (Sì/No, sblocca). I tasti del tecnico non partono. I tasti **fisici** passano, perché non sono `SendInput`.
 
-## 8. Installazione, aggiornamento e rimozione
+Come si distinguono: `SendInput` arriva agli hook dello stesso desktop con `LLKHF_INJECTED` / `LLMHF_INJECTED` (documentazione Microsoft). L’aiuto Winlogon, se un tasto iniettato arrivasse comunque, lo sopprime. Il flag non si può spegnere da un programma normale.
 
-Il servizio non può vivere sulla chiavetta: se si toglie la chiavetta sparisce il file, e Windows non avvia un servizio da USB in modo stabile. **Va installato sul disco**, in `Program Files\TERS Industry\` (o `IRSS` finché non si cambia il nome nel codice), con diritti di amministratore **una volta**.
+Se il flag mancasse (caso che non risulta dalla documentazione): resterebbe il divieto di iniettare tastiera, quindi il tecnico non potrebbe battere la password; chi è al PC sì.
 
-- **Installazione.** L’installatore (con UAC) copia servizio, cliente, aiuto; registra il servizio ad avvio automatico; crea la cartella dati di sistema per il biglietto; non accende cattura. La chiave resta sulla chiavetta. Il programma del cliente si può ancora avviare a mano; se il servizio manca, la sessione funziona come oggi, senza UAC né blocco.
-- **Aggiornamento.** Come oggi: manifesto firmato, niente downgrade. Si ferma il servizio, si sostituiscono i file, si ricontrolla l’impronta, si riavvia il servizio. `AGGIORNA.bat` deve coprire anche questo. Una sessione aperta si chiude prima.
-- **Rimozione.** Si ferma e si cancella il servizio, si toglie il biglietto, si toglie la cartella, si rimette la politica SAS com’era se l’installazione l’aveva cambiata. Non resta un ascolto SYSTEM.
+Rischio residuo: tastiera a schermo cliccata col mouse del tecnico. In collaudo si verifica; se c’è, si lascia la tastiera a schermo all’operatore.
 
-Finché gli eseguibili non sono firmati (decisione «Aspettare»), Windows può avvisare SmartScreen. Va detto in collaudo.
+Sulle finestre elevate del Default (non password di Windows) i tasti del tecnico restano, come sul resto del desktop.
 
-Politica SAS: Windows ignora `SendSAS` se `SoftwareSASGeneration` non consente i servizi. Proposta: in installazione, se la voce manca o è 0, metterla a «servizi» e ricordare il valore vecchio per la rimozione. Se un criterio di dominio la vieta, Ctrl+Alt+Canc remoto non parte e si avvisa. Dima deve dire sì o no.
+## 8. Senza `unsafe` nei crate TERS
 
-## 9. Passi di sviluppo
+`unsafe` solo in `irss-sessione-nt`. Librerie (crates.io, 28/12/2026):
 
-Niente codice finché Dima non sceglie al punto 7 e al punto 10. Poi, un passo alla volta. Ogni passo ha una prova prima del successivo.
+| Pezzo | Libreria | Licenza | Versione |
+|---|---|---|---|
+| Ciclo del servizio | `windows-service` | MIT OR Apache-2.0 | 0.8.1, 8 maggio 2026 |
+| Tubo | `tokio` named pipe (già in TERS) | MIT | lock 1.55.0; 1.55.1 il 27 dicembre 2026 |
+| Lancio in sessione, desktop, SAS | `windows` nel crate `unsafe` | MIT OR Apache-2.0 | 0.101.0, 30 novembre 2026 |
 
-1. **Servizio vuoto.** Si installa, parte, si ferma, non apre rete, non cattura. Prova: `sc query`, nessun tubo ancora, processo in sessione 0.
-2. **Tubo e riconoscimento.** Solo il cliente installato si collega; un exe copiato in Temp è rifiutato; senza firma della chiave è rifiutato. Prove automatiche su Windows.
-3. **Inerte.** Con servizio acceso e senza consenso: nessuna cattura, nessun tasto, nessun SAS. Prova: tentativo a mano e prova automatica «comando rifiutato».
-4. **Aiuto sul desktop utente.** Con consenso completo l’aiuto parte; a fine sessione muore. Prova: processo visibile, poi assente.
-5. **Finestre elevate sul desktop utente.** Se UAC è sul desktop sicuro, questo passo non basta: si annota e si va al 6.
-6. **Aiuto su Winlogon.** Si vede la schermata di blocco. Prova manuale su PC Windows.
-7. **Ctrl+Alt+Canc.** Con politica aperta funziona; con politica chiusa si avvisa e non si insite. Prova manuale.
-8. **Stop.** Chiave, combinazione, End sulla barra, su blocco e su accesso. Prova manuale (P7.8e da aggiungere al collaudo).
-9. **Riavvio.** Un biglietto, un tecnico, scadenza, chiave tolta = niente ripresa, secondo tentativo = niente. Prove automatiche sul biglietto; riavvio vero a mano.
-10. **Installazione e rimozione.** Installare, aggiornare, togliere: niente servizio residuo. Prova su PC di Dima.
+Alternative già scartate: `win_run` 0.2.1 (ferma); `winsafe` 0.0.29 (niente WTS/SAS); `interprocess` 2.4.11 solo come ripiego del tubo.
 
-Le prove 1–4 e il biglietto del 9 si possono automatizzare. UAC, Winlogon e SAS no: restano nel collaudo Windows.
+Fonti: Microsoft Learn `SendSAS`, UIPI/`uiAccess`, `KBDLLHOOKSTRUCT`; schede crates.io. [clean-room.md](clean-room.md).
 
-## 10. Domande aperte per Dima
+## 9. Installazione, aggiornamento e rimozione
 
-1. Si sostituisce la decisione del 21 dicembre e si installa un servizio SYSTEM su ogni PC cliente?
-2. Il divieto di `unsafe` nei crate TERS: isolotto Windows rivisto, oppure la 1E non si fa?
-3. Il servizio sta in `Program Files` (consigliato). La chiavetta resta solo per la chiave, non per il servizio. Va bene?
-4. Si può cambiare `SoftwareSASGeneration` in installazione, con ripristino in rimozione?
-5. Scadenza della ripresa dopo riavvio: va bene 10 minuti, minimo 601 secondi?
-6. Consenso parziale: mai UAC, mai blocco, mai riavvio assistito. Va bene?
-7. Il tecnico, su UAC e accesso, **scrive la password** dell’amministratore o dell’utente. La vede. È accettabile per l’assistenza in fabbrica?
-8. Cambio utente veloce e più sessioni Windows sullo stesso PC: fuori dalla 1E, o in?
-9. Firma Authenticode: ancora «Aspettare», sapendo che il servizio SYSTEM senza firma è un rischio che il cliente deve conoscere?
-10. Il centralino accetta la ripresa dopo riavvio senza codice nuovo, solo con biglietto e lo stesso tecnico?
+In `Program Files\TERS Industry\` (o `IRSS` finché il codice non cambia nome). Amministratore una volta. Chiavetta solo per la chiave.
+
+- **Installazione.** Copia servizio, cliente, aiuti, rete di ripresa; servizio automatico; cartella del biglietto; SAS a «servizi» se mancava, col valore vecchio da parte. Niente cattura.
+- **Aggiornamento.** Manifesto firmato, come oggi. Si ferma il servizio, si sostituisce, si riparte. `AGGIORNA.bat` copre anche questo.
+- **Rimozione.** Servizio via, biglietto via, SAS com’era, niente ascolto SYSTEM.
+
+Prima dei clienti: firma Authenticode. In laboratorio si può provare senza.
+
+Se un criterio di dominio vieta SAS, Ctrl+Alt+Canc remoto non parte e si avvisa.
+
+## 10. Passi di sviluppo
+
+Niente codice finché questo testo resta il riferimento. Un passo alla volta, con prova.
+
+1. **Servizio vuoto.** Installa, parte, si ferma. Nessuna rete, nessuna cattura. Prova: `sc query`, sessione 0, nessun socket.
+2. **Tubo.** Solo l’istanza accettata; exe in Temp rifiutato; senza chiave rifiutato. Prove automatiche su Windows.
+3. **Inerte.** Senza consenso: niente cattura, tasti, SAS. Prova automatica «comando rifiutato».
+4. **Aiuto sul Default (ancora medio).** Parte col consenso, muore a fine sessione. Prova: processo visibile poi assente. Si annota che le finestre High non si comandano.
+5. **Stop sul Default.** Chiave, combinazione, **End** sulla barra, **prima** di Winlogon e di Ctrl+Alt+Canc. Prova manuale. Così lo stop c’è anche se UAC non è ancora coperto.
+6. **Aiuto elevato.** Finestre «Esegui come amministratore»: tasti e mouse del tecnico passano; hook e barra coprono quelle finestre. Prova manuale.
+7. **Aiuto Winlogon.** Si vede blocco e UAC. Mouse del tecnico sui pulsanti; **nessun tasto iniettato**. Chi è al PC batte la password. Prova manuale.
+8. **Ctrl+Alt+Canc.** Politica aperta: funziona. Politica chiusa: avviso, non si insite.
+9. **Riavvio.** Biglietto, un tecnico, 10 minuti, chiave tolta = niente, seconda volta = niente. La rete è in un processo non SYSTEM. Prove sul biglietto; riavvio a mano.
+10. **Installazione e rimozione.** Compreso SAS ripristinato. Prova sul PC di Dima.
+
+Le prove 1–3 e il biglietto del 9 si automatizzano. Elevate, Winlogon e SAS restano nel collaudo.
+
+## 11. Domande aperte
+
+nessuna
