@@ -31,6 +31,51 @@ fn sddl_stop() -> String {
     sddl_ferma().unwrap_or_else(|_| "D:(A;;GA;;;SY)(A;;GA;;;AU)".into())
 }
 
+fn gestisci_comando(chi: ters_industry_sessione_nt::Identita, msg: &[u8]) -> String {
+    if chi != ters_industry_sessione_nt::Identita::Rete
+        && chi != ters_industry_sessione_nt::Identita::System
+    {
+        return "NO".into();
+    }
+    let testo = String::from_utf8_lossy(msg);
+    let Some(nome) = testo.strip_prefix("CONSENTI ") else {
+        return "NO".into();
+    };
+    let nome = nome.trim();
+    if nome.is_empty() {
+        return "NO".into();
+    }
+    if esegui_consenti(nome) {
+        "SI".into()
+    } else {
+        "NO".into()
+    }
+}
+
+fn esegui_consenti(nome: &str) -> bool {
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    let usb = ters_industry_sessione_nt::usb_da_cfg(&exe);
+    if !ters_industry_sessione_nt::usb_macchina_presente(usb.as_deref()) {
+        return false;
+    }
+    let Ok((pid, handle)) = ters_industry_sessione_nt::lancia_consenti_alto(&exe, nome) else {
+        return false;
+    };
+    let alta = ters_industry_sessione_nt::integrita_alta(pid).unwrap_or(false);
+    let code = ters_industry_sessione_nt::attendi_processo(handle).unwrap_or(1);
+    let usb_dopo = ters_industry_sessione_nt::usb_macchina_presente(usb.as_deref());
+    let c = crate::Consenti {
+        usb: usb_dopo,
+        integrita_alta: alta,
+        iniettato: false,
+        tocco: false,
+        nome_certificato: nome.to_string(),
+    };
+    code == 0 && crate::accetta_consenti(&c)
+}
+
 fn ascolta(nome: &str, sddl: fn() -> String, stop: &AtomicBool) {
     while !stop.load(Ordering::SeqCst) {
         let Ok(tubo) = crea_tubo_solo(&sddl(), nome) else {
@@ -43,9 +88,15 @@ fn ascolta(nome: &str, sddl: fn() -> String, stop: &AtomicBool) {
         if stop.load(Ordering::SeqCst) {
             break;
         }
-        let _chi = tubo.identita_cliente();
-        let mut buf = [0u8; 64];
-        let _ = tubo.leggi(&mut buf);
+        let chi = tubo
+            .identita_cliente()
+            .unwrap_or(ters_industry_sessione_nt::Identita::Sconosciuto);
+        let mut buf = [0u8; 256];
+        let n = tubo.leggi(&mut buf).unwrap_or(0);
+        if nome == TUBO_COMANDI {
+            let risposta = gestisci_comando(chi, &buf[..n]);
+            let _ = tubo.scrivi(risposta.as_bytes());
+        }
         tubo.disconnetti();
     }
 }

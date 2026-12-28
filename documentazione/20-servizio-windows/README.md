@@ -6,13 +6,15 @@ I tubi accettano i comandi solo da SYSTEM e da `NT SERVICE\ters-industry-rete`. 
 
 `install` rifiuta se l’eseguibile non è in Program Files, o se il file o la cartella sono scrivibili da utenti normali. Vale per il servizio e per la rete.
 
+Dopo la verifica, `ters-industry-rete` chiede Consenti al servizio. Il servizio apre una finestra vera nella sessione dell’utente, con token alto se Windows lo dà. Chiave, integrità e origine del clic le legge il sistema: USB sul disco, token del processo, hook mouse e extra del messaggio. Il tocco si riconosce dalla firma `0xFF515700`. Un clic iniettato si rifiuta, salvo tocco.
+
 Senza servizio installato il programma del cliente resta quello del blocco 1. Il pacchetto di prova non installa i servizi. Passi 8–12 (finestre elevate, Winlogon, Ctrl+Alt+Canc, riavvio, installatore) restano fuori.
 
 Prove automatiche: identità rifiutata, token del client, prima istanza esclusiva, inerte, nome del tecnico sostituito dal server, firma di altra sessione/codice/ruolo e firma ripetuta rifiutate, collegamento con chiavi simulate (verifica, canale, chat sul tubo, stop), Consenti senza USB o con clic iniettato, `install` fuori da Program Files. Prove sul PC di Dima: collaudo C1E.1–C1E.8.
 
 ## Schermate
 
-Nessuna finestra nuova in questo passo. L’installazione reale dei servizi resta da collaudare.
+La finestra Consenti (Allow / Deny, nome dal certificato) si apre dal servizio. In CI il desktop può non permettere il clic vero: resta il collaudo C1E.6. L’installazione reale dei servizi resta da collaudare.
 
 ![Nessuna finestra nuova](nessuna-finestra.png)
 
@@ -22,7 +24,7 @@ Nessuna finestra nuova in questo passo. L’installazione reale dei servizi rest
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `032b0c49765b5a29ec5a747c938d86164726813065069719f954a8a3a9afecee`
+- Impronta dei sorgenti: `f341b91459e2b162f55446b1cec2215db4bc3b399be72067c416268d6ce16fe6`
 - Sorgenti: `crates/servizio`, `crates/rete`, `crates/sessione-nt`
 - Programmi: `ters-industry-servizio`, `ters-industry-rete`
 
@@ -42,6 +44,8 @@ Commands:
       folder is writable by normal users. Not used by the test package.
   remove
       stop and delete the service. Requires administrator.
+  consenti --nome NAME
+      show the high-integrity Allow window. Started by the service.
 ```
 
 ### Comandi di `ters-industry-rete`

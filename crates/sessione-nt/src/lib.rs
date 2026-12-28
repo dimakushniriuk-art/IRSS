@@ -25,6 +25,14 @@ pub const TUBO_FERMA: &str = r"\\.\pipe\TERS-Industry-ferma";
 /// Tubo chat, solo testo.
 pub const TUBO_CHAT: &str = r"\\.\pipe\TERS-Industry-chat";
 
+/// Firma nei messaggi mouse di tocco o penna (`GetMessageExtraInfo`).
+pub const MI_WP_SIGNATURE: u32 = 0xFF51_5700;
+
+/// Vero se l'extra del messaggio viene da tocco o penna, non da un clic iniettato.
+pub fn tocco_da_extra(extra: u32) -> bool {
+    extra & 0xFFFF_FF00 == MI_WP_SIGNATURE
+}
+
 /// Errori dell'isolotto NT.
 #[derive(Debug, Error)]
 pub enum NtError {
@@ -87,8 +95,15 @@ pub fn accetta_comando(chi: Identita, cmd: ComandoTubo) -> bool {
 }
 
 #[cfg(windows)]
+mod consenti_win;
+#[cfg(windows)]
 mod win;
 
+#[cfg(windows)]
+pub use consenti_win::{
+    EsitoClick, attendi_processo, chiedi_consenti, integrita_alta, integrita_corrente_alta,
+    lancia_consenti_alto, mostra_consenti, usb_da_cfg, usb_macchina_presente,
+};
 #[cfg(windows)]
 pub use win::{
     Tubo, connetti_tubo, crea_tubo_solo, identita_corrente, in_program_files,
@@ -134,5 +149,13 @@ mod tests {
         assert!(!frame_chat_ok(b"CMD:sas"));
         assert!(!frame_chat_ok(&[0, 1, 2]));
         assert!(!frame_chat_ok(&vec![b'a'; CHAT_MAX_BYTE + 1]));
+    }
+
+    #[test]
+    fn tocco_si_legge_dall_extra_windows() {
+        assert!(tocco_da_extra(0xFF51_5780));
+        assert!(tocco_da_extra(0xFF51_5700));
+        assert!(!tocco_da_extra(0));
+        assert!(!tocco_da_extra(1));
     }
 }

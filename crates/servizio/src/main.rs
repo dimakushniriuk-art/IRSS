@@ -20,6 +20,8 @@ Commands:
       folder is writable by normal users. Not used by the test package.
   remove
       stop and delete the service. Requires administrator.
+  consenti --nome NAME
+      show the high-integrity Allow window. Started by the service.
 ";
 
 fn main() -> ExitCode {
@@ -33,6 +35,7 @@ fn main() -> ExitCode {
         Some("query") => query(),
         Some("install") => installa(),
         Some("remove") => rimuovi(),
+        Some("consenti") => consenti(&args[1..]),
         Some(altro) => {
             eprintln!("comando sconosciuto: {altro}");
             eprintln!("{HELP}");
@@ -63,6 +66,54 @@ fn installa() -> ExitCode {
 fn rimuovi() -> ExitCode {
     eprintln!("remove solo su Windows");
     ExitCode::from(1)
+}
+
+fn consenti(args: &[String]) -> ExitCode {
+    let mut nome = None;
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == "--nome" {
+            nome = args.get(i + 1).cloned();
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+    let Some(nome) = nome.filter(|n| !n.is_empty()) else {
+        eprintln!("manca --nome");
+        return ExitCode::from(2);
+    };
+    #[cfg(windows)]
+    {
+        match ters_industry_sessione_nt::mostra_consenti(&nome) {
+            Ok(e) if e.allow && (!e.iniettato || e.tocco) => {
+                println!(
+                    "SI iniettato={} tocco={}",
+                    u8::from(e.iniettato),
+                    u8::from(e.tocco)
+                );
+                ExitCode::SUCCESS
+            }
+            Ok(e) => {
+                println!(
+                    "NO iniettato={} tocco={}",
+                    u8::from(e.iniettato),
+                    u8::from(e.tocco)
+                );
+                ExitCode::from(1)
+            }
+            Err(err) => {
+                eprintln!("{err}");
+                ExitCode::from(1)
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = nome;
+        eprintln!("consenti solo su Windows");
+        ExitCode::from(1)
+    }
 }
 
 #[cfg(windows)]

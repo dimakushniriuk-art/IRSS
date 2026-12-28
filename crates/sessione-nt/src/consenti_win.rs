@@ -1,0 +1,437 @@
+//! Finestra Consenti e avvio ad alta integrità. Ogni `unsafe` ha SAFETY.
+
+use super::NtError;
+use std::ffi::OsStr;
+use std::os::windows::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Security::{
+    DuplicateTokenEx, GetTokenInformation, SecurityImpersonation, TOKEN_ACCESS_MASK,
+    TOKEN_ADJUST_DEFAULT, TOKEN_ADJUST_SESSIONID, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE,
+    TOKEN_MANDATORY_LABEL, TOKEN_QUERY, TokenIntegrityLevel, TokenLinkedToken,
+};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::RemoteDesktop::{WTSGetActiveConsoleSessionId, WTSQueryUserToken};
+use windows::Win32::System::Threading::{
+    CREATE_UNICODE_ENVIRONMENT, CreateProcessAsUserW, GetCurrentProcess, OpenProcess,
+    OpenProcessToken, PROCESS_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION, STARTUPINFOW,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CallNextHookEx, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
+    HMENU, IDC_ARROW, LLMHF_INJECTED, LLMHF_LOWER_IL_INJECTED, LoadCursorW, MSG, MSLLHOOKSTRUCT,
+    PostQuitMessage, RegisterClassW, SW_SHOW, SetWindowsHookExW, ShowWindow, TranslateMessage,
+    UnhookWindowsHookEx, WH_MOUSE_LL, WINDOW_EX_STYLE, WM_COMMAND, WM_DESTROY, WM_LBUTTONUP,
+    WNDCLASSW, WS_CAPTION, WS_CHILD, WS_OVERLAPPED, WS_SYSMENU, WS_VISIBLE,
+};
+use windows::core::{PCWSTR, PWSTR};
+
+fn wide(s: &str) -> Vec<u16> {
+    OsStr::new(s)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect()
+}
+
+/// Esito del clic sulla finestra Consenti, letto da Windows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EsitoClick {
+    /// Allow premuto.
+    pub allow: bool,
+    /// Clic marcato iniettato dal hook.
+    pub iniettato: bool,
+    /// Tocco o penna, dall'extra del messaggio.
+    pub tocco: bool,
+}
+
+static INIETTATO: AtomicBool = AtomicBool::new(false);
+static TOCCO: AtomicBool = AtomicBool::new(false);
+static SCELTA: AtomicI32 = AtomicI32::new(0);
+
+/// Integrità alta o di sistema, letta dal token del processo.
+pub fn integrita_alta(pid: u32) -> Result<bool, NtError> {
+    // SAFETY: OpenProcess sul PID indicato; l'handle si chiude sotto.
+    let proc = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }
+        .map_err(|e| NtError::Windows(e.to_string()))?;
+    let mut token = HANDLE::default();
+    // SAFETY: `proc` è aperto; `token` riceve l'handle.
+    let aperto = unsafe { OpenProcessToken(proc, TOKEN_QUERY, &mut token) };
+    // SAFETY: `proc` non serve più.
+    unsafe {
+        let _ = CloseHandle(proc);
+    }
+    aperto.map_err(|e| NtError::Windows(e.to_string()))?;
+    let mut n = 0u32;
+    // SAFETY: prima chiamata per la lunghezza.
+    let _ = unsafe { GetTokenInformation(token, TokenIntegrityLevel, None, 0, &mut n) };
+    if n == 0 {
+        // SAFETY: token aperto sopra.
+        unsafe {
+            let _ = CloseHandle(token);
+        }
+        return Err(NtError::Windows("TokenIntegrityLevel assente".into()));
+    }
+    let mut buf = vec![0u8; n as usize];
+    // SAFETY: `buf` ha la lunghezza dichiarata.
+    let letto = unsafe {
+        GetTokenInformation(
+            token,
+            TokenIntegrityLevel,
+            Some(buf.as_mut_ptr().cast()),
+            n,
+            &mut n,
+        )
+    };
+    // SAFETY: token aperto sopra.
+    unsafe {
+        let _ = CloseHandle(token);
+    }
+    letto.map_err(|e| NtError::Windows(e.to_string()))?;
+    // SAFETY: `buf` contiene TOKEN_MANDATORY_LABEL scritto da GetTokenInformation.
+    let label = unsafe { &*(buf.as_ptr() as *const TOKEN_MANDATORY_LABEL) };
+    let sid = label.Label.Sid;
+    if sid.is_invalid() {
+        return Ok(false);
+    }
+    // SAFETY: SID di integrità, l'ultimo RID è il livello.
+    let livello = unsafe {
+        let count = *windows::Win32::Security::GetSidSubAuthorityCount(sid);
+        if count == 0 {
+            0
+        } else {
+            *windows::Win32::Security::GetSidSubAuthority(sid, u32::from(count - 1))
+        }
+    };
+    Ok(livello >= 0x3000)
+}
+
+/// Chiave macchina vista dal sistema: cartella USB o percorso indicato.
+pub fn usb_macchina_presente(usb: Option<&Path>) -> bool {
+    if let Some(p) = usb {
+        let sim = p.join(ters_industry_sim_dir()).join("key.cbor");
+        if sim.is_file() || p.join("key.cbor").is_file() {
+            return true;
+        }
+    }
+    for lettera in b'A'..=b'Z' {
+        let path = format!("{}:\\TERS-INDUSTRY-SIM\\key.cbor", lettera as char);
+        if Path::new(&path).is_file() {
+            return true;
+        }
+    }
+    false
+}
+
+fn ters_industry_sim_dir() -> &'static str {
+    "TERS-INDUSTRY-SIM"
+}
+
+unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code >= 0 {
+        // SAFETY: lparam di WH_MOUSE_LL punta a MSLLHOOKSTRUCT.
+        let info = unsafe { &*(lparam.0 as *const MSLLHOOKSTRUCT) };
+        let flags = info.flags;
+        INIETTATO.store(
+            flags & (LLMHF_INJECTED | LLMHF_LOWER_IL_INJECTED) != 0,
+            Ordering::SeqCst,
+        );
+        if wparam.0 as u32 == WM_LBUTTONUP {
+            TOCCO.store(
+                super::tocco_da_extra(info.dwExtraInfo as u32),
+                Ordering::SeqCst,
+            );
+        }
+    }
+    // SAFETY: inoltro obbligatorio della catena di hook.
+    unsafe { CallNextHookEx(None, code, wparam, lparam) }
+}
+
+unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    match msg {
+        WM_COMMAND => {
+            let id = (wparam.0 & 0xFFFF) as i32;
+            if id == 1 || id == 2 {
+                SCELTA.store(id, Ordering::SeqCst);
+                // SAFETY: hwnd della finestra Consenti.
+                unsafe {
+                    let _ = DestroyWindow(hwnd);
+                }
+            }
+            LRESULT(0)
+        }
+        WM_DESTROY => {
+            // SAFETY: chiude il ciclo messaggi di questo thread.
+            unsafe { PostQuitMessage(0) };
+            LRESULT(0)
+        }
+        _ => {
+            // SAFETY: messaggi non gestiti.
+            unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+        }
+    }
+}
+
+/// Mostra Consenti nella sessione corrente. Il nome è quello del certificato.
+pub fn mostra_consenti(nome: &str) -> Result<EsitoClick, NtError> {
+    INIETTATO.store(false, Ordering::SeqCst);
+    TOCCO.store(false, Ordering::SeqCst);
+    SCELTA.store(0, Ordering::SeqCst);
+    let class = wide("TERSConsenti");
+    let title = wide("TERS Industry");
+    let testo = wide(&format!("Allow complete access for {nome}?"));
+    let allow = wide("Allow");
+    let deny = wide("Deny");
+    // SAFETY: GetModuleHandleW(None) restituisce il modulo corrente.
+    let inst = unsafe { GetModuleHandleW(None) }.map_err(|e| NtError::Windows(e.to_string()))?;
+    let wc = WNDCLASSW {
+        lpfnWndProc: Some(wndproc),
+        hInstance: inst.into(),
+        lpszClassName: PCWSTR(class.as_ptr()),
+        // SAFETY: cursore di sistema.
+        hCursor: unsafe { LoadCursorW(None, IDC_ARROW) }.unwrap_or_default(),
+        ..Default::default()
+    };
+    // SAFETY: classe di finestra di questo processo.
+    unsafe {
+        let _ = RegisterClassW(&wc);
+    }
+    // SAFETY: hook mouse a basso livello, stesso desktop.
+    let hook = unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook), None, 0) }
+        .map_err(|e| NtError::Windows(e.to_string()))?;
+    // SAFETY: CreateWindowExW con stringhe NUL-terminate.
+    let hwnd = unsafe {
+        CreateWindowExW(
+            WINDOW_EX_STYLE::default(),
+            PCWSTR(class.as_ptr()),
+            PCWSTR(title.as_ptr()),
+            WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
+            200,
+            200,
+            420,
+            180,
+            None,
+            None,
+            Some(inst.into()),
+            None,
+        )
+    }
+    .map_err(|e| NtError::Windows(e.to_string()))?;
+    // SAFETY: controlli figli della finestra appena creata.
+    unsafe {
+        let _ = CreateWindowExW(
+            WINDOW_EX_STYLE::default(),
+            PCWSTR(wide("STATIC").as_ptr()),
+            PCWSTR(testo.as_ptr()),
+            WS_CHILD | WS_VISIBLE,
+            16,
+            16,
+            380,
+            48,
+            Some(hwnd),
+            None,
+            Some(inst.into()),
+            None,
+        );
+        let _ = CreateWindowExW(
+            WINDOW_EX_STYLE::default(),
+            PCWSTR(wide("BUTTON").as_ptr()),
+            PCWSTR(allow.as_ptr()),
+            WS_CHILD | WS_VISIBLE,
+            16,
+            80,
+            120,
+            32,
+            Some(hwnd),
+            Some(HMENU(std::ptr::without_provenance_mut(1))),
+            Some(inst.into()),
+            None,
+        );
+        let _ = CreateWindowExW(
+            WINDOW_EX_STYLE::default(),
+            PCWSTR(wide("BUTTON").as_ptr()),
+            PCWSTR(deny.as_ptr()),
+            WS_CHILD | WS_VISIBLE,
+            152,
+            80,
+            120,
+            32,
+            Some(hwnd),
+            Some(HMENU(std::ptr::without_provenance_mut(2))),
+            Some(inst.into()),
+            None,
+        );
+        let _ = ShowWindow(hwnd, SW_SHOW);
+    }
+    let mut msg = MSG::default();
+    loop {
+        // SAFETY: ciclo messaggi del thread della finestra.
+        let r = unsafe { GetMessageW(&mut msg, None, 0, 0) };
+        if r.0 == 0 || r.0 == -1 {
+            break;
+        }
+        unsafe {
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
+    // SAFETY: hook installato sopra.
+    unsafe {
+        let _ = UnhookWindowsHookEx(hook);
+    }
+    Ok(EsitoClick {
+        allow: SCELTA.load(Ordering::SeqCst) == 1,
+        iniettato: INIETTATO.load(Ordering::SeqCst),
+        tocco: TOCCO.load(Ordering::SeqCst),
+    })
+}
+
+fn token_sessione_alta() -> Result<HANDLE, NtError> {
+    let sessione = {
+        // SAFETY: nessuna precondizione.
+        unsafe { WTSGetActiveConsoleSessionId() }
+    };
+    let mut user = HANDLE::default();
+    // SAFETY: token dell'utente della console; serve SYSTEM.
+    unsafe { WTSQueryUserToken(sessione, &mut user) }
+        .map_err(|e| NtError::Windows(e.to_string()))?;
+    let mut n = 0u32;
+    let mut linked = HANDLE::default();
+    // SAFETY: TokenLinkedToken, buffer HANDLE.
+    let linked_ok = unsafe {
+        GetTokenInformation(
+            user,
+            TokenLinkedToken,
+            Some((&mut linked as *mut HANDLE).cast()),
+            std::mem::size_of::<HANDLE>() as u32,
+            &mut n,
+        )
+    };
+    let sorgente = if linked_ok.is_ok() && !linked.is_invalid() {
+        linked
+    } else {
+        user
+    };
+    let mut primario = HANDLE::default();
+    let accesso = TOKEN_ACCESS_MASK(
+        TOKEN_ASSIGN_PRIMARY.0
+            | TOKEN_DUPLICATE.0
+            | TOKEN_QUERY.0
+            | TOKEN_ADJUST_DEFAULT.0
+            | TOKEN_ADJUST_SESSIONID.0,
+    );
+    // SAFETY: DuplicateTokenEx sul token utente o collegato.
+    let dup = unsafe {
+        DuplicateTokenEx(
+            sorgente,
+            accesso,
+            None,
+            SecurityImpersonation,
+            windows::Win32::Security::TokenPrimary,
+            &mut primario,
+        )
+    };
+    // SAFETY: handle aperti sopra.
+    unsafe {
+        let _ = CloseHandle(user);
+        if !linked.is_invalid() {
+            let _ = CloseHandle(linked);
+        }
+    }
+    dup.map_err(|e| NtError::Windows(e.to_string()))?;
+    Ok(primario)
+}
+
+/// Avvia `exe consenti --nome` nella sessione utente, con token alto se c'è.
+pub fn lancia_consenti_alto(exe: &Path, nome: &str) -> Result<(u32, HANDLE), NtError> {
+    let token = token_sessione_alta()?;
+    let mut cmd = wide(&format!(
+        "\"{}\" consenti --nome \"{}\"",
+        exe.display(),
+        nome.replace('"', "")
+    ));
+    let desktop = wide("winsta0\\default");
+    let mut si = STARTUPINFOW {
+        cb: std::mem::size_of::<STARTUPINFOW>() as u32,
+        lpDesktop: PWSTR(desktop.as_ptr() as *mut u16),
+        ..Default::default()
+    };
+    let mut pi = PROCESS_INFORMATION::default();
+    // SAFETY: token primario della sessione; `cmd` è mutabile e NUL-terminato.
+    let creato = unsafe {
+        CreateProcessAsUserW(
+            Some(token),
+            None,
+            Some(PWSTR(cmd.as_mut_ptr())),
+            None,
+            None,
+            false,
+            CREATE_UNICODE_ENVIRONMENT,
+            None,
+            None,
+            &si,
+            &mut pi,
+        )
+    };
+    let _ = &mut si;
+    // SAFETY: token duplicato sopra.
+    unsafe {
+        let _ = CloseHandle(token);
+    }
+    creato.map_err(|e| NtError::Windows(e.to_string()))?;
+    // SAFETY: thread handle del processo figlio, non serve al chiamante.
+    unsafe {
+        let _ = CloseHandle(pi.hThread);
+    }
+    Ok((pi.dwProcessId, pi.hProcess))
+}
+
+/// Il processo di rete chiede Consenti al servizio sul tubo comandi.
+pub fn chiedi_consenti(nome: &str) -> Result<bool, NtError> {
+    let tubo = super::connetti_tubo(super::TUBO_COMANDI)?;
+    let msg = format!("CONSENTI {nome}");
+    tubo.scrivi(msg.as_bytes())?;
+    let mut buf = [0u8; 16];
+    let n = tubo.leggi(&mut buf)?;
+    Ok(buf[..n].starts_with(b"SI"))
+}
+
+/// Attende la fine del processo Consenti.
+pub fn attendi_processo(h: HANDLE) -> Result<u32, NtError> {
+    use windows::Win32::System::Threading::{INFINITE, WaitForSingleObject};
+    // SAFETY: handle di processo restituito da CreateProcessAsUserW.
+    unsafe {
+        WaitForSingleObject(h, INFINITE);
+    }
+    let mut code = 1u32;
+    // SAFETY: processo già terminato.
+    unsafe {
+        windows::Win32::System::Threading::GetExitCodeProcess(h, &mut code)
+            .map_err(|e| NtError::Windows(e.to_string()))?;
+        let _ = CloseHandle(h);
+    }
+    Ok(code)
+}
+
+/// Integrità del processo corrente.
+pub fn integrita_corrente_alta() -> Result<bool, NtError> {
+    // SAFETY: GetCurrentProcess è uno pseudo-handle.
+    let pid = unsafe { windows::Win32::System::Threading::GetCurrentProcessId() };
+    let _ = GetCurrentProcess;
+    integrita_alta(pid)
+}
+
+/// Percorso USB da file di configurazione accanto all'eseguibile.
+pub fn usb_da_cfg(exe: &Path) -> Option<PathBuf> {
+    let cfg = exe.parent()?.join("ters-industry-servizio.cfg");
+    let testo = std::fs::read_to_string(cfg).ok()?;
+    for line in testo.lines() {
+        let line = line.trim();
+        if let Some(v) = line.strip_prefix("usb") {
+            let v = v.trim().trim_start_matches('=').trim();
+            if !v.is_empty() {
+                return Some(PathBuf::from(v));
+            }
+        }
+    }
+    None
+}

@@ -233,7 +233,7 @@ mod windows_run {
                     &cfg,
                     &stop_t,
                     &|_| {},
-                    &|_| true,
+                    &|nome| ters_industry_sessione_nt::chiedi_consenti(nome).unwrap_or(false),
                 ));
             }
         });
