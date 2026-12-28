@@ -59,7 +59,7 @@ jobs:
       - name: Rilascio senza simulazione
         shell: bash
         run: |
-          for p in ters-industry-server ters-industry-client ters-industry-technician ters-industry-ca-tool; do
+          for p in ters-industry-server ters-industry-client ters-industry-technician ters-industry-ca-tool ters-industry-servizio ters-industry-rete; do
             cargo build --release --locked -p "$p"
           done
       - name: La simulazione non deve compilare in rilascio
@@ -83,6 +83,12 @@ jobs:
           if cargo build --release --locked -p ters-industry-server --features sim-usb 2>/dev/null; then
             echo "ERRORE: sim-usb del centralino compila in modalità rilascio"; exit 1
           fi
+          if cargo build --release --locked -p ters-industry-rete --features sim-usb 2>/dev/null; then
+            echo "ERRORE: sim-usb della rete compila in modalità rilascio"; exit 1
+          fi
+      - name: Servizi in Program Files
+        shell: powershell
+        run: powershell -File scripts/ci-servizi-windows.ps1
   traduzione:
     # Modelli OPUS-MT veri: servono al pacchetto Windows e alla prova di traduzione.
     needs: check
