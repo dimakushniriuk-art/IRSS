@@ -5589,8 +5589,17 @@ dependencies = [
 name = "ters-industry-servizio"
 version = "0.0.0"
 dependencies = [
+ "ters-industry-sessione-nt",
  "thiserror 2.0.21",
  "windows-service",
+]
+
+[[package]]
+name = "ters-industry-sessione-nt"
+version = "0.0.0"
+dependencies = [
+ "thiserror 2.0.21",
+ "windows 0.61.3",
 ]
 
 [[package]]

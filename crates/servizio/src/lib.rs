@@ -22,7 +22,7 @@ pub enum Installazione {
 }
 
 /// Il passo 1 è un servizio vuoto: niente socket, niente cattura, niente tubi.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ServizioVuoto {
     /// Sempre falso: questo processo non apre rete.
     pub rete: bool,
@@ -30,20 +30,23 @@ pub struct ServizioVuoto {
     pub cattura: bool,
 }
 
-impl Default for ServizioVuoto {
-    fn default() -> Self {
-        Self {
-            rete: false,
-            cattura: false,
-        }
-    }
-}
-
 impl ServizioVuoto {
     /// Un servizio appena partito è vuoto.
     pub fn nuovo() -> Self {
         Self::default()
     }
+}
+
+pub use ters_industry_sessione_nt::{ComandoTubo, Identita, accetta_comando};
+
+/// Un comando sul tubo comandi/schermo è accettato solo da rete o SYSTEM.
+pub fn comando_schermo_ammesso(chi: Identita) -> bool {
+    accetta_comando(chi, ComandoTubo::Altro)
+}
+
+/// «Ferma» dal programma del cliente è l'unico comando che il servizio gli prende.
+pub fn ferma_dal_cliente_ammesso(chi: Identita) -> bool {
+    accetta_comando(chi, ComandoTubo::Ferma)
 }
 
 #[cfg(test)]
@@ -56,5 +59,14 @@ mod tests {
         assert!(!s.rete);
         assert!(!s.cattura);
         assert_eq!(NOME_SERVIZIO, "ters-industry-servizio");
+    }
+
+    #[test]
+    fn cliente_e_network_service_rifiutati_sui_comandi() {
+        assert!(!comando_schermo_ammesso(Identita::Cliente));
+        assert!(!comando_schermo_ammesso(Identita::Sconosciuto));
+        assert!(comando_schermo_ammesso(Identita::Rete));
+        assert!(ferma_dal_cliente_ammesso(Identita::Cliente));
+        assert!(!ferma_dal_cliente_ammesso(Identita::Sconosciuto));
     }
 }

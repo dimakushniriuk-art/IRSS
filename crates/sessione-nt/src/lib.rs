@@ -1,0 +1,116 @@
+//! Isolotto `unsafe` Windows: SID, DACL dei tubi, identità del processo connesso.
+//!
+//! Ogni blocco `unsafe` ha un commento SAFETY. Gli altri crate restano `forbid`.
+//!
+//! Nomi dei tubi:
+//! - comandi rete/servizio: solo SYSTEM e `NT SERVICE\ters-industry-rete`
+//! - chat: stesso, testi già decifrati verso il cliente su un tubo a parte
+//! - stop: il cliente può chiedere solo «ferma»
+
+#![cfg_attr(not(windows), forbid(unsafe_code))]
+
+use thiserror::Error;
+
+/// Account virtuale del processo di rete.
+pub const ACCOUNT_RETE: &str = r"NT SERVICE\ters-industry-rete";
+/// Nome del servizio di rete (coincide con l'account virtuale).
+pub const NOME_SERVIZIO_RETE: &str = "ters-industry-rete";
+
+/// Prefisso dei tubi named pipe.
+pub const PREFISSO_TUBO: &str = r"\\.\pipe\TERS-Industry-";
+
+/// Errori dell'isolotto NT.
+#[derive(Debug, Error)]
+pub enum NtError {
+    /// API disponibile solo su Windows.
+    #[error("solo Windows")]
+    SoloWindows,
+    /// La funzione Windows ha fallito.
+    #[error("windows: {0}")]
+    Windows(String),
+    /// Identità non ammessa sul tubo.
+    #[error("identità rifiutata")]
+    IdentitaRifiutata,
+}
+
+/// Chi è dall'altra parte del tubo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Identita {
+    /// LocalSystem (servizio).
+    System,
+    /// `NT SERVICE\ters-industry-rete`.
+    Rete,
+    /// Processo nella sessione utente (programma del cliente).
+    Cliente,
+    /// Chiunque altro: si nega.
+    Sconosciuto,
+}
+
+/// Comandi che possono arrivare su un tubo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ComandoTubo {
+    /// Stop richiesto dal cliente.
+    Ferma,
+    /// Qualsiasi altro comando (schermo, mouse, SAS, riavvio).
+    Altro,
+}
+
+/// Testo di chat: lunghezza e frequenza limitate; niente comandi.
+pub const CHAT_MAX_BYTE: usize = 4096;
+
+/// Un frame di chat è solo testo UTF-8, niente prefisso di comando.
+pub fn frame_chat_ok(bytes: &[u8]) -> bool {
+    if bytes.is_empty() || bytes.len() > CHAT_MAX_BYTE {
+        return false;
+    }
+    if bytes.starts_with(b"CMD:") || bytes.starts_with(b"SAS") || bytes.contains(&0) {
+        return false;
+    }
+    std::str::from_utf8(bytes).is_ok()
+}
+
+/// Accetta il comando solo se l'identità è quella prevista. Altrimenti nega.
+pub fn accetta_comando(chi: Identita, cmd: ComandoTubo) -> bool {
+    matches!(
+        (chi, cmd),
+        (Identita::Cliente, ComandoTubo::Ferma)
+            | (Identita::Rete, ComandoTubo::Ferma)
+            | (Identita::Rete, ComandoTubo::Altro)
+            | (Identita::System, _)
+    )
+}
+
+#[cfg(windows)]
+mod win;
+
+#[cfg(windows)]
+pub use win::{chiudi, connetti_tubo, crea_tubo_solo, sid_corrente_e_system, sid_rete};
+
+#[cfg(not(windows))]
+/// Su Unix il tubo NT non esiste.
+pub fn crea_tubo_solo(_sddl: &str, _nome: &str) -> Result<(), NtError> {
+    Err(NtError::SoloWindows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cliente_non_manda_comandi() {
+        assert!(!accetta_comando(Identita::Cliente, ComandoTubo::Altro));
+        assert!(!accetta_comando(Identita::Sconosciuto, ComandoTubo::Altro));
+        assert!(!accetta_comando(Identita::Sconosciuto, ComandoTubo::Ferma));
+        assert!(accetta_comando(Identita::Cliente, ComandoTubo::Ferma));
+        assert!(accetta_comando(Identita::Rete, ComandoTubo::Altro));
+    }
+
+    #[test]
+    fn chat_solo_testo() {
+        assert!(frame_chat_ok(b"ciao"));
+        assert!(!frame_chat_ok(b""));
+        assert!(!frame_chat_ok(b"CMD:sas"));
+        assert!(!frame_chat_ok(&[0, 1, 2]));
+        assert!(!frame_chat_ok(&vec![b'a'; CHAT_MAX_BYTE + 1]));
+    }
+}

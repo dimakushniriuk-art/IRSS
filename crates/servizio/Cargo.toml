@@ -19,6 +19,7 @@ name = "ters-industry-servizio"
 path = "src/main.rs"
 
 [dependencies]
+ters-industry-sessione-nt = { version = "0.0.0", path = "../sessione-nt" }
 thiserror = "2.0.21"
 
 [target.'cfg(windows)'.dependencies]
