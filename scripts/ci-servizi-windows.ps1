@@ -56,9 +56,11 @@ try {
     Avvia-Servizi
 
     $user = "tersci"
-    $pass = "Aa1!" + (-join ((48..57) + (65..90) + (97..122) | Get-Random -Count 16 | ForEach-Object { [char]$_ }))
-    net user $user $pass /add | Out-Host
+    $pass = "Aa1x" + (-join ((48..57) + (65..90) + (97..122) | Get-Random -Count 8 | ForEach-Object { [char]$_ }))
+    cmd /c "net user $user $pass /add"
     if ((Codice-Nativo) -ne 0) { throw "creazione utente" }
+    net user $user | Out-Host
+    if ((Codice-Nativo) -ne 0) { throw "utente normale assente" }
 
     $env:TERS_CI_SERVIZI = "1"
     cargo test --locked -p ters-industry-servizio --test ci_servizi -- --nocapture
