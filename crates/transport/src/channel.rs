@@ -11,8 +11,8 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::mpsc;
 
-const INNER_ALPN: &[u8] = b"irss-e2e/1";
-const EXPORTER_LABEL: &[u8] = b"EXPORTER-IRSS-channel-binding";
+const INNER_ALPN: &[u8] = b"ters-industry-e2e/2";
+const EXPORTER_LABEL: &[u8] = b"EXPORTER-TERS-INDUSTRY-channel-binding";
 const DATAGRAM_LABEL: &[u8] = crate::dgram::DATAGRAM_LABEL;
 /// Battito inviato ogni secondo.
 pub const HEARTBEAT: Duration = Duration::from_secs(1);

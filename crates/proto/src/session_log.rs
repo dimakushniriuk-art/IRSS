@@ -114,7 +114,7 @@ pub struct SealedLog {
 struct Inner(Signed, #[serde(with = "serde_bytes")] Vec<u8>);
 
 fn aad(session: &[u8; 16], role: &str) -> Vec<u8> {
-    let mut a = b"IRSS/v1/session-log/".to_vec();
+    let mut a = b"TERS-INDUSTRY/v2/session-log/".to_vec();
     a.extend_from_slice(session);
     a.extend_from_slice(role.as_bytes());
     a

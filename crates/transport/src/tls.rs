@@ -62,7 +62,7 @@ impl RelayIdentity {
             let _ = server_config(
                 CertificateDer::from(cert_der.clone()),
                 PrivatePkcs8KeyDer::from(key_der.clone()).into(),
-                b"irss-relay/1",
+                b"ters-industry-relay/2",
             )?;
             return Ok(RelayIdentity { cert_der, key_der });
         }

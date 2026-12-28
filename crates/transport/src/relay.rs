@@ -19,8 +19,10 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, Join, ReadBu
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Mutex;
 
-const ALPN: &[u8] = b"irss-relay/1";
-const MAGIC: &[u8; 4] = b"IRSS";
+const ALPN: &[u8] = b"ters-industry-relay/2";
+const MAGIC: &[u8; 4] = b"TERS";
+/// Versione del saluto. La 1 (IRSS) non si accetta.
+const PROTO: u8 = 2;
 const KIND_JOIN: u8 = b'J';
 const KIND_API: u8 = b'A';
 const JOIN_LEN: usize = 16 + 1 + 16;
@@ -62,7 +64,7 @@ impl ServerHandler for OpenRelay {
     }
 }
 /// Nome nel certificato del relay.
-pub const RELAY_NAME: &str = "irss-relay";
+pub const RELAY_NAME: &str = "ters-industry-relay";
 /// Tempo massimo di attesa dell'altro capo.
 pub const PAIR_TIMEOUT: Duration = Duration::from_secs(120);
 /// Tempo per presentarsi dopo la connessione.
@@ -607,7 +609,7 @@ async fn handle(
         .await
         .map_err(|_| TransportError::Protocol("hello missing".into()))?
         .map_err(quic_err)?;
-    if &head[..4] != MAGIC || head[4] != 1 {
+    if &head[..4] != MAGIC || head[4] != PROTO {
         conn.close(1u32.into(), b"protocollo");
         return Err(TransportError::Protocol("invalid hello".into()));
     }
@@ -670,7 +672,7 @@ async fn handle_tcp(
     tokio::time::timeout(HELLO_TIMEOUT, stream.read_exact(&mut head))
         .await
         .map_err(|_| TransportError::Protocol("hello missing".into()))??;
-    if &head[..4] != MAGIC || head[4] != 1 {
+    if &head[..4] != MAGIC || head[4] != PROTO {
         return Err(TransportError::Protocol("invalid hello".into()));
     }
     if head[5] == KIND_API {
@@ -968,7 +970,7 @@ impl RelayClient {
         let (mut send, recv) = conn.open_bi().await.map_err(quic_err)?;
         let mut head = Vec::with_capacity(6);
         head.extend_from_slice(MAGIC);
-        head.push(1);
+        head.push(PROTO);
         head.push(kind);
         send.write_all(&head).await.map_err(quic_err)?;
         Ok((conn, send, recv))
@@ -988,7 +990,7 @@ impl RelayClient {
         .await?;
         let mut head = Vec::with_capacity(6);
         head.extend_from_slice(MAGIC);
-        head.push(1);
+        head.push(PROTO);
         head.push(kind);
         stream.write_all(&head).await?;
         Ok(stream)

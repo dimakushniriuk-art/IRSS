@@ -22,7 +22,7 @@ use crate::PhoneError;
 /// Versione del formato dell'invito.
 pub const VERSIONE: &str = "1";
 /// Prefisso del messaggio firmato dal telefono (separazione dei domini).
-pub const DOMINIO_MAC: &[u8] = b"IRSS-telefono-offerta-1";
+pub const DOMINIO_MAC: &[u8] = b"TERS-INDUSTRY-telefono-offerta-1";
 /// Durata di un invito non usato (secondi).
 pub const DURATA_SECONDI: u64 = 300;
 

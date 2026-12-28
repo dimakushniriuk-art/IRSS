@@ -560,7 +560,7 @@ fn already_compressed(name: &str) -> bool {
 /// ultimo blocco. Si calcola leggendo al massimo 2 MiB, anche per file enormi.
 fn resume_key(file: &mut File, name: &str, size: u64, mtime: u64) -> std::io::Result<[u8; 32]> {
     let mut h = Sha256::new();
-    h.update(b"IRSS/v1/file-resume-key\0");
+    h.update(b"TERS-INDUSTRY/v2/file-resume-key\0");
     h.update(name.as_bytes());
     h.update([0]);
     h.update(size.to_be_bytes());

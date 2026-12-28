@@ -46,7 +46,7 @@ La chiave simulata è un file copiabile; il PIN non la cifra. In sviluppo la ste
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `d48974f2f77cfec8414c81c94669efd38864968fd582799d5b2cb35f5311ab6a`
+- Impronta dei sorgenti: `9b92ad72f5627d505fe299cfd7a5dea7a9d7f0f0364a8b3ca7e61627248ab989`
 - Sorgenti: `crates/ca-tool`, `crates/hwkey-client`, `crates/hwkey-tech`, `crates/core-crypto`, `crates/proto`
 - Programmi: `ters-industry-ca-tool`
 

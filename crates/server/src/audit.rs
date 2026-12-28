@@ -323,7 +323,7 @@ pub fn export(log_path: &Path, seals_path: &Path, out: &Path) -> Result<(), Stri
         Vec::new()
     };
     let mut body = Vec::new();
-    body.extend_from_slice(b"IRSS-REGISTRO-EXPORT\n");
+    body.extend_from_slice(b"TERS-INDUSTRY-REGISTRO-EXPORT\n");
     body.extend_from_slice(
         format!("eventi {}\n", log.iter().filter(|b| **b == b'\n').count()).as_bytes(),
     );

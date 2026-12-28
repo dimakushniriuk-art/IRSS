@@ -13,7 +13,7 @@ pub const MAX_TECHS: usize = 10;
 pub const MAX_CONNECT_TECHS: usize = 3;
 
 /// Prefisso del codice di invito sul canale cifrato (`InviteCode`).
-pub const INVITE_CTRL_PREFIX: &[u8] = b"IRSS-INVITE:";
+pub const INVITE_CTRL_PREFIX: &[u8] = b"TERS-INDUSTRY-INVITE:";
 
 /// Codice di invito da mandare sul canale cifrato.
 pub fn invite_ctrl(code: &str) -> Vec<u8> {

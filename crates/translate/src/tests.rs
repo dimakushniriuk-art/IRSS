@@ -89,7 +89,7 @@ fn frasi_divise_e_spazi_tenuti() {
 fn termini_protetti() {
     let g = Glossary::parse("quadro elettrico | en=electrical cabinet\nProfinet");
     let p = protect(
-        "Premi S3 sul Quadro Elettrico Q12, imposta 24 V e 3,5 bar, poi apri C:\\TERS Industry\\log.txt su 192.168.1.10:502 via Profinet e il PLC «Avvio».",
+        "Premi S3 sul Quadro Elettrico Q12, imposta 24 V e 3,5 bar, poi apri C:\\TERS-Industry\\log.txt su 192.168.1.10:502 via Profinet e il PLC «Avvio».",
         &g,
         "it",
         "en",
@@ -110,7 +110,7 @@ fn termini_protetti() {
             "Q12",
             "24 V",
             "3,5 bar",
-            "C:\\TERS Industry\\log.txt",
+            "C:\\TERS-Industry\\log.txt",
             "192.168.1.10:502",
             "Profinet",
             "PLC",
@@ -460,7 +460,7 @@ fn modelli_veri() {
         (
             "it",
             "en",
-            "Ciao, mi vedi? Apri il file C:\\TERS Industry\\log.txt per favore.",
+            "Ciao, mi vedi? Apri il file C:\\TERS-Industry\\log.txt per favore.",
         ),
         (
             "en",
@@ -511,7 +511,7 @@ fn modelli_veri() {
             "10",
             "6 bar",
             "PLC",
-            "C:\\TERS Industry\\log.txt",
+            "C:\\TERS-Industry\\log.txt",
             "M2",
             "E-4021",
             "HMI",

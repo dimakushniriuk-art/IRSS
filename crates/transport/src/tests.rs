@@ -301,10 +301,10 @@ async fn relay_intermediario_scoperto() {
     // L'attaccante fa TLS con entrambi e inoltra il contenuto in chiaro.
     let attacker = tokio::spawn(async move {
         let connector =
-            tokio_rustls::TlsConnector::from(Arc::new(inner_client_config(b"irss-e2e/1").unwrap()));
+            tokio_rustls::TlsConnector::from(Arc::new(inner_client_config(b"ters-industry-e2e/2").unwrap()));
         let (c, k) = ephemeral_cert("ters-industry-machine").unwrap();
         let acceptor =
-            tokio_rustls::TlsAcceptor::from(Arc::new(server_config(c, k, b"irss-e2e/1").unwrap()));
+            tokio_rustls::TlsAcceptor::from(Arc::new(server_config(c, k, b"ters-industry-e2e/2").unwrap()));
         let (to_machine, to_tech) = tokio::join!(
             connector.connect(ServerName::try_from("ters-industry-machine").unwrap(), atk_m),
             acceptor.accept(atk_t)
@@ -545,7 +545,7 @@ async fn certificato_stabile_e_sessione_tcp() {
     let _ = std::fs::create_dir_all(&dir);
     let cert_path = dir.join("server.der");
     let key_path = dir.join("server.key");
-    let names = vec!["irss-relay".into(), "centralino.example".into()];
+    let names = vec!["ters-industry-relay".into(), "centralino.example".into()];
     let a = crate::RelayIdentity::load_or_create(&cert_path, &key_path, &names).unwrap();
     let b = crate::RelayIdentity::load_or_create(&cert_path, &key_path, &names).unwrap();
     assert_eq!(a.cert_der, b.cert_der);
@@ -619,7 +619,7 @@ async fn client_risolve_localhost() {
     let port = r.local_addr().unwrap().port();
     let cert = r.certificate_der();
     tokio::spawn(r.serve(Arc::new(OpenRelay)));
-    // Il certificato di prova ha solo «irss-relay»: localhost come IP non serve,
+    // Il certificato di prova ha solo «ters-industry-relay»: localhost come IP non serve,
     // si usa 127.0.0.1 dopo la risoluzione del nome non è questo test.
     let c = RelayClient::connect_to(&format!("127.0.0.1:{port}"), &cert, None).unwrap();
     assert!(c.api().await.is_ok());

@@ -10,7 +10,7 @@ use aes_gcm::{Aes256Gcm, KeyInit, Nonce};
 use std::collections::BTreeMap;
 
 /// Etichetta dell'exporter TLS per la chiave dei datagrammi.
-pub const DATAGRAM_LABEL: &[u8] = b"EXPORTER-IRSS-datagram";
+pub const DATAGRAM_LABEL: &[u8] = b"EXPORTER-TERS-INDUSTRY-datagram";
 const NONCE_LEN: usize = 12;
 const HDR: usize = 8;
 const MAX_FRAGS: u16 = 4096;
