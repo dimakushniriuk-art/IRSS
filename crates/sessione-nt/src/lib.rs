@@ -18,6 +18,12 @@ pub const NOME_SERVIZIO_RETE: &str = "ters-industry-rete";
 
 /// Prefisso dei tubi named pipe.
 pub const PREFISSO_TUBO: &str = r"\\.\pipe\TERS-Industry-";
+/// Tubo comandi: solo SYSTEM e rete.
+pub const TUBO_COMANDI: &str = r"\\.\pipe\TERS-Industry-comandi";
+/// Tubo «ferma» del cliente.
+pub const TUBO_FERMA: &str = r"\\.\pipe\TERS-Industry-ferma";
+/// Tubo chat, solo testo.
+pub const TUBO_CHAT: &str = r"\\.\pipe\TERS-Industry-chat";
 
 /// Errori dell'isolotto NT.
 #[derive(Debug, Error)]
@@ -85,8 +91,9 @@ mod win;
 
 #[cfg(windows)]
 pub use win::{
-    chiudi, connetti_tubo, crea_tubo_solo, in_program_files, installazione_ammessa,
-    scrivibile_da_utenti, sid_corrente_e_system, sid_rete,
+    Tubo, connetti_tubo, crea_tubo_solo, identita_corrente, in_program_files,
+    installazione_ammessa, scrivibile_da_utenti, sddl_ferma, sddl_system_e_rete,
+    sid_corrente_e_system, sid_rete,
 };
 
 #[cfg(not(windows))]

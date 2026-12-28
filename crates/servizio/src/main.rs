@@ -166,7 +166,12 @@ mod windows_run {
             wait_hint: Duration::default(),
             process_id: None,
         })?;
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stop_t = std::sync::Arc::clone(&stop);
+        let tubi = std::thread::spawn(move || ters_industry_servizio::tubi::ciclo(stop_t));
         let _ = rx.recv();
+        stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        let _ = tubi.join();
         stato.set_service_status(ServiceStatus {
             service_type: TIPO,
             current_state: ServiceState::Stopped,

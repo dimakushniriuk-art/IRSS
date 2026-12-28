@@ -6,6 +6,8 @@
 mod consenso;
 mod stato;
 mod stop;
+#[cfg(windows)]
+pub mod tubi;
 pub use consenso::{Consenti, accetta_consenti};
 pub use stato::{Esito, Fase, Richiesta, rete_schermo_accesa, rete_verifica_ammessa, valuta};
 pub use stop::{MotivoStop, applica_stop, dopo_stop_sas_negato};

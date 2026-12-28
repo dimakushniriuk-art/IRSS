@@ -6,24 +6,31 @@ use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL, LocalFree};
 use windows::Win32::Security::Authorization::{
-    ConvertStringSecurityDescriptorToSecurityDescriptorW, GetNamedSecurityInfoW, SDDL_REVISION_1,
-    SE_FILE_OBJECT,
+    ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
+    GetNamedSecurityInfoW, SDDL_REVISION_1, SE_FILE_OBJECT,
 };
 use windows::Win32::Security::{
     ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, ACL_SIZE_INFORMATION, AclSizeInformation,
     CreateWellKnownSid, DACL_SECURITY_INFORMATION, EqualSid, GetAce, GetAclInformation,
-    GetSecurityDescriptorDacl, LookupAccountNameW, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES,
-    SidTypeUnknown, WELL_KNOWN_SID_TYPE, WinAuthenticatedUserSid, WinBuiltinUsersSid, WinWorldSid,
+    GetSecurityDescriptorDacl, GetTokenInformation, LookupAccountNameW, PSECURITY_DESCRIPTOR, PSID,
+    SECURITY_ATTRIBUTES, SidTypeUnknown, TOKEN_QUERY, TOKEN_USER, TokenUser, WELL_KNOWN_SID_TYPE,
+    WinAuthenticatedUserSid, WinBuiltinUsersSid, WinWorldSid,
 };
 use windows::Win32::Storage::FileSystem::{
-    CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_SHARE_READ,
-    FILE_SHARE_WRITE, OPEN_EXISTING, PIPE_ACCESS_DUPLEX,
+    CreateFileW, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAGS_AND_ATTRIBUTES, FILE_GENERIC_READ,
+    FILE_GENERIC_WRITE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING, PIPE_ACCESS_DUPLEX,
+    ReadFile, SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT, WriteFile,
 };
 use windows::Win32::System::Pipes::{
-    CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE, PIPE_WAIT,
+    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeClientProcessId,
+    PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
 };
-use windows::Win32::System::Threading::GetCurrentProcessId;
-use windows::core::PCWSTR;
+use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+use windows::Win32::System::Threading::{
+    GetCurrentProcess, GetCurrentProcessId, OpenProcess, OpenProcessToken,
+    PROCESS_QUERY_LIMITED_INFORMATION,
+};
+use windows::core::{PCWSTR, PWSTR};
 
 fn wide(s: &str) -> Vec<u16> {
     OsStr::new(s)
@@ -73,7 +80,50 @@ fn sid_da_nome(nome: &str) -> Result<String, NtError> {
         )
         .map_err(|e| NtError::Windows(e.to_string()))?;
     }
-    Ok(format!("{nome} sid-len={sid_len}"))
+    sid_a_stringa(PSID(sid.as_mut_ptr().cast()))
+}
+
+fn sid_a_stringa(sid: PSID) -> Result<String, NtError> {
+    let mut testo = PWSTR::null();
+    // SAFETY: `sid` è un SID valido; ConvertSidToStringSidW alloca la stringa con LocalAlloc.
+    unsafe {
+        ConvertSidToStringSidW(sid, &mut testo).map_err(|e| NtError::Windows(e.to_string()))?;
+    }
+    if testo.is_null() {
+        return Err(NtError::Windows("SID testo assente".into()));
+    }
+    // SAFETY: `testo` è NUL-terminato da ConvertSidToStringSidW.
+    let s = unsafe {
+        let mut n = 0usize;
+        while *testo.0.add(n) != 0 {
+            n += 1;
+        }
+        String::from_utf16_lossy(std::slice::from_raw_parts(testo.0, n))
+    };
+    // SAFETY: `testo` proviene da ConvertSidToStringSidW (LocalAlloc).
+    unsafe {
+        let _ = LocalFree(Some(HLOCAL(testo.0.cast())));
+    }
+    Ok(s)
+}
+
+/// SDDL: solo SYSTEM e il SID vero di `NT SERVICE\ters-industry-rete`.
+pub fn sddl_system_e_rete() -> Result<String, NtError> {
+    let sid = sid_rete()?;
+    if !sid.starts_with("S-1-5-80-") {
+        return Err(NtError::Windows(format!("SID rete inatteso: {sid}")));
+    }
+    Ok(format!("D:(A;;GA;;;SY)(A;;GA;;;{sid})"))
+}
+
+/// SDDL del tubo «ferma»: SYSTEM, rete e utenti autenticati. L'identità si legge dal token.
+pub fn sddl_ferma() -> Result<String, NtError> {
+    match sid_rete() {
+        Ok(sid) if sid.starts_with("S-1-5-80-") => {
+            Ok(format!("D:(A;;GA;;;SY)(A;;GA;;;{sid})(A;;GA;;;AU)"))
+        }
+        _ => Ok("D:(A;;GA;;;SY)(A;;GA;;;AU)".into()),
+    }
 }
 
 /// SDDL SYSTEM-only e SDDL utenti autenticati (prove di rifiuto/accetto).
@@ -117,8 +167,82 @@ fn sddl_a_sd(sddl: &str) -> Result<Sd, NtError> {
     Ok(Sd(psd))
 }
 
-/// Crea un named pipe con la DACL `sddl`. Il chiamante deve chiudere l'handle.
-pub fn crea_tubo_solo(sddl: &str, nome: &str) -> Result<HANDLE, NtError> {
+/// Handle di tubo. Si chiude da solo: niente `chiudi(HANDLE)` pubblico.
+#[derive(Debug)]
+pub struct Tubo {
+    handle: HANDLE,
+}
+
+impl Drop for Tubo {
+    fn drop(&mut self) {
+        if !self.handle.is_invalid() {
+            // SAFETY: `handle` è aperto da CreateNamedPipeW o CreateFileW e non è già chiuso.
+            unsafe {
+                let _ = CloseHandle(self.handle);
+            }
+            self.handle = HANDLE::default();
+        }
+    }
+}
+
+impl Tubo {
+    /// Attende il client. `ERROR_PIPE_CONNECTED` vale come già collegato.
+    pub fn accetta(&self) -> Result<(), NtError> {
+        // SAFETY: `handle` è un named pipe server creato da CreateNamedPipeW.
+        match unsafe { ConnectNamedPipe(self.handle, None) } {
+            Ok(()) => Ok(()),
+            Err(e) if e.code().0 as u32 == 0x8007_0217 || e.code().0 as u32 == 535 => Ok(()),
+            Err(e) => Err(NtError::Windows(e.to_string())),
+        }
+    }
+
+    /// Identità del client, letta dal token Windows. Mai dal messaggio.
+    pub fn identita_cliente(&self) -> Result<super::Identita, NtError> {
+        let mut pid = 0u32;
+        // SAFETY: pipe server già connesso.
+        unsafe {
+            GetNamedPipeClientProcessId(self.handle, &mut pid)
+                .map_err(|e| NtError::Windows(e.to_string()))?;
+        }
+        identita_da_pid(pid)
+    }
+
+    /// Legge un frame. Zero byte = capo chiuso.
+    pub fn leggi(&self, buf: &mut [u8]) -> Result<usize, NtError> {
+        let mut n = 0u32;
+        // SAFETY: `handle` è un tubo aperto; `buf` è scrivibile per tutta la chiamata.
+        unsafe {
+            ReadFile(self.handle, Some(buf), Some(&mut n), None)
+                .map_err(|e| NtError::Windows(e.to_string()))?;
+        }
+        Ok(n as usize)
+    }
+
+    /// Scrive un frame.
+    pub fn scrivi(&self, buf: &[u8]) -> Result<(), NtError> {
+        let mut n = 0u32;
+        // SAFETY: `handle` è un tubo aperto; `buf` resta valido per tutta la chiamata.
+        unsafe {
+            WriteFile(self.handle, Some(buf), Some(&mut n), None)
+                .map_err(|e| NtError::Windows(e.to_string()))?;
+        }
+        if n as usize != buf.len() {
+            return Err(NtError::Windows("scrittura tubo incompleta".into()));
+        }
+        Ok(())
+    }
+
+    /// Scollega il client, il tubo resta del server.
+    pub fn disconnetti(&self) {
+        // SAFETY: handle di named pipe server.
+        unsafe {
+            let _ = DisconnectNamedPipe(self.handle);
+        }
+    }
+}
+
+/// Crea un named pipe esclusivo, locale, con la DACL `sddl`.
+pub fn crea_tubo_solo(sddl: &str, nome: &str) -> Result<Tubo, NtError> {
     let sd = sddl_a_sd(sddl)?;
     let sa = SECURITY_ATTRIBUTES {
         nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
@@ -126,13 +250,15 @@ pub fn crea_tubo_solo(sddl: &str, nome: &str) -> Result<HANDLE, NtError> {
         bInheritHandle: false.into(),
     };
     let w = wide(nome);
+    let accesso = FILE_FLAGS_AND_ATTRIBUTES(PIPE_ACCESS_DUPLEX.0 | FILE_FLAG_FIRST_PIPE_INSTANCE.0);
+    let modo = PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS;
     // SAFETY: `sa` è valido per tutta CreateNamedPipeW; `sd` vive fino alla fine della funzione
-    // e il kernel copia il descrittore. `w` è NUL-terminato. L'handle va a CloseHandle.
+    // e il kernel copia il descrittore. `w` è NUL-terminato. L'handle passa a `Tubo`.
     let h = unsafe {
         CreateNamedPipeW(
             PCWSTR(w.as_ptr()),
-            PIPE_ACCESS_DUPLEX,
-            PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+            accesso,
+            modo,
             1,
             4096,
             4096,
@@ -143,13 +269,14 @@ pub fn crea_tubo_solo(sddl: &str, nome: &str) -> Result<HANDLE, NtError> {
     if h.is_invalid() {
         return Err(NtError::Windows("CreateNamedPipeW".into()));
     }
-    Ok(h)
+    Ok(Tubo { handle: h })
 }
 
-/// Tenta di aprire il tubo come processo corrente. Fallisce se la DACL lo rifiuta.
-pub fn connetti_tubo(nome: &str) -> Result<HANDLE, NtError> {
+/// Apre il tubo limitando l'impersonazione a Identification.
+pub fn connetti_tubo(nome: &str) -> Result<Tubo, NtError> {
     let w = wide(nome);
-    // SAFETY: `w` NUL-terminato; CreateFileW su un named pipe esistente. L'handle va chiuso.
+    let flags = FILE_FLAGS_AND_ATTRIBUTES(SECURITY_SQOS_PRESENT.0 | SECURITY_IDENTIFICATION.0);
+    // SAFETY: `w` NUL-terminato; CreateFileW su un named pipe esistente. L'handle passa a `Tubo`.
     let h = unsafe {
         CreateFileW(
             PCWSTR(w.as_ptr()),
@@ -157,7 +284,7 @@ pub fn connetti_tubo(nome: &str) -> Result<HANDLE, NtError> {
             FILE_SHARE_READ | FILE_SHARE_WRITE,
             None,
             OPEN_EXISTING,
-            FILE_FLAGS_AND_ATTRIBUTES(0),
+            flags,
             None,
         )
         .map_err(|_| NtError::IdentitaRifiutata)?
@@ -165,7 +292,97 @@ pub fn connetti_tubo(nome: &str) -> Result<HANDLE, NtError> {
     if h.is_invalid() {
         return Err(NtError::IdentitaRifiutata);
     }
-    Ok(h)
+    Ok(Tubo { handle: h })
+}
+
+fn sid_da_token(token: HANDLE) -> Result<String, NtError> {
+    let mut n = 0u32;
+    // SAFETY: prima chiamata per la lunghezza di TokenUser.
+    let _ = unsafe { GetTokenInformation(token, TokenUser, None, 0, &mut n) };
+    if n == 0 {
+        return Err(NtError::Windows("TokenUser assente".into()));
+    }
+    let mut buf = vec![0u8; n as usize];
+    // SAFETY: `buf` ha la lunghezza dichiarata da GetTokenInformation.
+    unsafe {
+        GetTokenInformation(token, TokenUser, Some(buf.as_mut_ptr().cast()), n, &mut n)
+            .map_err(|e| NtError::Windows(e.to_string()))?;
+    }
+    // SAFETY: `buf` contiene TOKEN_USER scritto dal kernel.
+    let user = unsafe { &*(buf.as_ptr() as *const TOKEN_USER) };
+    sid_a_stringa(user.User.Sid)
+}
+
+fn identita_da_pid(pid: u32) -> Result<super::Identita, NtError> {
+    // SAFETY: OpenProcess su un PID ottenuto dal tubo; handle chiuso sotto.
+    let proc = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }
+        .map_err(|e| NtError::Windows(e.to_string()))?;
+    let mut token = HANDLE::default();
+    // SAFETY: `proc` è un processo aperto; `token` riceve l'handle del token.
+    let aperto = unsafe { OpenProcessToken(proc, TOKEN_QUERY, &mut token) };
+    // SAFETY: `proc` è stato aperto da OpenProcess.
+    unsafe {
+        let _ = CloseHandle(proc);
+    }
+    aperto.map_err(|e| NtError::Windows(e.to_string()))?;
+    let sid = sid_da_token(token);
+    // SAFETY: `token` è stato aperto da OpenProcessToken.
+    unsafe {
+        let _ = CloseHandle(token);
+    }
+    let sid = sid?;
+    if sid == "S-1-5-18" {
+        return Ok(super::Identita::System);
+    }
+    if sid_rete().ok().as_deref() == Some(sid.as_str()) {
+        return Ok(super::Identita::Rete);
+    }
+    let mut sessione = 0u32;
+    // SAFETY: ProcessIdToSessionId sul PID del client.
+    unsafe {
+        ProcessIdToSessionId(pid, &mut sessione).map_err(|e| NtError::Windows(e.to_string()))?;
+    }
+    if sessione != 0 {
+        Ok(super::Identita::Cliente)
+    } else {
+        Ok(super::Identita::Sconosciuto)
+    }
+}
+
+/// Identità del processo corrente, dal token.
+pub fn identita_corrente() -> Result<super::Identita, NtError> {
+    // SAFETY: GetCurrentProcess restituisce un handle pseudo, non va chiuso.
+    let proc = unsafe { GetCurrentProcess() };
+    let mut token = HANDLE::default();
+    // SAFETY: `proc` è il processo corrente; `token` riceve l'handle del token.
+    unsafe {
+        OpenProcessToken(proc, TOKEN_QUERY, &mut token)
+            .map_err(|e| NtError::Windows(e.to_string()))?;
+    }
+    let sid = sid_da_token(token);
+    // SAFETY: `token` è stato aperto da OpenProcessToken e non è più usato.
+    unsafe {
+        let _ = CloseHandle(token);
+    }
+    let sid = sid?;
+    if sid == "S-1-5-18" {
+        return Ok(super::Identita::System);
+    }
+    if sid_rete().ok().as_deref() == Some(sid.as_str()) {
+        return Ok(super::Identita::Rete);
+    }
+    // SAFETY: GetCurrentProcessId non ha precondizioni.
+    let pid = unsafe { GetCurrentProcessId() };
+    let mut sessione = 0u32;
+    // SAFETY: ProcessIdToSessionId sul PID corrente.
+    unsafe {
+        ProcessIdToSessionId(pid, &mut sessione).map_err(|e| NtError::Windows(e.to_string()))?;
+    }
+    if sessione != 0 {
+        Ok(super::Identita::Cliente)
+    } else {
+        Ok(super::Identita::Sconosciuto)
+    }
 }
 
 /// Scrittura, cancellazione o cambio di ACL: un utente normale non deve averli.
@@ -332,16 +549,6 @@ pub fn installazione_ammessa(exe: &Path) -> Result<(), NtError> {
     Ok(())
 }
 
-/// Chiude un handle di tubo.
-pub fn chiudi(h: HANDLE) {
-    if !h.is_invalid() {
-        // SAFETY: `h` è un handle aperto da CreateNamedPipeW o CreateFileW, non già chiuso.
-        unsafe {
-            let _ = CloseHandle(h);
-        }
-    }
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -351,9 +558,8 @@ mod tests {
     #[test]
     fn utente_non_apre_tubo_system() {
         let nome = format!("{PREFISSO_TUBO}prova-sys-{}", std::process::id());
-        let server = crea_tubo_solo("D:(A;;GA;;;SY)", &nome).expect("crea tubo SYSTEM");
+        let _server = crea_tubo_solo("D:(A;;GA;;;SY)", &nome).expect("crea tubo SYSTEM");
         let aperto = connetti_tubo(&nome);
-        chiudi(server);
         assert!(
             matches!(aperto, Err(NtError::IdentitaRifiutata)),
             "il processo utente non deve aprire un tubo SYSTEM: {aperto:?}"
@@ -365,11 +571,22 @@ mod tests {
         let nome = format!("{PREFISSO_TUBO}prova-au-{}", std::process::id());
         let server = crea_tubo_solo("D:(A;;GA;;;AU)", &nome).expect("crea tubo AU");
         let client = connetti_tubo(&nome);
-        if let Ok(h) = client {
-            chiudi(h);
-        }
-        chiudi(server);
         assert!(client.is_ok(), "AU deve accettare l'utente della CI");
+        server.accetta().expect("accetta");
+        let chi = server.identita_cliente().expect("token");
+        assert_eq!(chi, crate::Identita::Cliente);
+        assert_eq!(
+            identita_corrente().expect("corrente"),
+            crate::Identita::Cliente
+        );
+    }
+
+    #[test]
+    fn prima_istanza_esclusiva() {
+        let nome = format!("{PREFISSO_TUBO}prova-first-{}", std::process::id());
+        let _a = crea_tubo_solo("D:(A;;GA;;;AU)", &nome).expect("prima");
+        let b = crea_tubo_solo("D:(A;;GA;;;AU)", &nome);
+        assert!(b.is_err(), "la seconda istanza deve fallire");
     }
 
     #[test]
