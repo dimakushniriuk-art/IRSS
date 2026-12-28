@@ -8,7 +8,7 @@ I tubi accettano i comandi solo da SYSTEM e da `NT SERVICE\ters-industry-rete`. 
 
 Senza servizio installato il programma del cliente resta quello del blocco 1. Il pacchetto di prova non installa i servizi. Passi 8–12 (finestre elevate, Winlogon, Ctrl+Alt+Canc, riavvio, installatore) restano fuori.
 
-Prove automatiche: identità rifiutata, token del client, prima istanza esclusiva, inerte, nome del tecnico sostituito dal server, Consenti senza USB o con clic iniettato, `install` fuori da Program Files. Prove sul PC di Dima: collaudo C1E.1–C1E.8.
+Prove automatiche: identità rifiutata, token del client, prima istanza esclusiva, inerte, nome del tecnico sostituito dal server, firma di altra sessione/codice/ruolo e firma ripetuta rifiutate, Consenti senza USB o con clic iniettato, `install` fuori da Program Files. Prove sul PC di Dima: collaudo C1E.1–C1E.8.
 
 ## Schermate
 
@@ -22,7 +22,7 @@ Nessuna finestra nuova in questo passo. L’installazione reale dei servizi rest
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `5c98e096873cbd8df72b9d0c8a67d818e521deb98efb0c8fe7e48802253c2955`
+- Impronta dei sorgenti: `9dfa9cfd7dd5676e95efd15eee660bbdb7764fc4741240d6482cc892df6d9187`
 - Sorgenti: `crates/servizio`, `crates/rete`, `crates/sessione-nt`
 - Programmi: `ters-industry-servizio`, `ters-industry-rete`
 

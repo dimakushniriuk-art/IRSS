@@ -3,7 +3,7 @@
 #![forbid(unsafe_code)]
 
 mod tecnico;
-pub use tecnico::{RichiestaTecnico, nome_da_certificato};
+pub use tecnico::{AttesiTecnico, NonceUsati, RichiestaTecnico, nome_da_certificato};
 
 use ters_industry_servizio::{Fase, rete_schermo_accesa, rete_verifica_ammessa};
 use ters_industry_sessione_nt::{ACCOUNT_RETE, frame_chat_ok};
