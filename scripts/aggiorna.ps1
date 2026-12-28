@@ -1,5 +1,7 @@
 # TERS Industry - aggiorna i programmi del pacchetto Windows sul PC e sulle chiavette.
 # SOLO SVILUPPO. Non formatta. Non cancella TERS-INDUSTRY-SIM (chiave, PIN, certificato).
+# Le chiavette preparate con il nome vecchio (IRSS) non si convertono: va rilanciato
+# PREPARA-CHIAVETTE.bat. Questo script non le cancella e non le tocca.
 #
 # Si avvia con AGGIORNA.bat dalla cartella del pacchetto nuovo.
 # Sul PC sostituisce programmi, script e modelli. Lascia CA, dati, server.der e server.key.
@@ -141,6 +143,13 @@ function RuoloChiavetta([string]$radice) {
     if ($macchina) { return "cliente" }
     if ($tecnico) { return "tecnico" }
     return ""
+}
+
+function ChiavettaNomeVecchio([string]$radice) {
+    if (Test-Path (Join-Path $radice "IRSS-SIM")) { return $true }
+    if (Test-Path (Join-Path $radice "IRSS")) { return $true }
+    $marker = Join-Path $radice "IRSS-SIM\key.cbor"
+    return (Test-Path $marker)
 }
 
 function CopiaLicenza([string]$installazione, [string]$destLicenza) {
@@ -351,6 +360,10 @@ $viste = @{}
 foreach ($x in @(ElencoChiavette)) {
     if ($x.GB -gt $MaxGB) { continue }
     $radice = "{0}:\" -f $x.Lettera
+    if (ChiavettaNomeVecchio $radice) {
+        Scrivi ("Salto {0}: chiavetta con il nome vecchio. Non la converto e non cancello nulla. Preparala di nuovo con PREPARA-CHIAVETTE.bat." -f $x.Lettera)
+        continue
+    }
     $ruolo = RuoloChiavetta $radice
     if (-not $ruolo) { continue }
     if ($ruolo -eq "ambigua") {

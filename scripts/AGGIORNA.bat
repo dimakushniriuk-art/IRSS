@@ -2,6 +2,8 @@
 title TERS Industry - aggiorna PC e chiavette
 rem TERS Industry - aggiorna i programmi sul PC e sulle chiavette gia' preparate.
 rem Non formatta e non tocca le chiavi in TERS-INDUSTRY-SIM.
+rem Le chiavette col nome vecchio (IRSS) non si convertono: vanno preparate di nuovo.
+rem Questo file non cancella nulla.
 rem Avviare questo file dalla cartella del pacchetto NUOVO.
 rem Non aprire e non incollare aggiorna.ps1.
 cd /d "%~dp0"
