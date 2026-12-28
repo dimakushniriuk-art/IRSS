@@ -122,6 +122,7 @@ pub async fn connect_for_window(
     .map_err(|_| "Invalid code. Check it or ask for a new one.".to_string())?;
     let (machine, grant) = loop {
         if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            let _ = call(&mut api, &ApiRequest::ConnectCancel { token, session_id }).await;
             return Err("cancelled".into());
         }
         if !open.id.present() {
@@ -185,6 +186,7 @@ pub async fn connect_for_window(
         client,
         machine,
         granted: grant.profile(),
+        complete: grant.complete,
         session_id,
         token,
         offset,

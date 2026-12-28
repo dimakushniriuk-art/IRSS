@@ -354,6 +354,7 @@ impl TechApp {
             machine: acc.channel.peer.subject.clone(),
             customer: acc.channel.peer.organization.clone(),
             granted: acc.granted,
+            complete: acc.complete,
             requested: acc.granted,
             language: acc.language.clone(),
         };

@@ -4,9 +4,11 @@
 
 use crate::collega;
 use crate::rete::Net;
+use crate::session::{Front, ScreenMode, UserCmd, machine_session, tech_input_recent};
 use irss_core_crypto::{Signer, SoftKey, hex, random_bytes, sha256};
 use irss_hwkey_client::sim::SimUsbKey;
 use irss_hwkey_client::{HardwareKey, HwKey, InstallIdentity};
+use irss_input::{InputEvent, KeyCode};
 use irss_proto::{
     ApiRequest, ApiResponse, CertBody, CertKind, Certificate, CodePart, CodePolicy, ConnectClaim,
     ConnectRole, ConnectWait, ConsentGrant, Env, FORMAT_VERSION, RevocationList, SecretCode,
@@ -14,11 +16,13 @@ use irss_proto::{
 };
 use irss_transport::client_api::{call, login, server_now};
 use irss_transport::{
-    PeerIdentity, RelayClient, RelayServer, Role, ServerHandler, establish_on_relay,
+    CloseReason, Outgoing, PeerIdentity, RelayClient, RelayServer, Role, ServerHandler,
+    establish_on_relay, run_session,
 };
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
+use tokio::sync::mpsc;
 
 const DAY: u64 = 86_400;
 
@@ -545,6 +549,7 @@ async fn finestra_codice_breve_e_consenso() {
     let m = mondo().await;
     let open = Arc::new(collega::open_customer(&m.usb_c, &m.net).unwrap());
     let (answers_tx, answers_rx) = tokio::sync::mpsc::channel(4);
+    let refuse = Arc::new(Mutex::new(None));
     let new_code = Arc::new(AtomicBool::new(false));
     let stop = Arc::new(AtomicBool::new(false));
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
@@ -555,6 +560,7 @@ async fn finestra_codice_breve_e_consenso() {
             open,
             collega::WindowControl {
                 answers: answers_rx,
+                refuse,
                 new_code,
                 stop,
             },
@@ -600,10 +606,18 @@ async fn finestra_codice_breve_e_consenso() {
             .await
             .unwrap()
             .unwrap();
-        if let collega::WindowUpdate::Request { technician, .. } = update {
+        if let collega::WindowUpdate::Request {
+            technician,
+            request,
+            ..
+        } = update
+        {
             assert_eq!(technician, "Mario Rossi");
             answers_tx
-                .send(collega::WindowAnswer::Accept(ConsentGrant::COMPLETE))
+                .send(collega::WindowAnswer::Accept {
+                    request,
+                    grant: ConsentGrant::COMPLETE,
+                })
                 .await
                 .unwrap();
             break;
@@ -631,6 +645,7 @@ async fn due_tecnici_sulla_stessa_macchina() {
             open_c,
             collega::WindowControl {
                 answers: answers_rx,
+                refuse: Arc::new(Mutex::new(None)),
                 new_code,
                 stop,
             },
@@ -676,10 +691,18 @@ async fn due_tecnici_sulla_stessa_macchina() {
             .await
             .unwrap()
             .unwrap();
-        if let collega::WindowUpdate::Request { technician, .. } = update {
+        if let collega::WindowUpdate::Request {
+            technician,
+            request,
+            ..
+        } = update
+        {
             assert_eq!(technician, "Mario Rossi");
             answers_tx
-                .send(collega::WindowAnswer::Accept(ConsentGrant::COMPLETE))
+                .send(collega::WindowAnswer::Accept {
+                    request,
+                    grant: ConsentGrant::COMPLETE,
+                })
                 .await
                 .unwrap();
             break;
@@ -836,4 +859,555 @@ fn hub_session(hub: &crate::session::GuestHub) -> [u8; 16] {
         .into_iter()
         .next()
         .expect("accepted guest")
+}
+
+async fn tecnico_offre(
+    net: &Net,
+    usb_t: &std::path::Path,
+    code: &str,
+) -> (RelayClient, [u8; 16], [u8; 16]) {
+    let key = SimUsbKey::open_without_pin(usb_t).unwrap();
+    let cert = Certificate::from_bytes(&std::fs::read(key.tech_cert_path()).unwrap()).unwrap();
+    let inst = InstallIdentity::load_or_create(&InstallIdentity::sim_dir(usb_t)).unwrap();
+    let client = net.client().unwrap();
+    let mut api = client.api().await.unwrap();
+    let (token, _, _) = login(&mut api, &cert, &key, server_now(0)).await.unwrap();
+    let first = CodePart::parse(code, CodePolicy::default()).unwrap();
+    let nonce = match call(&mut api, &ApiRequest::ConnectChallenge { token })
+        .await
+        .unwrap()
+    {
+        ApiResponse::ConnectChallenge { nonce, .. } => nonce,
+        other => panic!("{other:?}"),
+    };
+    let c = claim(
+        "LookupCode",
+        ConnectRole::Technician,
+        key.serial(),
+        &inst.id,
+        "",
+        nonce,
+        vec![first.as_normalized().into(), String::new()],
+    );
+    let hw = key.sign_approval(&c.encode()).unwrap();
+    let ins = c.sign(&inst).unwrap();
+    match call(
+        &mut api,
+        &ApiRequest::LookupCode {
+            token,
+            code: SecretCode(first.as_normalized().into()),
+            install_id: inst.id.clone(),
+            nonce,
+            hw_sig: hw,
+            install_sig: ins,
+        },
+    )
+    .await
+    .unwrap()
+    {
+        ApiResponse::LookupResult { .. } => {}
+        other => panic!("{other:?}"),
+    }
+    let second = CodePart::generate(CodePolicy::default()).unwrap();
+    let mut session_id = [0u8; 16];
+    random_bytes(&mut session_id).unwrap();
+    let mut ephemeral = [0u8; 32];
+    random_bytes(&mut ephemeral).unwrap();
+    let nonce = match call(&mut api, &ApiRequest::ConnectChallenge { token })
+        .await
+        .unwrap()
+    {
+        ApiResponse::ConnectChallenge { nonce, .. } => nonce,
+        other => panic!("{other:?}"),
+    };
+    let cert_bytes = cert.to_bytes().unwrap();
+    let first_s = SecretCode(first.as_normalized().into());
+    let second_s = SecretCode(second.as_normalized().into());
+    let fields = vec![
+        first_s.0.clone(),
+        second_s.0.clone(),
+        hex(&sha256(&cert_bytes)),
+        hex(&ephemeral),
+    ];
+    let c = claim(
+        "ConnectRequest",
+        ConnectRole::Technician,
+        key.serial(),
+        &inst.id,
+        &hex(&session_id),
+        nonce,
+        fields,
+    );
+    let hw = key.sign_approval(&c.encode()).unwrap();
+    let ins = c.sign(&inst).unwrap();
+    match call(
+        &mut api,
+        &ApiRequest::ConnectRequest {
+            token,
+            first: first_s,
+            second: second_s,
+            install_id: inst.id.clone(),
+            nonce,
+            hw_sig: hw,
+            install_sig: ins,
+            session_id,
+            cert: cert_bytes,
+            ephemeral,
+        },
+    )
+    .await
+    .unwrap()
+    {
+        ApiResponse::ConnectOffered { .. } => {}
+        other => panic!("{other:?}"),
+    }
+    (client, token, session_id)
+}
+
+struct Finestra {
+    answers: mpsc::Sender<collega::WindowAnswer>,
+    refuse: Arc<Mutex<Option<[u8; 16]>>>,
+    stop: Arc<AtomicBool>,
+    rx: mpsc::UnboundedReceiver<collega::WindowUpdate>,
+    task: tokio::task::JoinHandle<Result<crate::rete::Started, String>>,
+}
+
+async fn apri_finestra(m: &Mondo, cap: usize) -> Finestra {
+    let open = Arc::new(collega::open_customer(&m.usb_c, &m.net).unwrap());
+    let (answers, answers_rx) = mpsc::channel(cap);
+    let refuse = Arc::new(Mutex::new(None));
+    let stop = Arc::new(AtomicBool::new(false));
+    let (tx, rx) = mpsc::unbounded_channel();
+    let net = m.net.clone();
+    let refuse_task = refuse.clone();
+    let stop_task = stop.clone();
+    let task = tokio::spawn(async move {
+        collega::wait_for_window(
+            net,
+            open,
+            collega::WindowControl {
+                answers: answers_rx,
+                refuse: refuse_task,
+                new_code: Arc::new(AtomicBool::new(false)),
+                stop: stop_task,
+            },
+            Box::new(move |u| {
+                let _ = tx.send(u);
+            }),
+        )
+        .await
+    });
+    Finestra {
+        answers,
+        refuse,
+        stop,
+        rx,
+        task,
+    }
+}
+
+async fn prossimo(
+    rx: &mut mpsc::UnboundedReceiver<collega::WindowUpdate>,
+) -> collega::WindowUpdate {
+    tokio::time::timeout(Duration::from_secs(10), rx.recv())
+        .await
+        .unwrap()
+        .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn nessun_input_prima_del_consenso() {
+    let m = mondo().await;
+    let mut w = apri_finestra(&m, 4).await;
+    let code = loop {
+        if let collega::WindowUpdate::Code { shown, .. } = prossimo(&mut w.rx).await {
+            break shown.replace('-', "");
+        }
+    };
+    let (tech, token, session_id) = tecnico_offre(&m.net, &m.usb_t, &code).await;
+    let request = loop {
+        if let collega::WindowUpdate::Request { request, .. } = prossimo(&mut w.rx).await {
+            break request;
+        }
+    };
+    assert_eq!(request, session_id);
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert!(
+        !w.task.is_finished(),
+        "la sessione è partita senza consenso"
+    );
+    let mut api = tech.api().await.unwrap();
+    match call(&mut api, &ApiRequest::ConnectState { token, session_id })
+        .await
+        .unwrap()
+    {
+        ApiResponse::ConnectWait(ConnectWait::Pending) => {}
+        other => panic!("{other:?}"),
+    }
+    w.stop.store(true, Ordering::Relaxed);
+    let _ = w.task.await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn tecnico_gia_collegato_non_approva() {
+    let m = mondo().await;
+    let mut w = apri_finestra(&m, 4).await;
+    let code = loop {
+        if let collega::WindowUpdate::Code { shown, .. } = prossimo(&mut w.rx).await {
+            break shown.replace('-', "");
+        }
+    };
+    let (tech, token, session_id) = tecnico_offre(&m.net, &m.usb_t, &code).await;
+    loop {
+        if let collega::WindowUpdate::Request { request, .. } = prossimo(&mut w.rx).await {
+            assert_eq!(request, session_id);
+            break;
+        }
+    }
+    let mut api = tech.api().await.unwrap();
+    let esito = call(
+        &mut api,
+        &ApiRequest::ConsentResponse {
+            token,
+            session_id,
+            accept: true,
+            grant: ConsentGrant::COMPLETE,
+            cert: vec![0; 8],
+            ephemeral: [0; 32],
+            install_id: "x".into(),
+            nonce: [0; 32],
+            hw_sig: vec![0; 8],
+            install_sig: vec![0; 8],
+        },
+    )
+    .await;
+    assert!(
+        esito.is_err() || !matches!(esito, Ok(ApiResponse::Done)),
+        "{esito:?}"
+    );
+    match call(&mut api, &ApiRequest::ConnectState { token, session_id })
+        .await
+        .unwrap()
+    {
+        ApiResponse::ConnectWait(ConnectWait::Pending) => {}
+        other => panic!("il tecnico ha approvato: {other:?}"),
+    }
+    w.stop.store(true, Ordering::Relaxed);
+    let _ = w.task.await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn richiesta_annullata_non_accetta_la_successiva() {
+    let m = mondo().await;
+    let mut w = apri_finestra(&m, 4).await;
+    let code = loop {
+        if let collega::WindowUpdate::Code { shown, .. } = prossimo(&mut w.rx).await {
+            break shown.replace('-', "");
+        }
+    };
+    let (tech_a, token_a, session_a) = tecnico_offre(&m.net, &m.usb_t, &code).await;
+    let request_a = loop {
+        if let collega::WindowUpdate::Request { request, .. } = prossimo(&mut w.rx).await {
+            break request;
+        }
+    };
+    assert_eq!(request_a, session_a);
+    let mut api = tech_a.api().await.unwrap();
+    match call(
+        &mut api,
+        &ApiRequest::ConnectCancel {
+            token: token_a,
+            session_id: session_a,
+        },
+    )
+    .await
+    .unwrap()
+    {
+        ApiResponse::Done => {}
+        other => panic!("{other:?}"),
+    }
+    loop {
+        if let collega::WindowUpdate::Closed(text) = prossimo(&mut w.rx).await {
+            assert!(text.contains("no longer open"), "{text}");
+            break;
+        }
+    }
+    let code_b = loop {
+        if let collega::WindowUpdate::Code { shown, .. } = prossimo(&mut w.rx).await {
+            break shown.replace('-', "");
+        }
+    };
+    let (tech_b, token_b, session_b) = tecnico_offre(&m.net, &m.usb_t, &code_b).await;
+    let request_b = loop {
+        if let collega::WindowUpdate::Request { request, .. } = prossimo(&mut w.rx).await {
+            break request;
+        }
+    };
+    assert_eq!(request_b, session_b);
+    assert_ne!(request_b, request_a);
+    w.answers
+        .send(collega::WindowAnswer::Accept {
+            request: request_a,
+            grant: ConsentGrant::COMPLETE,
+        })
+        .await
+        .unwrap();
+    let again = loop {
+        match prossimo(&mut w.rx).await {
+            collega::WindowUpdate::Closed(text) => {
+                assert!(text.contains("another request"), "{text}");
+            }
+            collega::WindowUpdate::Request { request, .. } => break request,
+            _ => {}
+        }
+    };
+    assert_eq!(again, request_b);
+    assert!(
+        !w.task.is_finished(),
+        "la risposta tardiva ha aperto una sessione"
+    );
+    let mut api_b = tech_b.api().await.unwrap();
+    match call(
+        &mut api_b,
+        &ApiRequest::ConnectState {
+            token: token_b,
+            session_id: session_b,
+        },
+    )
+    .await
+    .unwrap()
+    {
+        ApiResponse::ConnectWait(ConnectWait::Pending) => {}
+        other => panic!("la risposta di A ha toccato B: {other:?}"),
+    }
+    w.stop.store(true, Ordering::Relaxed);
+    let _ = tokio::time::timeout(Duration::from_secs(5), w.task).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn rifiuto_con_coda_piena() {
+    let m = mondo().await;
+    let mut w = apri_finestra(&m, 4).await;
+    let code = loop {
+        if let collega::WindowUpdate::Code { shown, .. } = prossimo(&mut w.rx).await {
+            break shown.replace('-', "");
+        }
+    };
+    let (tech, token, session_id) = tecnico_offre(&m.net, &m.usb_t, &code).await;
+    loop {
+        if let collega::WindowUpdate::Request { request, .. } = prossimo(&mut w.rx).await {
+            assert_eq!(request, session_id);
+            break;
+        }
+    }
+    for _ in 0..4 {
+        w.answers
+            .try_send(collega::WindowAnswer::Accept {
+                request: session_id,
+                grant: ConsentGrant::COMPLETE,
+            })
+            .unwrap();
+    }
+    *w.refuse.lock().unwrap() = Some(session_id);
+    let refused = loop {
+        match prossimo(&mut w.rx).await {
+            collega::WindowUpdate::Closed(text) => break text,
+            collega::WindowUpdate::Request { .. } => panic!("richiesta riaperta dopo il rifiuto"),
+            _ => {}
+        }
+    };
+    assert!(refused.contains("refused"), "{refused}");
+    let mut api = tech.api().await.unwrap();
+    match call(&mut api, &ApiRequest::ConnectState { token, session_id })
+        .await
+        .unwrap()
+    {
+        ApiResponse::ConnectWait(ConnectWait::Rejected) => {}
+        other => panic!("{other:?}"),
+    }
+    assert!(!w.task.is_finished() || w.task.is_finished());
+    w.stop.store(true, Ordering::Relaxed);
+    let _ = tokio::time::timeout(Duration::from_secs(5), w.task).await;
+}
+
+async fn sessione_parziale(
+    m: &Mondo,
+    grant: ConsentGrant,
+) -> (
+    mpsc::Sender<Outgoing>,
+    tokio::task::JoinHandle<CloseReason>,
+    mpsc::Sender<UserCmd>,
+) {
+    let open = Arc::new(collega::open_customer(&m.usb_c, &m.net).unwrap());
+    let (answers, answers_rx) = mpsc::channel(4);
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let net = m.net.clone();
+    let open_c = open.clone();
+    let cliente = tokio::spawn(async move {
+        collega::wait_for_window(
+            net,
+            open_c,
+            collega::WindowControl {
+                answers: answers_rx,
+                refuse: Arc::new(Mutex::new(None)),
+                new_code: Arc::new(AtomicBool::new(false)),
+                stop: Arc::new(AtomicBool::new(false)),
+            },
+            Box::new(move |u| {
+                let _ = tx.send(u);
+            }),
+        )
+        .await
+    });
+    let code = loop {
+        if let collega::WindowUpdate::Code { shown, .. } = prossimo(&mut rx).await {
+            break shown.replace('-', "");
+        }
+    };
+    let usb = m.usb_t.clone();
+    let net = m.net.clone();
+    let tecnico = tokio::spawn(async move {
+        let (client, token, session_id, machine) = tecnico_collega_on(&net, &usb, &code).await;
+        let key = SimUsbKey::open_without_pin(&usb).unwrap();
+        let cert = Certificate::from_bytes(&std::fs::read(key.tech_cert_path()).unwrap()).unwrap();
+        let io = client
+            .open(session_id, Role::Technician.code(), token)
+            .await
+            .unwrap();
+        let me = PeerIdentity {
+            anchor: &net.anchor,
+            crl: &net.crl,
+            my_cert: &cert,
+            signer: &key,
+            expect_subject: &machine,
+        };
+        establish_on_relay(io, Role::Technician, session_id, &me, server_now(0))
+            .await
+            .unwrap()
+    });
+    loop {
+        if let collega::WindowUpdate::Request { request, .. } = prossimo(&mut rx).await {
+            answers
+                .send(collega::WindowAnswer::Accept { request, grant })
+                .await
+                .unwrap();
+            break;
+        }
+    }
+    let started = cliente.await.unwrap().unwrap();
+    let tech_ch = tecnico.await.unwrap();
+    let (out_tx, mut out_rx) = mpsc::channel(64);
+    let (ev_tx, _ev_rx) = mpsc::channel(256);
+    tokio::spawn(async move {
+        run_session(
+            tech_ch,
+            None,
+            &mut out_rx,
+            ev_tx,
+            irss_transport::Flow::new(),
+        )
+        .await
+    });
+    let (cmd_tx, cmds) = mpsc::channel(16);
+    let present = open.clone();
+    let files = m._dir.path().join("ricevuti");
+    let macchina = tokio::spawn(machine_session(
+        started.channel,
+        Box::new(move || present.id.present()),
+        started.profile,
+        ScreenMode::Synthetic,
+        files,
+        "en".into(),
+        Front {
+            cmds,
+            show: Arc::new(|_| {}),
+            report: None,
+            files_ui: None,
+            hub: None,
+            session_ui: None,
+            grant: Some(started.grant),
+        },
+    ));
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    (out_tx, macchina, cmd_tx)
+}
+
+async fn passa(out: &mpsc::Sender<Outgoing>, ev: InputEvent) -> bool {
+    out.send(Outgoing::Input(ev.to_bytes())).await.unwrap();
+    let t = Instant::now();
+    while t.elapsed() < Duration::from_millis(800) {
+        if tech_input_recent() {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    false
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn solo_mouse_la_tastiera_non_passa() {
+    let _mouse = crate::prove::MOUSE.lock().await;
+    let m = mondo().await;
+    let (out, macchina, cmds) = sessione_parziale(
+        &m,
+        ConsentGrant {
+            complete: false,
+            mouse: true,
+            keyboard: false,
+            files: false,
+        },
+    )
+    .await;
+    assert!(
+        passa(&out, InputEvent::MouseMove { x: 40, y: 40 }).await,
+        "il mouse concesso non passa"
+    );
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    assert!(
+        !passa(
+            &out,
+            InputEvent::Key {
+                key: KeyCode::Char('a'),
+                down: true,
+            },
+        )
+        .await,
+        "la tastiera è passata senza consenso"
+    );
+    cmds.send(UserCmd::End).await.unwrap();
+    let _ = tokio::time::timeout(Duration::from_secs(8), macchina).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn solo_tastiera_il_mouse_non_passa() {
+    let _mouse = crate::prove::MOUSE.lock().await;
+    let m = mondo().await;
+    let (out, macchina, cmds) = sessione_parziale(
+        &m,
+        ConsentGrant {
+            complete: false,
+            mouse: false,
+            keyboard: true,
+            files: false,
+        },
+    )
+    .await;
+    assert!(
+        passa(
+            &out,
+            InputEvent::Key {
+                key: KeyCode::Char('a'),
+                down: true,
+            },
+        )
+        .await,
+        "la tastiera concessa non passa"
+    );
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    assert!(
+        !passa(&out, InputEvent::MouseMove { x: 80, y: 80 }).await,
+        "il mouse è passato senza consenso"
+    );
+    cmds.send(UserCmd::End).await.unwrap();
+    let _ = tokio::time::timeout(Duration::from_secs(8), macchina).await;
 }

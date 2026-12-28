@@ -101,6 +101,8 @@ pub struct SessionInfo {
     pub customer: String,
     /// Profilo concesso dal cliente.
     pub granted: Profile,
+    /// Consenso completo. Senza, niente oscuramento né blocco locale.
+    pub complete: bool,
     /// Profilo chiesto dal tecnico.
     pub requested: Profile,
     /// Lingua del cliente.
@@ -1853,7 +1855,7 @@ impl Viewer {
                                 } else {
                                     "Privacy screen: black screen on the customer's PC"
                                 },
-                                active,
+                                active && self.info.complete,
                             )
                             .clicked()
                             {
@@ -1870,7 +1872,7 @@ impl Viewer {
                                 } else {
                                     "Lock local mouse and touch on the customer's PC"
                                 },
-                                active,
+                                active && self.info.complete,
                             )
                             .clicked()
                             {
@@ -2526,6 +2528,7 @@ mod tests {
             machine: "MAC-1".into(),
             customer: "Rossi".into(),
             granted: Profile::FULL,
+            complete: true,
             requested: Profile::FULL,
             language: "it".into(),
         };

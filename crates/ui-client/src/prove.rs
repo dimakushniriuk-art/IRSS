@@ -44,7 +44,7 @@ fn pin_diverso(giusto: &str) -> String {
 }
 /// `tech_input_recent` è uno solo per tutto il programma: le prove che lo
 /// guardano girano una alla volta.
-static MOUSE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+pub(crate) static MOUSE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// Centralino di prova: il vero `Broker`, con un orologio spostabile.
 struct Centralino {
@@ -387,6 +387,7 @@ fn avvia_macchina_con(
         channel,
         client,
         profile,
+        grant,
         ..
     } = started;
     let task = tokio::spawn(machine_session(
@@ -403,6 +404,7 @@ fn avvia_macchina_con(
             files_ui: None,
             hub: None,
             session_ui: None,
+            grant: Some(grant),
         },
     ));
     (cmd_tx, task, client)
@@ -456,15 +458,7 @@ async fn accetta_senza_file_e_mouse_e_tastiera_solo_dopo_il_consenso() {
     let (cmds, macchina, _client) = avvia_macchina(&m, started);
     let (out, mut ev, tecnico) = avvia_tecnico(tech_channel);
 
-    // Prima del consenso nessun evento del tecnico arriva al sistema.
-    muovi(&out, 100).await;
-    muovi(&out, 200).await;
-    assert!(!tech_input_recent(), "evento passato senza consenso");
-
-    // Il cliente abilita: il tecnico lo sa e i suoi eventi passano.
-    cmds.send(UserCmd::Chat(ChatAction::Control(true)))
-        .await
-        .unwrap();
+    // Dopo «Consenti» mouse e tastiera passano senza una seconda abilitazione.
     attendi_controllo(&mut ev, true).await;
     out.send(Outgoing::Input(
         InputEvent::MouseMove { x: 300, y: 100 }.to_bytes(),
@@ -778,6 +772,7 @@ fn avvia_stanza(m: &Mondo, started: rete::Started) -> Stanza {
         files_ui: None,
         hub: Some(hub.clone()),
         session_ui: None,
+        grant: None,
     };
     let rejoin = crate::session::Rejoin {
         client: client.clone(),
@@ -952,11 +947,7 @@ async fn invitato_vede_lo_schermo_ma_il_comando_vuole_un_nuovo_consenso() {
     })
     .await;
 
-    // Il cliente abilita il primo tecnico: l'invitato non comanda.
-    st.cmds
-        .send(UserCmd::Chat(ChatAction::Control(true)))
-        .await
-        .unwrap();
+    // Dopo «Consenti» il primo tecnico comanda; l'invitato del vecchio flusso no.
     finche("consenso visto", 5, || {
         st.stato(|s| s.log.control_enabled())
     })

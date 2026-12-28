@@ -248,6 +248,13 @@ pub enum ApiRequest {
         /// Sessione.
         session_id: [u8; 16],
     },
+    /// Il tecnico annulla la richiesta prima della risposta del cliente.
+    ConnectCancel {
+        /// Token di login del tecnico.
+        token: [u8; 16],
+        /// Sessione.
+        session_id: [u8; 16],
+    },
     /// Il cliente consente: il codice si brucia.
     ConsumeCode {
         /// Token di login della macchina.

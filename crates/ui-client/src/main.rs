@@ -505,6 +505,7 @@ async fn session_window(
                     })
                         as Arc<dyn Fn(irss_screen::SessionWant) + Send + Sync>)
                 },
+                grant: None,
             },
             rejoin,
         )

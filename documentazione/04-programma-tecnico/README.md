@@ -10,7 +10,7 @@ La barra è in gruppi: pausa video, occhio, lucchetto (blocco mouse locale) e ca
 
 Con un clic sullo schermo la tastiera va alla macchina, compresi Tab, Spazio, Invio, Esc e Ctrl. Se la finestra perde il fuoco, i tasti premuti si rilasciano.
 
-«Ask for control» compare solo se il cliente ha concesso il controllo per questa sessione.
+Dopo il consenso, mouse e tastiera concessi partono accesi. «Ask for control» serve solo se il cliente li ha bloccati dopo. Oscuramento e blocco del mouse locale restano spenti se il consenso non è completo. Se il tecnico annulla l’attesa, la richiesta si chiude e non resta aperta per un consenso tardivo.
 
 Se la rete cade, il programma si ricollega da solo. Mouse e tastiera usati nel frattempo non partono.
 
@@ -63,7 +63,7 @@ Segni sullo schermo del tecnico (restano su questo PC):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `8e8c92cb4824581198d2e0442ba36a9d1f31e4e32908dc18d20927cc1d030695`
+- Impronta dei sorgenti: `9a68faf77fe50d73df1f09a0fd47bad9eea16f5f990c00790e63a52dff5978a6`
 - Sorgenti: `crates/ui-tech`
 - Programmi: `irss-ui-tech`
 

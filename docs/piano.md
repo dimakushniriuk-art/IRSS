@@ -6,7 +6,7 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 
 ## Cosa resta da fare (riepilogo, 28 dicembre 2026)
 
-- [~] Blocco 1 sul ramo `cursor/blocco-1`: fasi 1A, 1B, 1C e 1D, un commit per fase. Niente 0C e niente 1E. Nessuna richiesta nuova. La #61 resta aperta e non si unisce.
+- [~] Blocco 1 sul ramo `cursor/blocco-1`: fasi 1A e 1B scritte. Seguono 1C e 1D, un commit per fase. Niente 0C e niente 1E. Nessuna richiesta nuova. La #61 resta aperta e non si unisce.
 - [x] Fase 0B: togliere i PIN fissi, generare il PIN di prova al momento, escludere chiavi e certificati di prova da Git, controllo automatico se torna un PIN fisso. Etichetta Git e cambio del nome IRSS restano fuori. Pull request da non unire finché Dima non lo dice.
 - [x] `AGGIORNA.bat` nel pacchetto Windows: aggiorna i programmi sul PC e sulle chiavette già preparate, senza formattare e senza toccare le chiavi (richiesta di Dima, 28/12). Pull request da mergiare quando Dima lo dice.
 

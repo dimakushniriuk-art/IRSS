@@ -49,6 +49,7 @@ struct Request {
     org: String,
     answer_by: u64,
     offset: i64,
+    request: [u8; 16],
     /// Consenso parziale: mouse, tastiera e file si accendono con un clic.
     partial: bool,
     mouse: bool,
@@ -68,6 +69,7 @@ struct Waiting {
     notice: Option<String>,
     copied: Option<Instant>,
     answers: mpsc::Sender<WindowAnswer>,
+    refuse: Arc<Mutex<Option<[u8; 16]>>>,
     new_code: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
 }
@@ -221,14 +223,17 @@ impl ClientApp {
             return;
         };
         let (answers, answers_rx) = mpsc::channel(4);
+        let refuse = Arc::new(Mutex::new(None));
         let new_code = Arc::new(AtomicBool::new(false));
         let stop = Arc::new(AtomicBool::new(false));
+        irss_input::watch_local_pointer();
         let tx = self.tx.clone();
         let ctx = self.ctx.clone();
         let net = net.clone();
         let open = open.clone();
         let new_code_task = new_code.clone();
         let stop_task = stop.clone();
+        let refuse_task = refuse.clone();
         self.rt.spawn(async move {
             let send = {
                 let tx = tx.clone();
@@ -243,6 +248,7 @@ impl ClientApp {
                 open,
                 WindowControl {
                     answers: answers_rx,
+                    refuse: refuse_task,
                     new_code: new_code_task,
                     stop: stop_task,
                 },
@@ -271,6 +277,7 @@ impl ClientApp {
             notice,
             copied: None,
             answers,
+            refuse,
             new_code,
             stop,
         }));
@@ -313,12 +320,14 @@ impl ClientApp {
                             org,
                             answer_by,
                             offset,
+                            request,
                         } => {
                             w.request = Some(Request {
                                 technician,
                                 org,
                                 answer_by,
                                 offset,
+                                request,
                                 partial: false,
                                 mouse: false,
                                 keyboard: false,
@@ -505,6 +514,7 @@ impl ClientApp {
                 files_ui,
                 hub: Some(hub),
                 session_ui,
+                grant: Some(grant),
             };
             let reason = if let Some(rejoin) = rejoin {
                 crate::session::machine_session_rejoin(
@@ -643,7 +653,7 @@ impl ClientApp {
                     ui.label(theme::kicker(t.tuo_codice, theme::ACCENT()));
                     ui.label(
                         RichText::new(code)
-                            .font(egui::FontId::new(42.0, egui::FontFamily::Monospace))
+                            .font(egui::FontId::new(48.0, egui::FontFamily::Monospace))
                             .color(theme::TEXT()),
                     );
                     ui.add_space(8.0);
@@ -830,6 +840,7 @@ impl ClientApp {
                             .min_size(egui::vec2(ui.available_width(), 52.0)),
                         )
                         .clicked()
+                        && !irss_input::last_pointer_injected()
                     {
                         let grant = if r.partial {
                             ConsentGrant {
@@ -841,7 +852,10 @@ impl ClientApp {
                         } else {
                             ConsentGrant::COMPLETE
                         };
-                        answer = Some(WindowAnswer::Accept(grant));
+                        answer = Some(WindowAnswer::Accept {
+                            request: r.request,
+                            grant,
+                        });
                     }
                     ui.add_space(6.0);
                     if ui
@@ -850,6 +864,7 @@ impl ClientApp {
                                 .min_size(egui::vec2(ui.available_width(), 44.0)),
                         )
                         .clicked()
+                        && !irss_input::last_pointer_injected()
                     {
                         r.partial = !r.partial;
                     }
@@ -860,17 +875,20 @@ impl ClientApp {
                                 .min_size(egui::vec2(ui.available_width(), 52.0)),
                         )
                         .clicked()
+                        && !irss_input::last_pointer_injected()
                     {
-                        answer = Some(WindowAnswer::Reject);
+                        answer = Some(WindowAnswer::Reject { request: r.request });
                     }
                 });
             });
         if let Some(a) = answer {
-            if w.answers.try_send(a).is_ok() {
-                r.answered = true;
-            }
-            if matches!(a, WindowAnswer::Reject) {
+            if matches!(a, WindowAnswer::Reject { .. }) {
+                if let Ok(mut slot) = w.refuse.lock() {
+                    *slot = Some(a.request());
+                }
                 w.request = None;
+            } else if w.answers.try_send(a).is_ok() {
+                r.answered = true;
             }
         }
     }

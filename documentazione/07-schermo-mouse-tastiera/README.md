@@ -4,13 +4,9 @@ Il cliente invia lo schermo al tecnico. In movimento usa VP8; a schermo fermo l�
 
 Se cambia la risoluzione del video, o se manca un pezzo, il decoder riparte da un’immagine chiave. I delta arrivati prima di quella chiave si ignorano: non si chiede un fotogramma intero a ogni delta, altrimenti sulla rete scarsa il mouse resta indietro. I datagrammi fuori ordine si rimettono in sequenza; uno arrivato in ritardo, dopo che il messaggio è già stato consegnato, non si applica: altrimenti il cursore può sparire dallo schermo del tecnico.
 
-Mouse e tastiera del tecnico arrivano alla macchina solo se:
+Mouse e tastiera del tecnico arrivano alla macchina solo se il consenso li ha concessi, ciascuno per conto suo. Non c’è una seconda abilitazione. Il cliente può bloccarli dopo. Nel vecchio invito `IRSSJ-` resta il gettone di comando, fino alla fase di pulizia.
 
-- il cliente ha accettato il permesso di comando;
-- il cliente ha poi abilitato mouse e tastiera;
-- il tecnico ha il gettone di comando (se ci sono più tecnici).
-
-Sulla macchina il filtro `InputGate` parte bloccato. Il tecnico non può abilitarsi da solo: può solo chiedere («Ask for control»).
+Sulla macchina il filtro `InputGate` parte acceso solo per i dispositivi concessi. Il tecnico non può concedersi mouse o tastiera da solo.
 
 Dalla barra il tecnico può, senza chiudere il collegamento: fermare il video, coprire il monitor del cliente con «Supporto remoto collegato e sta lavorando», bloccare mouse e touch locali, e fermare i file nei due sensi. Il blocco locale non usa più `BlockInput`: il mouse fisico può raggiungere **End**, e Ctrl+Maiusc+F12 tenuto ferma la sessione. Gli eventi iniettati dal tecnico non attivano quello stop. Il pulsante REC registra lo schermo visto, anche a video in pausa, e salva da sola un file WebM con la durata vera. Lo schermo riempie la finestra: se le proporzioni non coincidono, i bordi si tagliano e il mouse resta allineato all’immagine.
 
@@ -50,7 +46,7 @@ La cattura e l’input veri su Windows restano da collaudare con Dima.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `a5e458a7a9cc700a0072406f95e19536a4b6143a64ae8278f2c66aa46567988d`
+- Impronta dei sorgenti: `3ee25ec8cd67a014a82ac2e5ae0411dd5be12969f1b9d468792231b282a991bc`
 - Sorgenti: `crates/screen`, `crates/input`, `crates/ui-tech/src/viewer.rs`, `crates/ui-client/src/window.rs`
 - Programmi: `irss-ui-client`, `irss-ui-tech`
 

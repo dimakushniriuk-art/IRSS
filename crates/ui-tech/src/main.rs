@@ -156,6 +156,7 @@ fn assisti(args: &[String]) -> Result<(), String> {
         client,
         machine,
         granted,
+        complete: _,
         session_id,
         token,
         offset,
@@ -207,6 +208,7 @@ fn assisti(args: &[String]) -> Result<(), String> {
             machine: channel.peer.subject.clone(),
             customer: channel.peer.organization.clone(),
             granted,
+            complete: granted.control && granted.files,
             requested,
             language,
         };

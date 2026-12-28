@@ -1595,6 +1595,12 @@ impl Broker {
                 Ok(_) => ApiResponse::Done,
                 Err(e) => err(e),
             },
+            ApiRequest::ConnectCancel { token, session_id } => {
+                match self.connect_cancel(&token, &session_id, now) {
+                    Ok(()) => ApiResponse::Done,
+                    Err(e) => err(e),
+                }
+            }
             ApiRequest::ConnectState { token, session_id } => {
                 match self.connect_state(&token, &session_id, now) {
                     Ok(wait) => ApiResponse::ConnectWait(wait),

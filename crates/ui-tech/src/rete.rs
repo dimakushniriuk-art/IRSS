@@ -175,6 +175,8 @@ pub struct Accepted {
     pub machine: String,
     /// Profilo concesso dal cliente.
     pub granted: Profile,
+    /// Consenso completo: oscuramento, blocco locale, finestre di amministratore.
+    pub complete: bool,
     /// ID della sessione.
     pub session_id: [u8; 16],
     /// Accesso del tecnico al centralino (per il cellulare del cliente).
@@ -273,6 +275,7 @@ pub async fn request(
         client,
         machine,
         granted,
+        complete: granted.control && granted.files,
         session_id,
         token,
         offset,

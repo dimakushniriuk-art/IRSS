@@ -412,6 +412,41 @@ impl Broker {
         }
     }
 
+    /// Il tecnico annulla la propria richiesta ancora in attesa.
+    /// Il codice del cliente non si brucia: una richiesta nuova può usarlo.
+    pub fn connect_cancel(
+        &mut self,
+        token: &Id,
+        session_id: &Id,
+        now: u64,
+    ) -> Result<(), BrokerError> {
+        self.expire_connects(now);
+        let tech = self.tech(token, now)?;
+        let Some(live) = self.connects.get(session_id).cloned() else {
+            return Err(BrokerError::UnknownRequest);
+        };
+        if live.technician != tech.subject {
+            return Err(BrokerError::UnknownRequest);
+        }
+        if live.state != WaitState::Pending {
+            return Err(BrokerError::UnknownRequest);
+        }
+        if let Some(c) = self.connects.get_mut(session_id) {
+            c.state = WaitState::Rejected;
+        }
+        if let Some(r) = self.requests.get_mut(session_id) {
+            r.state = RequestState::Rejected;
+        }
+        let _ = self
+            .codes
+            .cancel_reserve(&live.first, &live.technician, now);
+        self.record(
+            now,
+            format!("richiesta di collegamento annullata da {}", tech.subject),
+        );
+        Ok(())
+    }
+
     /// Esito visto dal tecnico.
     pub fn connect_state(
         &mut self,

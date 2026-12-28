@@ -2,10 +2,9 @@
 //! dal profilo accettato e dal consenso del cliente, chat e file (nella
 //! finestra o nel terminale).
 //!
-//! Mouse e tastiera del tecnico partono sempre **bloccati**, anche se il
-//! profilo accettato comprende il controllo: passano solo dopo che il cliente
-//! li abilita (pulsante nella finestra o `/comando si`), e il cliente li può
-//! bloccare di nuovo in ogni momento.
+//! Mouse e tastiera del tecnico partono accesi solo se il consenso li ha
+//! concessi. Non c'è una seconda abilitazione. Il cliente li può bloccare
+//! dopo, e riaccenderli solo se il consenso li comprende.
 
 use irss_chat::{ChatWire, Side};
 use irss_input::{Injector, InputEvent, InputGate, LogInjector};
@@ -532,6 +531,8 @@ pub struct Front {
     pub hub: Option<GuestHub>,
     /// Stato dei comandi di sessione per la finestra (`None`: terminale).
     pub session_ui: Option<Arc<dyn Fn(irss_screen::SessionWant) + Send + Sync>>,
+    /// Consenso del cliente. `None`: si ricava dal profilo, mouse e tastiera insieme.
+    pub grant: Option<irss_proto::ConsentGrant>,
 }
 
 /// Interfaccia da terminale.
@@ -566,6 +567,7 @@ pub fn console_front(peer: &str) -> Front {
         files_ui: None,
         hub: None,
         session_ui: None,
+        grant: None,
     }
 }
 
@@ -621,6 +623,9 @@ async fn machine_session_inner(
     front: Front,
     rejoin: Option<Rejoin>,
 ) -> CloseReason {
+    let grant = front
+        .grant
+        .unwrap_or_else(|| irss_proto::ConsentGrant::from_profile(profile));
     let hub = front.hub.clone().unwrap_or_default();
     if let Some(r) = rejoin.as_ref() {
         hub.set_host(r.session_id);
@@ -678,8 +683,9 @@ async fn machine_session_inner(
         Arc::new(move |want: irss_screen::SessionWant| {
             let applied = irss_screen::SessionWant {
                 video: want.video,
-                privacy: want.privacy,
-                local_lock: want.local_lock,
+                // Oscuramento e blocco locale solo con consenso completo.
+                privacy: want.privacy && grant.complete,
+                local_lock: want.local_lock && grant.complete,
                 files: want.files && files_granted,
             };
             let changed = session_now.lock().map(|s| *s != applied).unwrap_or(true);
@@ -711,10 +717,16 @@ async fn machine_session_inner(
         apply_session.clone(),
     );
     apply_session(irss_screen::SessionWant::start(profile.files));
+    let (mouse_on, keyboard_on) = grant.devices();
+    if (mouse_on || keyboard_on)
+        && let Some(m) = link.apply(irss_ui_common::ChatAction::Control(true))
+    {
+        let _ = out_tx.try_send(m);
+    }
     // Solo per il primo tecnico: gli invitati hanno già avuto la loro copia.
     let host_tx = wire_tx;
     let ctl_tx = in_tx.clone();
-    let enabled = Arc::new(AtomicBool::new(false));
+    let enabled = Arc::new(AtomicBool::new(grant.devices() != (false, false)));
     // Perché chiudere, anche quando il canale è fermo o sta riconnettendo.
     let (cut_tx, cut_rx) = tokio::sync::watch::channel::<Option<CloseReason>>(None);
     let commands = {
@@ -838,8 +850,9 @@ async fn machine_session_inner(
     drop(out_tx);
 
     let injector = std::thread::spawn(move || {
-        // Bloccato finché il cliente non abilita mouse e tastiera.
-        let mut gate = InputGate::paused(profile);
+        // Mouse e tastiera partono accesi solo se il consenso li ha concessi.
+        let (mouse, keyboard) = grant.devices();
+        let mut gate = InputGate::granted(profile, mouse, keyboard);
         let mut inj = match open_injector(mode) {
             Ok(i) => i,
             Err(e) => {

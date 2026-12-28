@@ -1,5 +1,5 @@
 //! Vista della sessione sul PC del cliente: chi è collegato, mouse e tastiera
-//! del tecnico (bloccati finché il cliente non li abilita), permessi, chat,
+//! del tecnico (accesi se il consenso li ha concessi), permessi, chat,
 //! «Termina» e riepilogo finale.
 
 use crate::session::{UserCmd, tech_input_recent};
@@ -85,10 +85,7 @@ pub struct SessionView {
     ended: bool,
     /// Chi ha il comando adesso.
     commander: String,
-    /// Richiesta di mouse e tastiera da mostrare in primo piano.
-    prompt: bool,
-    asks_seen: u32,
-    /// Il cliente ha abilitato mouse e tastiera almeno una volta.
+    /// Il cliente ha avuto mouse e tastiera accesi almeno una volta.
     ever_enabled: bool,
     /// Messaggi di fine sessione (registro); `None` mentre si salva.
     pub notes: Option<Vec<String>>,
@@ -120,8 +117,7 @@ fn clock(d: Duration) -> String {
 }
 
 impl SessionView {
-    /// Nuova vista. Se il profilo accettato comprende il controllo, la
-    /// richiesta di abilitare mouse e tastiera compare subito.
+    /// Nuova vista. Mouse e tastiera sono già quelli del consenso.
     pub fn new(
         shared: Arc<Mutex<ClientShared>>,
         cmds: mpsc::Sender<UserCmd>,
@@ -133,13 +129,11 @@ impl SessionView {
             shared,
             cmds,
             chat,
-            prompt: info.profile.control,
             commander: info.technician.clone(),
             info,
             started: Instant::now(),
             closed_after: None,
             ended: false,
-            asks_seen: 0,
             ever_enabled: false,
             notes: None,
             offer_new: false,
@@ -176,7 +170,6 @@ impl SessionView {
 
     fn set_control(&mut self, on: bool) {
         let _ = self.cmds.try_send(UserCmd::Chat(ChatAction::Control(on)));
-        self.prompt = false;
     }
 
     /// Schermo nero chiesto dal tecnico. «End» resta visibile e raggiungibile.
@@ -215,7 +208,6 @@ impl SessionView {
         let active = closed.is_none();
         if !active && self.closed_after.is_none() {
             self.closed_after = Some(self.started.elapsed());
-            self.prompt = false;
         }
         let session = shared.session;
         let privacy = active && session.privacy;
@@ -250,17 +242,6 @@ impl SessionView {
         }
         let control_on = shared.log.control_enabled();
         self.ever_enabled |= control_on;
-        let asks = shared.log.control_requests();
-        if asks > self.asks_seen {
-            self.asks_seen = asks;
-            if !control_on && self.info.profile.control {
-                self.prompt = true;
-                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-                ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
-                    egui::UserAttentionType::Critical,
-                ));
-            }
-        }
         // Un clic arrivato mentre il tecnico usa mouse e tastiera potrebbe
         // essere suo: niente conferme e niente consensi in quel momento.
         let locked = control_on && tech_input_recent();
@@ -541,10 +522,6 @@ impl SessionView {
         }
         drop(shared);
 
-        if self.prompt && active {
-            self.consent_modal(&ctx, locked);
-        }
-
         if ctx.egui_wants_keyboard_input() {
             for ev in ctx.input(|i| i.events.clone()) {
                 if let egui::Event::PasteImage(img) = ev
@@ -779,61 +756,6 @@ impl SessionView {
                     theme::INFO(),
                 );
             });
-        }
-    }
-
-    /// Richiesta in primo piano: il tecnico chiede mouse e tastiera.
-    fn consent_modal(&mut self, ctx: &egui::Context, locked: bool) {
-        let mut choice = None;
-        let t = self.t;
-        egui::Modal::new(egui::Id::unique("consenso-comando"))
-            .frame(
-                egui::Frame::new()
-                    .fill(theme::PANEL())
-                    .stroke(egui::Stroke::new(2.0, theme::ACCENT()))
-                    .corner_radius(egui::CornerRadius::same(18))
-                    .inner_margin(egui::Margin::same(24)),
-            )
-            .show(ctx, |ui| {
-                ui.set_width(theme::modal_width(ctx, 480.0));
-                ui.set_max_height((ctx.content_rect().height() - 48.0).max(200.0));
-                theme::modal_body(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        art::icon(ui, Icon::Cursor, 22.0, theme::ACCENT());
-                        ui.label(theme::kicker(t.richiesta_tecnico, theme::ACCENT()));
-                    });
-                    ui.label(bold(f1(t.chiede_mouse, &self.commander), 22.0));
-                    ui.add_space(6.0);
-                    ui.label(t.potra);
-                    ui.label(RichText::new(t.puoi_bloccarlo).color(theme::MUTED()));
-                    ui.add_space(14.0);
-                    if ui
-                        .add_enabled(
-                            !locked,
-                            theme::primary(t.abilita, 16.0)
-                                .wrap()
-                                .min_size(egui::vec2(ui.available_width(), 48.0)),
-                        )
-                        .clicked()
-                    {
-                        choice = Some(true);
-                    }
-                    ui.add_space(4.0);
-                    if ui
-                        .add(
-                            egui::Button::new((egui::Atom::grow(), t.non_ora, egui::Atom::grow()))
-                                .min_size(egui::vec2(ui.available_width(), 40.0)),
-                        )
-                        .clicked()
-                    {
-                        choice = Some(false);
-                    }
-                });
-            });
-        match choice {
-            Some(true) => self.set_control(true),
-            Some(false) => self.prompt = false,
-            None => {}
         }
     }
 

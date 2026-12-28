@@ -20,6 +20,12 @@ struct Guard {
     listener: Option<inputs::Listener>,
 }
 
+/// Ascolta l'origine di mouse e tastiera senza bloccare l'input locale.
+/// Serve al consenso: un clic inviato dal tecnico non vale.
+pub fn watch_local_pointer() {
+    start_guard();
+}
+
 /// Avvia l'ascolto della combinazione e dell'origine dei clic.
 /// Su Windows installa gli hook. Fuori da Windows non fa nulla.
 pub fn start_guard() {
