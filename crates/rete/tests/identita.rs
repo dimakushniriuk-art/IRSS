@@ -26,9 +26,7 @@ fn account_dedicato_non_network_service() {
 fn sid_rete_senza_servizio_e_negato() {
     let r = sid_rete();
     assert!(
-        r.is_err()
-            || r.as_ref()
-                .is_ok_and(|s| s.contains("ters-industry-rete")),
+        r.is_err() || r.as_ref().is_ok_and(|s| s.contains("ters-industry-rete")),
         "senza servizio si nega; se c'è, il SID deve essere dell'account dedicato"
     );
 }

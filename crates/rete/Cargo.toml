@@ -19,6 +19,8 @@ name = "ters-industry-rete"
 path = "src/main.rs"
 
 [dependencies]
+ters-industry-core-crypto = { version = "0.0.0", path = "../core-crypto" }
+ters-industry-proto = { version = "0.0.0", path = "../proto" }
 ters-industry-servizio = { version = "0.0.0", path = "../servizio" }
 ters-industry-sessione-nt = { version = "0.0.0", path = "../sessione-nt" }
 thiserror = "2.0.21"
