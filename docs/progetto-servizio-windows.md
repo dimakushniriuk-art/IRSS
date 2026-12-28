@@ -1,6 +1,6 @@
 # Progetto 1E: uso completo del PC (solo progetto)
 
-28 dicembre 2026. Nessun codice. Impostazione approvata da Dima. Correzioni 1–5 approvate; questa pagina corregge il danno di un `irss-ui-client` infetto.
+28 dicembre 2026. Nessun codice. Architettura approvata da Dima. Ultimi ritocchi su identità del tecnico, account di `irss-rete` e «Consenti». Il codice della 1E parte **dopo** le prove del blocco 1 e la fase 0C.
 
 Oggi il programma del cliente gira nella sessione dell’utente. Vede e comanda il desktop normale. Non vede le finestre di amministratore, non vede blocco e accesso, non può mandare Ctrl+Alt+Canc, e un riavvio chiude l’assistenza. La 1E copre tutto il PC, con lo stesso stop (chiave, combinazione, barra).
 
@@ -15,6 +15,7 @@ Oggi il programma del cliente gira nella sessione dell’utente. Vede e comanda 
 - Password di Windows: le scrive solo chi è alla macchina, mai il tecnico.
 - Più utenti e cambio utente veloce: fuori dalla 1E.
 - Authenticode: obbligatorio prima del primo cliente. In laboratorio gli eseguibili possono restare non firmati.
+- «Consenti» completo: un solo clic o tocco, come D30.
 
 ## 1. Che cosa deve fare
 
@@ -35,42 +36,47 @@ Il cliente resta padrone: può chiudere in ogni momento, anche su UAC, blocco e 
 
 Windows tiene i servizi in **sessione 0**, senza schermo. Il desktop dell’utente (`Winsta0\Default`), il desktop sicuro (`Winsta0\Winlogon`) e la sessione 0 sono tre posti diversi.
 
-Con consenso **completo**, schermo e comandi (mouse, tastiera, SAS, riavvio) passano **sempre** dal processo di rete, anche senza riavvio. Non passano da `irss-ui-client`.
+Con consenso **completo**, schermo, comandi (mouse, tastiera, SAS, riavvio) e **chat** passano **sempre** da `irss-rete`, anche senza riavvio. Non passano da `irss-ui-client`. Il TLS verso il centralino **da solo non basta**: schermo, comandi e chat restano cifrati da un PC all’altro, come oggi (canale IRSS, firma hardware sull’exporter). Il centralino inoltra, non legge. Vale anche per la ripresa dopo riavvio.
 
 | Pezzo | Dove gira | Rete | Ruolo |
 |---|---|---|---|
-| Servizio `irss-servizio` | LocalSystem, sessione 0 | **mai** | Accende e spegne gli altri pezzi, USB (presenza e firme), biglietto, consenso conservato, `SendSAS`. Non apre socket. |
-| Programma del cliente `irss-ui-client` | sessione utente, come oggi | chat e codice | Solo interfaccia, chat e **richiesta di stop**. Non invia mouse, tastiera, SAS o riavvio agli aiuti né al servizio. |
-| Processo di rete `irss-rete` | **NETWORK SERVICE**, sessione 0, lanciato dal servizio | sì | TLS col centralino. Riceve lo schermo dagli aiuti e manda loro i comandi. Verifica tecnico, sessione e consenso col servizio, senza fidarsi del cliente. Pochi permessi, niente cattura, niente tasti. |
+| Servizio `irss-servizio` | LocalSystem, sessione 0 | **mai** | Accende e spegne gli altri pezzi, USB (presenza e firme della macchina), biglietto, consenso conservato, `SendSAS`. Non apre socket. |
+| Programma del cliente `irss-ui-client` | sessione utente, come oggi | no, per schermo/comandi/chat | Solo interfaccia e **richiesta di stop**. Mostra la chat già decifrata da `irss-rete`. Non invia mouse, tastiera, SAS o riavvio agli aiuti né al servizio. |
+| Processo di rete `irss-rete` | account virtuale **`NT SERVICE\irss-rete`**, sessione 0, servizio dedicato (non NETWORK SERVICE) | sì | Inoltro TLS col centralino. Verifica da sé certificato e firma della chiave del tecnico. Cifra e decifra schermo, comandi e chat da PC a PC. Manda comandi agli aiuti. Pochi permessi, niente cattura, niente tasti. |
 | Aiuto di sessione | sessione console, desktop **Default**, integrità **alta**, lanciato dal servizio | no | Cattura e tasti sulle finestre elevate. Barra, hook, stop. Accetta comandi **solo** da `irss-rete`. |
 | Aiuto Winlogon | sessione console, desktop **Winlogon**, SYSTEM, solo mentre quel desktop è attivo | no | Cattura e mouse su UAC, blocco e accesso. Barra e stop. **Nessun tasto del tecnico.** Accetta comandi **solo** da `irss-rete`. |
 
-`irss-rete` non è l’utente della sessione e non è SYSTEM. I programmi di quell’utente non possono aprire o scrivere nel suo processo (altro SID, sessione 0; serve `SeDebugPrivilege`, che l’utente di fabbrica non ha). Il tubo verso gli aiuti e verso il servizio ha ACL solo SYSTEM e NETWORK SERVICE.
+`irss-rete` non è l’utente della sessione, non è SYSTEM e non è NETWORK SERVICE (identità condivisa con altri servizi Windows). I programmi dell’utente non possono aprire o scrivere nel suo processo (altro SID, sessione 0; serve `SeDebugPrivilege`). ACL dei tubi e del processo: solo **`NT SERVICE\irss-rete`** e **SYSTEM**.
 
 Come si parlano:
 
-- `irss-rete` ↔ servizio: stato del consenso, presenza USB, firma di una sfida, SAS, biglietto di ripresa, accendi/spegni aiuto.
+- `irss-rete` ↔ servizio: stato del consenso, presenza USB, firma di una sfida della macchina, SAS, biglietto di ripresa, accendi/spegni aiuto.
 - `irss-rete` ↔ aiuti: fotogrammi in un senso, comandi a **formato fisso** nell’altro (tipo, coordinate o tasto, timestamp). Limiti: coordinate nello schermo, frequenza massima, niente percorso, niente «esegui». SAS e riavvio non li mandano gli aiuti: li chiede `irss-rete` al servizio.
 - `irss-ui-client` ↔ servizio: solo «ferma» (e lo stato da mostrare). Un «ferma» infetto chiude, non alza privilegi.
-- `irss-ui-client` ↔ `irss-rete`: solo testi di chat. Niente mouse, niente tastiera, niente SAS.
+- `irss-ui-client` ↔ `irss-rete`: testi di chat già decifrati e stato da mostrare. Niente mouse, niente tastiera, niente SAS.
 
 Il servizio segue il cambio di desktop. Sul Default accende l’aiuto elevato; su Winlogon accende l’aiuto SYSTEM e spegne l’altro. Più utenti Windows: fuori.
 
-### Chi verifica, senza fidarsi di `irss-ui-client`
+### Chi verifica, senza fidarsi di `irss-ui-client` né del centralino
 
-1. **Chiave USB.** La usa il **servizio**: vede se è inserita e firma le sfide della macchina. `irss-rete` non tocca la chiavetta; chiede al servizio «firma questo nonce». `irss-ui-client` non firma il canale di schermo e comandi.
-2. **Tecnico e sessione.** `irss-rete` si collega al centralino con TLS e con la firma della macchina. Il centralino dice chi è il tecnico e quale sessione è aperta per quella macchina. Quel nome non arriva da `irss-ui-client`.
-3. **Consenso.** Il servizio tiene la decisione dopo il «Consenti» vero (sotto). `irss-rete` chiede al servizio se il consenso completo vale ancora. Se il programma del cliente mente, il servizio dice no e gli aiuti restano spenti.
+Il server **non è fidato**. Trasporta byte. Non dice chi è il tecnico.
+
+1. **Chiave USB della macchina.** La usa il **servizio**: presenza e firme delle sfide. `irss-rete` non tocca la chiavetta; chiede al servizio «firma questo nonce». `irss-ui-client` non firma il canale di schermo, comandi e chat.
+2. **Tecnico, sessione e codice.** `irss-rete` verifica **da sé**: certificato del tecnico (firma della CA, scadenza, revoca, chiave che corrisponde) e firma della **chiave del tecnico**, legate a identità di sessione e codice monouso, più il legame all’exporter TLS come oggi. Il nome in «Consenti» è quello di quel certificato, non una stringa del centralino. Se la verifica fallisce, niente finestra di consenso e niente aiuti.
+3. **Consenso.** Il servizio tiene la decisione dopo il «Consenti» vero (sotto). `irss-rete` chiede al servizio se il consenso completo vale ancora. Se il programma del cliente mente, il servizio dice no.
+4. **Ripresa.** Stessa verifica: certificato e firma del **stesso** tecnico del biglietto, canale di nuovo cifrato da PC a PC. Il TLS col centralino non sostituisce né identità né cifratura.
 
 ### Dove si mostra «Consenti»
 
-Il consenso **completo** non sta in `irss-ui-client`. Lo mostra una finestra a **integrità alta** avviata dal servizio (stesso tipo di processo dell’aiuto Default). Il nome del tecnico in quella finestra è quello ottenuto da `irss-rete` / servizio dal centralino.
+Il consenso **completo** non sta in `irss-ui-client`. Lo mostra una finestra a **integrità alta** avviata dal servizio (stesso tipo di processo dell’aiuto Default). Il nome del tecnico è quello del certificato verificato da `irss-rete`.
 
-Un programma dell’utente (integrità media) non può premere «Consenti» al posto suo: UIPI scarta il suo `SendInput` verso la finestra alta. Il servizio accetta il sì solo da quel processo, sul tubo SYSTEM.
+Un solo clic o tocco, come D30. Niente tasto da tenere premuto.
 
-In più, il sì vale solo se in quello stesso momento la chiavetta è inserita (lo verifica il servizio) e se chi è al PC tiene un tasto fisico (stessa regola dello stop: gli hook vedono il tasto non iniettato). Un click da solo, anche alto, non basta.
+Restano: finestra alta; chiavetta inserita (il servizio la vede in quel momento); rifiuto dei **clic iniettati** (`LLMHF_INJECTED` / `LLKHF_INJECTED`). Un programma dell’utente (integrità media) non può premere «Consenti»: UIPI scarta il suo `SendInput`. Il servizio accetta il sì solo da quel processo, sul tubo SYSTEM.
 
-Il consenso parziale resta nella finestra del cliente, come oggi: non accende aiuti né `irss-rete` per schermo e comandi.
+Il tocco del dito o della penna, su alcuni PC, Windows lo marca come iniettato. Il collaudo (sotto) lo prova: se risulta iniettato, il rifiuto dei clic iniettati **non** deve bloccare quel tocco.
+
+Il consenso parziale resta nella finestra del cliente, come oggi: non accende aiuti né `irss-rete` per schermo, comandi e chat.
 
 ### Finestre elevate (UIPI)
 
@@ -101,11 +107,11 @@ I comandi che muovono mouse e tasti sull’aiuto elevato arrivano solo da `irss-
 
 Parte con Windows. Senza chiave e senza consenso completo è **inerte**.
 
-Può fare: esistere; ascoltare i tubi (ACL strette); vedere la USB; conservare il consenso; avviare `irss-rete` e gli aiuti quando il consenso completo c’è; dopo un riavvio leggere il biglietto e, se vale, avviare aiuto Winlogon e `irss-rete`.
+Può fare: esistere; ascoltare i tubi (ACL: solo SYSTEM e `NT SERVICE\irss-rete`); vedere la USB; conservare il consenso; avviare `irss-rete` e gli aiuti quando il consenso completo c’è; dopo un riavvio leggere il biglietto e, se vale, avviare aiuto Winlogon e `irss-rete`.
 
 Non può mai: catturare o scrivere tasti da solo; aprire rete; eseguire un file scelto da altri; tenere un aiuto dopo stop, chiave tolta, consenso revocato o fine sessione.
 
-Il consenso parziale non accende né gli aiuti né `irss-rete` per schermo e comandi.
+Il consenso parziale non accende né gli aiuti né `irss-rete` per schermo, comandi e chat.
 
 ## 4. Stop sul desktop sicuro e in accesso
 
@@ -124,7 +130,7 @@ Una sola ripresa, 10 minuti, chiave inserita, solo il tecnico che ha riavviato, 
 
 Il **biglietto** lo chiede `irss-rete` al servizio (non il programma del cliente): cartella di sistema, cifrato e firmato; sessione, seriale del tecnico, permessi, scadenza 10 minuti, numero usa-e-getta.
 
-Al riavvio il servizio **non** si collega in rete. Se il biglietto è valido e la chiave c’è: avvia l’aiuto Winlogon (cattura e mouse, niente tasti del tecnico) e `irss-rete` (stessa identità NETWORK SERVICE di sempre). Al primo collegamento riuscito, o alla scadenza, il biglietto si cancella.
+Al riavvio il servizio **non** si collega in rete. Se il biglietto è valido e la chiave c’è: avvia l’aiuto Winlogon (cattura e mouse, niente tasti del tecnico) e `irss-rete` (stessa identità `NT SERVICE\irss-rete`). `irss-rete` verifica di nuovo certificato e firma di **quel** tecnico e rifà il canale cifrato da PC a PC. Il centralino non è la fonte dell’identità. Al primo collegamento riuscito, o alla scadenza, il biglietto si cancella.
 
 Se manca il biglietto, è scaduto, è già usato, manca la chiave, entra un altro utente o un altro tecnico: niente ripresa. I comandi restano fermi finché non c’è la prima immagine.
 
@@ -132,20 +138,22 @@ Se manca il biglietto, è scaduto, è già usato, manca la chiave, entra un altr
 
 | Minaccia | Difesa |
 |---|---|
-| `irss-ui-client` infetto (stesso utente) | Non sta sul tubo degli aiuti. Non manda mouse, tastiera, SAS, riavvio. Può chiedere stop e falsificare chat/interfaccia. Non ottiene il PC |
-| Programma locale che si finge `irss-rete` | Tubo ACL: solo NETWORK SERVICE e SYSTEM. L’utente non è quella identità |
+| `irss-ui-client` infetto (stesso utente) | Non sta sul tubo degli aiuti. Non manda mouse, tastiera, SAS, riavvio. Può chiedere stop e falsificare l’interfaccia. Non ottiene il PC |
+| Centralino infetto o bugiardo | Non è fidato. `irss-rete` verifica certificato e firma del tecnico. Schermo, comandi e chat restano cifrati da PC a PC; il TLS del centralino non li legge |
+| Programma locale che si finge `irss-rete` | Tubo e processo: ACL solo `NT SERVICE\irss-rete` e SYSTEM. Non NETWORK SERVICE |
 | Alterare `irss-rete` da un programma utente | Altro SID, sessione 0. Senza `SeDebugPrivilege` non si apre il processo |
-| Aumento di privilegi verso SYSTEM | Il servizio non lancia file scelti da altri. L’aiuto Default è alto, non SYSTEM. L’aiuto Winlogon è SYSTEM solo su quel desktop, senza rete. `irss-rete` è NETWORK SERVICE, non SYSTEM |
+| Aumento di privilegi verso SYSTEM | Il servizio non lancia file scelti da altri. L’aiuto Default è alto, non SYSTEM. L’aiuto Winlogon è SYSTEM solo su quel desktop, senza rete. `irss-rete` è `NT SERVICE\irss-rete`, non SYSTEM |
 | File sostituiti | `Program Files`; manifesto firmato; Authenticode prima dei clienti. Rimozione: niente servizio residuo |
 | Comandi pazzi verso gli aiuti | Formato fisso, limiti, un tubo solo da `irss-rete`. Niente percorsi, niente «esegui» |
+| Clic iniettato su «Consenti» | Finestra alta (UIPI) e rifiuto dei clic iniettati. Un solo clic o tocco vero, chiavetta inserita |
 
 ### Che cosa ottiene un `irss-ui-client` infetto
 
-Percorso e SHA-256 del file su disco non dicono chi parla dopo che un altro programma dello stesso utente ha scritto nella memoria del processo. Per questo schermo e comandi **non** passano da lì.
+Percorso e SHA-256 del file su disco non dicono chi parla dopo che un altro programma dello stesso utente ha scritto nella memoria del processo. Per questo schermo, comandi e chat **non** passano da lì.
 
-Al massimo: cambiare ciò che l’operatore vede nella finestra TERS (chat, nome, pulsanti); digitare un altro codice prima del consenso (il «Consenti» alto mostra il tecnico vero del centralino: l’operatore può rifiutare); chiedere lo stop.
+Al massimo: cambiare ciò che l’operatore vede nella finestra TERS; digitare un altro codice prima del consenso (il «Consenti» alto mostra il nome del certificato verificato: l’operatore può rifiutare); chiedere lo stop.
 
-Non ottiene: tasti e mouse sugli aiuti; «Sì» su UAC tramite TERS; SAS; riavvio assistito; una sessione completa senza il «Consenti» alto e la chiavetta.
+Non ottiene: tasti e mouse sugli aiuti; «Sì» su UAC tramite TERS; SAS; riavvio assistito; una sessione completa senza il «Consenti» alto e la chiavetta; leggere il canale se non è già in quella finestra.
 
 Non si può impedire, senza PPL Microsoft, che un infetto buchi `irss-ui-client`. Quel buco non è più il canale verso UAC e le finestre elevate.
 
@@ -175,15 +183,15 @@ Sulle finestre elevate del Default (non password di Windows) i tasti del tecnico
 
 Alternative già scartate: `win_run` 0.2.1 (ferma); `winsafe` 0.0.29 (niente WTS/SAS); `interprocess` 2.4.11 solo come ripiego del tubo.
 
-Fonti: Microsoft Learn `SendSAS`, UIPI/`uiAccess`, `KBDLLHOOKSTRUCT`, identità NETWORK SERVICE e isolamento sessione 0; schede crates.io. [clean-room.md](clean-room.md).
+Fonti: Microsoft Learn `SendSAS`, UIPI/`uiAccess`, `KBDLLHOOKSTRUCT`, account virtuali `NT SERVICE\`, isolamento sessione 0; schede crates.io. Canale capo-capo: decisioni 21/12 (exporter TLS, datagrammi). [clean-room.md](clean-room.md).
 
 ## 9. Installazione, aggiornamento e rimozione
 
 In `Program Files\TERS Industry\` (o `IRSS` finché il codice non cambia nome). Amministratore una volta. Chiavetta solo per la chiave.
 
-- **Installazione.** Copia servizio, cliente, `irss-rete`, aiuti; servizio automatico; cartella del biglietto; SAS a «servizi» se mancava, col valore vecchio da parte. Niente cattura.
-- **Aggiornamento.** Manifesto firmato, come oggi. Si ferma il servizio, si sostituisce, si riparte. `AGGIORNA.bat` copre anche questo.
-- **Rimozione.** Servizio via, `irss-rete` via, biglietto via, SAS com’era, niente ascolto SYSTEM.
+- **Installazione.** Copia servizio, cliente, servizio `irss-rete` (account `NT SERVICE\irss-rete`), aiuti; servizi automatici; cartella del biglietto; SAS a «servizi» se mancava, col valore vecchio da parte. Niente cattura.
+- **Aggiornamento.** Manifesto firmato, come oggi. Si fermano i servizi, si sostituisce, si riparte. `AGGIORNA.bat` copre anche questo.
+- **Rimozione.** Servizi via, biglietto via, SAS com’era, niente ascolto SYSTEM né `NT SERVICE\irss-rete`.
 
 Prima dei clienti: firma Authenticode. In laboratorio si può provare senza.
 
@@ -191,21 +199,31 @@ Se un criterio di dominio vieta SAS, Ctrl+Alt+Canc remoto non parte e si avvisa.
 
 ## 10. Passi di sviluppo
 
-Niente codice finché questo testo resta il riferimento. Un passo alla volta, con prova.
+Niente codice della 1E finché non sono fatte le prove del blocco 1 e la fase 0C. Poi questo testo resta il riferimento. Un passo alla volta, con prova.
 
 1. **Servizio vuoto.** Installa, parte, si ferma. Nessuna rete, nessuna cattura. Prova: `sc query`, sessione 0, nessun socket.
-2. **Tubi e identità.** Il tubo comandi/schermo accetta solo NETWORK SERVICE. Un processo dell’utente (anche `irss-ui-client`, anche da `Program Files`) è rifiutato per mouse, tastiera, SAS, riavvio. «Ferma» dal cliente è l’unico comando che il servizio gli prende. Prove automatiche su Windows.
+2. **Tubi e identità.** Il tubo comandi/schermo/chat accetta solo `NT SERVICE\irss-rete`. NETWORK SERVICE e i processi dell’utente (anche `irss-ui-client` da `Program Files`) sono rifiutati per mouse, tastiera, SAS, riavvio. «Ferma» dal cliente è l’unico comando che il servizio gli prende. Prove automatiche su Windows.
 3. **Inerte.** Senza consenso: niente `irss-rete` per schermo, niente aiuti, niente SAS. Prova automatica «comando rifiutato».
-4. **`irss-rete`.** Parte come NETWORK SERVICE in sessione 0; un programma utente non apre quel processo. Prova: identità, nessun handle dal token dell’utente.
-5. **Consenti.** Finestra alta avviata dal servizio; nome tecnico dal centralino; chiavetta + tasto fisico. Un click da un programma medio non conferma. Prova manuale.
-6. **Stop sul Default.** Chiave, combinazione, **End** sulla barra, **prima** di Winlogon e di Ctrl+Alt+Canc. Prova manuale.
-7. **Aiuto elevato.** Finestre «Esegui come amministratore»: tasti e mouse del tecnico passano **solo** se arrivano da `irss-rete`. Hook e barra coprono quelle finestre. Prova: `irss-ui-client` che prova a iniettare è ignorato.
-8. **Aiuto Winlogon.** Si vede blocco e UAC. Mouse del tecnico sui pulsanti, solo da `irss-rete`; **nessun tasto iniettato**. Chi è al PC batte la password. Prova manuale.
-9. **Ctrl+Alt+Canc.** Politica aperta: funziona, chiesto da `irss-rete` al servizio. Politica chiusa: avviso, non si insite.
-10. **Riavvio.** Biglietto chiesto da `irss-rete`, un tecnico, 10 minuti, chiave tolta = niente, seconda volta = niente. Stesso `irss-rete` NETWORK SERVICE. Prove sul biglietto; riavvio a mano.
-11. **Installazione e rimozione.** Compreso SAS ripristinato. Prova sul PC di Dima.
+4. **`irss-rete`.** Parte come `NT SERVICE\irss-rete` in sessione 0; un programma utente non apre quel processo. Prova: identità, ACL, nessun handle dal token dell’utente.
+5. **Identità del tecnico.** `irss-rete` verifica certificato e firma legati a sessione e codice, senza credere al centralino. Un nome o un certificato sostituiti dal server non passano. Prova automatica.
+6. **Consenti.** Finestra alta; nome dal certificato verificato; un solo clic o tocco; chiavetta inserita; clic iniettato rifiutato. Prova manuale (collaudo sotto).
+7. **Stop sul Default.** Chiave, combinazione, **End** sulla barra, **prima** di Winlogon e di Ctrl+Alt+Canc. Prova manuale.
+8. **Aiuto elevato.** Finestre «Esegui come amministratore»: tasti e mouse del tecnico passano **solo** se arrivano da `irss-rete`. Hook e barra coprono quelle finestre. Prova: `irss-ui-client` che prova a iniettare è ignorato.
+9. **Aiuto Winlogon.** Si vede blocco e UAC. Mouse del tecnico sui pulsanti, solo da `irss-rete`; **nessun tasto iniettato**. Chi è al PC batte la password. Prova manuale.
+10. **Ctrl+Alt+Canc.** Politica aperta: funziona, chiesto da `irss-rete` al servizio. Politica chiusa: avviso, non si insite.
+11. **Riavvio.** Biglietto chiesto da `irss-rete`, stesso tecnico verificato di nuovo, canale di nuovo cifrato da PC a PC, 10 minuti, chiave tolta = niente, seconda volta = niente. Prove sul biglietto; riavvio a mano.
+12. **Installazione e rimozione.** Compreso SAS ripristinato e account `NT SERVICE\irss-rete` rimosso. Prova sul PC di Dima.
 
-Le prove 1–4 e il biglietto del 10 si automatizzano. Consenso, elevate, Winlogon e SAS restano nel collaudo.
+Le prove 1–5 e il biglietto del 11 si automatizzano. Consenso, elevate, Winlogon, SAS e touch restano nel collaudo.
+
+### Collaudo 1E (da aggiungere a `collaudo-windows.md` quando si scrive il codice)
+
+- **C1E.1** «Consenti» completo: un solo clic. Atteso: parte l’uso completo. Un secondo clic non chiede altro.
+- **C1E.2** Clic iniettato (SendInput da un programma medio o da `irss-ui-client`) su «Consenti»: rifiutato. Chiavetta tolta: rifiutato.
+- **C1E.3** Solo su PC touch o penna. Toccare «Consenti». Atteso: il sì vale. Se gli hook vedono il tocco come iniettato, annotarlo: il rifiuto dei clic iniettati **non** deve bloccare quel tocco. Senza hardware: `[-]`.
+- **C1E.4** Nome in «Consenti»: quello del certificato del tecnico, non un nome mandato dal centralino di prova alterato.
+- **C1E.5** Chat e schermo: il centralino non mostra il contenuto in chiaro.
+- **C1E.6** Ripresa dopo riavvio: stesso tecnico, canale di nuovo cifrato da PC a PC; un altro tecnico no.
 
 ## 11. Domande aperte
 
