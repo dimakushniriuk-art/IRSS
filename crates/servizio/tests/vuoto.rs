@@ -29,3 +29,21 @@ fn query_senza_installazione() {
         "query deve dire se è installato: {testo}"
     );
 }
+
+#[test]
+fn install_fuori_program_files_rifiuta() {
+    let exe = env!("CARGO_BIN_EXE_ters-industry-servizio");
+    let out = Command::new(exe)
+        .arg("install")
+        .output()
+        .expect("lanciare install");
+    assert!(
+        !out.status.success(),
+        "install da fuori Program Files deve fallire"
+    );
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("Program Files") || err.contains("solo Windows"),
+        "messaggio inatteso: {err}"
+    );
+}

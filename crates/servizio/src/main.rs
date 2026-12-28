@@ -16,7 +16,8 @@ Commands:
       print whether the service is installed
   install
       install as LocalSystem, automatic, no network. Requires administrator.
-      Not used by the test package.
+      Refuses if the executable is not in Program Files, or if the file or
+      folder is writable by normal users. Not used by the test package.
   remove
       stop and delete the service. Requires administrator.
 ";
@@ -192,6 +193,7 @@ mod windows_run {
 
     pub fn installa() -> Result<(), String> {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        ters_industry_sessione_nt::installazione_ammessa(&exe).map_err(|e| e.to_string())?;
         let manager = ServiceManager::local_computer(
             None::<&str>,
             ServiceManagerAccess::CONNECT | ServiceManagerAccess::CREATE_SERVICE,

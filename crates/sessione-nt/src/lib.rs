@@ -84,7 +84,10 @@ pub fn accetta_comando(chi: Identita, cmd: ComandoTubo) -> bool {
 mod win;
 
 #[cfg(windows)]
-pub use win::{chiudi, connetti_tubo, crea_tubo_solo, sid_corrente_e_system, sid_rete};
+pub use win::{
+    chiudi, connetti_tubo, crea_tubo_solo, in_program_files, installazione_ammessa,
+    scrivibile_da_utenti, sid_corrente_e_system, sid_rete,
+};
 
 #[cfg(not(windows))]
 /// Su Unix il tubo NT non esiste.
@@ -95,6 +98,12 @@ pub fn crea_tubo_solo(_sddl: &str, _nome: &str) -> Result<(), NtError> {
 #[cfg(not(windows))]
 /// Su Unix l'account virtuale non esiste.
 pub fn sid_rete() -> Result<String, NtError> {
+    Err(NtError::SoloWindows)
+}
+
+#[cfg(not(windows))]
+/// Su Unix l'installazione del servizio non esiste.
+pub fn installazione_ammessa(_exe: &std::path::Path) -> Result<(), NtError> {
     Err(NtError::SoloWindows)
 }
 

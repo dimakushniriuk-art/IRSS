@@ -3,12 +3,17 @@
 use super::NtError;
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL, LocalFree};
 use windows::Win32::Security::Authorization::{
-    ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+    ConvertStringSecurityDescriptorToSecurityDescriptorW, GetNamedSecurityInfoW, SDDL_REVISION_1,
+    SE_FILE_OBJECT,
 };
 use windows::Win32::Security::{
-    LookupAccountNameW, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, SidTypeUnknown,
+    ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, ACL_SIZE_INFORMATION, AclSizeInformation,
+    CreateWellKnownSid, DACL_SECURITY_INFORMATION, EqualSid, GetAce, GetAclInformation,
+    GetSecurityDescriptorDacl, LookupAccountNameW, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES,
+    SidTypeUnknown, WELL_KNOWN_SID_TYPE, WinAuthenticatedUserSid, WinBuiltinUsersSid, WinWorldSid,
 };
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_SHARE_READ,
@@ -163,6 +168,170 @@ pub fn connetti_tubo(nome: &str) -> Result<HANDLE, NtError> {
     Ok(h)
 }
 
+/// Scrittura, cancellazione o cambio di ACL: un utente normale non deve averli.
+const MASCHERA_SCRITTURA: u32 = 0x0000_0002
+    | 0x0000_0004
+    | 0x0000_0010
+    | 0x0000_0040
+    | 0x0000_0100
+    | 0x0001_0000
+    | 0x0004_0000
+    | 0x0008_0000
+    | 0x1000_0000
+    | 0x4000_0000;
+const ACCESS_ALLOWED_ACE_TYPE: u8 = 0;
+const INHERIT_ONLY_ACE: u8 = 0x08;
+
+fn sotto_cartella(path: &Path, base: &Path) -> bool {
+    let p = path.to_string_lossy().to_lowercase();
+    let b = base.to_string_lossy().to_lowercase();
+    let b = b.trim_end_matches(['\\', '/']);
+    p == b || p.starts_with(&format!("{b}\\")) || p.starts_with(&format!("{b}/"))
+}
+
+/// Vero se il percorso sta sotto Program Files (anche x86 / W6432).
+pub fn in_program_files(path: &Path) -> bool {
+    let Ok(canon) = path.canonicalize() else {
+        return false;
+    };
+    for chiave in ["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"] {
+        let Ok(val) = std::env::var(chiave) else {
+            continue;
+        };
+        let base = PathBuf::from(val);
+        let Ok(base) = base.canonicalize() else {
+            continue;
+        };
+        if sotto_cartella(&canon, &base) {
+            return true;
+        }
+    }
+    false
+}
+
+fn sid_noto(tipo: WELL_KNOWN_SID_TYPE) -> Result<Vec<u8>, NtError> {
+    let mut n = 0u32;
+    // SAFETY: prima chiamata con SID nullo per ottenere la lunghezza.
+    let _ = unsafe { CreateWellKnownSid(tipo, None, None, &mut n) };
+    if n == 0 {
+        return Err(NtError::Windows("SID noto assente".into()));
+    }
+    let mut buf = vec![0u8; n as usize];
+    // SAFETY: `buf` ha la lunghezza dichiarata da CreateWellKnownSid.
+    unsafe {
+        CreateWellKnownSid(tipo, None, Some(PSID(buf.as_mut_ptr().cast())), &mut n)
+            .map_err(|e| NtError::Windows(e.to_string()))?;
+    }
+    Ok(buf)
+}
+
+fn sid_uguale(a: PSID, noto: &[u8]) -> bool {
+    // SAFETY: `a` viene da un ACE valido; `noto` è un SID creato da CreateWellKnownSid.
+    unsafe { EqualSid(a, PSID(noto.as_ptr() as *mut _)).is_ok() }
+}
+
+/// Vero se Everyone, Users o Authenticated Users possono scrivere il percorso.
+pub fn scrivibile_da_utenti(path: &Path) -> Result<bool, NtError> {
+    let w = wide(&path.to_string_lossy());
+    let mut psd = PSECURITY_DESCRIPTOR::default();
+    // SAFETY: `w` è NUL-terminato; il descrittore va liberato con LocalFree.
+    let err = unsafe {
+        GetNamedSecurityInfoW(
+            PCWSTR(w.as_ptr()),
+            SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION,
+            None,
+            None,
+            None,
+            None,
+            &mut psd,
+        )
+    };
+    if err.0 != 0 {
+        return Err(NtError::Windows(format!("GetNamedSecurityInfoW {}", err.0)));
+    }
+    let _guard = Sd(psd);
+    let mut presente = windows::core::BOOL(0);
+    let mut dacl: *mut ACL = std::ptr::null_mut();
+    let mut defaulted = windows::core::BOOL(0);
+    // SAFETY: `psd` è il descrittore appena ottenuto; i puntatori di uscita sono validi.
+    unsafe {
+        GetSecurityDescriptorDacl(psd, &mut presente, &mut dacl, &mut defaulted)
+            .map_err(|e| NtError::Windows(e.to_string()))?;
+    }
+    if !presente.as_bool() || dacl.is_null() {
+        return Ok(true);
+    }
+    let mut info = ACL_SIZE_INFORMATION::default();
+    // SAFETY: `dacl` punta alla DACL del descrittore ancora vivo.
+    unsafe {
+        GetAclInformation(
+            dacl,
+            (&mut info as *mut ACL_SIZE_INFORMATION).cast(),
+            std::mem::size_of::<ACL_SIZE_INFORMATION>() as u32,
+            AclSizeInformation,
+        )
+        .map_err(|e| NtError::Windows(e.to_string()))?;
+    }
+    let everyone = sid_noto(WinWorldSid)?;
+    let users = sid_noto(WinBuiltinUsersSid)?;
+    let auth = sid_noto(WinAuthenticatedUserSid)?;
+    for i in 0..info.AceCount {
+        let mut ace: *mut core::ffi::c_void = std::ptr::null_mut();
+        // SAFETY: indice nell'intervallo AceCount della DACL viva.
+        unsafe {
+            GetAce(dacl, i, &mut ace).map_err(|e| NtError::Windows(e.to_string()))?;
+        }
+        if ace.is_null() {
+            continue;
+        }
+        // SAFETY: GetAce restituisce un ACE il cui inizio è ACE_HEADER.
+        let header = unsafe { &*(ace as *const ACE_HEADER) };
+        if header.AceType != ACCESS_ALLOWED_ACE_TYPE {
+            continue;
+        }
+        if header.AceFlags & INHERIT_ONLY_ACE != 0 {
+            continue;
+        }
+        // SAFETY: ACE di tipo ACCESS_ALLOWED; SidStart è dentro l'ACE.
+        let allowed = unsafe { &*(ace as *const ACCESS_ALLOWED_ACE) };
+        if allowed.Mask & MASCHERA_SCRITTURA == 0 {
+            continue;
+        }
+        let sid = PSID(std::ptr::addr_of!(allowed.SidStart) as *mut _);
+        if sid_uguale(sid, &everyone) || sid_uguale(sid, &users) || sid_uguale(sid, &auth) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// `install` accetta solo un eseguibile in Program Files, file e cartella non scrivibili da utenti.
+pub fn installazione_ammessa(exe: &Path) -> Result<(), NtError> {
+    if !exe.is_file() {
+        return Err(NtError::Windows("eseguibile assente".into()));
+    }
+    if !in_program_files(exe) {
+        return Err(NtError::Windows(
+            "install rifiuta: l'eseguibile non è in Program Files".into(),
+        ));
+    }
+    if scrivibile_da_utenti(exe)? {
+        return Err(NtError::Windows(
+            "install rifiuta: il file è scrivibile da utenti normali".into(),
+        ));
+    }
+    let Some(cartella) = exe.parent() else {
+        return Err(NtError::Windows("cartella assente".into()));
+    };
+    if scrivibile_da_utenti(cartella)? {
+        return Err(NtError::Windows(
+            "install rifiuta: la cartella è scrivibile da utenti normali".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// Chiude un handle di tubo.
 pub fn chiudi(h: HANDLE) {
     if !h.is_invalid() {
@@ -201,5 +370,41 @@ mod tests {
         }
         chiudi(server);
         assert!(client.is_ok(), "AU deve accettare l'utente della CI");
+    }
+
+    #[test]
+    fn exe_di_prova_non_e_in_program_files() {
+        let exe = std::env::current_exe().expect("current_exe");
+        assert!(!in_program_files(&exe));
+        assert!(installazione_ammessa(&exe).is_err());
+    }
+
+    #[test]
+    fn file_con_scrittura_users_e_scrivibile() {
+        let dir = std::env::temp_dir();
+        let path = dir.join(format!("ters-acl-{}.txt", std::process::id()));
+        std::fs::write(&path, b"x").expect("temp");
+        let stato = std::process::Command::new("icacls")
+            .arg(&path)
+            .args(["/grant", "*S-1-5-32-545:(W)"])
+            .status()
+            .expect("icacls");
+        assert!(stato.success(), "icacls deve concedere scrittura a Users");
+        let scrivibile = scrivibile_da_utenti(&path).expect("acl");
+        let _ = std::fs::remove_file(&path);
+        assert!(
+            scrivibile,
+            "un file con scrittura per Users deve risultare scrivibile"
+        );
+    }
+
+    #[test]
+    fn program_files_non_scrivibile_da_utenti() {
+        let pf = std::env::var("ProgramFiles").expect("ProgramFiles");
+        let scrivibile = scrivibile_da_utenti(Path::new(&pf)).expect("acl Program Files");
+        assert!(
+            !scrivibile,
+            "Program Files non deve essere scrivibile da utenti normali"
+        );
     }
 }

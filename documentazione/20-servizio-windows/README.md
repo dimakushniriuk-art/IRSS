@@ -4,9 +4,11 @@
 
 I tubi accettano i comandi solo da SYSTEM e da `NT SERVICE\ters-industry-rete`. Il programma del cliente può chiedere solo «ferma». La chat verso il cliente va su un tubo separato, solo testo, senza comandi. `unsafe` sta solo in `ters-industry-sessione-nt`.
 
+`install` rifiuta se l’eseguibile non è in Program Files, o se il file o la cartella sono scrivibili da utenti normali. Vale per il servizio e per la rete.
+
 Senza servizio installato il programma del cliente resta quello del blocco 1. Il pacchetto di prova non installa i servizi. Passi 8–12 (finestre elevate, Winlogon, Ctrl+Alt+Canc, riavvio, installatore) restano fuori.
 
-Prove automatiche: identità rifiutata, inerte, nome del tecnico sostituito dal server, Consenti senza USB o con clic iniettato. Prove sul PC di Dima: collaudo C1E.1–C1E.8.
+Prove automatiche: identità rifiutata, inerte, nome del tecnico sostituito dal server, Consenti senza USB o con clic iniettato, `install` fuori da Program Files. Prove sul PC di Dima: collaudo C1E.1–C1E.8.
 
 ## Schermate
 
@@ -20,7 +22,7 @@ Nessuna finestra nuova in questo passo. L’installazione reale dei servizi rest
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `55758f716111214206246b3147d81596032be44b356b96e5b054d9acc97df5fe`
+- Impronta dei sorgenti: `6478b2a87bc918ca5e1c675db591a943d7c8f83ca8dc55d1819949f85b129f4a`
 - Sorgenti: `crates/servizio`, `crates/rete`, `crates/sessione-nt`
 - Programmi: `ters-industry-servizio`, `ters-industry-rete`
 
@@ -36,7 +38,8 @@ Commands:
       print whether the service is installed
   install
       install as LocalSystem, automatic, no network. Requires administrator.
-      Not used by the test package.
+      Refuses if the executable is not in Program Files, or if the file or
+      folder is writable by normal users. Not used by the test package.
   remove
       stop and delete the service. Requires administrator.
 ```
@@ -53,7 +56,8 @@ Commands:
       print whether the service is installed
   install
       install with virtual account NT SERVICE\ters-industry-rete. Administrator.
-      Not used by the test package.
+      Refuses if the executable is not in Program Files, or if the file or
+      folder is writable by normal users. Not used by the test package.
   remove
       stop and delete the service.
 ```
