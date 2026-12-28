@@ -830,21 +830,21 @@ impl ClientApp {
                         });
                     });
                     ui.add_space(6.0);
-                    if ui
-                        .add(
-                            theme::primary(
-                                if r.partial {
-                                    t.accetta
-                                } else {
-                                    t.consenti_completo
-                                },
-                                18.0,
-                            )
-                            .min_size(egui::vec2(ui.available_width(), 52.0)),
+                    let consenti = ui.add(
+                        theme::primary(
+                            if r.partial {
+                                t.accetta
+                            } else {
+                                t.consenti_completo
+                            },
+                            18.0,
                         )
-                        .clicked()
-                        && !irss_input::last_pointer_injected()
-                    {
+                        .min_size(egui::vec2(ui.available_width(), 52.0)),
+                    );
+                    if irss_input::local_activation(
+                        consenti.clicked(),
+                        consenti.clicked_by(egui::PointerButton::Primary),
+                    ) {
                         let grant = if r.partial {
                             ConsentGrant {
                                 complete: false,
@@ -861,25 +861,25 @@ impl ClientApp {
                         });
                     }
                     ui.add_space(6.0);
-                    if ui
-                        .add(
-                            egui::Button::new(bold(t.parziale, 16.0))
-                                .min_size(egui::vec2(ui.available_width(), 44.0)),
-                        )
-                        .clicked()
-                        && !irss_input::last_pointer_injected()
-                    {
+                    let parziale = ui.add(
+                        egui::Button::new(bold(t.parziale, 16.0))
+                            .min_size(egui::vec2(ui.available_width(), 44.0)),
+                    );
+                    if irss_input::local_activation(
+                        parziale.clicked(),
+                        parziale.clicked_by(egui::PointerButton::Primary),
+                    ) {
                         r.partial = !r.partial;
                     }
                     ui.add_space(6.0);
-                    if ui
-                        .add(
-                            egui::Button::new(bold(t.rifiuta, 17.0).color(theme::DANGER_TEXT()))
-                                .min_size(egui::vec2(ui.available_width(), 52.0)),
-                        )
-                        .clicked()
-                        && !irss_input::last_pointer_injected()
-                    {
+                    let rifiuta = ui.add(
+                        egui::Button::new(bold(t.rifiuta, 17.0).color(theme::DANGER_TEXT()))
+                            .min_size(egui::vec2(ui.available_width(), 52.0)),
+                    );
+                    if irss_input::local_activation(
+                        rifiuta.clicked(),
+                        rifiuta.clicked_by(egui::PointerButton::Primary),
+                    ) {
                         answer = Some(WindowAnswer::Reject { request: r.request });
                     }
                 });

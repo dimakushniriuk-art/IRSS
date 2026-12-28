@@ -150,8 +150,8 @@ impl SessionView {
         self.ended = true;
     }
 
-    fn local_end_click(clicked: bool) -> bool {
-        clicked && !irss_input::last_pointer_injected()
+    fn local_end(hit: &egui::Response) -> bool {
+        irss_input::local_activation(hit.clicked(), hit.clicked_by(egui::PointerButton::Primary))
     }
 
     fn publish_end(ui: &egui::Ui, rect: egui::Rect) {
@@ -204,7 +204,7 @@ impl SessionView {
         );
         let hit = ui.put(end, theme::danger("End"));
         Self::publish_end(ui, hit.rect);
-        if Self::local_end_click(hit.clicked()) {
+        if Self::local_end(&hit) {
             self.end();
         }
         ui.ctx().request_repaint_after(Duration::from_millis(250));
@@ -379,7 +379,7 @@ impl SessionView {
                             .add(theme::danger(t.termina).min_size(egui::vec2(90.0, 34.0)))
                             .on_hover_text(t.termina_aiuto);
                         Self::publish_end(ui, end.rect);
-                        if Self::local_end_click(end.clicked()) {
+                        if Self::local_end(&end) {
                             self.end();
                         }
                         let chat_tip = if unread > 0 && !self.chat.open {

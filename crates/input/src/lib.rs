@@ -10,12 +10,13 @@
 mod local;
 mod stop;
 
-pub use local::{local_blocked, set_local_blocked, watch_local_pointer};
+pub use local::{HoldFilter, local_blocked, set_local_blocked, start_guard, watch_local_pointer};
 pub use stop::{
     ComboWatch, DEFAULT_HOLD, PhysKey, StopCombo, StopKey, arm_operator_stop, clear_operator_stop,
     configure_hold, disarm_operator_stop, end_contains, feed_physical_key, hold_ms,
-    last_pointer_injected, note_pointer, operator_stop_requested, poll_operator_stop,
-    request_operator_stop, set_end_rect, set_phone_rect,
+    last_key_injected, last_pointer_injected, local_activation, note_key, note_pointer,
+    operator_stop_requested, poll_operator_stop, request_operator_stop, set_end_rect,
+    set_phone_rect,
 };
 
 use irss_proto::session::Profile;
@@ -40,6 +41,9 @@ pub enum InputError {
     /// Il sistema non ha accettato l'evento.
     #[error("event inject failed: {0}")]
     Inject(String),
+    /// Gli hook del blocco locale non sono partiti.
+    #[error("local input lock unavailable: {0}")]
+    Hook(String),
 }
 
 /// Pulsante del mouse.

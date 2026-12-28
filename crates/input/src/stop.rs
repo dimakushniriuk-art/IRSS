@@ -123,6 +123,7 @@ static STOP: AtomicBool = AtomicBool::new(false);
 static ARMED: AtomicBool = AtomicBool::new(false);
 static HOLD_MS: AtomicU64 = AtomicU64::new(2_000);
 static POINTER_INJECTED: AtomicBool = AtomicBool::new(false);
+static KEY_INJECTED: AtomicBool = AtomicBool::new(false);
 static END_ON: AtomicBool = AtomicBool::new(false);
 static END_X0: AtomicI32 = AtomicI32::new(0);
 static END_Y0: AtomicI32 = AtomicI32::new(0);
@@ -154,6 +155,7 @@ pub fn arm_operator_stop(hold: Duration) {
     STOP.store(false, Ordering::SeqCst);
     HOLD_MS.store(hold.as_millis() as u64, Ordering::SeqCst);
     POINTER_INJECTED.store(false, Ordering::SeqCst);
+    KEY_INJECTED.store(false, Ordering::SeqCst);
     END_ON.store(false, Ordering::SeqCst);
     if let Ok(mut w) = WATCH.lock() {
         *w = Some(ComboWatch::new(StopCombo::default(), hold));
@@ -162,7 +164,7 @@ pub fn arm_operator_stop(hold: Duration) {
         *e = Some(Instant::now());
     }
     ARMED.store(true, Ordering::SeqCst);
-    crate::local::start_guard();
+    let _ = crate::local::start_guard();
 }
 
 /// Toglie hook e rettangolo di End. Lo stop già chiesto resta leggibile
@@ -200,6 +202,28 @@ pub fn note_pointer(injected: bool) {
 /// Vero se l'ultimo evento del puntatore era iniettato da un programma.
 pub fn last_pointer_injected() -> bool {
     POINTER_INJECTED.load(Ordering::SeqCst)
+}
+
+/// Registra l'origine dell'ultimo tasto.
+pub fn note_key(injected: bool) {
+    KEY_INJECTED.store(injected, Ordering::SeqCst);
+}
+
+/// Vero se l'ultimo tasto era iniettato da un programma.
+pub fn last_key_injected() -> bool {
+    KEY_INJECTED.load(Ordering::SeqCst)
+}
+
+/// Consenso, rifiuto o End: il clic vale solo se fisico, il tasto solo se fisico.
+pub fn local_activation(activated: bool, from_pointer: bool) -> bool {
+    if !activated {
+        return false;
+    }
+    if from_pointer {
+        !last_pointer_injected()
+    } else {
+        !last_key_injected()
+    }
 }
 
 /// Rettangolo di End in pixel dello schermo. Fuori da questo rettangolo,
@@ -346,6 +370,14 @@ mod tests {
         assert!(last_pointer_injected());
         note_pointer(false);
         assert!(!last_pointer_injected());
+        note_key(true);
+        assert!(last_key_injected());
+        assert!(!local_activation(true, false));
+        note_key(false);
+        assert!(local_activation(true, false));
+        note_pointer(true);
+        assert!(!local_activation(true, true));
+        assert!(!local_activation(false, true));
         set_end_rect(0, 0, 0, 0);
         set_phone_rect(50, 60, 90, 80);
         assert!(phone_contains(50, 60));

@@ -10,7 +10,7 @@ La finestra si può mettere in italiano o in inglese dal selettore in alto. Ogni
 
 1. Chiave trovata da sola. Senza chiave valida il programma esce e non apre la finestra.
 2. Codice breve da dare al tecnico. Copia non è automatica: c’è il pulsante. Dopo un’ora, o dopo un rifiuto, nasce un codice nuovo finché la chiave resta inserita.
-3. Richiesta del tecnico: nome, ruolo verificato, macchina. **Consenti accesso completo** abilita schermo, mouse, tastiera e file. **Parziale** mostra le icone: il video resta sempre acceso; mouse, tastiera e file si accendono con un clic, ciascuno a parte. **Rifiuta** chiude la richiesta. Il clic vale solo se arriva da chi è davanti alla macchina: un puntatore inviato dal tecnico non consente e non rifiuta. Ogni risposta è legata a quella richiesta. Il codice è grande, a gruppi di 4, con il pulsante per copiarlo.
+3. Richiesta del tecnico: nome, ruolo verificato, macchina. **Consenti accesso completo** abilita schermo, mouse, tastiera e file. **Parziale** mostra le icone: il video resta sempre acceso; mouse, tastiera e file si accendono con un clic, ciascuno a parte. **Rifiuta** chiude la richiesta. Il clic o il tasto vale solo se arriva da chi è davanti alla macchina: un puntatore o un tasto inviato dal tecnico non consente e non rifiuta. Ogni risposta è legata a quella richiesta. Il codice è grande, a gruppi di 4, con il pulsante per copiarlo.
 4. Sessione: se un tecnico registra, sul PC del cliente resta **REC** per tutta la durata, anche sullo schermo oscurato. REC compare prima del primo fotogramma registrato e sparisce solo a registrazione finita. Mouse e tastiera partono accesi solo se il consenso li ha concessi. Non c’è una seconda abilitazione. Il cliente può bloccarli dopo. Appena il tecnico entra, la chat comune (`ChatWindow`) sta in una colonna a destra, aperta. **Hide** la riduce a una striscia con il pulsante della chat. Subito dopo nasce un codice di invito nuovo, mandato solo sul canale cifrato. Un secondo tecnico entra senza un nuovo clic del cliente: compare l’avviso con il suo nome e riceve al massimo i permessi già dati. L’elenco mostra i collegati. Oscuramento e blocco del mouse locale richiedono il consenso completo.
 5. Riepilogo a fine sessione.
 
@@ -34,7 +34,7 @@ Togliere la chiave del cliente chiude tutto, telefono compreso. Il cliente può 
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `73d85d8a206d5dc524bbfdc55ee22a094534c2214a3ff8748ae9dc36fdc00f9c`
+- Impronta dei sorgenti: `d090afaf570d485296ce7a8f94dc9811230947bbcef04d8d5ad02572b194c961`
 - Sorgenti: `crates/ui-client`
 - Programmi: `irss-ui-client`
 

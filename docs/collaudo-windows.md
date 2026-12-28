@@ -143,6 +143,9 @@ Codice e consenso
 - [ ] **P7.6** Cliente: compare la richiesta con «Mario Rossi», ruolo verificato, macchina e i riquadri View / Control / Files. View è acceso; Control e Files sono spenti. Premere **ACCEPT**.
 - [ ] **P7.7** Cliente: domanda per mouse e tastiera → prima **Not now**. Atteso nel tecnico: «Mouse and keyboard: not enabled», i clic non passano.
 - [ ] **P7.8** Tecnico: **Ask for control** nella colonna della chat. Atteso: nel cliente si riapre la domanda; **ENABLE MOUSE AND KEYBOARD** → il tecnico comanda (cornice ambra), **BLOCK MOUSE AND KEYBOARD** → si ferma.
+- [ ] **P7.8a** Nuova richiesta. Sul cliente attivare **Consenti**, **Parziale** o **Rifiuta** con Tab e Invio o Spazio, senza il mouse. Atteso: la scelta vale. Un tasto inviato dal tecnico non deve attivare quei pulsanti né **End**.
+- [ ] **P7.8b** A sessione aperta, tenere premuto un tasto o un pulsante del mouse, poi far accendere il blocco locale. Rilasciare. Atteso: il tasto o il pulsante non resta premuto. Un clic partito dopo il blocco, fuori da **End**, non passa.
+- [ ] **P7.8c** Solo su un PC con schermo touch o penna. Toccare Consenti, End e il desktop con il dito e con la penna. Con il blocco locale acceso, annotare se il tocco muove ancora qualcosa e se **End** risponde. Gli hook vedono il tocco solo se Windows lo promuove a mouse; spesso quel mouse risulta iniettato. Senza PC touch: `[-]` e annotare che manca l'hardware.
 
 Chat, lingue e file
 - [ ] **P7.9** Appena la sessione è aperta, cliente e tecnico hanno la chat in colonna a destra, già aperta. Scrivere più messaggi nei due sensi. **Hide** chiude la colonna; il pulsante sulla striscia la riapre e mostra i non letti. Sul tecnico, la penna apre i segni sullo schermo: restano sulla sua finestra e il mouse non va alla macchina finché la penna è accesa.

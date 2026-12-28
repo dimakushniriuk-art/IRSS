@@ -39,6 +39,25 @@ pub fn resume_secs() -> u64 {
     RESUME_SECS.load(Ordering::Relaxed)
 }
 
+/// Dopo lo stop dell'operatore, oscuramento e blocco non tornano fino a fine sessione.
+pub fn want_after_stop(
+    mut want: irss_screen::SessionWant,
+    stopped: bool,
+) -> irss_screen::SessionWant {
+    if stopped {
+        want.privacy = false;
+        want.local_lock = false;
+    }
+    want
+}
+
+/// Se gli hook non partono, oscuramento e blocco non si accettano.
+pub fn refuse_without_hooks(mut want: irss_screen::SessionWant) -> irss_screen::SessionWant {
+    want.privacy = false;
+    want.local_lock = false;
+    want
+}
+
 /// Tecnici di **questa** sessione oltre al primo, e chi ha il comando.
 ///
 /// Il centralino dice chi c'è e chi ha il gettone, ma non decide da solo: entra
@@ -773,13 +792,40 @@ async fn machine_session_inner(
         let session_now = session_now.clone();
         let files_granted = profile.files;
         Arc::new(move |want: irss_screen::SessionWant| {
-            let applied = irss_screen::SessionWant {
+            let mut applied = irss_screen::SessionWant {
                 video: want.video,
                 // Oscuramento e blocco locale solo con consenso completo.
                 privacy: want.privacy && grant.complete,
                 local_lock: want.local_lock && grant.complete,
                 files: want.files && files_granted,
             };
+            applied = want_after_stop(applied, irss_input::operator_stop_requested());
+            let hooks = if applied.local_lock {
+                irss_input::set_local_blocked(true)
+            } else if applied.privacy {
+                irss_input::start_guard()
+            } else {
+                let _ = irss_input::set_local_blocked(false);
+                Ok(())
+            };
+            if let Err(e) = hooks {
+                applied = refuse_without_hooks(applied);
+                let _ = irss_input::set_local_blocked(false);
+                show(irss_ui_common::Line::System(
+                    "Local lock is not available.".into(),
+                ));
+                let note = irss_chat::ChatWire::Message {
+                    id: 0,
+                    text: format!("Local lock is not available: {e}"),
+                    lang: "en".into(),
+                    critical: false,
+                    translation: None,
+                };
+                let _ = out.try_send(Outgoing::Ctrl(
+                    irss_screen::ScreenCtrl::SessionState(applied).to_bytes(),
+                ));
+                let _ = out.try_send(Outgoing::Chat(note.to_bytes()));
+            }
             let changed = session_now.lock().map(|s| *s != applied).unwrap_or(true);
             let was_video = video_on.swap(applied.video, Ordering::Relaxed);
             if applied.video && !was_video {
@@ -1414,4 +1460,37 @@ async fn close_on_broker(r: &Rejoin) -> Result<(), String> {
     )
     .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod stop_tests {
+    use super::{refuse_without_hooks, want_after_stop};
+
+    #[test]
+    fn dopo_lo_stop_oscuramento_e_blocco_non_tornano() {
+        let want = irss_screen::SessionWant {
+            video: true,
+            privacy: true,
+            local_lock: true,
+            files: true,
+        };
+        let kept = want_after_stop(want, false);
+        assert!(kept.privacy && kept.local_lock);
+        let stopped = want_after_stop(want, true);
+        assert!(!stopped.privacy && !stopped.local_lock);
+        assert!(stopped.video && stopped.files);
+    }
+
+    #[test]
+    fn senza_hook_oscuramento_e_blocco_non_si_accettano() {
+        let want = irss_screen::SessionWant {
+            video: true,
+            privacy: true,
+            local_lock: true,
+            files: true,
+        };
+        let refused = refuse_without_hooks(want);
+        assert!(!refused.privacy && !refused.local_lock);
+        assert!(refused.video && refused.files);
+    }
 }
