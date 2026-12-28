@@ -264,7 +264,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: Controlla che non torni un PIN fisso
-        run: python scripts/controlla-pin.py
+        run: |
+          python scripts/controlla-pin.py --prova
+          python scripts/controlla-pin.py
       - name: Controlla la documentazione delle funzioni
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then

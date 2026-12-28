@@ -289,7 +289,7 @@ function AggiornaPc([string]$sorgente, [string]$installazione) {
     }
 }
 
-foreach ($nome in "irss-server.exe", "irss-ui-client.exe", "irss-ui-tech.exe", "irss-ca-tool.exe", "AGGIORNA.bat", "aggiorna.ps1") {
+foreach ($nome in "irss-server.exe", "irss-ui-client.exe", "irss-ui-tech.exe", "irss-ca-tool.exe", "AGGIORNA.bat", "aggiorna.ps1", "pin-prova.ps1") {
     if (-not (Test-Path (Join-Path $Nuovo $nome))) { throw "manca $nome nella cartella del pacchetto nuovo: $Nuovo" }
 }
 
