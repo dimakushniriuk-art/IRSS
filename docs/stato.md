@@ -2,6 +2,15 @@
 
 Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a ogni sessione di lavoro.
 
+## Dove siamo (28 dicembre 2026)
+
+- **`main` dopo la PR #58 (28/12):** Dima ha mergiato la sessione TERS-Chat. `main` è a `7ea4571`. La PR #57 riallinea solo questi documenti su quel commit: non si mergia finché Dima non lo dice.
+- **Collegamento chiave e codice, fasi 1–5 su `main` (26/12, richiesta di Dima):** le PR #52–#56 sono mergiate. Sul prodotto: codice monouso, verifica sul centralino, canale cifrato e consenso, finestre con codice breve senza PIN, due o tre tecnici sulla stessa macchina. In sviluppo restano le chiavi simulate, senza PIN. Il QR del telefono resta. I comandi e i codici vecchi (`IRSS1-`, `IRSSJ-`, `qr`, `attendi`, `assisti`) restano perché la fase 7 è fuori.
+- **Fase 6 ferma (26/12):** PIV e FIDO2 veri, tocco e rimozione della YubiKey. Manca l’hardware: `PivKey::open` e l’omologo FIDO2 rifiutano finché non c’è la chiave. Non si apre un ramo finché Dima non ha le YubiKey.
+- **Fase 7 fuori (26/12, richiesta di Dima):** non si toglie il QR `IRSS1-`, l’invito `IRSSJ-`, né i comandi vecchi.
+- **Da dove ripartire:** collaudo sul PC Windows di Dima con il pacchetto `irss-prova-windows`; chiavette USB vere; dominio e HTTPS; telefoni veri; poi la fase 6 quando ci sono le YubiKey. I problemi di CI e di prova si sistemano uno alla volta.
+- **Verifica di `main` `7ea4571` (28/12, senza correzioni):** la CI GitHub [run 52196507492](https://github.com/dimakushniriuk-art/IRSS/actions/runs/52196507492) è verde: tutti e 7 i job (`documentazione`, `check` Windows, `telefono` Chromium/Firefox/WebKit, `traduzione`, `pacchetto-prova-windows`). Su `main` `8d83208` la CI era verde, compreso `pacchetto-prova-windows`. Su `f359c44` il job `check` era caduto su `rete_scarsa_sessione_reattiva` (socket Windows 10013). Su `9d99f72` era caduto `telefono (firefox)` (`page.goto` timeout 30 s). `LEGGIMI-pacchetto.txt` e `docs/collaudo-windows.md` parlano ancora di PIN e QR di assistenza. `documentazione/01-ca-e-chiavette/README.md` dice ancora che le finestre chiedono il PIN.
+
 ## Dove siamo (27 dicembre 2026)
 
 - **Sessione allineata al modello TERS-Chat (27/12, richiesta di Dima):** sul ramo `cursor/sessione-modello-chat-f8a7` la sessione di cliente e tecnico segue il modello HTML. Barra a tutta larghezza in alto. Chat in colonna a destra (`CHAT_DOCK` 416 px), aperta all’avvio; **Hide** la riduce a una striscia (`CHAT_RAIL` 56 px) con i non letti. Il tecnico può segnare lo schermo nella sua finestra (penna, freccia, forme, testo, passi, quattro colori, annulla, cancella). I segni restano sul PC del tecnico: il canale non li porta al cliente. Restano REC, schermo privacy, blocco mouse locale, pausa video e file, secondo consenso sul mouse, telefono, traduzione, invito del collega, Termina. Provato con finestre vere su Linux (Xvfb). Da provare su Windows. Pull request da mergiare quando Dima lo dice. La PR #57 (solo documenti dopo le fasi 1–5) è ancora aperta su `main`.
@@ -111,7 +120,9 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 
 | Data | Fatto | Perché |
 |---|---|---|
+| 2026-12-28 | PR #58 mergiata: `main` a `7ea4571`. Documenti delle fasi 1–5 riallineati su quel commit | Dima ha unito la sessione TERS-Chat; la PR #57 resta aperta finché non lo dice |
 | 2026-12-27 | Sessione: barra a tutta larghezza, chat in colonna a destra richiudibile, segni locali sullo schermo del tecnico | Dima ha chiesto di sostituire la sessione con il modello TERS-Chat, tenendo le funzioni già presenti nel prodotto |
+| 2026-12-26 | Fasi 1–5 del collegamento mergiate in `main` (PR #52–#56). Fase 6 ferma senza YubiKey. Fase 7 fuori | Richiesta di Dima: unire il lavoro finito; i problemi si sistemano dopo, uno alla volta |
 
 | 2026-12-26 | Fase 3 del nuovo collegamento: inoltro, consenso completo/parziale, canale TLS esistente, chiusura e ripresa con chiavi nuove | Ok di Dima: due programmi si collegano con chiavi simulate, senza cambiare ancora le finestre |
 | 2026-12-25 | Relay: chiudere un’attesa TCP chiude il socket; prova di riconnessione più larga | La CI Windows cadeva sull’handshake dopo una caduta TCP, appesa fino al tetto di 135 s |
