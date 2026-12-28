@@ -5,16 +5,16 @@ if (-not $env:GITHUB_ACTIONS) {
     throw "ci-servizi-windows.ps1 gira solo in CI"
 }
 
-function Invoke-Nativo([string]$File, [string[]]$Argomenti) {
-    & $File @Argomenti
-    return $LASTEXITCODE
+function Codice-Nativo {
+    if ($null -eq $LASTEXITCODE) { return 0 }
+    return [int]$LASTEXITCODE
 }
 
 $dest = Join-Path ${env:ProgramFiles} "TERS Industry"
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
 
 cargo build --locked --features ters-industry-rete/sim-usb -p ters-industry-servizio -p ters-industry-rete
-if ($LASTEXITCODE -ne 0) { throw "build servizi" }
+if ((Codice-Nativo) -ne 0) { throw "build servizi" }
 
 Copy-Item "target\debug\ters-industry-servizio.exe" $dest -Force
 Copy-Item "target\debug\ters-industry-rete.exe" $dest -Force
@@ -35,14 +35,9 @@ function Rimuovi {
     cmd /c "sc.exe delete ters-industry-rete >nul 2>&1"
 }
 
-try {
-    Rimuovi
-    $c = Invoke-Nativo $svc @("install")
-    if ($c -ne 0) { throw "install servizio ($c)" }
-    $c = Invoke-Nativo $rete @("install")
-    if ($c -ne 0) { throw "install rete ($c)" }
-    sc.exe start ters-industry-servizio
-    sc.exe start ters-industry-rete
+function Avvia-Servizi {
+    sc.exe start ters-industry-servizio | Out-Host
+    sc.exe start ters-industry-rete | Out-Host
     Start-Sleep -Seconds 3
     $q1 = & $svc query | Out-String
     $q2 = & $rete query | Out-String
@@ -50,17 +45,25 @@ try {
     Write-Host "query rete: $q2"
     if ($q1 -notmatch "Running") { throw "servizio non avviato: $q1" }
     if ($q2 -notmatch "Running") { throw "rete non avviata: $q2" }
+}
+
+try {
+    Rimuovi
+    & $svc install
+    if ((Codice-Nativo) -ne 0) { throw "install servizio" }
+    & $rete install
+    if ((Codice-Nativo) -ne 0) { throw "install rete" }
+    Avvia-Servizi
 
     $user = "tersci"
-    $pass = -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 18 | ForEach-Object { [char]$_ })
-    net user $user $pass /add
-    if ($LASTEXITCODE -ne 0) { throw "creazione utente" }
+    $pass = "Aa1!" + (-join ((48..57) + (65..90) + (97..122) | Get-Random -Count 16 | ForEach-Object { [char]$_ }))
+    net user $user $pass /add | Out-Host
+    if ((Codice-Nativo) -ne 0) { throw "creazione utente" }
+
     $env:TERS_CI_SERVIZI = "1"
     cargo test --locked -p ters-industry-servizio --test ci_servizi -- --nocapture
-    if ($LASTEXITCODE -ne 0) { throw "prove admin/tubi" }
-    sc.exe start ters-industry-servizio
-    sc.exe start ters-industry-rete
-    Start-Sleep -Seconds 2
+    if ((Codice-Nativo) -ne 0) { throw "prove admin/tubi" }
+    Avvia-Servizi
 
     $testExe = Get-ChildItem "target\debug\deps\ci_servizi-*.exe" | Select-Object -First 1
     if (-not $testExe) { throw "manca ci_servizi.exe" }
@@ -69,16 +72,13 @@ try {
     icacls $prova /grant "Users:RX" | Out-Null
     $logUser = Join-Path $env:TEMP "ters-ci-user.txt"
     $taskCmd = "cmd /c set TERS_CI_SERVIZI=1&& set TERS_CI_UTENTE=1&& `"$prova`" --nocapture > `"$logUser`" 2>&1"
-    schtasks /Create /TN tersci /TR $taskCmd /SC ONCE /ST 00:00 /RU $user /RP $pass /F
-    if ($LASTEXITCODE -ne 0) { throw "schtasks create" }
-    schtasks /Run /TN tersci
+    schtasks /Create /TN tersci /TR $taskCmd /SC ONCE /ST 00:00 /RU $user /RP $pass /F | Out-Host
+    if ((Codice-Nativo) -ne 0) { throw "schtasks create" }
+    schtasks /Run /TN tersci | Out-Host
     $ok = $false
     for ($i = 0; $i -lt 30; $i++) {
         Start-Sleep -Seconds 2
-        $info = schtasks /Query /TN tersci /FO LIST /V | Out-String
-        if ($info -match "Ready" -or $info -match "Pronto" -or (Test-Path $logUser)) {
-            if (Test-Path $logUser) { $ok = $true; break }
-        }
+        if (Test-Path $logUser) { $ok = $true; break }
     }
     $log = ""
     if (Test-Path $logUser) {
@@ -87,9 +87,10 @@ try {
     }
     if (-not $ok) { throw "prova utente normale non finita" }
     if ($log -match "FAILED" -or $log -match "failed") { throw "prova utente normale fallita" }
+    if ($log -notmatch "test result: ok") { throw "prova utente normale senza esito ok" }
 
     cargo test --locked -p ters-industry-rete --features sim-usb --test collega -- --nocapture
-    if ($LASTEXITCODE -ne 0) { throw "percorso chiavi simulate" }
+    if ((Codice-Nativo) -ne 0) { throw "percorso chiavi simulate" }
 
     $consentiOk = $false
     try {
