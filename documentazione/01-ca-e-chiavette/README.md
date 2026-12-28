@@ -13,6 +13,7 @@ Il nuovo collegamento usa anche un’identità di installazione: in sviluppo sta
 - Crea la CA di sviluppo e l’elenco di revoca.
 - Prepara una chiavetta: chiave, PIN, certificato.
 - Configura le chiavette da Windows: `PREPARA-CHIAVETTE.bat` prepara prima quella del tecnico e poi quella del cliente. Su ciascuna scrive la licenza, copia il programma e mette lo script di avvio (`IRSS\AVVIA-TECNICO.bat` oppure `IRSS\AVVIA-CLIENTE.bat`). Il centralino resta sul PC del tecnico (`AVVIA-SERVER.bat`). Prima di formattare, lo script ricontrolla che la lettera sia ancora lo stesso disco USB. Si avvia solo il `.bat`: `configura-chiavetta.ps1` non si incolla in PowerShell. Per creare `server.der` lo script accende il centralino, aspetta il certificato e, se manca, ritenta una volta e mostra il messaggio del centralino.
+- Aggiorna una versione nuova senza rifare le chiavette: `AGGIORNA.bat` si avvia dalla cartella del pacchetto nuovo. Sul PC sostituisce programmi, script e modelli e lascia CA, dati e certificato del centralino. Sulle chiavette già preparate sostituisce programma, avvio, file di fiducia e modelli. Non formatta e non tocca `IRSS-SIM`. Si avvia solo il `.bat`: `aggiorna.ps1` non si incolla in PowerShell.
 - Emette certificati macchina, tecnico e amministratore.
 - Rinnova, emette una chiave di riserva, revoca.
 - Apre i registri di sessione cifrati (`leggi-registro`).

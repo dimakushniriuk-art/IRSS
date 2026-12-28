@@ -114,6 +114,9 @@ jobs:
           $err = $null
           [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\configura-chiavetta.ps1", [ref]$null, [ref]$err) | Out-Null
           if ($err) { $err | Out-String | Write-Host; exit 1 }
+          $err = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\aggiorna.ps1", [ref]$null, [ref]$err) | Out-Null
+          if ($err) { $err | Out-String | Write-Host; exit 1 }
       - uses: actions/download-artifact@v4
         with:
           name: modelli-traduzione
@@ -123,13 +126,13 @@ jobs:
         run: |
           New-Item -ItemType Directory pacchetto | Out-Null
           Copy-Item target\prova\irss-server.exe, target\prova\irss-ui-client.exe, target\prova\irss-ui-tech.exe, target\prova\irss-ca-tool.exe pacchetto\
-          Copy-Item scripts\configura-chiavetta.ps1, scripts\AVVIA-SERVER.bat, scripts\PREPARA-CHIAVETTE.bat pacchetto\
+          Copy-Item scripts\configura-chiavetta.ps1, scripts\aggiorna.ps1, scripts\AVVIA-SERVER.bat, scripts\PREPARA-CHIAVETTE.bat, scripts\AGGIORNA.bat pacchetto\
           Copy-Item scripts\LEGGIMI-pacchetto.txt pacchetto\LEGGIMI.txt
           Copy-Item modelli-traduzione pacchetto\modelli-traduzione -Recurse
           if (-not (Test-Path pacchetto\modelli-traduzione\PACCHETTO.sha256)) { throw "manca PACCHETTO.sha256 dei modelli" }
           $attesi = @(
             "irss-server.exe", "irss-ui-client.exe", "irss-ui-tech.exe", "irss-ca-tool.exe",
-            "configura-chiavetta.ps1", "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "LEGGIMI.txt"
+            "configura-chiavetta.ps1", "aggiorna.ps1", "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "LEGGIMI.txt"
           )
           $trovati = @(Get-ChildItem pacchetto -File | ForEach-Object { $_.Name } | Sort-Object)
           $manca = $attesi | Where-Object { $trovati -notcontains $_ }
@@ -164,7 +167,17 @@ jobs:
           if ($cfgT -notmatch "server = .+:4433") { throw "cfg tecnico senza indirizzo del server" }
           if ($cfgT -notmatch "modelli = modelli-traduzione") { throw "cfg tecnico senza cartella dei modelli" }
           if ($cfgC -notmatch "server = .+:4433") { throw "cfg cliente senza indirizzo del server" }
+          $chiaveC = Get-FileHash "$env:RUNNER_TEMP\completa-cliente\IRSS-SIM\machine.cert"
+          $chiaveT = Get-FileHash "$env:RUNNER_TEMP\completa-tecnico\IRSS-SIM\technician.cert"
+          powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\aggiorna.ps1 -CartellaInstallazione pacchetto -CartellaCliente "$env:RUNNER_TEMP\completa-cliente" -CartellaTecnico "$env:RUNNER_TEMP\completa-tecnico"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if ((Get-FileHash "$env:RUNNER_TEMP\completa-cliente\IRSS-SIM\machine.cert").Hash -ne $chiaveC.Hash) { throw "l'aggiornamento ha cambiato la licenza del cliente" }
+          if ((Get-FileHash "$env:RUNNER_TEMP\completa-tecnico\IRSS-SIM\technician.cert").Hash -ne $chiaveT.Hash) { throw "l'aggiornamento ha cambiato la licenza del tecnico" }
+          if (-not (Test-Path "$env:RUNNER_TEMP\completa-cliente\IRSS\irss-ui-client.exe")) { throw "dopo l'aggiornamento manca il programma del cliente" }
+          if (-not (Test-Path "$env:RUNNER_TEMP\completa-tecnico\IRSS\irss-ui-tech.exe")) { throw "dopo l'aggiornamento manca il programma del tecnico" }
+          if (Test-Path "$env:RUNNER_TEMP\completa-tecnico\IRSS\irss-server.exe") { throw "l'aggiornamento ha messo il centralino sulla chiavetta del tecnico" }
           Get-Content "pacchetto\registro-chiavette.log"
+          Get-Content "pacchetto\registro-aggiornamento.log"
       - name: Toglie dal pacchetto i file creati dalla prova
         shell: pwsh
         run: |
@@ -178,11 +191,12 @@ jobs:
             "pacchetto\registro-chiavette.log",
             "pacchetto\indirizzo-server.txt",
             "pacchetto\server-setup.log",
-            "pacchetto\server-setup.err"
+            "pacchetto\server-setup.err",
+            "pacchetto\registro-aggiornamento.log"
           )
           $attesi = @(
             "irss-server.exe", "irss-ui-client.exe", "irss-ui-tech.exe", "irss-ca-tool.exe",
-            "configura-chiavetta.ps1", "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "LEGGIMI.txt"
+            "configura-chiavetta.ps1", "aggiorna.ps1", "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "LEGGIMI.txt"
           )
           $trovati = @(Get-ChildItem pacchetto -File | ForEach-Object { $_.Name } | Sort-Object)
           $extra = $trovati | Where-Object { $attesi -notcontains $_ }

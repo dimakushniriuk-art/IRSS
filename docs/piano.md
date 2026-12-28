@@ -4,9 +4,13 @@ Lista unica dei lavori, da aggiornare a ogni passo chiuso. Le scelte e il loro p
 
 Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per la sicurezza
 
+## Cosa resta da fare (riepilogo, 28 dicembre 2026)
+
+- [x] `AGGIORNA.bat` nel pacchetto Windows: aggiorna i programmi sul PC e sulle chiavette già preparate, senza formattare e senza toccare le chiavi (richiesta di Dima, 28/12). Pull request da mergiare quando Dima lo dice.
+
 ## Cosa resta da fare (riepilogo, 27 dicembre 2026)
 
-- [x] Sessione di cliente e tecnico allineata al modello TERS-Chat: barra a tutta larghezza, chat in colonna a destra, segni locali sullo schermo del tecnico. Restano le funzioni già presenti (richiesta di Dima, 27/12). Pull request da mergiare quando Dima lo dice.
+- [x] Sessione di cliente e tecnico allineata al modello TERS-Chat: barra a tutta larghezza, chat in colonna a destra, segni locali sullo schermo del tecnico. Restano le funzioni già presenti (richiesta di Dima, 27/12). Su `main` dopo la PR #58.
 
 ## Cosa resta da fare (riepilogo, 26 dicembre 2026)
 
@@ -77,6 +81,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] CI Windows: rete scarsa, i delta senza immagine chiave non chiedono più un fotogramma intero a ogni messaggio (25/12).
 - [x] Due `.bat` che configurano le chiavette complete (licenza, programmi, avvio); sulla chiavetta del tecnico il centralino parte insieme al programma del tecnico
 - [x] Pacchetto Windows unico: `AVVIA-SERVER.bat` sul PC del tecnico e `PREPARA-CHIAVETTE.bat` per le due chiavette (richiesta di Dima, 26/12)
+- [x] `AGGIORNA.bat`: aggiorna PC e chiavette già preparate senza formattare (richiesta di Dima, 28/12)
 
 ### Serve qualcuno di esterno
 - [ ] Persona competente per confermare livelli di sicurezza (SL-T) e numeri delle norme (passo 2)

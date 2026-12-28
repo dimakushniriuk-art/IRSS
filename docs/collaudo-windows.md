@@ -32,7 +32,7 @@ Il pacchetto `irss-prova-windows` viene creato da GitHub Actions a ogni modifica
 2. ☐ Cliccare sull'esecuzione più recente con il **segno verde** (in corso = cerchio giallo: aspettare o prendere la precedente verde).
 3. ☐ In fondo alla pagina, sezione **Artifacts**, cliccare **irss-prova-windows**: si scarica `irss-prova-windows.zip`. Gli altri artifact (`impronte-…`, `misure-…`, `sbom-…`) non servono per l'uso.
 4. ☐ In Esplora file: tasto destro sullo zip → **Estrai tutto…** → per esempio `Desktop\IRSS` → Estrai.
-5. ☐ Nella cartella estratta devono esserci: `irss-server.exe`, `irss-ui-client.exe`, `irss-ui-tech.exe`, `irss-ca-tool.exe`, `configura-chiavetta.ps1`, `AVVIA-SERVER.bat`, `PREPARA-CHIAVETTE.bat` e `LEGGIMI.txt`.
+5. ☐ Nella cartella estratta devono esserci: `irss-server.exe`, `irss-ui-client.exe`, `irss-ui-tech.exe`, `irss-ca-tool.exe`, `configura-chiavetta.ps1`, `aggiorna.ps1`, `AVVIA-SERVER.bat`, `PREPARA-CHIAVETTE.bat`, `AGGIORNA.bat` e `LEGGIMI.txt`.
 
 Annotare: data e numero dell'esecuzione scaricata (si legge in cima alla pagina, es. «ci #123») → ______________
 
@@ -57,6 +57,7 @@ Tutti si avviano con **doppio clic** nella cartella estratta. Ognuno richiama gl
 | `3-chiavetta-tecnico.bat` | Programma una chiavetta USB come chiave del **tecnico** (la **formatta**). | Solo con le chiavette |
 | `PREPARA-CHIAVETTE.bat` | Nel pacchetto scaricabile: prepara le due chiavette (tecnico e cliente), con licenza, programma e `.bat` di avvio. | Uso normale |
 | `AVVIA-SERVER.bat` | Nel pacchetto scaricabile: accende il server sul PC del tecnico. | Uso normale |
+| `AGGIORNA.bat` | Nel pacchetto scaricabile: aggiorna programmi sul PC e sulle chiavette già preparate. Non formatta e non tocca le chiavi. | Versione nuova |
 | `configura-chiavetta-cliente.bat` | Nel repository: configura tutta la chiavetta del **cliente** (la **formatta**). | Collaudo dal repository |
 | `configura-chiavetta-tecnico.bat` | Nel repository: configura tutta la chiavetta del **tecnico** (la **formatta**). Il centralino resta sul PC. | Collaudo dal repository |
 | `4-modelli-traduzione.bat` | Installa le librerie Python e prepara i modelli di traduzione in `%USERPROFILE%\IRSS-prova\modelli-traduzione`. | Facoltativo, prima di P7 |
