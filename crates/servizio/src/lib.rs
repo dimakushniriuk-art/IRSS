@@ -3,6 +3,9 @@
 //! Senza servizio installato il programma del cliente resta quello del blocco 1.
 #![forbid(unsafe_code)]
 
+mod stato;
+pub use stato::{Esito, Fase, Richiesta, rete_schermo_accesa, rete_verifica_ammessa, valuta};
+
 /// Nome del servizio Windows (senza spazi).
 pub const NOME_SERVIZIO: &str = "ters-industry-servizio";
 /// Nome visibile in `services.msc`.
