@@ -19,10 +19,10 @@ pub use stop::{
     set_phone_rect,
 };
 
-use ters_industry_proto::session::Profile;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
+use ters_industry_proto::session::Profile;
 
 /// Massimo di eventi al secondo accettati dal tecnico.
 pub const MAX_EVENTS_PER_SECOND: u32 = 400;

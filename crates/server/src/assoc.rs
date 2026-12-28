@@ -3,9 +3,9 @@
 //! Solo chi è seduto a quella macchina può modificarlo. Una riga incompleta
 //! o uno stato diverso da `approvata` non autorizza il collegamento.
 
-use ters_industry_core_crypto::PublicKey;
 use std::collections::HashMap;
 use std::path::Path;
+use ters_industry_core_crypto::PublicKey;
 
 /// Nome del file nella cartella dati.
 pub const FILE_NAME: &str = "associazioni.txt";

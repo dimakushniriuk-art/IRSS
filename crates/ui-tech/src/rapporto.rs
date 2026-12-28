@@ -3,9 +3,9 @@
 //! programma.
 
 use eframe::egui;
+use std::path::{Path, PathBuf};
 use ters_industry_chat::ReportText;
 use ters_industry_ui_common::theme;
-use std::path::{Path, PathBuf};
 
 /// Testi del rapporto mentre il tecnico li scrive.
 #[derive(Debug, Clone)]
@@ -42,7 +42,10 @@ impl ReportForm {
         if self.text.problem.is_empty()
             && let Some(f) = first
         {
-            self.text.problem = f.chars().take(ters_industry_chat::MAX_REPORT_FIELD).collect();
+            self.text.problem = f
+                .chars()
+                .take(ters_industry_chat::MAX_REPORT_FIELD)
+                .collect();
         }
     }
 

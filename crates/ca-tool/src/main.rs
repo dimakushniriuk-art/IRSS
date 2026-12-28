@@ -4,10 +4,10 @@
 //! produzione userà una chiave hardware e una cerimonia a due persone.
 #![forbid(unsafe_code)]
 
-use ters_industry_core_crypto::{Domain, Signer, SoftKey, hex};
-use ters_industry_proto::{Env, RevocationList, TrustAnchor};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use ters_industry_core_crypto::{Domain, Signer, SoftKey, hex};
+use ters_industry_proto::{Env, RevocationList, TrustAnchor};
 
 const CA_KEY: &str = "ca-dev.key";
 const ANCHOR: &str = "radice.anchor";
@@ -822,7 +822,8 @@ mod prove {
 
     impl Banco {
         fn new(nome: &str) -> Self {
-            let d = std::env::temp_dir().join(format!("ters-industry-ca-{nome}-{}", std::process::id()));
+            let d = std::env::temp_dir()
+                .join(format!("ters-industry-ca-{nome}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&d);
             let b = Banco {
                 dir: d,

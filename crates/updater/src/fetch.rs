@@ -1,12 +1,12 @@
 //! Scarica un aggiornamento dal centralino e lo verifica prima di tenerlo.
 
 use crate::{FileEntry, Install, Manifest, Policy, UpdateError};
+use std::path::Path;
+use std::time::Duration;
 use ters_industry_core_crypto::sha256;
 use ters_industry_proto::{ApiRequest, ApiResponse};
 use ters_industry_transport::ApiClient;
 use ters_industry_transport::client_api::call;
-use std::path::Path;
-use std::time::Duration;
 
 /// Pausa tra due richieste: il centralino chiude chi ne fa più di 20 al secondo,
 /// e un programma intero ne chiede centinaia.
@@ -81,7 +81,7 @@ pub fn apply_saved(
     policy: &Policy,
     now: u64,
 ) -> Result<Manifest, UpdateError> {
-    let manifest =
-        std::fs::read(dir.join("manifesto.ters-industry")).map_err(|e| UpdateError::Io(e.to_string()))?;
+    let manifest = std::fs::read(dir.join("manifesto.ters-industry"))
+        .map_err(|e| UpdateError::Io(e.to_string()))?;
     install.apply(&manifest, dir, policy, now)
 }

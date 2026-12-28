@@ -8,7 +8,6 @@
 //! I caratteri sono quelli di sistema (come le finestre); nel PDF entra solo
 //! il sottoinsieme dei caratteri usati.
 
-use ters_industry_chat::ReportText;
 use krilla::Document;
 use krilla::color::rgb;
 use krilla::geom::{PathBuilder, Point, Rect, Size, Transform};
@@ -23,6 +22,7 @@ use skrifa::MetadataProvider;
 use skrifa::instance::{LocationRef, Size as FontSize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use ters_industry_chat::ReportText;
 
 /// Pagina A4 in punti.
 const PAGE_W: f32 = 595.28;

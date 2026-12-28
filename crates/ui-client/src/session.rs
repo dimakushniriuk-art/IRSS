@@ -6,6 +6,11 @@
 //! concessi. Non c'è una seconda abilitazione. Il cliente li può bloccare
 //! dopo, e riaccenderli solo se il consenso li comprende.
 
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
 use ters_industry_chat::{ChatWire, Side};
 use ters_industry_input::{Injector, InputEvent, InputGate, LogInjector};
 use ters_industry_proto::Profile;
@@ -15,11 +20,6 @@ use ters_industry_transport::{
     CloseReason, Event, Outgoing, SecureChannel, run_session, while_disconnected,
 };
 use ters_industry_ui_common::{ChatAction, ChatLink, LinkConfig, Show, parse_console};
-use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::Instant;
 use tokio::sync::{Notify, mpsc};
 
 /// Schermo solo senza perdita (`--senza-perdita`): più banda, mai sfocato.
@@ -69,7 +69,9 @@ pub fn want_after_stop(
 }
 
 /// Se gli hook non partono, oscuramento e blocco non si accettano.
-pub fn refuse_without_hooks(mut want: ters_industry_screen::SessionWant) -> ters_industry_screen::SessionWant {
+pub fn refuse_without_hooks(
+    mut want: ters_industry_screen::SessionWant,
+) -> ters_industry_screen::SessionWant {
     want.privacy = false;
     want.local_lock = false;
     want
@@ -293,7 +295,8 @@ impl GuestHub {
     /// Conferma solo se REC è stato disegnato da poco.
     pub fn record_shown_fresh(&self) -> bool {
         let s = self.state();
-        !s.recording.is_empty() && ters_industry_screen::record_confirm_alive(s.shown_ms, record_now_ms())
+        !s.recording.is_empty()
+            && ters_industry_screen::record_confirm_alive(s.shown_ms, record_now_ms())
     }
 
     /// Canali dei tecnici che aspettano la conferma di REC.
@@ -758,7 +761,9 @@ async fn machine_session_inner(
     if let Some(r) = rejoin.as_ref() {
         hub.set_host(r.session_id);
     }
-    ters_industry_input::arm_operator_stop(std::time::Duration::from_millis(ters_industry_input::hold_ms()));
+    ters_industry_input::arm_operator_stop(std::time::Duration::from_millis(
+        ters_industry_input::hold_ms(),
+    ));
     let (wire_tx, out_rx) = mpsc::channel(8);
     let (out_tx, mut fan_rx) = mpsc::channel(8);
     let (ev_tx, mut ev_rx) = mpsc::channel(64);
@@ -797,7 +802,9 @@ async fn machine_session_inner(
     let stop = Arc::new(AtomicBool::new(false));
     let video_on = Arc::new(AtomicBool::new(true));
     let (sel_tx, sel_rx) = std::sync::mpsc::channel::<u32>();
-    let session_now = Arc::new(Mutex::new(ters_industry_screen::SessionWant::start(profile.files)));
+    let session_now = Arc::new(Mutex::new(ters_industry_screen::SessionWant::start(
+        profile.files,
+    )));
     let apply_session = {
         let video_on = video_on.clone();
         let reset_enc = reset_enc.clone();
@@ -995,7 +1002,10 @@ async fn machine_session_inner(
                 let Some(mut open) = api.take() else {
                     continue;
                 };
-                match ters_industry_transport::client_api::session_pulse(&mut open, token, session_id).await
+                match ters_industry_transport::client_api::session_pulse(
+                    &mut open, token, session_id,
+                )
+                .await
                 {
                     Ok(None) => api = Some(open),
                     Ok(Some(reason)) => {
@@ -1247,15 +1257,18 @@ async fn machine_session_inner(
                 let tx = host_tx.clone();
                 tokio::spawn(async move {
                     let state = Outgoing::Chat(state.to_bytes());
-                    let session =
-                        Outgoing::Ctrl(ters_industry_screen::ScreenCtrl::SessionState(session).to_bytes());
+                    let session = Outgoing::Ctrl(
+                        ters_industry_screen::ScreenCtrl::SessionState(session).to_bytes(),
+                    );
                     for m in held.into_iter().chain(lost).chain([state, session]) {
                         let _ = tx.send(m).await;
                     }
                 });
             }
             Err(_) => {
-                (front.show)(ters_industry_ui_common::Line::System("Reconnect failed.".into()));
+                (front.show)(ters_industry_ui_common::Line::System(
+                    "Reconnect failed.".into(),
+                ));
                 break reason;
             }
         }
@@ -1330,13 +1343,19 @@ async fn cut(
 /// caduto di nuovo, aspettarlo i due minuti del relay bloccherebbe tutto.
 const REJOIN_ATTEMPT: std::time::Duration = std::time::Duration::from_secs(15);
 
-async fn try_rejoin(r: &Rejoin) -> Result<SecureChannel<ters_industry_transport::RelayStream>, String> {
+async fn try_rejoin(
+    r: &Rejoin,
+) -> Result<SecureChannel<ters_industry_transport::RelayStream>, String> {
     let start = Instant::now();
     loop {
         let attempt = tokio::time::timeout(REJOIN_ATTEMPT, async {
             let io = r
                 .client
-                .open(r.session_id, ters_industry_transport::Role::Machine.code(), r.token)
+                .open(
+                    r.session_id,
+                    ters_industry_transport::Role::Machine.code(),
+                    r.token,
+                )
                 .await
                 .map_err(|e| e.to_string())?;
             let me = ters_industry_transport::PeerIdentity {

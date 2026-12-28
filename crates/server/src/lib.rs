@@ -16,13 +16,13 @@ pub mod store;
 pub mod web;
 
 use audit::AuditLog;
+use std::collections::HashMap;
+use std::path::Path;
 use ters_industry_core_crypto::{Domain, NONCE_LEN, hex, random_nonce};
 use ters_industry_proto::{
     ApiRequest, ApiResponse, ApiState, CertBody, CertKind, Certificate, NonceStore, PendingView,
     Profile, ProtoError, QrPolicy, RevocationList, SignedDecision, SignedQr, TrustAnchor,
 };
-use std::collections::HashMap;
-use std::path::Path;
 
 /// Validità di una sfida di login (secondi).
 pub const LOGIN_CHALLENGE_TTL: u64 = 60;
@@ -332,7 +332,8 @@ impl Broker {
             store_ok: true,
             crl_refused: None,
             _lock: None,
-            codes: ters_industry_proto::CodeBook::new(ters_industry_proto::CodePolicy::default()).unwrap_or_default(),
+            codes: ters_industry_proto::CodeBook::new(ters_industry_proto::CodePolicy::default())
+                .unwrap_or_default(),
             code_owners: HashMap::new(),
             assoc: assoc::AssocBook::default(),
             connect_nonces: HashMap::new(),

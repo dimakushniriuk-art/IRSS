@@ -1,13 +1,13 @@
 //! ters-industry-updater: installa un aggiornamento firmato.
 #![forbid(unsafe_code)]
 
+use std::path::Path;
+use std::process::ExitCode;
 use ters_industry_core_crypto::PublicKey;
 use ters_industry_proto::{ApiRequest, ApiResponse};
 use ters_industry_transport::RelayClient;
 use ters_industry_transport::client_api::call;
 use ters_industry_updater::{Install, Manifest, Policy};
-use std::path::Path;
-use std::process::ExitCode;
 
 const HELP: &str = "ters-industry-updater: aggiornamenti firmati
 
@@ -72,8 +72,9 @@ fn run(args: &[String]) -> Result<(), String> {
         }
         Some("stato") => {
             let inst = Install::new(Path::new(&req(args, "--installazione")?));
-            let show =
-                |v: Option<ters_industry_updater::Version>| v.map_or("nessuna".into(), |v| v.to_string());
+            let show = |v: Option<ters_industry_updater::Version>| {
+                v.map_or("nessuna".into(), |v| v.to_string())
+            };
             println!("Versione attiva: {}", show(inst.active()));
             println!(
                 "Versione più alta installata: {}",
@@ -120,7 +121,8 @@ fn scarica(args: &[String]) -> Result<(), String> {
         let opened = Manifest::open(&manifest, &policy.key).map_err(|e| e.to_string())?;
         let mut files = Vec::new();
         for f in &opened.files {
-            let data = ters_industry_updater::fetch::download(&mut api, &policy.component, f).await?;
+            let data =
+                ters_industry_updater::fetch::download(&mut api, &policy.component, f).await?;
             files.push((f.name.clone(), data));
         }
         ters_industry_updater::fetch::save_verified(&manifest, &files, Path::new(&dest), &policy)

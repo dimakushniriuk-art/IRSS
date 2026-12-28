@@ -722,7 +722,11 @@ fn disco_e_riavvio_senza_il_codice() {
         1,
         "SIM-1",
     );
-    let dir = std::env::temp_dir().join(format!("ters-industry-codici-{}-{}", std::process::id(), NOW));
+    let dir = std::env::temp_dir().join(format!(
+        "ters-industry-codici-{}-{}",
+        std::process::id(),
+        NOW
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(

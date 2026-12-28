@@ -657,7 +657,8 @@ fn registro_grande_consegnato_a_pezzi() {
     }
     assert_eq!(esito, Some(Err(BrokerError::LogNotKept)));
     // Il registro resta leggibile solo con la chiave dei registri, fuori dal centralino.
-    let anchor = ters_industry_proto::TrustAnchor::new(ters_industry_proto::Env::Dev, &m.ca.public_key());
+    let anchor =
+        ters_industry_proto::TrustAnchor::new(ters_industry_proto::Env::Dev, &m.ca.public_key());
     let (aperto, _) = SealedLog::from_bytes(&bytes)
         .unwrap()
         .open(&audit, &anchor)
@@ -724,7 +725,10 @@ fn registro_nuovo_non_finisce_sul_disco_e_quello_vecchio_resta() {
         std::fs::read(&vecchio).unwrap(),
         b"registro-esistente-da-non-cancellare"
     );
-    let nuovo = logs.join(format!("{}-tecnico.terslog", ters_industry_core_crypto::hex(&id)));
+    let nuovo = logs.join(format!(
+        "{}-tecnico.terslog",
+        ters_industry_core_crypto::hex(&id)
+    ));
     assert!(!nuovo.exists());
     let mut visto = String::new();
     fn walk(p: &std::path::Path, out: &mut String) {

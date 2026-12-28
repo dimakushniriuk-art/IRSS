@@ -6,10 +6,10 @@
 //! cifrato per la chiave dei registri, poi consegnato al centralino.
 
 use crate::{Line, Show};
-use ters_industry_core_crypto::{PublicKey, Signer, hex};
-use ters_industry_proto::{Certificate, SealedLog, SessionLog};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use ters_industry_core_crypto::{PublicKey, Signer, hex};
+use ters_industry_proto::{Certificate, SealedLog, SessionLog};
 
 fn now() -> u64 {
     std::time::SystemTime::now()
@@ -328,7 +328,10 @@ mod tests {
         assert!(sealed.to_bytes().unwrap().len() <= ters_industry_proto::session_log::MAX_SEALED);
     }
 
-    fn test_cert(ca: &ters_industry_core_crypto::SoftKey, k: &ters_industry_core_crypto::SoftKey) -> Certificate {
+    fn test_cert(
+        ca: &ters_industry_core_crypto::SoftKey,
+        k: &ters_industry_core_crypto::SoftKey,
+    ) -> Certificate {
         use ters_industry_proto::{CertBody, CertKind, Env, FORMAT_VERSION};
         Certificate::issue(
             CertBody {

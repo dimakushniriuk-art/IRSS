@@ -155,7 +155,11 @@ fn http(
             ("404 Not Found", "text/plain", "id".into())
         } else {
             let (rtx, rrx) = mpsc::channel();
-            tx.send((sdp.to_string(), ters_industry_phone::invito::da_base64url(mac)?, rtx))?;
+            tx.send((
+                sdp.to_string(),
+                ters_industry_phone::invito::da_base64url(mac)?,
+                rtx,
+            ))?;
             match rrx.recv_timeout(Duration::from_secs(10))? {
                 Ok(a) => (
                     "200 OK",

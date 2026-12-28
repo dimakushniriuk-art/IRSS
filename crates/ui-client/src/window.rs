@@ -5,6 +5,8 @@
 use crate::session::{UserCmd, tech_input_recent};
 use eframe::egui;
 use egui::RichText;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use ters_industry_proto::Profile;
 use ters_industry_ui_common::art::{self, Icon};
 use ters_industry_ui_common::party::PartyClick;
@@ -12,8 +14,6 @@ use ters_industry_ui_common::testi::{EN, Testi, f1, f2};
 use ters_industry_ui_common::{
     ChatAction, ChatLog, ChatWindow, PhoneStatus, Role, bold, save_pasted_image, theme,
 };
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
 /// Stato condiviso tra la sessione e la finestra.
@@ -163,7 +163,10 @@ impl SessionView {
     }
 
     fn local_end(hit: &egui::Response) -> bool {
-        ters_industry_input::local_activation(hit.clicked(), hit.clicked_by(egui::PointerButton::Primary))
+        ters_industry_input::local_activation(
+            hit.clicked(),
+            hit.clicked_by(egui::PointerButton::Primary),
+        )
     }
 
     fn publish_end(ui: &egui::Ui, rect: egui::Rect) {

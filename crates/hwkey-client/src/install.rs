@@ -3,8 +3,8 @@
 //! In sviluppo sta in un file accanto alla chiave simulata. Il TPM vero arriva dopo.
 
 use crate::HwKeyError;
-use ters_industry_core_crypto::{PublicKey, Signer, SoftKey};
 use std::path::{Path, PathBuf};
+use ters_industry_core_crypto::{PublicKey, Signer, SoftKey};
 use zeroize::Zeroizing;
 
 const ID_FILE: &str = "install.id";
@@ -55,7 +55,10 @@ impl Signer for InstallIdentity {
         self.key.public_key()
     }
 
-    fn sign_prehash(&self, digest: &[u8; 32]) -> Result<Vec<u8>, ters_industry_core_crypto::CryptoError> {
+    fn sign_prehash(
+        &self,
+        digest: &[u8; 32],
+    ) -> Result<Vec<u8>, ters_industry_core_crypto::CryptoError> {
         self.key.sign_prehash(digest)
     }
 }

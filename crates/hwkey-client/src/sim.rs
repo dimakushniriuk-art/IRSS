@@ -7,9 +7,9 @@
 //! Il PIN qui è solo un controllo di flusso: non cifra la chiave, che resta copiabile.
 
 use crate::{HwKey, HwKeyError};
-use ters_industry_core_crypto::{CryptoError, PublicKey, Signer, SoftKey};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use ters_industry_core_crypto::{CryptoError, PublicKey, Signer, SoftKey};
 use zeroize::Zeroizing;
 
 /// Cartella della simulazione sulla chiavetta.
@@ -113,7 +113,9 @@ impl SimUsbKey {
             ciborium::from_reader(&bytes[..]).map_err(|e| HwKeyError::Corrupt(e.to_string()))?;
         let secret = Zeroizing::new(file.secret);
         if file.marker != MARKER {
-            return Err(HwKeyError::Corrupt("non è una chiave simulata TERS Industry".into()));
+            return Err(HwKeyError::Corrupt(
+                "non è una chiave simulata TERS Industry".into(),
+            ));
         }
         if let Some(pin) = pin
             && pin_hash(&file.salt, pin) != file.pin_hash
@@ -165,7 +167,8 @@ impl crate::HardwareKey for SimUsbKey {
             self.cert_path()
         };
         let bytes = std::fs::read(path)?;
-        ters_industry_proto::Certificate::from_bytes(&bytes).map_err(|e| HwKeyError::Corrupt(e.to_string()))
+        ters_industry_proto::Certificate::from_bytes(&bytes)
+            .map_err(|e| HwKeyError::Corrupt(e.to_string()))
     }
 
     fn sign_presence(&self, message: &[u8]) -> Result<Vec<u8>, HwKeyError> {
@@ -300,7 +303,10 @@ mod tests {
         std::fs::remove_dir_all(&usb).unwrap();
         assert!(!k.is_present());
         assert!(matches!(presence_check(&k), Err(HwKeyError::NotPresent)));
-        assert!(k.sign(ters_industry_core_crypto::Domain::QrToken, b"x").is_err());
+        assert!(
+            k.sign(ters_industry_core_crypto::Domain::QrToken, b"x")
+                .is_err()
+        );
     }
 
     #[test]

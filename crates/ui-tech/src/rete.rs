@@ -3,6 +3,10 @@
 
 use crate::config::Config;
 use crate::viewer::Shared;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use ters_industry_hwkey_client::HwKey;
 use ters_industry_hwkey_client::sim::{SIM_DIR, SimUsbKey, TECH_CERT_FILE};
 use ters_industry_proto::{
@@ -15,10 +19,6 @@ use ters_industry_transport::{
     while_disconnected,
 };
 use ters_industry_ui_common::{ChatLink, LinkConfig, Recorder};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
 use tokio::sync::mpsc;
 
 /// Canale cifrato con la macchina.
@@ -506,7 +506,11 @@ pub fn start_session(
                 let Some(mut api) = open.take() else {
                     continue;
                 };
-                match ters_industry_transport::client_api::session_pulse(&mut api, token, session_id).await {
+                match ters_industry_transport::client_api::session_pulse(
+                    &mut api, token, session_id,
+                )
+                .await
+                {
                     Ok(None) => {}
                     Ok(Some(reason)) => {
                         let _ = out.send(Outgoing::BrokerClosed(reason)).await;
@@ -574,12 +578,13 @@ pub fn start_session(
                     }
                     // Nel nuovo collegamento il codice arriva già sul canale cifrato.
                     if !together
-                        && let Ok(ters_industry_proto::ApiResponse::InviteCreated { invite, .. }) =
-                            ters_industry_transport::client_api::call(
-                                &mut api,
-                                &ters_industry_proto::ApiRequest::CreateInvite { token, session_id },
-                            )
-                            .await
+                        && let Ok(ters_industry_proto::ApiResponse::InviteCreated {
+                            invite, ..
+                        }) = ters_industry_transport::client_api::call(
+                            &mut api,
+                            &ters_industry_proto::ApiRequest::CreateInvite { token, session_id },
+                        )
+                        .await
                         && let Ok(mut s) = sh_party.lock()
                     {
                         s.invite = Some(invite);
@@ -652,9 +657,13 @@ pub fn start_session(
                                 s.invite = Some(code);
                             } else if b == b"need-full" {
                                 s.decoder.reset();
-                            } else if let Some(ctrl) = ters_industry_screen::ScreenCtrl::from_bytes(&b) {
+                            } else if let Some(ctrl) =
+                                ters_industry_screen::ScreenCtrl::from_bytes(&b)
+                            {
                                 match ctrl {
-                                    ters_industry_screen::ScreenCtrl::Monitors(list) => s.monitors = list,
+                                    ters_industry_screen::ScreenCtrl::Monitors(list) => {
+                                        s.monitors = list
+                                    }
                                     ters_industry_screen::ScreenCtrl::SessionState(st) => {
                                         s.session = st;
                                         lk.set_files_allowed(st.files);
@@ -784,7 +793,8 @@ pub async fn keep_log(
             continue;
         }
         if let Some(log) = rec.snapshot("interrupted: last copy saved during the session")
-            && ters_industry_ui_common::save_log(&log, &id.key, &id.cert, Some(&audit), &dir).is_ok()
+            && ters_industry_ui_common::save_log(&log, &id.key, &id.cert, Some(&audit), &dir)
+                .is_ok()
         {
             saved = events;
         }
@@ -806,10 +816,9 @@ pub async fn finish_log(
         return msgs;
     };
     let audit = match audit_key {
-        Some(p) => match std::fs::read(p)
-            .map_err(|e| e.to_string())
-            .and_then(|b| ters_industry_core_crypto::PublicKey::from_sec1(&b).map_err(|e| e.to_string()))
-        {
+        Some(p) => match std::fs::read(p).map_err(|e| e.to_string()).and_then(|b| {
+            ters_industry_core_crypto::PublicKey::from_sec1(&b).map_err(|e| e.to_string())
+        }) {
             Ok(k) => Some(k),
             Err(e) => {
                 msgs.push(format!("Invalid log key ({}: {e}).", p.display()));
@@ -855,8 +864,12 @@ fn verify_model_signature(dir: &Path) -> Result<(), String> {
         &std::fs::read(&pub_path).map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
-    key.verify(ters_industry_core_crypto::Domain::ModelPackage, &bytes, &sig)
-        .map_err(|_| "package signature not valid".to_string())
+    key.verify(
+        ters_industry_core_crypto::Domain::ModelPackage,
+        &bytes,
+        &sig,
+    )
+    .map_err(|_| "package signature not valid".to_string())
 }
 
 /// Dopo una ripresa lo stato REC va riallineato, anche se Record(false) si era perso.

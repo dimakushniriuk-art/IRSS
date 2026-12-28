@@ -2,14 +2,14 @@
 
 use crate::tls::{ephemeral_cert, inner_client_config, server_config};
 use crate::*;
-use ters_industry_core_crypto::{Signer, SoftKey};
-use ters_industry_proto::{
-    CertBody, CertKind, Certificate, Env, FORMAT_VERSION, RevocationList, TrustAnchor,
-};
 use rustls::pki_types::ServerName;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
+use ters_industry_core_crypto::{Signer, SoftKey};
+use ters_industry_proto::{
+    CertBody, CertKind, Certificate, Env, FORMAT_VERSION, RevocationList, TrustAnchor,
+};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 
@@ -300,13 +300,18 @@ async fn relay_intermediario_scoperto() {
     let (t_io, atk_t) = tokio::io::duplex(1 << 16);
     // L'attaccante fa TLS con entrambi e inoltra il contenuto in chiaro.
     let attacker = tokio::spawn(async move {
-        let connector =
-            tokio_rustls::TlsConnector::from(Arc::new(inner_client_config(b"ters-industry-e2e/2").unwrap()));
+        let connector = tokio_rustls::TlsConnector::from(Arc::new(
+            inner_client_config(b"ters-industry-e2e/2").unwrap(),
+        ));
         let (c, k) = ephemeral_cert("ters-industry-machine").unwrap();
-        let acceptor =
-            tokio_rustls::TlsAcceptor::from(Arc::new(server_config(c, k, b"ters-industry-e2e/2").unwrap()));
+        let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(
+            server_config(c, k, b"ters-industry-e2e/2").unwrap(),
+        ));
         let (to_machine, to_tech) = tokio::join!(
-            connector.connect(ServerName::try_from("ters-industry-machine").unwrap(), atk_m),
+            connector.connect(
+                ServerName::try_from("ters-industry-machine").unwrap(),
+                atk_m
+            ),
             acceptor.accept(atk_t)
         );
         let (mut a, mut b) = (to_machine.unwrap(), to_tech.unwrap());

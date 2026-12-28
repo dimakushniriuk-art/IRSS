@@ -5,8 +5,8 @@
 
 use crate::ProtoError;
 use crate::cert::{CertKind, Certificate, RevocationList, TrustAnchor};
-use ters_industry_core_crypto::{Domain, PublicKey, Signer, random_bytes};
 use std::collections::HashMap;
+use ters_industry_core_crypto::{Domain, PublicKey, Signer, random_bytes};
 use zeroize::{Zeroize, Zeroizing};
 
 /// Alfabeto senza 0, 1, I e O.

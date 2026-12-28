@@ -7,8 +7,8 @@
 
 use crate::signed::{Signed, from_cbor, to_cbor};
 use crate::{CertKind, Certificate, ProtoError, TrustAnchor};
-use ters_industry_core_crypto::{Domain, PublicKey, Signer, SoftKey, open_sealed, seal_to};
 use serde::{Deserialize, Serialize};
+use ters_industry_core_crypto::{Domain, PublicKey, Signer, SoftKey, open_sealed, seal_to};
 
 /// Massimo numero di eventi.
 pub const MAX_EVENTS: usize = 100_000;

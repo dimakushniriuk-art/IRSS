@@ -10,13 +10,13 @@ use ters_industry_transport::Outgoing;
 use ters_industry_ui_common::art::{self, Icon};
 
 use crate::cellulare::{PhoneLink, PhonePanel};
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use ters_industry_ui_common::{
     CHAT_DOCK, CHAT_RAIL, ChatAction, ChatLink, ChatLog, ChatWindow, Line, Role, save_pasted_image,
     theme,
 };
-use std::collections::HashSet;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
 /// Stato condiviso tra la rete e la finestra.
@@ -319,7 +319,10 @@ impl Viewer {
 
     /// Titolo della finestra: dice sempre su quale macchina si lavora.
     pub fn title(&self) -> String {
-        format!("TERS Industry · {} · {}", self.info.customer, self.info.machine)
+        format!(
+            "TERS Industry · {} · {}",
+            self.info.customer, self.info.machine
+        )
     }
 
     /// La sessione passa in una scheda non visibile.
@@ -550,11 +553,13 @@ impl Viewer {
             ters_industry_screen::ScreenCtrl::Record(false).to_bytes(),
         ));
         let _ = std::fs::create_dir_all(&self.save_dir);
-        let path = self
-            .save_dir
-            .join(format!("ters-industry-registrazione-{}.webm", Self::stamp()));
+        let path = self.save_dir.join(format!(
+            "ters-industry-registrazione-{}.webm",
+            Self::stamp()
+        ));
         match rec.finish().and_then(|b| {
-            std::fs::write(&path, b).map_err(|_| ters_industry_screen::ScreenError::Capture("write".into()))
+            std::fs::write(&path, b)
+                .map_err(|_| ters_industry_screen::ScreenError::Capture("write".into()))
         }) {
             Ok(()) => {
                 if let Ok(mut s) = self.shared.lock() {
@@ -975,7 +980,8 @@ impl Viewer {
                             14.0,
                         ));
                         if let Some(party) = &party {
-                            party_click = ters_industry_ui_common::party::bar(ui, party, false, &me);
+                            party_click =
+                                ters_industry_ui_common::party::bar(ui, party, false, &me);
                         }
                         if let Some(code) = &invite {
                             ui.label(format!("Invite code: {code}"));
@@ -1728,11 +1734,13 @@ impl Viewer {
                         ui.horizontal_wrapped(|ui| {
                             if ui
                                 .add(
-                                    egui::Button::new(ters_industry_ui_common::bold("Continue", 14.0))
-                                        .fill(theme::PANEL())
-                                        .stroke(egui::Stroke::new(2.0, theme::LINE()))
-                                        .corner_radius(egui::CornerRadius::same(16))
-                                        .min_size(egui::vec2(110.0, 46.0)),
+                                    egui::Button::new(ters_industry_ui_common::bold(
+                                        "Continue", 14.0,
+                                    ))
+                                    .fill(theme::PANEL())
+                                    .stroke(egui::Stroke::new(2.0, theme::LINE()))
+                                    .corner_radius(egui::CornerRadius::same(16))
+                                    .min_size(egui::vec2(110.0, 46.0)),
                                 )
                                 .clicked()
                             {

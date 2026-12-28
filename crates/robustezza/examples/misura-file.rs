@@ -7,9 +7,9 @@
 #![forbid(unsafe_code)]
 #![allow(missing_docs, clippy::unwrap_used)]
 
+use std::time::Duration;
 use ters_industry_robustezza::misura_file::{file_di_prova, prova, stampa};
 use ters_industry_robustezza::rete::Link;
-use std::time::Duration;
 
 #[tokio::main]
 async fn main() {

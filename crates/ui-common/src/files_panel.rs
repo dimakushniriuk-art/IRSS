@@ -5,8 +5,8 @@ use crate::ChatAction;
 use crate::link::FilesUi;
 use crate::theme;
 use egui::RichText;
-use ters_industry_files::{DirEntry, list_dir};
 use std::path::PathBuf;
+use ters_industry_files::{DirEntry, list_dir};
 
 /// Finestra del gestore file.
 #[derive(Debug)]

@@ -9,15 +9,15 @@ use crate::rete::{self, Accepted, Net, TechIdentity};
 use crate::viewer::{EndChoice, SessionInfo, Shared, Viewer, clock};
 use eframe::egui;
 use egui::{Color32, RichText};
-use ters_industry_hwkey_client::HwKey;
-use ters_industry_proto::Profile;
-use ters_industry_ui_common::art::{self, Icon};
-use ters_industry_ui_common::{bold, theme};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use ters_industry_hwkey_client::HwKey;
+use ters_industry_proto::Profile;
+use ters_industry_ui_common::art::{self, Icon};
+use ters_industry_ui_common::{bold, theme};
 
 /// Tempo del cliente per rispondere (come il centralino).
 const ANSWER_TIME: Duration = Duration::from_secs(120);
@@ -370,7 +370,12 @@ impl TechApp {
             language: acc.language.clone(),
         };
         let files_dir = ters_industry_ui_common::session_files_dir(cfg.files_dir());
-        let rec = ters_industry_ui_common::Recorder::new(acc.session_id, "tecnico", &acc.me, &acc.machine);
+        let rec = ters_industry_ui_common::Recorder::new(
+            acc.session_id,
+            "tecnico",
+            &acc.me,
+            &acc.machine,
+        );
         rec.event(&format!(
             "session opened with {}: {}",
             acc.machine,
@@ -554,8 +559,9 @@ impl TechApp {
                 session,
                 viewer: *v,
             });
-            self.ctx
-                .send_viewport_cmd(egui::ViewportCommand::Title("TERS Industry Technician".into()));
+            self.ctx.send_viewport_cmd(egui::ViewportCommand::Title(
+                "TERS Industry Technician".into(),
+            ));
         }
     }
 
@@ -740,7 +746,9 @@ impl TechApp {
                                             days.to_string(),
                                             egui::FontId::new(
                                                 18.0,
-                                                egui::FontFamily::Name(ters_industry_ui_common::BOLD.into()),
+                                                egui::FontFamily::Name(
+                                                    ters_industry_ui_common::BOLD.into(),
+                                                ),
                                             ),
                                             theme::TEXT(),
                                         );
@@ -1062,7 +1070,10 @@ impl TechApp {
             }
             ui.add_space(8.0);
             ui.label(bold(
-                self.tx_ui("Insert your TERS Industry key", "Inserisci la chiave TERS Industry"),
+                self.tx_ui(
+                    "Insert your TERS Industry key",
+                    "Inserisci la chiave TERS Industry",
+                ),
                 30.0,
             ));
             if let Some(e) = &err {
@@ -1263,7 +1274,10 @@ impl TechApp {
                 r.center(),
                 egui::Align2::CENTER_CENTER,
                 clock(left),
-                egui::FontId::new(30.0, egui::FontFamily::Name(ters_industry_ui_common::BOLD.into())),
+                egui::FontId::new(
+                    30.0,
+                    egui::FontFamily::Name(ters_industry_ui_common::BOLD.into()),
+                ),
                 theme::TEXT(),
             );
             ui.add_space(20.0);
@@ -1366,7 +1380,9 @@ fn path_art(
         if labels.is_some() { 16.0 } else { 13.0 },
         egui::FontFamily::Name(ters_industry_ui_common::BOLD.into()),
     );
-    let names = labels.map_or(["You", "TERS Industry broker", "Customer's machine"], |l| l.0);
+    let names = labels.map_or(["You", "TERS Industry broker", "Customer's machine"], |l| {
+        l.0
+    });
     for (i, n) in names.iter().enumerate() {
         p.text(
             egui::pos2(xs[i], y + radius + 12.0),

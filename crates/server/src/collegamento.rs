@@ -7,12 +7,12 @@ use crate::{
     AcceptedSession, Broker, BrokerError, DECISION_TIMEOUT, Id, Request, RequestState, RequestView,
     SESSION_LIVE,
 };
+use std::collections::HashMap;
 use ters_industry_core_crypto::{hex, sha256};
 use ters_industry_proto::{
     CertKind, Certificate, CodePart, ConnectRole, ConnectWait, ConsentGrant, PendingConnectView,
     Profile, SecretCode,
 };
-use std::collections::HashMap;
 
 /// Richiesta del nuovo collegamento, solo in RAM.
 #[derive(Debug, Clone)]

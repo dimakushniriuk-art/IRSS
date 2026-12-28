@@ -20,7 +20,7 @@ L’installazione sul PC Windows di Dima resta da collaudare. L’obiettivo clie
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `c42096aaf711fba94a3a9f0f57381ee03d81b9fa909f5521946d90250a44e7aa`
+- Impronta dei sorgenti: `53eddc53bea08e10cc6b6ee2f0a17c432169b4a8f329b9ab67c0191c0872ad5c`
 - Sorgenti: `crates/installer`, `crates/updater`, `crates/ca-tool`
 - Programmi: `ters-industry-installer`, `ters-industry-updater`, `ters-industry-ca-tool`
 

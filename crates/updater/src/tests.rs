@@ -44,7 +44,11 @@ fn installa_e_rifiuta_downgrade_e_ripetizione() {
     assert_eq!(m.version, Version(1, 2, 0));
     assert_eq!(inst.active(), Some(Version(1, 2, 0)));
     assert_eq!(
-        std::fs::read(inst.version_dir(m.version).join("ters-industry-technician.exe")).unwrap(),
+        std::fs::read(
+            inst.version_dir(m.version)
+                .join("ters-industry-technician.exe")
+        )
+        .unwrap(),
         b"programma nuovo"
     );
     // Lo stesso manifesto una seconda volta: rifiutato.
@@ -127,7 +131,11 @@ fn file_alterato_non_attiva_nulla() {
     let (d, key, bytes) = setup("2.0.0");
     let inst = Install::new(&d.path().join("inst"));
     let src = d.path().join("src");
-    std::fs::write(src.join("ters-industry-technician.exe"), b"programma alterato").unwrap();
+    std::fs::write(
+        src.join("ters-industry-technician.exe"),
+        b"programma alterato",
+    )
+    .unwrap();
     assert!(matches!(
         inst.apply(&bytes, &src, &policy(&key), NOW),
         Err(UpdateError::BadFile(n)) if n == "ters-industry-technician.exe"

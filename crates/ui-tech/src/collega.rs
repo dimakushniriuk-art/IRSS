@@ -3,6 +3,9 @@
 //! La finestra e il comando `collega` usano lo stesso flusso.
 
 use crate::rete::{Accepted, Channel, Net, TechIdentity};
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
 use ters_industry_core_crypto::{Signer, hex, random_bytes};
 use ters_industry_hwkey_client::sim::SimUsbKey;
 use ters_industry_hwkey_client::{HardwareKey, HwKey, InstallIdentity};
@@ -14,9 +17,6 @@ use ters_industry_transport::client_api::{call, login, server_now};
 use ters_industry_transport::{
     CloseReason, PeerIdentity, RelayClient, Role, establish_on_relay, run_session,
 };
-use std::path::Path;
-use std::sync::Arc;
-use std::time::Duration;
 use tokio::sync::mpsc;
 
 /// Identità aperta senza PIN, con installazione.
@@ -582,8 +582,8 @@ fn verify_customer(
         nonce,
         fields,
     );
-    let public =
-        ters_industry_core_crypto::PublicKey::from_sec1(&body.public_key).map_err(|e| e.to_string())?;
+    let public = ters_industry_core_crypto::PublicKey::from_sec1(&body.public_key)
+        .map_err(|e| e.to_string())?;
     if claim.verify(&public, hw_sig).is_err() && claim.verify_presence(&public, hw_sig).is_err() {
         return Err("identity rejected".into());
     }

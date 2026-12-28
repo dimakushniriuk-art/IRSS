@@ -5,6 +5,10 @@
 //!
 //! Tutto parte dalla macchina e va verso il centralino: nessuna porta aperta.
 
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 use ters_industry_hwkey_client::HwKey;
 use ters_industry_hwkey_client::sim::{CERT_FILE, SIM_DIR, SimUsbKey};
 use ters_industry_proto::{
@@ -14,10 +18,6 @@ use ters_industry_proto::{
 use ters_industry_transport::client_api::{call, login, server_now};
 use ters_industry_transport::{ApiClient, PeerIdentity, RelayClient, Role, establish_on_relay};
 use ters_industry_ui_common::testi::{EN, f1};
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 use tokio::sync::mpsc;
 
 /// Validità del codice di assistenza (secondi).
@@ -82,7 +82,10 @@ impl ters_industry_core_crypto::Signer for MachineIdentity {
         ters_industry_core_crypto::Signer::public_key(&self.key)
     }
 
-    fn sign_prehash(&self, digest: &[u8; 32]) -> Result<Vec<u8>, ters_industry_core_crypto::CryptoError> {
+    fn sign_prehash(
+        &self,
+        digest: &[u8; 32],
+    ) -> Result<Vec<u8>, ters_industry_core_crypto::CryptoError> {
         ters_industry_core_crypto::Signer::sign_prehash(&self.key, digest)
     }
 }
@@ -634,7 +637,9 @@ async fn party_round(
             // La chat e la finestra dicono «bloccato»: il filtro lo è già.
             let _ = p
                 .cmds
-                .send(UserCmd::Chat(ters_industry_ui_common::ChatAction::Control(false)))
+                .send(UserCmd::Chat(ters_industry_ui_common::ChatAction::Control(
+                    false,
+                )))
                 .await;
         }
         let listed_orgs: std::collections::HashMap<[u8; 16], String> = party
@@ -725,7 +730,8 @@ pub async fn keep_log(
             continue;
         }
         if let Some(log) = rec.snapshot("interrupted: last copy saved during the session")
-            && ters_industry_ui_common::save_log(&log, &id.key, &id.cert, Some(&audit), &logs_dir).is_ok()
+            && ters_industry_ui_common::save_log(&log, &id.key, &id.cert, Some(&audit), &logs_dir)
+                .is_ok()
         {
             saved = events;
         }
@@ -733,9 +739,9 @@ pub async fn keep_log(
 }
 
 fn read_audit(p: &Path) -> Result<ters_industry_core_crypto::PublicKey, String> {
-    std::fs::read(p)
-        .map_err(|e| e.to_string())
-        .and_then(|b| ters_industry_core_crypto::PublicKey::from_sec1(&b).map_err(|e| e.to_string()))
+    std::fs::read(p).map_err(|e| e.to_string()).and_then(|b| {
+        ters_industry_core_crypto::PublicKey::from_sec1(&b).map_err(|e| e.to_string())
+    })
 }
 
 /// Chiude il registro della sessione, lo salva (firmato e, con la chiave dei

@@ -45,7 +45,12 @@ impl Live {
     }
 
     /// Il centralino è in ascolto.
-    pub fn listening(&self, addr: String, dati: String, broker: Arc<Mutex<ters_industry_server::Broker>>) {
+    pub fn listening(
+        &self,
+        addr: String,
+        dati: String,
+        broker: Arc<Mutex<ters_industry_server::Broker>>,
+    ) {
         if let Ok(mut g) = self.inner.lock() {
             g.phase = Phase::Listening { addr, dati };
             g.broker = Some(broker);

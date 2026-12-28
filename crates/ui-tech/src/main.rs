@@ -105,7 +105,8 @@ fn gui(args: &[String]) -> Result<(), String> {
         };
         collega::open_tech(root, &net)?;
     }
-    let fonts = ters_industry_ui_common::system_fonts().ok_or("no system font found for the window")?;
+    let fonts =
+        ters_industry_ui_common::system_fonts().ok_or("no system font found for the window")?;
     let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     let handle = rt.handle().clone();
     let busy = std::sync::Arc::new(());
@@ -263,10 +264,10 @@ async fn headless(
     rejoin: Option<rete::TechRejoin>,
     presence: Option<std::sync::Arc<rete::TechIdentity>>,
 ) -> ters_industry_transport::CloseReason {
+    use std::sync::Arc;
     use ters_industry_transport::console::console_lines;
     use ters_industry_transport::{Event, Outgoing, run_session, while_disconnected};
     use ters_industry_ui_common::{ChatLink, parse_console};
-    use std::sync::Arc;
     use tokio::sync::mpsc;
     println!("Commands: text = chat · /lingua CODE · /invia PATH · /fine");
     let (out_tx, mut out_rx) = mpsc::channel(32);
@@ -403,9 +404,9 @@ fn windowed(
     rejoin: Option<rete::TechRejoin>,
     presence: Option<std::sync::Arc<rete::TechIdentity>>,
 ) -> Result<ters_industry_transport::CloseReason, String> {
+    use std::sync::{Arc, Mutex};
     use ters_industry_transport::Outgoing;
     use ters_industry_ui_common::system_fonts;
-    use std::sync::{Arc, Mutex};
     use viewer::{EndChoice, Shared, Viewer};
 
     /// La sola vista della sessione come programma.
@@ -444,7 +445,10 @@ fn windowed(
     let out_tx = running.out.clone();
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_title(format!("TERS Industry · {} · {}", info.customer, info.machine))
+            .with_title(format!(
+                "TERS Industry · {} · {}",
+                info.customer, info.machine
+            ))
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([520.0, 420.0]),
         ..Default::default()
@@ -491,8 +495,8 @@ async fn connect(
     ),
     String,
 > {
-    use ters_industry_proto::Profile;
     use std::path::PathBuf;
+    use ters_industry_proto::Profile;
 
     let opt = |n: &str| {
         args.iter()

@@ -12,9 +12,9 @@
 //!   La versione precedente resta su disco: nulla si perde se qualcosa fallisce.
 #![forbid(unsafe_code)]
 
-use ters_industry_core_crypto::{Domain, PublicKey, Signer, sha256};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use ters_industry_core_crypto::{Domain, PublicKey, Signer, sha256};
 
 pub mod fetch;
 

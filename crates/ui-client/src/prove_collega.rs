@@ -5,6 +5,9 @@
 use crate::collega;
 use crate::rete::Net;
 use crate::session::{Front, ScreenMode, UserCmd, machine_session, tech_input_recent};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use ters_industry_core_crypto::{Signer, SoftKey, hex, random_bytes, sha256};
 use ters_industry_hwkey_client::sim::SimUsbKey;
 use ters_industry_hwkey_client::{HardwareKey, HwKey, InstallIdentity};
@@ -19,9 +22,6 @@ use ters_industry_transport::{
     CloseReason, Outgoing, PeerIdentity, RelayClient, RelayServer, Role, ServerHandler,
     establish_on_relay, run_session,
 };
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
 const DAY: u64 = 86_400;
@@ -344,7 +344,8 @@ async fn tecnico_collega_on(
                             fields,
                         );
                         let public =
-                            ters_industry_core_crypto::PublicKey::from_sec1(&body.public_key).unwrap();
+                            ters_industry_core_crypto::PublicKey::from_sec1(&body.public_key)
+                                .unwrap();
                         if claim.verify(&public, &hw_sig).is_err() {
                             claim.verify_presence(&public, &hw_sig).unwrap();
                         }

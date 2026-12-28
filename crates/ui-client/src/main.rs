@@ -96,7 +96,8 @@ fn gui(args: &[String]) -> Result<(), String> {
         };
         collega::open_customer(root, &net)?;
     }
-    let fonts = ters_industry_ui_common::system_fonts().ok_or("no system font found for the window")?;
+    let fonts =
+        ters_industry_ui_common::system_fonts().ok_or("no system font found for the window")?;
     let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     let handle = rt.handle().clone();
     let options = eframe::NativeOptions {
@@ -155,6 +156,8 @@ fn ask(prompt: &str, timeout: std::time::Duration) -> Option<String> {
 
 #[cfg(feature = "sim-usb")]
 async fn run(args: &[String]) -> Result<(), String> {
+    use session::ScreenMode;
+    use std::time::Duration;
     use ters_industry_hwkey_client::sim::SimUsbKey;
     use ters_industry_hwkey_client::{HwKey, presence_check};
     use ters_industry_proto::{
@@ -163,8 +166,6 @@ async fn run(args: &[String]) -> Result<(), String> {
     };
     use ters_industry_transport::client_api::{call, login, server_now};
     use ters_industry_transport::{PeerIdentity, RelayClient, Role};
-    use session::ScreenMode;
-    use std::time::Duration;
 
     let opt = |n: &str| {
         args.iter()
@@ -244,14 +245,18 @@ async fn run(args: &[String]) -> Result<(), String> {
             let home = std::env::var_os("USERPROFILE")
                 .or_else(|| std::env::var_os("HOME"))
                 .unwrap_or_else(|| ".".into());
-            ters_industry_ui_common::session_files_dir(std::path::PathBuf::from(home).join("TERS-Industry-ricevuti"))
+            ters_industry_ui_common::session_files_dir(
+                std::path::PathBuf::from(home).join("TERS-Industry-ricevuti"),
+            )
         });
     let logs_dir = files_dir.join("registri-sessione");
     let audit = match opt("--chiave-registri") {
         Some(p) => Some(
             std::fs::read(&p)
                 .map_err(|e| e.to_string())
-                .and_then(|b| ters_industry_core_crypto::PublicKey::from_sec1(&b).map_err(|e| e.to_string()))
+                .and_then(|b| {
+                    ters_industry_core_crypto::PublicKey::from_sec1(&b).map_err(|e| e.to_string())
+                })
                 .map_err(|e| format!("--chiave-registri {p}: {e}"))?,
         ),
         None => None,
@@ -344,10 +349,15 @@ async fn run(args: &[String]) -> Result<(), String> {
         signer: &key,
         expect_subject: &technician,
     };
-    let channel =
-        ters_industry_transport::establish_on_relay(io, Role::Machine, session_id, &me, server_now(offset))
-            .await
-            .map_err(|e| e.to_string())?;
+    let channel = ters_industry_transport::establish_on_relay(
+        io,
+        Role::Machine,
+        session_id,
+        &me,
+        server_now(offset),
+    )
+    .await
+    .map_err(|e| e.to_string())?;
     let customer = cert.peek().map_err(|e| e.to_string())?.organization;
     rete::check_person(&channel.peer, &view.technician_org, &customer)?;
     println!("==============================================================");
@@ -450,7 +460,8 @@ async fn session_window(
     use std::sync::{Arc, Mutex};
     use window::{ClientShared, SessionApp, SessionView};
 
-    let fonts = ters_industry_ui_common::system_fonts().ok_or("no system font found for the window")?;
+    let fonts =
+        ters_industry_ui_common::system_fonts().ok_or("no system font found for the window")?;
     let shared = Arc::new(Mutex::new(ClientShared::default()));
     let (cmd_tx, cmds) = tokio::sync::mpsc::channel::<UserCmd>(64);
     let show = {
@@ -488,7 +499,9 @@ async fn session_window(
                             s.repaint();
                         }
                     })
-                        as Arc<dyn Fn(ters_industry_screen::SessionWant) + Send + Sync>)
+                        as Arc<
+                            dyn Fn(ters_industry_screen::SessionWant) + Send + Sync,
+                        >)
                 },
                 grant: None,
             },

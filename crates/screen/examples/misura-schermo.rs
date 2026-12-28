@@ -4,8 +4,8 @@
 #![forbid(unsafe_code)]
 #![allow(clippy::unwrap_used, missing_docs)]
 
-use ters_industry_screen::{Decoder, Encoder, Frame};
 use std::time::Instant;
+use ters_industry_screen::{Decoder, Encoder, Frame};
 
 /// Finestra con righe di testo e una finestra trascinata sopra uno sfondo.
 fn scena(w: u32, h: u32, t: u32, moving: bool) -> Frame {

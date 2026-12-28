@@ -3,11 +3,11 @@
 use crate::TransportError;
 use crate::tls::{ephemeral_cert, inner_client_config, server_config};
 use crate::wire::{self, Wire};
-use ters_industry_core_crypto::{Domain, Signer};
-use ters_industry_proto::{CertBody, CertKind, Certificate, RevocationList, TrustAnchor};
 use rustls::pki_types::ServerName;
 use std::sync::Arc;
 use std::time::Duration;
+use ters_industry_core_crypto::{Domain, Signer};
+use ters_industry_proto::{CertBody, CertKind, Certificate, RevocationList, TrustAnchor};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::mpsc;
 

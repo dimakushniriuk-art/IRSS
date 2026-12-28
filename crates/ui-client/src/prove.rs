@@ -6,6 +6,10 @@
 
 use crate::rete::{self, Answer, Code, Control, MachineIdentity, Net, Update};
 use crate::session::{Front, ScreenMode, UserCmd, machine_session, tech_input_recent};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use ters_industry_chat::ChatWire;
 use ters_industry_core_crypto::{Signer, SoftKey};
 use ters_industry_hwkey_client::sim::SimUsbKey;
@@ -20,10 +24,6 @@ use ters_industry_transport::{
     run_session,
 };
 use ters_industry_ui_common::ChatAction;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
 const DAY: u64 = 86_400;
@@ -154,7 +154,10 @@ async fn mondo() -> Mondo {
     );
 
     let centralino = Arc::new(Centralino {
-        broker: Mutex::new(ters_industry_server::Broker::new(anchor.clone(), crl.clone())),
+        broker: Mutex::new(ters_industry_server::Broker::new(
+            anchor.clone(),
+            crl.clone(),
+        )),
         avanti: AtomicI64::new(0),
     });
     let server = RelayServer::bind("127.0.0.1:0".parse().unwrap()).unwrap();
@@ -243,7 +246,15 @@ async fn chiedi(
     m: &Mondo,
     code: &str,
     profile: Profile,
-) -> Result<(RelayClient, ters_industry_transport::ApiClient, [u8; 16], [u8; 16]), String> {
+) -> Result<
+    (
+        RelayClient,
+        ters_industry_transport::ApiClient,
+        [u8; 16],
+        [u8; 16],
+    ),
+    String,
+> {
     let client = m.net.client().unwrap();
     let mut api = client.api().await.map_err(|e| e.to_string())?;
     let (token, _, _) = login(&mut api, &m.cert_tecnico, &m.tecnico, server_now(0)).await?;
@@ -263,7 +274,11 @@ async fn chiedi(
 }
 
 /// Stato della richiesta visto dal tecnico, finché il cliente risponde.
-async fn esito(api: &mut ters_industry_transport::ApiClient, token: [u8; 16], id: [u8; 16]) -> ApiState {
+async fn esito(
+    api: &mut ters_industry_transport::ApiClient,
+    token: [u8; 16],
+    id: [u8; 16],
+) -> ApiState {
     let t = Instant::now();
     loop {
         match call(api, &ApiRequest::RequestState { token, id })
@@ -425,7 +440,14 @@ fn avvia_tecnico(
     let (ev_tx, ev_rx) = mpsc::channel(256);
     let task = tokio::spawn(async move {
         let mut rx = out_rx;
-        run_session(ch, None, &mut rx, ev_tx, ters_industry_transport::Flow::new()).await
+        run_session(
+            ch,
+            None,
+            &mut rx,
+            ev_tx,
+            ters_industry_transport::Flow::new(),
+        )
+        .await
     });
     (out_tx, ev_rx, task)
 }
@@ -598,7 +620,10 @@ async fn rifiuto_poi_codice_riusato_rifiutato_e_codice_nuovo() {
     match cliente.next(5).await {
         Some(Update::Closed(msg)) => assert_eq!(
             msg,
-            ters_industry_ui_common::testi::f1(ters_industry_ui_common::testi::EN.hai_rifiutato, "Mario Rossi")
+            ters_industry_ui_common::testi::f1(
+                ters_industry_ui_common::testi::EN.hai_rifiutato,
+                "Mario Rossi"
+            )
         ),
         _ => panic!("il cliente non ha visto la chiusura"),
     }
@@ -1139,11 +1164,9 @@ async fn chiave_tolta_chiude_anche_gli_invitati_e_con_la_rete_ferma() {
     // Il primo tecnico sparisce: la macchina prova a riconnettersi.
     t1.abort();
     finche("riconnessione in corso", 20, || {
-        st.righe
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|l| matches!(l, ters_industry_ui_common::Line::System(t) if t.contains("reconnecting")))
+        st.righe.lock().unwrap().iter().any(
+            |l| matches!(l, ters_industry_ui_common::Line::System(t) if t.contains("reconnecting")),
+        )
     })
     .await;
     let t = Instant::now();
@@ -1438,9 +1461,15 @@ async fn reopen_tech(
         signer: &m.tecnico,
         expect_subject: "MAC-0001",
     };
-    ters_industry_transport::establish_on_relay(io, Role::Technician, session_id, &me, server_now(0))
-        .await
-        .unwrap()
+    ters_industry_transport::establish_on_relay(
+        io,
+        Role::Technician,
+        session_id,
+        &me,
+        server_now(0),
+    )
+    .await
+    .unwrap()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -1521,7 +1550,8 @@ async fn rec_prima_del_fotogramma_e_chat_file_non_sul_server() {
     while Instant::now() < until {
         if let Ok(Some(Event::Ctrl(b))) =
             tokio::time::timeout(Duration::from_millis(50), ev.recv()).await
-            && ters_industry_screen::ScreenCtrl::from_bytes(&b) == Some(ters_industry_screen::ScreenCtrl::RecordShown)
+            && ters_industry_screen::ScreenCtrl::from_bytes(&b)
+                == Some(ters_industry_screen::ScreenCtrl::RecordShown)
         {
             panic!("REC confermato prima di essere mostrato");
         }
@@ -1533,7 +1563,8 @@ async fn rec_prima_del_fotogramma_e_chat_file_non_sul_server() {
     while Instant::now() < fine {
         if let Ok(Some(Event::Ctrl(b))) =
             tokio::time::timeout(Duration::from_millis(100), ev.recv()).await
-            && ters_industry_screen::ScreenCtrl::from_bytes(&b) == Some(ters_industry_screen::ScreenCtrl::RecordShown)
+            && ters_industry_screen::ScreenCtrl::from_bytes(&b)
+                == Some(ters_industry_screen::ScreenCtrl::RecordShown)
         {
             visto = true;
             break;

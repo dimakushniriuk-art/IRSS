@@ -5,7 +5,8 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-const HELP: &str = "ters-industry-installer: installatore del pilota TERS Industry (anche senza firma)
+const HELP: &str =
+    "ters-industry-installer: installatore del pilota TERS Industry (anche senza firma)
 
 Uso:
   ters-industry-installer --origine DIR --destinazione DIR
@@ -91,7 +92,10 @@ fn run(args: &[String]) -> Result<(), String> {
     let stamp = dst.join("installato.txt");
     std::fs::write(
         &stamp,
-        format!("TERS Industry pilota\norigine {}\nfile {copied}\n", src.display()),
+        format!(
+            "TERS Industry pilota\norigine {}\nfile {copied}\n",
+            src.display()
+        ),
     )
     .map_err(|e| e.to_string())?;
     println!("Installati {copied} file in {}.", dst.display());
@@ -155,7 +159,10 @@ mod tests {
     }
 
     fn tempfile_dir(tag: &str) -> PathBuf {
-        let p = std::env::temp_dir().join(format!("ters-industry-installer-{tag}-{}", std::process::id()));
+        let p = std::env::temp_dir().join(format!(
+            "ters-industry-installer-{tag}-{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&p);
         std::fs::create_dir_all(&p).unwrap();
         p

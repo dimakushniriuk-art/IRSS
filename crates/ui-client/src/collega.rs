@@ -3,6 +3,10 @@
 //! La finestra e il comando `collega` usano lo stesso flusso.
 
 use crate::rete::{Channel, MachineIdentity, Net, Started};
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use ters_industry_core_crypto::{Signer, hex, random_bytes, sha256};
 use ters_industry_hwkey_client::sim::SimUsbKey;
 use ters_industry_hwkey_client::{HardwareKey, HwKey, InstallIdentity};
@@ -14,10 +18,6 @@ use ters_industry_transport::client_api::{call, login, server_now};
 use ters_industry_transport::{
     CloseReason, PeerIdentity, RelayClient, Role, establish_on_relay, run_session,
 };
-use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
 use tokio::sync::mpsc;
 
 /// Identità aperta senza PIN, con installazione.
@@ -308,7 +308,8 @@ pub async fn wait_for_window(
                 send(WindowUpdate::KeyRemoved);
                 return Err("customer key removed".into());
             }
-            let left = ters_industry_proto::connect::CODE_TTL_SECS.saturating_sub(born.elapsed().as_secs());
+            let left = ters_industry_proto::connect::CODE_TTL_SECS
+                .saturating_sub(born.elapsed().as_secs());
             if left == 0 || ctl.new_code.swap(false, Ordering::Relaxed) {
                 let _ = revoke(&mut api, token, &open, &first).await;
                 if left == 0 {
@@ -763,8 +764,8 @@ fn verify_technician(
         pending.nonce,
         fields,
     );
-    let public =
-        ters_industry_core_crypto::PublicKey::from_sec1(&body.public_key).map_err(|e| e.to_string())?;
+    let public = ters_industry_core_crypto::PublicKey::from_sec1(&body.public_key)
+        .map_err(|e| e.to_string())?;
     claim
         .verify(&public, &pending.hw_sig)
         .map_err(|_| "identity rejected".to_string())?;

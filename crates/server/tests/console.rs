@@ -45,7 +45,14 @@ fn login_console_con_chiave_non_con_password() {
     let ca = SoftKey::generate().unwrap();
     let admin = SoftKey::generate().unwrap();
     let mut broker = Broker::new(TrustAnchor::new(Env::Dev, &ca.public_key()), crl(&ca));
-    let cert = cert(&ca, CertKind::Administrator, &admin, "Dima", "TERS Industry", 9);
+    let cert = cert(
+        &ca,
+        CertKind::Administrator,
+        &admin,
+        "Dima",
+        "TERS Industry",
+        9,
+    );
     let challenge = broker.login_challenge(NOW).unwrap();
     let sig = admin.sign(Domain::AdminLogin, &challenge).unwrap();
     assert_eq!(
@@ -99,7 +106,14 @@ fn amministratore_non_fa_login_da_tecnico() {
     let ca = SoftKey::generate().unwrap();
     let admin = SoftKey::generate().unwrap();
     let mut broker = Broker::new(TrustAnchor::new(Env::Dev, &ca.public_key()), crl(&ca));
-    let cert = cert(&ca, CertKind::Administrator, &admin, "Dima", "TERS Industry", 9);
+    let cert = cert(
+        &ca,
+        CertKind::Administrator,
+        &admin,
+        "Dima",
+        "TERS Industry",
+        9,
+    );
     let challenge = broker.login_challenge(NOW).unwrap();
     let sig = admin.sign(Domain::TechLogin, &challenge).unwrap();
     assert!(broker.login(&cert, challenge, &sig, NOW).is_err());
@@ -286,9 +300,11 @@ async fn console_https_login_con_chiave() {
     let key_path = dir.join("console.key");
     std::fs::write(&cert_path, pem("CERTIFICATE", tls_cert.der())).unwrap();
     std::fs::write(&key_path, pem("PRIVATE KEY", &key_pair.serialize_der())).unwrap();
-    let tls =
-        ters_industry_server::web::tls_da_file(cert_path.to_str().unwrap(), key_path.to_str().unwrap())
-            .unwrap();
+    let tls = ters_industry_server::web::tls_da_file(
+        cert_path.to_str().unwrap(),
+        key_path.to_str().unwrap(),
+    )
+    .unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let console = std::sync::Arc::new(ters_industry_server::console::Console::new(
@@ -309,7 +325,14 @@ async fn console_https_login_con_chiave() {
     assert!(login.contains("Accesso con la chiave"), "{login}");
     assert!(!login.contains("password semplice"));
     let challenge = html_field(&login, "Sfida (valida 60 secondi): <code>");
-    let admin_cert = live_cert(&ca, CertKind::Administrator, &admin, "Dima", "TERS Industry", 9);
+    let admin_cert = live_cert(
+        &ca,
+        CertKind::Administrator,
+        &admin,
+        "Dima",
+        "TERS Industry",
+        9,
+    );
     let mut challenge_bytes = [0u8; 16];
     for (i, slot) in challenge_bytes.iter_mut().enumerate() {
         *slot = u8::from_str_radix(&challenge[i * 2..i * 2 + 2], 16).unwrap();
@@ -375,7 +398,8 @@ async fn console_di_prova(
     let (c, k) = (dir.join("console.pem"), dir.join("console.key"));
     std::fs::write(&c, pem("CERTIFICATE", tls_cert.der())).unwrap();
     std::fs::write(&k, pem("PRIVATE KEY", &key_pair.serialize_der())).unwrap();
-    let tls = ters_industry_server::web::tls_da_file(c.to_str().unwrap(), k.to_str().unwrap()).unwrap();
+    let tls =
+        ters_industry_server::web::tls_da_file(c.to_str().unwrap(), k.to_str().unwrap()).unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let broker = std::sync::Arc::new(std::sync::Mutex::new(broker));
@@ -431,7 +455,14 @@ async fn entra(
     ca: &SoftKey,
 ) -> String {
     let admin = SoftKey::generate().unwrap();
-    let cert = live_cert(ca, CertKind::Administrator, &admin, "Dima", "TERS Industry", 9);
+    let cert = live_cert(
+        ca,
+        CertKind::Administrator,
+        &admin,
+        "Dima",
+        "TERS Industry",
+        9,
+    );
     let ch = broker.lock().unwrap().login_challenge(now_unix()).unwrap();
     let sig = admin.sign(Domain::AdminLogin, &ch).unwrap();
     let body = format!(
@@ -481,7 +512,10 @@ async fn caricare_un_certificato_non_blocca_il_centralino() {
     let token = entra(addr, der.clone(), &broker, &ca).await;
     let k = SoftKey::generate().unwrap();
     let cert = live_cert(&ca, CertKind::Machine, &k, "MAC-7", "Cliente", 7);
-    let body = format!("cert={}", ters_industry_core_crypto::hex(&cert.to_bytes().unwrap()));
+    let body = format!(
+        "cert={}",
+        ters_industry_core_crypto::hex(&cert.to_bytes().unwrap())
+    );
     let r = risponde(
         addr,
         der,
@@ -501,7 +535,10 @@ async fn caricare_le_revoche_non_blocca_il_centralino_e_chiude_la_console_del_re
     let now = now_unix();
     // Il seriale 9 è quello dell'amministratore appena entrato.
     let nuovo = RevocationList::issue(Env::Dev, vec![[9; 16]], now, now + DAY, &ca).unwrap();
-    let body = format!("crl={}", ters_industry_core_crypto::hex(&nuovo.to_bytes().unwrap()));
+    let body = format!(
+        "crl={}",
+        ters_industry_core_crypto::hex(&nuovo.to_bytes().unwrap())
+    );
     let r = risponde(
         addr,
         der.clone(),

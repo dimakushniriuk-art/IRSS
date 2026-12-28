@@ -9,17 +9,17 @@ use crate::session::{Front, ScreenMode, UserCmd, machine_session};
 use crate::window::{ClientShared, EndChoice, SessionInfo, SessionView};
 use eframe::egui;
 use egui::RichText;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use ters_industry_hwkey_client::HwKey;
 use ters_industry_proto::ConsentGrant;
 use ters_industry_transport::client_api::server_now;
 use ters_industry_ui_common::art::{self, Icon};
 use ters_industry_ui_common::testi::{self, Testi, f1};
 use ters_industry_ui_common::{Recorder, bold, theme};
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
 /// Traduce gli avvisi della finestra, che arrivano in inglese dal collegamento.
@@ -508,7 +508,9 @@ impl ClientApp {
                         s.repaint();
                     }
                 })
-                    as Arc<dyn Fn(ters_industry_screen::SessionWant) + Send + Sync>)
+                    as Arc<
+                        dyn Fn(ters_industry_screen::SessionWant) + Send + Sync,
+                    >)
             };
             let front = Front {
                 cmds,

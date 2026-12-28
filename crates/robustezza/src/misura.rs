@@ -4,6 +4,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::rete::{self, Link};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use ters_industry_core_crypto::{Signer, SoftKey};
 use ters_industry_proto::{
     CertBody, CertKind, Certificate, Env, FORMAT_VERSION, RevocationList, TrustAnchor,
@@ -13,9 +16,6 @@ use ters_industry_transport::{
     Event, Flow, OpenRelay, Outgoing, PeerIdentity, RelayClient, RelayServer, Role,
     establish_on_relay, run_session,
 };
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
 pub(crate) const DAY: u64 = 86_400;

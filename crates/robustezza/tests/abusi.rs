@@ -2,10 +2,10 @@
 //! file ostili. Ogni prova descrive l'attacco che deve fallire.
 #![allow(clippy::unwrap_used, clippy::panic, missing_docs)]
 
-use ters_industry_core_crypto::{Signer, SoftKey};
-use ters_industry_proto::*;
 use proptest::prelude::*;
 use std::time::{Duration, Instant};
+use ters_industry_core_crypto::{Signer, SoftKey};
+use ters_industry_proto::*;
 
 const NOW: u64 = 1_800_000_000;
 const DAY: u64 = 86_400;
@@ -161,7 +161,10 @@ fn raffica_di_sfide_anonime_limitata() {
     for _ in 0..ters_industry_server::MAX_OPEN_CHALLENGES + 500 {
         b.login_challenge(NOW).unwrap();
     }
-    assert_eq!(b.open_challenges(), ters_industry_server::MAX_OPEN_CHALLENGES);
+    assert_eq!(
+        b.open_challenges(),
+        ters_industry_server::MAX_OPEN_CHALLENGES
+    );
     // Scadute le sfide, il centralino risponde di nuovo.
     assert!(
         b.login_challenge(NOW + ters_industry_server::LOGIN_CHALLENGE_TTL + 1)

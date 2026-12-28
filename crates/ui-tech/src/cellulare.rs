@@ -95,7 +95,8 @@ impl PhonePanel {
             return vec![ChatAction::PhoneState(true)];
         }
         if let Some(u) = &self.url {
-            let life = std::time::Duration::from_secs(ters_industry_phone::invito::DURATA_SECONDI - 30);
+            let life =
+                std::time::Duration::from_secs(ters_industry_phone::invito::DURATA_SECONDI - 30);
             if self.url_since.is_some_and(|t| t.elapsed() < life) {
                 return vec![ChatAction::PhoneInvite(u.clone())];
             }

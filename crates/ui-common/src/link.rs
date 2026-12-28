@@ -5,6 +5,10 @@
 use crate::report::{ReportContext, ReportData};
 use crate::testi::{self, Testi, f1};
 use crate::{ChatAction, Line, PhoneLine, is_image};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use ters_industry_chat::{
     Chat, ChatEvent, ChatWire, GUEST_IDS, ReportText, Side, Translated, has_safety_texts,
     safety_text,
@@ -12,10 +16,6 @@ use ters_industry_chat::{
 use ters_industry_files::{DirEntry, FileWorker, Notice, QueueItem, WorkerConfig};
 use ters_industry_translate::{Quality, Translation, Translator, lang_name};
 use ters_industry_transport::Outgoing;
-use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
-use std::thread::JoinHandle;
 use tokio::sync::mpsc;
 
 fn now() -> i64 {
@@ -1156,9 +1156,9 @@ pub fn parse_console(line: &str) -> Result<Option<ChatAction>, String> {
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
-    use ters_industry_translate::{Engine, Glossary, ModelStore, TranslateError};
     use std::path::Path;
     use std::time::Duration;
+    use ters_industry_translate::{Engine, Glossary, ModelStore, TranslateError};
 
     /// Motore finto: sostituisce parole note, il resto resta uguale.
     struct Fake(&'static [(&'static str, &'static str)]);

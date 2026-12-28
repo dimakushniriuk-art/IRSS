@@ -3,11 +3,11 @@
 use crate::{
     Broker, BrokerError, DECISION_TIMEOUT, Id, REQUEST_TTL, Request, RequestState, RequestView,
 };
+use std::io::{Read, Seek, SeekFrom};
 use ters_industry_core_crypto::random_nonce;
 use ters_industry_proto::{
     CertKind, MAX_TECHS, Participant, PartyOp, PartyView, Profile, invite_from_text, invite_to_text,
 };
-use std::io::{Read, Seek, SeekFrom};
 
 /// Validità di un invito (secondi).
 pub const INVITE_TTL: u64 = 10 * 60;

@@ -1,8 +1,8 @@
 //! Dati casuali contro ogni lettore di formati: nessun panico, solo errori.
 #![allow(clippy::unwrap_used, clippy::panic, missing_docs)]
 
-use ters_industry_proto::*;
 use proptest::prelude::*;
+use ters_industry_proto::*;
 
 fn cfg() -> ProptestConfig {
     ProptestConfig {

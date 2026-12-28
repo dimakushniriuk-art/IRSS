@@ -1,10 +1,10 @@
 //! Simulazione della chiave del tecnico con la stessa chiavetta USB del cliente.
 
 use crate::{TechKey, TechKeyError};
+use std::path::Path;
 use ters_industry_core_crypto::{CryptoError, PublicKey, Signer};
 use ters_industry_hwkey_client::HwKey;
 use ters_industry_hwkey_client::sim::SimUsbKey;
-use std::path::Path;
 
 /// Chiave simulata del tecnico.
 pub struct SimTechKey(SimUsbKey);

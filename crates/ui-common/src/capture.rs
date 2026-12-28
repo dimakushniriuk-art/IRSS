@@ -1,10 +1,10 @@
 //! Invio dello schermo dalla macchina, regolato dal flusso della sessione.
 
-use ters_industry_screen::{Encoder, FrameSource, MonitorInfo, ScreenCtrl};
-use ters_industry_transport::{Flow, Outgoing};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
+use ters_industry_screen::{Encoder, FrameSource, MonitorInfo, ScreenCtrl};
+use ters_industry_transport::{Flow, Outgoing};
 use tokio::sync::mpsc;
 
 /// Immagini al secondo massime.

@@ -735,7 +735,9 @@ mod tests {
             );
         }
         assert!(valid_phone_url("http://127.0.0.1:8080/t#1.a.b.c"));
-        assert!(valid_phone_url("https://ters-industry.example.com:8443/t#1.a.b.c"));
+        assert!(valid_phone_url(
+            "https://ters-industry.example.com:8443/t#1.a.b.c"
+        ));
         assert!(!valid_phone_url(&format!(
             "https://x/t#1.{}",
             "a".repeat(400)

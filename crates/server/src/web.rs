@@ -15,9 +15,9 @@ use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::Incoming;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
+use sha2::{Digest, Sha256};
 use ters_industry_transport::PhoneHub;
 use ters_industry_transport::telefono::ErroreTelefono;
-use sha2::{Digest, Sha256};
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 use tokio_rustls::TlsAcceptor;
@@ -331,7 +331,8 @@ async fn offerta(stato: &Stato, corpo: &[u8]) -> Result<String, ErroreTelefono> 
         .ok()
         .and_then(|b| b.try_into().ok())
         .ok_or(ErroreTelefono::Richiesta)?;
-    let mac = ters_industry_phone::invito::da_base64url(mac).map_err(|_| ErroreTelefono::Richiesta)?;
+    let mac =
+        ters_industry_phone::invito::da_base64url(mac).map_err(|_| ErroreTelefono::Richiesta)?;
     stato.hub.offerta(id, sdp.to_string(), mac).await
 }
 

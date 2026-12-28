@@ -6,9 +6,9 @@
 //! `registro.log`.
 
 use crate::{AcceptedSession, Assistance, Broker, Request, RequestState};
-use ters_industry_proto::{Certificate, NonceStore, Profile, RevocationList};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::path::{Path, PathBuf};
+use ters_industry_proto::{Certificate, NonceStore, Profile, RevocationList};
 
 /// Quante copie di sicurezza tenere in `backup/`.
 const KEEP_BACKUPS: usize = 14;
@@ -248,7 +248,8 @@ impl Store {
                         )
                         .map_err(|e| format!("migrazione certificati: {e}"))?;
                 }
-                ters_industry_proto::CertKind::Technician | ters_industry_proto::CertKind::Administrator => {
+                ters_industry_proto::CertKind::Technician
+                | ters_industry_proto::CertKind::Administrator => {
                     self.conn
                         .execute(
                             "INSERT OR REPLACE INTO tecnici

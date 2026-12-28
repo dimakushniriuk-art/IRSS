@@ -7,9 +7,11 @@
 mod config;
 mod window;
 
-use ters_industry_core_crypto::Signer;
-use ters_industry_proto::{Certificate, NonceStore, QrPolicy, RevocationList, SignedQr, TrustAnchor};
 use std::process::ExitCode;
+use ters_industry_core_crypto::Signer;
+use ters_industry_proto::{
+    Certificate, NonceStore, QrPolicy, RevocationList, SignedQr, TrustAnchor,
+};
 
 const HELP: &str = "ters-industry-server: centralino (fase 0)
 
@@ -147,9 +149,12 @@ pub(crate) fn start_with_config(cfg: &config::Config, live: &window::Live) -> Re
             key_path = std::path::PathBuf::from(format!("{}.key", cfg.cert_server.display()));
         }
         let names = vec![ters_industry_transport::relay::RELAY_NAME.to_string()];
-        let identity =
-            ters_industry_transport::RelayIdentity::load_or_create(&cfg.cert_server, &key_path, &names)
-                .map_err(|e| e.to_string())?;
+        let identity = ters_industry_transport::RelayIdentity::load_or_create(
+            &cfg.cert_server,
+            &key_path,
+            &names,
+        )
+        .map_err(|e| e.to_string())?;
         let server = ters_industry_transport::RelayServer::bind_identity(addr, &identity)
             .map_err(|e| e.to_string())?;
         let listen = server.local_addr().map_err(|e| e.to_string())?.to_string();
@@ -230,7 +235,8 @@ async fn accendi_telefono(
     let media: std::net::SocketAddr = format!("{bind_ip}:3478")
         .parse()
         .map_err(|_| "media: indirizzo non valido")?;
-    let tls = ters_industry_server::web::tls_da_file(&cert.to_string_lossy(), &key.to_string_lossy())?;
+    let tls =
+        ters_industry_server::web::tls_da_file(&cert.to_string_lossy(), &key.to_string_lossy())?;
     let hub = ters_industry_transport::PhoneHub::bind(media, None)
         .await
         .map_err(|e| e.to_string())?;
@@ -358,8 +364,9 @@ fn start(args: &[String]) -> Result<(), String> {
         if let Some(n) = opt(args, "--nome") {
             names.push(n);
         }
-        let identity = ters_industry_transport::RelayIdentity::load_or_create(&cert_path, &key_path, &names)
-            .map_err(|e| e.to_string())?;
+        let identity =
+            ters_industry_transport::RelayIdentity::load_or_create(&cert_path, &key_path, &names)
+                .map_err(|e| e.to_string())?;
         let server = ters_industry_transport::RelayServer::bind_identity(addr, &identity)
             .map_err(|e| e.to_string())?;
         println!(
@@ -555,7 +562,8 @@ fn verify_log(args: &[String]) -> Result<(), String> {
     let dati = std::path::PathBuf::from(
         opt(args, "--dati").ok_or_else(|| format!("manca --dati\n\n{HELP}"))?,
     );
-    let public = ters_industry_server::audit::load_seal_public(&dati.join("firme-registro.pub")).ok();
+    let public =
+        ters_industry_server::audit::load_seal_public(&dati.join("firme-registro.pub")).ok();
     let (n, _, f) = ters_industry_server::audit::verify_with_seals(
         &dati.join("registro.log"),
         &dati.join("registro.firme"),
@@ -639,15 +647,15 @@ fn verify_qr(args: &[String]) -> Result<(), String> {
 #[cfg(feature = "sim-usb")]
 mod demo {
     use super::*;
+    use std::path::PathBuf;
+    use std::sync::mpsc;
+    use std::time::Duration;
     use ters_industry_core_crypto::Domain;
     use ters_industry_core_crypto::Signer;
     use ters_industry_hwkey_client::sim::SimUsbKey;
     use ters_industry_hwkey_client::{HwKey, presence_check};
     use ters_industry_proto::{DecisionBody, FORMAT_VERSION, Profile, SignedDecision};
     use ters_industry_server::{Broker, DECISION_TIMEOUT, RequestState};
-    use std::path::PathBuf;
-    use std::sync::mpsc;
-    use std::time::Duration;
 
     fn req(args: &[String], n: &str) -> Result<String, String> {
         opt(args, n).ok_or_else(|| format!("manca {n}\n\n{HELP}"))
