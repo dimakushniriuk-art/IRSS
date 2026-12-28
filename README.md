@@ -1,8 +1,12 @@
-# IRSS: Industrial Remote Support System
+# TERS Industry
 
-Software di assistenza remota sicura per macchine industriali. Una sessione si apre solo con tre prove fisiche: la chiave hardware del cliente nella macchina, la chiave FIDO2 del tecnico e il clic «Accetta» del cliente. Nessuna porta in ascolto sulla macchina; il server fa da centralino e relay ma non legge i contenuti.
+**Technical Equipment Remote Support**
+
+TERS Industry è un software di assistenza remota sicura per macchine industriali. Una sessione si apre solo con tre prove fisiche: la chiave hardware del cliente nella macchina, la chiave FIDO2 del tecnico e il clic «Accetta» del cliente. Nessuna porta in ascolto sulla macchina; il server fa da centralino e relay ma non legge i contenuti.
 
 Codice 100% proprietario in Rust, sviluppato per la certificazione IEC 62443-4-1/4-2 e la conformità al Cyber Resilience Act.
+
+> Il vecchio nome IRSS (Industrial Remote Support System) è ancora in crate, comandi e script. Il cambio nel codice è un lavoro a parte: vedi il [registro delle decisioni](docs/decisioni.md).
 
 ## Documenti
 
