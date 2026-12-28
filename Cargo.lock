@@ -2715,312 +2715,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ters-industry-ca-tool"
-version = "0.0.0"
-dependencies = [
- "ciborium",
- "ters-industry-core-crypto",
- "ters-industry-hwkey-client",
- "ters-industry-proto",
- "ters-industry-updater",
- "serde",
- "serde_bytes",
- "zeroize",
-]
-
-[[package]]
-name = "ters-industry-chat"
-version = "0.0.0"
-dependencies = [
- "ciborium",
- "serde",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "ters-industry-core-crypto"
-version = "0.0.0"
-dependencies = [
- "aes-gcm",
- "getrandom 0.4.4",
- "hkdf",
- "p256",
- "sha2",
- "thiserror 2.0.21",
- "zeroize",
-]
-
-[[package]]
-name = "ters-industry-files"
-version = "0.0.0"
-dependencies = [
- "ciborium",
- "fs4",
- "lz4_flex",
- "serde",
- "serde_bytes",
- "sha2",
- "tempfile",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "ters-industry-hwkey-client"
-version = "0.0.0"
-dependencies = [
- "ciborium",
- "ters-industry-core-crypto",
- "ters-industry-proto",
- "serde",
- "serde_bytes",
- "thiserror 2.0.21",
- "zeroize",
-]
-
-[[package]]
-name = "ters-industry-hwkey-tech"
-version = "0.0.0"
-dependencies = [
- "ters-industry-core-crypto",
- "ters-industry-hwkey-client",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "ters-industry-input"
-version = "0.0.0"
-dependencies = [
- "ciborium",
- "enigo",
- "inputs",
- "ters-industry-proto",
- "serde",
- "thiserror 2.0.21",
- "winsafe",
-]
-
-[[package]]
-name = "ters-industry-installer"
-version = "0.0.0"
-
-[[package]]
-name = "ters-industry-phone"
-version = "0.0.0"
-dependencies = [
- "aes",
- "aes-gcm",
- "ctr",
- "dimpl",
- "getrandom 0.4.4",
- "hmac",
- "ters-industry-screen",
- "ters-industry-transport",
- "opus-rs",
- "rcgen",
- "serde_json",
- "sha1",
- "sha2",
- "str0m",
- "thiserror 2.0.21",
- "tokio",
- "vp8-decoder",
- "vp8-encoder",
-]
-
-[[package]]
-name = "ters-industry-proto"
-version = "0.0.0"
-dependencies = [
- "ciborium",
- "data-encoding",
- "ters-industry-core-crypto",
- "serde",
- "serde_bytes",
- "thiserror 2.0.21",
- "zeroize",
-]
-
-[[package]]
-name = "ters-industry-robustezza"
-version = "0.0.0"
-dependencies = [
- "ters-industry-chat",
- "ters-industry-core-crypto",
- "ters-industry-files",
- "ters-industry-input",
- "ters-industry-proto",
- "ters-industry-screen",
- "ters-industry-server",
- "ters-industry-translate",
- "ters-industry-transport",
- "ters-industry-ui-common",
- "ters-industry-updater",
- "lz4_flex",
- "proptest",
- "sha2",
- "tempfile",
- "tokio",
-]
-
-[[package]]
-name = "ters-industry-screen"
-version = "0.0.0"
-dependencies = [
- "ciborium",
- "enigo",
- "lz4_flex",
- "miniz_oxide 0.8.9",
- "serde",
- "serde_bytes",
- "thiserror 2.0.21",
- "vp8-decoder",
- "vp8-encoder",
- "xcap",
-]
-
-[[package]]
-name = "ters-industry-server"
-version = "0.0.0"
-dependencies = [
- "bytes",
- "eframe",
- "fs4",
- "http-body-util",
- "hyper",
- "hyper-util",
- "ters-industry-core-crypto",
- "ters-industry-hwkey-client",
- "ters-industry-phone",
- "ters-industry-proto",
- "ters-industry-transport",
- "rcgen",
- "rusqlite",
- "rustls",
- "serde_json",
- "sha2",
- "thiserror 2.0.21",
- "tokio",
- "tokio-rustls",
-]
-
-[[package]]
-name = "ters-industry-translate"
-version = "0.0.0"
-dependencies = [
- "candle-core",
- "candle-nn",
- "candle-transformers",
- "regex",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "thiserror 2.0.21",
- "unicode-normalization",
-]
-
-[[package]]
-name = "ters-industry-transport"
-version = "0.0.0"
-dependencies = [
- "aes-gcm",
- "bytes",
- "ciborium",
- "ters-industry-core-crypto",
- "ters-industry-proto",
- "quinn",
- "rcgen",
- "rustls",
- "serde",
- "serde_bytes",
- "thiserror 2.0.21",
- "tokio",
- "tokio-rustls",
-]
-
-[[package]]
-name = "ters-industry-client"
-version = "0.0.0"
-dependencies = [
- "eframe",
- "ters-industry-chat",
- "ters-industry-core-crypto",
- "ters-industry-files",
- "ters-industry-hwkey-client",
- "ters-industry-input",
- "ters-industry-proto",
- "ters-industry-screen",
- "ters-industry-server",
- "ters-industry-transport",
- "ters-industry-ui-common",
- "qrcodegen",
- "tempfile",
- "tokio",
- "winsafe",
-]
-
-[[package]]
-name = "ters-industry-ui-common"
-version = "0.0.0"
-dependencies = [
- "egui",
- "image",
- "ters-industry-chat",
- "ters-industry-core-crypto",
- "ters-industry-files",
- "ters-industry-proto",
- "ters-industry-screen",
- "ters-industry-translate",
- "ters-industry-transport",
- "jiff",
- "krilla",
- "rfd",
- "sha2",
- "skrifa 0.42.1",
- "tempfile",
- "tokio",
- "windows-registry",
-]
-
-[[package]]
-name = "ters-industry-technician"
-version = "0.0.0"
-dependencies = [
- "cpal",
- "eframe",
- "image",
- "ters-industry-chat",
- "ters-industry-core-crypto",
- "ters-industry-hwkey-client",
- "ters-industry-input",
- "ters-industry-phone",
- "ters-industry-proto",
- "ters-industry-screen",
- "ters-industry-translate",
- "ters-industry-transport",
- "ters-industry-ui-common",
- "rfd",
- "rqrr",
- "tempfile",
- "tokio",
-]
-
-[[package]]
-name = "ters-industry-updater"
-version = "0.0.0"
-dependencies = [
- "ciborium",
- "ters-industry-core-crypto",
- "ters-industry-proto",
- "ters-industry-transport",
- "serde",
- "serde_bytes",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
-]
-
-[[package]]
 name = "is"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5682,6 +5376,320 @@ dependencies = [
 ]
 
 [[package]]
+name = "ters-industry-ca-tool"
+version = "0.0.0"
+dependencies = [
+ "ciborium",
+ "serde",
+ "serde_bytes",
+ "ters-industry-core-crypto",
+ "ters-industry-hwkey-client",
+ "ters-industry-proto",
+ "ters-industry-updater",
+ "zeroize",
+]
+
+[[package]]
+name = "ters-industry-chat"
+version = "0.0.0"
+dependencies = [
+ "ciborium",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ters-industry-client"
+version = "0.0.0"
+dependencies = [
+ "eframe",
+ "qrcodegen",
+ "tempfile",
+ "ters-industry-chat",
+ "ters-industry-core-crypto",
+ "ters-industry-files",
+ "ters-industry-hwkey-client",
+ "ters-industry-input",
+ "ters-industry-proto",
+ "ters-industry-screen",
+ "ters-industry-server",
+ "ters-industry-transport",
+ "ters-industry-ui-common",
+ "tokio",
+ "winsafe",
+]
+
+[[package]]
+name = "ters-industry-core-crypto"
+version = "0.0.0"
+dependencies = [
+ "aes-gcm",
+ "getrandom 0.4.4",
+ "hkdf",
+ "p256",
+ "sha2",
+ "thiserror 2.0.21",
+ "zeroize",
+]
+
+[[package]]
+name = "ters-industry-files"
+version = "0.0.0"
+dependencies = [
+ "ciborium",
+ "fs4",
+ "lz4_flex",
+ "serde",
+ "serde_bytes",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ters-industry-hwkey-client"
+version = "0.0.0"
+dependencies = [
+ "ciborium",
+ "serde",
+ "serde_bytes",
+ "ters-industry-core-crypto",
+ "ters-industry-proto",
+ "thiserror 2.0.21",
+ "zeroize",
+]
+
+[[package]]
+name = "ters-industry-hwkey-tech"
+version = "0.0.0"
+dependencies = [
+ "ters-industry-core-crypto",
+ "ters-industry-hwkey-client",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ters-industry-input"
+version = "0.0.0"
+dependencies = [
+ "ciborium",
+ "enigo",
+ "inputs",
+ "serde",
+ "ters-industry-proto",
+ "thiserror 2.0.21",
+ "winsafe",
+]
+
+[[package]]
+name = "ters-industry-installer"
+version = "0.0.0"
+
+[[package]]
+name = "ters-industry-phone"
+version = "0.0.0"
+dependencies = [
+ "aes",
+ "aes-gcm",
+ "ctr",
+ "dimpl",
+ "getrandom 0.4.4",
+ "hmac",
+ "opus-rs",
+ "rcgen",
+ "serde_json",
+ "sha1",
+ "sha2",
+ "str0m",
+ "ters-industry-screen",
+ "ters-industry-transport",
+ "thiserror 2.0.21",
+ "tokio",
+ "vp8-decoder",
+ "vp8-encoder",
+]
+
+[[package]]
+name = "ters-industry-proto"
+version = "0.0.0"
+dependencies = [
+ "ciborium",
+ "data-encoding",
+ "serde",
+ "serde_bytes",
+ "ters-industry-core-crypto",
+ "thiserror 2.0.21",
+ "zeroize",
+]
+
+[[package]]
+name = "ters-industry-robustezza"
+version = "0.0.0"
+dependencies = [
+ "lz4_flex",
+ "proptest",
+ "sha2",
+ "tempfile",
+ "ters-industry-chat",
+ "ters-industry-core-crypto",
+ "ters-industry-files",
+ "ters-industry-input",
+ "ters-industry-proto",
+ "ters-industry-screen",
+ "ters-industry-server",
+ "ters-industry-translate",
+ "ters-industry-transport",
+ "ters-industry-ui-common",
+ "ters-industry-updater",
+ "tokio",
+]
+
+[[package]]
+name = "ters-industry-screen"
+version = "0.0.0"
+dependencies = [
+ "ciborium",
+ "enigo",
+ "lz4_flex",
+ "miniz_oxide 0.8.9",
+ "serde",
+ "serde_bytes",
+ "thiserror 2.0.21",
+ "vp8-decoder",
+ "vp8-encoder",
+ "xcap",
+]
+
+[[package]]
+name = "ters-industry-server"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "eframe",
+ "fs4",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "rcgen",
+ "rusqlite",
+ "rustls",
+ "serde_json",
+ "sha2",
+ "ters-industry-core-crypto",
+ "ters-industry-hwkey-client",
+ "ters-industry-phone",
+ "ters-industry-proto",
+ "ters-industry-transport",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+]
+
+[[package]]
+name = "ters-industry-servizio"
+version = "0.0.0"
+dependencies = [
+ "thiserror 2.0.21",
+ "windows-service",
+]
+
+[[package]]
+name = "ters-industry-technician"
+version = "0.0.0"
+dependencies = [
+ "cpal",
+ "eframe",
+ "image",
+ "rfd",
+ "rqrr",
+ "tempfile",
+ "ters-industry-chat",
+ "ters-industry-core-crypto",
+ "ters-industry-hwkey-client",
+ "ters-industry-input",
+ "ters-industry-phone",
+ "ters-industry-proto",
+ "ters-industry-screen",
+ "ters-industry-translate",
+ "ters-industry-transport",
+ "ters-industry-ui-common",
+ "tokio",
+]
+
+[[package]]
+name = "ters-industry-translate"
+version = "0.0.0"
+dependencies = [
+ "candle-core",
+ "candle-nn",
+ "candle-transformers",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.21",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "ters-industry-transport"
+version = "0.0.0"
+dependencies = [
+ "aes-gcm",
+ "bytes",
+ "ciborium",
+ "quinn",
+ "rcgen",
+ "rustls",
+ "serde",
+ "serde_bytes",
+ "ters-industry-core-crypto",
+ "ters-industry-proto",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+]
+
+[[package]]
+name = "ters-industry-ui-common"
+version = "0.0.0"
+dependencies = [
+ "egui",
+ "image",
+ "jiff",
+ "krilla",
+ "rfd",
+ "sha2",
+ "skrifa 0.42.1",
+ "tempfile",
+ "ters-industry-chat",
+ "ters-industry-core-crypto",
+ "ters-industry-files",
+ "ters-industry-proto",
+ "ters-industry-screen",
+ "ters-industry-translate",
+ "ters-industry-transport",
+ "tokio",
+ "windows-registry",
+]
+
+[[package]]
+name = "ters-industry-updater"
+version = "0.0.0"
+dependencies = [
+ "ciborium",
+ "serde",
+ "serde_bytes",
+ "tempfile",
+ "ters-industry-core-crypto",
+ "ters-industry-proto",
+ "ters-industry-transport",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
 name = "thiserror"
 version = "1.0.69"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6762,6 +6770,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a02baed928b12dbc90e3a37d1504af179d275e13427510f6bcded0607c9251a7"
 dependencies = [
  "windows-link 0.101.0",
+]
+
+[[package]]
+name = "windows-service"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "857224b3b211c6f3616921f081ee54721ee3ad2ace2fac6a6337e032f7b4dcf2"
+dependencies = [
+ "bitflags 2.13.2",
+ "widestring",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -1,0 +1,230 @@
+//! Binario del servizio TERS Industry. Senza argomenti parte come servizio.
+//! Comandi: `query`, `install`, `remove`. Niente rete.
+#![forbid(unsafe_code)]
+
+use std::process::ExitCode;
+use ters_industry_servizio::NOME_SERVIZIO;
+#[cfg(windows)]
+use ters_industry_servizio::NOME_VISIBILE;
+
+const HELP: &str = "ters-industry-servizio: Windows service (session 0, no network)
+
+Commands:
+  (none)
+      run as a Windows service (Service Control Manager)
+  query
+      print whether the service is installed
+  install
+      install as LocalSystem, automatic, no network. Requires administrator.
+      Not used by the test package.
+  remove
+      stop and delete the service. Requires administrator.
+";
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        println!("{HELP}");
+        return ExitCode::SUCCESS;
+    }
+    match args.first().map(String::as_str) {
+        None => avvia_servizio(),
+        Some("query") => query(),
+        Some("install") => installa(),
+        Some("remove") => rimuovi(),
+        Some(altro) => {
+            eprintln!("comando sconosciuto: {altro}");
+            eprintln!("{HELP}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn avvia_servizio() -> ExitCode {
+    eprintln!("ters-industry-servizio gira solo su Windows");
+    ExitCode::from(1)
+}
+
+#[cfg(not(windows))]
+fn query() -> ExitCode {
+    println!("{NOME_SERVIZIO}: non installato (non Windows)");
+    ExitCode::SUCCESS
+}
+
+#[cfg(not(windows))]
+fn installa() -> ExitCode {
+    eprintln!("install solo su Windows");
+    ExitCode::from(1)
+}
+
+#[cfg(not(windows))]
+fn rimuovi() -> ExitCode {
+    eprintln!("remove solo su Windows");
+    ExitCode::from(1)
+}
+
+#[cfg(windows)]
+fn avvia_servizio() -> ExitCode {
+    windows_run::avvia()
+}
+
+#[cfg(windows)]
+fn query() -> ExitCode {
+    match windows_run::stato() {
+        Ok(s) => {
+            println!("{NOME_SERVIZIO}: {s}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+#[cfg(windows)]
+fn installa() -> ExitCode {
+    match windows_run::installa() {
+        Ok(()) => {
+            println!("installato {NOME_VISIBILE} ({NOME_SERVIZIO})");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+#[cfg(windows)]
+fn rimuovi() -> ExitCode {
+    match windows_run::rimuovi() {
+        Ok(()) => {
+            println!("rimosso {NOME_SERVIZIO}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+#[cfg(windows)]
+mod windows_run {
+    use super::*;
+    use std::ffi::OsString;
+    use std::time::Duration;
+    use windows_service::service::{
+        ServiceAccess, ServiceControl, ServiceControlAccept, ServiceErrorControl, ServiceExitCode,
+        ServiceInfo, ServiceStartType, ServiceState, ServiceStatus, ServiceType,
+    };
+    use windows_service::service_control_handler::{self, ServiceControlHandlerResult};
+    use windows_service::service_dispatcher;
+    use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
+    use windows_service::{Error, define_windows_service};
+
+    const TIPO: ServiceType = ServiceType::OWN_PROCESS;
+
+    define_windows_service!(ffi_service_main, servizio_main);
+
+    pub fn avvia() -> ExitCode {
+        match service_dispatcher::start(NOME_SERVIZIO, ffi_service_main) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::from(1)
+            }
+        }
+    }
+
+    fn servizio_main(_args: Vec<OsString>) {
+        let _ = esegui();
+    }
+
+    fn esegui() -> Result<(), Error> {
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        let event_handler = move |control| -> ServiceControlHandlerResult {
+            match control {
+                ServiceControl::Stop => {
+                    let _ = tx.send(());
+                    ServiceControlHandlerResult::NoError
+                }
+                ServiceControl::Interrogate => ServiceControlHandlerResult::NoError,
+                _ => ServiceControlHandlerResult::NotImplemented,
+            }
+        };
+        let stato = service_control_handler::register(NOME_SERVIZIO, event_handler)?;
+        stato.set_service_status(ServiceStatus {
+            service_type: TIPO,
+            current_state: ServiceState::Running,
+            controls_accepted: ServiceControlAccept::STOP,
+            exit_code: ServiceExitCode::Win32(0),
+            checkpoint: 0,
+            wait_hint: Duration::default(),
+            process_id: None,
+        })?;
+        let _ = rx.recv();
+        stato.set_service_status(ServiceStatus {
+            service_type: TIPO,
+            current_state: ServiceState::Stopped,
+            controls_accepted: ServiceControlAccept::empty(),
+            exit_code: ServiceExitCode::Win32(0),
+            checkpoint: 0,
+            wait_hint: Duration::default(),
+            process_id: None,
+        })?;
+        Ok(())
+    }
+
+    pub fn stato() -> Result<String, String> {
+        let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
+            .map_err(|e| e.to_string())?;
+        match manager.open_service(NOME_SERVIZIO, ServiceAccess::QUERY_STATUS) {
+            Ok(svc) => {
+                let s = svc.query_status().map_err(|e| e.to_string())?;
+                Ok(format!("{:?}", s.current_state))
+            }
+            Err(_) => Ok("non installato".into()),
+        }
+    }
+
+    pub fn installa() -> Result<(), String> {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let manager = ServiceManager::local_computer(
+            None::<&str>,
+            ServiceManagerAccess::CONNECT | ServiceManagerAccess::CREATE_SERVICE,
+        )
+        .map_err(|e| e.to_string())?;
+        let info = ServiceInfo {
+            name: OsString::from(NOME_SERVIZIO),
+            display_name: OsString::from(NOME_VISIBILE),
+            service_type: TIPO,
+            start_type: ServiceStartType::AutoStart,
+            error_control: ServiceErrorControl::Normal,
+            executable_path: exe,
+            launch_arguments: vec![],
+            dependencies: vec![],
+            account_name: None,
+            account_password: None,
+        };
+        let _svc = manager
+            .create_service(&info, ServiceAccess::QUERY_STATUS)
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    pub fn rimuovi() -> Result<(), String> {
+        let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
+            .map_err(|e| e.to_string())?;
+        let svc = manager
+            .open_service(
+                NOME_SERVIZIO,
+                ServiceAccess::QUERY_STATUS | ServiceAccess::STOP | ServiceAccess::DELETE,
+            )
+            .map_err(|_| "non installato".to_string())?;
+        let _ = svc.stop();
+        svc.delete().map_err(|e| e.to_string())
+    }
+}
