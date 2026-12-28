@@ -1,6 +1,6 @@
 # Registro di sessione e rapporto PDF
 
-Ogni capo scrive un registro di sessione firmato e cifrato. Il centralino lo conserva senza leggerlo: in console si vedono solo nome, dimensione e SHA-256. `irss-ca-tool leggi-registro` apre un registro con la chiave dei registri.
+Ogni capo scrive un registro di sessione firmato e cifrato e lo tiene sul proprio PC. Il centralino non conserva i registri nuovi: di ogni assistenza restano tecnico, cliente, macchina, inizio e fine. I registri già presenti sul centralino non si cancellano; in console se ne vedono solo nome, dimensione e SHA-256. `irss-ca-tool leggi-registro` apre un registro con la chiave dei registri.
 
 Il registro contiene gli eventi e il testo dei messaggi, i file con dimensione, durata e SHA-256, la durata della sessione. Durante la sessione se ne salva una copia firmata ogni 10 secondi: togliere la chiave o chiudere il programma non lo fa perdere.
 
@@ -34,7 +34,7 @@ La prova a vista del PDF su Windows resta a Dima.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `afcd6f0ffdefaada749955237d04d5b730abbd54a3a5e30d792b78b0162f58a7`
+- Impronta dei sorgenti: `21fa15137da2927a0e2afe8d61b6a4dcfcdc78839f771267416442a210b9e939`
 - Sorgenti: `crates/ui-common/src/report.rs`, `crates/ca-tool`, `crates/server`
 - Programmi: `irss-ca-tool`, `irss-server`
 

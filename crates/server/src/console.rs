@@ -567,13 +567,32 @@ fn registro(c: &Console, who: &str) -> String {
         .into_iter()
         .map(|(n, h, s)| format!("<li>{} · {} · {}</li>", esc(&n), esc(&h), esc(&s)))
         .collect::<String>();
+    let aiuti = {
+        let rows: Vec<Vec<String>> = broker(c)
+            .assistances_view()
+            .into_iter()
+            .map(|a| {
+                vec![
+                    a.technician,
+                    a.customer,
+                    a.machine,
+                    a.started.to_string(),
+                    a.ended
+                        .map(|t| t.to_string())
+                        .unwrap_or_else(|| "aperta".into()),
+                ]
+            })
+            .collect();
+        tabella(&["Tecnico", "Cliente", "Macchina", "Inizio", "Fine"], &rows)
+    };
     pagina(
         "Registro",
         &format!(
             "<p>{}</p>\
              <p><a href=\"/console/registro/esporta\">Esporta per un controllo</a> · il registro non si modifica.</p>\
              <h2>Ultimi eventi del centralino</h2>{}\
-             <h2>Registri di sessione conservati (solo impronta)</h2><ul>{logs}</ul>",
+             <h2>Assistenze (tecnico, cliente, macchina, inizio, fine)</h2>{aiuti}\
+             <h2>Registri di sessione già conservati (solo impronta)</h2><ul>{logs}</ul>",
             esc(&verifica),
             tabella(&["Quando", "Evento"], &rows)
         ),

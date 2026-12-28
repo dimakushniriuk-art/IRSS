@@ -89,6 +89,9 @@ pub enum BrokerError {
     /// Registro della sessione già consegnato da questo capo.
     #[error("session log already stored")]
     LogAlreadyStored,
+    /// I registri completi di sessione non si conservano più sul centralino.
+    #[error("session log is not kept on the broker")]
+    LogNotKept,
     /// Registro della sessione non salvabile.
     #[error("session log not saved: {0}")]
     LogStorage(String),
@@ -239,6 +242,8 @@ pub struct Broker {
     crl_refused: Option<Vec<u8>>,
     /// Un solo centralino per cartella dati.
     _lock: Option<std::fs::File>,
+    /// Assistenze: tecnico, cliente, macchina, inizio e fine. Non si cancellano.
+    pub(crate) assistances: HashMap<Id, Assistance>,
     /// Codici del nuovo collegamento: solo RAM.
     pub(crate) codes: irss_proto::CodeBook,
     /// Prima parte → macchina che l'ha registrata.
@@ -253,13 +258,28 @@ pub struct Broker {
     pub(crate) connects: HashMap<Id, collegamento::LiveConnect>,
 }
 
-/// Sessione accettata: chi può consegnarne il registro (per 7 giorni).
+/// Sessione accettata: chi poteva consegnarne il registro (per 7 giorni).
 #[derive(Debug, Clone)]
 pub(crate) struct AcceptedSession {
     pub(crate) machine: String,
     pub(crate) technician: String,
     pub(crate) at: u64,
     pub(crate) stored: [bool; 2],
+}
+
+/// Ciò che resta di un'assistenza sul centralino.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Assistance {
+    /// Nome del tecnico.
+    pub technician: String,
+    /// Cliente.
+    pub customer: String,
+    /// Macchina.
+    pub machine: String,
+    /// Inizio (secondi Unix).
+    pub started: u64,
+    /// Fine, se la sessione è chiusa.
+    pub ended: Option<u64>,
 }
 
 /// Eventi tenuti in memoria (su disco restano tutti).
@@ -285,6 +305,7 @@ impl Broker {
             audit: AuditLog::memory(),
             audit_ok: true,
             accepted: HashMap::new(),
+            assistances: HashMap::new(),
             logs_dir: None,
             store: None,
             blocks: HashMap::new(),
@@ -384,16 +405,6 @@ impl Broker {
         }
     }
 
-    fn remember_log(&mut self, session: &Id, role: &str, hash: &[u8; 32], path: &Path, now: u64) {
-        let Some(mut store) = self.store.take() else {
-            return;
-        };
-        if store.remember_log(session, role, hash, path, now).is_err() {
-            self.store_ok = false;
-        }
-        self.store = Some(store);
-    }
-
     /// Copia di sicurezza dell'archivio (tiene le ultime 14).
     pub fn backup(&mut self, now: u64) -> Result<std::path::PathBuf, String> {
         let Some(store) = self.store.as_ref() else {
@@ -434,7 +445,7 @@ impl Broker {
             .filter_map(|(id, r)| Some((*id, why(r)?)))
             .collect();
         for (id, why) in &ids {
-            self.shut(id);
+            self.shut(id, now);
             self.record(
                 now,
                 format!("sessione {} chiusa dal centralino: {why}", hex(id)),
@@ -446,13 +457,15 @@ impl Broker {
     /// Segna chiusa una sessione e sistema la stanza. Nel vecchio invito la
     /// sessione del primo tecnico tiene i colleghi. Nel nuovo collegamento
     /// esce solo chi chiude; la stanza resta finché c'è qualcuno.
-    pub(crate) fn shut(&mut self, session: &Id) {
+    pub(crate) fn shut(&mut self, session: &Id, now: u64) {
         let Some(r) = self.requests.get_mut(session) else {
             return;
         };
         r.closed = true;
         let technician = r.view.technician.clone();
-        if let Some(room_id) = r.room {
+        let room = r.room;
+        self.note_assistance_end(session, now);
+        if let Some(room_id) = room {
             let empty = if let Some(room) = self.rooms.get_mut(&room_id) {
                 room.members.retain(|m| m.session_id != *session);
                 if room.commander.as_deref() == Some(technician.as_str()) {
@@ -479,13 +492,20 @@ impl Broker {
             }
             return;
         }
-        for r in self.requests.values_mut() {
-            if r.room == Some(*session) {
+        let guests: Vec<Id> = self
+            .requests
+            .iter()
+            .filter(|(_, r)| r.room == Some(*session))
+            .map(|(id, _)| *id)
+            .collect();
+        for id in guests {
+            if let Some(r) = self.requests.get_mut(&id) {
                 r.closed = true;
                 if r.state == RequestState::Pending {
                     r.state = RequestState::Cancelled;
                 }
             }
+            self.note_assistance_end(&id, now);
         }
         self.rooms.remove(session);
     }
@@ -857,8 +877,8 @@ impl Broker {
         }
     }
 
-    /// Conserva il registro (cifrato) di una sessione consegnato da uno dei
-    /// due capi. Il centralino controlla solo chi lo consegna, non lo legge.
+    /// Un registro nuovo non si conserva. Il centralino controlla solo chi
+    /// lo consegna; i registri già sul disco restano.
     pub fn store_log(
         &mut self,
         token: &Id,
@@ -938,43 +958,61 @@ impl Broker {
             .accepted
             .get(&sealed.session)
             .ok_or(BrokerError::UnknownRequest)?;
-        let (slot, owner) = match (me.kind, sealed.role.as_str()) {
-            (CertKind::Technician, "tecnico") => (0, &acc.technician),
-            (CertKind::Machine, "cliente") => (1, &acc.machine),
+        let (owner,) = match (me.kind, sealed.role.as_str()) {
+            (CertKind::Technician, "tecnico") => (&acc.technician,),
+            (CertKind::Machine, "cliente") => (&acc.machine,),
             _ => return Err(BrokerError::WrongRole),
         };
         if *owner != me.subject {
             return Err(BrokerError::NotAuthorized);
         }
-        if acc.stored[slot] {
-            return Err(BrokerError::LogAlreadyStored);
+        let _ = (bytes, now);
+        // I registri già sul disco restano. Quelli nuovi non si scrivono.
+        Err(BrokerError::LogNotKept)
+    }
+
+    /// Registra l'inizio di un'assistenza. Non sovrascrive una riga già chiusa.
+    pub(crate) fn note_assistance_start(
+        &mut self,
+        session: Id,
+        machine: &str,
+        technician: &str,
+        now: u64,
+    ) {
+        if self.assistances.contains_key(&session) {
+            return;
         }
-        let hash = irss_core_crypto::sha256(bytes);
-        let mut log_path = None;
-        if let Some(dir) = &self.logs_dir {
-            std::fs::create_dir_all(dir).map_err(|e| BrokerError::LogStorage(e.to_string()))?;
-            let path = dir.join(format!("{}-{}.irsslog", hex(&sealed.session), sealed.role));
-            std::fs::write(&path, bytes).map_err(|e| BrokerError::LogStorage(e.to_string()))?;
-            log_path = Some(path);
-        }
-        if let Some(a) = self.accepted.get_mut(&sealed.session) {
-            a.stored[slot] = true;
-        }
-        if let Some(path) = log_path {
-            self.remember_log(&sealed.session, &sealed.role, &hash, &path, now);
-        }
-        self.record(
-            now,
-            format!(
-                "registro di sessione {} conservato ({} {}, SHA-256 {})",
-                hex(&sealed.session),
-                sealed.role,
-                me.subject,
-                hex(&hash)
-            ),
+        let customer = self
+            .machines
+            .get(machine)
+            .and_then(|c| c.peek().ok())
+            .map(|b| b.organization)
+            .unwrap_or_default();
+        self.assistances.insert(
+            session,
+            Assistance {
+                technician: technician.to_owned(),
+                customer,
+                machine: machine.to_owned(),
+                started: now,
+                ended: None,
+            },
         );
-        self.persist_or_flag();
-        Ok(hash)
+    }
+
+    fn note_assistance_end(&mut self, session: &Id, now: u64) {
+        if let Some(a) = self.assistances.get_mut(session)
+            && a.ended.is_none()
+        {
+            a.ended = Some(now);
+        }
+    }
+
+    /// Assistenze conservate: tecnico, cliente, macchina, inizio e fine.
+    pub fn assistances_view(&self) -> Vec<Assistance> {
+        let mut v: Vec<_> = self.assistances.values().cloned().collect();
+        v.sort_by(|a, b| a.started.cmp(&b.started).then(a.machine.cmp(&b.machine)));
+        v
     }
 
     /// Richiesta in attesa per una macchina (la mostra la finestra «Accetta»).
@@ -1058,6 +1096,9 @@ impl Broker {
                         stored: [false; 2],
                     },
                 );
+                let machine = r.machine.clone();
+                let technician = r.view.technician.clone();
+                self.note_assistance_start(body.request_id, &machine, &technician, now);
             }
         }
         self.persist_or_flag();
@@ -1235,7 +1276,7 @@ impl Broker {
             (why, save)
         };
         if let Some(why) = close {
-            self.shut(session);
+            self.shut(session, now);
             self.record(
                 now,
                 format!("sessione {} chiusa dal centralino: {why}", hex(session)),
@@ -1286,9 +1327,9 @@ impl Broker {
         // La macchina chiude tutta la stanza. Un tecnico chiude solo il suo
         // collegamento; nel vecchio invito il primo tecnico chiude i colleghi.
         if who.kind == CertKind::Machine {
-            self.shut(&room);
+            self.shut(&room, now);
         }
-        self.shut(session);
+        self.shut(session, now);
         self.record(
             now,
             format!("sessione {} chiusa da {}", hex(session), who.subject),
@@ -1824,7 +1865,7 @@ impl Broker {
         if !matches!(r.state, RequestState::Accepted { .. }) {
             return Err(BrokerError::UnknownRequest);
         }
-        self.shut(session);
+        self.shut(session, now);
         self.record(
             now,
             format!("sessione {} chiusa dalla console", hex(session)),

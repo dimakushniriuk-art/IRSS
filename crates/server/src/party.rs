@@ -446,7 +446,7 @@ impl Broker {
                     .member_session(&room_id, &who.subject)
                     .unwrap_or(room_id);
                 if own != room_id {
-                    self.shut(&own);
+                    self.shut(&own, now);
                     self.record(
                         now,
                         format!("{} passa la sessione a {to} e esce", who.subject),
@@ -515,7 +515,7 @@ impl Broker {
                 let Some(session_id) = self.member_session(&room_id, &target) else {
                     return self.fail(now, "comando", BrokerError::NotInRoom);
                 };
-                self.shut(&session_id);
+                self.shut(&session_id, now);
                 self.record(now, format!("l'operatore caccia {target} dalla sessione"));
             }
         }

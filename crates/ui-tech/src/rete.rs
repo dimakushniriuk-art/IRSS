@@ -9,7 +9,7 @@ use irss_proto::{
     ApiRequest, ApiResponse, ApiState, CertBody, CertKind, Certificate, Profile, RevocationList,
     TrustAnchor,
 };
-use irss_transport::client_api::{call, login, send_pending_logs, server_now};
+use irss_transport::client_api::{call, login, server_now};
 use irss_transport::{
     CloseReason, Event, Outgoing, PeerIdentity, RelayClient, Role, establish_on_relay, run_session,
     while_disconnected,
@@ -662,6 +662,9 @@ pub fn start_session(
                                             s.decoder.reset();
                                         }
                                     }
+                                    irss_screen::ScreenCtrl::RecordShown => {
+                                        s.record_acks = s.record_acks.saturating_add(1);
+                                    }
                                     _ => {}
                                 }
                             }
@@ -818,21 +821,7 @@ pub async fn finish_log(
         Ok((p, msg)) => msgs.push(format!("{msg} ({})", p.display())),
         Err(e) => msgs.push(format!("Session log not saved: {e}")),
     }
-    if audit.is_none() {
-        return msgs;
-    }
-    let sent = async {
-        let mut api = client.api().await.map_err(|e| e.to_string())?;
-        let (token, _, _) = login(&mut api, &id.cert, &id.key, server_now(0)).await?;
-        Ok::<_, String>(send_pending_logs(&mut api, token, &dir).await)
-    }
-    .await;
-    match sent {
-        Ok(m) => msgs.extend(m),
-        Err(e) => msgs.push(format!(
-            "Log not delivered now ({e}): retrying at the next session."
-        )),
-    }
+    let _ = (client, audit);
     msgs
 }
 

@@ -5,7 +5,7 @@
 //! restano file in `registri-sessione/`. Il registro eventi a catena resta
 //! `registro.log`.
 
-use crate::{AcceptedSession, Broker, Request, RequestState};
+use crate::{AcceptedSession, Assistance, Broker, Request, RequestState};
 use irss_proto::{Certificate, NonceStore, Profile, RevocationList};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::path::{Path, PathBuf};
@@ -82,6 +82,14 @@ CREATE TABLE IF NOT EXISTS blocchi (
     soggetto TEXT PRIMARY KEY,
     motivo TEXT NOT NULL,
     da INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS assistenze (
+    id BLOB PRIMARY KEY,
+    tecnico TEXT NOT NULL,
+    cliente TEXT NOT NULL,
+    macchina TEXT NOT NULL,
+    inizio INTEGER NOT NULL,
+    fine INTEGER
 );
 CREATE TABLE IF NOT EXISTS registri (
     sessione BLOB NOT NULL,
@@ -411,6 +419,42 @@ impl Store {
                 );
             }
         }
+        broker.assistances.clear();
+        {
+            let mut stmt = self
+                .conn
+                .prepare("SELECT id, tecnico, cliente, macchina, inizio, fine FROM assistenze")
+                .map_err(|e| format!("lettura assistenze: {e}"))?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, Vec<u8>>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, i64>(4)?,
+                        row.get::<_, Option<i64>>(5)?,
+                    ))
+                })
+                .map_err(|e| format!("lettura assistenze: {e}"))?;
+            for row in rows {
+                let (id, technician, customer, machine, started, ended) =
+                    row.map_err(|e| format!("lettura assistenze: {e}"))?;
+                let id: [u8; 16] = id
+                    .try_into()
+                    .map_err(|_| "id assistenza di lunghezza errata".to_string())?;
+                broker.assistances.insert(
+                    id,
+                    Assistance {
+                        technician,
+                        customer,
+                        machine,
+                        started: started as u64,
+                        ended: ended.map(|t| t as u64),
+                    },
+                );
+            }
+        }
         broker.rebuild_rooms();
         Ok(())
     }
@@ -623,6 +667,27 @@ impl Store {
             for (nonce, exp) in broker.nonces.entries() {
                 ins.execute(params![nonce.as_slice(), exp as i64])
                     .map_err(|e| format!("salvataggio codici: {e}"))?;
+            }
+        }
+        {
+            // Le assistenze non si cancellano: si aggiorna solo la fine.
+            let mut ins = tx
+                .prepare(
+                    "INSERT INTO assistenze (id, tecnico, cliente, macchina, inizio, fine)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                     ON CONFLICT(id) DO UPDATE SET fine = excluded.fine",
+                )
+                .map_err(|e| format!("salvataggio assistenze: {e}"))?;
+            for (id, a) in &broker.assistances {
+                ins.execute(params![
+                    id.as_slice(),
+                    a.technician,
+                    a.customer,
+                    a.machine,
+                    a.started as i64,
+                    a.ended.map(|t| t as i64),
+                ])
+                .map_err(|e| format!("salvataggio assistenze: {e}"))?;
             }
         }
         tx.commit().map_err(|e| format!("salvataggio: {e}"))?;

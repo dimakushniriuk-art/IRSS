@@ -99,6 +99,17 @@ struct HubState {
     host_name: String,
     /// Codice di invito in corso, da ripetere a chi entra dopo.
     invite: Option<String>,
+    /// Tecnici che hanno chiesto di registrare.
+    recording: HashSet<[u8; 16]>,
+    /// Ultima volta che la finestra ha disegnato REC (millisecondi Unix).
+    shown_ms: Option<u64>,
+}
+
+fn record_now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 impl HubState {
@@ -213,6 +224,56 @@ impl GuestHub {
     #[cfg(test)]
     pub fn set_host_out(&self, tx: mpsc::Sender<Outgoing>) {
         self.state().host_out = Some(tx);
+    }
+
+    /// Un tecnico chiede di mostrare o togliere REC.
+    pub fn set_recording(&self, who: [u8; 16], on: bool) {
+        let mut s = self.state();
+        if on {
+            s.recording.insert(who);
+        } else {
+            s.recording.remove(&who);
+            if s.recording.is_empty() {
+                s.shown_ms = None;
+            }
+        }
+    }
+
+    /// Vero se almeno un tecnico sta registrando o aspetta REC.
+    pub fn recording_on(&self) -> bool {
+        !self.state().recording.is_empty()
+    }
+
+    /// La finestra ha appena disegnato REC.
+    pub fn note_record_shown(&self) {
+        self.state().shown_ms = Some(record_now_ms());
+    }
+
+    /// REC non è più a schermo.
+    pub fn clear_record_shown(&self) {
+        self.state().shown_ms = None;
+    }
+
+    /// Conferma solo se REC è stato disegnato da poco.
+    pub fn record_shown_fresh(&self) -> bool {
+        let s = self.state();
+        !s.recording.is_empty() && irss_screen::record_confirm_alive(s.shown_ms, record_now_ms())
+    }
+
+    /// Canali dei tecnici che aspettano la conferma di REC.
+    pub fn record_outs(&self) -> Vec<mpsc::Sender<Outgoing>> {
+        let s = self.state();
+        let mut out = Vec::new();
+        for who in &s.recording {
+            if *who == s.host {
+                if let Some(tx) = &s.host_out {
+                    out.push(tx.clone());
+                }
+            } else if let Some(g) = s.guests.get(who) {
+                out.push(g.out.clone());
+            }
+        }
+        out
     }
 
     /// Manda il codice di invito sul canale cifrato.
@@ -747,6 +808,19 @@ async fn machine_session_inner(
         wire_tx.clone(),
         apply_session.clone(),
     );
+    let rec_hub = hub.clone();
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+            if !rec_hub.record_shown_fresh() {
+                continue;
+            }
+            let msg = Outgoing::Ctrl(irss_screen::ScreenCtrl::RecordShown.to_bytes());
+            for tx in rec_hub.record_outs() {
+                let _ = tx.try_send(msg.clone());
+            }
+        }
+    });
     apply_session(irss_screen::SessionWant::start(profile.files));
     let (mouse_on, keyboard_on) = grant.devices();
     if (mouse_on || keyboard_on)
@@ -978,6 +1052,7 @@ async fn machine_session_inner(
                                 let _ = sel_tx.send(id);
                             }
                             Some(ScreenCtrl::Session(want)) => apply_session(want),
+                            Some(ScreenCtrl::Record(on)) => hub.set_recording(hub.host(), on),
                             _ => {}
                         }
                     }
@@ -1291,13 +1366,15 @@ pub async fn guest_session(
                     }
                 }
                 Event::Ctrl(b) if b == b"need-full" => hub_ev.state().want_full(),
-                Event::Ctrl(b) => {
-                    if let Some(irss_screen::ScreenCtrl::Session(want)) =
-                        irss_screen::ScreenCtrl::from_bytes(&b)
-                    {
+                Event::Ctrl(b) => match irss_screen::ScreenCtrl::from_bytes(&b) {
+                    Some(irss_screen::ScreenCtrl::Session(want)) => {
                         hub_ev.apply_session(want);
                     }
-                }
+                    Some(irss_screen::ScreenCtrl::Record(on)) => {
+                        hub_ev.set_recording(session_id, on);
+                    }
+                    _ => {}
+                },
                 Event::Screen(_) | Event::File(_) => {}
             }
         }
@@ -1315,6 +1392,10 @@ pub async fn guest_session(
         let mut s = hub.state();
         s.guests.remove(&session_id);
         s.busy.remove(&session_id);
+        s.recording.remove(&session_id);
+        if s.recording.is_empty() {
+            s.shown_ms = None;
+        }
         if let Some(tx) = &s.input {
             let _ = tx.send(InputMsg::ReleaseFrom(session_id));
         }

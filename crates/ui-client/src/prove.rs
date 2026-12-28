@@ -1481,3 +1481,102 @@ async fn permesso_tolto_durante_la_caduta_non_torna() {
     );
     st.cmds.send(UserCmd::End).await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn rec_prima_del_fotogramma_e_chat_file_non_sul_server() {
+    let _session = SESSION.lock().await;
+    let m = mondo().await;
+    let (started, ch, mut cliente, _tc, _tt) = sessione(&m).await;
+    let session_id = started.session_id;
+    let hub = crate::session::GuestHub::new();
+    hub.set_host(session_id);
+    let (cmd_tx, cmds) = mpsc::channel(16);
+    let id = m.id.clone();
+    let files = m.dir.path().join("ricevuti");
+    let task = tokio::spawn(machine_session(
+        started.channel,
+        Box::new(move || irss_hwkey_client::presence_check(&id.key).is_ok()),
+        started.profile,
+        ScreenMode::Synthetic,
+        files,
+        "de".into(),
+        Front {
+            cmds,
+            show: Arc::new(|_| {}),
+            report: None,
+            files_ui: None,
+            hub: Some(hub.clone()),
+            session_ui: None,
+            grant: Some(started.grant),
+        },
+    ));
+    let (out, mut ev, tecnico) = avvia_tecnico(ch);
+    out.send(Outgoing::Ctrl(
+        irss_screen::ScreenCtrl::Record(true).to_bytes(),
+    ))
+    .await
+    .unwrap();
+    finche("REC chiesto", 5, || hub.recording_on()).await;
+    let until = Instant::now() + Duration::from_millis(600);
+    while Instant::now() < until {
+        if let Ok(Some(Event::Ctrl(b))) =
+            tokio::time::timeout(Duration::from_millis(50), ev.recv()).await
+            && irss_screen::ScreenCtrl::from_bytes(&b) == Some(irss_screen::ScreenCtrl::RecordShown)
+        {
+            panic!("REC confermato prima di essere mostrato");
+        }
+    }
+    assert!(hub.recording_on(), "REC resta chiesto finché non finisce");
+    hub.note_record_shown();
+    let mut visto = false;
+    let fine = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < fine {
+        if let Ok(Some(Event::Ctrl(b))) =
+            tokio::time::timeout(Duration::from_millis(100), ev.recv()).await
+            && irss_screen::ScreenCtrl::from_bytes(&b) == Some(irss_screen::ScreenCtrl::RecordShown)
+        {
+            visto = true;
+            break;
+        }
+        hub.note_record_shown();
+    }
+    assert!(visto, "REC mostrato: la conferma parte");
+    out.send(Outgoing::Chat(
+        ChatWire::Message {
+            id: 7,
+            text: "testo-chat-unico-1d".into(),
+            lang: "it".into(),
+            critical: false,
+            translation: None,
+        }
+        .to_bytes(),
+    ))
+    .await
+    .unwrap();
+    out.send(Outgoing::File(b"contenuto-file-unico-1d".to_vec()))
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert!(
+        hub.recording_on(),
+        "REC sparisce solo a registrazione finita"
+    );
+    out.send(Outgoing::Ctrl(
+        irss_screen::ScreenCtrl::Record(false).to_bytes(),
+    ))
+    .await
+    .unwrap();
+    finche("REC tolto", 5, || !hub.recording_on()).await;
+    cmd_tx.send(UserCmd::End).await.unwrap();
+    let _ = task.await;
+    tecnico.abort();
+    let _ = cliente.next(1).await;
+    let viste = m.centralino.broker.lock().unwrap().assistances_view();
+    let a = viste.iter().find(|a| a.machine == "MAC-0001").unwrap();
+    assert_eq!(a.technician, "Mario Rossi");
+    assert_eq!(a.customer, "Cliente Prova");
+    assert!(a.started > 0);
+    let dump = format!("{viste:?}");
+    assert!(!dump.contains("testo-chat-unico-1d"));
+    assert!(!dump.contains("contenuto-file-unico-1d"));
+}

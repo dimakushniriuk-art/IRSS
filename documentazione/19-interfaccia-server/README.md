@@ -22,7 +22,7 @@ Finestra del server acceso in laboratorio:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `940f129d5473d668b8db9bf062ad6286046e75a3dea8ecbe6aec668c74e0c1ec`
+- Impronta dei sorgenti: `922dd97cae604708100e1585a7c433826cf96f1a7c0507374ee7d74970c7c89f`
 - Sorgenti: `crates/server`
 - Programmi: `irss-server`
 

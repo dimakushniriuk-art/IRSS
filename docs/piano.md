@@ -6,7 +6,7 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 
 ## Cosa resta da fare (riepilogo, 28 dicembre 2026)
 
-- [~] Blocco 1 sul ramo `cursor/blocco-1`: fasi 1A, 1B e 1C scritte. Segue 1D, un commit per fase. Niente 0C e niente 1E. Nessuna richiesta nuova. La #61 resta aperta e non si unisce.
+- [~] Blocco 1 sul ramo `cursor/blocco-1`: fasi 1A, 1B, 1C e 1D scritte, un commit per fase. Niente 0C e niente 1E. Nessuna richiesta nuova. La #61 resta aperta e non si unisce.
 - [x] Fase 0B: togliere i PIN fissi, generare il PIN di prova al momento, escludere chiavi e certificati di prova da Git, controllo automatico se torna un PIN fisso. Etichetta Git e cambio del nome IRSS restano fuori. Pull request da non unire finché Dima non lo dice.
 - [x] `AGGIORNA.bat` nel pacchetto Windows: aggiorna i programmi sul PC e sulle chiavette già preparate, senza formattare e senza toccare le chiavi (richiesta di Dima, 28/12). Pull request da mergiare quando Dima lo dice.
 
@@ -324,8 +324,8 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Registri più grandi di un messaggio API (64 KiB) consegnati a pezzi da 48 KiB (`UploadLogPart`); prima un registro così grande non arrivava al centralino
 - [x] Informativa privacy (bozza) → [privacy.md](privacy.md)
 - [x] Firmato dalla chiave di chi lo scrive e cifrato (ECDH P-256 + HKDF + AES-256-GCM) per la chiave dei registri; il centralino lo conserva senza poterlo leggere e ne scrive lo SHA-256 nel suo registro a catena
-- [x] Il centralino accetta il registro solo dal tecnico o dalla macchina di quella sessione, una volta per capo, entro 7 giorni
-- [x] Registri non consegnati restano in `registri-sessione/` e partono alla sessione successiva; senza chiave dei registri resta una copia leggibile solo sul PC
+- [x] Il centralino accettava il registro solo dal tecnico o dalla macchina di quella sessione, una volta per capo, entro 7 giorni. Dalla fase 1D i registri nuovi non si conservano più sul centralino
+- [x] I registri restano in `registri-sessione/` sul PC che li ha scritti; senza chiave dei registri resta una copia leggibile solo lì. Non partono più verso il centralino
 - [x] `ca-tool chiave-registri` e `ca-tool leggi-registro` (apre e verifica firma e certificato); provato a tre processi
 - [x] Aggiornamenti: manifesto firmato con chiave offline separata dalla CA (componente, canale, versione, scadenza max 90 giorni, SHA-256 dei file)
 - [x] Niente downgrade né ripetizioni (versione più alta mai installata ricordata), manifesto scaduto rifiutato, file riverificati dopo la copia, versione attiva cambiata in modo atomico, versione precedente conservata

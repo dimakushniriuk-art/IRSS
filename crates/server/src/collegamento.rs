@@ -373,6 +373,7 @@ impl Broker {
                     stored: [false; 2],
                 },
             );
+            self.note_assistance_start(offer.session_id, &live.machine, &live.technician, now);
             if let Some(c) = self.connects.get_mut(&offer.session_id) {
                 c.state = WaitState::Accepted;
                 c.grant = Some(offer.grant);

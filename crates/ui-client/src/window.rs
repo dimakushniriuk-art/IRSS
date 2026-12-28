@@ -197,6 +197,7 @@ impl SessionView {
             egui::FontId::proportional(28.0),
             egui::Color32::WHITE,
         );
+        self.paint_rec(ui, rect);
         let end = egui::Rect::from_center_size(
             rect.center_bottom() - egui::vec2(0.0, 48.0),
             egui::vec2(120.0, 36.0),
@@ -238,9 +239,15 @@ impl SessionView {
         } else if privacy {
             crate::privacy::exclude_from_capture(true);
         }
+        let recording = shared.hub.as_ref().is_some_and(|h| h.recording_on());
+        if !recording && let Some(h) = &shared.hub {
+            h.clear_record_shown();
+        }
         if privacy {
             drop(shared);
-            return self.privacy_screen(ui);
+            let choice = self.privacy_screen(ui);
+            self.mark_rec_if_drawn();
+            return choice;
         }
         if ctx.input(|i| i.viewport().close_requested()) {
             // Chiudere la finestra chiude la sessione, senza domande.
@@ -362,6 +369,10 @@ impl SessionView {
                     }
                     if phone.connected {
                         art::icon(ui, Icon::Phone, 16.0, theme::OK()).on_hover_text("Phone");
+                    }
+                    if recording {
+                        ui.label(RichText::new("REC").strong().color(theme::DANGER()))
+                            .on_hover_text("The technician is recording this session");
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let end = ui
@@ -551,7 +562,38 @@ impl SessionView {
             let _ = self.cmds.try_send(UserCmd::Chat(a));
         }
         ctx.request_repaint_after(Duration::from_millis(200));
+        self.mark_rec_if_drawn();
         None
+    }
+
+    /// REC sul PC del cliente, anche sopra lo schermo oscurato.
+    fn paint_rec(&self, ui: &egui::Ui, rect: egui::Rect) {
+        let on = self
+            .shared
+            .lock()
+            .ok()
+            .and_then(|s| s.hub.clone())
+            .is_some_and(|h| h.recording_on());
+        if !on {
+            return;
+        }
+        ui.painter().text(
+            rect.left_top() + egui::vec2(24.0, 24.0),
+            egui::Align2::LEFT_TOP,
+            "REC",
+            egui::FontId::proportional(28.0),
+            theme::DANGER(),
+        );
+    }
+
+    /// Conferma REC solo dopo che la finestra l'ha disegnato.
+    fn mark_rec_if_drawn(&self) {
+        if let Ok(s) = self.shared.lock()
+            && let Some(h) = &s.hub
+            && h.recording_on()
+        {
+            h.note_record_shown();
+        }
     }
 
     /// Chi è collegato, verificato dal certificato IRSS.
