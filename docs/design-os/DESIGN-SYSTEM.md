@@ -1,3 +1,5 @@
+> Nota 0C: documento storico. Dove compare **IRSS** è il nome in uso al momento dei fatti. Il prodotto si chiama TERS Industry.
+
 # Design system TERS
 
 Fonte unica: `crates/ui-common/src/theme.rs`. Specifica: TERS Design System 1.0.

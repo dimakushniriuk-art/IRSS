@@ -36,7 +36,7 @@ Il cliente resta padrone: può chiudere in ogni momento, anche su UAC, blocco e 
 
 Windows tiene i servizi in **sessione 0**, senza schermo. Il desktop dell’utente (`Winsta0\Default`), il desktop sicuro (`Winsta0\Winlogon`) e la sessione 0 sono tre posti diversi.
 
-Con consenso **completo**, schermo, comandi (mouse, tastiera, SAS, riavvio) e **chat** passano **sempre** da `ters-industry-rete`, anche senza riavvio. Non passano da `ters-industry-client`. Il TLS verso il centralino **da solo non basta**: schermo, comandi e chat restano cifrati da un PC all’altro, come oggi (canale IRSS, firma hardware sull’exporter). Il centralino inoltra, non legge. Vale anche per la ripresa dopo riavvio.
+Con consenso **completo**, schermo, comandi (mouse, tastiera, SAS, riavvio) e **chat** passano **sempre** da `ters-industry-rete`, anche senza riavvio. Non passano da `ters-industry-client`. Il TLS verso il centralino **da solo non basta**: schermo, comandi e chat restano cifrati da un PC all’altro, come oggi (canale TERS Industry, firma hardware sull’exporter). Il centralino inoltra, non legge. Vale anche per la ripresa dopo riavvio.
 
 | Pezzo | Dove gira | Rete | Ruolo |
 |---|---|---|---|
@@ -187,7 +187,7 @@ Fonti: Microsoft Learn `SendSAS`, UIPI/`uiAccess`, `KBDLLHOOKSTRUCT`, account vi
 
 ## 9. Installazione, aggiornamento e rimozione
 
-In `Program Files\TERS Industry\` (o `IRSS` finché il codice non cambia nome). Amministratore una volta. Chiavetta solo per la chiave.
+In `Program Files\TERS Industry\`. Amministratore una volta. Chiavetta solo per la chiave.
 
 - **Installazione.** Copia servizio, cliente, servizio `ters-industry-rete` (account `NT SERVICE\ters-industry-rete`), aiuti; servizi automatici; cartella del biglietto; SAS a «servizi» se mancava, col valore vecchio da parte. Niente cattura.
 - **Aggiornamento.** Manifesto firmato, come oggi. Si fermano i servizi, si sostituisce, si riparte. `AGGIORNA.bat` copre anche questo.

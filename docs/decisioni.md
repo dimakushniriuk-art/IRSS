@@ -1,3 +1,5 @@
+> Nota 0C: documento storico. Dove compare **IRSS** è il nome in uso al momento dei fatti. Il prodotto si chiama TERS Industry.
+
 # TERS Industry: registro delle decisioni (passo 1)
 
 Decisioni prese il 21 dicembre 2026. Dalla domanda 5 in poi Dima ha accettato le proposte consigliate «per adesso»: si possono rivedere. Le domande sono in [passo-01-decisioni.md](passo-01-decisioni.md).

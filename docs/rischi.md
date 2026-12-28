@@ -1,3 +1,5 @@
+> Nota 0C: documento storico. Dove compare **IRSS** è il nome in uso al momento dei fatti. Il prodotto si chiama TERS Industry.
+
 # TERS Industry: analisi dei rischi (passo 2)
 
 Versione 0.1, 21 dicembre 2026. Bozza di lavoro nello stile IEC 62443-3-2 (zone, condotti, rischio)

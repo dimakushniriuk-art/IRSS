@@ -1,3 +1,5 @@
+> Nota 0C: documento storico. Dove compare **IRSS** è il nome in uso al momento dei fatti. Il prodotto si chiama TERS Industry.
+
 # TERS Industry: audit sicurezza e coerenza (24 dicembre 2026)
 
 Richiesta di Dima: CONFIG-Sicurezza/coerenza su tutto il progetto. Base: `main` a `0454cb6`. Nessuna pull request aperta; le PR #41 e #42 erano già mergiate.

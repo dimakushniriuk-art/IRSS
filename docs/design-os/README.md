@@ -1,3 +1,5 @@
+> Nota 0C: documento storico. Dove compare **IRSS** è il nome in uso al momento dei fatti. Il prodotto si chiama TERS Industry.
+
 # Design OS TERS
 
 Sistema permanente per qualità visiva, UX e verifica delle interfacce IRSS.

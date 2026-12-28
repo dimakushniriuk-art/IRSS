@@ -1,3 +1,5 @@
+> Nota 0C: documento storico. Dove compare **IRSS** è il nome in uso al momento dei fatti. Il prodotto si chiama TERS Industry.
+
 # Manuale per il costruttore della macchina (bozza)
 
 IRSS è uno strumento di assistenza remota. Non è un dispositivo di sicurezza della macchina e non sostituisce i ripari, gli arresti di emergenza né la valutazione dei rischi del costruttore.

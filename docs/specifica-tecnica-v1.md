@@ -1,3 +1,5 @@
+> Nota 0C: documento storico. Dove compare **IRSS** è il nome in uso al momento dei fatti. Il prodotto si chiama TERS Industry.
+
 # TERS Industry (Technical Equipment Remote Support): specifica tecnica v1
 
 21 dicembre 2026 · copia nel repository della specifica su https://claude.ai/artifact/A3ZnfCUuBmwvP2fcShfS9W

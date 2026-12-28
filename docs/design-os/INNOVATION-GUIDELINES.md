@@ -1,3 +1,5 @@
+> Nota 0C: documento storico. Dove compare **IRSS** è il nome in uso al momento dei fatti. Il prodotto si chiama TERS Industry.
+
 # Innovazione
 
 Direzione IRSS: strumento industriale, alta chiarezza, command-center in sessione, progressive disclosure sui dettagli.

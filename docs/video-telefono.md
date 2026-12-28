@@ -1,3 +1,5 @@
+> Nota 0C: documento storico. Dove compare **IRSS** è il nome in uso al momento dei fatti. Il prodotto si chiama TERS Industry.
+
 # TERS Industry: video e audio dal cellulare del cliente
 
 Richiesta di Dima (22/12/2026): durante una sessione il cliente mostra la macchina al tecnico con la fotocamera del telefono e i due parlano. Niente app da installare.

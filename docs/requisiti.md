@@ -1,3 +1,5 @@
+> Nota 0C: documento storico. Dove compare **IRSS** è il nome in uso al momento dei fatti. Il prodotto si chiama TERS Industry.
+
 # TERS Industry: requisiti di sicurezza tracciabili (passo 2)
 
 Versione 0.1, 21 dicembre 2026. Ogni requisito ha un ID `REQ-xxx`, il riferimento IEC 62443-4-2

@@ -1,3 +1,5 @@
+> Nota 0C: documento storico. Dove compare **IRSS** è il nome in uso al momento dei fatti. Il prodotto si chiama TERS Industry.
+
 # Interfaccia del tecnico
 
 Programma `ters-industry-technician`: senza argomenti apre la finestra completa. Il comando `assisti` resta per le prove automatiche e gli script.

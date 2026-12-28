@@ -1,3 +1,5 @@
+> Nota 0C: documento storico. Dove compare **IRSS** è il nome in uso al momento dei fatti. Il prodotto si chiama TERS Industry.
+
 # TERS Industry: piano di lavoro
 
 Lista unica dei lavori, da aggiornare a ogni passo chiuso. Le scelte e il loro perché sono in [decisioni.md](decisioni.md); lo stato attuale e da dove ripartire in [stato.md](stato.md). Versione grafica delle fasi: [fasi-di-sviluppo.md](fasi-di-sviluppo.md).

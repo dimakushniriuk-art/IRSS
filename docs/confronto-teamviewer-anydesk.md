@@ -1,3 +1,5 @@
+> Nota 0C: documento storico. Dove compare **IRSS** è il nome in uso al momento dei fatti. Il prodotto si chiama TERS Industry.
+
 # Confronto con TeamViewer e AnyDesk
 
 Procedura per Dima. Si fa sullo stesso PC Windows, con la stessa rete, senza clienti veri.

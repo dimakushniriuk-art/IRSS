@@ -4,7 +4,7 @@ Prova su un solo PC Windows 10/11, con chiavi simulate (solo sviluppo).
 
 **Procedura completa con caselle da spuntare e script `.bat` numerati: [collaudo-windows.md](collaudo-windows.md).** Qui sotto i dettagli degli script PowerShell.
 
-Pacchetto da usare (solo sviluppo): scaricare `ters-industry-prova-windows` da GitHub Actions, estrarlo, poi `PREPARA-CHIAVETTE.bat` e `AVVIA-SERVER.bat`. Per una versione nuova, `AGGIORNA.bat` aggiorna il PC e le chiavette già preparate senza formattarle. Non incollare `configura-chiavetta.ps1` né `aggiorna.ps1` in PowerShell. Sulle chiavette: `IRSS\AVVIA-TECNICO.bat` e `IRSS\AVVIA-CLIENTE.bat`. Le finestre attuali non chiedono PIN. Il server resta acceso sul PC del tecnico. Per ora la CI produce solo questo pacchetto Windows.
+Pacchetto da usare (solo sviluppo): scaricare `ters-industry-prova-windows` da GitHub Actions, estrarlo, poi `PREPARA-CHIAVETTE.bat` e `AVVIA-SERVER.bat`. Per una versione nuova, `AGGIORNA.bat` aggiorna il PC e le chiavette già preparate senza formattarle. Non incollare `configura-chiavetta.ps1` né `aggiorna.ps1` in PowerShell. Sulle chiavette: `TERS Industry\AVVIA-TECNICO.bat` e `TERS Industry\AVVIA-CLIENTE.bat`. Le finestre attuali non chiedono PIN. Il server resta acceso sul PC del tecnico. Per ora la CI produce solo questo pacchetto Windows.
 
 Gli script numerati e `TERS-Industry-server.bat` / `TERS-Industry-cliente.bat` / `TERS-Industry-tecnico.bat` restano nel repository per il collaudo lungo; non stanno più nel pacchetto scaricabile.
 
@@ -14,7 +14,7 @@ Gli script numerati e `TERS-Industry-server.bat` / `TERS-Industry-cliente.bat` /
    Con due chiavette USB: aggiungere `-ChiaveCliente E:\ -ChiaveTecnico F:\` (lettere delle chiavette).
 3. Se Windows avvisa (SmartScreen o firewall), consentire: i programmi non sono firmati e il centralino ascolta solo su 127.0.0.1.
 4. Si aprono il centralino, il cliente e il tecnico. Nella finestra del cliente rispondere `v` e Invio.
-   Atteso: finestra «IRSS - MAC-0001» con lo schermo (effetto specchio, normale su un solo PC); i clic nella finestra non fanno nulla.
+   Atteso: finestra «TERS Industry · MAC-0001» con lo schermo (effetto specchio, normale su un solo PC); i clic nella finestra non fanno nulla.
 5. Chiudere la finestra del tecnico, aprire il Blocco note, rilanciare lo script e rispondere `a`.
    Atteso: mouse e tastiera del tecnico **bloccati** (clic senza effetto). Nella finestra della sessione del cliente premere «ABILITA MOUSE E TASTIERA»: clic nella finestra del tecnico sul Blocco note → il mouse vero va lì; scrivere `ciao` → compare nel Blocco note. «BLOCCA MOUSE E TASTIERA» → di nuovo nulla passa.
 6. Togliere la chiavetta del cliente (oppure chiudere la finestra del cliente).
@@ -22,9 +22,9 @@ Gli script numerati e `TERS-Industry-server.bat` / `TERS-Industry-cliente.bat` /
 
 7. Facoltativo, chat e file: premere «Chat» in alto in una delle due finestre. La chat si può spostare, allargare, ridurre e chiudere; con la chat chiusa il pulsante mostra «Chat (N nuovi)». Scrivere più messaggi, incollare un'immagine con Ctrl+V o trascinare un file nella finestra (arriva in `%USERPROFILE%\TERS-Industry-ricevuti`). Nel tecnico spuntare «Istruzione critica» e inviare: nel cliente premere «Ho capito, confermo».
 
-8. Facoltativo, finestra completa del tecnico: rilanciare lo script con `-FinestraTecnico` (anche insieme a `-ChiaveCliente`/`-ChiaveTecnico`). Si apre «IRSS - Tecnico»: la chiave viene trovata da sola, senza PIN; premere Ctrl+V nel campo del codice (lo script lo mette negli appunti), scegliere i permessi e premere «Invia richiesta»; nel cliente rispondere `a`. Con la chiavetta del tecnico vera la chiave viene trovata da sola; toglierla prima della richiesta riporta alla schermata della chiave. Descrizione: [interfaccia-tecnico.md](interfaccia-tecnico.md).
+8. Facoltativo, finestra completa del tecnico: rilanciare lo script con `-FinestraTecnico` (anche insieme a `-ChiaveCliente`/`-ChiaveTecnico`). Si apre «TERS Industry Technician»: la chiave viene trovata da sola, senza PIN; premere Ctrl+V nel campo del codice (lo script lo mette negli appunti), scegliere i permessi e premere «Invia richiesta»; nel cliente rispondere `a`. Con la chiavetta del tecnico vera la chiave viene trovata da sola; toglierla prima della richiesta riporta alla schermata della chiave. Descrizione: [interfaccia-tecnico.md](interfaccia-tecnico.md).
 
-9. Facoltativo, **finestra completa del cliente**: rilanciare lo script con `-FinestraCliente`. Si aprono «IRSS - Assistenza remota» (cliente) e «IRSS - Tecnico». Nel cliente compare il codice; premere «Copia codice». Nel tecnico: Ctrl+V nel campo del codice, «COLLEGATI». Le finestre attuali non chiedono PIN. Nel cliente compare la richiesta con il nome del tecnico: «ACCETTA», poi la domanda «chiede di usare mouse e tastiera»: «ABILITA» o «Non ora». Provare anche «Invia per e-mail» (si apre il programma di posta) e, se c'è un telefono a portata, inquadrare il QR. Descrizione: [interfaccia-cliente.md](interfaccia-cliente.md).
+9. Facoltativo, **finestra completa del cliente**: rilanciare lo script con `-FinestraCliente`. Si aprono «TERS Industry Client» (cliente) e «TERS Industry Technician». Nel cliente compare il codice; premere «Copia codice». Nel tecnico: Ctrl+V nel campo del codice, «COLLEGATI». Le finestre attuali non chiedono PIN. Nel cliente compare la richiesta con il nome del tecnico: «ACCETTA», poi la domanda «chiede di usare mouse e tastiera»: «ABILITA» o «Non ora». Provare anche «Invia per e-mail» (si apre il programma di posta) e, se c'è un telefono a portata, inquadrare il QR. Descrizione: [interfaccia-cliente.md](interfaccia-cliente.md).
 
 10. **Video dal cellulare vero, senza dominio**: rilanciare lo script con `-Telefono` (anche insieme a `-ChiaveCliente`/`-ChiaveTecnico`).
     - Serve: il PC e il telefono sulla **stessa rete Wi-Fi** (non quella «ospiti», che spesso isola i dispositivi) e, se possibile, una cuffia con microfono sul PC.
@@ -58,8 +58,8 @@ Limiti, perché è una simulazione: sulla chiavetta la chiave privata è un file
 
 Nel pacchetto, `PREPARA-CHIAVETTE.bat` fa tutto in un doppio clic: formatta (con le stesse difese di sopra), scrive la licenza, copia il programma e mette lo script di avvio. Prima la chiavetta del tecnico, poi quella del cliente.
 
-Sulla chiavetta del **cliente**: `TERS-INDUSTRY-SIM\` (licenza della macchina), `IRSS\ters-industry-client.exe`, file di fiducia in `IRSS\licenza\`, avvio con `IRSS\AVVIA-CLIENTE.bat`. Le finestre attuali non chiedono PIN.
+Sulla chiavetta del **cliente**: `TERS-INDUSTRY-SIM\` (licenza della macchina), `TERS Industry\ters-industry-client.exe`, file di fiducia in `TERS Industry\licenza\`, avvio con `TERS Industry\AVVIA-CLIENTE.bat`. Le finestre attuali non chiedono PIN.
 
-Sulla chiavetta del **tecnico**: `TERS-INDUSTRY-SIM\` (licenza del tecnico), `IRSS\ters-industry-technician.exe`, file di fiducia in `IRSS\licenza\`, avvio con `IRSS\AVVIA-TECNICO.bat`. Le finestre attuali non chiedono PIN. Per chiudere: `IRSS\CHIUDI.bat`.
+Sulla chiavetta del **tecnico**: `TERS-INDUSTRY-SIM\` (licenza del tecnico), `TERS Industry\ters-industry-technician.exe`, file di fiducia in `TERS Industry\licenza\`, avvio con `TERS Industry\AVVIA-TECNICO.bat`. Le finestre attuali non chiedono PIN. Per chiudere: `TERS Industry\CHIUDI.bat`.
 
 Ordine: `AVVIA-SERVER.bat` sul PC del tecnico, poi la chiavetta del tecnico, poi quella del cliente. Il centralino ascolta sulla rete locale, porta `4433`.

@@ -1,3 +1,5 @@
+> Nota 0C: documento storico. Dove compare **IRSS** è il nome in uso al momento dei fatti. Il prodotto si chiama TERS Industry.
+
 # Passo 1: decisioni legali e organizzative
 
 Queste risposte servono prima di scrivere codice di produzione. Per ognuna c'è una proposta: rispondi con "ok" o con la tua scelta. Dove serve un parere legale è indicato.

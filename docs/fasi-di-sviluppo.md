@@ -1,3 +1,5 @@
+> Nota 0C: documento storico. Dove compare **IRSS** è il nome in uso al momento dei fatti. Il prodotto si chiama TERS Industry.
+
 # TERS Industry: fasi di sviluppo
 
 16 passi in 5 blocchi, dalla prima decisione al prodotto certificato. Durate indicative prese dal documento di progetto iniziale, non verificate. **(critico)** = passo critico per la sicurezza.

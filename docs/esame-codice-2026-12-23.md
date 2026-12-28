@@ -1,3 +1,5 @@
+> Nota 0C: documento storico. Dove compare **IRSS** è il nome in uso al momento dei fatti. Il prodotto si chiama TERS Industry.
+
 # Esame del codice del 23 dicembre 2026
 
 Esame di tutto il codice chiesto da Dima: sicurezza, sessioni, rete, file, chat, traduzione, aggiornamenti, telefono, script. Qui c'è cosa è stato corretto e cosa resta aperto.

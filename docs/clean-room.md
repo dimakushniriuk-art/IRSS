@@ -1,3 +1,5 @@
+> Nota 0C: documento storico. Dove compare **IRSS** è il nome in uso al momento dei fatti. Il prodotto si chiama TERS Industry.
+
 # Registro clean room
 
 Chi scrive codice IRSS non legge codice con licenza copyleft (GPL, AGPL, LGPL). Si consultano solo documentazione, specifiche, RFC e API pubbliche. Ogni consultazione rilevante si registra qui.

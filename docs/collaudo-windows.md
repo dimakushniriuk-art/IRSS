@@ -67,7 +67,7 @@ Tutti si avviano con **doppio clic** nella cartella estratta. Ognuno richiama gl
 | `8-prova-cellulare.bat` | Come P7 più video e audio dal cellulare (tunnel `cloudflared`). | P8 |
 | `9-chiudi-tutto.bat` | Chiude centralino, cliente, tecnico e `cloudflared`. | Fra una prova e l'altra e alla fine |
 
-Gli script da 5 a 8 chiedono all'inizio la **lettera della chiavetta del cliente e del tecnico**: con **Invio** senza scrivere nulla si usano le chiavi simulate in cartelle (`%USERPROFILE%\TERS-Industry-prova\chiave-cliente` e `chiave-tecnico`). Ogni script lancia comunque prima la chiusura dei programmi IRSS ancora aperti.
+Gli script da 5 a 8 chiedono all'inizio la **lettera della chiavetta del cliente e del tecnico**: con **Invio** senza scrivere nulla si usano le chiavi simulate in cartelle (`%USERPROFILE%\TERS-Industry-prova\chiave-cliente` e `chiave-tecnico`). Ogni script lancia comunque prima la chiusura dei programmi TERS Industry ancora aperti.
 
 Le finestre attuali non chiedono PIN. I comandi vecchi lo chiedono ancora: gli script lo generano al momento e lo tengono solo in locale, fuori da Git. Cliente di prova «Cliente Prova», macchina `MAC-0001`, tecnico «Mario Rossi».
 
@@ -93,7 +93,7 @@ Se si saltano, tutte le prove funzionano con le cartelle simulate; manca solo la
 - [ ] **P2.3** Riscrivere la lettera per conferma; Invio alla domanda cliente/tecnico (propone C). Atteso: formattazione, chiave e certificato creati, controllo riuscito con un codice di assistenza di prova.
 - [ ] **P3.1** Seconda chiavetta, `3-chiavetta-tecnico.bat`, stessi passi (propone T). Atteso: controllo riuscito.
 - [ ] **P3.2** Annotare le lettere: cliente ____ tecnico ____ (se Windows le cambia al reinserimento, usare quelle nuove).
-- [ ] **P3.3** In alternativa a P2-P3: `PREPARA-CHIAVETTE.bat` nel pacchetto. Atteso: su ogni chiavetta licenza in `TERS-INDUSTRY-SIM\`, programma in `IRSS\`, avvio con `IRSS\AVVIA-CLIENTE.bat` oppure `IRSS\AVVIA-TECNICO.bat`. Il server si accende sul PC del tecnico con `AVVIA-SERVER.bat`.
+- [ ] **P3.3** In alternativa a P2-P3: `PREPARA-CHIAVETTE.bat` nel pacchetto. Atteso: su ogni chiavetta licenza in `TERS-INDUSTRY-SIM\`, programma in `TERS Industry\`, avvio con `TERS Industry\AVVIA-CLIENTE.bat` oppure `TERS Industry\AVVIA-TECNICO.bat`. Il server si accende sul PC del tecnico con `AVVIA-SERVER.bat`.
 
 Registro delle operazioni: `%USERPROFILE%\TERS-Industry-prova\registro-chiavette.log`.
 
@@ -111,7 +111,7 @@ Nota: la traduzione è stata provata in CI su Linux, mai su Windows.
 
 - [ ] **P5.1** Aprire il **Blocco note**. Doppio clic su `5-prova-base.bat`, Invio due volte (o le lettere delle chiavette).
 - [ ] **P5.2** Atteso: si aprono il centralino, il cliente e il tecnico. Nella finestra del **cliente** (terminale) rispondere `v` e Invio.
-- [ ] **P5.3** Atteso: finestra «IRSS - Cliente Prova · MAC-0001» con lo schermo (effetto specchio: normale su un solo PC). I clic nella finestra non fanno nulla (solo visualizzazione).
+- [ ] **P5.3** Atteso: finestra «TERS Industry · Cliente Prova · MAC-0001» con lo schermo (effetto specchio: normale su un solo PC). I clic nella finestra non fanno nulla (solo visualizzazione).
 - [ ] **P5.4** Fluidità quando si muove una finestra: fluido / a scatti / lento → ______
 - [ ] **P5.5** `9-chiudi-tutto.bat`, poi di nuovo `5-prova-base.bat` e nel cliente rispondere `a`. Atteso: mouse e tastiera del tecnico **bloccati** (clic senza effetto).
 - [ ] **P5.6** Nella finestra della sessione del cliente premere **ENABLE MOUSE AND KEYBOARD**. Clic nella finestra del tecnico sul Blocco note → il mouse vero va lì; scrivere `ciao` → compare nel Blocco note.
@@ -122,7 +122,7 @@ Nota: la traduzione è stata provata in CI su Linux, mai su Windows.
 
 ## P6. Finestra completa del tecnico
 
-- [ ] **P6.1** `6-prova-finestra-tecnico.bat`. Atteso: si apre «IRSS - Technician».
+- [ ] **P6.1** `6-prova-finestra-tecnico.bat`. Atteso: si apre «TERS Industry Technician».
 - [ ] **P6.2** Inserire la chiave del tecnico. Atteso: chiave trovata da sola, senza PIN; colonna a sinistra con tecnico e giorni del certificato.
 - [ ] **P6.3** Togliere la chiave prima della richiesta: atteso ritorno alla schermata della chiave, nessun blocco del programma.
 - [ ] **P6.4** Ctrl+V nel campo del codice (lo script lo ha messo negli appunti). Atteso: bordo verde, «Code verified», macchina `MAC-0001`, tempo di scadenza.
@@ -133,7 +133,7 @@ Nota: la traduzione è stata provata in CI su Linux, mai su Windows.
 
 ## P7. Prova completa: cliente e tecnico con le finestre
 
-- [ ] **P7.1** `7-prova-completa.bat`. Atteso: si aprono «IRSS remote support» (cliente) e «IRSS - Technician».
+- [ ] **P7.1** `7-prova-completa.bat`. Atteso: si aprono «TERS Industry Client» (cliente) e «TERS Industry Technician».
 
 Codice e consenso
 - [ ] **P7.2** Cliente: chiave inserita, senza PIN. Atteso: codice breve al centro, tempo, nome macchina, icone copia / e-mail / nuovo codice.
@@ -161,7 +161,7 @@ Fine sessione e rapporto PDF
 - [ ] **P7.15** Tecnico: **End** → **End the session?** con il modulo del rapporto: il **problema** è già proposto dal primo messaggio del cliente. Scrivere causa e soluzione, scegliere l'esito, **Save report and end**.
 - [ ] **P7.16** Atteso tecnico: PDF in `Documenti\Assistenza\Cliente Prova\` (nome con data, ora e macchina), con data, problema, causa, soluzione e immagini della chat. Con OneDrive la cartella Documenti può essere dentro OneDrive: annotare dove finisce → ______
 - [ ] **P7.17** Atteso cliente: PDF in `Documenti\Assistenza\` nella lingua del cliente.
-- [ ] **P7.18** Atteso: schermata di riepilogo da tutti e due i lati (durata, file, registro). Il tecnico ha **New session**, **Review the chat**, **Exit**; il cliente **NEW SUPPORT SESSION** e **Close IRSS**.
+- [ ] **P7.18** Atteso: schermata di riepilogo da tutti e due i lati (durata, file, registro). Il tecnico ha **New session**, **Review the chat**, **Exit**; il cliente **NEW SUPPORT SESSION** e **Close TERS Industry**.
 - [ ] **P7.19** Cronologia: nella schermata iniziale del tecnico «Recent sessions» mostra la sessione appena fatta.
 - [ ] **P7.20** Rifiuto: nuova assistenza, il cliente preme **Refuse**. Atteso nel tecnico un messaggio chiaro e il campo del codice vuoto (il codice non vale più).
 - [ ] **P7.21** Scadenza: tecnico invia la richiesta e il cliente non risponde per 2 minuti. Atteso: rifiuto automatico.
@@ -176,7 +176,7 @@ Il PC e il telefono devono essere sulla **stessa rete Wi-Fi**. Con il telefono i
 - [ ] **P8.2** Se Windows chiede il permesso per `ters-industry-server`: spuntare **Reti private** → **Consenti accesso**.
 - [ ] **P8.3** Fare P7.2, P7.5 e P7.6 (codice, **ACCEPT**).
 - [ ] **P8.4** Cliente: **Connect phone** (scheda «Show the machine with your phone»), oppure tecnico: pulsante con il telefono nella barra → **Show the QR to the customer**. Atteso: compare il QR.
-- [ ] **P8.5** Telefono: inquadrare il QR con la fotocamera, aprire il link. Atteso: pagina IRSS con certificato valido (nessun avviso del browser).
+- [ ] **P8.5** Telefono: inquadrare il QR con la fotocamera, aprire il link. Atteso: pagina TERS Industry con certificato valido (nessun avviso del browser).
 - [ ] **P8.6** **Avvia fotocamera** / **Start camera**, consentire fotocamera e microfono.
 - [ ] **P8.7** Atteso nel tecnico: finestra «Customer's phone» con «Live video and audio» e il video. Video: fluido / a scatti / fermo → ______
 - [ ] **P8.8** Voce telefono → PC: sì / no. Voce PC → telefono: sì / no. Ritardo stimato: ______
