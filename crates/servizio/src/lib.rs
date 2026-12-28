@@ -3,7 +3,9 @@
 //! Senza servizio installato il programma del cliente resta quello del blocco 1.
 #![forbid(unsafe_code)]
 
+mod consenso;
 mod stato;
+pub use consenso::{Consenti, accetta_consenti};
 pub use stato::{Esito, Fase, Richiesta, rete_schermo_accesa, rete_verifica_ammessa, valuta};
 
 /// Nome del servizio Windows (senza spazi).
