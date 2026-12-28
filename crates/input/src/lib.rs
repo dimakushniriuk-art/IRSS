@@ -15,7 +15,7 @@ pub use stop::{
     ComboWatch, DEFAULT_HOLD, PhysKey, StopCombo, StopKey, arm_operator_stop, clear_operator_stop,
     configure_hold, disarm_operator_stop, end_contains, feed_physical_key, hold_ms,
     last_pointer_injected, note_pointer, operator_stop_requested, poll_operator_stop,
-    request_operator_stop, set_end_rect,
+    request_operator_stop, set_end_rect, set_phone_rect,
 };
 
 use irss_proto::session::Profile;

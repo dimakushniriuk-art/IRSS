@@ -128,6 +128,11 @@ static END_X0: AtomicI32 = AtomicI32::new(0);
 static END_Y0: AtomicI32 = AtomicI32::new(0);
 static END_X1: AtomicI32 = AtomicI32::new(0);
 static END_Y1: AtomicI32 = AtomicI32::new(0);
+static PHONE_ON: AtomicBool = AtomicBool::new(false);
+static PHONE_X0: AtomicI32 = AtomicI32::new(0);
+static PHONE_Y0: AtomicI32 = AtomicI32::new(0);
+static PHONE_X1: AtomicI32 = AtomicI32::new(0);
+static PHONE_Y1: AtomicI32 = AtomicI32::new(0);
 static WATCH: Mutex<Option<ComboWatch>> = Mutex::new(None);
 static EPOCH: Mutex<Option<Instant>> = Mutex::new(None);
 
@@ -165,6 +170,7 @@ pub fn arm_operator_stop(hold: Duration) {
 pub fn disarm_operator_stop() {
     ARMED.store(false, Ordering::SeqCst);
     END_ON.store(false, Ordering::SeqCst);
+    PHONE_ON.store(false, Ordering::SeqCst);
     crate::local::stop_guard();
     let _ = crate::set_local_blocked(false);
 }
@@ -213,6 +219,32 @@ pub fn end_contains(x: i32, y: i32) -> bool {
         && x < END_X1.load(Ordering::SeqCst)
         && y >= END_Y0.load(Ordering::SeqCst)
         && y < END_Y1.load(Ordering::SeqCst)
+}
+
+/// Rettangolo del pulsante che stacca il telefono. Con input locali bloccati
+/// il clic fisico passa solo su End e su questo pulsante.
+pub fn set_phone_rect(x0: i32, y0: i32, x1: i32, y1: i32) {
+    PHONE_X0.store(x0, Ordering::SeqCst);
+    PHONE_Y0.store(y0, Ordering::SeqCst);
+    PHONE_X1.store(x1, Ordering::SeqCst);
+    PHONE_Y1.store(y1, Ordering::SeqCst);
+    PHONE_ON.store(x1 > x0 && y1 > y0, Ordering::SeqCst);
+}
+
+/// Vero se il punto cade sul pulsante che stacca il telefono.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn phone_contains(x: i32, y: i32) -> bool {
+    PHONE_ON.load(Ordering::SeqCst)
+        && x >= PHONE_X0.load(Ordering::SeqCst)
+        && x < PHONE_X1.load(Ordering::SeqCst)
+        && y >= PHONE_Y0.load(Ordering::SeqCst)
+        && y < PHONE_Y1.load(Ordering::SeqCst)
+}
+
+/// Clic fisico ammesso mentre mouse e tastiera locali sono bloccati.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn stop_or_phone_contains(x: i32, y: i32) -> bool {
+    end_contains(x, y) || phone_contains(x, y)
 }
 
 /// Passa un tasto fisico al rilevatore della sessione.
@@ -315,6 +347,11 @@ mod tests {
         note_pointer(false);
         assert!(!last_pointer_injected());
         set_end_rect(0, 0, 0, 0);
+        set_phone_rect(50, 60, 90, 80);
+        assert!(phone_contains(50, 60));
+        assert!(stop_or_phone_contains(70, 70));
+        assert!(!phone_contains(10, 10));
+        set_phone_rect(0, 0, 0, 0);
         assert!(!end_contains(0, 0));
     }
 }

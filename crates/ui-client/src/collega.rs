@@ -20,9 +20,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::mpsc;
 
-/// Attesa massima della ripresa dopo una caduta di rete.
-pub const RESUME_SECS: u64 = 120;
-
 /// Identità aperta senza PIN, con installazione.
 pub struct OpenCustomer {
     /// Chiave e certificato.
@@ -656,7 +653,7 @@ async fn resume(net: &Net, open: &OpenCustomer, linked: &Resume<'_>) -> Result<C
         if let Ok(Ok(ch)) = tokio::time::timeout(Duration::from_secs(15), attempt).await {
             return Ok(ch);
         }
-        if start.elapsed() > Duration::from_secs(RESUME_SECS) {
+        if start.elapsed() > Duration::from_secs(crate::session::resume_secs()) {
             return Err("reconnect failed".into());
         }
         tokio::time::sleep(Duration::from_millis(500)).await;

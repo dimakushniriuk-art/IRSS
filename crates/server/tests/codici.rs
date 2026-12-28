@@ -795,3 +795,91 @@ fn cerca_codice(dir: &std::path::Path, salta_bloccati: bool) {
     }
     walk(dir, salta_bloccati);
 }
+
+#[test]
+fn seconda_parte_sbagliata_e_altra_installazione_non_collegano() {
+    let mut m = mondo();
+    let tc = login(&mut m.broker, &m.cliente, &m.cert_cliente, NOW);
+    let tt = login(&mut m.broker, &m.tecnico, &m.cert_tecnico, NOW);
+    registra(&mut m, &tc, NOW);
+    lookup(&mut m, &tt, FIRST, "inst-t", NOW + 1).unwrap();
+
+    let nonce = m.broker.connect_challenge(&tt, NOW + 2).unwrap();
+    let other = claim(
+        "ConnectRequest",
+        ConnectRole::Technician,
+        "SIM-T1",
+        "inst-t",
+        nonce,
+        FIRST,
+        SECOND,
+    );
+    let (hw, _) = firma(&m.tecnico, &m.inst_tecnico, &other);
+    let inst = other.sign(&m.inst_cliente).unwrap();
+    assert_eq!(
+        m.broker
+            .connect_code(
+                &tt,
+                &SecretCode(FIRST.into()),
+                &SecretCode(SECOND.into()),
+                "inst-t",
+                &nonce,
+                &hw,
+                &inst,
+                NOW + 2,
+            )
+            .unwrap_err(),
+        BrokerError::InvalidCode
+    );
+
+    let nonce = m.broker.connect_challenge(&tt, NOW + 3).unwrap();
+    let ok = claim(
+        "ConnectRequest",
+        ConnectRole::Technician,
+        "SIM-T1",
+        "inst-t",
+        nonce,
+        FIRST,
+        SECOND,
+    );
+    let (hw, inst) = firma(&m.tecnico, &m.inst_tecnico, &ok);
+    m.broker
+        .connect_code(
+            &tt,
+            &SecretCode(FIRST.into()),
+            &SecretCode(SECOND.into()),
+            "inst-t",
+            &nonce,
+            &hw,
+            &inst,
+            NOW + 3,
+        )
+        .unwrap();
+
+    let nonce = m.broker.connect_challenge(&tc, NOW + 4).unwrap();
+    let bad = claim(
+        "ConsumeCode",
+        ConnectRole::Customer,
+        "SIM-1",
+        "inst-c",
+        nonce,
+        FIRST,
+        "ZZZZZZZZ",
+    );
+    let (hw, inst) = firma(&m.cliente, &m.inst_cliente, &bad);
+    assert!(
+        m.broker
+            .consume_code(
+                &tc,
+                &SecretCode(FIRST.into()),
+                &SecretCode("ZZZZZZZZ".into()),
+                "Mario Rossi",
+                "inst-c",
+                &nonce,
+                &hw,
+                &inst,
+                NOW + 4,
+            )
+            .is_err()
+    );
+}

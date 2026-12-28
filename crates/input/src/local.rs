@@ -148,7 +148,7 @@ fn phys_key(physical: inputs::PhysicalKey) -> crate::stop::PhysKey {
 fn cursor_on_end() -> bool {
     winsafe::GetCursorPos()
         .ok()
-        .is_some_and(|p| crate::stop::end_contains(p.x, p.y))
+        .is_some_and(|p| crate::stop::stop_or_phone_contains(p.x, p.y))
 }
 
 #[cfg(test)]

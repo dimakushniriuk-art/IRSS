@@ -50,6 +50,8 @@ pub struct Shared {
     pub me: String,
     /// Rete caduta, riconnessione in corso: mouse e tastiera non partono.
     pub reconnecting: bool,
+    /// Vero dopo la prima immagine aggiornata di questo collegamento.
+    pub frame_ready: bool,
     /// Comandi di sessione confermati dalla macchina.
     pub session: irss_screen::SessionWant,
     rx_since: Option<Instant>,
@@ -495,6 +497,15 @@ impl Viewer {
     }
 
     fn send_input(&self, ev: InputEvent) {
+        // Comandi solo dopo la prima immagine aggiornata, e non durante la ripresa.
+        let ready = self
+            .shared
+            .lock()
+            .ok()
+            .is_some_and(|s| s.frame_ready && !s.reconnecting && s.decoder.frame().is_some());
+        if !ready {
+            return;
+        }
         // Coda piena: l'evento si perde invece di bloccare la finestra.
         let _ = self.out.try_send(Outgoing::Input(ev.to_bytes()));
     }
@@ -1403,7 +1414,11 @@ impl Viewer {
         // Il lucchetto è già tenuto: un secondo `lock` sulla stessa Mutex blocca la finestra.
         let may = may_command(&shared, g);
         let reconnecting = shared.reconnecting;
-        let ctl = may && !reconnecting && shared.log.control_enabled();
+        let ctl = may
+            && !reconnecting
+            && shared.frame_ready
+            && shared.decoder.frame().is_some()
+            && shared.log.control_enabled();
         if active {
             let a = self.phone.poll(&ctx, &shared.log);
             self.phone_out.extend(a);
@@ -2533,7 +2548,47 @@ mod tests {
             language: "it".into(),
         };
         let shared = Arc::new(Mutex::new(Shared::default()));
+        {
+            let mut enc = irss_screen::Encoder::new();
+            let frame = irss_screen::Frame::black(8, 8);
+            let mut s = shared.lock().unwrap();
+            for m in enc.encode(frame).unwrap() {
+                let _ = s.decoder.apply(&m);
+            }
+            s.frame_ready = s.decoder.frame().is_some();
+        }
         (Viewer::new(shared, out, info, link), rx)
+    }
+
+    #[test]
+    fn senza_immagine_i_comandi_non_partono() {
+        let (out, mut rx) = mpsc::channel(8);
+        let link = ChatLink::start(
+            irss_ui_common::LinkConfig {
+                side: irss_chat::Side::Technician,
+                lang: "it".into(),
+                files_allowed: false,
+                dest: std::env::temp_dir().join("irss-test-viewer-vuoto"),
+                translator: None,
+                flow: None,
+                report: None,
+                files_ui: None,
+            },
+            out.clone(),
+            Arc::new(|_| {}),
+        );
+        let info = SessionInfo {
+            machine: "MAC-1".into(),
+            customer: "Rossi".into(),
+            granted: Profile::FULL,
+            complete: true,
+            requested: Profile::FULL,
+            language: "it".into(),
+        };
+        let shared = Arc::new(Mutex::new(Shared::default()));
+        let v = Viewer::new(shared, out, info, link);
+        v.send_input(InputEvent::MouseMove { x: 1, y: 1 });
+        assert!(inputs(&mut rx).is_empty());
     }
 
     fn inputs(rx: &mut mpsc::Receiver<Outgoing>) -> Vec<InputEvent> {

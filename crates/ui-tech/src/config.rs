@@ -37,6 +37,8 @@ pub struct Config {
     pub chiave: Option<PathBuf>,
     /// Proxy HTTP CONNECT in uscita (`host:porta`).
     pub proxy: Option<String>,
+    /// Secondi per riprendere la sessione dopo una caduta di rete.
+    pub resume_secs: u64,
 }
 
 impl Config {
@@ -75,7 +77,7 @@ impl Config {
                 .split_once('=')
                 .ok_or_else(|| format!("line {}: missing «=»", n + 1))?;
             let (k, v) = (k.trim().to_lowercase(), v.trim().to_string());
-            const KEYS: [&str; 12] = [
+            const KEYS: [&str; 13] = [
                 "server",
                 "cert-server",
                 "radice",
@@ -88,6 +90,7 @@ impl Config {
                 "cartella-rapporti",
                 "chiave",
                 "proxy",
+                "resume-secs",
             ];
             if !KEYS.contains(&k.as_str()) {
                 return Err(format!("line {}: unknown key «{k}»", n + 1));
@@ -130,6 +133,14 @@ impl Config {
             cartella_rapporti: get.get("cartella-rapporti").map(path),
             chiave: get.get("chiave").map(path),
             proxy: get.get("proxy").cloned(),
+            resume_secs: match get.get("resume-secs") {
+                None => 120,
+                Some(v) => v
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|n| (30..=600).contains(n))
+                    .ok_or_else(|| "«resume-secs»: write 30 to 600".to_string())?,
+            },
         })
     }
 
@@ -171,6 +182,7 @@ mod tests {
         assert_eq!(c.lingua, "it");
         assert_eq!(c.lingua_ui, "en");
         assert_eq!(c.chiave, None);
+        assert_eq!(c.resume_secs, 120);
     }
 
     #[test]

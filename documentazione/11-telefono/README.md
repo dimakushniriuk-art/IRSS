@@ -2,7 +2,7 @@
 
 Durante la sessione il cliente può mostrare la macchina con la fotocamera del telefono e parlare con il tecnico. Non serve un’app: si apre una pagina nel browser.
 
-Il QR compare sul PC del cliente («Connect phone»). Il tecnico chiede il telefono dalla barra. La finestra del telefono si apre a sinistra della colonna della chat. Il video va solo al tecnico collegato e non viene registrato. L’audio è nei due sensi.
+Il QR compare sul PC del cliente («Connect phone»). Il tecnico chiede il telefono dalla barra. A fine sessione il telefono si chiude. Il cliente può staccarlo sempre: con mouse locale bloccato, il clic fisico sul pulsante di distacco passa. La finestra del telefono si apre a sinistra della colonna della chat. Il video va solo al tecnico collegato e non viene registrato. L’audio è nei due sensi.
 
 Il centralino inoltra la pagina e i pacchetti media; non legge il video. L’invito nel QR contiene id, segreto e impronta: telefono e tecnico si verificano a vicenda. Una riga `a=fingerprint` scritta in modo anomalo fa rifiutare l’offerta, come sul tecnico. L’invito dura 5 minuti; se è scaduto, una nuova richiesta ne crea un altro. Se il telefono nega il microfono, anche la fotocamera si spegne. La pagina accetta al massimo 32 connessioni aperte dallo stesso indirizzo, e 512 in tutto.
 

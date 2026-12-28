@@ -16,7 +16,7 @@ use irss_transport::{
 };
 use irss_ui_common::{ChatLink, LinkConfig, Recorder};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::mpsc;
@@ -375,6 +375,21 @@ pub struct TechRejoin {
 /// Durata massima di un tentativo: l'altro capo può essere già rientrato e
 /// caduto di nuovo, e il relay lo aspetterebbe due minuti.
 const REJOIN_ATTEMPT: Duration = Duration::from_secs(15);
+/// Attesa massima della ripresa, in secondi.
+static RESUME_SECS: AtomicU64 = AtomicU64::new(120);
+
+/// Imposta la finestra di ripresa (`resume-secs`, da 30 a 600).
+pub fn set_resume_secs(secs: u64) {
+    RESUME_SECS.store(secs.clamp(30, 600), Ordering::Relaxed);
+}
+
+pub(crate) fn resume_secs_pub() -> u64 {
+    resume_secs()
+}
+
+fn resume_secs() -> u64 {
+    RESUME_SECS.load(Ordering::Relaxed)
+}
 /// Attesa massima del centralino a fine sessione.
 const BROKER_CLOSE: Duration = Duration::from_secs(3);
 
@@ -411,7 +426,10 @@ pub(crate) async fn try_rejoin(r: &TechRejoin) -> Result<Channel, String> {
         if let Ok(Ok(ch)) = tokio::time::timeout(REJOIN_ATTEMPT, attempt).await {
             return Ok(ch);
         }
-        if start.elapsed() > Duration::from_secs(60) {
+        if !r.id.present() {
+            return Err("technician key removed".into());
+        }
+        if start.elapsed() > Duration::from_secs(resume_secs()) {
             return Err("reconnect failed".into());
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
@@ -436,7 +454,8 @@ pub(crate) async fn close_on_broker(r: &TechRejoin) {
 
 /// Avvia la sessione nel runtime: la rete in un'attività, lo schermo e la chat
 /// nello stato condiviso. Se `rejoin` è presente, una caduta di rete riprova
-/// per 60 secondi sulla sessione già accettata.
+/// sulla sessione già accettata. `presence` chiude solo questo collegamento
+/// quando la chiave del tecnico non c'è più.
 pub fn start_session(
     rt: &tokio::runtime::Handle,
     channel: Channel,
@@ -444,6 +463,7 @@ pub fn start_session(
     rec: &Recorder,
     shared: Arc<Mutex<Shared>>,
     rejoin: Option<TechRejoin>,
+    presence: Option<Arc<TechIdentity>>,
 ) -> Running {
     let (out_tx, mut out_rx) = mpsc::channel(256);
     let (ev_tx, mut ev_rx) = mpsc::channel(64);
@@ -613,7 +633,10 @@ pub fn start_session(
                             let Ok(mut s) = sh.lock() else { break };
                             s.rx_bytes += b.len() as u64;
                             match s.decoder.apply(&b) {
-                                Ok(true) => s.version += 1,
+                                Ok(true) => {
+                                    s.version += 1;
+                                    s.frame_ready = s.decoder.frame().is_some();
+                                }
                                 Ok(false) => {}
                                 Err(e) => {
                                     s.decoder.reset();
@@ -651,7 +674,11 @@ pub fn start_session(
         });
         let mut channel = channel;
         let reason = loop {
-            let reason = run_session(channel, None, &mut out_rx, ev_tx.clone(), flow.clone()).await;
+            let watch = presence
+                .clone()
+                .map(|id| Box::new(move || id.present()) as Box<dyn FnMut() -> bool + Send>);
+            let reason =
+                run_session(channel, watch, &mut out_rx, ev_tx.clone(), flow.clone()).await;
             if !reconnectable(&reason) {
                 break reason;
             }
@@ -661,6 +688,7 @@ pub fn start_session(
             lk.lost();
             if let Ok(mut s) = sh.lock() {
                 s.decoder.reset();
+                s.frame_ready = false;
                 s.reconnecting = true;
                 s.push_chat("Network lost: reconnecting to the same session…".into());
                 s.repaint();

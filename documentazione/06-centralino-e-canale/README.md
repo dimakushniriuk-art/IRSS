@@ -16,7 +16,7 @@ Il certificato del centralino resta lo stesso ai riavvii. I codici usati del QR 
 
 Il nuovo collegamento (chiave e codice monouso) è sul centralino e sulle finestre. I codici nuovi stanno solo in RAM: un riavvio li perde. Associazioni e autorizzazioni si leggono da `dati/associazioni.txt`. Una coppia non approvata non collega. Al tecnico il centralino risponde sempre `invalid code`; il motivo vero resta nel registro, senza il codice. Dopo 5 errori in 15 minuti quella chiave tecnico resta ferma 15 minuti. I comandi del QR `IRSS1-` restano fino alla fase di pulizia.
 
-Dopo «Collegati» il centralino inoltra la richiesta al cliente. Il cliente verifica da solo certificato e firma del tecnico. Se consente, il codice si brucia e i due capi aprono lo stesso canale TLS 1.3 di oggi, con chiavi nuove. Se rifiuta, il codice sparisce. Senza risposta entro 2 minuti la richiesta cade e il codice torna disponibile, senza allungare l’ora. Una caduta di rete può riprendere entro 2 minuti con chiavi nuove, solo se le chiavi non sono state tolte.
+Dopo «Collegati» il centralino inoltra la richiesta al cliente. Il cliente verifica da solo certificato e firma del tecnico. Se consente, il codice si brucia e i due capi aprono lo stesso canale TLS 1.3 di oggi, con chiavi nuove. Se rifiuta, il codice sparisce. Senza risposta entro 2 minuti la richiesta cade e il codice torna disponibile, senza allungare l’ora. Una caduta di rete può riprendere con chiavi nuove, solo se le chiavi non sono state tolte. La finestra predefinita è 2 minuti (`resume-secs`). Il centralino non chiude una sessione per durata o per inattività: la chiude se un certificato scade, se è revocato, se il soggetto è bloccato, o se un capo la chiude.
 
 Su Unix la chiave del centralino (`server.key`) e la chiave delle firme del registro restano leggibili solo dal proprietario (`0600`). Il file `irss-server.cfg` rifiuta chiavi ripetute, valori vuoti e chiavi sconosciute.
 
@@ -44,7 +44,7 @@ Sessioni viste dalla console (il centralino vede i nomi, non i contenuti):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `60c28507214311597d4d1872ea76728b87bb826f13601b0ebe00f942977683c8`
+- Impronta dei sorgenti: `60dcb3e050edc1e748a5ec2648b19cda80f5acc2508a0072bbe3dda82f6f1eb6`
 - Sorgenti: `crates/server`, `crates/transport`
 - Programmi: `irss-server`
 

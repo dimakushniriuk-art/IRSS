@@ -26,6 +26,19 @@ use tokio::sync::{Notify, mpsc};
 /// Predefinito: video VP8 in movimento, nitido appena lo schermo è fermo.
 pub static LOSSLESS: AtomicBool = AtomicBool::new(false);
 
+/// Attesa massima della ripresa dopo una caduta di rete, in secondi.
+pub static RESUME_SECS: AtomicU64 = AtomicU64::new(120);
+
+/// Imposta la finestra di ripresa (`resume-secs`, da 30 a 600).
+pub fn set_resume_secs(secs: u64) {
+    RESUME_SECS.store(secs.clamp(30, 600), Ordering::Relaxed);
+}
+
+/// Secondi concessi per riprendere la stessa sessione.
+pub fn resume_secs() -> u64 {
+    RESUME_SECS.load(Ordering::Relaxed)
+}
+
 /// Tecnici di **questa** sessione oltre al primo, e chi ha il comando.
 ///
 /// Il centralino dice chi c'è e chi ha il gettone, ma non decide da solo: entra
@@ -71,6 +84,8 @@ struct HubState {
     /// Verso il primo tecnico (senza ripassare dagli invitati).
     host_out: Option<mpsc::Sender<Outgoing>>,
     link: Option<Arc<ChatLink>>,
+    /// Vero dopo il primo fotogramma inviato su questo collegamento.
+    frame_ready: Arc<AtomicBool>,
     /// Chiede un'immagine intera alla cattura.
     reset: Option<Arc<AtomicBool>>,
     last_reset: Option<Instant>,
@@ -181,6 +196,12 @@ impl GuestHub {
     #[cfg(test)]
     pub fn accepted_ids(&self) -> Vec<[u8; 16]> {
         self.state().accepted.keys().copied().collect()
+    }
+
+    /// Invitati il cui canale è già aperto su questo PC.
+    #[cfg(test)]
+    pub fn open_guest_count(&self) -> usize {
+        self.state().guests.len()
     }
 
     /// Ultimo tecnico sul puntatore.
@@ -354,7 +375,7 @@ impl GuestHub {
         } else {
             s.commander() == Some(who)
         };
-        if allowed {
+        if allowed && s.frame_ready.load(Ordering::Relaxed) {
             if let Ok(irss_input::InputEvent::MouseMove { x, y }) =
                 irss_input::InputEvent::from_bytes(&bytes)
             {
@@ -383,6 +404,16 @@ impl GuestHub {
 
     fn link(&self) -> Option<Arc<ChatLink>> {
         self.state().link.clone()
+    }
+
+    /// Segnale del primo fotogramma di questo collegamento.
+    pub fn frame_ready(&self) -> Arc<AtomicBool> {
+        self.state().frame_ready.clone()
+    }
+
+    /// Dopo una caduta i comandi aspettano di nuovo la prima immagine.
+    pub fn clear_frame(&self) {
+        self.state().frame_ready.store(false, Ordering::Relaxed);
     }
 
     /// Blocca subito mouse e tastiera di chiunque e chiude gli invitati.
@@ -785,6 +816,7 @@ async fn machine_session_inner(
         let out = out_tx.clone();
         let flow = flow.clone();
         let in_tx = in_tx.clone();
+        let frame_ready = hub.frame_ready();
         std::thread::spawn(move || {
             let mut source = match open_source(mode) {
                 Ok(s) => s,
@@ -808,6 +840,7 @@ async fn machine_session_inner(
                     reset: &reset_enc,
                     select: &sel_rx,
                     video: &video_on,
+                    frame_ready: Some(frame_ready.as_ref()),
                 },
                 |m| {
                     let _ = in_tx.send(InputMsg::Monitor {
@@ -1057,6 +1090,7 @@ async fn machine_session_inner(
         };
         link.lost();
         reset_enc.store(true, Ordering::Relaxed);
+        hub.clear_frame();
         (front.show)(irss_ui_common::Line::System(
             "Network lost: reconnecting to the same session…".into(),
         ));
@@ -1102,6 +1136,7 @@ async fn machine_session_inner(
     // risponde, il tecnico è già fuori.
     let _ = in_tx.send(InputMsg::Control(false));
     let _ = in_tx.send(InputMsg::LocalLock(false));
+    let _ = link.apply(irss_ui_common::ChatAction::PhoneStop);
     hub.close();
     flow.close();
     stop.store(true, Ordering::Relaxed);
@@ -1196,7 +1231,7 @@ async fn try_rejoin(r: &Rejoin) -> Result<SecureChannel<irss_transport::RelayStr
         if let Ok(Ok(ch)) = attempt {
             return Ok(ch);
         }
-        if start.elapsed() > std::time::Duration::from_secs(60) {
+        if start.elapsed() > std::time::Duration::from_secs(resume_secs()) {
             return Err("reconnect failed".into());
         }
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;

@@ -125,13 +125,13 @@ fn dir_prova(nome: &str) -> std::path::PathBuf {
 #[test]
 fn sessione_abbandonata_libera_il_posto() {
     let mut m = mondo();
-    let (_, mt, _) = aperta(&mut m);
-    // I due PC si spengono: nessun battito e nessuna chiusura dichiarata.
+    let (_, mt, id) = aperta(&mut m);
+    // Senza battito la sessione resta aperta: l'inattività non la chiude.
     let dopo = NOW + 2 + SESSION_IDLE + 1;
     let _ = m.broker.pending_for_login(&mt, dopo);
     assert!(
-        m.broker.sessions_view().is_empty(),
-        "la sessione senza battito occupa ancora uno dei {MAX_SESSIONS} posti"
+        m.broker.sessions_view().iter().any(|s| s.0 == id),
+        "la sessione senza battito si è chiusa da sola"
     );
 }
 

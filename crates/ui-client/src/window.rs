@@ -168,6 +168,20 @@ impl SessionView {
         irss_input::set_end_rect(x0, y0, x1, y1);
     }
 
+    fn publish_phone(ui: &egui::Ui, rect: egui::Rect) {
+        let ctx = ui.ctx();
+        let ppp = ctx.pixels_per_point();
+        let origin = ctx
+            .input(|i| i.viewport().inner_rect)
+            .map(|r| r.min)
+            .unwrap_or(egui::Pos2::ZERO);
+        let x0 = ((origin.x + rect.min.x) * ppp).round() as i32;
+        let y0 = ((origin.y + rect.min.y) * ppp).round() as i32;
+        let x1 = ((origin.x + rect.max.x) * ppp).round() as i32;
+        let y1 = ((origin.y + rect.max.y) * ppp).round() as i32;
+        irss_input::set_phone_rect(x0, y0, x1, y1);
+    }
+
     fn set_control(&mut self, on: bool) {
         let _ = self.cmds.try_send(UserCmd::Chat(ChatAction::Control(on)));
     }
@@ -638,16 +652,18 @@ impl SessionView {
         theme::card(fill, stroke).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(theme::kicker(t.tel_titolo, theme::INFO()));
+            if !st.connected {
+                irss_input::set_phone_rect(0, 0, 0, 0);
+            }
             if st.connected {
                 ui.horizontal(|ui| {
                     theme::dot(ui, theme::OK(), 5.0);
                     ui.label(bold(t.tel_collegato, 17.0).color(theme::OK()));
                 });
                 ui.add_space(6.0);
-                if ui
-                    .add_enabled(!locked, theme::danger(t.tel_stacca))
-                    .clicked()
-                {
+                let detach = ui.add(theme::danger(t.tel_stacca));
+                Self::publish_phone(ui, detach.rect);
+                if detach.clicked() {
                     out = Some(PhoneUi::Stop);
                 }
                 return;

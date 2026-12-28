@@ -129,7 +129,10 @@ impl ClientApp {
         theme::apply(&ctx);
         let (tx, rx) = channel();
         let (cfg, net, phase) = match cfg.and_then(|c| Net::from_config(&c).map(|n| (c, n))) {
-            Ok((c, n)) => (Some(c), Some(n), key_phase(None)),
+            Ok((c, n)) => {
+                crate::session::set_resume_secs(c.resume_secs);
+                (Some(c), Some(n), key_phase(None))
+            }
             Err(e) => (None, None, Phase::Setup(e)),
         };
         let ui_lang = cfg

@@ -39,9 +39,10 @@ pub const REQUEST_TTL: u64 = 5 * 60;
 pub const DECISION_TIMEOUT: u64 = 2 * 60;
 /// Tempo per entrare nel relay dopo l'«Accetta» (secondi).
 pub const JOIN_WINDOW: u64 = 2 * 60;
-/// Durata massima di una sessione accettata, riconnessioni comprese (secondi).
+/// Finestra usata per tenere login e richieste di una sessione ancora aperta.
+/// Non chiude più la sessione per durata.
 pub const SESSION_LIVE: u64 = 8 * 3600;
-/// Senza battito da nessuno dei due capi la sessione si chiude (secondi).
+/// Valore storico dell'inattività. Non chiude più la sessione.
 pub const SESSION_IDLE: u64 = 30 * 60;
 /// Massimo di sessioni accettate e ancora aperte sul centralino.
 pub const MAX_SESSIONS: usize = 100;
@@ -827,17 +828,26 @@ impl Broker {
         for t in timed_out {
             self.record(now, t);
         }
-        // Due PC spenti senza salutare non mandano più battiti: la sessione si
-        // chiude qui, altrimenti terrebbe il posto fino a 8 ore.
+        // Niente chiusura per durata o inattività: resta il certificato scaduto.
         changed |= self.close_where(now, |r| overdue(r, now).map(str::to_owned));
         let before = self.requests.len() + self.accepted.len();
-        self.requests.retain(|_, r| r.expires >= now);
+        self.requests.retain(|_, r| {
+            r.expires >= now || (matches!(r.state, RequestState::Accepted { .. }) && !r.closed)
+        });
         self.accepted.retain(|_, a| a.at + LOG_WINDOW >= now);
         changed |= before != self.requests.len() + self.accepted.len();
         let requests = &self.requests;
         self.rooms.retain(|id, _| requests.contains_key(id));
-        // Un login scaduto resta quanto una sessione: il battito deve poterla chiudere.
-        self.logins.retain(|_, s| s.expires + SESSION_LIVE >= now);
+        // Login di una sessione ancora aperta: resta finché la sessione resta.
+        let open: Vec<String> = self
+            .requests
+            .values()
+            .filter(|r| matches!(r.state, RequestState::Accepted { .. }) && !r.closed)
+            .flat_map(|r| [r.machine.clone(), r.view.technician.clone()])
+            .collect();
+        self.logins.retain(|_, s| {
+            s.expires + SESSION_LIVE >= now || open.iter().any(|who| who == &s.cert.subject)
+        });
         let logins = &self.logins;
         self.log_parts
             .retain(|k, _| logins.get(k).is_some_and(|s| s.expires >= now));
@@ -1150,9 +1160,7 @@ impl Broker {
                 .ok_or(BrokerError::JoinDenied)?;
             let ok_state = matches!(r.state, RequestState::Accepted { .. });
             let first = r.accepted_at.is_some_and(|t| now <= t + JOIN_WINDOW);
-            let live = r
-                .accepted_at
-                .is_some_and(|t| now <= t + SESSION_LIVE && !r.closed);
+            let live = r.accepted_at.is_some() && !r.closed;
             let right_person = match kind {
                 CertKind::Machine => r.machine == who.subject,
                 CertKind::Technician => r.view.technician == who.subject,
@@ -1172,8 +1180,8 @@ impl Broker {
         Ok(())
     }
 
-    /// Battito a sessione aperta: ricontrolla revoca, scadenza dei certificati,
-    /// durata massima e inattività. Se qualcosa non torna, chiude la sessione.
+    /// Battito a sessione aperta: ricontrolla revoca, blocco e scadenza dei
+    /// certificati. Durata e inattività non chiudono la sessione.
     pub fn session_pulse(
         &mut self,
         token: &Id,
@@ -1187,6 +1195,9 @@ impl Broker {
             .get(token)
             .map(|s| s.cert.clone())
             .ok_or(BrokerError::NotLoggedIn)?;
+        if let Some(login) = self.logins.get_mut(token) {
+            login.expires = login.expires.max(now + TECH_SESSION_TTL);
+        }
         self.recheck(&who, now)?;
         let revoked_serials = self.crl.verify(&self.anchor, now)?.revoked;
         let blocked = self.requests.get(session).is_some_and(|r| {
@@ -1219,6 +1230,7 @@ impl Broker {
             let save = r.last_pulse.is_none_or(|t| t / 60 != now / 60);
             if why.is_none() {
                 r.last_pulse = Some(now);
+                r.expires = r.expires.max(now + SESSION_LIVE);
             }
             (why, save)
         };
@@ -2010,14 +2022,10 @@ impl Broker {
 }
 
 /// Perché una sessione aperta va chiusa per il solo passare del tempo.
+/// Durata e inattività non chiudono più: solo il certificato scaduto.
 fn overdue(r: &Request, now: u64) -> Option<&'static str> {
-    let idle_from = r.last_pulse.or(r.accepted_at).unwrap_or(now);
     if now > r.machine_until || now > r.tech_until {
         Some("certificate expired")
-    } else if r.accepted_at.is_some_and(|t| now > t + SESSION_LIVE) {
-        Some("maximum session duration")
-    } else if now > idle_from + SESSION_IDLE {
-        Some("session idle")
     } else {
         None
     }

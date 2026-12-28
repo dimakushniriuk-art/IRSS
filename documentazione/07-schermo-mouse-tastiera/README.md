@@ -4,7 +4,7 @@ Il cliente invia lo schermo al tecnico. In movimento usa VP8; a schermo fermo l�
 
 Se cambia la risoluzione del video, o se manca un pezzo, il decoder riparte da un’immagine chiave. I delta arrivati prima di quella chiave si ignorano: non si chiede un fotogramma intero a ogni delta, altrimenti sulla rete scarsa il mouse resta indietro. I datagrammi fuori ordine si rimettono in sequenza; uno arrivato in ritardo, dopo che il messaggio è già stato consegnato, non si applica: altrimenti il cursore può sparire dallo schermo del tecnico.
 
-Mouse e tastiera del tecnico arrivano alla macchina solo se il consenso li ha concessi, ciascuno per conto suo. Non c’è una seconda abilitazione. Il cliente può bloccarli dopo. Nel vecchio invito `IRSSJ-` resta il gettone di comando, fino alla fase di pulizia.
+Mouse e tastiera del tecnico arrivano alla macchina solo se il consenso li ha concessi, ciascuno per conto suo, e solo dopo la prima immagine aggiornata. Dopo una caduta di rete i comandi aspettano di nuovo quella immagine. Non c’è una seconda abilitazione. Il cliente può bloccarli dopo. Nel vecchio invito `IRSSJ-` resta il gettone di comando, fino alla fase di pulizia.
 
 Sulla macchina il filtro `InputGate` parte acceso solo per i dispositivi concessi. Il tecnico non può concedersi mouse o tastiera da solo.
 
@@ -46,7 +46,7 @@ La cattura e l’input veri su Windows restano da collaudare con Dima.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `3ee25ec8cd67a014a82ac2e5ae0411dd5be12969f1b9d468792231b282a991bc`
+- Impronta dei sorgenti: `1cfbabc8343402b15bad124f4e5e8cbbdab1f940bcd6241c1b3dc80becfe5ed8`
 - Sorgenti: `crates/screen`, `crates/input`, `crates/ui-tech/src/viewer.rs`, `crates/ui-client/src/window.rs`
 - Programmi: `irss-ui-client`, `irss-ui-tech`
 

@@ -12,7 +12,7 @@ Il codice è firmato dalla chiave della macchina, vale pochi minuti e una sola v
 
 La lettura del QR dalla fotocamera non è ancora fatta.
 
-Nel crate `proto` c’è la logica del codice monouso del nuovo collegamento (6 o 8 caratteri, stati in memoria). Il centralino lo verifica, lo prenota e lo consuma. Le finestre di cliente e tecnico usano quel codice breve. I comandi `qr`, `attendi` e `assisti` restano per le prove fino alla fase di pulizia. Il QR del telefono resta, e non autorizza il tecnico.
+Nel crate `proto` c’è la logica del codice monouso del nuovo collegamento (6 o 8 caratteri, stati in memoria). Il centralino lo verifica, lo prenota e lo consuma. La prima parte è quella mostrata al cliente; la seconda la genera il tecnico e il cliente la ritrova solo sul canale cifrato. Una seconda parte diversa, o la firma di un’altra installazione, non collega. Le finestre di cliente e tecnico usano quel codice breve. I comandi `qr`, `attendi` e `assisti` restano per le prove fino alla fase di pulizia. Il QR del telefono resta, e non autorizza il tecnico.
 
 ## Schermate
 

@@ -711,11 +711,12 @@ fn battito_chiude_per_durata_inattivita_e_revoca() {
         m.broker.session_pulse(&t, &id, NOW + 4).unwrap(),
         (true, String::new())
     );
-    assert!(
-        !m.broker
-            .session_pulse(&t, &id, NOW + 4 + SESSION_IDLE + 1)
-            .unwrap()
-            .0
+    // 24 ore senza attività: la sessione resta aperta.
+    assert_eq!(
+        m.broker
+            .session_pulse(&t, &id, NOW + 4 + 24 * 3600)
+            .unwrap(),
+        (true, String::new())
     );
 
     let mut m = mondo();
@@ -726,7 +727,7 @@ fn battito_chiude_per_durata_inattivita_e_revoca() {
         m.broker
             .session_pulse(&mt, &id, NOW + 2 + SESSION_LIVE + 1)
             .unwrap(),
-        (false, "maximum session duration".into())
+        (true, String::new())
     );
 
     let mut m = mondo();

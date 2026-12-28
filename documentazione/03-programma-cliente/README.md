@@ -14,7 +14,7 @@ La finestra si può mettere in italiano o in inglese dal selettore in alto. Ogni
 4. Sessione: mouse e tastiera partono accesi solo se il consenso li ha concessi. Non c’è una seconda abilitazione. Il cliente può bloccarli dopo. Appena il tecnico entra, la chat comune (`ChatWindow`) sta in una colonna a destra, aperta. **Hide** la riduce a una striscia con il pulsante della chat. Subito dopo nasce un codice di invito nuovo, mandato solo sul canale cifrato. Un secondo tecnico entra senza un nuovo clic del cliente: compare l’avviso con il suo nome e riceve al massimo i permessi già dati. L’elenco mostra i collegati. Oscuramento e blocco del mouse locale richiedono il consenso completo.
 5. Riepilogo a fine sessione.
 
-Togliere la chiave chiude tutto. **End** resta visibile anche sullo schermo nero e chiude subito, senza domande. La combinazione Ctrl+Maiusc+F12 tenuta per 2 secondi (`stop-hold-ms` in `irss-cliente.cfg`) chiude allo stesso modo, anche con tastiera bloccata. Un clic o una combinazione inviati dal tecnico non chiudono. Con mouse locale bloccato, il mouse fisico può ancora raggiungere End.
+Togliere la chiave del cliente chiude tutto, telefono compreso. Il cliente può staccare il telefono sempre, anche con il mouse locale bloccato. **End** resta visibile anche sullo schermo nero e chiude subito, senza domande. `resume-secs` in `irss-cliente.cfg` regola la ripresa dopo una caduta di rete (predefinito 120, da 30 a 600). La combinazione Ctrl+Maiusc+F12 tenuta per 2 secondi (`stop-hold-ms` in `irss-cliente.cfg`) chiude allo stesso modo, anche con tastiera bloccata. Un clic o una combinazione inviati dal tecnico non chiudono. Con mouse locale bloccato, il mouse fisico può ancora raggiungere End.
 
 ## Schermate
 
@@ -34,7 +34,7 @@ Togliere la chiave chiude tutto. **End** resta visibile anche sullo schermo nero
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `18e4db81f6d9765b8b30c50b3a940d7b831d2e58a00f19021ea5e1fa6b0a6d36`
+- Impronta dei sorgenti: `e38ed6cdbd5de20f49e36077234e6bf61fc6b41e9c4169953156e51b3ccd0a05`
 - Sorgenti: `crates/ui-client`
 - Programmi: `irss-ui-client`
 

@@ -41,6 +41,8 @@ pub struct Config {
     pub proxy: Option<String>,
     /// Tenuta della combinazione di stop, in millisecondi.
     pub stop_hold_ms: u64,
+    /// Secondi per riprendere la sessione dopo una caduta di rete.
+    pub resume_secs: u64,
 }
 
 impl Config {
@@ -66,7 +68,7 @@ impl Config {
 
     /// Interpreta il testo; `base` è la cartella per i percorsi relativi.
     pub fn parse(text: &str, base: &Path) -> Result<Self, String> {
-        const KEYS: [&str; 14] = [
+        const KEYS: [&str; 15] = [
             "server",
             "cert-server",
             "radice",
@@ -81,6 +83,7 @@ impl Config {
             "senza-perdita",
             "proxy",
             "stop-hold-ms",
+            "resume-secs",
         ];
         let mut get = std::collections::HashMap::new();
         for (n, raw) in text.lines().enumerate() {
@@ -147,6 +150,14 @@ impl Config {
                     .filter(|n| (500..=10_000).contains(n))
                     .ok_or_else(|| "«stop-hold-ms»: write 500 to 10000".to_string())?,
             },
+            resume_secs: match get.get("resume-secs") {
+                None => 120,
+                Some(v) => v
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|n| (30..=600).contains(n))
+                    .ok_or_else(|| "«resume-secs»: write 30 to 600".to_string())?,
+            },
         })
     }
 
@@ -190,6 +201,7 @@ mod tests {
         assert_eq!(c.chiave, None);
         assert!(!c.schermo_finto && !c.senza_perdita);
         assert_eq!(c.stop_hold_ms, 2_000);
+        assert_eq!(c.resume_secs, 120);
     }
 
     #[test]

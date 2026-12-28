@@ -1346,6 +1346,7 @@ async fn passa(out: &mpsc::Sender<Outgoing>, ev: InputEvent) -> bool {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn solo_mouse_la_tastiera_non_passa() {
+    let _session = crate::prove::SESSION.lock().await;
     let _mouse = crate::prove::MOUSE.lock().await;
     let m = mondo().await;
     let (out, macchina, cmds) = sessione_parziale(
@@ -1380,6 +1381,7 @@ async fn solo_mouse_la_tastiera_non_passa() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn solo_tastiera_il_mouse_non_passa() {
+    let _session = crate::prove::SESSION.lock().await;
     let _mouse = crate::prove::MOUSE.lock().await;
     let m = mondo().await;
     let (out, macchina, cmds) = sessione_parziale(
