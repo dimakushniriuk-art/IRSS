@@ -8,7 +8,7 @@ Mouse e tastiera del tecnico arrivano alla macchina solo se il consenso li ha co
 
 Sulla macchina il filtro `InputGate` parte acceso solo per i dispositivi concessi. Il tecnico non può concedersi mouse o tastiera da solo.
 
-Dalla barra il tecnico può, senza chiudere il collegamento: fermare il video, coprire il monitor del cliente con «Supporto remoto collegato e sta lavorando», bloccare mouse e touch locali, e fermare i file nei due sensi. Il blocco locale non usa più `BlockInput`: il mouse fisico può raggiungere **End** sulla barra di sessione del cliente, e Ctrl+Maiusc+F12 tenuto ferma la sessione. Gli eventi iniettati dal tecnico non attivano quello stop. Un tasto o un pulsante premuto prima del blocco si può ancora rilasciare. Se gli hook non partono, oscuramento e blocco non si accettano. Touch e penna non arrivano agli hook come eventi propri: Windows può promuoverli a mouse e marcarli iniettati; la prova chiede un PC con schermo touch. Il pulsante REC registra lo schermo visto, anche a video in pausa, e salva da sola un file WebM con la durata vera. La registrazione parte solo dopo che il PC del cliente mostra REC e lo conferma, e si ferma se la conferma si perde. Lo schermo riempie la finestra: se le proporzioni non coincidono, i bordi si tagliano e il mouse resta allineato all’immagine.
+Dalla barra il tecnico può, senza chiudere il collegamento: fermare il video, coprire il monitor del cliente con «Supporto remoto collegato e sta lavorando», bloccare mouse e touch locali, e fermare i file nei due sensi. Il blocco locale non usa più `BlockInput`: il mouse fisico può raggiungere **End** sulla barra di sessione del cliente, e Ctrl+Maiusc+F12 tenuto ferma la sessione. Gli eventi iniettati dal tecnico non attivano quello stop. Un tasto o un pulsante premuto prima del blocco si può ancora rilasciare. Se gli hook non partono, oscuramento e blocco non si accettano. Touch e penna non arrivano agli hook come eventi propri: Windows può promuoverli a mouse e marcarli iniettati; la prova chiede un PC con schermo touch. Il pulsante REC registra lo schermo visto, anche a video in pausa, e salva da sola un file WebM con la durata vera. La registrazione parte solo dopo che il PC del cliente mostra REC e lo conferma, e si ferma se la conferma si perde. A fine sessione il ciclo che conferma REC si ferma. Dopo una ripresa lo stato di REC si riallinea. Lo schermo riempie la finestra: se le proporzioni non coincidono, i bordi si tagliano e il mouse resta allineato all’immagine.
 
 Su Windows la cattura usa DXGI / Windows.Graphics.Capture. Fuori da Windows, in laboratorio, lo schermo è sintetico (gradiente e un quadrato bianco). Sul cliente, durante la sessione, la chat comune sta nella colonna a destra. Il tecnico può segnare lo schermo nella sua finestra (penna, freccia, forme, testo, passi). I segni restano sul PC del tecnico e non cambiano lo schermo del cliente. Mentre la penna è accesa, mouse e tastiera non partono verso la macchina.
 
@@ -46,7 +46,7 @@ La cattura e l’input veri su Windows restano da collaudare con Dima.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `862ebec08f1fb2f168a1add651d155c4b4bfda836edc0ada4bf20b6e3f991c3e`
+- Impronta dei sorgenti: `f75b0892bec7ce755ad267b829ab8d2432ccc61b4254b31a0fc92f2eb524971c`
 - Sorgenti: `crates/screen`, `crates/input`, `crates/ui-tech/src/viewer.rs`, `crates/ui-client/src/window.rs`
 - Programmi: `irss-ui-client`, `irss-ui-tech`
 

@@ -12,7 +12,7 @@ Con un clic sullo schermo la tastiera va alla macchina, compresi Tab, Spazio, In
 
 Dopo il consenso, mouse e tastiera concessi partono accesi. «Ask for control» serve solo se il cliente li ha bloccati dopo. Oscuramento e blocco del mouse locale restano spenti se il consenso non è completo. Se il tecnico annulla l’attesa, la richiesta si chiude e non resta aperta per un consenso tardivo.
 
-Se la rete cade, il programma si ricollega da solo entro `resume-secs` in `irss-tecnico.cfg` (predefinito 120). Mouse e tastiera usati nel frattempo non partono. I comandi ripartono solo dopo la prima immagine aggiornata. Togliere la chiave chiude solo i collegamenti di quel tecnico, in ogni scheda.
+Se la rete cade, il programma si ricollega da solo entro `resume-secs` in `irss-tecnico.cfg` (predefinito 120). Mouse e tastiera usati nel frattempo non partono. I comandi ripartono solo dopo la prima immagine aggiornata. Dopo la ripresa il tecnico rimanda se REC deve restare acceso o spento, così una conferma persa non lascia REC acceso. Togliere la chiave chiude solo i collegamenti di quel tecnico, in ogni scheda.
 
 I modelli di traduzione si caricano solo se il pacchetto è integro: un modello in cartella ma non elencato in `PACCHETTO.sha256` fa rifiutare tutto il pacchetto.
 
@@ -63,7 +63,7 @@ Segni sullo schermo del tecnico (restano su questo PC):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `4e0946d33d252d9c8699234eb2dc47f6d11e14bd73f5db9c2abcfdbbf6a697cf`
+- Impronta dei sorgenti: `ecba8264d20e9d3d8d3668898b9c8494e364f11b5cf30f0c394cad9ce7171f7f`
 - Sorgenti: `crates/ui-tech`
 - Programmi: `irss-ui-tech`
 

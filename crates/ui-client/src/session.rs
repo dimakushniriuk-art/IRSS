@@ -39,6 +39,23 @@ pub fn resume_secs() -> u64 {
     RESUME_SECS.load(Ordering::Relaxed)
 }
 
+/// Manda la conferma REC finché la sessione è aperta.
+async fn record_shown_loop(hub: GuestHub, stop: Arc<AtomicBool>) {
+    loop {
+        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+        if stop.load(Ordering::Relaxed) {
+            break;
+        }
+        if !hub.record_shown_fresh() {
+            continue;
+        }
+        let msg = Outgoing::Ctrl(irss_screen::ScreenCtrl::RecordShown.to_bytes());
+        for tx in hub.record_outs() {
+            let _ = tx.try_send(msg.clone());
+        }
+    }
+}
+
 /// Dopo lo stop dell'operatore, oscuramento e blocco non tornano fino a fine sessione.
 pub fn want_after_stop(
     mut want: irss_screen::SessionWant,
@@ -855,18 +872,8 @@ async fn machine_session_inner(
         apply_session.clone(),
     );
     let rec_hub = hub.clone();
-    tokio::spawn(async move {
-        loop {
-            tokio::time::sleep(std::time::Duration::from_millis(400)).await;
-            if !rec_hub.record_shown_fresh() {
-                continue;
-            }
-            let msg = Outgoing::Ctrl(irss_screen::ScreenCtrl::RecordShown.to_bytes());
-            for tx in rec_hub.record_outs() {
-                let _ = tx.try_send(msg.clone());
-            }
-        }
-    });
+    let rec_stop = stop.clone();
+    let rec_task = tokio::spawn(record_shown_loop(rec_hub, rec_stop));
     apply_session(irss_screen::SessionWant::start(profile.files));
     let (mouse_on, keyboard_on) = grant.devices();
     if (mouse_on || keyboard_on)
@@ -1261,6 +1268,7 @@ async fn machine_session_inner(
     hub.close();
     flow.close();
     stop.store(true, Ordering::Relaxed);
+    rec_task.abort();
     commands.abort();
     stop_watch.abort();
     watchdog.abort();
@@ -1463,6 +1471,7 @@ async fn close_on_broker(r: &Rejoin) -> Result<(), String> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod stop_tests {
     use super::{refuse_without_hooks, want_after_stop};
 
@@ -1479,6 +1488,20 @@ mod stop_tests {
         let stopped = want_after_stop(want, true);
         assert!(!stopped.privacy && !stopped.local_lock);
         assert!(stopped.video && stopped.files);
+    }
+
+    #[tokio::test]
+    async fn il_ciclo_rec_si_ferma_con_la_sessione() {
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let hub = super::GuestHub::new();
+        let task = tokio::spawn(super::record_shown_loop(hub, stop.clone()));
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        assert!(!task.is_finished());
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        tokio::time::timeout(std::time::Duration::from_secs(2), task)
+            .await
+            .expect("il ciclo REC deve uscire a fine sessione")
+            .expect("ciclo REC");
     }
 
     #[test]

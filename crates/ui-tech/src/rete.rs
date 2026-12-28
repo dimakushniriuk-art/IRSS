@@ -712,6 +712,7 @@ pub fn start_session(
                     channel = ch;
                     let lost = lk.resync();
                     let session = sh.lock().ok().map(|s| s.session);
+                    let record = sh.lock().ok().map(|s| s.record_wanted).unwrap_or(false);
                     let out = resend.clone();
                     tokio::spawn(async move {
                         for m in held.into_iter().chain(lost) {
@@ -724,6 +725,7 @@ pub fn start_session(
                                 ))
                                 .await;
                         }
+                        let _ = out.send(record_after_resume(record)).await;
                     });
                 }
                 Err(_) => {
@@ -857,10 +859,27 @@ fn verify_model_signature(dir: &Path) -> Result<(), String> {
         .map_err(|_| "package signature not valid".to_string())
 }
 
+/// Dopo una ripresa lo stato REC va riallineato, anche se Record(false) si era perso.
+pub(crate) fn record_after_resume(wanted: bool) -> Outgoing {
+    Outgoing::Ctrl(irss_screen::ScreenCtrl::Record(wanted).to_bytes())
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dopo_la_ripresa_rec_si_riallinea() {
+        assert_eq!(
+            record_after_resume(false),
+            Outgoing::Ctrl(irss_screen::ScreenCtrl::Record(false).to_bytes())
+        );
+        assert_eq!(
+            record_after_resume(true),
+            Outgoing::Ctrl(irss_screen::ScreenCtrl::Record(true).to_bytes())
+        );
+    }
 
     #[test]
     fn chiavetta_del_tecnico_trovata_solo_con_il_certificato() {

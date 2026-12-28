@@ -54,6 +54,8 @@ pub struct Shared {
     pub frame_ready: bool,
     /// Conferme REC arrivate dal PC del cliente.
     pub record_acks: u64,
+    /// Il tecnico vuole REC sul cliente: registrazione in corso o in attesa.
+    pub record_wanted: bool,
     /// Comandi di sessione confermati dalla macchina.
     pub session: irss_screen::SessionWant,
     rx_since: Option<Instant>,
@@ -447,6 +449,13 @@ impl Viewer {
         ));
         self.record_wait = Some(Instant::now());
         self.record_ack = None;
+        self.set_record_wanted(true);
+    }
+
+    fn set_record_wanted(&self, on: bool) {
+        if let Ok(mut s) = self.shared.lock() {
+            s.record_wanted = on;
+        }
     }
 
     /// Avvia la registrazione solo dopo REC, e la ferma se la conferma si perde.
@@ -465,6 +474,7 @@ impl Viewer {
             && asked.elapsed() > Duration::from_millis(irss_screen::RECORD_LOST_MS)
         {
             self.record_wait = None;
+            self.set_record_wanted(false);
             let _ = self.out.try_send(Outgoing::Ctrl(
                 irss_screen::ScreenCtrl::Record(false).to_bytes(),
             ));
@@ -524,6 +534,7 @@ impl Viewer {
     }
 
     fn finish_record(&mut self) {
+        self.set_record_wanted(false);
         let waiting = self.record_wait.take().is_some();
         let Some(rec) = self.recording.take() else {
             if waiting {
