@@ -46,7 +46,7 @@ La cattura e l’input veri su Windows restano da collaudare con Dima.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `429c8169a6a120753558a0f64bb0ddc605b49d8061e2ff744539c4311c5215e9`
+- Impronta dei sorgenti: `3e4b4b2c033029ecb23208360e737e716f1ee829aaeab507bdff81822e89353a`
 - Sorgenti: `crates/screen`, `crates/input`, `crates/ui-tech/src/viewer.rs`, `crates/ui-client/src/window.rs`
 - Programmi: `ters-industry-client`, `ters-industry-technician`
 

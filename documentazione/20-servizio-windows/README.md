@@ -20,7 +20,7 @@ Nessuna finestra nuova in questo passo. L’installazione reale dei servizi rest
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `e8d22f34f3c3982013099fa9a91a30943739b7d83806911f04f110d39fc2aa3c`
+- Impronta dei sorgenti: `55758f716111214206246b3147d81596032be44b356b96e5b054d9acc97df5fe`
 - Sorgenti: `crates/servizio`, `crates/rete`, `crates/sessione-nt`
 - Programmi: `ters-industry-servizio`, `ters-industry-rete`
 

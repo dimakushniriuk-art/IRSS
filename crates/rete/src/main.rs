@@ -197,7 +197,7 @@ mod windows_run {
             name: OsString::from(NOME_SERVIZIO_RETE),
             display_name: OsString::from("TERS Industry Rete"),
             service_type: TIPO,
-            start_type: ServiceStartType::DemandStart,
+            start_type: ServiceStartType::OnDemand,
             error_control: ServiceErrorControl::Normal,
             executable_path: exe,
             launch_arguments: vec![],

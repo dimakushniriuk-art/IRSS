@@ -38,7 +38,7 @@ Indicatori della sessione (vedere, comando, file, schermo, chat a destra, Termin
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `10e8693983de08884bcceea2d0d98d754bbb088485f76faaad58913812166e3b`
+- Impronta dei sorgenti: `db304b7aefee460d3b8ca966d1d5b1d70ed8f731b22f0efd8fd2a9203131a6ba`
 - Sorgenti: `crates/server`, `crates/transport`, `crates/ui-tech`
 - Programmi: `ters-industry-server`, `ters-industry-technician`
 

@@ -36,7 +36,7 @@ In questa prova di laboratorio i modelli di traduzione non erano installati: la 
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `9186f274fe6018e4b6f77136ad9a8e32346b68f172b6abf43f5bb30d6ddc9ef7`
+- Impronta dei sorgenti: `5d24f478479be3e0bd14cdb51a7051bdf8f213da5ca834603aa5d98bdee0cd6f`
 - Sorgenti: `crates/translate`, `scripts/prepara-modelli-traduzione.py`
 - Programmi: `ters-industry-technician`
 

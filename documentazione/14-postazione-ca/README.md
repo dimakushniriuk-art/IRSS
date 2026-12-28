@@ -28,7 +28,7 @@ Comandi di `ters-industry-ca-tool`, compreso `postazione`:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `8960931a83330e14b49fca41a987681c8b4000807d3c57d9f739686e8f037394`
+- Impronta dei sorgenti: `5e333b13ca2c8ca9bbd9427b4dd4883614707257f52fd0861f02b059b53c738e`
 - Sorgenti: `crates/ca-tool`
 - Programmi: `ters-industry-ca-tool`
 
