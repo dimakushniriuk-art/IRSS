@@ -1,6 +1,6 @@
-# Progetto 1E: uso completo del PC (solo progetto)
+# Progetto 1E: uso completo del PC
 
-28 dicembre 2026. Nessun codice. Architettura approvata da Dima. Ultimi ritocchi su identità del tecnico, account di `ters-industry-rete` e «Consenti». Il codice della 1E parte **dopo** le prove del blocco 1 e la fase 0C.
+28 dicembre 2026. Architettura approvata da Dima. Blocco 2: passi 1–7. Le prove sul PC di Dima restano alla fine dello sviluppo, non prima del codice.
 
 Oggi il programma del cliente gira nella sessione dell’utente. Vede e comanda il desktop normale. Non vede le finestre di amministratore, non vede blocco e accesso, non può mandare Ctrl+Alt+Canc, e un riavvio chiude l’assistenza. La 1E copre tutto il PC, con lo stesso stop (chiave, combinazione, barra).
 
@@ -42,7 +42,7 @@ Con consenso **completo**, schermo, comandi (mouse, tastiera, SAS, riavvio) e **
 |---|---|---|---|
 | Servizio `ters-industry-servizio` | LocalSystem, sessione 0 | **mai** | Accende e spegne gli altri pezzi, USB (presenza e firme della macchina), biglietto, consenso conservato, `SendSAS`. Non apre socket. |
 | Programma del cliente `ters-industry-client` | sessione utente, come oggi | no, per schermo/comandi/chat | Solo interfaccia e **richiesta di stop**. Mostra la chat già decifrata da `ters-industry-rete`. Non invia mouse, tastiera, SAS o riavvio agli aiuti né al servizio. |
-| Processo di rete `ters-industry-rete` | account virtuale **`NT SERVICE\ters-industry-rete`**, sessione 0, servizio dedicato (non NETWORK SERVICE) | sì | Inoltro TLS col centralino. Verifica da sé certificato e firma della chiave del tecnico. Cifra e decifra schermo, comandi e chat da PC a PC. Manda comandi agli aiuti. Pochi permessi, niente cattura, niente tasti. |
+| Processo di rete `ters-industry-rete` | account virtuale **`NT SERVICE\ters-industry-rete`**, sessione 0, servizio dedicato (non NETWORK SERVICE) | sì | Parte **prima** del consenso, solo per verificare il tecnico. Schermo, comandi e aiuti restano spenti finché il «Consenti» completo non vale. Poi cifra schermo, comandi e chat da PC a PC. Pochi permessi, niente cattura, niente tasti. |
 | Aiuto di sessione | sessione console, desktop **Default**, integrità **alta**, lanciato dal servizio | no | Cattura e tasti sulle finestre elevate. Barra, hook, stop. Accetta comandi **solo** da `ters-industry-rete`. |
 | Aiuto Winlogon | sessione console, desktop **Winlogon**, SYSTEM, solo mentre quel desktop è attivo | no | Cattura e mouse su UAC, blocco e accesso. Barra e stop. **Nessun tasto del tecnico.** Accetta comandi **solo** da `ters-industry-rete`. |
 
@@ -53,7 +53,7 @@ Come si parlano:
 - `ters-industry-rete` ↔ servizio: stato del consenso, presenza USB, firma di una sfida della macchina, SAS, biglietto di ripresa, accendi/spegni aiuto.
 - `ters-industry-rete` ↔ aiuti: fotogrammi in un senso, comandi a **formato fisso** nell’altro (tipo, coordinate o tasto, timestamp). Limiti: coordinate nello schermo, frequenza massima, niente percorso, niente «esegui». SAS e riavvio non li mandano gli aiuti: li chiede `ters-industry-rete` al servizio.
 - `ters-industry-client` ↔ servizio: solo «ferma» (e lo stato da mostrare). Un «ferma» infetto chiude, non alza privilegi.
-- `ters-industry-client` ↔ `ters-industry-rete`: testi di chat già decifrati e stato da mostrare. Niente mouse, niente tastiera, niente SAS.
+- `ters-industry-client` ↔ `ters-industry-rete`: **tubo chat separato**, solo testo, con limiti (lunghezza, frequenza). Da quel tubo **non** passa nessun comando (né mouse, né tastiera, né SAS, né stop, né riavvio).
 
 Il servizio segue il cambio di desktop. Sul Default accende l’aiuto elevato; su Winlogon accende l’aiuto SYSTEM e spegne l’altro. Più utenti Windows: fuori.
 
@@ -62,7 +62,7 @@ Il servizio segue il cambio di desktop. Sul Default accende l’aiuto elevato; s
 Il server **non è fidato**. Trasporta byte. Non dice chi è il tecnico.
 
 1. **Chiave USB della macchina.** La usa il **servizio**: presenza e firme delle sfide. `ters-industry-rete` non tocca la chiavetta; chiede al servizio «firma questo nonce». `ters-industry-client` non firma il canale di schermo, comandi e chat.
-2. **Tecnico, sessione e codice.** `ters-industry-rete` verifica **da sé**: certificato del tecnico (firma della CA, scadenza, revoca, chiave che corrisponde) e firma della **chiave del tecnico**, legate a identità di sessione e codice monouso, più il legame all’exporter TLS come oggi. Il nome in «Consenti» è quello di quel certificato, non una stringa del centralino. Se la verifica fallisce, niente finestra di consenso e niente aiuti.
+2. **Tecnico, sessione e codice.** `ters-industry-rete` parte **prima** del consenso, solo per questa verifica. Controlla **da sé**: certificato del tecnico (firma della CA, scadenza, revoca, chiave che corrisponde) e firma della **chiave del tecnico**, legate a identità di sessione e codice monouso, più il legame all’exporter TLS come oggi. Il nome in «Consenti» è quello di quel certificato, non una stringa del centralino. Se la verifica fallisce, niente finestra di consenso, niente schermo, niente comandi, niente aiuti. Schermo, comandi e aiuti restano spenti finché il «Consenti» completo non vale.
 3. **Consenso.** Il servizio tiene la decisione dopo il «Consenti» vero (sotto). `ters-industry-rete` chiede al servizio se il consenso completo vale ancora. Se il programma del cliente mente, il servizio dice no.
 4. **Ripresa.** Stessa verifica: certificato e firma del **stesso** tecnico del biglietto, canale di nuovo cifrato da PC a PC. Il TLS col centralino non sostituisce né identità né cifratura.
 
@@ -107,11 +107,11 @@ I comandi che muovono mouse e tasti sull’aiuto elevato arrivano solo da `ters-
 
 Parte con Windows. Senza chiave e senza consenso completo è **inerte**.
 
-Può fare: esistere; ascoltare i tubi (ACL: solo SYSTEM e `NT SERVICE\ters-industry-rete`); vedere la USB; conservare il consenso; avviare `ters-industry-rete` e gli aiuti quando il consenso completo c’è; dopo un riavvio leggere il biglietto e, se vale, avviare aiuto Winlogon e `ters-industry-rete`.
+Può fare: esistere; ascoltare i tubi (ACL: solo SYSTEM e `NT SERVICE\ters-industry-rete`); vedere la USB; avviare `ters-industry-rete` **prima** del consenso (solo verifica del tecnico, niente schermo né comandi); conservare il consenso; accendere gli aiuti solo quando il «Consenti» completo vale; dopo un riavvio leggere il biglietto e, se vale, avviare aiuto Winlogon e `ters-industry-rete`.
 
 Non può mai: catturare o scrivere tasti da solo; aprire rete; eseguire un file scelto da altri; tenere un aiuto dopo stop, chiave tolta, consenso revocato o fine sessione.
 
-Il consenso parziale non accende né gli aiuti né `ters-industry-rete` per schermo, comandi e chat.
+Il consenso parziale non accende gli aiuti né lo schermo/comandi su `ters-industry-rete`. La verifica del tecnico può già essere in corso.
 
 ## 4. Stop sul desktop sicuro e in accesso
 
@@ -199,7 +199,7 @@ Se un criterio di dominio vieta SAS, Ctrl+Alt+Canc remoto non parte e si avvisa.
 
 ## 10. Passi di sviluppo
 
-Niente codice della 1E finché non sono fatte le prove del blocco 1 e la fase 0C. Poi questo testo resta il riferimento. Un passo alla volta, con prova.
+Questo testo resta il riferimento. Un passo alla volta, con prova. Le prove sul PC di Dima si fanno tutte alla fine dello sviluppo.
 
 1. **Servizio vuoto.** Installa, parte, si ferma. Nessuna rete, nessuna cattura. Prova: `sc query`, sessione 0, nessun socket.
 2. **Tubi e identità.** Il tubo comandi/schermo/chat accetta solo `NT SERVICE\ters-industry-rete`. NETWORK SERVICE e i processi dell’utente (anche `ters-industry-client` da `Program Files`) sono rifiutati per mouse, tastiera, SAS, riavvio. «Ferma» dal cliente è l’unico comando che il servizio gli prende. Prove automatiche su Windows.
