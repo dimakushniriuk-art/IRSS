@@ -39,6 +39,8 @@ pub struct Config {
     pub senza_perdita: bool,
     /// Proxy HTTP CONNECT in uscita (`host:porta`).
     pub proxy: Option<String>,
+    /// Tenuta della combinazione di stop, in millisecondi.
+    pub stop_hold_ms: u64,
 }
 
 impl Config {
@@ -64,7 +66,7 @@ impl Config {
 
     /// Interpreta il testo; `base` è la cartella per i percorsi relativi.
     pub fn parse(text: &str, base: &Path) -> Result<Self, String> {
-        const KEYS: [&str; 13] = [
+        const KEYS: [&str; 14] = [
             "server",
             "cert-server",
             "radice",
@@ -78,6 +80,7 @@ impl Config {
             "schermo-finto",
             "senza-perdita",
             "proxy",
+            "stop-hold-ms",
         ];
         let mut get = std::collections::HashMap::new();
         for (n, raw) in text.lines().enumerate() {
@@ -136,6 +139,14 @@ impl Config {
             schermo_finto: flag("schermo-finto")?,
             senza_perdita: flag("senza-perdita")?,
             proxy: get.get("proxy").cloned(),
+            stop_hold_ms: match get.get("stop-hold-ms") {
+                None => 2_000,
+                Some(v) => v
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|n| (500..=10_000).contains(n))
+                    .ok_or_else(|| "«stop-hold-ms»: write 500 to 10000".to_string())?,
+            },
         })
     }
 
@@ -178,6 +189,7 @@ mod tests {
         assert_eq!(c.lingua_ui, "en");
         assert_eq!(c.chiave, None);
         assert!(!c.schermo_finto && !c.senza_perdita);
+        assert_eq!(c.stop_hold_ms, 2_000);
     }
 
     #[test]
@@ -200,6 +212,7 @@ mod tests {
         assert!(err(&format!("{BASE}server = y\n")).contains("repeated"));
         assert!(err(&format!("{BASE}lingua = ja\n")).contains("unsupported"));
         assert!(err(&format!("{BASE}schermo-finto = forse\n")).contains("si or no"));
+        assert!(err(&format!("{BASE}stop-hold-ms = 100\n")).contains("stop-hold-ms"));
         assert!(err("server\n").contains("line 1"));
     }
 }

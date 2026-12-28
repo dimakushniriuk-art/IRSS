@@ -528,6 +528,40 @@ async fn chiave_tolta_durante_la_sessione_chiude_entro_un_secondo() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn stop_con_coda_piena_chiude_senza_il_messaggio_end() {
+    let m = mondo().await;
+    let (started, tech_channel, _cliente) = sessione(&m).await;
+    let (cmds, macchina, _client) = avvia_macchina(&m, started);
+    let (_out, _ev, tecnico) = avvia_tecnico(tech_channel);
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    // La coda della prova ha 16 posti. Anche se End non entra, lo stop passa.
+    for _ in 0..32 {
+        let _ = cmds.try_send(UserCmd::Chat(ChatAction::Control(false)));
+    }
+    let end_in_coda = cmds.try_send(UserCmd::End).is_ok();
+    irss_input::request_operator_stop();
+    let r = tokio::time::timeout(Duration::from_secs(5), macchina)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(r, CloseReason::LocalEnd);
+    if !end_in_coda {
+        // Il messaggio End non è entrato: ha chiuso solo il percorso proprio.
+    }
+    let r = tokio::time::timeout(Duration::from_secs(5), tecnico)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        matches!(
+            &r,
+            CloseReason::PeerClosed(_) | CloseReason::Timeout | CloseReason::Error(_)
+        ),
+        "tecnico: {r:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn rifiuto_poi_codice_riusato_rifiutato_e_codice_nuovo() {
     let m = mondo().await;
     let mut cliente = avvia_cliente(&m);

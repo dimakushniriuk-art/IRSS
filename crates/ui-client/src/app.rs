@@ -379,6 +379,7 @@ impl ClientApp {
             Box::new(move || irss_hwkey_client::presence_check(&id.key).is_ok())
         };
         crate::session::LOSSLESS.store(cfg.senza_perdita, Ordering::Relaxed);
+        irss_input::configure_hold(std::time::Duration::from_millis(cfg.stop_hold_ms));
         let mode = if cfg!(windows) && !cfg.schermo_finto {
             ScreenMode::Real
         } else {

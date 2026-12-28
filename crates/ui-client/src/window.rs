@@ -150,10 +150,28 @@ impl SessionView {
     }
 
     fn end(&mut self) {
-        if !self.ended {
-            self.ended = true;
-            let _ = self.cmds.try_send(UserCmd::End);
-        }
+        // Percorso proprio: non dipende dalla coda della chat. Un secondo clic riprova.
+        irss_input::request_operator_stop();
+        let _ = self.cmds.try_send(UserCmd::End);
+        self.ended = true;
+    }
+
+    fn local_end_click(clicked: bool) -> bool {
+        clicked && !irss_input::last_pointer_injected()
+    }
+
+    fn publish_end(ui: &egui::Ui, rect: egui::Rect) {
+        let ctx = ui.ctx();
+        let ppp = ctx.pixels_per_point();
+        let origin = ctx
+            .input(|i| i.viewport().inner_rect)
+            .map(|r| r.min)
+            .unwrap_or(egui::Pos2::ZERO);
+        let x0 = ((origin.x + rect.min.x) * ppp).round() as i32;
+        let y0 = ((origin.y + rect.min.y) * ppp).round() as i32;
+        let x1 = ((origin.x + rect.max.x) * ppp).round() as i32;
+        let y1 = ((origin.y + rect.max.y) * ppp).round() as i32;
+        irss_input::set_end_rect(x0, y0, x1, y1);
     }
 
     fn set_control(&mut self, on: bool) {
@@ -161,7 +179,7 @@ impl SessionView {
         self.prompt = false;
     }
 
-    /// Schermo nero chiesto dal tecnico. «End» resta disponibile se il mouse locale non è bloccato.
+    /// Schermo nero chiesto dal tecnico. «End» resta visibile e raggiungibile.
     fn privacy_screen(&mut self, ui: &mut egui::Ui) -> Option<EndChoice> {
         let rect = ui.max_rect();
         ui.painter().rect_filled(rect, 0.0, egui::Color32::BLACK);
@@ -176,7 +194,9 @@ impl SessionView {
             rect.center_bottom() - egui::vec2(0.0, 48.0),
             egui::vec2(120.0, 36.0),
         );
-        if ui.put(end, theme::danger("End")).clicked() {
+        let hit = ui.put(end, theme::danger("End"));
+        Self::publish_end(ui, hit.rect);
+        if Self::local_end_click(hit.clicked()) {
             self.end();
         }
         ui.ctx().request_repaint_after(Duration::from_millis(250));
@@ -185,6 +205,7 @@ impl SessionView {
 
     /// Disegna la vista. A sessione chiusa restituisce la scelta del cliente.
     pub fn draw(&mut self, ui: &mut egui::Ui) -> Option<EndChoice> {
+        irss_input::poll_operator_stop();
         let ctx = ui.ctx().clone();
         let shared_arc = self.shared.clone();
         let Ok(mut shared) = shared_arc.lock() else {
@@ -348,11 +369,11 @@ impl SessionView {
                         art::icon(ui, Icon::Phone, 16.0, theme::OK()).on_hover_text("Phone");
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
+                        let end = ui
                             .add(theme::danger(t.termina).min_size(egui::vec2(90.0, 34.0)))
-                            .on_hover_text(t.termina_aiuto)
-                            .clicked()
-                        {
+                            .on_hover_text(t.termina_aiuto);
+                        Self::publish_end(ui, end.rect);
+                        if Self::local_end_click(end.clicked()) {
                             self.end();
                         }
                         let chat_tip = if unread > 0 && !self.chat.open {

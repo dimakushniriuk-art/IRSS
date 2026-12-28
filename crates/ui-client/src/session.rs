@@ -625,6 +625,7 @@ async fn machine_session_inner(
     if let Some(r) = rejoin.as_ref() {
         hub.set_host(r.session_id);
     }
+    irss_input::arm_operator_stop(std::time::Duration::from_millis(irss_input::hold_ms()));
     let (wire_tx, out_rx) = mpsc::channel(8);
     let (out_tx, mut fan_rx) = mpsc::channel(8);
     let (ev_tx, mut ev_rx) = mpsc::channel(64);
@@ -946,6 +947,7 @@ async fn machine_session_inner(
     let watchdog = {
         let p = presence.clone();
         let hub = hub.clone();
+        let cut_tx = cut_tx.clone();
         tokio::spawn(async move {
             loop {
                 tokio::time::sleep(KEY_CHECK).await;
@@ -954,6 +956,37 @@ async fn machine_session_inner(
                     let _ = cut_tx.send(Some(CloseReason::KeyRemoved));
                     // Tenuto aperto: chi aspetta il motivo deve poterlo leggere.
                     cut_tx.closed().await;
+                    break;
+                }
+            }
+        })
+    };
+    let stop_watch = {
+        let cut = cut_tx.clone();
+        let input = in_tx.clone();
+        let apply = apply_session.clone();
+        let link = link.clone();
+        let capture_stop = stop.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                irss_input::poll_operator_stop();
+                if irss_input::operator_stop_requested() {
+                    // Prima si chiude in locale: la coda dei comandi può essere piena.
+                    apply(irss_screen::SessionWant {
+                        video: false,
+                        privacy: false,
+                        local_lock: false,
+                        files: false,
+                    });
+                    let _ = input.send(InputMsg::Control(false));
+                    let _ = input.send(InputMsg::LocalLock(false));
+                    let _ = link.apply(irss_ui_common::ChatAction::PhoneStop);
+                    capture_stop.store(true, Ordering::Relaxed);
+                    let _ = cut.send(Some(CloseReason::LocalEnd));
+                    break;
+                }
+                if cut.is_closed() {
                     break;
                 }
             }
@@ -1060,6 +1093,7 @@ async fn machine_session_inner(
     flow.close();
     stop.store(true, Ordering::Relaxed);
     commands.abort();
+    stop_watch.abort();
     watchdog.abort();
     if let Some(p) = pulse {
         p.abort();
@@ -1085,6 +1119,8 @@ async fn machine_session_inner(
         }
     };
     let _ = tokio::join!(teardown, tell);
+    irss_input::clear_operator_stop();
+    irss_input::disarm_operator_stop();
     reason
 }
 

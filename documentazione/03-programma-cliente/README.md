@@ -11,10 +11,10 @@ La finestra si può mettere in italiano o in inglese dal selettore in alto. Ogni
 1. Chiave trovata da sola. Senza chiave valida il programma esce e non apre la finestra.
 2. Codice breve da dare al tecnico. Copia non è automatica: c’è il pulsante. Dopo un’ora, o dopo un rifiuto, nasce un codice nuovo finché la chiave resta inserita.
 3. Richiesta del tecnico: nome, ruolo verificato, macchina. **Consenti accesso completo** abilita schermo, mouse, tastiera e file. **Parziale** mostra le icone: il video resta sempre acceso; mouse, tastiera e file si accendono con un clic. **Rifiuta** chiude la richiesta.
-4. Sessione: se il consenso è completo, mouse e tastiera partono già concessi; resta il blocco e lo sblocco durante la sessione. Appena il tecnico entra, la chat comune (`ChatWindow`) sta in una colonna a destra, aperta. **Hide** la riduce a una striscia con il pulsante della chat. Subito dopo nasce un codice di invito nuovo, mandato solo sul canale cifrato. Un secondo tecnico entra senza un nuovo clic del cliente: compare l’avviso con il suo nome. L’elenco mostra i collegati. Il tecnico può mettere il monitor nero, bloccare mouse e touch locali, e fermare video e file.
+4. Sessione: mouse e tastiera partono bloccati; il cliente li abilita con «ENABLE MOUSE AND KEYBOARD» e può bloccarli di nuovo. Appena il tecnico entra, la chat comune (`ChatWindow`) sta in una colonna a destra, aperta. **Hide** la riduce a una striscia con il pulsante della chat. Subito dopo nasce un codice di invito nuovo, mandato solo sul canale cifrato. Un secondo tecnico entra senza un nuovo clic del cliente: compare l’avviso con il suo nome. L’elenco mostra i collegati. Il tecnico può mettere il monitor nero, bloccare mouse e touch locali, e fermare video e file.
 5. Riepilogo a fine sessione.
 
-Togliere la chiave chiude tutto. Termina chiude subito, senza domande.
+Togliere la chiave chiude tutto. **End** resta visibile anche sullo schermo nero e chiude subito, senza domande. La combinazione Ctrl+Maiusc+F12 tenuta per 2 secondi (`stop-hold-ms` in `irss-cliente.cfg`) chiude allo stesso modo, anche con tastiera bloccata. Un clic o una combinazione inviati dal tecnico non chiudono. Con mouse locale bloccato, il mouse fisico può ancora raggiungere End.
 
 ## Schermate
 
@@ -34,7 +34,7 @@ Togliere la chiave chiude tutto. Termina chiude subito, senza domande.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `48cd3b1363a79064167c7110266dbd325ebce45b1b6e21d7edeec03eadcefe52`
+- Impronta dei sorgenti: `d6a2f1195db394b337675bb68f6948372a71f2af061a827f3db1cd605e6eee85`
 - Sorgenti: `crates/ui-client`
 - Programmi: `irss-ui-client`
 

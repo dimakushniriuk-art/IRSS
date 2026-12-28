@@ -4,7 +4,7 @@ Una sessione si apre solo con tre prove: chiave del cliente nella macchina, chia
 
 Sulla finestra la richiesta mostra nome, ruolo verificato e macchina. **Consenti accesso completo** abilita schermo, mouse, tastiera e file. **Parziale** lascia il video sempre acceso; mouse, tastiera e file si accendono con un clic. **Rifiuta** chiude la richiesta. Senza risposta entro 2 minuti la richiesta è rifiutata.
 
-Durante la sessione il cliente può ancora bloccare mouse e tastiera. Il tecnico può fermare il video, coprire il monitor del cliente, bloccare mouse e touch locali e fermare i file, senza chiudere il collegamento. Lo schermo del tecnico riempie lo spazio a sinistra; partecipanti e stato del mouse stanno nella colonna della chat. Sul cliente la chat comune sta a destra e si apre da sola all’avvio della sessione. I consensi restano quelli di prima: richiesta, poi «ENABLE MOUSE AND KEYBOARD».
+Durante la sessione il cliente può ancora bloccare mouse e tastiera. Il tecnico può fermare il video, coprire il monitor del cliente, bloccare mouse e touch locali e fermare i file, senza chiudere il collegamento. Lo schermo del tecnico riempie lo spazio a sinistra; partecipanti e stato del mouse stanno nella colonna della chat. Sul cliente la chat comune sta a destra e si apre da sola all’avvio della sessione. I consensi restano quelli di prima: richiesta, poi «ENABLE MOUSE AND KEYBOARD». **End** resta visibile anche sullo schermo nero. Togliere la chiave, premere End o tenere Ctrl+Maiusc+F12 per 2 secondi chiude tutto sul PC della macchina. Un evento inviato dal tecnico non preme End e non usa la combinazione.
 
 Il consenso firmato è completo oppure parziale. La sessione accende il controllo se c’è mouse o tastiera. I tecnici successivi dello stesso intervento usano lo stesso consenso: il cliente non preme di nuovo. I comandi `attendi` e `assisti` restano sul vecchio Accetta fino alla fase di pulizia.
 
@@ -44,7 +44,7 @@ Fine sul tecnico, con il modulo del rapporto:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `6cc42fee128872706fad736721fb5bdbd0ee72eadba57292e55009e994bf5292`
+- Impronta dei sorgenti: `5bc51a7be677250068aa2422fca9529c13ad7e0ce608dd18e7a8e01f15e98332`
 - Sorgenti: `crates/ui-client/src/window.rs`, `crates/ui-tech/src/viewer.rs`, `crates/server`, `crates/input`
 - Programmi: `irss-ui-client`, `irss-ui-tech`
 
