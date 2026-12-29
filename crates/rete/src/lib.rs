@@ -15,6 +15,11 @@ pub use collega::{ConfigRete, Net, attendi_e_collega, verifica_tecnico};
 pub fn pubblica_codice(code: &str) {
     collega::pubblica_codice(code);
 }
+
+/// Nome verificato del tecnico, visibile al cliente.
+pub fn pubblica_nome(nome: &str) {
+    collega::pubblica_nome(nome);
+}
 pub use tecnico::{AttesiTecnico, NonceUsati, RichiestaTecnico, nome_da_certificato};
 
 use ters_industry_servizio::{Fase, rete_schermo_accesa, rete_verifica_ammessa};

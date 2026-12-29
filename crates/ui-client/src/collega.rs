@@ -82,6 +82,13 @@ pub enum WindowUpdate {
     Closed(String),
     /// Chiave tolta.
     KeyRemoved,
+    /// Sessione aperta: nome verificato del tecnico.
+    Sessione {
+        /// Nome dal certificato.
+        technician: String,
+    },
+    /// Riga di chat arrivata dal tubo.
+    ChatLine(String),
 }
 
 /// Risposta del cliente nella finestra.

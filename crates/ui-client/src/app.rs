@@ -41,6 +41,8 @@ enum Msg {
     Started(Box<rete::Started>),
     Fail(String),
     Notes(Vec<String>),
+    /// Coda comandi della sessione sul percorso servizio.
+    ServizioCmds(mpsc::Sender<crate::session::UserCmd>),
 }
 
 /// Richiesta del tecnico in attesa della risposta del cliente.
@@ -108,6 +110,8 @@ pub struct ClientApp {
     ui_lang: String,
     /// Tenuto da ogni sessione finché il suo registro non è salvato.
     busy: Arc<()>,
+    /// Comandi verso il tubo chat del servizio, se quel percorso è attivo.
+    servizio_cmds: Option<mpsc::Sender<crate::session::UserCmd>>,
 }
 
 fn key_phase(error: Option<String>) -> Phase {
@@ -154,6 +158,7 @@ impl ClientApp {
             identity: None,
             open: None,
             last_scan: Instant::now() - Duration::from_secs(10),
+            servizio_cmds: None,
         };
         app.scan_keys();
         app.try_open();
@@ -249,14 +254,16 @@ impl ClientApp {
             if crate::servizio::percorso_servizio() {
                 let send_ref = send;
                 let stop_b = stop_task.clone();
+                let (cmd_tx, mut cmd_rx) = mpsc::channel(64);
+                let _ = tx.send(Msg::ServizioCmds(cmd_tx));
                 let esito = tokio::task::spawn_blocking(move || {
-                    crate::servizio::attendi_codice_e_chat(&stop_b, &*send_ref)
+                    crate::servizio::attendi_codice_e_chat(&stop_b, &*send_ref, &mut cmd_rx)
                 })
                 .await
                 .unwrap_or_else(|e| Err(e.to_string()));
                 match esito {
-                    Ok(s) => {
-                        let _ = tx.send(Msg::Started(Box::new(s)));
+                    Ok(()) => {
+                        let _ = tx.send(Msg::Win(WindowUpdate::Closed("Session ended.".into())));
                     }
                     Err(e) if e.contains("key removed") => {
                         let _ = tx.send(Msg::Win(WindowUpdate::KeyRemoved));
@@ -313,6 +320,7 @@ impl ClientApp {
         while let Ok(msg) = self.rx.try_recv() {
             match msg {
                 Msg::Started(s) => self.start_session(*s),
+                Msg::ServizioCmds(tx) => self.servizio_cmds = Some(tx),
                 Msg::Win(WindowUpdate::KeyRemoved) => {
                     self.identity = None;
                     self.open = None;
@@ -321,6 +329,24 @@ impl ClientApp {
                 Msg::Fail(e) => {
                     if let Phase::Waiting(w) = &mut self.phase {
                         w.notice = Some(e);
+                    } else if let Phase::Session(v) = &mut self.phase {
+                        v.mostra_chiusura(e);
+                    }
+                }
+                Msg::Win(WindowUpdate::Sessione { technician }) => {
+                    self.start_session_servizio(technician);
+                }
+                Msg::Win(WindowUpdate::ChatLine(t)) => {
+                    if let Phase::Session(v) = &self.phase {
+                        v.push_chat(t);
+                    }
+                }
+                Msg::Win(WindowUpdate::Closed(m)) => {
+                    if let Phase::Waiting(w) = &mut self.phase {
+                        w.request = None;
+                        w.notice = Some(m);
+                    } else if let Phase::Session(v) = &mut self.phase {
+                        v.mostra_chiusura(m);
                     }
                 }
                 Msg::Win(u) => {
@@ -367,11 +393,10 @@ impl ClientApp {
                                 ),
                             );
                         }
-                        WindowUpdate::Closed(m) => {
-                            w.request = None;
-                            w.notice = Some(m);
-                        }
-                        WindowUpdate::KeyRemoved => {}
+                        WindowUpdate::Closed(_)
+                        | WindowUpdate::KeyRemoved
+                        | WindowUpdate::Sessione { .. }
+                        | WindowUpdate::ChatLine(_) => {}
                     }
                 }
                 Msg::Notes(n) => {
@@ -381,6 +406,40 @@ impl ClientApp {
                 }
             }
         }
+    }
+
+    /// Sessione sul percorso servizio: chat, nome del tecnico, End. Schermo spento.
+    fn start_session_servizio(&mut self, technician: String) {
+        let Some(cmds) = self.servizio_cmds.clone() else {
+            return;
+        };
+        let machine = self
+            .identity
+            .as_ref()
+            .map(|i| i.body.subject.clone())
+            .unwrap_or_default();
+        let shared = Arc::new(Mutex::new(ClientShared {
+            ctx: Some(self.ctx.clone()),
+            ..Default::default()
+        }));
+        let info = SessionInfo {
+            technician,
+            technician_org: String::new(),
+            machine,
+            profile: ters_industry_proto::Profile {
+                view: false,
+                control: false,
+                files: false,
+            },
+        };
+        let mut view = SessionView::new(
+            shared,
+            cmds,
+            info,
+            &self.cfg.as_ref().map_or("it".into(), |c| c.lingua.clone()),
+        );
+        view.offer_new = true;
+        self.phase = Phase::Session(Box::new(view));
     }
 
     /// Sessione accettata: schermo, mouse e tastiera (bloccati), chat e file.

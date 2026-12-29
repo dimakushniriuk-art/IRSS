@@ -14,7 +14,7 @@ mod percorso {
         ConnectClaim, ConnectRole, ConnectWait, Env, FORMAT_VERSION, RevocationList, SecretCode,
         TrustAnchor,
     };
-    use ters_industry_sessione_nt::{TUBO_CHAT, connetti_tubo};
+    use ters_industry_sessione_nt::{AssemblaTubo, MSG_CODICE, TUBO_CHAT, Tubo, connetti_tubo};
     use ters_industry_transport::client_api::{call, login, server_now};
     use ters_industry_transport::{RelayClient, RelayServer, ServerHandler};
 
@@ -27,6 +27,17 @@ mod percorso {
     fn scambio() -> PathBuf {
         PathBuf::from(std::env::var("PUBLIC").unwrap_or_else(|_| r"C:\Users\Public".into()))
             .join("ters-ci")
+    }
+
+    fn leggi_msg(tubo: &Tubo, assembla: &mut AssemblaTubo) -> Option<(u8, Vec<u8>)> {
+        if let Ok(n) = tubo.disponibili()
+            && n > 0
+        {
+            let mut buf = [0u8; 4096];
+            let letto = tubo.leggi(&mut buf).unwrap();
+            assembla.push(&buf[..letto]);
+        }
+        assembla.prossimo().unwrap()
     }
 
     fn attendi_file(path: &Path, secs: u64) {
@@ -210,17 +221,13 @@ mod percorso {
             ultimo.expect("tubo chat del servizio rete")
         };
         let mut code = String::new();
+        let mut assembla = AssemblaTubo::default();
         for _ in 0..80 {
-            if let Ok(n) = tubo.disponibili()
-                && n > 0
+            if let Some((tipo, payload)) = leggi_msg(&tubo, &mut assembla)
+                && tipo == MSG_CODICE
             {
-                let mut buf = [0u8; 64];
-                let letto = tubo.leggi(&mut buf).unwrap();
-                let t = String::from_utf8_lossy(&buf[..letto]);
-                if let Some(c) = t.strip_prefix("CODICE ") {
-                    code = c.trim().to_string();
-                    break;
-                }
+                code = String::from_utf8_lossy(&payload).trim().to_string();
+                break;
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
         }

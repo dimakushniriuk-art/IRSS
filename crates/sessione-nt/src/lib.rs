@@ -90,6 +90,61 @@ pub fn frame_chat_ok(bytes: &[u8]) -> bool {
     std::str::from_utf8(bytes).is_ok()
 }
 
+/// Tipo: codice di assistenza. Non è testo di chat.
+pub const MSG_CODICE: u8 = 1;
+/// Tipo: nome verificato del tecnico.
+pub const MSG_NOME: u8 = 2;
+/// Tipo: messaggio di chat.
+pub const MSG_CHAT: u8 = 3;
+/// Massimo del corpo (tipo + dati) sul tubo a byte.
+pub const TUBO_MSG_MAX: usize = 16 * 1024;
+
+/// Mette lunghezza, tipo e dati. Il tubo può unire o spezzare i byte.
+pub fn incornicia_tubo(tipo: u8, payload: &[u8]) -> Result<Vec<u8>, &'static str> {
+    if payload.len() > TUBO_MSG_MAX.saturating_sub(1) {
+        return Err("messaggio tubo troppo lungo");
+    }
+    let n = (1 + payload.len()) as u32;
+    let mut out = Vec::with_capacity(4 + n as usize);
+    out.extend_from_slice(&n.to_le_bytes());
+    out.push(tipo);
+    out.extend_from_slice(payload);
+    Ok(out)
+}
+
+/// Ricompone i messaggi da un tubo a byte.
+#[derive(Debug, Default)]
+pub struct AssemblaTubo {
+    buf: Vec<u8>,
+}
+
+impl AssemblaTubo {
+    /// Aggiunge i byte appena letti.
+    pub fn push(&mut self, bytes: &[u8]) {
+        self.buf.extend_from_slice(bytes);
+    }
+
+    /// Prossimo messaggio completo, se c'è.
+    pub fn prossimo(&mut self) -> Result<Option<(u8, Vec<u8>)>, &'static str> {
+        if self.buf.len() < 4 {
+            return Ok(None);
+        }
+        let mut len = [0u8; 4];
+        len.copy_from_slice(&self.buf[..4]);
+        let n = u32::from_le_bytes(len) as usize;
+        if n == 0 || n > TUBO_MSG_MAX {
+            return Err("messaggio tubo non valido");
+        }
+        if self.buf.len() < 4 + n {
+            return Ok(None);
+        }
+        let tipo = self.buf[4];
+        let payload = self.buf[5..4 + n].to_vec();
+        self.buf.drain(..4 + n);
+        Ok(Some((tipo, payload)))
+    }
+}
+
 /// Accetta il comando solo se l'identità è quella prevista. Altrimenti nega.
 pub fn accetta_comando(chi: Identita, cmd: ComandoTubo) -> bool {
     matches!(
@@ -138,6 +193,7 @@ pub fn installazione_ammessa(_exe: &std::path::Path) -> Result<(), NtError> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
 
@@ -157,6 +213,36 @@ mod tests {
         assert!(!frame_chat_ok(b"CMD:sas"));
         assert!(!frame_chat_ok(&[0, 1, 2]));
         assert!(!frame_chat_ok(&vec![b'a'; CHAT_MAX_BYTE + 1]));
+    }
+
+    #[test]
+    fn tubo_ricompone_messaggi_spezzati_o_uniti() {
+        let Ok(a) = incornicia_tubo(MSG_CODICE, b"K7M4X9PR") else {
+            panic!("codice");
+        };
+        let Ok(b) = incornicia_tubo(MSG_CHAT, b"CODICE non e un tipo") else {
+            panic!("chat");
+        };
+        let mut asm = AssemblaTubo::default();
+        asm.push(&a[..3]);
+        assert!(matches!(asm.prossimo(), Ok(None)));
+        asm.push(&a[3..]);
+        asm.push(&b);
+        match asm.prossimo() {
+            Ok(Some((t1, p1))) => {
+                assert_eq!(t1, MSG_CODICE);
+                assert_eq!(p1, b"K7M4X9PR");
+            }
+            other => panic!("primo: {other:?}"),
+        }
+        match asm.prossimo() {
+            Ok(Some((t2, p2))) => {
+                assert_eq!(t2, MSG_CHAT);
+                assert_eq!(p2, b"CODICE non e un tipo");
+            }
+            other => panic!("secondo: {other:?}"),
+        }
+        assert!(matches!(asm.prossimo(), Ok(None)));
     }
 
     #[test]

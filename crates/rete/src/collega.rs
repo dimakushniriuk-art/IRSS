@@ -293,6 +293,7 @@ pub async fn attendi_e_collega(
             &mut nonce,
         )?
     };
+    pubblica_nome(&nome);
     if !attendi_consenso(&nome) {
         consenso(&mut api, token, &macchina, &pending, false).await?;
         return Err("consenso rifiutato".into());
@@ -489,6 +490,8 @@ static CHAT_OUT: std::sync::Mutex<Option<std::sync::mpsc::Sender<Vec<u8>>>> =
 #[cfg(all(windows, feature = "sim-usb"))]
 static CODICE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 #[cfg(all(windows, feature = "sim-usb"))]
+static NOME: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+#[cfg(all(windows, feature = "sim-usb"))]
 static PONTE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 #[cfg(all(windows, feature = "sim-usb"))]
 static CHAT_IN: std::sync::Mutex<Option<mpsc::Sender<Outgoing>>> = std::sync::Mutex::new(None);
@@ -503,6 +506,19 @@ pub fn pubblica_codice(code: &str) {
     #[cfg(not(all(windows, feature = "sim-usb")))]
     {
         let _ = code;
+    }
+}
+
+/// Nome verificato del tecnico, sul tubo chat come tipo a parte.
+pub fn pubblica_nome(nome: &str) {
+    #[cfg(all(windows, feature = "sim-usb"))]
+    {
+        let mut g = NOME.lock().unwrap_or_else(|e| e.into_inner());
+        *g = Some(nome.to_string());
+    }
+    #[cfg(not(all(windows, feature = "sim-usb")))]
+    {
+        let _ = nome;
     }
 }
 
@@ -536,17 +552,32 @@ fn ponte_chat(rx_out: std::sync::mpsc::Receiver<Vec<u8>>, stop: Arc<AtomicBool>)
             tubo.disconnetti();
             continue;
         }
-        if let Some(code) = CODICE.lock().unwrap_or_else(|e| e.into_inner()).clone() {
-            let msg = format!("CODICE {code}");
-            let _ = tubo.scrivi(msg.as_bytes());
-        }
+        let mut codice_inviato = false;
+        let mut nome_inviato = false;
+        let mut assembla = ters_industry_sessione_nt::AssemblaTubo::default();
         loop {
             if stop.load(Ordering::SeqCst) {
                 break;
             }
+            if !codice_inviato
+                && let Some(code) = CODICE.lock().unwrap_or_else(|e| e.into_inner()).clone()
+                && scrivi_tipo(
+                    &tubo,
+                    ters_industry_sessione_nt::MSG_CODICE,
+                    code.as_bytes(),
+                )
+            {
+                codice_inviato = true;
+            }
+            if !nome_inviato
+                && let Some(nome) = NOME.lock().unwrap_or_else(|e| e.into_inner()).clone()
+                && scrivi_tipo(&tubo, ters_industry_sessione_nt::MSG_NOME, nome.as_bytes())
+            {
+                nome_inviato = true;
+            }
             while let Ok(bytes) = rx_out.try_recv() {
                 if chat_verso_cliente(&bytes).is_ok() {
-                    let _ = tubo.scrivi(&bytes);
+                    let _ = scrivi_tipo(&tubo, ters_industry_sessione_nt::MSG_CHAT, &bytes);
                 }
             }
             match tubo.disponibili() {
@@ -555,20 +586,42 @@ fn ponte_chat(rx_out: std::sync::mpsc::Receiver<Vec<u8>>, stop: Arc<AtomicBool>)
                     let mut buf = [0u8; 4096];
                     match tubo.leggi(&mut buf) {
                         Ok(0) | Err(_) => break,
-                        Ok(n) if chat_verso_cliente(&buf[..n]).is_ok() => {
-                            if let Some(tx) =
-                                CHAT_IN.lock().unwrap_or_else(|e| e.into_inner()).as_ref()
-                            {
-                                let _ = tx.blocking_send(Outgoing::Chat(buf[..n].to_vec()));
+                        Ok(n) => {
+                            assembla.push(&buf[..n]);
+                            loop {
+                                match assembla.prossimo() {
+                                    Ok(Some((tipo, payload)))
+                                        if tipo == ters_industry_sessione_nt::MSG_CHAT
+                                            && chat_verso_cliente(&payload).is_ok() =>
+                                    {
+                                        if let Some(tx) = CHAT_IN
+                                            .lock()
+                                            .unwrap_or_else(|e| e.into_inner())
+                                            .as_ref()
+                                        {
+                                            let _ = tx.blocking_send(Outgoing::Chat(payload));
+                                        }
+                                    }
+                                    Ok(Some(_)) => {}
+                                    Ok(None) => break,
+                                    Err(_) => break,
+                                }
                             }
                         }
-                        Ok(_) => {}
                     }
                 }
                 Err(_) => break,
             }
         }
         tubo.disconnetti();
+    }
+}
+
+#[cfg(all(windows, feature = "sim-usb"))]
+fn scrivi_tipo(tubo: &ters_industry_sessione_nt::Tubo, tipo: u8, payload: &[u8]) -> bool {
+    match ters_industry_sessione_nt::incornicia_tubo(tipo, payload) {
+        Ok(frame) => tubo.scrivi(&frame).is_ok(),
+        Err(_) => false,
     }
 }
 

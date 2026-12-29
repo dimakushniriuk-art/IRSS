@@ -155,6 +155,25 @@ impl SessionView {
         }
     }
 
+    /// Riga arrivata dal tubo chat del servizio.
+    pub(crate) fn push_chat(&self, text: String) {
+        if let Ok(mut s) = self.shared.lock() {
+            s.log.push(ters_industry_ui_common::Line::Peer(text));
+            s.repaint();
+        }
+    }
+
+    /// Fine sessione visibile nella finestra.
+    pub(crate) fn mostra_chiusura(&mut self, motivo: String) {
+        if let Ok(mut s) = self.shared.lock() {
+            s.closed = Some(motivo);
+            s.repaint();
+        }
+        if self.notes.is_none() {
+            self.notes = Some(Vec::new());
+        }
+    }
+
     fn end(&mut self) {
         // Percorso proprio: non dipende dalla coda della chat. Un secondo clic riprova.
         ters_industry_input::request_operator_stop();

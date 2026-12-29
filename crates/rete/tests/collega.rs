@@ -15,7 +15,9 @@ mod percorso {
         TrustAnchor,
     };
     use ters_industry_rete::{ConfigRete, Net, attendi_e_collega};
-    use ters_industry_sessione_nt::{TUBO_CHAT, connetti_tubo};
+    use ters_industry_sessione_nt::{
+        AssemblaTubo, MSG_CHAT, MSG_CODICE, TUBO_CHAT, Tubo, connetti_tubo, incornicia_tubo,
+    };
     use ters_industry_transport::client_api::{call, login, server_now};
     use ters_industry_transport::{
         Event, Outgoing, PeerIdentity, RelayClient, RelayServer, Role, ServerHandler,
@@ -24,6 +26,17 @@ mod percorso {
     use tokio::sync::mpsc;
 
     const DAY: u64 = 86_400;
+
+    fn leggi_msg(tubo: &Tubo, assembla: &mut AssemblaTubo) -> Option<(u8, Vec<u8>)> {
+        if let Ok(n) = tubo.disponibili()
+            && n > 0
+        {
+            let mut buf = [0u8; 4096];
+            let letto = tubo.leggi(&mut buf).unwrap();
+            assembla.push(&buf[..letto]);
+        }
+        assembla.prossimo().unwrap()
+    }
 
     fn pin_prova() -> String {
         let mut b = [0u8; 4];
@@ -418,35 +431,36 @@ mod percorso {
             }
             ultimo.expect("tubo chat")
         };
-        let mut buf_codice = [0u8; 64];
+        let mut assembla = AssemblaTubo::default();
+        let mut visto_codice = false;
         for _ in 0..50 {
-            if let Ok(n) = tubo.disponibili()
-                && n > 0
+            if let Some((tipo, payload)) = leggi_msg(&tubo, &mut assembla)
+                && tipo == MSG_CODICE
             {
-                let letto = tubo.leggi(&mut buf_codice).unwrap();
-                let t = String::from_utf8_lossy(&buf_codice[..letto]);
-                assert!(t.starts_with("CODICE "), "{t}");
+                assert!(!payload.is_empty());
+                visto_codice = true;
                 break;
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
+        assert!(visto_codice, "il codice deve arrivare come tipo CODICE");
         out_tx
             .send(Outgoing::Chat(b"ciao dal tecnico".to_vec()))
             .await
             .unwrap();
-        let mut buf = [0u8; 64];
-        let mut letto = 0usize;
+        let mut chat = Vec::new();
         for _ in 0..50 {
-            if let Ok(n) = tubo.disponibili()
-                && n > 0
+            if let Some((tipo, payload)) = leggi_msg(&tubo, &mut assembla)
+                && tipo == MSG_CHAT
             {
-                letto = tubo.leggi(&mut buf).unwrap();
+                chat = payload;
                 break;
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
-        assert_eq!(&buf[..letto], b"ciao dal tecnico");
-        tubo.scrivi(b"ciao dal cliente").unwrap();
+        assert_eq!(chat, b"ciao dal tecnico");
+        let frame = incornicia_tubo(MSG_CHAT, b"ciao dal cliente").unwrap();
+        tubo.scrivi(&frame).unwrap();
         let ev = tokio::time::timeout(Duration::from_secs(10), ev_rx.recv())
             .await
             .unwrap()

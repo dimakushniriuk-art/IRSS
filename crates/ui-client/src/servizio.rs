@@ -56,11 +56,19 @@ pub fn ferma_se_pronto() {
 pub fn attendi_codice_e_chat(
     stop: &std::sync::atomic::AtomicBool,
     send: &dyn Fn(crate::collega::WindowUpdate),
-) -> Result<crate::rete::Started, String> {
+    cmds: &mut tokio::sync::mpsc::Receiver<crate::session::UserCmd>,
+) -> Result<(), String> {
+    use crate::collega::WindowUpdate;
+    use crate::session::UserCmd;
     use std::sync::atomic::Ordering;
     use std::time::Duration;
-    use ters_industry_sessione_nt::{TUBO_CHAT, connetti_tubo};
-    send(crate::collega::WindowUpdate::Online);
+    use ters_industry_chat::ChatWire;
+    use ters_industry_sessione_nt::{
+        AssemblaTubo, MSG_CHAT, MSG_CODICE, MSG_NOME, TUBO_CHAT, connetti_tubo, incornicia_tubo,
+    };
+    use ters_industry_ui_common::ChatAction;
+
+    send(WindowUpdate::Online);
     let mut tubo = None;
     for _ in 0..150 {
         if stop.load(Ordering::Relaxed) {
@@ -75,10 +83,33 @@ pub fn attendi_codice_e_chat(
         }
     }
     let tubo = tubo.ok_or_else(|| "rete: tubo chat assente".to_string())?;
+    let mut assembla = AssemblaTubo::default();
     let mut visto_codice = false;
+    let mut in_sessione = false;
+    let mut prossimo_id = 1u32;
     loop {
         if stop.load(Ordering::Relaxed) {
             return Err("stopped".into());
+        }
+        while let Ok(cmd) = cmds.try_recv() {
+            match cmd {
+                UserCmd::End => return Ok(()),
+                UserCmd::Chat(ChatAction::Text { text, .. }) if in_sessione => {
+                    let wire = ChatWire::Message {
+                        id: prossimo_id,
+                        text,
+                        lang: "en".into(),
+                        critical: false,
+                        translation: None,
+                    };
+                    prossimo_id = prossimo_id.saturating_add(1);
+                    let bytes = wire.to_bytes();
+                    if let Ok(frame) = incornicia_tubo(MSG_CHAT, &bytes) {
+                        tubo.scrivi(&frame).map_err(|e| e.to_string())?;
+                    }
+                }
+                UserCmd::Chat(_) => {}
+            }
         }
         match tubo.disponibili() {
             Ok(0) => std::thread::sleep(Duration::from_millis(50)),
@@ -88,16 +119,34 @@ pub fn attendi_codice_e_chat(
                 if n == 0 {
                     return Err("tubo chat chiuso".into());
                 }
-                let testo = String::from_utf8_lossy(&buf[..n]);
-                if let Some(code) = testo.strip_prefix("CODICE ") {
-                    let shown = code.trim().to_string();
-                    send(crate::collega::WindowUpdate::Code { shown, left: 300 });
-                    visto_codice = true;
-                } else if visto_codice {
-                    send(crate::collega::WindowUpdate::Closed(format!(
-                        "Chat: {}",
-                        testo.trim()
-                    )));
+                assembla.push(&buf[..n]);
+                loop {
+                    match assembla.prossimo() {
+                        Ok(Some((MSG_CODICE, payload))) => {
+                            let shown = String::from_utf8_lossy(&payload).trim().to_string();
+                            if !shown.is_empty() {
+                                send(WindowUpdate::Code { shown, left: 300 });
+                                visto_codice = true;
+                            }
+                        }
+                        Ok(Some((MSG_NOME, payload))) if visto_codice => {
+                            let technician = String::from_utf8_lossy(&payload).trim().to_string();
+                            if !technician.is_empty() {
+                                send(WindowUpdate::Sessione { technician });
+                                in_sessione = true;
+                            }
+                        }
+                        Ok(Some((MSG_CHAT, payload))) if in_sessione => {
+                            let testo = match ChatWire::from_bytes(&payload) {
+                                Ok(ChatWire::Message { text, .. }) => text,
+                                _ => String::from_utf8_lossy(&payload).into_owned(),
+                            };
+                            send(WindowUpdate::ChatLine(testo));
+                        }
+                        Ok(Some(_)) => {}
+                        Ok(None) => break,
+                        Err(e) => return Err(e.into()),
+                    }
                 }
             }
             Err(e) => return Err(e.to_string()),
@@ -110,7 +159,8 @@ pub fn attendi_codice_e_chat(
 pub fn attendi_codice_e_chat(
     _stop: &std::sync::atomic::AtomicBool,
     _send: &dyn Fn(crate::collega::WindowUpdate),
-) -> Result<crate::rete::Started, String> {
+    _cmds: &mut tokio::sync::mpsc::Receiver<crate::session::UserCmd>,
+) -> Result<(), String> {
     Err("servizio solo su Windows".into())
 }
 

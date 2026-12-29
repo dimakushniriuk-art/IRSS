@@ -2,7 +2,7 @@
 
 `ters-industry-servizio` è un servizio SYSTEM in sessione 0, senza rete e senza cattura. `ters-industry-rete` è un servizio dedicato con account `NT SERVICE\ters-industry-rete`. Si collega al centralino, verifica il tecnico e apre il canale cifrato da PC a PC. La chat passa dal tubo separato. Schermo, comandi e aiuti restano spenti fino al blocco 3.
 
-I tubi accettano i comandi solo da SYSTEM e da `NT SERVICE\ters-industry-rete`. Il SID della rete è quello vero (`S-1-5-80-…`). Più istanze, lettura con scadenza di un secondo, connessioni remote rifiutate. Dopo la risposta (OK, SI o NO) il servizio aspetta che il client chiuda, al massimo un secondo, poi scollega: DisconnectNamedPipe da solo scarterebbe i byte non letti. Un client muto non tiene il tubo oltre quel secondo. L’identità di chi si collega si legge dal token impersonato sul tubo. Il programma del cliente può chiedere solo «ferma». La chat verso il cliente va su un tubo separato, solo testo, senza comandi. Con servizio verificato il codice creato dalla rete arriva alla finestra del cliente su quel tubo. `unsafe` sta solo in `ters-industry-sessione-nt`.
+I tubi accettano i comandi solo da SYSTEM e da `NT SERVICE\ters-industry-rete`. Il SID della rete è quello vero (`S-1-5-80-…`). Più istanze, lettura con scadenza di un secondo, connessioni remote rifiutate. Dopo la risposta (OK, SI o NO) il servizio aspetta che il client chiuda, al massimo un secondo, poi scollega: DisconnectNamedPipe da solo scarterebbe i byte non letti. Un client muto non tiene il tubo oltre quel secondo. L’identità di chi si collega si legge dal token impersonato sul tubo. Il programma del cliente può chiedere solo «ferma». La chat verso il cliente va su un tubo separato, solo testo, senza comandi. Ogni messaggio ha lunghezza e tipo davanti: il tubo è a byte e può unirli o spezzarli. Il codice è un tipo di messaggio, non un testo che la chat può imitare. Con servizio verificato il codice e il nome del tecnico arrivano alla finestra del cliente; la sessione mostra la chat nei due sensi e End. `unsafe` sta solo in `ters-industry-sessione-nt`.
 
 `install` rifiuta se l’eseguibile non è in Program Files, o se il file o la cartella sono scrivibili da qualcuno diverso da SYSTEM, Administrators e TrustedInstaller. Vale per il servizio e per la rete.
 
@@ -26,7 +26,7 @@ La finestra Consenti (Allow / Deny, nome dal certificato) si apre dal servizio. 
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `446a7c25bfb67394fa61d3b2e974828564fc150435a730b8571bf517a9dfb4c0`
+- Impronta dei sorgenti: `9fbe6f8e11a878644977130ce33bee18789bd228f5befb7c0682b6a554e134b1`
 - Sorgenti: `crates/servizio`, `crates/rete`, `crates/sessione-nt`
 - Programmi: `ters-industry-servizio`, `ters-industry-rete`
 
