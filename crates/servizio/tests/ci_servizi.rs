@@ -87,10 +87,22 @@ fn processo_rete_non_apribile() {
             .expect("sc query");
         let t = String::from_utf8_lossy(&q.stdout);
         if t.contains("RUNNING") {
+            println!(
+                "rete in esecuzione dopo {} ms",
+                inizio.elapsed().as_millis()
+            );
             break;
         }
-        if inizio.elapsed() > std::time::Duration::from_secs(15) {
-            panic!("rete non avviata su richiesta: {t}");
+        // Il primo avvio dell'account virtuale è lento: misurati 13-15 s sul runner.
+        if inizio.elapsed() > std::time::Duration::from_secs(60) {
+            let extra = std::process::Command::new("sc")
+                .args(["queryex", "ters-industry-rete"])
+                .output()
+                .expect("sc queryex");
+            panic!(
+                "rete non avviata su richiesta: {t} {}",
+                String::from_utf8_lossy(&extra.stdout)
+            );
         }
         std::thread::sleep(std::time::Duration::from_millis(200));
     }

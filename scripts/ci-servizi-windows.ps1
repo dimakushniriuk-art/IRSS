@@ -22,6 +22,7 @@ Copy-Item "target\debug\ters-industry-aiuto.exe" $dest -Force
 Copy-Item "target\debug\ters-industry-aiuto-winlogon.exe" $dest -Force
 
 icacls $dest /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F" "Users:(OI)(CI)RX"
+if ((Codice-Nativo) -ne 0) { throw "permessi cartella programmi" }
 icacls (Join-Path $dest "ters-industry-servizio.exe") /inheritance:r /grant:r "SYSTEM:F" "Administrators:F" "Users:RX"
 icacls (Join-Path $dest "ters-industry-rete.exe") /inheritance:r /grant:r "SYSTEM:F" "Administrators:F" "Users:RX"
 icacls (Join-Path $dest "ters-industry-aiuto.exe") /inheritance:r /grant:r "SYSTEM:F" "Administrators:F" "Users:RX"
@@ -46,7 +47,9 @@ function Rimuovi {
     cmd /c "sc.exe stop ters-industry-rete >nul 2>&1"
     cmd /c "sc.exe delete ters-industry-servizio >nul 2>&1"
     cmd /c "sc.exe delete ters-industry-rete >nul 2>&1"
-    if ($codiceSvc -ne 0 -or $codiceRete -ne 0) {
+    $svcAssente = $uscitaSvc -match "non installato"
+    $reteAssente = $uscitaRete -match "non installato"
+    if (($codiceSvc -ne 0 -and -not $svcAssente) -or ($codiceRete -ne 0 -and -not $reteAssente)) {
         throw "rimozione servizio=$codiceSvc rete=$codiceRete $uscitaSvc $uscitaRete"
     }
 }
@@ -88,6 +91,9 @@ try {
     if ((Codice-Nativo) -ne 0) { throw "install servizio" }
     & $rete install
     if ((Codice-Nativo) -ne 0) { throw "install rete" }
+    # L'account della rete esiste solo dopo l'installazione.
+    icacls $dest /grant "NT SERVICE\ters-industry-rete:(OI)(CI)RX" | Out-Null
+    if ((Codice-Nativo) -ne 0) { throw "permessi account rete" }
 
     $dati = Join-Path $env:ProgramData "TERS Industry"
     New-Item -ItemType Directory -Force -Path $dati | Out-Null
@@ -153,7 +159,12 @@ try {
     }
     $esito = (Get-Content $fine -Raw).Trim()
     $log = Get-Content $logUser -Raw
-    if ($esito -ne "0") { throw "prova utente normale fallita: $esito" }
+    if ($esito -ne "0") {
+        sc.exe queryex ters-industry-rete | Out-Host
+        Get-Process ters-industry-rete -ErrorAction SilentlyContinue | Format-List Id,StartTime | Out-Host
+        icacls (Join-Path $dest "ters-industry-rete.exe") | Out-Host
+        throw "prova utente normale fallita: $esito"
+    }
     if ($log -notmatch "\\$user\s") { throw "la prova non girava come utente normale" }
     if ($log -notmatch "test result: ok\. [0-9]+ passed; 0 failed") { throw "prova utente normale senza esito ok" }
     Attendi-Rete-Ferma
