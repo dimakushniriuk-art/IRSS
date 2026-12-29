@@ -84,6 +84,12 @@ struct Waiting {
     shown: Option<String>,
     left: u64,
     request: Option<Request>,
+    /// Il dialogo si apre solo dopo un gesto locale. La richiesta non ruba il fuoco.
+    request_open: bool,
+    /// Da quando il dialogo è aperto: ignora il gesto che l'ha aperto.
+    request_opened: Option<Instant>,
+    /// Vero solo dopo che mouse e tasti del gesto di apertura sono rilasciati.
+    request_armed: bool,
     notice: Option<String>,
     copied: Option<Instant>,
     /// Codice visibile solo dopo «Mostra codice».
@@ -484,6 +490,9 @@ impl ClientApp {
             shown: None,
             left: 0,
             request: None,
+            request_open: false,
+            request_opened: None,
+            request_armed: false,
             notice,
             copied: None,
             reveal: false,
@@ -522,6 +531,9 @@ impl ClientApp {
                 Msg::Win(WindowUpdate::Closed(m)) => {
                     if let Phase::Waiting(w) = &mut self.phase {
                         w.request = None;
+                        w.request_open = false;
+                        w.request_opened = None;
+                        w.request_armed = false;
                         w.notice = Some(m);
                     } else if let Phase::Session(v) = &mut self.phase {
                         v.mostra_chiusura(m);
@@ -537,6 +549,9 @@ impl ClientApp {
                             w.online = Some(Err(e));
                             w.shown = None;
                             w.request = None;
+                            w.request_open = false;
+                            w.request_opened = None;
+                            w.request_armed = false;
                         }
                         WindowUpdate::Code { shown, left } => {
                             if w.shown.as_ref() != Some(&shown) {
@@ -568,10 +583,13 @@ impl ClientApp {
                                 files: false,
                                 answered: false,
                             });
-                            self.ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                            w.request_open = false;
+                            w.request_opened = None;
+                            w.request_armed = false;
+                            // Avvisa senza portare la finestra davanti a chi sta scrivendo.
                             self.ctx.send_viewport_cmd(
                                 egui::ViewportCommand::RequestUserAttention(
-                                    egui::UserAttentionType::Critical,
+                                    egui::UserAttentionType::Informational,
                                 ),
                             );
                         }
@@ -1059,7 +1077,18 @@ impl ClientApp {
             ui.add_space(8.0);
             art::icon(ui, Icon::Key, 18.0, theme::MUTED()).on_hover_text(t.togli_chiave);
         });
-        if w.request.is_some() {
+        if w.request.is_some() && !w.request_open {
+            ui.add_space(10.0);
+            ui.vertical_centered(|ui| {
+                ui.label(RichText::new(t.richiesta).color(theme::ACCENT()));
+                if ui.button(t.apri_richiesta).clicked() {
+                    w.request_open = true;
+                    w.request_opened = Some(Instant::now());
+                    w.request_armed = false;
+                }
+            });
+        }
+        if w.request.is_some() && w.request_open {
             Self::request_modal(t, &self.ctx, w, &machine.0);
         }
         self.ctx.request_repaint_after(Duration::from_millis(500));
@@ -1070,6 +1099,15 @@ impl ClientApp {
         let Some(r) = &mut w.request else { return };
         let left = r.answer_by.saturating_sub(server_now(r.offset));
         let mut answer = None;
+        if !w.request_armed
+            && w.request_opened
+                .is_some_and(|at| at.elapsed() >= Duration::from_millis(300))
+            && !ctx.input(|i| {
+                i.pointer.any_down() || i.key_down(egui::Key::Enter) || i.key_down(egui::Key::Space)
+            })
+        {
+            w.request_armed = true;
+        }
         egui::Modal::new(egui::Id::unique("richiesta-tecnico"))
             .frame(
                 egui::Frame::new()
@@ -1086,6 +1124,14 @@ impl ClientApp {
                         art::icon(ui, Icon::Shield, 28.0, theme::ACCENT())
                             .on_hover_text(t.richiesta);
                         ui.label(bold(r.technician.clone(), 28.0));
+                        ui.label(
+                            RichText::new(ters_industry_ui_common::testi::f2(
+                                t.richiesta_da,
+                                &r.technician,
+                                machine,
+                            ))
+                            .color(theme::TEXT()),
+                        );
                         center_row(ui, 180.0, 22.0, |ui| {
                             ui.label(RichText::new(&r.org).color(theme::MUTED()));
                             if r.company.is_empty() {
@@ -1098,9 +1144,9 @@ impl ClientApp {
                             }
                             if !r.customers.is_empty() {
                                 ui.label(
-                                    RichText::new(format!(
-                                        "Clienti / Customers: {}",
-                                        r.customers.join(", ")
+                                    RichText::new(ters_industry_ui_common::testi::f1(
+                                        t.clienti_tecnico,
+                                        r.customers.join(", "),
                                     ))
                                     .color(theme::MUTED()),
                                 );
@@ -1108,7 +1154,8 @@ impl ClientApp {
                             art::icon(ui, Icon::Check, 16.0, theme::OK())
                                 .on_hover_text(t.verificato);
                         });
-                        ui.label(bold(f1(t.vuole_collegarsi, machine), 16.0));
+                        ui.label(RichText::new(t.identita_presentata).color(theme::MUTED()));
+                        ui.label(RichText::new(t.non_riconosci).color(theme::MUTED()));
                     });
                     ui.add_space(12.0);
                     if r.partial {
@@ -1194,10 +1241,12 @@ impl ClientApp {
                         )
                         .min_size(egui::vec2(ui.available_width(), 52.0)),
                     );
-                    if ters_industry_input::local_activation(
-                        consenti.clicked(),
-                        consenti.clicked_by(egui::PointerButton::Primary),
-                    ) {
+                    if w.request_armed
+                        && ters_industry_input::local_activation(
+                            consenti.clicked(),
+                            consenti.clicked_by(egui::PointerButton::Primary),
+                        )
+                    {
                         let grant = if r.partial || !crate::servizio::completo_ammesso() {
                             ConsentGrant {
                                 complete: false,
@@ -1218,10 +1267,12 @@ impl ClientApp {
                         egui::Button::new(bold(t.parziale, 16.0))
                             .min_size(egui::vec2(ui.available_width(), 44.0)),
                     );
-                    if ters_industry_input::local_activation(
-                        parziale.clicked(),
-                        parziale.clicked_by(egui::PointerButton::Primary),
-                    ) {
+                    if w.request_armed
+                        && ters_industry_input::local_activation(
+                            parziale.clicked(),
+                            parziale.clicked_by(egui::PointerButton::Primary),
+                        )
+                    {
                         r.partial = !r.partial;
                     }
                     ui.add_space(6.0);
@@ -1229,10 +1280,12 @@ impl ClientApp {
                         egui::Button::new(bold(t.rifiuta, 17.0).color(theme::DANGER_TEXT()))
                             .min_size(egui::vec2(ui.available_width(), 52.0)),
                     );
-                    if ters_industry_input::local_activation(
-                        rifiuta.clicked(),
-                        rifiuta.clicked_by(egui::PointerButton::Primary),
-                    ) {
+                    if w.request_armed
+                        && ters_industry_input::local_activation(
+                            rifiuta.clicked(),
+                            rifiuta.clicked_by(egui::PointerButton::Primary),
+                        )
+                    {
                         answer = Some(WindowAnswer::Reject { request: r.request });
                     }
                 });
@@ -1243,6 +1296,9 @@ impl ClientApp {
                     *slot = Some(a.request());
                 }
                 w.request = None;
+                w.request_open = false;
+                w.request_opened = None;
+                w.request_armed = false;
             } else if w.answers.try_send(a).is_ok() {
                 r.answered = true;
             }

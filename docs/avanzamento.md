@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **C06–C11**
+Ultimo punto finito: **C13, C14**
 Punto in corso: **6.2**
-Prossima azione precisa: scheda C13, la richiesta non ruba il cursore.
+Prossima azione precisa: scheda C16, sola visione chiara.
 
 Niente segreti in questo file.
 
@@ -73,7 +73,8 @@ Niente segreti in questo file.
 | C06 | fatto | | finestra cliente su Xvfb con tecnico di laboratorio | In sessione si vedono il nome verificato e Termina, con «Chiude subito la sessione». La sessione resta nella lingua della finestra |
 | C07, C08, C10 | fatto | | `revoca_codice_ne_emette_uno_nuovo_e_il_vecchio_non_vale`; finestra su Xvfb | Il codice compare solo dopo «Mostra codice». Nascondere non lo revoca. Revoca ne emette uno nuovo e il precedente non vale. Copia e bozza email, senza dire che l’email è partita |
 | C11 | fatto | | finestra su Xvfb, centralino fermato e riacceso | Senza rete prima del collegamento la finestra dice che il server non risponde e che riprova da sola. Al ritorno del centralino torna pronta |
-| 6.2 | in corso | | | Restano C13, C14, C16, C18, C20, C26–C28, C30, C31, C34–C37, C40, C41, C43–C46, C48–C51, C53 |
+| C13, C14 | fatto | | finestra e terminale su Xvfb; richiesta di laboratorio | La richiesta non porta la finestra davanti e non apre il dialogo da sola. Il testo resta nell’altra finestra. Il dialogo dice «Richiesta da … per …» e che la condivisione parte dopo consenso e controllo del canale |
+| 6.2 | in corso | | | Restano C16, C18, C20, C26–C28, C30, C31, C34–C37, C40, C41, C43–C46, C48–C51, C53 |
 | 6.3 | da fare | | | T05–T09, T11, T12, T17–T24, T26, T27, T29, T30, T32, T35–T39, T41–T46 |
 | 6.4 | da fare | | | B08, B09, B11–B13, B16–B19, B23–B31, B33, B34, B39, B42–B45, B49, B50 |
 | 7.1 | da fare | | | |
