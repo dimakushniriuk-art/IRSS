@@ -1256,6 +1256,61 @@ async fn rifiuto_con_coda_piena() {
     let _ = tokio::time::timeout(Duration::from_secs(5), w.task).await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn interrompere_apertura_non_apre_il_desktop() {
+    let m = mondo().await;
+    let mut w = apri_finestra(&m, 4).await;
+    let code = loop {
+        if let collega::WindowUpdate::Code { shown, .. } = prossimo(&mut w.rx).await {
+            break shown.replace('-', "");
+        }
+    };
+    let (tech, token, session_id) = tecnico_offre(&m.net, &m.usb_t, &code).await;
+    loop {
+        if let collega::WindowUpdate::Request { request, .. } = prossimo(&mut w.rx).await {
+            assert_eq!(request, session_id);
+            break;
+        }
+    }
+    w.answers
+        .send(collega::WindowAnswer::Accept {
+            request: session_id,
+            grant: ConsentGrant::VIEW_ONLY,
+        })
+        .await
+        .unwrap();
+    let mut interrupted = false;
+    let closed = loop {
+        match prossimo(&mut w.rx).await {
+            collega::WindowUpdate::Opening { request, .. } => {
+                assert_eq!(request, session_id);
+                if !interrupted {
+                    *w.refuse.lock().unwrap() = Some(session_id);
+                    interrupted = true;
+                }
+            }
+            collega::WindowUpdate::Closed(text) => break text,
+            collega::WindowUpdate::Request { .. } => {
+                panic!("richiesta riaperta durante l'apertura")
+            }
+            _ => {}
+        }
+    };
+    assert!(interrupted, "apertura non vista");
+    assert!(closed.contains("refused"), "{closed}");
+    assert!(
+        !w.task.is_finished(),
+        "una risposta tardiva ha aperto il desktop"
+    );
+    let mut api = tech.api().await.unwrap();
+    match call(&mut api, &ApiRequest::ConnectState { token, session_id }).await {
+        Ok(ApiResponse::ConnectWait(ConnectWait::Rejected | ConnectWait::TimedOut)) => {}
+        other => panic!("sessione ancora aperta dopo l'interruzione: {other:?}"),
+    }
+    w.stop.store(true, Ordering::Relaxed);
+    let _ = tokio::time::timeout(Duration::from_secs(5), w.task).await;
+}
+
 async fn sessione_parziale(
     m: &Mondo,
     grant: ConsentGrant,

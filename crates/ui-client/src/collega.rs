@@ -154,6 +154,13 @@ pub enum WindowUpdate {
     },
     /// Richiesta chiusa senza sessione.
     Closed(String),
+    /// Apertura in corso, dopo le scelte inviate.
+    Opening {
+        /// Richiesta in apertura.
+        request: [u8; 16],
+        /// Invio, verifica o canale pronto.
+        step: OpeningStep,
+    },
     /// Chiave tolta.
     KeyRemoved,
     /// Sessione aperta: nome verificato del tecnico.
@@ -163,6 +170,17 @@ pub enum WindowUpdate {
     },
     /// Riga di chat arrivata dal tubo.
     ChatLine(String),
+}
+
+/// Passo dell'apertura, dopo il consenso.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpeningStep {
+    /// Le scelte partono verso il centralino.
+    Sending,
+    /// Consenso firmato: si apre il canale.
+    Verifying,
+    /// Canale verificato. La finestra passa alla sessione.
+    Ready,
 }
 
 /// Risposta del cliente nella finestra.
@@ -470,8 +488,10 @@ pub async fn wait_for_window(
                         request: view.session_id,
                     });
                     let mut withdrawn = false;
+                    let mut timed_out = false;
                     let answer = loop {
                         if server_now(offset) > view.answer_by {
+                            timed_out = true;
                             break None;
                         }
                         if refuse_of(&ctl, view.session_id) {
@@ -500,10 +520,14 @@ pub async fn wait_for_window(
                                     Ok(ApiResponse::PendingConnect(Some(now)))
                                         if now.session_id == view.session_id => {}
                                     Ok(ApiResponse::PendingConnect(_)) => {
-                                        withdrawn = true;
-                                        send(WindowUpdate::Closed(
-                                            "The request is no longer open.".into(),
-                                        ));
+                                        if server_now(offset) > view.answer_by {
+                                            timed_out = true;
+                                        } else {
+                                            withdrawn = true;
+                                            send(WindowUpdate::Closed(
+                                                "The request is no longer open.".into(),
+                                            ));
+                                        }
                                         break None;
                                     }
                                     Err(_) if refuse_of(&ctl, view.session_id) => {
@@ -519,9 +543,9 @@ pub async fn wait_for_window(
                     };
                     let Some(answer) = answer else {
                         chiudi_verifica(&view);
-                        if !withdrawn {
+                        if timed_out || !withdrawn {
                             send(WindowUpdate::Closed(
-                                "No answer within 2 minutes: the request was refused.".into(),
+                                "Time expired. The request closed.".into(),
                             ));
                         }
                         break;
@@ -558,7 +582,42 @@ pub async fn wait_for_window(
                         }
                         WindowAnswer::Accept { grant, .. } => {
                             chiudi_verifica(&view);
+                            if refuse_of(&ctl, view.session_id) {
+                                refused = Some(view.session_id);
+                                let sent = consent(
+                                    &mut api,
+                                    token,
+                                    &open,
+                                    &view,
+                                    false,
+                                    ConsentGrant::VIEW_ONLY,
+                                    false,
+                                )
+                                .await
+                                .is_ok();
+                                if sent {
+                                    refused = None;
+                                }
+                                send(WindowUpdate::Closed("You refused the connection.".into()));
+                                if sent {
+                                    break;
+                                }
+                                continue;
+                            }
+                            send(WindowUpdate::Opening {
+                                request: view.session_id,
+                                step: OpeningStep::Sending,
+                            });
                             consent(&mut api, token, &open, &view, true, grant, false).await?;
+                            if refuse_of(&ctl, view.session_id) {
+                                chiudi_sessione(&mut api, token, view.session_id).await;
+                                send(WindowUpdate::Closed("You refused the connection.".into()));
+                                break;
+                            }
+                            send(WindowUpdate::Opening {
+                                request: view.session_id,
+                                step: OpeningStep::Verifying,
+                            });
                             let io = client
                                 .open(view.session_id, Role::Machine.code(), token)
                                 .await
@@ -573,15 +632,46 @@ pub async fn wait_for_window(
                                 expect_subject: &tech_cert.subject,
                                 expect_org: None,
                             };
-                            let channel = establish_on_relay(
+                            let opened = establish_on_relay(
                                 io,
                                 Role::Machine,
                                 view.session_id,
                                 &me,
                                 server_now(offset),
-                            )
-                            .await
-                            .map_err(|e| e.to_string())?;
+                            );
+                            tokio::pin!(opened);
+                            let mut interrupted = false;
+                            let channel = loop {
+                                tokio::select! {
+                                    ready = &mut opened => {
+                                        break Some(ready.map_err(|e| e.to_string())?);
+                                    }
+                                    () = tokio::time::sleep(Duration::from_millis(40)) => {
+                                        if refuse_pending(&ctl, view.session_id) {
+                                            interrupted = true;
+                                            break None;
+                                        }
+                                    }
+                                }
+                            };
+                            if interrupted {
+                                let _ = refuse_of(&ctl, view.session_id);
+                                chiudi_sessione(&mut api, token, view.session_id).await;
+                                send(WindowUpdate::Closed("You refused the connection.".into()));
+                                break;
+                            }
+                            let Some(channel) = channel else {
+                                break;
+                            };
+                            if refuse_of(&ctl, view.session_id) {
+                                chiudi_sessione(&mut api, token, view.session_id).await;
+                                send(WindowUpdate::Closed("You refused the connection.".into()));
+                                break;
+                            }
+                            send(WindowUpdate::Opening {
+                                request: view.session_id,
+                                step: OpeningStep::Ready,
+                            });
                             return Ok(Started {
                                 technician: channel.peer.subject.clone(),
                                 technician_org: channel.peer.organization.clone(),
@@ -619,6 +709,22 @@ fn refuse_of(ctl: &WindowControl, id: [u8; 16]) -> bool {
     } else {
         false
     }
+}
+
+fn refuse_pending(ctl: &WindowControl, id: [u8; 16]) -> bool {
+    ctl.refuse
+        .lock()
+        .map(|slot| *slot == Some(id))
+        .unwrap_or(false)
+}
+
+/// Chiude sul centralino una sessione già consentita, prima che il desktop si apra.
+async fn chiudi_sessione(
+    api: &mut ters_industry_transport::ApiClient,
+    token: [u8; 16],
+    session_id: [u8; 16],
+) {
+    let _ = call(api, &ApiRequest::SessionClosed { token, session_id }).await;
 }
 
 /// Tiene il canale finché la chiave resta inserita. Una caduta di rete

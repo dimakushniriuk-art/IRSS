@@ -2,7 +2,7 @@
 //! chiave valida, codice breve, consenso completo o parziale, sessione e
 //! riepilogo. Senza chiave valida la finestra non si apre.
 
-use crate::collega::{self, OpenCustomer, WindowAnswer, WindowControl, WindowUpdate};
+use crate::collega::{self, OpenCustomer, OpeningStep, WindowAnswer, WindowControl, WindowUpdate};
 use crate::config::Config;
 use crate::rete::{self, MachineIdentity, Net};
 use crate::session::{Front, ScreenMode, UserCmd, machine_session};
@@ -25,9 +25,11 @@ use tokio::sync::mpsc;
 /// Traduce gli avvisi della finestra, che arrivano in inglese dal collegamento.
 fn window_text(t: &Testi, s: &str) -> String {
     match s {
-        "No answer within 2 minutes: the request was refused." => t.nessuna_risposta.into(),
+        "No answer within 2 minutes: the request was refused." => t.tempo_scaduto.into(),
+        "The request is no longer open." => t.richiesta_non_disponibile.into(),
         "You refused the connection." => t.collegamento_rifiutato.into(),
         "The code has expired. Here is a new one." => t.codice_scaduto.into(),
+        "Time expired. The request closed." => t.tempo_scaduto.into(),
         "This computer is not authorized yet. Contact support." => t.non_autorizzato.into(),
         "Server not reachable. Check the network or contact IT." => t.server_ko_aiuto.into(),
         "identity rejected" => t.identita_rifiutata.into(),
@@ -75,6 +77,8 @@ struct Request {
     files: bool,
     /// Risposta data: si attende l'apertura del canale.
     answered: bool,
+    /// Passo mostrato mentre le scelte restano ferme.
+    opening: OpeningStep,
 }
 
 /// Attesa del tecnico con il codice in vista.
@@ -506,7 +510,18 @@ impl ClientApp {
     fn poll(&mut self) {
         while let Ok(msg) = self.rx.try_recv() {
             match msg {
-                Msg::Started(s) => self.start_session(*s),
+                Msg::Started(s) => {
+                    let blocked = matches!(&self.phase, Phase::Waiting(w) if w
+                        .refuse
+                        .lock()
+                        .map(|slot| *slot == Some(s.session_id))
+                        .unwrap_or(false));
+                    if blocked {
+                        self.start_waiting(Some("You refused the connection.".into()));
+                    } else {
+                        self.start_session(*s);
+                    }
+                }
                 Msg::ServizioCmds(tx) => self.servizio_cmds = Some(tx),
                 Msg::Win(WindowUpdate::KeyRemoved) => {
                     self.identity = None;
@@ -582,16 +597,25 @@ impl ClientApp {
                                 keyboard: false,
                                 files: false,
                                 answered: false,
+                                opening: OpeningStep::Sending,
                             });
                             w.request_open = false;
                             w.request_opened = None;
                             w.request_armed = false;
+                            w.notice = None;
                             // Avvisa senza portare la finestra davanti a chi sta scrivendo.
                             self.ctx.send_viewport_cmd(
                                 egui::ViewportCommand::RequestUserAttention(
                                     egui::UserAttentionType::Informational,
                                 ),
                             );
+                        }
+                        WindowUpdate::Opening { request, step } => {
+                            if let Some(r) = w.request.as_mut()
+                                && r.request == request
+                            {
+                                r.opening = step;
+                            }
                         }
                         WindowUpdate::Closed(_)
                         | WindowUpdate::KeyRemoved
@@ -1158,8 +1182,49 @@ impl ClientApp {
                         ui.label(RichText::new(t.non_riconosci).color(theme::MUTED()));
                     });
                     ui.add_space(12.0);
+                    if r.answered {
+                        ui.vertical_centered(|ui| {
+                            ui.label(RichText::new(t.scelte_inviate).color(theme::MUTED()));
+                            let mouse = if r.mouse { t.concessi } else { t.non_concessi };
+                            let keyboard = if r.keyboard {
+                                t.concessi
+                            } else {
+                                t.non_concessi
+                            };
+                            let files = if r.files { t.concessi } else { t.non_concessi };
+                            let mut summary = t.riepilogo_scelte.to_string();
+                            summary = summary.replacen("{}", mouse, 1);
+                            summary = summary.replacen("{}", keyboard, 1);
+                            summary = summary.replacen("{}", files, 1);
+                            ui.label(RichText::new(summary).color(theme::MUTED()));
+                            ui.spinner();
+                            ui.label(match r.opening {
+                                OpeningStep::Sending => t.invio_scelte,
+                                OpeningStep::Verifying => t.verifica_canale,
+                                OpeningStep::Ready => t.canale_pronto,
+                            });
+                            ui.add_space(8.0);
+                            let stop = ui.add(
+                                egui::Button::new(
+                                    bold(t.rifiuta, 17.0).color(theme::DANGER_TEXT()),
+                                )
+                                .min_size(egui::vec2(ui.available_width(), 52.0)),
+                            );
+                            if w.request_armed
+                                && ters_industry_input::local_activation(
+                                    stop.clicked(),
+                                    stop.clicked_by(egui::PointerButton::Primary),
+                                )
+                            {
+                                answer = Some(WindowAnswer::Reject { request: r.request });
+                            }
+                        });
+                        return;
+                    }
                     if r.partial {
                         ui.vertical_centered(|ui| {
+                            ui.label(RichText::new(t.solo_schermo_premessa).color(theme::MUTED()));
+                            ui.add_space(8.0);
                             ui.horizontal(|ui| {
                                 perm_tile(
                                     ui,
@@ -1209,13 +1274,6 @@ impl ClientApp {
                         });
                     }
                     ui.add_space(10.0);
-                    if r.answered {
-                        ui.horizontal(|ui| {
-                            ui.spinner();
-                            ui.label(t.apro_canale);
-                        });
-                        return;
-                    }
                     ui.vertical_centered(|ui| {
                         center_row(ui, 72.0, 22.0, |ui| {
                             art::icon(ui, Icon::Clock, 16.0, theme::MUTED()).on_hover_text(f1(
@@ -1230,16 +1288,18 @@ impl ClientApp {
                         });
                     });
                     ui.add_space(6.0);
+                    let consenso_label = if !r.partial {
+                        t.consenti_completo
+                    } else if !r.mouse && !r.keyboard && !r.files {
+                        t.condividi_solo_schermo
+                    } else if r.files && !r.mouse && !r.keyboard {
+                        t.condividi_schermo_file
+                    } else {
+                        t.condividi_scelte
+                    };
                     let consenti = ui.add(
-                        theme::primary(
-                            if r.partial {
-                                t.accetta
-                            } else {
-                                t.consenti_completo
-                            },
-                            18.0,
-                        )
-                        .min_size(egui::vec2(ui.available_width(), 52.0)),
+                        theme::primary(consenso_label, 18.0)
+                            .min_size(egui::vec2(ui.available_width(), 52.0)),
                     );
                     if w.request_armed
                         && ters_industry_input::local_activation(
@@ -1301,6 +1361,7 @@ impl ClientApp {
                 w.request_armed = false;
             } else if w.answers.try_send(a).is_ok() {
                 r.answered = true;
+                r.opening = OpeningStep::Sending;
             }
         }
     }

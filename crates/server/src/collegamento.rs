@@ -487,6 +487,15 @@ impl Broker {
         Ok(())
     }
 
+    /// Chiude l'attesa del nuovo collegamento quando un capo chiude la sessione.
+    pub(crate) fn close_connect_wait(&mut self, session_id: &Id) {
+        if let Some(c) = self.connects.get_mut(session_id)
+            && c.state == WaitState::Accepted
+        {
+            c.state = WaitState::Rejected;
+        }
+    }
+
     /// Esito visto dal tecnico.
     pub fn connect_state(
         &mut self,

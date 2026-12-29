@@ -1510,6 +1510,7 @@ impl Broker {
             self.shut(&room, now);
         }
         self.shut(session, now);
+        self.close_connect_wait(session);
         self.record(
             now,
             format!("sessione {} chiusa da {}", hex(session), who.subject),
