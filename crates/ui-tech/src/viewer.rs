@@ -1012,7 +1012,7 @@ impl Viewer {
                                 party,
                                 false,
                                 &me,
-                                &ters_industry_ui_common::testi::ui("en"),
+                                ters_industry_ui_common::testi::ui("en"),
                                 "",
                             );
                         }

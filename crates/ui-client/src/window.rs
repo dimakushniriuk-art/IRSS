@@ -127,6 +127,7 @@ pub struct SessionView {
 enum PhoneUi {
     Ask,
     Hide,
+    Revoke,
     Stop,
 }
 
@@ -643,7 +644,7 @@ impl SessionView {
                             &party,
                             true,
                             &self.info.machine,
-                            &self.t,
+                            self.t,
                             &self.info.technician,
                         )
                     })
@@ -840,6 +841,10 @@ impl SessionView {
             Some(PhoneUi::Ask) => actions.push(ChatAction::PhoneAsk),
             Some(PhoneUi::Stop) => actions.push(ChatAction::PhoneStop),
             Some(PhoneUi::Hide) => shared.log.hide_phone_code(),
+            Some(PhoneUi::Revoke) => {
+                shared.log.revoke_phone_code();
+                actions.push(ChatAction::PhoneRevoke);
+            }
             None => {}
         }
         drop(shared);
@@ -1096,9 +1101,14 @@ impl SessionView {
                         .small()
                         .color(theme::MUTED()),
                 );
-                if ui.button(t.tel_nascondi).clicked() {
-                    out = Some(PhoneUi::Hide);
-                }
+                ui.horizontal(|ui| {
+                    if ui.button(t.tel_nascondi).clicked() {
+                        out = Some(PhoneUi::Hide);
+                    }
+                    if ui.button(t.tel_revoca).clicked() {
+                        out = Some(PhoneUi::Revoke);
+                    }
+                });
             } else if st.waiting {
                 ui.horizontal(|ui| {
                     ui.spinner();
@@ -1212,7 +1222,7 @@ impl SessionView {
         };
         let cancel_path = path.clone();
         let who = self.info.technician.clone();
-        ui.label(testi::f3(t.conferma_file, &name, &size_label(size), &who));
+        ui.label(testi::f3(t.conferma_file, &name, size_label(size), &who));
         ui.horizontal(|ui| {
             if ui.button(t.invia_ok).clicked() {
                 self.pending_files.remove(0);

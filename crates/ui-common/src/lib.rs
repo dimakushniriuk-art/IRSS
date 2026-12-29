@@ -175,6 +175,8 @@ pub enum ChatAction {
     PhoneState(bool),
     /// Il cliente stacca il cellulare.
     PhoneStop,
+    /// Il cliente revoca il QR del cellulare ancora non usato.
+    PhoneRevoke,
     /// Chi usa questo capo sceglie la propria lingua (anche a sessione aperta).
     Lang(String),
     /// Il cliente revoca i file per il resto della sessione.
@@ -192,6 +194,8 @@ pub enum PhoneLine {
     State(bool),
     /// The customer disconnected the phone.
     Stop,
+    /// The customer revoked the unused phone code.
+    Revoke,
 }
 
 /// Lingue della chat, con il nome nella lingua stessa (stesso ordine di
@@ -322,6 +326,7 @@ impl Line {
             Line::Phone(PhoneLine::State(true)) => "[phone] Phone connected.".into(),
             Line::Phone(PhoneLine::State(false)) => "[phone] Phone disconnected.".into(),
             Line::Phone(PhoneLine::Stop) => "[phone] The customer disconnected the phone.".into(),
+            Line::Phone(PhoneLine::Revoke) => "[phone] The customer revoked the phone code.".into(),
             Line::Lang { mine: true, code } => {
                 format!("[chat] Chat language: {}", lang_native(code))
             }
@@ -464,6 +469,8 @@ pub struct PhoneStatus {
     pub asks: u32,
     /// The customer disconnected the phone (lato tecnico).
     pub stops: u32,
+    /// The customer revoked the unused phone code (lato tecnico).
+    pub revokes: u32,
 }
 
 impl std::fmt::Debug for ChatLog {
@@ -508,6 +515,12 @@ impl ChatLog {
                         st.stops += 1;
                         st.connected = false;
                         st.url = None;
+                    }
+                    PhoneLine::Revoke => {
+                        st.revokes += 1;
+                        st.connected = false;
+                        st.url = None;
+                        st.waiting = false;
                     }
                 }
             }
@@ -577,6 +590,13 @@ impl ChatLog {
     /// Nasconde il QR del cellulare (il codice resta valido finché scade).
     pub fn hide_phone_code(&mut self) {
         self.phone.url = None;
+    }
+
+    /// Toglie il QR dalla finestra dopo la revoca.
+    pub fn revoke_phone_code(&mut self) {
+        self.phone.url = None;
+        self.phone.waiting = false;
+        self.phone.revokes += 1;
     }
 
     /// Lingua comunicata dall'altro capo (l'ultima, se l'ha cambiata).
@@ -1440,10 +1460,12 @@ fn entry_ui(
                 (Role::Customer, PhoneLine::Ask) => tx.tel_chiesto,
                 (Role::Customer, PhoneLine::State(true)) => tx.tel_collegato,
                 (Role::Customer, PhoneLine::State(false) | PhoneLine::Stop) => tx.tel_staccato,
+                (Role::Customer, PhoneLine::Revoke) => tx.tel_revocato,
                 (Role::Technician, PhoneLine::Ask) => "The customer wants to connect the phone",
                 (Role::Technician, PhoneLine::State(true)) => "Customer's phone connected",
                 (Role::Technician, PhoneLine::State(false)) => "Customer's phone disconnected",
                 (Role::Technician, PhoneLine::Stop) => "The customer disconnected the phone",
+                (Role::Technician, PhoneLine::Revoke) => "The customer revoked the phone code",
             };
             ui.vertical_centered(|ui| {
                 ui.label(RichText::new(t).small().strong().color(theme::INFO()));

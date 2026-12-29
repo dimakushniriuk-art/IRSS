@@ -543,6 +543,9 @@ impl ChatLink {
                 .phone_state(on)
                 .map(|w| (Line::Phone(PhoneLine::State(on)), w)),
             ChatAction::PhoneStop => chat.phone_stop().map(|w| (Line::Phone(PhoneLine::Stop), w)),
+            ChatAction::PhoneRevoke => chat
+                .phone_revoke()
+                .map(|w| (Line::Phone(PhoneLine::Revoke), w)),
             ChatAction::Lang(code) => chat.set_lang(&code).map(|w| {
                 (
                     Line::Lang {
@@ -828,6 +831,7 @@ fn event_lines(ev: ChatEvent, local: Option<Received>, tx: &Testi) -> Vec<Line> 
         ChatEvent::PhoneInvite { url } => vec![Line::Phone(PhoneLine::Invite(url))],
         ChatEvent::PhoneState { connected } => vec![Line::Phone(PhoneLine::State(connected))],
         ChatEvent::PhoneStop => vec![Line::Phone(PhoneLine::Stop)],
+        ChatEvent::PhoneRevoke => vec![Line::Phone(PhoneLine::Revoke)],
         ChatEvent::Hello { .. } | ChatEvent::Report { .. } => vec![],
     }
 }
