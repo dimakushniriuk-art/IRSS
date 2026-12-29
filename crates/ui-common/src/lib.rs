@@ -23,6 +23,37 @@ pub use record::{Recorder, save_log};
 /// Famiglia del carattere grassetto di sistema (titoli, pulsanti principali).
 pub const BOLD: &str = "grassetto";
 
+/// Se `attiva.txt` indica un'altra cartella, riavvia da lì. Il programma aperto
+/// non resta su una versione mista.
+pub fn segui_versione_attiva() {
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let Some(dir) = exe.parent() else {
+        return;
+    };
+    let roots = [dir.to_path_buf(), dir.parent().unwrap_or(dir).to_path_buf()];
+    for root in roots {
+        let Ok(ver) = std::fs::read_to_string(root.join("attiva.txt")) else {
+            continue;
+        };
+        let ver = ver.trim();
+        if ver.is_empty() {
+            continue;
+        }
+        let Some(name) = exe.file_name() else {
+            return;
+        };
+        let target = root.join("versioni").join(ver).join(name);
+        if target.is_file() && target != exe {
+            let args: Vec<String> = std::env::args().skip(1).collect();
+            let _ = std::process::Command::new(&target).args(args).spawn();
+            std::process::exit(0);
+        }
+        return;
+    }
+}
+
 /// Caratteri normali di sistema, nell'ordine in cui si cercano.
 pub(crate) const REGULAR: &[&str] = &[
     "C:\\Windows\\Fonts\\segoeui.ttf",
@@ -631,6 +662,19 @@ pub struct ChatWindow {
     files: FilesUi,
     /// Gestore file.
     panel: FilesPanel,
+    /// Scelta file in corso: la finestra resta viva.
+    pick: Option<std::sync::mpsc::Receiver<PickEsito>>,
+}
+
+enum PickEsito {
+    Files(Vec<PathBuf>),
+    Dest(PathBuf),
+}
+
+enum PickKind {
+    Files,
+    Folder,
+    Dest,
 }
 
 /// Immagine aperta a grandezza piena (clic sull'anteprima).
@@ -667,6 +711,7 @@ impl ChatWindow {
                 ..FilesUi::default()
             },
             panel: FilesPanel::default(),
+            pick: None,
         }
     }
 
@@ -848,8 +893,48 @@ impl ChatWindow {
                 actions.push(ChatAction::File(p));
             }
         }
+        if let Some(rx) = &self.pick {
+            match rx.try_recv() {
+                Ok(PickEsito::Files(paths)) => {
+                    self.pick = None;
+                    for p in paths {
+                        actions.push(ChatAction::File(p));
+                    }
+                }
+                Ok(PickEsito::Dest(p)) => {
+                    self.pick = None;
+                    actions.push(ChatAction::SetDest(p));
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    ctx.request_repaint();
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.pick = None;
+                }
+            }
+        }
         self.zoom_window(ctx);
         actions
+    }
+
+    fn avvia_scelta(&mut self, kind: PickKind) {
+        if self.pick.is_some() {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.pick = Some(rx);
+        std::thread::spawn(move || {
+            let esito = match kind {
+                PickKind::Files => rfd::FileDialog::new().pick_files().map(PickEsito::Files),
+                PickKind::Folder => rfd::FileDialog::new()
+                    .pick_folder()
+                    .map(|p| PickEsito::Files(vec![p])),
+                PickKind::Dest => rfd::FileDialog::new().pick_folder().map(PickEsito::Dest),
+            };
+            if let Some(esito) = esito {
+                let _ = tx.send(esito);
+            }
+        });
     }
 
     /// Gestore file, anche a chat chiusa.
@@ -1036,11 +1121,8 @@ impl ChatWindow {
                         "Choose file",
                     )
                     .clicked()
-                        && let Some(paths) = rfd::FileDialog::new().pick_files()
                     {
-                        for p in paths {
-                            actions.push(ChatAction::File(p));
-                        }
+                        self.avvia_scelta(PickKind::Files);
                     }
                     if art::icon_button(
                         ui,
@@ -1050,9 +1132,8 @@ impl ChatWindow {
                         "Choose folder",
                     )
                     .clicked()
-                        && let Some(p) = rfd::FileDialog::new().pick_folder()
                     {
-                        actions.push(ChatAction::File(p));
+                        self.avvia_scelta(PickKind::Folder);
                     }
                     if art::icon_button(
                         ui,
@@ -1062,9 +1143,8 @@ impl ChatWindow {
                         "Receive folder",
                     )
                     .clicked()
-                        && let Some(p) = rfd::FileDialog::new().pick_folder()
                     {
-                        actions.push(ChatAction::SetDest(p));
+                        self.avvia_scelta(PickKind::Dest);
                     }
                     if art::icon_button(
                         ui,
