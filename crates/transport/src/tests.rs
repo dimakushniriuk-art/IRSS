@@ -909,25 +909,30 @@ async fn chi_rientra_su_tcp_chiude_l_attesa_sostituita() {
 
 #[test]
 fn porta_zero_sceglie_porte_lontane() {
-    let viste: Vec<u16> = (0..8)
-        .map(|i| crate::relay::indirizzo_tentativo("127.0.0.1:0".parse().unwrap(), i).port())
-        .collect();
-    assert_eq!(
-        viste,
-        vec![
-            20_000, 28_000, 36_000, 44_000, 22_000, 30_000, 38_000, 46_000
-        ]
-    );
-    for w in viste.windows(2) {
-        assert!(w[0].abs_diff(w[1]) >= 6_000, "porte troppo vicine: {w:?}");
+    let zero: std::net::SocketAddr = "127.0.0.1:0".parse().unwrap();
+    assert_eq!(crate::relay::indirizzo_tentativo(zero, 0, None).port(), 0);
+    let mut precedente = None;
+    let mut viste = Vec::new();
+    for i in 1..8 {
+        let porta = crate::relay::indirizzo_tentativo(zero, i, precedente).port();
+        assert_ne!(porta, 0);
+        if let Some(q) = precedente {
+            assert!(
+                porta.abs_diff(q) >= 6_000,
+                "porte troppo vicine: {porta} {q}"
+            );
+        }
+        precedente = Some(porta);
+        viste.push(porta);
     }
+    assert_eq!(viste.len(), 7);
 }
 
 #[test]
 fn porta_fissa_non_si_cambia() {
     let addr: std::net::SocketAddr = "127.0.0.1:4433".parse().unwrap();
     for i in 0..8 {
-        assert_eq!(crate::relay::indirizzo_tentativo(addr, i), addr);
+        assert_eq!(crate::relay::indirizzo_tentativo(addr, i, None), addr);
     }
 }
 
@@ -935,11 +940,5 @@ fn porta_fissa_non_si_cambia() {
 async fn bind_porta_zero_usa_una_porta_lontana() {
     let r = RelayServer::bind("127.0.0.1:0".parse().unwrap()).unwrap();
     let porta = r.local_addr().unwrap().port();
-    assert!(
-        [
-            20_000, 28_000, 36_000, 44_000, 22_000, 30_000, 38_000, 46_000
-        ]
-        .contains(&porta),
-        "porta inattesa {porta}"
-    );
+    assert_ne!(porta, 0, "il bind deve scegliere una porta");
 }

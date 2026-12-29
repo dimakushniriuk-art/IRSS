@@ -293,18 +293,50 @@ impl RelayHealth {
     }
 }
 
-/// Porte usate solo se il chiamante chiede la porta 0. Distanti tra loro
-/// così un intervallo riservato di Windows non le prende tutte.
-const PORTE_LONTANE: [u16; 8] = [
-    20_000, 28_000, 36_000, 44_000, 22_000, 30_000, 38_000, 46_000,
-];
+const PORTA_MIN: u16 = 20_000;
+const PORTA_SPAN: u16 = 40_000;
+const DISTANZA_PORTE: u16 = 6_000;
 
-pub(crate) fn indirizzo_tentativo(addr: SocketAddr, tentativo: u32) -> SocketAddr {
+fn porta_casuale() -> u16 {
+    let mut b = [0u8; 2];
+    if ters_industry_core_crypto::random_bytes(&mut b).is_err() {
+        return PORTA_MIN;
+    }
+    PORTA_MIN + (u16::from_le_bytes(b) % PORTA_SPAN)
+}
+
+/// Porta casuale lontana dalla precedente, così un intervallo riservato non le prende tutte.
+pub(crate) fn porta_lontana(precedente: Option<u16>) -> u16 {
+    for _ in 0..32 {
+        let p = porta_casuale();
+        if precedente.is_none_or(|q| p.abs_diff(q) >= DISTANZA_PORTE) {
+            return p;
+        }
+    }
+    precedente
+        .map(|q| {
+            if q <= 65_535 - DISTANZA_PORTE {
+                q + DISTANZA_PORTE
+            } else {
+                q.saturating_sub(DISTANZA_PORTE)
+            }
+        })
+        .unwrap_or(PORTA_MIN)
+}
+
+/// Porta 0 al primo tentativo; poi porte casuali lontane. Una porta fissa resta quella.
+pub(crate) fn indirizzo_tentativo(
+    addr: SocketAddr,
+    tentativo: u32,
+    precedente: Option<u16>,
+) -> SocketAddr {
     if addr.port() != 0 {
         return addr;
     }
-    let porta = PORTE_LONTANE[(tentativo as usize) % PORTE_LONTANE.len()];
-    SocketAddr::new(addr.ip(), porta)
+    if tentativo == 0 {
+        return addr;
+    }
+    SocketAddr::new(addr.ip(), porta_lontana(precedente))
 }
 
 /// Relay in ascolto (QUIC e TCP sulla stessa porta).
@@ -346,8 +378,12 @@ impl RelayServer {
         // dalle precedenti: restare sull'effimera ripete lo stesso intervallo.
         // Una porta fissa non si cambia: si riprova quella, senza saltare la prova.
         let mut last = None;
+        let mut precedente = None;
         for tentativo in 0..8 {
-            let prova = indirizzo_tentativo(addr, tentativo);
+            let prova = indirizzo_tentativo(addr, tentativo, precedente);
+            if prova.port() != 0 {
+                precedente = Some(prova.port());
+            }
             match Endpoint::server(cfg.clone(), prova) {
                 Ok(endpoint) => {
                     let local = endpoint.local_addr()?;
