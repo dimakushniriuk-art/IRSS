@@ -12,7 +12,7 @@ use ters_industry_hwkey_client::HwKey;
 use ters_industry_hwkey_client::sim::{CERT_FILE, SIM_DIR, SimUsbKey};
 use ters_industry_proto::{
     ApiRequest, ApiResponse, ApiState, CertBody, CertKind, Certificate, DecisionBody,
-    FORMAT_VERSION, PendingView, Profile, RevocationList, SignedDecision, SignedQr, TrustAnchor,
+    FORMAT_VERSION, PendingView, Profile, RevocationList, SignedDecision, TrustAnchor,
 };
 use ters_industry_transport::client_api::{call, login, server_now};
 use ters_industry_transport::{ApiClient, PeerIdentity, RelayClient, Role, establish_on_relay};

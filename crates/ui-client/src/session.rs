@@ -15,11 +15,10 @@ use ters_industry_chat::{ChatWire, Side};
 use ters_industry_input::{Injector, InputEvent, InputGate, LogInjector};
 use ters_industry_proto::Profile;
 use ters_industry_screen::{Encoder, FrameSource, ScreenCtrl, SyntheticSource};
-use ters_industry_transport::console::console_lines;
 use ters_industry_transport::{
     CloseReason, Event, Outgoing, SecureChannel, run_session, while_disconnected,
 };
-use ters_industry_ui_common::{ChatAction, ChatLink, LinkConfig, Show, parse_console};
+use ters_industry_ui_common::{ChatAction, ChatLink, LinkConfig, Show};
 use tokio::sync::{Notify, mpsc};
 
 /// Schermo solo senza perdita (`--senza-perdita`): più banda, mai sfocato.
@@ -622,11 +621,6 @@ fn open_injector(mode: ScreenMode) -> Result<Box<dyn Injector>, String> {
     Ok(Box::new(LogInjector))
 }
 
-/// Testo di aiuto dei comandi nel terminale del cliente.
-pub const COMMANDS: &str = " Comandi: testo + Invio = chat · /ok N = confermo l'istruzione N · \
-/comando si|no = abilito o blocco mouse e tastiera del tecnico · /invia PERCORSO = invia un file · \
-/fine = Termina";
-
 /// Richieste dell'utente (dalla finestra o dal terminale).
 #[derive(Debug)]
 pub enum UserCmd {
@@ -692,42 +686,6 @@ pub struct Front {
     pub session_ui: Option<Arc<dyn Fn(ters_industry_screen::SessionWant) + Send + Sync>>,
     /// Consenso del cliente. `None`: si ricava dal profilo, mouse e tastiera insieme.
     pub grant: Option<ters_industry_proto::ConsentGrant>,
-}
-
-/// Interfaccia da terminale.
-pub fn console_front(peer: &str) -> Front {
-    let (line_tx, mut line_rx) = mpsc::channel::<String>(16);
-    console_lines(line_tx);
-    let (tx, cmds) = mpsc::channel(16);
-    tokio::spawn(async move {
-        while let Some(line) = line_rx.recv().await {
-            let cmd = if line.trim() == "/fine" {
-                UserCmd::End
-            } else {
-                match parse_console(&line) {
-                    Ok(Some(a)) => UserCmd::Chat(a),
-                    Ok(None) => continue,
-                    Err(t) => {
-                        println!("{t}");
-                        continue;
-                    }
-                }
-            };
-            if tx.send(cmd).await.is_err() {
-                break;
-            }
-        }
-    });
-    let peer = peer.to_owned();
-    Front {
-        cmds,
-        show: Arc::new(move |l| println!("{}", l.console_text(&peer))),
-        report: None,
-        files_ui: None,
-        hub: None,
-        session_ui: None,
-        grant: None,
-    }
 }
 
 /// Fa girare la sessione finché si chiude.

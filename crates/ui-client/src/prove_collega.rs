@@ -26,12 +26,6 @@ use tokio::sync::mpsc;
 
 const DAY: u64 = 86_400;
 
-fn pin_prova() -> String {
-    let mut b = [0u8; 4];
-    random_bytes(&mut b).unwrap();
-    format!("{:06}", u32::from_le_bytes(b) % 1_000_000)
-}
-
 struct Centralino {
     broker: Mutex<ters_industry_server::Broker>,
     avanti: AtomicI64,
@@ -110,9 +104,7 @@ async fn mondo() -> Mondo {
     let usb_c = dir.path().join("usb-c");
     let usb_t = dir.path().join("usb-t");
     let usb_t2 = dir.path().join("usb-t2");
-    let pin_c = pin_prova();
-    let pin_t = pin_prova();
-    let kc = SimUsbKey::provision(&usb_c, "SIM-0001", &pin_c).unwrap();
+    let kc = SimUsbKey::provision(&usb_c, "SIM-0001", "").unwrap();
     let cert_c = emetti(
         &ca,
         CertKind::Machine,
@@ -123,7 +115,7 @@ async fn mondo() -> Mondo {
         "SIM-0001",
     );
     std::fs::write(kc.cert_path(), cert_c.to_bytes().unwrap()).unwrap();
-    let kt = SimUsbKey::provision(&usb_t, "SIM-T1", &pin_t).unwrap();
+    let kt = SimUsbKey::provision(&usb_t, "SIM-T1", "").unwrap();
     let cert_t = emetti(
         &ca,
         CertKind::Technician,
@@ -134,7 +126,7 @@ async fn mondo() -> Mondo {
         "SIM-T1",
     );
     std::fs::write(kt.tech_cert_path(), cert_t.to_bytes().unwrap()).unwrap();
-    let kt2 = SimUsbKey::provision(&usb_t2, "SIM-T2", &pin_t).unwrap();
+    let kt2 = SimUsbKey::provision(&usb_t2, "SIM-T2", "").unwrap();
     let cert_t2 = emetti(
         &ca,
         CertKind::Technician,

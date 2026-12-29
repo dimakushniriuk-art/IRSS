@@ -42,7 +42,7 @@ Niente segreti in questo file.
 | 2.3 | fatto | | `rec_vale_solo_se_la_barra_e_mostrata` | Termina in alto, testo intero, 48 punti. A schermo oscurato: nome, Termina, combinazione. Codice grande a gruppi di 4 con copia |
 | 3.1 | fatto | | `forme_testo_e_qr_andata_e_ritorno`, `due_tecnici_insieme_e_caccia`, `tutti_i_tecnici_comandano_insieme`, `rinnovo_e_riserva_di_un_certificato_buono`; 46 prove cliente; prove server | Vecchio codice e invito rifiutati. Due tecnici insieme. Comandi senza PIN. Script e testi restano al 3.2 |
 | 3.2 | fatto | | `certificato_di_altra_ca_e_vecchio_codice_rifiutati`; `documentazione.py --controlla`; `controlla-pin.py` | Script sul flusso `collega`, senza PIN. Testi e aiuti aggiornati. Prove di rifiuto del vecchio codice tenute |
-| 3.3 | fatto | | `forme_testo_e_qr_andata_e_ritorno`; `due_tecnici_insieme_e_caccia`; `certificato_di_altra_ca_e_vecchio_codice_rifiutati`; `controlla-nome.py`; `abusi` | Eccezioni del vecchio nome solo nei documenti storici. Prefissi vecchi fuori dal codice corrente. Vecchio codice rifiutato. Due tecnici insieme |
+| 3.3 | fatto | 8db6287 | `forme_testo_e_qr_andata_e_ritorno`; `due_tecnici_insieme_e_caccia`; `certificato_di_altra_ca_e_vecchio_codice_rifiutati`; `controlla-nome.py`; `abusi`; clippy e test dei crate del blocco | Eccezioni del vecchio nome solo nei documenti storici. Prefissi vecchi fuori dal codice corrente. Vecchio codice rifiutato. Due tecnici insieme |
 | 4.1 | da fare | | | |
 | 4.2 | da fare | | | Chiave vera: serve Dima |
 | C05, T04 | da fare | | | |

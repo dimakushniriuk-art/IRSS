@@ -18,8 +18,8 @@ use ters_industry_hwkey_client::{HardwareKey, HwKey, InstallIdentity};
 use ters_industry_input::InputEvent;
 use ters_industry_proto::{
     ApiRequest, ApiResponse, CertBody, CertKind, Certificate, CodePart, CodePolicy, ConnectClaim,
-    ConnectRole, ConnectWait, ConsentGrant, Env, FORMAT_VERSION, Profile, RevocationList,
-    SecretCode, TrustAnchor,
+    ConnectRole, ConnectWait, ConsentGrant, Env, FORMAT_VERSION, RevocationList, SecretCode,
+    TrustAnchor,
 };
 use ters_industry_transport::client_api::{call, login, server_now};
 use ters_industry_transport::{
@@ -31,20 +31,6 @@ use tokio::sync::mpsc;
 
 const DAY: u64 = 86_400;
 
-fn pin_prova() -> String {
-    let mut b = [0u8; 4];
-    ters_industry_core_crypto::random_bytes(&mut b).unwrap();
-    format!("{:06}", u32::from_le_bytes(b) % 1_000_000)
-}
-
-fn pin_diverso(giusto: &str) -> String {
-    loop {
-        let p = pin_prova();
-        if p != giusto {
-            return p;
-        }
-    }
-}
 /// `tech_input_recent` è uno solo per tutto il programma: le prove che lo
 /// guardano girano una alla volta.
 pub(crate) static MOUSE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -95,8 +81,6 @@ struct Mondo {
     id: Arc<MachineIdentity>,
     tecnico: SimUsbKey,
     cert_tecnico: Certificate,
-    pin_cliente: String,
-    pin_tecnico: String,
     assoc: Mutex<String>,
 }
 
@@ -142,10 +126,8 @@ async fn mondo() -> Mondo {
     let now = server_now(0);
     let crl = RevocationList::issue(Env::Dev, vec![], now - 60, now + 7 * DAY, &ca).unwrap();
 
-    let pin_cliente = pin_prova();
-    let pin_tecnico = pin_prova();
     let chiave_cliente = dir.path().join("chiave-cliente");
-    let k = SimUsbKey::provision(&chiave_cliente, "SIM-0001", &pin_cliente).unwrap();
+    let k = SimUsbKey::provision(&chiave_cliente, "SIM-0001", "").unwrap();
     let cert = emetti(
         &ca,
         CertKind::Machine,
@@ -158,7 +140,7 @@ async fn mondo() -> Mondo {
     std::fs::write(k.cert_path(), cert.to_bytes().unwrap()).unwrap();
 
     let chiave_tecnico = dir.path().join("chiave-tecnico");
-    let t = SimUsbKey::provision(&chiave_tecnico, "SIM-T1", &pin_tecnico).unwrap();
+    let t = SimUsbKey::provision(&chiave_tecnico, "SIM-T1", "").unwrap();
     let cert_tecnico = emetti(
         &ca,
         CertKind::Technician,
@@ -213,8 +195,6 @@ async fn mondo() -> Mondo {
         id,
         tecnico,
         cert_tecnico,
-        pin_cliente,
-        pin_tecnico,
         assoc: Mutex::new(assoc),
     }
 }
@@ -979,7 +959,7 @@ fn collega(m: &Mondo, nome: &str, org: &str, n: u8) -> (SimUsbKey, Certificate) 
     let k = SimUsbKey::provision(
         &m.dir.path().join(format!("chiave-{n}")),
         &format!("SIM-T{n}"),
-        &m.pin_tecnico,
+        "",
     )
     .unwrap();
     let serial = format!("SIM-T{n}");
@@ -1016,7 +996,6 @@ struct Stanza {
     hub: crate::session::GuestHub,
     cmds: mpsc::Sender<UserCmd>,
     macchina: tokio::task::JoinHandle<CloseReason>,
-    sessione: [u8; 16],
     /// Righe mostrate al cliente.
     righe: Arc<Mutex<Vec<ters_industry_ui_common::Line>>>,
 }
@@ -1110,7 +1089,6 @@ fn avvia_stanza(m: &Mondo, started: rete::Started) -> Stanza {
         hub,
         cmds,
         macchina,
-        sessione: session_id,
         righe,
     }
 }

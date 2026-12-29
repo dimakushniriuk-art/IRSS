@@ -1,19 +1,17 @@
-//! Chiave del tecnico, richiesta di sessione e sessione: usati sia dalla
-//! finestra completa sia dal comando `assisti`.
+//! Chiave del tecnico e sessione: usati dalla finestra e da `collega`.
 
 use crate::config::Config;
 use crate::viewer::Shared;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ters_industry_hwkey_client::HwKey;
 use ters_industry_hwkey_client::sim::{SIM_DIR, SimUsbKey, TECH_CERT_FILE};
 use ters_industry_proto::{
-    ApiRequest, ApiResponse, ApiState, CertBody, CertKind, Certificate, Profile, RevocationList,
-    TrustAnchor,
+    ApiRequest, CertBody, Certificate, Profile, RevocationList, TrustAnchor,
 };
-use ters_industry_transport::client_api::{call, login, server_now};
+use ters_industry_transport::client_api::{call, server_now};
 use ters_industry_transport::{
     CloseReason, Event, Outgoing, PeerIdentity, RelayClient, Role, establish_on_relay, run_session,
     while_disconnected,
@@ -98,7 +96,7 @@ impl Net {
     }
 }
 
-/// Chiave del tecnico aperta con il PIN e certificato verificato.
+/// Chiave del tecnico aperta e certificato verificato.
 pub struct TechIdentity {
     /// Chiave.
     pub key: SimUsbKey,
@@ -136,35 +134,6 @@ pub fn find_tech_keys(roots: &[PathBuf]) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Apre la chiave senza PIN e verifica il proprio certificato (scadenza,
-/// revoca, chiave corrispondente) prima di contattare il centralino.
-pub fn open_key(root: &Path, _pin: &str, net: &Net) -> Result<TechIdentity, String> {
-    let key = SimUsbKey::open_without_pin(root).map_err(|e| e.to_string())?;
-    let cert = Certificate::from_bytes(
-        &std::fs::read(key.tech_cert_path())
-            .map_err(|_| "the technician certificate is missing from the key")?,
-    )
-    .map_err(|e| e.to_string())?;
-    let body = cert
-        .verify(&net.anchor, CertKind::Technician, &net.crl, server_now(0))
-        .map_err(|e| format!("your certificate is not valid: {e}"))?;
-    if body.public_key != ters_industry_core_crypto::Signer::public_key(&key).to_sec1() {
-        return Err("the certificate on the key does not match the key".into());
-    }
-    Ok(TechIdentity { key, cert, body })
-}
-
-/// Avanzamento della richiesta, per l'interfaccia.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Step {
-    /// Login riuscito con questo nome.
-    LoggedIn(String),
-    /// Il centralino ha accettato il codice: richiesta inviata alla macchina.
-    Sent(String),
-    /// Il cliente ha accettato.
-    Accepted(Profile),
-}
-
 /// Sessione accettata e canale cifrato verificato.
 pub struct Accepted {
     /// Canale.
@@ -187,20 +156,6 @@ pub struct Accepted {
     pub me: String,
     /// Lingua del cliente.
     pub language: String,
-}
-
-/// Login, codice, attesa dell'«Accetta» e canale cifrato. `cancel` interrompe
-/// l'attesa.
-pub async fn request(
-    net: &Net,
-    id: &TechIdentity,
-    code: &str,
-    profile: Profile,
-    cancel: &AtomicBool,
-    step: &(dyn Fn(Step) + Sync),
-) -> Result<Accepted, String> {
-    let _ = (net, id, code, profile, cancel, step);
-    Err("old code refused".into())
 }
 
 /// Ritardo di andata e ritorno verso il centralino (ms), misurato con una

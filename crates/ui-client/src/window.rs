@@ -1096,29 +1096,6 @@ fn tile(ui: &mut egui::Ui, icon: Icon, title: &str, sub: &str, on: bool, color: 
     });
 }
 
-/// Finestra della sola sessione (comando `attendi`): la vista dentro una app.
-pub struct SessionApp {
-    view: SessionView,
-}
-
-impl SessionApp {
-    /// Nuova finestra.
-    pub fn new(view: SessionView) -> Self {
-        SessionApp { view }
-    }
-}
-
-impl eframe::App for SessionApp {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        if self.view.notes.is_none() && self.view.closed_after.is_some() {
-            self.view.notes = Some(vec![self.view.t.registro_alla_chiusura.into()]);
-        }
-        if self.view.draw(ui).is_some() {
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-        }
-    }
-}
-
 #[cfg(test)]
 mod bar_tests {
     use super::rec_bar_shown;

@@ -1,7 +1,7 @@
 //! Prove del flusso: login tecnico → richiesta → «Accetta» / «Rifiuta».
 #![allow(clippy::unwrap_used, missing_docs)]
 
-use ters_industry_core_crypto::{Domain, Signer, SoftKey, hex, random_bytes, sha256};
+use ters_industry_core_crypto::{Domain, Signer, SoftKey, hex, random_bytes};
 use ters_industry_proto::*;
 use ters_industry_server::collegamento::{
     ConnectOffer, ConsentOffer, connect_fields, consent_fields,
@@ -257,36 +257,23 @@ fn qr(m: &Mondo) -> SignedQr {
     SignedQr::create("MAC-0001", NOW, 600, &m.cliente).unwrap()
 }
 
-fn risposta(id: Id, accept: bool, profile: Profile, key: &SoftKey) -> SignedDecision {
-    SignedDecision::sign(
-        &DecisionBody {
-            v: FORMAT_VERSION,
-            request_id: id,
-            machine: "MAC-0001".into(),
-            accept,
-            profile,
-            language: "de".into(),
-            at: NOW + 10,
-        },
-        key,
-    )
-    .unwrap()
-}
-
 #[test]
 fn flusso_completo_accettato_con_profilo_ridotto() {
     let mut m = mondo();
     vecchio_rifiutato(&mut m);
     let (t, _mt, id) = accettata(&mut m);
-    match m.broker.connect_state(&t, &id, NOW + 3).unwrap() {
-        ConnectWait::Accepted {
-            profile, machine, ..
-        } => {
-            assert_eq!(machine, "MAC-0001");
-            assert!(profile.view);
-        }
-        other => panic!("{other:?}"),
-    }
+    let state = m.broker.connect_state(&t, &id, NOW + 3).unwrap();
+    assert!(
+        matches!(
+            state,
+            ConnectWait::Accepted {
+                profile,
+                ref machine,
+                ..
+            } if machine == "MAC-0001" && profile.view
+        ),
+        "{state:?}"
+    );
 }
 
 #[test]

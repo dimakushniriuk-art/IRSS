@@ -5,7 +5,6 @@
 //! Il controllo qui è solo un aiuto (codice incompleto, scaduto, macchina):
 //! la firma, il certificato, la revoca e l'uso unico li verifica il centralino.
 
-use ters_industry_proto::SignedQr;
 use ters_industry_proto::qr::TEXT_PREFIX;
 
 /// Esito del primo controllo.
@@ -73,6 +72,7 @@ pub fn check(input: &str, now: u64) -> CodeCheck {
 mod tests {
     use super::*;
     use ters_industry_core_crypto::SoftKey;
+    use ters_industry_proto::SignedQr;
 
     fn sample(now: u64) -> String {
         let key = SoftKey::generate().unwrap();

@@ -21,7 +21,7 @@ use std::path::Path;
 use ters_industry_core_crypto::{Domain, NONCE_LEN, hex, random_nonce};
 use ters_industry_proto::{
     ApiRequest, ApiResponse, ApiState, CertBody, CertKind, Certificate, NonceStore, PendingView,
-    Profile, ProtoError, QrPolicy, RevocationList, SignedDecision, SignedQr, TrustAnchor,
+    Profile, ProtoError, RevocationList, SignedDecision, SignedQr, TrustAnchor,
 };
 
 /// Validità di una sfida di login (secondi).
@@ -222,7 +222,6 @@ pub struct Event {
 pub struct Broker {
     anchor: TrustAnchor,
     pub(crate) crl: RevocationList,
-    policy: QrPolicy,
     pub(crate) nonces: NonceStore,
     pub(crate) machines: HashMap<String, Certificate>,
     challenges: HashMap<Id, u64>,
@@ -241,8 +240,6 @@ pub struct Broker {
     pub(crate) blocks: HashMap<String, String>,
     /// Stanze con più tecnici (chiave = sessione del primo).
     pub(crate) rooms: HashMap<Id, party::Room>,
-    /// Inviti aperti.
-    pub(crate) invites: HashMap<Id, party::Invite>,
     /// Cartella degli aggiornamenti firmati (`DIR/aggiornamenti`), se c'è.
     pub(crate) updates_dir: Option<std::path::PathBuf>,
     /// Ultimi certificati dei tecnici visti al login.
@@ -308,7 +305,6 @@ impl Broker {
         Broker {
             anchor,
             crl,
-            policy: QrPolicy::default(),
             nonces: NonceStore::new(),
             machines: HashMap::new(),
             challenges: HashMap::new(),
@@ -326,7 +322,6 @@ impl Broker {
             store: None,
             blocks: HashMap::new(),
             rooms: HashMap::new(),
-            invites: HashMap::new(),
             updates_dir: None,
             technicians: HashMap::new(),
             store_ok: true,

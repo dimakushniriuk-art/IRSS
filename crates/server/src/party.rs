@@ -2,10 +2,7 @@
 
 use crate::{Broker, BrokerError, Id, Request, RequestState};
 use std::io::{Read, Seek, SeekFrom};
-use ters_industry_core_crypto::random_nonce;
-use ters_industry_proto::{
-    CertKind, MAX_TECHS, Participant, PartyOp, PartyView, Profile, invite_from_text, invite_to_text,
-};
+use ters_industry_proto::{CertKind, Participant, PartyOp, PartyView};
 
 /// Validità di un invito (secondi).
 pub const INVITE_TTL: u64 = 10 * 60;
@@ -34,17 +31,6 @@ pub struct Member {
     pub session_id: Id,
     /// Entrato in sola visione.
     pub view_only: bool,
-}
-
-/// Invito aperto.
-#[derive(Debug, Clone)]
-pub struct Invite {
-    /// Stanza.
-    pub room: Id,
-    /// Chi ha invitato.
-    pub from: String,
-    /// Scadenza.
-    pub expires: u64,
 }
 
 impl Broker {

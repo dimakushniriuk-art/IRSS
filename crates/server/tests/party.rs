@@ -13,27 +13,28 @@ const DAY: u64 = 86_400;
 const FIRST: &str = "K7M4X9PR";
 const SECOND: &str = "ABCDEFGH";
 
-fn cert(
-    ca: &SoftKey,
+struct CertSpec<'a> {
     kind: CertKind,
-    key: &SoftKey,
-    subject: &str,
-    org: &str,
-    customers: &[&str],
+    key: &'a SoftKey,
+    subject: &'a str,
+    org: &'a str,
+    customers: &'a [&'a str],
     serial: u8,
-    key_serial: &str,
-) -> Certificate {
+    key_serial: &'a str,
+}
+
+fn cert(ca: &SoftKey, spec: CertSpec<'_>) -> Certificate {
     Certificate::issue(
         CertBody {
             v: FORMAT_VERSION,
             env: Env::Dev,
-            kind,
-            serial: [serial; 16],
-            subject: subject.into(),
-            organization: org.into(),
-            customers: customers.iter().map(|s| s.to_string()).collect(),
-            key_serial: key_serial.into(),
-            public_key: key.public_key().to_sec1(),
+            kind: spec.kind,
+            serial: [spec.serial; 16],
+            subject: spec.subject.into(),
+            organization: spec.org.into(),
+            customers: spec.customers.iter().map(|s| s.to_string()).collect(),
+            key_serial: spec.key_serial.into(),
+            public_key: spec.key.public_key().to_sec1(),
             not_before: NOW - DAY,
             not_after: NOW + 365 * DAY,
             issuer: [0; 8],
@@ -77,34 +78,40 @@ fn mondo() -> Mondo {
     let inst_collega = SoftKey::generate().unwrap();
     let cert_m = cert(
         &ca,
-        CertKind::Machine,
-        &cliente,
-        "MAC-0001",
-        "Cliente Srl",
-        &[],
-        1,
-        "SIM-1",
+        CertSpec {
+            kind: CertKind::Machine,
+            key: &cliente,
+            subject: "MAC-0001",
+            org: "Cliente Srl",
+            customers: &[],
+            serial: 1,
+            key_serial: "SIM-1",
+        },
     );
     broker.register_machine(cert_m.clone(), NOW).unwrap();
     let cert_t = cert(
         &ca,
-        CertKind::Technician,
-        &tecnico,
-        "Mario Rossi",
-        "Tecnico TERS Industry",
-        &["Cliente Srl"],
-        2,
-        "SIM-T1",
+        CertSpec {
+            kind: CertKind::Technician,
+            key: &tecnico,
+            subject: "Mario Rossi",
+            org: "Tecnico TERS Industry",
+            customers: &["Cliente Srl"],
+            serial: 2,
+            key_serial: "SIM-T1",
+        },
     );
     let cert_c = cert(
         &ca,
-        CertKind::Technician,
-        &collega,
-        "Luca Bianchi",
-        "Tecnico TERS Industry",
-        &["Cliente Srl"],
-        3,
-        "SIM-T2",
+        CertSpec {
+            kind: CertKind::Technician,
+            key: &collega,
+            subject: "Luca Bianchi",
+            org: "Tecnico TERS Industry",
+            customers: &["Cliente Srl"],
+            serial: 3,
+            key_serial: "SIM-T2",
+        },
     );
     let assoc = format!(
         "macchina|MAC-0001|SIM-1|inst-c|{}|approvata\ntecnico|Mario Rossi|SIM-T1|inst-t|{}|approvata\ntecnico|Luca Bianchi|SIM-T2|inst-t2|{}|approvata\nautorizza|Mario Rossi|Cliente Srl\nautorizza|Luca Bianchi|Cliente Srl\n",
@@ -357,27 +364,39 @@ fn passaggio_del_gettone_rifiutato() {
     assert!(m.broker.authorize_join(&child, 2, &tc, NOW + 7).is_ok());
 }
 
-fn entra_altro(
-    m: &mut Mondo,
-    mt: &Id,
-    nome: &str,
+struct Altro<'a> {
+    mt: &'a Id,
+    nome: &'a str,
     serial_n: u8,
-    key_serial: &str,
-    install: &str,
-    code: &str,
+    key_serial: &'a str,
+    install: &'a str,
+    code: &'a str,
     now: u64,
-) -> Result<Id, BrokerError> {
+}
+
+fn entra_altro(m: &mut Mondo, altro: Altro<'_>) -> Result<Id, BrokerError> {
+    let Altro {
+        mt,
+        nome,
+        serial_n,
+        key_serial,
+        install,
+        code,
+        now,
+    } = altro;
     let key = SoftKey::generate().unwrap();
     let inst = SoftKey::generate().unwrap();
     let c = cert(
         &m.ca,
-        CertKind::Technician,
-        &key,
-        nome,
-        "Tecnico TERS Industry",
-        &["Cliente Srl"],
-        serial_n,
-        key_serial,
+        CertSpec {
+            kind: CertKind::Technician,
+            key: &key,
+            subject: nome,
+            org: "Tecnico TERS Industry",
+            customers: &["Cliente Srl"],
+            serial: serial_n,
+            key_serial,
+        },
     );
     m.assoc.push_str(&format!(
         "tecnico|{nome}|{key_serial}|{install}|{}|approvata\nautorizza|{nome}|Cliente Srl\n",
@@ -452,13 +471,15 @@ fn quarto_tecnico_rifiutato() {
     invita_collega(&mut m, &mt, NOW + 3);
     entra_altro(
         &mut m,
-        &mt,
-        "Terzo Tecnico",
-        4,
-        "SIM-T3",
-        "inst-t3",
-        "QRSTUVWX",
-        NOW + 6,
+        Altro {
+            mt: &mt,
+            nome: "Terzo Tecnico",
+            serial_n: 4,
+            key_serial: "SIM-T3",
+            install: "inst-t3",
+            code: "QRSTUVWX",
+            now: NOW + 6,
+        },
     )
     .unwrap();
     let party = m.broker.list_party(&mt, &id, NOW + 9).unwrap();
@@ -466,13 +487,15 @@ fn quarto_tecnico_rifiutato() {
     assert!(
         entra_altro(
             &mut m,
-            &mt,
-            "Quarto Tecnico",
-            5,
-            "SIM-T4",
-            "inst-t4",
-            "YZ234567",
-            NOW + 10,
+            Altro {
+                mt: &mt,
+                nome: "Quarto Tecnico",
+                serial_n: 5,
+                key_serial: "SIM-T4",
+                install: "inst-t4",
+                code: "YZ234567",
+                now: NOW + 10,
+            },
         )
         .is_err()
     );
