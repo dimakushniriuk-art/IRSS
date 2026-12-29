@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **T17**
+Ultimo punto finito: **T18**
 Punto in corso: **6.3**
-Prossima azione precisa: T18, monitor, zoom e DPI coerenti.
+Prossima azione precisa: T19, barra che non copre il desktop.
 
 Niente segreti in questo file.
 
@@ -98,7 +98,8 @@ Niente segreti in questo file.
 | T11 | fatto | | finestra su Xvfb con due clienti: durante l’attesa di B si torna a A e si scrive in chat; all’accettazione di B il titolo resta su A e la scheda di B dice Ready; apertura solo dal clic; `attesa_usa_ora_del_server`, `attesa_non_blocca_le_altre_sessioni` | La richiesta in corso ha macchina, identificativo, stato e tempo rimasto secondo il server. Il consenso arrivato altrove non sposta il fuoco |
 | T12 | fatto | | finestra su Xvfb: rifiuto «Ask for a new code»; scadenza «Use the code now shown on the customer PC»; centralino spento «Server not reachable… The code was not used»; certificato mancante «Program not configured»; copia tecnica senza codice, token o PIN; `errori_dopo_invio_hanno_un_recupero_distinto`, `copia_tecnica_senza_segreti` | Dopo Collegati ogni errore ha fase, richiesta e consumo del codice. La lettura del codice resta generica |
 | T17 | fatto | | `adatta_mostra_tutti_i_bordi`; finestra su Xvfb: Adatta 990×556 con bande, quattro angoli e centro; Riempi taglia e mostra «Fill crops the edges»; 1:1 resta | Adatta usa il minore dei due rapporti. I clic nelle bande non partono. Riempi resta esplicito |
-| 6.3 | in corso | | | Restano T18–T24, T26, T27, T29, T30, T32, T35–T39, T41–T46 |
+| T18 | fatto | | `zoom_e_formati_tengono_i_bordi`; finestra su Xvfb a 1280×800: −, Fit, + e Reset view interi; 125%, 150%, 200%; selettore «Screen 1 · 1280×720» e «Screen 2 · 1024×768»; Reset view torna ad Adatta con i bordi di Screen 2 | Laboratorio: niente DPI vero, verticale, ultrawide, distacco fisico né griglia. Il puntatore in sola visione non è stato cliccato; la prova unità tiene il centro a 125%. Ritratto, ultrawide e distacco sono nella prova unità |
+| 6.3 | in corso | | | Restano T19–T24, T26, T27, T29, T30, T32, T35–T39, T41–T46 |
 | 6.4 | da fare | | | B08, B09, B11–B13, B16–B19, B23–B31, B33, B34, B39, B42–B45, B49, B50 |
 | 7.1 | da fare | | | |
 | 7.2 | da fare | | | |

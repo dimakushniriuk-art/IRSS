@@ -145,6 +145,10 @@ pub struct Viewer {
     real_size: bool,
     /// Riempie il riquadro e taglia i bordi. Spento: Adatta mostra tutto.
     fill: bool,
+    /// Zoom a passi, in percento. 100 con Adatta o 1:1.
+    zoom: u16,
+    /// Dopo un cambio schermo si aspetta un fotogramma di questa misura.
+    await_size: Option<(u32, u32)>,
     confirm_end: bool,
     show_summary: bool,
     /// Cartella dove salvare screenshot e registrazioni, senza chiedere il percorso.
@@ -288,6 +292,8 @@ impl Viewer {
             closed_after: None,
             real_size: false,
             fill: false,
+            zoom: 100,
+            await_size: None,
             confirm_end: false,
             show_summary: true,
             save_dir: std::env::temp_dir().join("TERS-Industry-ricevuti"),
@@ -1503,7 +1509,10 @@ impl Viewer {
         };
         if shared.version != self.seen {
             self.seen = shared.version;
-            if let Some(f) = shared.decoder.frame() {
+            if let Some(f) = shared.decoder.frame()
+                && frame_pronto(f.width, f.height, self.await_size)
+            {
+                self.await_size = None;
                 let img = egui::ColorImage::from_rgba_unmultiplied(
                     [f.width as usize, f.height as usize],
                     &f.rgba,
@@ -1525,6 +1534,16 @@ impl Viewer {
         let rate = shared.rx_rate();
         let closed = shared.closed.clone();
         let active = closed.is_none();
+        if active
+            && let Some(chosen) = schermo_dopo_distacco(shared.monitor, &shared.monitors).cloned()
+            && chosen.id != shared.monitor
+        {
+            shared.monitor = chosen.id;
+            self.await_size = Some((chosen.width, chosen.height));
+            let _ = self.out.try_send(ters_industry_transport::Outgoing::Ctrl(
+                ters_industry_screen::ScreenCtrl::Select(chosen.id).to_bytes(),
+            ));
+        }
         if !active && self.closed_after.is_none() {
             self.closed_after = Some(self.started.elapsed());
             self.remote_focus = false;
@@ -1545,6 +1564,7 @@ impl Viewer {
         let ctl = may
             && !reconnecting
             && !input_down
+            && self.await_size.is_none()
             && shared.frame_ready
             && shared.decoder.frame().is_some()
             && shared.log.control_enabled();
@@ -1616,17 +1636,22 @@ impl Viewer {
                 };
                 let sense = egui::Sense::click_and_drag();
                 let clip = ui.clip_rect();
-                let (resp, image_rect) = if self.real_size {
+                let (resp, image_rect) = if self.real_size || self.zoom != 100 {
                     let source = if self.remote_focus {
                         egui::scroll_area::ScrollSource::SCROLL_BAR
                     } else {
                         egui::scroll_area::ScrollSource::ALL
                     };
+                    let shown = if self.zoom == 100 {
+                        img
+                    } else {
+                        img * (f32::from(self.zoom) / 100.0)
+                    };
                     let resp = egui::ScrollArea::both()
                         .auto_shrink(false)
                         .scroll_source(source)
                         .show(ui, |ui| {
-                            ui.add(egui::Image::new((tex_id, img)).sense(sense))
+                            ui.add(egui::Image::new((tex_id, shown)).sense(sense))
                         })
                         .inner;
                     let image_rect = resp.rect;
@@ -2102,20 +2127,27 @@ impl Viewer {
                                 let label = monitors
                                     .iter()
                                     .find(|m| m.id == current)
-                                    .map(|m| m.name.clone())
+                                    .map(etichetta_schermo)
                                     .unwrap_or_else(|| "Screen".into());
                                 egui::ComboBox::from_id_salt("monitor")
                                     .selected_text(label)
                                     .show_ui(ui, |ui| {
                                         for m in &monitors {
                                             if ui
-                                                .selectable_label(m.id == current, &m.name)
+                                                .selectable_label(
+                                                    m.id == current,
+                                                    etichetta_schermo(m),
+                                                )
                                                 .clicked()
                                             {
                                                 if let Ok(mut s) = self.shared.lock() {
                                                     s.monitor = m.id;
                                                 }
-                                                self.note(&format!("screen selected: {}", m.name));
+                                                self.await_size = Some((m.width, m.height));
+                                                self.note(&format!(
+                                                    "screen selected: {}",
+                                                    etichetta_schermo(m)
+                                                ));
                                                 let _ = self.out.try_send(
                                                     ters_industry_transport::Outgoing::Ctrl(
                                                         ters_industry_screen::ScreenCtrl::Select(m.id)
@@ -2125,6 +2157,46 @@ impl Viewer {
                                             }
                                         }
                                     });
+                            }
+                            if self.tex.is_some() {
+                                // Il gruppo intero passa alla riga dopo se non ci sta: a 1280 px «+» e «Reset view» restano visibili.
+                                const ZOOM_GROUP_W: f32 = 230.0;
+                                if ui.available_size_before_wrap().x < ZOOM_GROUP_W {
+                                    ui.end_row();
+                                }
+                                ui.horizontal(|ui| {
+                                    if ui.small_button("−").clicked() {
+                                        self.zoom = passo_zoom(self.zoom, false);
+                                        self.real_size = self.zoom == 100 && self.real_size;
+                                        self.fill = false;
+                                    }
+                                    ui.label(
+                                        egui::RichText::new(testo_scala(
+                                            self.zoom,
+                                            self.real_size,
+                                            self.fill,
+                                        ))
+                                        .small()
+                                        .color(theme::MUTED()),
+                                    );
+                                    if ui.small_button("+").clicked() {
+                                        self.zoom = passo_zoom(self.zoom, true);
+                                        self.real_size = false;
+                                        self.fill = false;
+                                    }
+                                    if ui.small_button("Reset view").clicked() {
+                                        self.zoom = 100;
+                                        self.real_size = false;
+                                        self.fill = false;
+                                    }
+                                });
+                            }
+                            if self.await_size.is_some() {
+                                ui.label(
+                                    egui::RichText::new("Waiting for the new screen")
+                                        .small()
+                                        .color(theme::MUTED()),
+                                );
                             }
                             if self.tex.is_some()
                                 && bar_tool(
@@ -2142,6 +2214,7 @@ impl Viewer {
                                 )
                                 .clicked()
                             {
+                                self.zoom = 100;
                                 if self.real_size {
                                     self.real_size = false;
                                     self.fill = false;
@@ -2708,6 +2781,59 @@ fn contain_rect(view: egui::Rect, img: egui::Vec2) -> egui::Rect {
     egui::Rect::from_center_size(view.center(), img * scale)
 }
 
+const ZOOM_STEPS: [u16; 4] = [100, 125, 150, 200];
+
+fn passo_zoom(now: u16, up: bool) -> u16 {
+    if up {
+        ZOOM_STEPS
+            .iter()
+            .copied()
+            .find(|step| *step > now)
+            .unwrap_or(200)
+    } else {
+        ZOOM_STEPS
+            .iter()
+            .copied()
+            .rev()
+            .find(|step| *step < now)
+            .unwrap_or(100)
+    }
+}
+
+fn etichetta_schermo(m: &ters_industry_screen::MonitorInfo) -> String {
+    format!("{} · {}×{}", m.name, m.width, m.height)
+}
+
+fn testo_scala(zoom: u16, real_size: bool, fill: bool) -> String {
+    if zoom != 100 {
+        format!("{zoom}%")
+    } else if real_size {
+        "100%".into()
+    } else if fill {
+        "Fill".into()
+    } else {
+        "Fit".into()
+    }
+}
+
+fn frame_pronto(width: u32, height: u32, await_size: Option<(u32, u32)>) -> bool {
+    match await_size {
+        None => true,
+        Some((w, h)) => width == w && height == h,
+    }
+}
+
+/// Schermo ancora presente, altrimenti il primo rimasto.
+fn schermo_dopo_distacco(
+    current: u32,
+    monitors: &[ters_industry_screen::MonitorInfo],
+) -> Option<&ters_industry_screen::MonitorInfo> {
+    monitors
+        .iter()
+        .find(|m| m.id == current)
+        .or_else(|| monitors.first())
+}
+
 /// Punto sull'immagine, oppure niente se cade nella banda.
 #[cfg(test)]
 fn punto_immagine(p: egui::Pos2, image: egui::Rect) -> Option<[f32; 2]> {
@@ -2960,6 +3086,45 @@ mod tests {
                 }
             ]
         );
+    }
+
+    #[test]
+    fn zoom_e_formati_tengono_i_bordi() {
+        assert_eq!(passo_zoom(100, true), 125);
+        assert_eq!(passo_zoom(125, true), 150);
+        assert_eq!(passo_zoom(150, true), 200);
+        assert_eq!(passo_zoom(200, true), 200);
+        assert_eq!(passo_zoom(200, false), 150);
+        assert_eq!(passo_zoom(100, false), 100);
+        let view = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1024.0, 768.0));
+        let portrait = contain_rect(view, egui::vec2(1080.0, 1920.0));
+        assert!((portrait.height() - 768.0).abs() < 0.01);
+        assert!(portrait.width() < 1024.0);
+        assert!(punto_immagine(portrait.left_top(), portrait).is_some());
+        assert!(punto_immagine(portrait.right_bottom(), portrait).is_some());
+        let wide = contain_rect(view, egui::vec2(2560.0, 1080.0));
+        assert!((wide.width() - 1024.0).abs() < 0.01);
+        assert!(wide.height() < 768.0);
+        assert!(punto_immagine(egui::pos2(10.0, 10.0), wide).is_none());
+        let zoomed = egui::vec2(1280.0, 720.0) * 1.25;
+        assert_eq!(zoomed, egui::vec2(1600.0, 900.0));
+        let image = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), zoomed);
+        let mid = punto_immagine(image.center(), image).expect("centro");
+        assert!((mid[0] - 0.5).abs() < 0.001);
+        assert!(!frame_pronto(1280, 720, Some((1024, 768))));
+        assert!(frame_pronto(1024, 768, Some((1024, 768))));
+        let left = ters_industry_screen::MonitorInfo {
+            id: 0,
+            name: "Screen 1".into(),
+            width: 1280,
+            height: 720,
+            x: 0,
+            y: 0,
+            primary: true,
+        };
+        let gone = schermo_dopo_distacco(1, std::slice::from_ref(&left)).expect("rimasto");
+        assert_eq!(gone.id, 0);
+        assert_eq!(etichetta_schermo(&left), "Screen 1 · 1280×720");
     }
 
     #[test]

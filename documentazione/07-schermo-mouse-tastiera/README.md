@@ -8,7 +8,7 @@ Mouse e tastiera del tecnico arrivano alla macchina solo se il consenso li ha co
 
 Sulla macchina il filtro `InputGate` parte acceso solo per i dispositivi concessi. Il tecnico non può concedersi mouse o tastiera da solo. Dopo il consenso completo passano tutti i tasti, compreso il tasto Windows. La combinazione di stop Ctrl+Maiusc+F12 del tecnico non arriva alla macchina e non ferma la sessione: lo stop resta solo sui tasti fisici. A ogni perdita di controllo i tasti premuti si rilasciano. Su accesso, blocco e UAC il tecnico muove solo il mouse: nessun tasto, e nessun clic sulla tastiera a schermo.
 
-Dalla barra il tecnico può, senza chiudere il collegamento: fermare il video, coprire il monitor del cliente con «Supporto remoto collegato e sta lavorando», bloccare mouse e touch locali, e fermare i file nei due sensi. Il blocco locale non usa più `BlockInput`: il mouse fisico può raggiungere **End** sulla barra di sessione del cliente, e Ctrl+Maiusc+F12 tenuto ferma la sessione. Gli eventi iniettati dal tecnico non attivano quello stop. Un tasto o un pulsante premuto prima del blocco si può ancora rilasciare. Se gli hook non partono, oscuramento e blocco non si accettano. Touch e penna non arrivano agli hook come eventi propri: Windows può promuoverli a mouse e marcarli iniettati; la prova chiede un PC con schermo touch. Il pulsante REC registra lo schermo visto, anche a video in pausa, e salva da sola un file WebM con la durata vera. La registrazione parte solo dopo che il PC del cliente mostra REC e lo conferma, e si ferma se la conferma si perde. A fine sessione il ciclo che conferma REC si ferma. Dopo una ripresa lo stato di REC si riallinea. Adatta mostra tutti i bordi dello schermo, centrato, con bande se le proporzioni non coincidono. I clic nelle bande non partono. Riempi resta un’opzione esplicita: taglia i bordi e la barra lo dice. 1:1 resta la misura reale. Il mouse resta allineato all’immagine.
+Dalla barra il tecnico può, senza chiudere il collegamento: fermare il video, coprire il monitor del cliente con «Supporto remoto collegato e sta lavorando», bloccare mouse e touch locali, e fermare i file nei due sensi. Il blocco locale non usa più `BlockInput`: il mouse fisico può raggiungere **End** sulla barra di sessione del cliente, e Ctrl+Maiusc+F12 tenuto ferma la sessione. Gli eventi iniettati dal tecnico non attivano quello stop. Un tasto o un pulsante premuto prima del blocco si può ancora rilasciare. Se gli hook non partono, oscuramento e blocco non si accettano. Touch e penna non arrivano agli hook come eventi propri: Windows può promuoverli a mouse e marcarli iniettati; la prova chiede un PC con schermo touch. Il pulsante REC registra lo schermo visto, anche a video in pausa, e salva da sola un file WebM con la durata vera. La registrazione parte solo dopo che il PC del cliente mostra REC e lo conferma, e si ferma se la conferma si perde. A fine sessione il ciclo che conferma REC si ferma. Dopo una ripresa lo stato di REC si riallinea. Adatta mostra tutti i bordi dello schermo, centrato, con bande se le proporzioni non coincidono. I clic nelle bande non partono. Riempi resta un’opzione esplicita: taglia i bordi e la barra lo dice. 1:1 resta la misura reale. Lo zoom va a passi 100, 125, 150 e 200%, con la scala scritta sulla barra e **Reset view** che torna ad Adatta. Il selettore mostra nome e risoluzione di ogni schermo. Al cambio di schermo la vista aspetta il primo fotogramma della nuova misura; se lo schermo in uso sparisce, passa al primo rimasto. Immagine e puntatore usano la stessa trasformazione.
 
 Su Windows la cattura usa DXGI / Windows.Graphics.Capture. Se il driver resta fermo per 30 fotogrammi, la cattura riparte da sola. Fuori da Windows, in laboratorio, lo schermo è sintetico (gradiente e un quadrato bianco). Sul cliente, durante la sessione, la chat comune sta nella colonna a destra. Il tecnico può segnare lo schermo nella sua finestra (penna, freccia, forme, testo, passi). I segni restano sul PC del tecnico e non cambiano lo schermo del cliente. Mentre la penna è accesa, mouse e tastiera non partono verso la macchina. Se il dispositivo di mouse e tastiera non si apre, la sessione resta in sola visione e i due lati vedono l’errore.
 
@@ -17,6 +17,14 @@ Su Windows la cattura usa DXGI / Windows.Graphics.Capture. Se il driver resta fe
 Schermo sintetico visto dal tecnico con Adatta: tutti i bordi restano visibili.
 
 ![Schermo sintetico](schermo-sintetico.png)
+
+Barra a 1280 px: zoom, scala, Reset view e schermo con nome e risoluzione.
+
+![Zoom e schermi](zoom-e-schermi.png)
+
+Screen 2 con Adatta dopo Reset view: i bordi restano visibili.
+
+![Screen 2 adattato](schermo-2-adatta.png)
 
 Mouse e tastiera ancora bloccati, con la richiesta di consenso:
 
@@ -46,7 +54,7 @@ La cattura e l’input veri su Windows restano da collaudare con Dima.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `ae6d75184ce61d6577b3d5acbac505cd3a2a2134b019946086b091e55266b43e`
+- Impronta dei sorgenti: `069d3555e12ff80a73d0098a0576da39f0ed2e2a66678806c7e323a8f7a6936a`
 - Sorgenti: `crates/screen`, `crates/input`, `crates/ui-tech/src/viewer.rs`, `crates/ui-client/src/window.rs`
 - Programmi: `ters-industry-client`, `ters-industry-technician`
 

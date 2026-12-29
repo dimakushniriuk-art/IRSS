@@ -51,11 +51,24 @@ pub fn send_screen(
     let mut last = Instant::now() - interval;
     let mut warned = false;
     let mut last_mon = Some(source.current());
+    let mut last_list = source.monitors();
     while !stop.load(Ordering::Relaxed) && !flow.is_closed() {
         while let Ok(id) = select.try_recv() {
             if source.select(id).is_ok() {
                 reset.store(true, Ordering::Relaxed);
             }
+        }
+        let list = source.monitors();
+        if list != last_list {
+            if !list.iter().any(|m| m.id == source.current())
+                && let Some(first) = list.first()
+            {
+                let _ = source.select(first.id);
+                reset.store(true, Ordering::Relaxed);
+            }
+            announce(source, out, &mut on_monitor);
+            last_list = list;
+            last_mon = Some(source.current());
         }
         let wait = interval.saturating_sub(last.elapsed());
         if !wait.is_zero() {

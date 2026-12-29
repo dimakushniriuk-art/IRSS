@@ -118,6 +118,7 @@ pub struct WindowsSource {
     last: Option<Frame>,
     cursor_reader: Option<enigo::Enigo>,
     fermi: u32,
+    refreshed: std::time::Instant,
 }
 
 #[cfg(windows)]
@@ -148,6 +149,7 @@ impl WindowsSource {
             last: None,
             cursor_reader: enigo::Enigo::new(&enigo::Settings::default()).ok(),
             fermi: 0,
+            refreshed: std::time::Instant::now(),
         };
         s.start_recorder()?;
         Ok(s)
@@ -192,11 +194,34 @@ impl WindowsSource {
             rgba: img.into_raw(),
         })
     }
+
+    fn refresh_monitors(&mut self) {
+        if self.refreshed.elapsed() < std::time::Duration::from_secs(1) {
+            return;
+        }
+        self.refreshed = std::time::Instant::now();
+        let Ok(monitors) = xcap::Monitor::all() else {
+            return;
+        };
+        if monitors.is_empty() {
+            return;
+        }
+        let changed = monitors.len() != self.monitors.len();
+        self.monitors = monitors;
+        if self.current >= self.monitors.len() {
+            self.current = 0;
+            self.last = None;
+            let _ = self.start_recorder();
+        } else if changed {
+            self.last = None;
+        }
+    }
 }
 
 #[cfg(windows)]
 impl FrameSource for WindowsSource {
     fn capture(&mut self) -> Result<Frame, ScreenError> {
+        self.refresh_monitors();
         let mut frame = if let Some((_, rx)) = &self.recorder {
             match rx.recv_timeout(std::time::Duration::from_millis(80)) {
                 Ok(f) if f.hdr.is_none() && !f.raw.is_empty() => {
@@ -255,6 +280,8 @@ impl FrameSource for WindowsSource {
     }
 
     fn select(&mut self, id: u32) -> Result<(), ScreenError> {
+        self.refreshed = std::time::Instant::now() - std::time::Duration::from_secs(2);
+        self.refresh_monitors();
         let idx = id as usize;
         if idx >= self.monitors.len() {
             return Err(ScreenError::Capture("schermo sconosciuto".into()));
