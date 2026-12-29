@@ -7,8 +7,8 @@ Il codice è firmato dalla chiave della macchina, vale pochi minuti e una sola v
 ## Cosa fa
 
 - Il cliente mostra il QR al centro, il tempo, la macchina e tre icone: copia, e-mail, nuovo codice. Il testo del codice resta sotto, in piccolo. Le frasi lunghe stanno al passaggio del mouse.
-- Il tecnico incolla il testo (anche da un’e-mail) o legge il QR da file immagine.
-- Il centralino verifica firma, scadenza, revoca e riuso.
+- Il tecnico incolla il testo (anche da un’e-mail o su più righe) o legge il QR da file immagine, dallo stesso riquadro.
+- Il centralino verifica firma, scadenza, revoca e riuso. La finestra del tecnico mostra la scadenza con l’ora del server e distingue la richiesta del cliente dall’invito di un collega.
 
 La lettura del QR dalla fotocamera non è ancora fatta.
 
@@ -38,7 +38,7 @@ Stesso codice con anche il permesso file:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `9dad20a63174cb37acf696d51650ce6e128a4c999762b1e320e223199c64acb3`
+- Impronta dei sorgenti: `d0792df0346b274251bdbad26caf92fc9c609b5621aa60d8d67e38878200ef91`
 - Sorgenti: `crates/proto`, `crates/ui-client/src/qr.rs`, `crates/ui-tech/src/codice.rs`
 - Programmi: `ters-industry-client`, `ters-industry-server`
 

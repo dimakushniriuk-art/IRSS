@@ -186,7 +186,7 @@ fn registra_prenota_consuma() {
         "",
     );
     let (hw, inst) = firma(&m.tecnico, &m.inst_tecnico, &c);
-    let (customer, machine) = m
+    let (customer, machine, expires, colleague) = m
         .broker
         .lookup_code(
             &tt,
@@ -200,6 +200,8 @@ fn registra_prenota_consuma() {
         .unwrap();
     assert_eq!(customer, "Cliente Srl");
     assert_eq!(machine, "MAC-0001");
+    assert!(expires > NOW + 1);
+    assert!(!colleague);
 
     let nonce = m.broker.connect_challenge(&tt, NOW + 2).unwrap();
     let c = claim(
@@ -504,7 +506,7 @@ fn lookup(
     code: &str,
     install_id: &str,
     now: u64,
-) -> Result<(String, String), BrokerError> {
+) -> Result<(String, String, u64, bool), BrokerError> {
     let nonce = m.broker.connect_challenge(token, now).unwrap();
     let c = claim(
         "LookupCode",

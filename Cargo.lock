@@ -5657,6 +5657,7 @@ dependencies = [
  "cpal",
  "eframe",
  "image",
+ "qrcodegen",
  "rfd",
  "rqrr",
  "tempfile",

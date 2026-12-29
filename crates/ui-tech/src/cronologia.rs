@@ -177,6 +177,9 @@ mod tests {
         assert_eq!(r[0].result, "chiusa con ritorni");
         assert_eq!(r[1].outcome, Outcome::Failed);
         assert!(recent(Path::new("/non/esiste"), 5).is_empty());
+        let saved = std::fs::read_to_string(path(d.path())).unwrap();
+        assert!(!saved.contains("K7M4"));
+        assert_eq!(saved.lines().next().unwrap().split('\t').count(), 7);
     }
 
     #[test]

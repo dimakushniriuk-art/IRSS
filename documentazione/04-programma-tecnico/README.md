@@ -23,8 +23,8 @@ Un codice sbagliato, scaduto, già usato o di un cliente non autorizzato mostra 
 ## Passi
 
 1. Chiave trovata da sola se ce n’è una. Con più chiavi la finestra chiede quale usare e non ne apre una in silenzio. Senza chiave valida il programma esce e non apre la finestra.
-2. Codice del cliente e Continua.
-3. Cliente trovato: il nome e la macchina letti dal codice sono indicativi. Si parte dalla sola visione. Mouse e tastiera, o i file, si chiedono solo per questo cliente. Collegati o Annulla.
+2. Incolla il codice, anche su più righe, oppure apri un’immagine con il QR. Un vecchio invito e un’immagine senza codice hanno ciascuno un messaggio. Continua.
+3. Cliente trovato: la finestra dice se è una richiesta del cliente o l’invito di un collega, e mostra quanto manca alla scadenza secondo l’ora del server. Il nome e la macchina letti dal codice sono indicativi. Si parte dalla sola visione. Mouse e tastiera, o i file, si chiedono solo per questo cliente. Collegati o Annulla. Se il codice è scaduto, si chiede un codice nuovo.
 4. Attesa del permesso del cliente (2 minuti, Annulla). Il nome resta indicativo finché il certificato non è controllato.
 5. Sessione: cliente e macchina confermati dal certificato, schermo del cliente, chat a destra, file, Termina. Se il certificato non coincide con il nome del codice, la sessione non si apre e si chiede un codice nuovo. Nella colonna della chat compare il codice di invito per un collega. Il collega scrive quel codice, non il codice già usato dal cliente.
 6. Fine: riepilogo e modulo del rapporto PDF.
@@ -65,7 +65,7 @@ Segni sullo schermo del tecnico (restano su questo PC):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `9d9d24245fc9ebdc633605038cd73cd6de2615b278e6d35506d4d71fee280d2c`
+- Impronta dei sorgenti: `904605461ee1a3b3c3dc4b38cd1976f1452e6dd004fc9a27f39357da9c983509`
 - Sorgenti: `crates/ui-tech`
 - Programmi: `ters-industry-technician`
 

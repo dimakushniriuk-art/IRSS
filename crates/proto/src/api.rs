@@ -435,6 +435,10 @@ pub enum ApiResponse {
         customer: String,
         /// Macchina.
         machine: String,
+        /// Scadenza del codice (secondi Unix, ora del server).
+        expires: u64,
+        /// Vero se la macchina ha già una sessione aperta: è l'invito di un collega.
+        colleague: bool,
     },
     /// Richiesta di collegamento inoltrata, con sessione.
     ConnectOffered {

@@ -1205,3 +1205,73 @@ fn altro_tecnico_non_entra_nella_ripresa() {
     );
     assert!(m.broker.authorize_join(&session, 2, &tt, NOW + 4).is_ok());
 }
+
+#[test]
+fn codice_durante_la_sessione_e_invito_del_collega() {
+    let mut m = mondo();
+    let tc = login(&mut m.broker, &m.cliente, &m.cert_cliente, NOW);
+    let tt = login(&mut m.broker, &m.tecnico, &m.cert_tecnico, NOW);
+    registra(&mut m, &tc, NOW);
+    lookup(&mut m, &tt, NOW + 1);
+    let (session, eph, _) = collega(&mut m, &tt, NOW + 2);
+    consenso(
+        &mut m,
+        &tc,
+        session,
+        eph,
+        true,
+        ConsentGrant::VIEW_ONLY,
+        NOW + 3,
+    );
+
+    let invite = "NPQR2345";
+    let nonce = m.broker.connect_challenge(&tc, NOW + 4).unwrap();
+    let claim = ConnectClaim {
+        message: "RegisterCode".into(),
+        version: 1,
+        role: ConnectRole::Customer,
+        key_serial: "SIM-1".into(),
+        install_id: "inst-c".into(),
+        session: String::new(),
+        nonce,
+        fields: vec![invite.into(), String::new()],
+    };
+    let (hw, inst) = firma(&m.cliente, &m.inst_cliente, &claim);
+    m.broker
+        .register_code(
+            &tc,
+            &SecretCode(invite.into()),
+            "inst-c",
+            &nonce,
+            &hw,
+            &inst,
+            NOW + 4,
+        )
+        .unwrap();
+    let nonce = m.broker.connect_challenge(&tt, NOW + 5).unwrap();
+    let claim = ConnectClaim {
+        message: "LookupCode".into(),
+        version: 1,
+        role: ConnectRole::Technician,
+        key_serial: "SIM-T1".into(),
+        install_id: "inst-t".into(),
+        session: String::new(),
+        nonce,
+        fields: vec![invite.into(), String::new()],
+    };
+    let (hw, inst) = firma(&m.tecnico, &m.inst_tecnico, &claim);
+    let (_, _, expires, colleague) = m
+        .broker
+        .lookup_code(
+            &tt,
+            &SecretCode(invite.into()),
+            "inst-t",
+            &nonce,
+            &hw,
+            &inst,
+            NOW + 5,
+        )
+        .unwrap();
+    assert!(colleague);
+    assert!(expires > NOW + 5);
+}

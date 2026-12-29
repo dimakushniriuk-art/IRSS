@@ -64,6 +64,12 @@ pub struct Found {
     pub customer: String,
     /// Nome della macchina.
     pub machine: String,
+    /// Scadenza del codice, ora del server.
+    pub expires: u64,
+    /// Scarto tra l'ora del server e quella di questo PC.
+    pub offset: i64,
+    /// Invito di un collega, non una nuova richiesta del cliente.
+    pub colleague: bool,
     first: CodePart,
 }
 
@@ -84,15 +90,22 @@ pub async fn lookup_for_window(net: &Net, open: &OpenTech, code: &str) -> Result
         .api()
         .await
         .map_err(|_| "Server not reachable. Check the network or contact IT.".to_string())?;
-    let (token, _, _) = login(&mut api, &open.id.cert, &open.id.key, server_now(0))
+    let (token, _, offset) = login(&mut api, &open.id.cert, &open.id.key, server_now(0))
         .await
         .map_err(|_| "Server not reachable. Check the network or contact IT.".to_string())?;
-    let first = CodePart::parse(code, CodePolicy::default())
+    let cleaned = crate::codice::normalize(code);
+    if crate::codice::invito_vecchio(&cleaned) {
+        return Err("This is an old invite. Ask the colleague for the current code.".into());
+    }
+    let first = CodePart::parse(&cleaned, CodePolicy::default())
         .map_err(|_| "Invalid code. Check it or ask for a new one.".to_string())?;
     match lookup_info(&mut api, token, open, &first).await {
-        Ok((customer, machine)) => Ok(Found {
+        Ok((customer, machine, expires, colleague)) => Ok(Found {
             customer,
             machine,
+            expires,
+            offset,
+            colleague,
             first,
         }),
         Err(e) if e.contains("too many") => {
@@ -261,7 +274,7 @@ pub async fn connect_with_code(net: &Net, open: &OpenTech, code: &str) -> Result
     let (token, me, offset) = login(&mut api, &open.id.cert, &open.id.key, server_now(0)).await?;
     println!("Signed in as {me}.");
     let first = CodePart::parse(code, CodePolicy::default()).map_err(|_| "invalid code")?;
-    let (customer, found_machine) = lookup_info(&mut api, token, open, &first).await?;
+    let (customer, found_machine, _, _) = lookup_info(&mut api, token, open, &first).await?;
     let second = CodePart::generate(CodePolicy::default()).map_err(|e| e.to_string())?;
     let mut session_id = [0u8; 16];
     random_bytes(&mut session_id).map_err(|e| e.to_string())?;
@@ -499,7 +512,7 @@ async fn lookup_info(
     token: [u8; 16],
     open: &OpenTech,
     first: &CodePart,
-) -> Result<(String, String), String> {
+) -> Result<(String, String, u64, bool), String> {
     let nonce = challenge(api, token).await?;
     let claim = claim(
         "LookupCode",
@@ -524,7 +537,12 @@ async fn lookup_info(
     )
     .await
     {
-        Ok(ApiResponse::LookupResult { customer, machine }) => Ok((customer, machine)),
+        Ok(ApiResponse::LookupResult {
+            customer,
+            machine,
+            expires,
+            colleague,
+        }) => Ok((customer, machine, expires, colleague)),
         Ok(_) => Err("unexpected answer from the broker".into()),
         Err(e) => Err(e),
     }

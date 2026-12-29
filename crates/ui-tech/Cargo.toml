@@ -31,4 +31,5 @@ tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "io-util"
 sim-usb = ["ters-industry-hwkey-client/sim-usb", "dep:cpal"]
 
 [dev-dependencies]
+qrcodegen = "1.8.0"
 tempfile = "3.27.0"

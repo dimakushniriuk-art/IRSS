@@ -119,7 +119,8 @@ impl Broker {
         hw_sig: &[u8],
         install_sig: &[u8],
         now: u64,
-    ) -> Result<(String, String), BrokerError> {
+    ) -> Result<(String, String, u64, bool), BrokerError> {
+        self.expire(now);
         self.codes.release_stale(now);
         let tech = match self.tech(token, now) {
             Ok(t) => t,
@@ -179,7 +180,13 @@ impl Broker {
             now,
             format!("codice prenotato: {} per {}", tech.subject, machine.subject),
         );
-        Ok((machine.organization, machine.subject))
+        let expires = self.codes.get(&first).map(|r| r.expires_at).unwrap_or(now);
+        let colleague = self.requests.values().any(|r| {
+            r.machine == machine.subject
+                && matches!(r.state, crate::RequestState::Accepted { .. })
+                && !r.closed
+        });
+        Ok((machine.organization, machine.subject, expires, colleague))
     }
 
     pub(crate) fn tech_fail(&mut self, now: u64, tech: &CertBody, why: &str) -> BrokerError {

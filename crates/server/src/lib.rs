@@ -1825,7 +1825,12 @@ impl Broker {
                 &install_sig,
                 now,
             ) {
-                Ok((customer, machine)) => ApiResponse::LookupResult { customer, machine },
+                Ok((customer, machine, expires, colleague)) => ApiResponse::LookupResult {
+                    customer,
+                    machine,
+                    expires,
+                    colleague,
+                },
                 Err(BrokerError::TooManyAttempts) => err(BrokerError::TooManyAttempts),
                 Err(_) => ApiResponse::Error(codici::INVALID_CODE.into()),
             },

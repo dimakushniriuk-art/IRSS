@@ -31,6 +31,7 @@ enum Msg {
     Requested(Result<Box<Accepted>, String>),
     Notes([u8; 16], Vec<String>),
     Ping(Result<u64, String>),
+    QrRead(Result<String, String>),
 }
 
 /// Una sessione aperta in una scheda.
@@ -278,6 +279,13 @@ impl TechApp {
         match s {
             "Invalid code. Check it or ask for a new one." => {
                 "Codice non valido. Controllalo o chiedine uno nuovo.".into()
+            }
+            "This is an old invite. Ask the colleague for the current code." => {
+                "Questo è un vecchio invito. Chiedi al collega il codice attuale.".into()
+            }
+            "The image has no readable code. Choose another image or paste the text." => {
+                "L'immagine non ha un codice leggibile. Scegline un'altra o incolla il testo."
+                    .into()
             }
             "Too many attempts. Try again in 15 minutes." => {
                 "Troppi tentativi. Riprova tra 15 minuti.".into()
@@ -532,6 +540,7 @@ impl TechApp {
                     }
                 }
                 Msg::Ping(r) => self.ping = Some(r),
+                Msg::QrRead(r) => self.qr_read(r),
             }
         }
     }
@@ -770,6 +779,55 @@ impl TechApp {
                 "TERS Industry Technician".into(),
             ));
         }
+    }
+
+    fn qr_read(&mut self, r: Result<String, String>) {
+        match r {
+            Ok(text) => {
+                if let Phase::Ready {
+                    code,
+                    error,
+                    looking,
+                } = &mut self.phase
+                {
+                    *code = text;
+                    *error = None;
+                    *looking = false;
+                }
+            }
+            Err(e) if e == "no image selected" => {
+                if let Phase::Ready { looking, .. } = &mut self.phase {
+                    *looking = false;
+                }
+            }
+            Err(_) => {
+                let code = match &self.phase {
+                    Phase::Ready { code, .. } => code.clone(),
+                    _ => String::new(),
+                };
+                self.phase = self.ready_phase(
+                    Some(
+                        "The image has no readable code. Choose another image or paste the text."
+                            .into(),
+                    ),
+                    code,
+                );
+            }
+        }
+    }
+
+    fn read_qr_image(&mut self) {
+        if let Phase::Ready { looking, error, .. } = &mut self.phase {
+            *looking = true;
+            *error = None;
+        }
+        let tx = self.tx.clone();
+        let ctx = self.ctx.clone();
+        std::thread::spawn(move || {
+            let r = crate::qrimg::pick_and_decode();
+            let _ = tx.send(Msg::QrRead(r));
+            ctx.request_repaint();
+        });
     }
 
     /// Cerca il codice e mostra il cliente.
@@ -1407,9 +1465,9 @@ impl TechApp {
         };
         ui.label(bold(
             if self.ui_lang == "it" {
-                "Inserisci il codice del cliente"
+                "Incolla il codice o apri un'immagine"
             } else {
-                "Enter the customer's code"
+                "Paste the code or open an image"
             },
             22.0,
         ));
@@ -1422,14 +1480,26 @@ impl TechApp {
         }
         let enter = ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
         let r = ui.add(
-            egui::TextEdit::singleline(code)
-                .font(egui::FontId::new(28.0, egui::FontFamily::Monospace))
+            egui::TextEdit::multiline(code)
+                .font(egui::FontId::new(22.0, egui::FontFamily::Monospace))
                 .desired_width(ui.available_width())
+                .desired_rows(2)
                 .hint_text("K7M4-X9PR"),
         );
         if code.is_empty() && !r.has_focus() {
             r.request_focus();
         }
+        ui.add_space(8.0);
+        let open_image = ui
+            .add_enabled(
+                !looking,
+                egui::Button::new(if self.ui_lang == "it" {
+                    "Apri un'immagine"
+                } else {
+                    "Open an image"
+                }),
+            )
+            .clicked();
         ui.add_space(16.0);
         let ok = !code.trim().is_empty() && !looking;
         let go = ui
@@ -1457,8 +1527,10 @@ impl TechApp {
                 });
             });
         }
-        if go {
-            let typed = code.clone();
+        let typed = code.clone();
+        if open_image {
+            self.read_qr_image();
+        } else if go {
             self.lookup_code(typed);
         }
     }
@@ -1469,18 +1541,43 @@ impl TechApp {
         };
         let customer = found.customer.clone();
         let machine = found.machine.clone();
+        let expires = found.expires;
+        let offset = found.offset;
+        let colleague = found.colleague;
         let err = error.clone();
+        let local = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let left = crate::codice::secondi_rimasti(expires, local, offset);
         ui.vertical_centered(|ui| {
             ui.label(
-                RichText::new(self.tx_ui(
-                    "Name from the code, not yet checked",
-                    "Nome letto dal codice, non ancora controllato",
-                ))
+                RichText::new(if colleague {
+                    self.tx_ui(
+                        "Colleague invite. The name is not yet checked.",
+                        "Invito di un collega. Il nome non è ancora controllato.",
+                    )
+                } else {
+                    self.tx_ui(
+                        "Customer request. Name from the code, not yet checked.",
+                        "Richiesta del cliente. Nome letto dal codice, non ancora controllato.",
+                    )
+                })
                 .small()
                 .color(theme::MUTED()),
             );
             ui.label(bold(&customer, 28.0));
             ui.label(RichText::new(&machine).color(theme::MUTED()));
+            let mins = left / 60;
+            let secs = left % 60;
+            ui.label(
+                RichText::new(if self.ui_lang == "it" {
+                    format!("Il codice scade tra {mins}:{secs:02}")
+                } else {
+                    format!("The code expires in {mins}:{secs:02}")
+                })
+                .color(theme::MUTED()),
+            );
             ui.label(
                 RichText::new(self.tx_ui(
                     "After the customer allows access, this PC checks the certificate. If the name differs, the session does not open.",
@@ -1497,32 +1594,43 @@ impl TechApp {
             }
         });
         ui.add_space(12.0);
-        ui.label(
-            RichText::new(self.tx_ui(
-                "View only is the starting point. Ask for mouse and keyboard, or files, only for this customer.",
-                "Si parte dalla sola visione. Mouse e tastiera, o i file, si chiedono solo per questo cliente.",
-            ))
-            .small()
-            .color(theme::MUTED()),
-        );
-        let ask_control = self.tx_ui("Ask for mouse and keyboard", "Chiedi mouse e tastiera");
-        let ask_files = self.tx_ui("Ask for file transfer", "Chiedi il trasferimento file");
-        ui.checkbox(&mut self.ask_control, ask_control);
-        ui.checkbox(&mut self.ask_files, ask_files);
+        if left == 0 {
+            ui.label(
+                RichText::new(self.tx_ui(
+                    "The code has expired. Ask for a new code.",
+                    "Il codice è scaduto. Chiedi un codice nuovo.",
+                ))
+                .color(theme::DANGER_TEXT()),
+            );
+        } else if !colleague {
+            ui.label(
+                RichText::new(self.tx_ui(
+                    "View only is the starting point. Ask for mouse and keyboard, or files, only for this customer.",
+                    "Si parte dalla sola visione. Mouse e tastiera, o i file, si chiedono solo per questo cliente.",
+                ))
+                .small()
+                .color(theme::MUTED()),
+            );
+            let ask_control = self.tx_ui("Ask for mouse and keyboard", "Chiedi mouse e tastiera");
+            let ask_files = self.tx_ui("Ask for file transfer", "Chiedi il trasferimento file");
+            ui.checkbox(&mut self.ask_control, ask_control);
+            ui.checkbox(&mut self.ask_files, ask_files);
+        }
         ui.add_space(18.0);
-        let connect = ui
-            .add(
-                theme::primary(
-                    if self.ui_lang == "it" {
-                        "Collegati"
-                    } else {
-                        "Connect"
-                    },
-                    18.0,
+        let connect = left > 0
+            && ui
+                .add(
+                    theme::primary(
+                        if self.ui_lang == "it" {
+                            "Collegati"
+                        } else {
+                            "Connect"
+                        },
+                        18.0,
+                    )
+                    .min_size(egui::vec2(ui.available_width(), 52.0)),
                 )
-                .min_size(egui::vec2(ui.available_width(), 52.0)),
-            )
-            .clicked();
+                .clicked();
         ui.add_space(8.0);
         let cancel = ui
             .button(if self.ui_lang == "it" {

@@ -1,5 +1,5 @@
 //! Lettura del codice di assistenza da un file immagine (PNG, JPEG, …).
-//! Resta nel repository fino alla fase 7; la finestra usa il codice breve.
+//! La finestra del tecnico apre l'immagine e mette il testo nel campo.
 #![allow(dead_code)]
 
 use std::path::Path;
@@ -29,4 +29,49 @@ pub fn pick_and_decode() -> Result<String, String> {
         return Err("no image selected".into());
     };
     decode_file(&path)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use image::{GrayImage, Luma};
+
+    fn png_qr(text: &str, path: &Path) {
+        let qr = qrcodegen::QrCode::encode_text(text, qrcodegen::QrCodeEcc::Medium).unwrap();
+        let n = qr.size() as u32;
+        let quiet = 4u32;
+        let scale = 8u32;
+        let side = (n + quiet * 2) * scale;
+        let mut img = GrayImage::from_pixel(side, side, Luma([255]));
+        for y in 0..n {
+            for x in 0..n {
+                if qr.get_module(x as i32, y as i32) {
+                    for dy in 0..scale {
+                        for dx in 0..scale {
+                            img.put_pixel(
+                                (x + quiet) * scale + dx,
+                                (y + quiet) * scale + dy,
+                                Luma([0]),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        img.save(path).unwrap();
+    }
+
+    #[test]
+    fn qr_valido_e_immagine_senza_qr() {
+        let dir = tempfile::tempdir().unwrap();
+        let good = dir.path().join("qr.png");
+        png_qr("K7M4-X9PR", &good);
+        assert_eq!(decode_file(&good).unwrap(), "K7M4-X9PR");
+        let blank = dir.path().join("blank.png");
+        GrayImage::from_pixel(64, 64, Luma([255]))
+            .save(&blank)
+            .unwrap();
+        assert!(decode_file(&blank).is_err());
+    }
 }

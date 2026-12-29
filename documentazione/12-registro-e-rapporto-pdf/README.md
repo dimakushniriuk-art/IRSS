@@ -34,7 +34,7 @@ La prova a vista del PDF su Windows resta a Dima.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `fd3f9788e50a969419d536de550bca5685039bcb71334848607f681838165fa4`
+- Impronta dei sorgenti: `ff3165b54d040ba3b9658a4a3c77a664f5913bf11b1979178ecf1bb0d669f345`
 - Sorgenti: `crates/ui-common/src/report.rs`, `crates/ca-tool`, `crates/server`
 - Programmi: `ters-industry-ca-tool`, `ters-industry-server`
 

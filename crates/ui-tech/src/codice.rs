@@ -51,6 +51,18 @@ pub fn normalize(input: &str) -> String {
     }
 }
 
+/// Vecchio invito o vecchio codice di assistenza, da non usare.
+pub fn invito_vecchio(input: &str) -> bool {
+    let code = normalize(input);
+    code.starts_with(ters_industry_proto::INVITE_PREFIX) || code.starts_with(TEXT_PREFIX)
+}
+
+/// Secondi alla scadenza del server. L'orologio del PC entra solo con lo scarto.
+pub fn secondi_rimasti(expires: u64, local: u64, offset: i64) -> u64 {
+    let server = u64::try_from(i64::try_from(local).unwrap_or(0) + offset).unwrap_or(local);
+    expires.saturating_sub(server)
+}
+
 /// Primo controllo del codice, con l'ora attuale `now` (secondi Unix).
 pub fn check(input: &str, now: u64) -> CodeCheck {
     let code = normalize(input);
@@ -103,5 +115,32 @@ mod tests {
         );
         assert_eq!(check(&code[..code.len() - 9], 1_000), CodeCheck::Invalid);
         assert_eq!(check("ciao", 0), CodeCheck::Invalid);
+    }
+
+    #[test]
+    fn codice_su_piu_righe_e_invito_vecchio() {
+        let parsed = ters_industry_proto::CodePart::parse(
+            "K7M4\nX9PR",
+            ters_industry_proto::CodePolicy::default(),
+        )
+        .unwrap();
+        assert_eq!(parsed.grouped(), "K7M4-X9PR");
+        assert!(invito_vecchio(&format!(
+            "{}ABC",
+            ters_industry_proto::INVITE_PREFIX
+        )));
+        assert!(invito_vecchio(&format!(
+            "vedi {}ABC",
+            ters_industry_proto::TEXT_PREFIX
+        )));
+        assert!(!invito_vecchio("K7M4-X9PR"));
+    }
+
+    #[test]
+    fn orologio_del_pc_non_cambia_la_scadenza_del_server() {
+        // Il PC è avanti di 10 minuti; lo scarto riporta all'ora del server.
+        assert_eq!(secondi_rimasti(1_000, 1_500, -600), 100);
+        assert_eq!(secondi_rimasti(1_000, 900, 0), 100);
+        assert_eq!(secondi_rimasti(1_000, 1_100, 0), 0);
     }
 }
