@@ -298,14 +298,15 @@ function InstallaSoftware([string]$radice, [string]$ruolo) {
         Copy-Item (Join-Path $B "ters-industry-technician.exe") (Join-Path $prog "ters-industry-technician.exe") -Force
         CopiaLicenza $licenza
         $modelli = Join-Path $B "modelli-traduzione"
-        if (-not (Test-Path (Join-Path $modelli "PACCHETTO.sha256"))) {
-            throw "manca modelli-traduzione nel pacchetto: il traduttore della chat non puo' partire"
-        }
         $destModelli = Join-Path $prog "modelli-traduzione"
-        if (Test-Path $destModelli) { Remove-Item -Recurse -Force $destModelli }
-        Copy-Item $modelli $destModelli -Recurse -Force
+        if (Test-Path (Join-Path $modelli "PACCHETTO.sha256")) {
+            if (Test-Path $destModelli) { Remove-Item -Recurse -Force $destModelli }
+            Copy-Item $modelli $destModelli -Recurse -Force
+        } else {
+            Scrivi "Modelli di traduzione assenti: la chat resta nella lingua originale."
+        }
         ScriviAvvioTecnico $prog $server
-        foreach ($f in "ters-industry-technician.exe", "ters-industry-tecnico.cfg", "AVVIA-TECNICO.bat", "licenza\server.der", "licenza\radice.anchor", "licenza\revoche.crl", "modelli-traduzione\PACCHETTO.sha256") {
+        foreach ($f in "ters-industry-technician.exe", "ters-industry-tecnico.cfg", "AVVIA-TECNICO.bat", "licenza\server.der", "licenza\radice.anchor", "licenza\revoche.crl") {
             if (-not (Test-Path (Join-Path $prog $f))) { throw "manca $f sulla chiavetta del tecnico" }
         }
         if (Test-Path (Join-Path $prog "ters-industry-server.exe")) { throw "il centralino non deve stare sulla chiavetta del tecnico" }

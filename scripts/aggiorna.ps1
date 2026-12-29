@@ -247,14 +247,15 @@ function AggiornaSoftware([string]$sorgente, [string]$installazione, [string]$ra
         CopiaFile (Join-Path $sorgente "ters-industry-technician.exe") (Join-Path $prog "ters-industry-technician.exe")
         CopiaLicenza $installazione (Join-Path $prog "licenza")
         $modelli = Join-Path $sorgente "modelli-traduzione"
-        if (-not (Test-Path (Join-Path $modelli "PACCHETTO.sha256"))) {
-            throw "manca modelli-traduzione nel pacchetto nuovo"
-        }
         $destModelli = Join-Path $prog "modelli-traduzione"
-        if (Test-Path $destModelli) { Remove-Item -Recurse -Force $destModelli }
-        Copy-Item $modelli $destModelli -Recurse -Force
+        if (Test-Path (Join-Path $modelli "PACCHETTO.sha256")) {
+            if (Test-Path $destModelli) { Remove-Item -Recurse -Force $destModelli }
+            Copy-Item $modelli $destModelli -Recurse -Force
+        } else {
+            Scrivi "Modelli di traduzione assenti: la chat resta nella lingua originale."
+        }
         ScriviAvvioTecnico $prog $server
-        foreach ($f in "ters-industry-technician.exe", "ters-industry-tecnico.cfg", "AVVIA-TECNICO.bat", "modelli-traduzione\PACCHETTO.sha256") {
+        foreach ($f in "ters-industry-technician.exe", "ters-industry-tecnico.cfg", "AVVIA-TECNICO.bat") {
             if (-not (Test-Path (Join-Path $prog $f))) { throw "manca $f sulla chiavetta del tecnico" }
         }
         if (Test-Path (Join-Path $prog "ters-industry-server.exe")) { throw "il centralino non deve stare sulla chiavetta del tecnico" }
@@ -278,6 +279,7 @@ function AggiornaPc([string]$sorgente, [string]$installazione) {
     Scrivi "Aggiorno i programmi in $installazione"
     foreach ($nome in @(
         "ters-industry-server.exe", "ters-industry-client.exe", "ters-industry-technician.exe", "ters-industry-ca-tool.exe",
+        "ters-industry-servizio.exe", "ters-industry-rete.exe",
         "configura-chiavetta.ps1", "aggiorna.ps1", "pin-prova.ps1",
         "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "LEGGIMI.txt"
     )) {
@@ -286,19 +288,20 @@ function AggiornaPc([string]$sorgente, [string]$installazione) {
         CopiaFile $da (Join-Path $installazione $nome)
     }
     $modelli = Join-Path $sorgente "modelli-traduzione"
-    if (-not (Test-Path (Join-Path $modelli "PACCHETTO.sha256"))) {
-        throw "nel pacchetto nuovo manca modelli-traduzione"
-    }
     $destModelli = Join-Path $installazione "modelli-traduzione"
-    if (Test-Path $destModelli) { Remove-Item -Recurse -Force $destModelli }
-    Copy-Item $modelli $destModelli -Recurse -Force
+    if (Test-Path (Join-Path $modelli "PACCHETTO.sha256")) {
+        if (Test-Path $destModelli) { Remove-Item -Recurse -Force $destModelli }
+        Copy-Item $modelli $destModelli -Recurse -Force
+    } else {
+        Scrivi "Modelli di traduzione assenti: la chat resta nella lingua originale."
+    }
     foreach ($nome in "ca", "dati", "server.der", "server.key", "ters-industry-server.cfg") {
         $p = Join-Path $installazione $nome
         if (Test-Path $p) { Scrivi "Lascio $nome com'era." }
     }
 }
 
-foreach ($nome in "ters-industry-server.exe", "ters-industry-client.exe", "ters-industry-technician.exe", "ters-industry-ca-tool.exe", "AGGIORNA.bat", "aggiorna.ps1", "pin-prova.ps1") {
+foreach ($nome in "ters-industry-server.exe", "ters-industry-client.exe", "ters-industry-technician.exe", "ters-industry-ca-tool.exe", "ters-industry-servizio.exe", "ters-industry-rete.exe", "AGGIORNA.bat", "aggiorna.ps1", "pin-prova.ps1") {
     if (-not (Test-Path (Join-Path $Nuovo $nome))) { throw "manca $nome nella cartella del pacchetto nuovo: $Nuovo" }
 }
 

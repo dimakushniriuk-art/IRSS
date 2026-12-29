@@ -904,4 +904,17 @@ mod tests {
         let roots = vec![a.path().into(), b.path().into(), "/non/esiste".into()];
         assert_eq!(find_tech_keys(&roots), vec![a.path().to_path_buf()]);
     }
+
+    #[test]
+    fn senza_cartella_modelli_il_traduttore_resta_spento() {
+        let dest = tempfile::tempdir().unwrap();
+        let missing = dest.path().join("modelli-traduzione-assenti");
+        let cfg = link_config(
+            "it",
+            Some(missing),
+            &Profile::VIEW_ONLY,
+            dest.path().to_path_buf(),
+        );
+        assert!(cfg.translator.is_none());
+    }
 }

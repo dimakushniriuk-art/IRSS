@@ -41,7 +41,12 @@ Nel cliente: sul riquadro Control deve essere acceso, poi ACCETTA.
 Poi, sempre sul cliente: ENABLE MOUSE AND KEYBOARD.
 Da quel momento il tecnico usa mouse e tastiera del PC del cliente.
 
-Chat: ciascuno sceglie la lingua nel menu Lingua. Il tecnico traduce in locale.
+Chat: ciascuno sceglie la lingua nel menu Lingua. Il tecnico traduce in locale
+solo se la cartella modelli-traduzione e' presente. Senza modelli il programma
+si avvia, mostra il messaggio originale e dice che la traduzione non e' installata.
+
+Il pacchetto contiene anche ters-industry-servizio.exe e ters-industry-rete.exe.
+Questo pacchetto di prova non installa i servizi.
 
 Telefono: in sessione, Connect phone. Il QR apre la pagina HTTPS.
 Sul telefono accetta l'avviso del certificato di prova, poi fotocamera e microfono.

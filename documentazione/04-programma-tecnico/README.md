@@ -14,7 +14,7 @@ Dopo il consenso, mouse e tastiera concessi partono accesi. «Ask for control» 
 
 Se la rete cade, il programma si ricollega da solo entro `resume-secs` in `ters-industry-tecnico.cfg` (predefinito 120). Mouse e tastiera usati nel frattempo non partono. I comandi ripartono solo dopo la prima immagine aggiornata. Dopo la ripresa il tecnico rimanda se REC deve restare acceso o spento, così una conferma persa non lascia REC acceso. Togliere la chiave chiude solo i collegamenti di quel tecnico, in ogni scheda.
 
-I modelli di traduzione si caricano solo se il pacchetto è integro: un modello in cartella ma non elencato in `PACCHETTO.sha256` fa rifiutare tutto il pacchetto.
+I modelli di traduzione si caricano solo se il pacchetto è integro: un modello in cartella ma non elencato in `PACCHETTO.sha256` fa rifiutare tutto il pacchetto. Senza cartella dei modelli il programma si avvia, mostra il messaggio originale e dice che la traduzione non è installata.
 
 Un codice sbagliato, scaduto, già usato o di un cliente non autorizzato mostra sempre lo stesso testo: «Codice non valido». Dopo 5 errori in 15 minuti: «Troppi tentativi».
 
@@ -63,7 +63,7 @@ Segni sullo schermo del tecnico (restano su questo PC):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `e9d14696712bf0f218ffa592edd8661569b01d411022cba63d2ebbe494d56e4b`
+- Impronta dei sorgenti: `8a4c33077b2b7693fa4592e80cc0ee5c0c15080d7da4a624652e62fde93e6e40`
 - Sorgenti: `crates/ui-tech`
 - Programmi: `ters-industry-technician`
 

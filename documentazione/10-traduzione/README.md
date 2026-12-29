@@ -8,7 +8,7 @@ Le finestre dei programmi restano in inglese. La lingua scelta vale per i messag
 
 I termini protetti e il glossario evitano di tradurre codici macchina e nomi tecnici. I numeri si proteggono insieme a segno, confronto e unità («-5 °C», «≥ 6 bar»). Il glossario vale solo per la lingua del testo. I modelli stanno in un pacchetto con manifesto SHA-256; `ca-tool firma-modelli` lo firma. Un modello presente in cartella ma non elencato in `PACCHETTO.sha256` fa rifiutare tutto il pacchetto.
 
-Nel pacchetto Windows di prova i modelli delle 15 lingue stanno in `modelli-traduzione`. `PREPARA-CHIAVETTE.bat` li copia sulla chiavetta del tecnico, e `ters-industry-tecnico.cfg` punta a quella cartella.
+Il pacchetto Windows di prova si crea anche senza `modelli-traduzione`. Se la cartella c’è, `PREPARA-CHIAVETTE.bat` la copia sulla chiavetta del tecnico e `ters-industry-tecnico.cfg` punta lì. Senza modelli il programma del tecnico si avvia, mostra il messaggio originale e dice che la traduzione non è installata.
 
 Il motore legge `model.shared.weight`. Se un modello OPUS-MT ha solo gli embedding (`embed_tokens`), li usa al posto di `shared`.
 
