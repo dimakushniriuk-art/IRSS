@@ -33,6 +33,30 @@ use tokio::sync::mpsc;
 #[cfg(all(windows, feature = "sim-usb"))]
 use ters_industry_sessione_nt::{TUBO_CHAT, crea_tubo_solo, sddl_ferma};
 
+/// Elenco di revoca condiviso: i cloni vedono l'aggiornamento a programma aperto.
+#[derive(Clone)]
+pub struct LiveCrl(std::sync::Arc<std::sync::Mutex<RevocationList>>);
+
+impl LiveCrl {
+    /// Nuovo elenco condiviso.
+    pub fn new(crl: RevocationList) -> Self {
+        Self(std::sync::Arc::new(std::sync::Mutex::new(crl)))
+    }
+
+    /// Copia attuale, da usare per una verifica.
+    pub fn snapshot(&self) -> RevocationList {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    fn peek(&self) -> Result<ters_industry_proto::RevocationBody, ters_industry_proto::ProtoError> {
+        self.snapshot().peek()
+    }
+
+    fn replace(&self, crl: RevocationList) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = crl;
+    }
+}
+
 /// Centralino e fiducia.
 #[derive(Clone)]
 pub struct Net {
@@ -43,7 +67,24 @@ pub struct Net {
     /// Radice.
     pub anchor: TrustAnchor,
     /// Revoche.
-    pub crl: RevocationList,
+    pub crl: LiveCrl,
+}
+
+impl Net {
+    /// Ricarica l'elenco di revoca. Una copia più vecchia o non firmata si rifiuta.
+    pub fn reload_crl(&self, path: &Path) -> Result<(), String> {
+        let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let crl = RevocationList::from_bytes(&bytes).map_err(|e| e.to_string())?;
+        let now = server_now(0);
+        crl.verify(&self.anchor, now).map_err(|e| e.to_string())?;
+        let incoming = crl.peek().map_err(|e| e.to_string())?;
+        let current = self.crl.peek().map_err(|e| e.to_string())?;
+        if incoming.issued_at < current.issued_at {
+            return Err("older revocation list refused".into());
+        }
+        self.crl.replace(crl);
+        Ok(())
+    }
 }
 
 /// Configurazione letta da file `chiave = valore`.
@@ -52,6 +93,8 @@ pub struct ConfigRete {
     pub net: Net,
     /// Chiavetta della macchina.
     pub usb: PathBuf,
+    /// File dell'elenco di revoca.
+    pub revoche: PathBuf,
 }
 
 impl ConfigRete {
@@ -83,18 +126,18 @@ impl ConfigRete {
         let anchor = ters_industry_proto::radice_da_bytes(
             &std::fs::read(risolvi(get("radice")?)).map_err(|e| e.to_string())?,
         )?;
-        let crl = RevocationList::from_bytes(
-            &std::fs::read(risolvi(get("revoche")?)).map_err(|e| e.to_string())?,
-        )
-        .map_err(|e| e.to_string())?;
+        let revoche = risolvi(get("revoche")?);
+        let crl = RevocationList::from_bytes(&std::fs::read(&revoche).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
         Ok(Self {
             net: Net {
                 server: get("server")?,
                 cert_server: cert,
                 anchor,
-                crl,
+                crl: LiveCrl::new(crl),
             },
             usb: risolvi(get("usb")?),
+            revoche,
         })
     }
 }
@@ -147,7 +190,7 @@ fn apri_macchina(usb: &Path, net: &Net) -> Result<Macchina, String> {
         )
     };
     let body = cert
-        .verify(&net.anchor, kind, &net.crl, server_now(0))
+        .verify(&net.anchor, kind, &net.crl.snapshot(), server_now(0))
         .map_err(|e| e.to_string())?;
     let machine = if kind == CertKind::Machine {
         std::fs::write(
@@ -163,7 +206,12 @@ fn apri_macchina(usb: &Path, net: &Net) -> Result<Macchina, String> {
         )
         .map_err(|e| e.to_string())?;
         let local_body = local
-            .verify(&net.anchor, CertKind::Machine, &net.crl, server_now(0))
+            .verify(
+                &net.anchor,
+                CertKind::Machine,
+                &net.crl.snapshot(),
+                server_now(0),
+            )
             .map_err(|e| e.to_string())?;
         if local_body.organization != body.organization {
             return Err("chiave master di un altro cliente".into());
@@ -287,7 +335,7 @@ pub fn verifica_tecnico(
     let nome = nome_da_certificato(
         &req,
         &net.anchor,
-        &net.crl,
+        &net.crl.snapshot(),
         server_now(offset),
         &attesi,
         nonce,
@@ -335,6 +383,7 @@ pub async fn attendi_e_collega(
         if stop.load(Ordering::Relaxed) || !macchina.key.is_present() {
             return Err("chiave tolta o stop".into());
         }
+        let _ = cfg.net.reload_crl(&cfg.revoche);
         match call(&mut api, &ApiRequest::PendingConnect { token }).await? {
             ApiResponse::PendingConnect(Some(view)) => break view,
             ApiResponse::PendingConnect(None) => {
@@ -371,9 +420,10 @@ pub async fn attendi_e_collega(
         .open(pending.session_id, Role::Machine.code(), token)
         .await
         .map_err(|e| e.to_string())?;
+    let crl_now = cfg.net.crl.snapshot();
     let me = PeerIdentity {
         anchor: &cfg.net.anchor,
-        crl: &cfg.net.crl,
+        crl: &crl_now,
         my_cert: &macchina.cert,
         signer: &macchina.key,
         expect_subject: &nome,
@@ -905,4 +955,39 @@ pub async fn attendi_e_collega(
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
     Err("chiave di produzione non collegata in questo blocco".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ters_industry_core_crypto::{Signer, SoftKey};
+    use ters_industry_proto::{Env, TrustAnchor};
+
+    #[test]
+    fn elenco_bloccati_si_aggiorna_e_il_vecchio_si_rifiuta() {
+        let dir = tempfile::tempdir().unwrap();
+        let ca = SoftKey::generate().unwrap();
+        let now = server_now(0);
+        let first = RevocationList::issue(Env::Dev, vec![], now - 60, now + 3600, &ca).unwrap();
+        let newer =
+            RevocationList::issue(Env::Dev, vec![[5; 16]], now - 10, now + 3600, &ca).unwrap();
+        let older = RevocationList::issue(Env::Dev, vec![], now - 120, now + 3600, &ca).unwrap();
+        let path = dir.path().join("revoche.crl");
+        let net = Net {
+            server: "127.0.0.1:1".into(),
+            cert_server: vec![],
+            anchor: TrustAnchor::new(Env::Dev, &ca.public_key()),
+            crl: LiveCrl::new(first),
+        };
+        std::fs::write(&path, newer.to_bytes().unwrap()).unwrap();
+        net.reload_crl(&path).unwrap();
+        assert_eq!(net.crl.snapshot().peek().unwrap().revoked, vec![[5; 16]]);
+        let clone = net.clone();
+        std::fs::write(&path, older.to_bytes().unwrap()).unwrap();
+        assert!(net.reload_crl(&path).is_err());
+        assert_eq!(clone.crl.snapshot().peek().unwrap().revoked, vec![[5; 16]]);
+        std::fs::write(&path, b"not a signed list").unwrap();
+        assert!(net.reload_crl(&path).is_err());
+        assert_eq!(net.crl.snapshot().peek().unwrap().revoked, vec![[5; 16]]);
+    }
 }

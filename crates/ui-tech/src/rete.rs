@@ -22,6 +22,39 @@ use tokio::sync::mpsc;
 /// Canale cifrato con la macchina.
 pub type Channel = ters_industry_transport::SecureChannel<ters_industry_transport::RelayStream>;
 
+/// Elenco di revoca condiviso: i cloni vedono l'aggiornamento a programma aperto.
+#[derive(Debug, Clone)]
+pub struct LiveCrl(Arc<Mutex<RevocationList>>);
+
+impl LiveCrl {
+    /// Nuovo elenco condiviso.
+    pub fn new(crl: RevocationList) -> Self {
+        Self(Arc::new(Mutex::new(crl)))
+    }
+
+    /// Copia attuale, da usare per una verifica.
+    pub fn snapshot(&self) -> RevocationList {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Contenuto non verificato, solo per le prove.
+    pub fn peek(
+        &self,
+    ) -> Result<ters_industry_proto::RevocationBody, ters_industry_proto::ProtoError> {
+        self.snapshot().peek()
+    }
+
+    fn replace(&self, crl: RevocationList) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = crl;
+    }
+}
+
+impl From<RevocationList> for LiveCrl {
+    fn from(crl: RevocationList) -> Self {
+        Self::new(crl)
+    }
+}
+
 /// Centralino e fiducia: tutto quello che serve oltre alla chiave.
 #[derive(Debug, Clone)]
 pub struct Net {
@@ -34,7 +67,7 @@ pub struct Net {
     /// Radice di fiducia.
     pub anchor: TrustAnchor,
     /// Elenco di revoca.
-    pub crl: RevocationList,
+    pub crl: LiveCrl,
 }
 
 impl Net {
@@ -65,7 +98,9 @@ impl Net {
             cert_server: read(cert_server)?,
             proxy,
             anchor: ters_industry_proto::radice_da_bytes(&read(radice)?)?,
-            crl: RevocationList::from_bytes(&read(revoche)?).map_err(|e| e.to_string())?,
+            crl: LiveCrl::new(
+                RevocationList::from_bytes(&read(revoche)?).map_err(|e| e.to_string())?,
+            ),
         })
     }
 
@@ -86,13 +121,19 @@ impl Net {
             .map_err(|e| e.to_string())
     }
 
-    /// Ricarica l'elenco di revoca (può essere stato aggiornato).
-    pub fn reload_crl(&mut self, path: &Path) {
-        if let Ok(b) = std::fs::read(path)
-            && let Ok(crl) = RevocationList::from_bytes(&b)
-        {
-            self.crl = crl;
+    /// Ricarica l'elenco di revoca. Una copia più vecchia o non firmata si rifiuta.
+    pub fn reload_crl(&mut self, path: &Path) -> Result<(), String> {
+        let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let crl = RevocationList::from_bytes(&bytes).map_err(|e| e.to_string())?;
+        let now = server_now(0);
+        crl.verify(&self.anchor, now).map_err(|e| e.to_string())?;
+        let incoming = crl.peek().map_err(|e| e.to_string())?;
+        let current = self.crl.peek().map_err(|e| e.to_string())?;
+        if incoming.issued_at < current.issued_at {
+            return Err("older revocation list refused".into());
         }
+        self.crl.replace(crl);
+        Ok(())
     }
 }
 
@@ -282,9 +323,10 @@ pub(crate) async fn try_rejoin(r: &TechRejoin) -> Result<Channel, String> {
                 .open(r.session_id, Role::Technician.code(), r.token)
                 .await
                 .map_err(|e| e.to_string())?;
+            let crl_now = r.net.crl.snapshot();
             let me = PeerIdentity {
                 anchor: &r.net.anchor,
-                crl: &r.net.crl,
+                crl: &crl_now,
                 my_cert: &r.id.cert,
                 signer: &r.id.key,
                 expect_subject: &r.machine,
@@ -809,6 +851,48 @@ mod tests {
         std::fs::create_dir_all(b.path().join(SIM_DIR)).unwrap();
         let roots = vec![a.path().into(), b.path().into(), "/non/esiste".into()];
         assert_eq!(find_tech_keys(&roots), vec![a.path().to_path_buf()]);
+    }
+
+    #[test]
+    fn elenco_bloccati_si_aggiorna_e_il_vecchio_si_rifiuta() {
+        use ters_industry_core_crypto::{Signer, SoftKey};
+        use ters_industry_proto::{Env, TrustAnchor};
+        let dir = tempfile::tempdir().unwrap();
+        let ca = SoftKey::generate().unwrap();
+        let now = server_now(0);
+        let first = RevocationList::issue(Env::Dev, vec![], now - 60, now + 3600, &ca).unwrap();
+        let newer =
+            RevocationList::issue(Env::Dev, vec![[2; 16]], now - 10, now + 3600, &ca).unwrap();
+        let older = RevocationList::issue(Env::Dev, vec![], now - 120, now + 3600, &ca).unwrap();
+        let path = dir.path().join("revoche.crl");
+        std::fs::write(&path, first.to_bytes().unwrap()).unwrap();
+        let mut net = Net {
+            server: "127.0.0.1:1".into(),
+            cert_server: vec![],
+            proxy: None,
+            anchor: TrustAnchor::new(Env::Dev, &ca.public_key()),
+            crl: first.into(),
+        };
+        std::fs::write(&path, newer.to_bytes().unwrap()).unwrap();
+        net.reload_crl(&path).unwrap();
+        assert_eq!(net.crl.peek().unwrap().revoked, vec![[2; 16]]);
+        std::fs::write(&path, older.to_bytes().unwrap()).unwrap();
+        assert!(net.reload_crl(&path).is_err());
+        assert_eq!(net.crl.peek().unwrap().revoked, vec![[2; 16]]);
+        let clone = net.clone();
+        let newer2 =
+            RevocationList::issue(Env::Dev, vec![[2; 16], [4; 16]], now, now + 3600, &ca).unwrap();
+        std::fs::write(&path, newer2.to_bytes().unwrap()).unwrap();
+        net.reload_crl(&path).unwrap();
+        assert_eq!(clone.crl.peek().unwrap().revoked, vec![[2; 16], [4; 16]]);
+        std::fs::write(&path, b"not a signed list").unwrap();
+        assert!(net.reload_crl(&path).is_err());
+        assert_eq!(net.crl.peek().unwrap().revoked, vec![[2; 16], [4; 16]]);
+        let other = SoftKey::generate().unwrap();
+        let forged = RevocationList::issue(Env::Dev, vec![], now + 5, now + 3600, &other).unwrap();
+        std::fs::write(&path, forged.to_bytes().unwrap()).unwrap();
+        assert!(net.reload_crl(&path).is_err());
+        assert_eq!(net.crl.peek().unwrap().revoked, vec![[2; 16], [4; 16]]);
     }
 
     #[test]

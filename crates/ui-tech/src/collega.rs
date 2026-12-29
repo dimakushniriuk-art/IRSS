@@ -37,7 +37,12 @@ pub fn open_tech(usb: &Path, net: &Net) -> Result<OpenTech, String> {
     )
     .map_err(|e| e.to_string())?;
     let body = cert
-        .verify(&net.anchor, CertKind::Technician, &net.crl, server_now(0))
+        .verify(
+            &net.anchor,
+            CertKind::Technician,
+            &net.crl.snapshot(),
+            server_now(0),
+        )
         .map_err(|e| format!("your certificate is not valid: {e}"))?;
     if body.public_key != Signer::public_key(&key).to_sec1() {
         return Err("the certificate on the key does not match the key".into());
@@ -175,9 +180,10 @@ pub async fn connect_for_window(
         .open(session_id, Role::Technician.code(), token)
         .await
         .map_err(|e| e.to_string())?;
+    let crl_now = net.crl.snapshot();
     let me_id = PeerIdentity {
         anchor: &net.anchor,
-        crl: &net.crl,
+        crl: &crl_now,
         my_cert: &open.id.cert,
         signer: &open.id.key,
         expect_subject: &machine,
@@ -288,9 +294,10 @@ pub async fn connect_with_code(net: &Net, open: &OpenTech, code: &str) -> Result
         .open(session_id, Role::Technician.code(), token)
         .await
         .map_err(|e| e.to_string())?;
+    let crl_now = net.crl.snapshot();
     let me_id = PeerIdentity {
         anchor: &net.anchor,
-        crl: &net.crl,
+        crl: &crl_now,
         my_cert: &open.id.cert,
         signer: &open.id.key,
         expect_subject: &accepted,
@@ -411,9 +418,10 @@ async fn resume(net: &Net, open: &OpenTech, linked: &Resume<'_>) -> Result<Chann
                 .open(linked.session_id, Role::Technician.code(), linked.token)
                 .await
                 .map_err(|e| e.to_string())?;
+            let crl_now = net.crl.snapshot();
             let me = PeerIdentity {
                 anchor: &net.anchor,
-                crl: &net.crl,
+                crl: &crl_now,
                 my_cert: &open.id.cert,
                 signer: &open.id.key,
                 expect_subject: linked.machine,
@@ -551,7 +559,7 @@ fn verify_customer(
         return Err("identity rejected".into());
     };
     let body = cert
-        .verify(&net.anchor, kind, &net.crl, server_now(offset))
+        .verify(&net.anchor, kind, &net.crl.snapshot(), server_now(offset))
         .map_err(|_| "identity rejected".to_string())?;
     if body.kind == CertKind::Machine && body.subject != machine {
         return Err("identity rejected".into());

@@ -44,7 +44,7 @@ server = 203.0.113.10:4433
 cert-server = server.der
 # proxy = proxy.azienda:8080     # facoltativo: HTTP CONNECT, passa da TCP
 radice = radice.anchor
-revoche = revoche.crl
+revoche = revoche.crl           # riletto a programma aperto; una copia più vecchia si rifiuta
 # facoltative
 chiave-registri = registri.pub
 lingua = en                     # lingua iniziale della chat (una delle 15); la finestra è sempre in inglese

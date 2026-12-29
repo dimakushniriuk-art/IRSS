@@ -9,7 +9,7 @@ compile_error!(
 
 mod collega;
 mod tecnico;
-pub use collega::{ConfigRete, Net, attendi_e_collega, verifica_tecnico};
+pub use collega::{ConfigRete, LiveCrl, Net, attendi_e_collega, verifica_tecnico};
 
 /// Codice creato dalla rete, visibile al cliente.
 pub fn pubblica_codice(code: &str) {

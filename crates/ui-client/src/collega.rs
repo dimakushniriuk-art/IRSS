@@ -2,7 +2,7 @@
 //!
 //! La finestra e il comando `collega` usano lo stesso flusso.
 
-use crate::rete::{Channel, MachineIdentity, Net, Started};
+use crate::rete::{Channel, LiveCrl, MachineIdentity, Net, Started};
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -66,7 +66,7 @@ pub fn open_identity(usb: &Path, net: &Net) -> Result<MachineIdentity, String> {
         )
     };
     let body = cert
-        .verify(&net.anchor, kind, &net.crl, server_now(0))
+        .verify(&net.anchor, kind, &net.crl.snapshot(), server_now(0))
         .map_err(|e| format!("the certificate is not valid: {e}"))?;
     if body.public_key != Signer::public_key(&key).to_sec1() {
         return Err("the certificate on the key does not match the key".into());
@@ -87,7 +87,12 @@ pub fn open_identity(usb: &Path, net: &Net) -> Result<MachineIdentity, String> {
         )
         .map_err(|e| e.to_string())?;
         let local_body = local
-            .verify(&net.anchor, CertKind::Machine, &net.crl, server_now(0))
+            .verify(
+                &net.anchor,
+                CertKind::Machine,
+                &net.crl.snapshot(),
+                server_now(0),
+            )
             .map_err(|e| format!("the machine certificate of this PC is not valid: {e}"))?;
         if local_body.organization != body.organization {
             return Err(
@@ -260,9 +265,10 @@ pub async fn wait_and_link(
         .open(pending.session_id, Role::Machine.code(), token)
         .await
         .map_err(|e| e.to_string())?;
+    let crl_now = net.crl.snapshot();
     let me = PeerIdentity {
         anchor: &net.anchor,
-        crl: &net.crl,
+        crl: &crl_now,
         my_cert: &open.id.cert,
         signer: &open.id.key,
         expect_subject: &tech_cert.subject,
@@ -535,9 +541,10 @@ pub async fn wait_for_window(
                                 .open(view.session_id, Role::Machine.code(), token)
                                 .await
                                 .map_err(|e| e.to_string())?;
+                            let crl_now = net.crl.snapshot();
                             let me = PeerIdentity {
                                 anchor: &net.anchor,
-                                crl: &net.crl,
+                                crl: &crl_now,
                                 my_cert: &open.id.cert,
                                 signer: &open.id.key,
                                 expect_subject: &tech_cert.subject,
@@ -668,10 +675,12 @@ pub async fn cli(args: &[String]) -> Result<(), String> {
         anchor: ters_industry_proto::radice_da_bytes(
             &std::fs::read(req("--radice")?).map_err(|e| e.to_string())?,
         )?,
-        crl: ters_industry_proto::RevocationList::from_bytes(
-            &std::fs::read(req("--revoche")?).map_err(|e| e.to_string())?,
-        )
-        .map_err(|e| e.to_string())?,
+        crl: LiveCrl::new(
+            ters_industry_proto::RevocationList::from_bytes(
+                &std::fs::read(req("--revoche")?).map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?,
+        ),
     };
     let usb = std::path::PathBuf::from(req("--usb")?);
     let open = open_customer(&usb, &net)?;
@@ -710,9 +719,10 @@ async fn resume(net: &Net, open: &OpenCustomer, linked: &Resume<'_>) -> Result<C
                 .open(linked.session_id, Role::Machine.code(), linked.token)
                 .await
                 .map_err(|e| e.to_string())?;
+            let crl_now = net.crl.snapshot();
             let me = PeerIdentity {
                 anchor: &net.anchor,
-                crl: &net.crl,
+                crl: &crl_now,
                 my_cert: &open.id.cert,
                 signer: &open.id.key,
                 expect_subject: linked.technician,
@@ -858,7 +868,7 @@ fn verify_technician(
         .verify(
             &net.anchor,
             CertKind::Technician,
-            &net.crl,
+            &net.crl.snapshot(),
             server_now(offset),
         )
         .map_err(|_| "identity rejected".to_string())?;

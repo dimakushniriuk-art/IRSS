@@ -102,6 +102,10 @@ pub struct TechApp {
     last_ping: Option<Instant>,
     /// Sessioni aperte (più macchine in schede).
     tabs: Vec<LiveTab>,
+    /// Ultimo aggiornamento riuscito dell'elenco bloccati.
+    last_crl: Instant,
+    /// Da quando l'elenco non si aggiorna, se il ricarico è fallito.
+    crl_stale_since: Option<u64>,
     /// Tenuto da chi sta ancora ritirando una richiesta o salvando un registro.
     busy: Arc<()>,
     /// Uscita chiesta con altre sessioni aperte.
@@ -147,6 +151,8 @@ impl TechApp {
             ping: None,
             last_ping: None,
             tabs: Vec::new(),
+            last_crl: Instant::now(),
+            crl_stale_since: None,
             busy,
             confirm_exit: false,
         };
@@ -157,6 +163,47 @@ impl TechApp {
 
     fn tx_ui<'a>(&self, en: &'a str, it: &'a str) -> &'a str {
         if self.ui_lang == "it" { it } else { en }
+    }
+
+    fn draw_crl_notice(&self, ui: &mut egui::Ui) {
+        let Some(since) = self.crl_stale_since else {
+            return;
+        };
+        let when = utc_quando(since);
+        egui::Panel::top("crl-stale").show(ui, |ui| {
+            ui.label(
+                RichText::new(if self.ui_lang == "it" {
+                    format!("TERS Industry: elenco delle chiavi bloccate non aggiornato da {when}.")
+                } else {
+                    format!("TERS Industry: blocked-key list not updated since {when}.")
+                })
+                .color(theme::DANGER_TEXT()),
+            );
+        });
+    }
+
+    /// Rilegge l'elenco delle chiavi bloccate mentre il programma è aperto.
+    fn refresh_crl(&mut self) {
+        if self.last_crl.elapsed() < Duration::from_secs(2) {
+            return;
+        }
+        self.last_crl = Instant::now();
+        let (Some(net), Some(cfg)) = (self.net.as_mut(), self.cfg.as_ref()) else {
+            return;
+        };
+        match net.reload_crl(&cfg.revoche) {
+            Ok(()) => self.crl_stale_since = None,
+            Err(_) => {
+                if self.crl_stale_since.is_none() {
+                    self.crl_stale_since = Some(
+                        std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map(|d| d.as_secs())
+                            .unwrap_or(0),
+                    );
+                }
+            }
+        }
     }
 
     fn window_error(lang: &str, s: &str) -> String {
@@ -584,7 +631,7 @@ impl TechApp {
         else {
             return;
         };
-        net.reload_crl(&cfg.revoche);
+        let _ = net.reload_crl(&cfg.revoche);
         let net = net.clone();
         if let Phase::Ready { looking, error, .. } = &mut self.phase {
             *looking = true;
@@ -606,7 +653,7 @@ impl TechApp {
         else {
             return;
         };
-        net.reload_crl(&cfg.revoche);
+        let _ = net.reload_crl(&cfg.revoche);
         let net = net.clone();
         let cancel = Arc::new(AtomicBool::new(false));
         let Phase::Found { found, .. } = std::mem::replace(
@@ -1508,6 +1555,25 @@ fn rete_now() -> u64 {
     ters_industry_transport::client_api::server_now(0)
 }
 
+/// Data e ora UTC, senza dipendenze in più.
+fn utc_quando(secs: u64) -> String {
+    let days = (secs / 86_400) as i64;
+    let tod = secs % 86_400;
+    let h = tod / 3_600;
+    let m = (tod % 3_600) / 60;
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let mo = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if mo <= 2 { y + 1 } else { y };
+    format!("{y:04}-{mo:02}-{d:02} {h:02}:{m:02} UTC")
+}
+
 impl eframe::App for TechApp {
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
         if let Phase::Session(v, _) = &mut self.phase {
@@ -1518,12 +1584,14 @@ impl eframe::App for TechApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.poll();
         self.scan_keys();
+        self.refresh_crl();
         self.maybe_ping();
         let ctx = ui.ctx().clone();
         for t in &mut self.tabs {
             t.viewer.background(&ctx);
         }
         self.exit_guard(&ctx);
+        self.draw_crl_notice(ui);
         if matches!(self.phase, Phase::Session(..)) {
             let mut switch = None;
             let mut open_another = false;
@@ -1690,5 +1758,11 @@ mod tests {
     fn senza_chiave_niente_cronologia_ne_schede() {
         assert!(!dati_con_chiave(false));
         assert!(dati_con_chiave(true));
+    }
+
+    #[test]
+    fn avviso_elenco_mostra_da_quando() {
+        assert_eq!(super::utc_quando(0), "1970-01-01 00:00 UTC");
+        assert_eq!(super::utc_quando(1_767_000_000), "2025-12-29 09:20 UTC");
     }
 }

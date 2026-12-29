@@ -179,7 +179,7 @@ async fn mondo() -> Mondo {
         cert_server,
         proxy: None,
         anchor,
-        crl,
+        crl: crl.into(),
     };
     let open = Arc::new(collega::open_customer(&chiave_cliente, &net).unwrap());
     let id = open.id.clone();
@@ -423,7 +423,12 @@ async fn chiedi(
             }) => {
                 let body = Certificate::from_bytes(&customer_cert)
                     .map_err(|e| e.to_string())?
-                    .verify(&net.anchor, CertKind::Machine, &net.crl, server_now(offset))
+                    .verify(
+                        &net.anchor,
+                        CertKind::Machine,
+                        &net.crl.snapshot(),
+                        server_now(offset),
+                    )
                     .map_err(|e| e.to_string())?;
                 let mut fields = vec![
                     "1".into(),
@@ -486,9 +491,10 @@ async fn sessione(
             .open(session_id, Role::Technician.code(), token)
             .await
             .unwrap();
+        let crl_now = net.crl.snapshot();
         let me = PeerIdentity {
             anchor: &net.anchor,
-            crl: &net.crl,
+            crl: &crl_now,
             my_cert: &cert,
             signer: &key,
             expect_subject: &machine,
@@ -1040,7 +1046,7 @@ fn avvia_stanza(m: &Mondo, started: rete::Started) -> Stanza {
         token,
         session_id,
         anchor: m.net.anchor.clone(),
-        crl: m.net.crl.clone(),
+        crl: m.net.crl.snapshot(),
         cert: m.id.cert.clone(),
         signer: m.id.clone(),
         expect_subject: technician.clone(),
@@ -1127,9 +1133,10 @@ impl Stanza {
             .open(session_id, Role::Technician.code(), token)
             .await
             .unwrap();
+        let crl_now = m.net.crl.snapshot();
         let me = PeerIdentity {
             anchor: &m.net.anchor,
-            crl: &m.net.crl,
+            crl: &crl_now,
             my_cert: cert,
             signer: chiave,
             expect_subject: &machine,
@@ -1432,9 +1439,10 @@ fn avvia_tecnico_con_ripresa(
                                 .map_err(|e| e.to_string())?;
                             let key =
                                 SimUsbKey::open_without_pin(&key_dir).map_err(|e| e.to_string())?;
+                            let crl_now = net.crl.snapshot();
                             let me = PeerIdentity {
                                 anchor: &net.anchor,
-                                crl: &net.crl,
+                                crl: &crl_now,
                                 my_cert: &cert,
                                 signer: &key,
                                 expect_subject: "MAC-0001",
@@ -1632,9 +1640,10 @@ async fn reopen_tech(
         .open(session_id, Role::Technician.code(), token)
         .await
         .unwrap();
+    let crl_now = m.net.crl.snapshot();
     let me = PeerIdentity {
         anchor: &m.net.anchor,
-        crl: &m.net.crl,
+        crl: &crl_now,
         my_cert: &m.cert_tecnico,
         signer: &m.tecnico,
         expect_subject: "MAC-0001",

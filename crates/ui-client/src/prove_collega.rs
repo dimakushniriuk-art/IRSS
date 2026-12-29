@@ -168,7 +168,7 @@ async fn mondo() -> Mondo {
             cert_server,
             proxy: None,
             anchor,
-            crl,
+            crl: crl.into(),
         },
         ca,
         _centralino: centralino,
@@ -319,7 +319,12 @@ async fn tecnico_collega_on(
                     }) => {
                         let body = Certificate::from_bytes(&customer_cert)
                             .unwrap()
-                            .verify(&net.anchor, CertKind::Machine, &net.crl, server_now(offset))
+                            .verify(
+                                &net.anchor,
+                                CertKind::Machine,
+                                &net.crl.snapshot(),
+                                server_now(offset),
+                            )
                             .unwrap();
                         let mut fields = vec![
                             "1".into(),
@@ -382,9 +387,10 @@ async fn due_programmi_si_collegano_con_chiavi_simulate() {
             .open(session_id, Role::Technician.code(), token)
             .await
             .unwrap();
+        let crl_now = net.crl.snapshot();
         let me = PeerIdentity {
             anchor: &net.anchor,
-            crl: &net.crl,
+            crl: &crl_now,
             my_cert: &cert,
             signer: &key,
             expect_subject: &machine,
@@ -433,7 +439,7 @@ async fn tecnico_falso_scoperto_dal_cliente() {
         cert.verify(
             &m.net.anchor,
             CertKind::Technician,
-            &m.net.crl,
+            &m.net.crl.snapshot(),
             server_now(0)
         )
         .is_err()
@@ -477,9 +483,10 @@ async fn ripresa_con_chiavi_nuove_dopo_caduta() {
             .open(session_id, Role::Technician.code(), token)
             .await
             .unwrap();
+        let crl_now = net.crl.snapshot();
         let me = PeerIdentity {
             anchor: &net.anchor,
-            crl: &net.crl,
+            crl: &crl_now,
             my_cert: &cert,
             signer: &key,
             expect_subject: &machine,
@@ -507,9 +514,10 @@ async fn ripresa_con_chiavi_nuove_dopo_caduta() {
             .open(session_id, Role::Machine.code(), token_c)
             .await
             .unwrap();
+        let crl_now = net.crl.snapshot();
         let me = PeerIdentity {
             anchor: &net.anchor,
-            crl: &net.crl,
+            crl: &crl_now,
             my_cert: &open.id.cert,
             signer: &open.id.key,
             expect_subject: &technician,
@@ -525,9 +533,10 @@ async fn ripresa_con_chiavi_nuove_dopo_caduta() {
             .open(session_id, Role::Technician.code(), token)
             .await
             .unwrap();
+        let crl_now = net.crl.snapshot();
         let me = PeerIdentity {
             anchor: &net.anchor,
-            crl: &net.crl,
+            crl: &crl_now,
             my_cert: &cert,
             signer: &key,
             expect_subject: &machine,
@@ -589,9 +598,10 @@ async fn finestra_codice_breve_e_consenso() {
             .open(session_id, Role::Technician.code(), token)
             .await
             .unwrap();
+        let crl_now = net.crl.snapshot();
         let me = PeerIdentity {
             anchor: &net.anchor,
-            crl: &net.crl,
+            crl: &crl_now,
             my_cert: &cert,
             signer: &key,
             expect_subject: &machine,
@@ -674,9 +684,10 @@ async fn due_tecnici_sulla_stessa_macchina() {
             .open(session_id, Role::Technician.code(), token)
             .await
             .unwrap();
+        let crl_now = net.crl.snapshot();
         let me = PeerIdentity {
             anchor: &net.anchor,
-            crl: &net.crl,
+            crl: &crl_now,
             my_cert: &cert,
             signer: &key,
             expect_subject: &machine,
@@ -789,9 +800,10 @@ async fn due_tecnici_sulla_stessa_macchina() {
             .open(session_id, Role::Technician.code(), token)
             .await
             .unwrap();
+        let crl_now = net.crl.snapshot();
         let me = PeerIdentity {
             anchor: &net.anchor,
-            crl: &net.crl,
+            crl: &crl_now,
             my_cert: &cert,
             signer: &key,
             expect_subject: &machine,
@@ -818,9 +830,10 @@ async fn due_tecnici_sulla_stessa_macchina() {
         .open(sid2, Role::Machine.code(), started.token)
         .await
         .unwrap();
+    let crl_now = m.net.crl.snapshot();
     let me = PeerIdentity {
         anchor: &m.net.anchor,
-        crl: &m.net.crl,
+        crl: &crl_now,
         my_cert: &open.id.cert,
         signer: &open.id.key,
         expect_subject: "Anna Bianchi",
@@ -1276,9 +1289,10 @@ async fn sessione_parziale(
             .open(session_id, Role::Technician.code(), token)
             .await
             .unwrap();
+        let crl_now = net.crl.snapshot();
         let me = PeerIdentity {
             anchor: &net.anchor,
-            crl: &net.crl,
+            crl: &crl_now,
             my_cert: &cert,
             signer: &key,
             expect_subject: &machine,

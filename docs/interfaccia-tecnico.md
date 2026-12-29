@@ -11,7 +11,7 @@ Il tecnico lavora spesso al telefono con un operatore in reparto, sotto pression
 1. **Dire sempre con chi è collegato e cosa può fare.** Cliente e macchina vengono dal certificato verificato, non da un nome scritto a mano. I permessi concessi dal cliente sono sempre visibili.
 2. **Evitare gli errori costosi.** Il codice del cliente vale una sola volta: un clic sbagliato su «Termina» obbliga il cliente a crearne un altro. Per questo «Termina» e la chiusura della finestra chiedono conferma.
 3. **Pochi passi, niente impostazioni.** Il tecnico inserisce la chiave e incolla il codice. Nessun PIN. Indirizzi e file di fiducia sono nel file di configurazione preparato da chi installa.
-4. **Errori in italiano semplice, con cosa fare.** Esempio: «Il cliente ha rifiutato. Chiedi al cliente un codice nuovo.»
+4. **Errori in italiano semplice, con cosa fare.** Esempio: «Il cliente ha rifiutato. Chiedi al cliente un codice nuovo.» Se l'elenco delle chiavi bloccate non si aggiorna, la finestra dice da quando, in italiano e in inglese, con il nome TERS Industry.
 5. **Mai più di quanto serve.** Si chiede solo il controllo predefinito (vedere + mouse e tastiera); i file solo se spuntati.
 
 Volutamente **non** c'è una rubrica di macchine da aprire con un clic (come in altri prodotti): ogni sessione parte dal codice firmato dal cliente, che deve essere presente con la sua chiave.
@@ -49,7 +49,7 @@ server = 203.0.113.10:4433      # centralino (obbligatorio; anche nome:porta)
 cert-server = server.der        # certificato del centralino (obbligatorio)
 # proxy = proxy.azienda:8080    # facoltativo: HTTP CONNECT, passa da TCP
 radice = radice.anchor          # radice di fiducia IRSS (obbligatorio)
-revoche = revoche.crl           # elenco di revoca (obbligatorio, riletto a ogni richiesta)
+revoche = revoche.crl           # elenco di revoca (obbligatorio; riletto a programma aperto)
 chiave-registri = registri.pub  # chiave pubblica dei registri (facoltativa)
 modelli = modelli-traduzione    # modelli di traduzione (facoltativa)
 lingua = it                     # lingua iniziale della chat (una delle 15); il programma è in inglese

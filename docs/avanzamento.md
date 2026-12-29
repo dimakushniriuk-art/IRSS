@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **4.2**
-Punto in corso: **C05, T04**
-Prossima azione precisa: l'elenco delle chiavi bloccate si aggiorna a programma aperto.
+Ultimo punto finito: **C05, T04**
+Punto in corso: **T03, I21**
+Prossima azione precisa: simulazione e produzione restano separate; chiavi, certificati e programmi di prova sono rifiutati in produzione.
 
 Niente segreti in questo file.
 
@@ -45,7 +45,7 @@ Niente segreti in questo file.
 | 3.3 | fatto | 8db6287 | `forme_testo_e_qr_andata_e_ritorno`; `due_tecnici_insieme_e_caccia`; `certificato_di_altra_ca_e_vecchio_codice_rifiutati`; `controlla-nome.py`; `abusi`; clippy e test dei crate del blocco | Eccezioni del vecchio nome solo nei documenti storici. Prefissi vecchi fuori dal codice corrente. Vecchio codice rifiutato. Due tecnici insieme |
 | 4.1 | fatto | | `master_dello_stesso_cliente_entra_e_l_altra_no`; `master_stesso_cliente_apre_altra_no`; 47 prove cliente; prove server | Chiave propria o master dello stesso cliente. Master di altro cliente rifiutata. Uso master evidenziato nel log |
 | 4.2 | pronto, da provare con chiave vera | | `piv_senza_hardware_rifiuta`; `piv_presenza_e_approvazione_rifiutano_senza_chiave`; rilascio cliente senza `sim-usb` esce con messaggio TERS Industry | Interfaccia PIV P-256 senza PIN e senza marca. Presenza senza tocco, approvazione con tocco. Chiave vera: serve Dima |
-| C05, T04 | da fare | | | |
+| C05, T04 | fatto | | `elenco_bloccati_si_aggiorna_e_il_vecchio_si_rifiuta`; `avviso_elenco_mostra_da_quando`; 49 prove cliente; 31 prove tecnico | Elenco riletto a programma aperto. Copia più vecchia, non firmata o di altra CA rifiutata. Se non si aggiorna, la finestra dice da quando |
 | T03, I21 | da fare | | | |
 | I01, I29 | da fare | | | |
 | I14, I15, I26 | da fare | | | |

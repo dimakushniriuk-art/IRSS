@@ -112,6 +112,10 @@ pub struct ClientApp {
     busy: Arc<()>,
     /// Comandi verso il tubo chat del servizio, se quel percorso è attivo.
     servizio_cmds: Option<mpsc::Sender<crate::session::UserCmd>>,
+    /// Ultimo aggiornamento riuscito dell'elenco bloccati.
+    last_crl: Instant,
+    /// Da quando l'elenco non si aggiorna, se il ricarico è fallito.
+    crl_stale_since: Option<u64>,
 }
 
 fn key_phase(error: Option<String>) -> Phase {
@@ -160,6 +164,8 @@ impl ClientApp {
             open: None,
             last_scan: Instant::now() - Duration::from_secs(10),
             servizio_cmds: None,
+            last_crl: Instant::now(),
+            crl_stale_since: None,
         };
         app.scan_keys();
         app.try_open();
@@ -192,6 +198,47 @@ impl ClientApp {
             Err(e) => {
                 if let Phase::Key { error, .. } = &mut self.phase {
                     *error = Some(e);
+                }
+            }
+        }
+    }
+
+    fn draw_crl_notice(&self, ui: &mut egui::Ui) {
+        let Some(since) = self.crl_stale_since else {
+            return;
+        };
+        let when = utc_quando(since);
+        egui::Panel::top("crl-stale").show(ui, |ui| {
+            ui.label(
+                RichText::new(if self.ui_lang == "it" {
+                    format!("TERS Industry: elenco delle chiavi bloccate non aggiornato da {when}.")
+                } else {
+                    format!("TERS Industry: blocked-key list not updated since {when}.")
+                })
+                .color(theme::DANGER_TEXT()),
+            );
+        });
+    }
+
+    /// Rilegge l'elenco delle chiavi bloccate mentre il programma è aperto.
+    fn refresh_crl(&mut self) {
+        if self.last_crl.elapsed() < Duration::from_secs(2) {
+            return;
+        }
+        self.last_crl = Instant::now();
+        let (Some(net), Some(cfg)) = (self.net.as_mut(), self.cfg.as_ref()) else {
+            return;
+        };
+        match net.reload_crl(&cfg.revoche) {
+            Ok(()) => self.crl_stale_since = None,
+            Err(_) => {
+                if self.crl_stale_since.is_none() {
+                    self.crl_stale_since = Some(
+                        std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map(|d| d.as_secs())
+                            .unwrap_or(0),
+                    );
                 }
             }
         }
@@ -601,7 +648,7 @@ impl ClientApp {
                 token,
                 session_id,
                 anchor: n.anchor,
-                crl: n.crl,
+                crl: n.crl.snapshot(),
                 cert: id.cert.clone(),
                 signer: id.clone() as Arc<dyn ters_industry_core_crypto::Signer + Send + Sync>,
                 expect_subject: technician.clone(),
@@ -1131,6 +1178,7 @@ impl eframe::App for ClientApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.poll();
         self.scan_keys();
+        self.refresh_crl();
         if crate::servizio::percorso_servizio() {
             ters_industry_input::poll_operator_stop();
             if ters_industry_input::operator_stop_requested() {
@@ -1147,6 +1195,7 @@ impl eframe::App for ClientApp {
                 w.stop.store(true, Ordering::Relaxed);
             }
         }
+        self.draw_crl_notice(ui);
         if let Phase::Session(v) = &mut self.phase {
             match v.draw(ui) {
                 Some(EndChoice::New) => {
@@ -1161,6 +1210,7 @@ impl eframe::App for ClientApp {
                 Some(EndChoice::Exit) => self.ctx.send_viewport_cmd(egui::ViewportCommand::Close),
                 None => {}
             }
+            self.ctx.request_repaint_after(Duration::from_secs(2));
             return;
         }
         egui::CentralPanel::default()
@@ -1196,6 +1246,7 @@ impl eframe::App for ClientApp {
                     Phase::Session(_) => {}
                 });
             });
+        self.ctx.request_repaint_after(Duration::from_secs(2));
     }
 }
 
@@ -1204,6 +1255,25 @@ fn unix_now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0))
+}
+
+/// Data e ora UTC, senza dipendenze in più.
+fn utc_quando(secs: u64) -> String {
+    let days = (secs / 86_400) as i64;
+    let tod = secs % 86_400;
+    let h = tod / 3_600;
+    let m = (tod % 3_600) / 60;
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let mo = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if mo <= 2 { y + 1 } else { y };
+    format!("{y:04}-{mo:02}-{d:02} {h:02}:{m:02} UTC")
 }
 
 #[cfg(test)]
@@ -1216,5 +1286,11 @@ mod tests {
         let g = grouped(code, 4);
         assert_eq!(g, "K7M4\nX9PR");
         assert_eq!(g.replace('\n', ""), code);
+    }
+
+    #[test]
+    fn avviso_elenco_mostra_da_quando() {
+        assert_eq!(super::utc_quando(0), "1970-01-01 00:00 UTC");
+        assert_eq!(super::utc_quando(1_767_000_000), "2025-12-29 09:20 UTC");
     }
 }

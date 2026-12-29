@@ -251,7 +251,12 @@ mod percorso {
                 }) => {
                     let body = Certificate::from_bytes(&customer_cert)
                         .unwrap()
-                        .verify(&net.anchor, CertKind::Machine, &net.crl, server_now(offset))
+                        .verify(
+                            &net.anchor,
+                            CertKind::Machine,
+                            &net.crl.snapshot(),
+                            server_now(offset),
+                        )
                         .unwrap();
                     let mut fields = vec![
                         "1".into(),
@@ -283,9 +288,10 @@ mod percorso {
             .open(session_id, Role::Technician.code(), token)
             .await
             .unwrap();
+        let crl_now = net.crl.snapshot();
         let me = PeerIdentity {
             anchor: &net.anchor,
-            crl: &net.crl,
+            crl: &crl_now,
             my_cert: &cert,
             signer: &key,
             expect_subject: &machine,
@@ -371,7 +377,7 @@ mod percorso {
             server: addr.to_string(),
             cert_server,
             anchor,
-            crl,
+            crl: ters_industry_rete::LiveCrl::new(crl),
         };
         let (code_tx, mut code_rx) = mpsc::unbounded_channel::<String>();
         let (nome_tx, mut nome_rx) = mpsc::unbounded_channel::<String>();
