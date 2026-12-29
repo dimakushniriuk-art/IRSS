@@ -111,25 +111,28 @@ pub fn integrita_alta(pid: u32) -> Result<bool, NtError> {
     Ok(livello >= 0x3000)
 }
 
-/// Chiave macchina vista dal sistema: cartella USB o percorso indicato.
+/// Chiave macchina vista dal sistema. In sviluppo anche `key.cbor` simulato, senza feature.
 pub fn usb_macchina_presente(usb: Option<&Path>) -> bool {
-    if let Some(p) = usb {
-        let sim = p.join(ters_industry_sim_dir()).join("key.cbor");
-        if sim.is_file() || p.join("key.cbor").is_file() {
-            return true;
+    #[cfg(debug_assertions)]
+    {
+        if let Some(p) = usb {
+            let sim = p.join("TERS-INDUSTRY-SIM").join("key.cbor");
+            if sim.is_file() || p.join("key.cbor").is_file() {
+                return true;
+            }
+        }
+        for lettera in b'A'..=b'Z' {
+            let path = format!("{}:\\TERS-INDUSTRY-SIM\\key.cbor", lettera as char);
+            if Path::new(&path).is_file() {
+                return true;
+            }
         }
     }
-    for lettera in b'A'..=b'Z' {
-        let path = format!("{}:\\TERS-INDUSTRY-SIM\\key.cbor", lettera as char);
-        if Path::new(&path).is_file() {
-            return true;
-        }
+    #[cfg(not(debug_assertions))]
+    {
+        let _ = usb;
     }
     false
-}
-
-fn ters_industry_sim_dir() -> &'static str {
-    "TERS-INDUSTRY-SIM"
 }
 
 /// Origine del messaggio che ha premuto il pulsante, tastiera compresa.
@@ -506,4 +509,21 @@ pub fn usb_da_cfg(exe: &Path) -> Option<PathBuf> {
         }
     }
     None
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn key_cbor_simulato_vale_in_sviluppo() {
+        let dir = std::env::temp_dir().join(format!("ters-sim-{}", std::process::id()));
+        let sim = dir.join("TERS-INDUSTRY-SIM");
+        std::fs::create_dir_all(&sim).expect("cartella");
+        std::fs::write(sim.join("key.cbor"), b"k").expect("chiave");
+        let vista = usb_macchina_presente(Some(&dir));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(vista, "in sviluppo key.cbor deve valere senza sim-usb");
+    }
 }

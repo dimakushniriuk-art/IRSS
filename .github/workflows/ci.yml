@@ -86,6 +86,14 @@ jobs:
           if cargo build --release --locked -p ters-industry-rete --features sim-usb 2>/dev/null; then
             echo "ERRORE: sim-usb della rete compila in modalità rilascio"; exit 1
           fi
+          for nome in ters-industry-servizio ters-industry-rete; do
+            bin="target/release/$nome"
+            if [ -f "$bin.exe" ]; then bin="$bin.exe"; fi
+            if [ ! -f "$bin" ]; then echo "ERRORE: manca $bin"; exit 1; fi
+            if grep -a -q 'TERS-INDUSTRY-SIM' "$bin"; then
+              echo "ERRORE: presenza simulata nel rilascio $bin"; exit 1
+            fi
+          done
   servizi:
     # Servizi Windows veri, in parallelo a check: l'esito arriva in pochi minuti.
     needs: cambiamenti
