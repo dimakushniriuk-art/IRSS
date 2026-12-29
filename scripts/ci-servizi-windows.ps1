@@ -106,16 +106,17 @@ try {
         "`"$prova`" --nocapture --test-threads=1 >> `"$logUser`" 2>&1",
         "echo %ERRORLEVEL%> `"$fine`""
     ) | Set-Content -Path $cmdUser -Encoding ASCII
-    schtasks /Create /TN tersci /TR $cmdUser /SC ONCE /ST 00:00 /RU $user /RP $pass /F | Out-Host
-    if ((Codice-Nativo) -ne 0) { throw "schtasks create" }
-    schtasks /Run /TN tersci | Out-Host
+    # Avvio diretto con le credenziali dell'utente: le attivita' pianificate
+    # chiedono un privilegio che un utente normale non ha.
+    $sicura = ConvertTo-SecureString $pass -AsPlainText -Force
+    $cred = New-Object System.Management.Automation.PSCredential(".\$user", $sicura)
+    Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" -ArgumentList "/c `"$cmdUser`"" -Credential $cred -WorkingDirectory $scambio -WindowStyle Hidden -ErrorAction Stop
     for ($i = 0; $i -lt 60; $i++) {
         if (Test-Path $fine) { break }
         Start-Sleep -Seconds 1
     }
     if (Test-Path $logUser) { Get-Content $logUser -Raw | Write-Host }
     if (-not (Test-Path $fine)) {
-        schtasks /Query /TN tersci /V /FO LIST | Out-Host
         throw "prova utente normale non finita"
     }
     $esito = (Get-Content $fine -Raw).Trim()
@@ -147,7 +148,6 @@ try {
     }
 }
 finally {
-    cmd /c "schtasks /Delete /TN tersci /F >nul 2>&1"
     cmd /c "net user tersci /delete >nul 2>&1"
     Remove-Item -Recurse -Force $scambio -ErrorAction SilentlyContinue
     Rimuovi
