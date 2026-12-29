@@ -34,7 +34,7 @@ La prova a vista del PDF su Windows resta a Dima.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `6007c8fadbccb65aaf41a33aa81240366924348e6d22eaa27008951c082b2f27`
+- Impronta dei sorgenti: `6171864003620c39e376d6b63e1d8397ce1f6cd73ca3506aeac756153a1e599c`
 - Sorgenti: `crates/ui-common/src/report.rs`, `crates/ca-tool`, `crates/server`
 - Programmi: `ters-industry-ca-tool`, `ters-industry-server`
 
@@ -61,6 +61,7 @@ Comandi:
                                           emette un secondo certificato per lo stesso soggetto, su un'altra chiave
   smarrita --ca DIR --seriale HEX --usb DIR [--giorni N]
                                           revoca la chiave persa e ne emette una nuova senza la chiave originale
+  ritira --ca DIR --persona ID            revoca tutte le chiavi e i certificati di quella persona
   postazione --ca DIR --dev [--elenco]    menu della postazione CA (separata dal centralino)
   revoca --ca DIR [--seriale HEX]         aggiunge un seriale revocato (opzionale) e riemette l'elenco di revoca
   chiave-firme-registro --dir DIR --dev   crea la chiave (di sviluppo) che firma la catena del registro

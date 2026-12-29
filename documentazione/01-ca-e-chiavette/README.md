@@ -28,6 +28,8 @@ Dopo un rinnovo il certificato vecchio resta valido per 7 giorni. Poi la postazi
 
 Se una chiave si perde, `smarrita` revoca il seriale e emette una chiave nuova senza la chiave originale. La postazione conserva i certificati emessi in `emessi/`. La riserva della macchina si prova come le altre emissioni.
 
+A fine incarico `ritira --persona` revoca tutte le chiavi e i certificati di quella persona. Non serve la chiave madre.
+
 ## Schermate
 
 Comandi di `ters-industry-ca-tool`:
@@ -54,7 +56,7 @@ La chiave simulata è un file copiabile. Le finestre e i comandi attuali non chi
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `d00c27dc1c3633898a4375899a1f6671a33b0c271431cd0079c4cb7aec60314d`
+- Impronta dei sorgenti: `d17b1429b5c0177db1e0801c0d8f0b178de162837961f3168f361c129e131570`
 - Sorgenti: `crates/ca-tool`, `crates/hwkey-client`, `crates/hwkey-tech`, `crates/core-crypto`, `crates/proto`
 - Programmi: `ters-industry-ca-tool`
 
@@ -81,6 +83,7 @@ Comandi:
                                           emette un secondo certificato per lo stesso soggetto, su un'altra chiave
   smarrita --ca DIR --seriale HEX --usb DIR [--giorni N]
                                           revoca la chiave persa e ne emette una nuova senza la chiave originale
+  ritira --ca DIR --persona ID            revoca tutte le chiavi e i certificati di quella persona
   postazione --ca DIR --dev [--elenco]    menu della postazione CA (separata dal centralino)
   revoca --ca DIR [--seriale HEX]         aggiunge un seriale revocato (opzionale) e riemette l'elenco di revoca
   chiave-firme-registro --dir DIR --dev   crea la chiave (di sviluppo) che firma la catena del registro

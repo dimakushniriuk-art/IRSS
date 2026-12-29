@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **I33, I34**
-Punto in corso: **I35**
-Prossima azione precisa: a fine incarico si ritirano tutte le chiavi e i certificati della persona.
+Ultimo punto finito: **I35**
+Punto in corso: **I36, I37, I38**
+Prossima azione precisa: la revoca risulta confermata solo quando è applicata; lo storico resta; le copie dell’elenco restano allineate.
 
 Niente segreti in questo file.
 
@@ -53,7 +53,7 @@ Niente segreti in questo file.
 | I22, I23 | fatto | | `compiti_macchina_e_tecnico_separati`; `controllo_avvio_con_certificato` | Macchina e master: presenza, apertura cliente, Consenti. Tecnico: presenza, apertura, Collegati. Il compito dell’altra chiave si rifiuta |
 | I31 | fatto | | `rinnovo_tiene_il_vecchio_poi_vale_solo_il_nuovo` | Dopo il rinnovo il vecchio resta 7 giorni. Poi entra in revoca e vale solo il nuovo |
 | I33, I34 | fatto | | `smarrita_senza_chiave_originale`; `smarrita_seriale_sconosciuto_si_rifiuta`; `riserva_macchina_provata` | Smarrimento senza la chiave originale. Riserva macchina emessa e provata |
-| I35 | da fare | | | |
+| I35 | fatto | | `ritiro_revoca_tutte_le_chiavi_della_persona`; `ritiro_persona_sconosciuta_si_rifiuta` | A fine incarico si revocano tutte le chiavi e i certificati della persona. Un’altra persona resta valida |
 | I36, I37, I38 | da fare | | | |
 | 4.3 | da fare | | | I02, I04, I05, I06, I16, I19, I20, I27, I28, I30, I32, I39, I41 |
 | 5.1 | da fare | | | |

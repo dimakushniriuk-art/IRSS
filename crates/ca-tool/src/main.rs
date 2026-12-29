@@ -40,6 +40,7 @@ Comandi:
                                           emette un secondo certificato per lo stesso soggetto, su un'altra chiave
   smarrita --ca DIR --seriale HEX --usb DIR [--giorni N]
                                           revoca la chiave persa e ne emette una nuova senza la chiave originale
+  ritira --ca DIR --persona ID            revoca tutte le chiavi e i certificati di quella persona
   postazione --ca DIR --dev [--elenco]    menu della postazione CA (separata dal centralino)
   revoca --ca DIR [--seriale HEX]         aggiunge un seriale revocato (opzionale) e riemette l'elenco di revoca
   chiave-firme-registro --dir DIR --dev   crea la chiave (di sviluppo) che firma la catena del registro
@@ -111,6 +112,7 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("riserva") => sim::spare(args),
         #[cfg(feature = "sim-usb")]
         Some("smarrita") => sim::lost(args),
+        Some("ritira") => ritira(args),
         #[cfg(not(feature = "sim-usb"))]
         Some(
             "prepara-chiavetta"
@@ -329,6 +331,69 @@ fn registra_sostituito(dir: &Path, serial: &[u8; 16]) -> Result<(), String> {
     text.push_str(&until.to_string());
     text.push('\n');
     write_whole(&dir.join(SOSTITUITI), text.as_bytes())
+}
+
+/// Fine incarico: revoca ogni certificato emesso per quella persona.
+fn ritira(args: &[String]) -> Result<(), String> {
+    let dir = PathBuf::from(req(args, "--ca")?);
+    let ca = load_ca(&dir)?;
+    let persona = req(args, "--persona")?;
+    if persona.trim().is_empty() {
+        return Err(
+            "TERS Industry: manca la persona da ritirare. / TERS Industry: the person to withdraw is missing."
+                .into(),
+        );
+    }
+    let emessi = dir.join(EMESSI);
+    let mut serials = Vec::new();
+    let entries = match std::fs::read_dir(&emessi) {
+        Ok(e) => e,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Err(
+                "TERS Industry: nessun certificato emesso per questa persona. / TERS Industry: no issued certificate for this person."
+                    .into(),
+            );
+        }
+        Err(e) => return Err(format!("{EMESSI} non leggibile: {e}")),
+    };
+    for entry in entries {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("cert") {
+            continue;
+        }
+        let cert = ters_industry_proto::Certificate::from_bytes(
+            &std::fs::read(&path).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+        let body = cert
+            .verify_issued(&TrustAnchor::new(Env::Dev, &ca.public_key()))
+            .map_err(|e| format!("certificato emesso non valido: {e}"))?;
+        if body.person_id == persona {
+            serials.push(body.serial);
+        }
+    }
+    if serials.is_empty() {
+        return Err(
+            "TERS Industry: nessun certificato emesso per questa persona. / TERS Industry: no issued certificate for this person."
+                .into(),
+        );
+    }
+    let mut text = revoked_text(&dir)?;
+    for serial in &serials {
+        if !text.is_empty() && !text.ends_with('\n') {
+            text.push('\n');
+        }
+        text.push_str(&hex(serial));
+        text.push('\n');
+    }
+    write_whole(&dir.join(REVOKED), text.as_bytes())?;
+    write_crl(&dir, &ca)?;
+    println!(
+        "Ritirati {} certificati della persona. Elenco di revoca aggiornato.",
+        serials.len()
+    );
+    Ok(())
 }
 
 fn revoke(args: &[String]) -> Result<(), String> {
@@ -1321,6 +1386,73 @@ mod prove {
             &b.chiave("USB2").cert_path(),
         )
         .unwrap();
+    }
+
+    #[test]
+    fn ritiro_revoca_tutte_le_chiavi_della_persona() {
+        let b = Banco::new("ritiro");
+        b.chiavetta("USB");
+        b.chiavetta("USB2");
+        b.run("emetti-macchina --ca CA --usb USB --macchina MAC-1 --cliente Alfa")
+            .unwrap();
+        let first = Certificate::from_bytes(&std::fs::read(b.chiave("USB").cert_path()).unwrap())
+            .unwrap()
+            .peek()
+            .unwrap();
+        b.run(&format!(
+            "riserva --ca CA --usb USB --usb-riserva USB2 --persona {}",
+            first.person_id
+        ))
+        .unwrap();
+        b.chiavetta("ALTRA");
+        b.run("emetti-tecnico --ca CA --usb ALTRA --nome Luca --ruolo t --clienti Alfa")
+            .unwrap();
+        let other =
+            Certificate::from_bytes(&std::fs::read(b.chiave("ALTRA").tech_cert_path()).unwrap())
+                .unwrap()
+                .peek()
+                .unwrap();
+        b.run(&format!("ritira --ca CA --persona {}", first.person_id))
+            .unwrap();
+        let ca = super::load_ca(&b.dir.join("CA")).unwrap();
+        let anchor = TrustAnchor::new(Env::Dev, &ca.public_key());
+        let crl = RevocationList::from_bytes(
+            &std::fs::read(b.dir.join("CA").join("revoche.crl")).unwrap(),
+        )
+        .unwrap();
+        let now = super::now().unwrap();
+        let machine =
+            Certificate::from_bytes(&std::fs::read(b.chiave("USB").cert_path()).unwrap()).unwrap();
+        let spare =
+            Certificate::from_bytes(&std::fs::read(b.chiave("USB2").cert_path()).unwrap()).unwrap();
+        assert!(
+            machine
+                .verify(&anchor, ters_industry_proto::CertKind::Machine, &crl, now)
+                .is_err()
+        );
+        assert!(
+            spare
+                .verify(&anchor, ters_industry_proto::CertKind::Machine, &crl, now)
+                .is_err()
+        );
+        let tech =
+            Certificate::from_bytes(&std::fs::read(b.chiave("ALTRA").tech_cert_path()).unwrap())
+                .unwrap();
+        tech.verify(
+            &anchor,
+            ters_industry_proto::CertKind::Technician,
+            &crl,
+            now,
+        )
+        .unwrap();
+        assert_ne!(other.person_id, first.person_id);
+    }
+
+    #[test]
+    fn ritiro_persona_sconosciuta_si_rifiuta() {
+        let b = Banco::new("ritiro-no");
+        let err = b.run("ritira --ca CA --persona prs-nessuno").unwrap_err();
+        assert!(err.contains("TERS Industry"), "{err}");
     }
 
     /// Il titolare scrive sulla chiavetta un certificato con più clienti, firmato
