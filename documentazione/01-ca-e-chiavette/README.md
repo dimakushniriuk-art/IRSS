@@ -30,6 +30,8 @@ Se una chiave si perde, `smarrita` revoca il seriale e emette una chiave nuova s
 
 A fine incarico `ritira --persona` revoca tutte le chiavi e i certificati di quella persona. Non serve la chiave madre.
 
+La revoca è confermata solo quando il seriale è nell’elenco firmato. Lo storico resta in `storico-revoche.txt`. Cliente, tecnico, rete e centralino ricaricano l’elenco e rifiutano una copia più vecchia.
+
 ## Schermate
 
 Comandi di `ters-industry-ca-tool`:

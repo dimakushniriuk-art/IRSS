@@ -16,6 +16,7 @@ const REVOKED: &str = "revocati.txt";
 const SOSTITUITI: &str = "sostituiti.txt";
 const EMESSI: &str = "emessi";
 const CRL: &str = "revoche.crl";
+const STORICO: &str = "storico-revoche.txt";
 const CRL_DAYS: u64 = 7;
 const OVERLAP_DAYS: u64 = 7;
 const DAY: u64 = 86_400;
@@ -389,10 +390,39 @@ fn ritira(args: &[String]) -> Result<(), String> {
     }
     write_whole(&dir.join(REVOKED), text.as_bytes())?;
     write_crl(&dir, &ca)?;
+    for serial in &serials {
+        conferma_revoca(&dir, serial)?;
+    }
     println!(
-        "Ritirati {} certificati della persona. Elenco di revoca aggiornato.",
+        "Ritirati {} certificati della persona. Revoca confermata sull'elenco.",
         serials.len()
     );
+    Ok(())
+}
+
+/// La revoca è confermata solo se il seriale è nell'elenco firmato. Lo storico resta.
+fn conferma_revoca(dir: &Path, serial: &[u8; 16]) -> Result<(), String> {
+    let ca = load_ca(dir)?;
+    let anchor = TrustAnchor::new(Env::Dev, &ca.public_key());
+    let crl = RevocationList::from_bytes(&std::fs::read(dir.join(CRL)).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    let body = crl.verify(&anchor, now()?).map_err(|e| e.to_string())?;
+    if !body.revoked.contains(serial) {
+        return Err(
+            "TERS Industry: la revoca non è confermata: il seriale non è nell'elenco applicato. / TERS Industry: revocation is not confirmed: the serial is not on the applied list."
+                .into(),
+        );
+    }
+    let mut text = match std::fs::read_to_string(dir.join(STORICO)) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(format!("{STORICO} non leggibile: {e}")),
+    };
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text.push_str(&format!("{} {}\n", now()?, hex(serial)));
+    write_whole(&dir.join(STORICO), text.as_bytes())?;
     Ok(())
 }
 
@@ -409,9 +439,12 @@ fn revoke(args: &[String]) -> Result<(), String> {
         text.push_str(&s);
         text.push('\n');
         write_whole(&dir.join(REVOKED), text.as_bytes())?;
-        println!("Seriale {s} revocato.");
     }
     write_crl(&dir, &ca)?;
+    if let Some(s) = opt(args, "--seriale") {
+        conferma_revoca(&dir, &parse_serial(&s)?)?;
+        println!("Seriale {s} revocato. Revoca confermata sull'elenco.");
+    }
     println!(
         "Elenco di revoca emesso, valido {CRL_DAYS} giorni: {}",
         dir.join(CRL).display()
@@ -1598,6 +1631,35 @@ mod prove {
         std::fs::remove_file(b.dir.join("CA").join("madre.key")).unwrap();
         b.run("revoca --ca CA").unwrap();
         assert!(b.dir.join("CA").join("revoche.crl").is_file());
+    }
+
+    #[test]
+    fn revoca_confermata_solo_se_applicata_e_storico_resta() {
+        let b = Banco::new("revoca-ok");
+        b.chiavetta("USB");
+        b.run(&b.emetti()).unwrap();
+        let serial = hex(&b.tecnico().serial);
+        b.run(&format!("revoca --ca CA --seriale {serial}"))
+            .unwrap();
+        let crl = RevocationList::from_bytes(
+            &std::fs::read(b.dir.join("CA").join("revoche.crl")).unwrap(),
+        )
+        .unwrap();
+        let ca = super::load_ca(&b.dir.join("CA")).unwrap();
+        let body = crl
+            .verify(
+                &TrustAnchor::new(Env::Dev, &ca.public_key()),
+                super::now().unwrap(),
+            )
+            .unwrap();
+        assert!(body.revoked.contains(&b.tecnico().serial));
+        let storico =
+            std::fs::read_to_string(b.dir.join("CA").join("storico-revoche.txt")).unwrap();
+        assert!(storico.contains(&serial), "{storico}");
+        b.run("revoca --ca CA").unwrap();
+        let storico2 =
+            std::fs::read_to_string(b.dir.join("CA").join("storico-revoche.txt")).unwrap();
+        assert!(storico2.contains(&serial), "{storico2}");
     }
 
     #[test]
