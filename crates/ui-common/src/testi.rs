@@ -258,6 +258,45 @@ pub struct Testi {
     pub attesa_cliente_scaduta: &'static str,
     pub privacy_titolo: &'static str,
     pub stop_combinazione: &'static str,
+    pub scegli_file: &'static str,
+    pub scegli_cartella: &'static str,
+    pub in_ricezione: &'static str,
+    pub in_invio_n: &'static str,
+    pub annulla_corrente: &'static str,
+    pub annulla_tutti: &'static str,
+    pub apri_immagine: &'static str,
+    pub immagine_titolo: &'static str,
+    pub file_questo_pc: &'static str,
+    pub file_altro_pc: &'static str,
+    pub file_su: &'static str,
+    pub file_casa: &'static str,
+    pub file_invia_scelto: &'static str,
+    pub file_prendi_scelto: &'static str,
+    pub file_aggiorna: &'static str,
+    pub file_apri_voce: &'static str,
+    pub file_trasferimento_negato: &'static str,
+    pub file_uscita: &'static str,
+    pub file_entrata: &'static str,
+    pub ferma_errore: &'static str,
+    pub rete_persa: &'static str,
+    pub rete_ripresa: &'static str,
+    pub rete_ripresa_fallita: &'static str,
+    pub primo_tecnico_uscito: &'static str,
+    pub blocco_locale_assente: &'static str,
+    pub schermo_scelto: &'static str,
+    pub stato_sessione: &'static str,
+    pub stato_acceso: &'static str,
+    pub stato_pausa: &'static str,
+    pub stato_spento: &'static str,
+    pub stato_bloccato: &'static str,
+    pub stato_libero: &'static str,
+    pub tecnico_collegato: &'static str,
+    pub mouse_non_disponibile: &'static str,
+    pub invito_sola_visione: &'static str,
+    pub invito_rifiutato: &'static str,
+    pub invito_non_entrato: &'static str,
+    pub invito_non_entrato_errore: &'static str,
+    pub centralino_non_applica: &'static str,
 }
 
 /// Testi della lingua scelta (`it` o `en`). Predefinito: inglese.
@@ -515,6 +554,45 @@ pub static EN: Testi = Testi {
     attesa_cliente_scaduta: "No answer from the customer: request expired.",
     privacy_titolo: "Remote support is connected and working",
     stop_combinazione: "Stop: Ctrl+Shift+F12 for 2 seconds",
+    scegli_file: "Choose file",
+    scegli_cartella: "Choose folder",
+    in_ricezione: "Receiving {}: {}%",
+    in_invio_n: "Sending {} file(s), {}%",
+    annulla_corrente: "Cancel current",
+    annulla_tutti: "Cancel all",
+    apri_immagine: "Click to open at full size",
+    immagine_titolo: "Image: {}",
+    file_questo_pc: "This PC",
+    file_altro_pc: "Other PC (receive folder)",
+    file_su: "Up",
+    file_casa: "Home",
+    file_invia_scelto: "Send selected",
+    file_prendi_scelto: "Get selected",
+    file_aggiorna: "Refresh",
+    file_apri_voce: "Open {}",
+    file_trasferimento_negato: "File transfer was not granted for this session.",
+    file_uscita: "out",
+    file_entrata: "in",
+    ferma_errore: "Stop: {}",
+    rete_persa: "Network lost: reconnecting to the same session…",
+    rete_ripresa: "Reconnected.",
+    rete_ripresa_fallita: "Reconnect failed.",
+    primo_tecnico_uscito: "The first technician left. The others stay connected.",
+    blocco_locale_assente: "Local lock is not available.",
+    schermo_scelto: "The technician selected screen {}",
+    stato_sessione: "session controls: video {}, privacy {}, local mouse {}, files {}",
+    stato_acceso: "on",
+    stato_pausa: "paused",
+    stato_spento: "off",
+    stato_bloccato: "locked",
+    stato_libero: "free",
+    tecnico_collegato: "{} connected",
+    mouse_non_disponibile: "Mouse and keyboard are not available on this PC: {}",
+    invito_sola_visione: "accepted {}: view only",
+    invito_rifiutato: "rejected {}",
+    invito_non_entrato: "{} did not join",
+    invito_non_entrato_errore: "{} did not join: {}",
+    centralino_non_applica: "The broker did not apply the change: {}",
 };
 
 /// Testi in `it`.
@@ -767,7 +845,121 @@ pub static IT: Testi = Testi {
     attesa_cliente_scaduta: "Nessuna risposta dal cliente: richiesta scaduta.",
     privacy_titolo: "Supporto remoto collegato e sta lavorando",
     stop_combinazione: "Stop: Ctrl+Maiusc+F12 per 2 secondi",
+    scegli_file: "Scegli file",
+    scegli_cartella: "Scegli cartella",
+    in_ricezione: "Ricezione di {}: {}%",
+    in_invio_n: "Invio di {} file, {}%",
+    annulla_corrente: "Annulla il corrente",
+    annulla_tutti: "Annulla tutti",
+    apri_immagine: "Clic per aprire a grandezza piena",
+    immagine_titolo: "Immagine: {}",
+    file_questo_pc: "Questo PC",
+    file_altro_pc: "Altro PC (cartella dei ricevuti)",
+    file_su: "Su",
+    file_casa: "Inizio",
+    file_invia_scelto: "Invia il selezionato",
+    file_prendi_scelto: "Prendi il selezionato",
+    file_aggiorna: "Aggiorna",
+    file_apri_voce: "Apri {}",
+    file_trasferimento_negato: "I file non sono stati concessi in questa sessione.",
+    file_uscita: "uscita",
+    file_entrata: "entrata",
+    ferma_errore: "Ferma: {}",
+    rete_persa: "Rete assente: ripresa della stessa sessione…",
+    rete_ripresa: "Ricollegato.",
+    rete_ripresa_fallita: "Ripresa non riuscita.",
+    primo_tecnico_uscito: "Il primo tecnico è uscito. Gli altri restano collegati.",
+    blocco_locale_assente: "Il blocco locale non è disponibile.",
+    schermo_scelto: "Il tecnico ha scelto lo schermo {}",
+    stato_sessione: "comandi di sessione: video {}, privacy {}, mouse locale {}, file {}",
+    stato_acceso: "acceso",
+    stato_pausa: "in pausa",
+    stato_spento: "spento",
+    stato_bloccato: "bloccato",
+    stato_libero: "libero",
+    tecnico_collegato: "{} collegato",
+    mouse_non_disponibile: "Mouse e tastiera non sono disponibili su questo PC: {}",
+    invito_sola_visione: "accettato {}: sola visione",
+    invito_rifiutato: "rifiutato {}",
+    invito_non_entrato: "{} non è entrato",
+    invito_non_entrato_errore: "{} non è entrato: {}",
+    centralino_non_applica: "Il centralino non ha applicato la modifica: {}",
 };
+
+/// Riga di sistema della chat del cliente, nella lingua della finestra.
+/// Il testo di partenza resta quello scritto dalla sessione, in inglese.
+pub fn riga_sistema(tx: &Testi, s: &str) -> String {
+    if tx.lang != "it" {
+        return s.to_string();
+    }
+    match s {
+        "Network lost: reconnecting to the same session…" => tx.rete_persa.into(),
+        "Reconnected." => tx.rete_ripresa.into(),
+        "Reconnect failed." => tx.rete_ripresa_fallita.into(),
+        "The first technician left. The others stay connected." => tx.primo_tecnico_uscito.into(),
+        "Local lock is not available." => tx.blocco_locale_assente.into(),
+        other => {
+            if let Some(id) = other.strip_prefix("technician selected screen ") {
+                return f1(tx.schermo_scelto, id);
+            }
+            if let Some(err) =
+                other.strip_prefix("Mouse and keyboard are not available on this PC: ")
+            {
+                return f1(tx.mouse_non_disponibile, err);
+            }
+            if let Some(name) = other.strip_suffix(" connected") {
+                return f1(tx.tecnico_collegato, name);
+            }
+            if let Some(rest) = other.strip_prefix("accepted ")
+                && let Some(name) = rest.strip_suffix(": view only")
+            {
+                return f1(tx.invito_sola_visione, name);
+            }
+            if let Some(name) = other.strip_prefix("rejected ") {
+                return f1(tx.invito_rifiutato, name);
+            }
+            if let Some(rest) = other.strip_prefix("The broker did not apply the change: ") {
+                return f1(tx.centralino_non_applica, rest);
+            }
+            if let Some((name, err)) = other.split_once(" did not join: ") {
+                return f2(tx.invito_non_entrato_errore, name, err);
+            }
+            if let Some(name) = other.strip_suffix(" did not join") {
+                return f1(tx.invito_non_entrato, name);
+            }
+            if let Some(line) = stato_sessione_it(tx, other) {
+                return line;
+            }
+            other.into()
+        }
+    }
+}
+
+fn stato_sessione_it(tx: &Testi, s: &str) -> Option<String> {
+    let rest = s.strip_prefix("session controls: video ")?;
+    let (video, rest) = rest.split_once(", privacy ")?;
+    let (privacy, rest) = rest.split_once(", local mouse ")?;
+    let (mouse, files) = rest.split_once(", files ")?;
+    let parola = |v: &str| match v {
+        "on" => tx.stato_acceso.to_string(),
+        "paused" => tx.stato_pausa.to_string(),
+        "off" => tx.stato_spento.to_string(),
+        "locked" => tx.stato_bloccato.to_string(),
+        "free" => tx.stato_libero.to_string(),
+        other => other.to_string(),
+    };
+    let video = parola(video);
+    let privacy = parola(privacy);
+    let mouse = parola(mouse);
+    let files = parola(files);
+    Some(
+        tx.stato_sessione
+            .replacen("{}", &video, 1)
+            .replacen("{}", &privacy, 1)
+            .replacen("{}", &mouse, 1)
+            .replacen("{}", &files, 1),
+    )
+}
 
 /// Sostituisce il primo `{}` con `a`.
 pub fn f1(s: &str, a: impl std::fmt::Display) -> String {
@@ -801,5 +993,23 @@ mod tests {
         assert_eq!(f2(EN.file_conti, 2, 3), "2 received, 3 sent");
         assert_eq!(ui("it").lang, "it");
         assert_eq!(ui("en").lang, "en");
+    }
+
+    #[test]
+    fn riga_sistema_segue_la_lingua() {
+        let en = "Network lost: reconnecting to the same session…";
+        assert_eq!(riga_sistema(&EN, en), en);
+        assert_eq!(
+            riga_sistema(&IT, en),
+            "Rete assente: ripresa della stessa sessione…"
+        );
+        assert_eq!(
+            riga_sistema(
+                &IT,
+                "session controls: video paused, privacy off, local mouse locked, files on"
+            ),
+            "comandi di sessione: video in pausa, privacy spento, mouse locale bloccato, file acceso"
+        );
+        assert_eq!(riga_sistema(&IT, "Reconnected."), "Ricollegato.");
     }
 }

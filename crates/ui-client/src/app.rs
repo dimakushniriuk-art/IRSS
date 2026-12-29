@@ -34,6 +34,9 @@ fn window_text(t: &Testi, s: &str) -> String {
         "Server not reachable. Check the network or contact IT." => t.server_ko_aiuto.into(),
         "identity rejected" => t.identita_rifiutata.into(),
         "Session ended." => t.sessione_finita.into(),
+        other if other.starts_with("Ferma: ") => {
+            ters_industry_ui_common::testi::f1(t.ferma_errore, &other["Ferma: ".len()..])
+        }
         "code revoked" => {
             if t.lang == "it" {
                 "Codice revocato. Il precedente non vale più.".into()

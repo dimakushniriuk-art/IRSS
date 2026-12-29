@@ -368,6 +368,7 @@ impl SessionView {
                                         theme::danger(self.t.termina_assistenza)
                                             .min_size(egui::vec2(168.0, 48.0)),
                                     );
+                                    theme::focus_ring(ui, &end);
                                     Self::publish_end(ui, end.rect);
                                     if Self::local_end(&end) {
                                         end_hit = true;
@@ -377,6 +378,7 @@ impl SessionView {
                                             egui::Button::new(self.t.blocca_comandi)
                                                 .min_size(egui::vec2(148.0, 48.0)),
                                         );
+                                        theme::focus_ring(ui, &block);
                                         if block.clicked() {
                                             self.set_control(false);
                                         }
@@ -412,7 +414,10 @@ impl SessionView {
         let closed = shared.closed.clone();
         let active = closed.is_none();
         if let Some(e) = &self.ferma_errore {
-            ui.label(RichText::new(format!("Ferma: {e}")).color(theme::DANGER_TEXT()));
+            ui.label(
+                RichText::new(ters_industry_ui_common::testi::f1(self.t.ferma_errore, e))
+                    .color(theme::DANGER_TEXT()),
+            );
         }
         if !active && self.closed_after.is_none() {
             self.closed_after = Some(self.started.elapsed());
@@ -620,6 +625,7 @@ impl SessionView {
                                     .min_size(egui::vec2(168.0, 48.0)),
                             )
                             .on_hover_text(t.termina_aiuto);
+                        theme::focus_ring(ui, &end);
                         if Self::local_end(&end) {
                             self.end();
                         }
@@ -630,6 +636,7 @@ impl SessionView {
                                         .min_size(egui::vec2(148.0, 48.0)),
                                 )
                                 .on_hover_text(t.blocca_aiuto);
+                            theme::focus_ring(ui, &block);
                             if block.clicked() {
                                 self.set_control(false);
                             }
@@ -1071,6 +1078,7 @@ impl SessionView {
                             .min_size(egui::vec2(ui.available_width(), 48.0)),
                         )
                         .on_hover_text(t.blocca_aiuto);
+                    theme::focus_ring(ui, &r);
                     if r.clicked() {
                         self.set_control(false);
                     }

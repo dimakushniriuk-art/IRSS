@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **C49, C50**
-Punto in corso: **6.2**
-Prossima azione precisa: chiudere C48, C51 e C53, poi 6.3.
+Ultimo punto finito: **C48, C51, C53**
+Punto in corso: **6.3**
+Prossima azione precisa: T05 e T06, poi il resto del programma del tecnico.
 
 Niente segreti in questo file.
 
@@ -84,13 +84,13 @@ Niente segreti in questo file.
 | C34, C35, C36, C37 | fatto | 2b84ef1 | finestra su Xvfb: tessera «concessi all'inizio · scambio attivo ora», pausa del tecnico, invio di `prova.txt`, secondo invio `prova (1).txt`, trascinamento di un'immagine con conferma e Annulla, «Apri cartella» apre la cartella; `coda_piena_non_perde_il_messaggio` | Conferma prima dell'invio. Coda piena: il messaggio resta e si può riprovare. |
 | C40, C41 | fatto | 721a5dc | finestra su Xvfb e pagina su Chrome: QR mostrato, «Nascondi codice» toglie il QR, «Revoca codice» lo toglie; pagina senza codice: codice non valido; codice revocato: non vale più, usato, scaduto o revocato; `cellulare_solo_nei_sensi_previsti`, `cellulare_codice_dal_tecnico_e_stato_al_cliente`, `invito_scaduto_usato_o_revocato_si_rifiuta`, `codice_vecchio_e_spiegato` | Nascondere non revoca. Revocare chiude l’invito sul centralino. |
 | C43, C44, C45, C46 | fatto | | finestra su Xvfb: chiusura della finestra, riepilogo con tecnico, durata, mouse e file; file lasciato in conferma segnato «Non inviato»; il tecnico vede la sessione finita | La chiusura termina davvero e non salta il riepilogo. |
-| C48 | parziale | | finestra su Xvfb, `lingua-ui = it`: barra, chat, blocco e cartella ricevuti in italiano; avviso elenco bloccati in una sola lingua | Restano il gestore file a due colonne e gli avvisi di rete ancora in inglese. La finestra inglese non è stata riaperta in questo giro |
+| C48 | fatto | | finestra su Xvfb: italiano e inglese; gestore file, chat e avvisi di rete nella lingua della finestra; `riga_sistema_segue_la_lingua` | Gestore a due colonne, scelta file, coda e righe di sessione seguono `lingua-ui`. Il tecnico resta in inglese |
 | C49 | fatto | | `contrasto_testo_cliente` | Testo piccolo del cliente almeno 4,5:1 su chiaro e scuro. Il blu di riempimento resta `#1F78F0`; il testo sul pulsante è inchiostro |
 | C50 | fatto | | finestra su Xvfb a 640 px, larghezza minima | Barra: sessione, chat, Blocca e Termina interi. Sotto 760 px la barra nasconde la frase di aiuto e le icone di stato |
-| C51 | parziale | | finestra su Xvfb: Tab arriva a Blocca comandi, Spazio blocca, la chat scrive il blocco una volta | Alcuni passaggi, campo chat e icone, non mostrano un contorno di fuoco chiaro |
-| C53 | parziale | | finestra su Xvfb: da ABILITATI a BLOCCATI con una sola riga in chat; `blocco_del_cliente_passa_anche_senza_coda` | Il blocco dalla finestra e quello del tasto non raddoppiano la riga. Altri passaggi di rete e file non riprovati in questa scheda |
-| 6.2 | in corso | | | Restano C48, C51, C53 |
-| 6.3 | da fare | | | T05–T09, T11, T12, T17–T24, T26, T27, T29, T30, T32, T35–T39, T41–T46 |
+| C51 | fatto | | finestra su Xvfb: Tab arriva al campo chat e alle icone file; contorno verde visibile; Spazio o Invio restano sui pulsanti | Campo chat, percorso file, icone e pulsanti di sessione mostrano il fuoco |
+| C53 | fatto | | finestra su Xvfb: blocco, pausa file, pausa video, rete assente e ripresa; `chiave_tolta_chiude_anche_gli_invitati_e_con_la_rete_ferma` | Ogni passaggio scrive una riga di stato. Pausa del centralino breve: ripresa. Riavvio del centralino: la sessione non torna, perché lo stato sta in memoria |
+| 6.2 | fatto | | | C02–C53 del programma cliente chiusi in laboratorio |
+| 6.3 | in corso | | | T05–T09, T11, T12, T17–T24, T26, T27, T29, T30, T32, T35–T39, T41–T46 |
 | 6.4 | da fare | | | B08, B09, B11–B13, B16–B19, B23–B31, B33, B34, B39, B42–B45, B49, B50 |
 | 7.1 | da fare | | | |
 | 7.2 | da fare | | | |

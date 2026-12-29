@@ -36,7 +36,7 @@ Togliere la chiave del cliente chiude tutto, telefono e invitati compresi, entro
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `de738265a5578490e471387989fa77c6e447ff5269318bd1a8051b7e406f2630`
+- Impronta dei sorgenti: `2e90f4c0c3cedee3d38c963d2e0f3bea74f36753f4e7d0634eaf1c5007748f3b`
 - Sorgenti: `crates/ui-client`
 - Programmi: `ters-industry-client`
 

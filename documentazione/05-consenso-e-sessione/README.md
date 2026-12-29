@@ -8,7 +8,7 @@ Dopo «Consenti» mouse e tastiera partono accesi solo se il consenso li compren
 
 Chiudere la finestra del cliente termina la sessione e lascia il riepilogo: tecnico, durata, mouse e tastiera, file ricevuti e inviati. Un file rimasto in conferma, un trasferimento non finito, un file ancora in coda o un’istruzione non confermata restano scritti nel riepilogo.
 
-Con la finestra in italiano la sessione mostra i comandi in italiano: chat, blocco, cartella dei ricevuti e avviso dell’elenco bloccati. A 640 px di larghezza restano visibili sessione, chat, **Blocca comandi** e **Termina assistenza**. Tab e Spazio possono bloccare mouse e tastiera; la chat scrive il blocco una sola volta.
+Con la finestra in italiano la sessione mostra i comandi in italiano: chat, blocco, cartella dei ricevuti, gestore file e avvisi di rete. In inglese gli stessi comandi restano in inglese. A 640 px di larghezza restano visibili sessione, chat, **Blocca comandi** e **Termina assistenza**. Tab arriva al campo chat, alle icone e ai pulsanti; il fuoco ha un contorno verde. Spazio può bloccare mouse e tastiera; la chat scrive il blocco una sola volta. Pausa file, pausa video, rete assente e ripresa lasciano ciascuna una riga di stato.
 
 Il consenso firmato è completo oppure parziale. Nel parziale mouse, tastiera e file sono tre permessi separati: la macchina lascia passare solo il dispositivo concesso. La risposta è legata alla richiesta; una risposta tardiva non apre la richiesta successiva. Il rifiuto arriva anche con la coda piena. Se Annulla del tecnico e Consenti arrivano insieme, vince Annulla: TERS Industry chiude la richiesta. Un tecnico non può approvare al posto di chi è davanti alla macchina. Consenti, Rifiuta e End valgono solo con clic o tasto fisico. Se TERS Industry non può leggere l’origine, si nega. I tecnici successivi dello stesso intervento usano lo stesso consenso: il cliente non preme di nuovo. I comandi `attendi` e `assisti` rifiutano il vecchio codice. Le finestre di amministratore e il riavvio passano dal servizio Windows.
 
@@ -48,7 +48,7 @@ Fine sul tecnico, con il modulo del rapporto:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `3014550b8a84f373c253f2992a8f20373d1feac2e07d955292792b8a5fcd23e9`
+- Impronta dei sorgenti: `6e8319b19186bd6c8fabb06ad47559e0fcbcf4fb5e7502be954aa62e2ec3377a`
 - Sorgenti: `crates/ui-client/src/window.rs`, `crates/ui-tech/src/viewer.rs`, `crates/server`, `crates/input`
 - Programmi: `ters-industry-client`, `ters-industry-technician`
 

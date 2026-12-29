@@ -402,17 +402,25 @@ pub fn icon_button(
     tip: &str,
 ) -> egui::Response {
     let size = 40.0;
-    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), egui::Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(
+        Vec2::splat(size),
+        egui::Sense::click().union(egui::Sense::FOCUSABLE),
+    );
     let fill = if resp.hovered() {
         fill.gamma_multiply(0.85)
     } else {
         fill
     };
     ui.painter().rect_filled(rect, CornerRadius::same(20), fill);
+    let stroke = if resp.has_focus() {
+        Stroke::new(2.0, theme::focus())
+    } else {
+        Stroke::new(1.0, theme::LINE())
+    };
     ui.painter().rect_stroke(
         rect,
         CornerRadius::same(20),
-        Stroke::new(1.0, theme::LINE()),
+        stroke,
         egui::StrokeKind::Inside,
     );
     paint_icon(ui.painter(), rect.shrink(10.0), icon, color);

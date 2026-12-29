@@ -813,9 +813,9 @@ impl ChatWindow {
         ui.vertical_centered(|ui| {
             ui.add_space(8.0);
             let tip = if unread > 0 {
-                format!("Open chat ({})", unread.min(99))
+                format!("{} ({})", self.tx.apri_chat, unread.min(99))
             } else {
-                "Open chat".into()
+                self.tx.apri_chat.into()
             };
             if crate::art::icon_button(
                 ui,
@@ -959,7 +959,7 @@ impl ChatWindow {
 
     /// Gestore file, anche a chat chiusa.
     pub fn file_actions(&mut self, ctx: &egui::Context) -> Vec<ChatAction> {
-        self.panel.show(ctx, &self.files)
+        self.panel.show(ctx, &self.files, self.tx)
     }
 
     /// Finestra con l'immagine a grandezza piena: si sposta, si ridimensiona,
@@ -985,7 +985,7 @@ impl ChatWindow {
             .unwrap_or("immagine")
             .to_string();
         let mut open = true;
-        egui::Window::new(format!("Image: {name}"))
+        egui::Window::new(crate::testi::f1(tx.immagine_titolo, &name))
             .open(&mut open)
             .collapsible(true)
             .resizable(true)
@@ -1107,6 +1107,7 @@ impl ChatWindow {
                         .min_size(egui::vec2(0.0, 34.0))
                         .hint_text(hint),
                 );
+                theme::focus_ring(ui, &r);
                 if std::mem::take(&mut self.focus_input) {
                     r.request_focus();
                 }
@@ -1122,11 +1123,12 @@ impl ChatWindow {
             ui.add_enabled_ui(self.files.allowed, |ui| {
                 ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 36.0), rtl, |ui| {
                     let send = ui.button(self.tx.invia_file).clicked();
-                    ui.add(
+                    let path = ui.add(
                         egui::TextEdit::singleline(&mut self.file_path)
                             .desired_width(ui.available_width().max(80.0))
                             .hint_text(self.tx.percorso_file),
                     );
+                    theme::focus_ring(ui, &path);
                     if send && !self.file_path.trim().is_empty() {
                         let p = std::mem::take(&mut self.file_path);
                         actions.push(ChatAction::File(PathBuf::from(p.trim().trim_matches('"'))));
@@ -1138,7 +1140,7 @@ impl ChatWindow {
                         art::Icon::File,
                         theme::BG_DEEP(),
                         theme::TEXT(),
-                        "Choose file",
+                        self.tx.scegli_file,
                     )
                     .clicked()
                     {
@@ -1149,7 +1151,7 @@ impl ChatWindow {
                         art::Icon::Folder,
                         theme::BG_DEEP(),
                         theme::TEXT(),
-                        "Choose folder",
+                        self.tx.scegli_cartella,
                     )
                     .clicked()
                     {
@@ -1204,7 +1206,11 @@ impl ChatWindow {
 
     fn queue_ui(&self, ui: &mut egui::Ui, actions: &mut Vec<ChatAction>) {
         if let Some(name) = &self.files.incoming {
-            ui.label(format!("Receiving {name}: {}%", self.files.incoming_pct));
+            ui.label(crate::testi::f2(
+                self.tx.in_ricezione,
+                name,
+                self.files.incoming_pct,
+            ));
         }
         if let Some(last) = self.files.esiti.last()
             && last.stato == "completato"
@@ -1216,7 +1222,7 @@ impl ChatWindow {
         }
         let total = self.files.queue.len();
         let done_pct: u64 = self.files.queue.iter().map(|q| q.percent).sum::<u64>() / total as u64;
-        ui.label(format!("Sending {total} file(s), {done_pct}%"));
+        ui.label(crate::testi::f2(self.tx.in_invio_n, total, done_pct));
         for q in &self.files.queue {
             let stato = if q.active {
                 self.tx.in_invio
@@ -1227,10 +1233,10 @@ impl ChatWindow {
             ui.label(format!("{mark} {}  {}% · {stato}", q.name, q.percent));
         }
         ui.horizontal(|ui| {
-            if ui.button("Cancel current").clicked() {
+            if ui.button(self.tx.annulla_corrente).clicked() {
                 actions.push(ChatAction::CancelCurrent);
             }
-            if ui.button("Cancel all").clicked() {
+            if ui.button(self.tx.annulla_tutti).clicked() {
                 actions.push(ChatAction::CancelAll);
             }
         });
@@ -1340,8 +1346,13 @@ fn entry_ui(
             ui.label(text);
         }),
         Line::System(t) => {
+            let shown = if role == Role::Customer {
+                testi::riga_sistema(tx, t)
+            } else {
+                t.clone()
+            };
             ui.vertical_centered(|ui| {
-                ui.label(RichText::new(t).small().italics().color(theme::MUTED()));
+                ui.label(RichText::new(shown).small().italics().color(theme::MUTED()));
             });
         }
         Line::Lang { code, .. } => {
@@ -1521,11 +1532,14 @@ fn entry_ui(
                     let r = ui
                         .add(
                             egui::Image::new((t.id(), t.resolution_vec2()))
-                                .sense(egui::Sense::click()),
+                                .sense(egui::Sense::click().union(egui::Sense::FOCUSABLE)),
                         )
                         .on_hover_cursor(egui::CursorIcon::ZoomIn)
-                        .on_hover_text("Click to open at full size");
-                    if r.clicked() {
+                        .on_hover_text(tx.apri_immagine);
+                    theme::focus_ring(ui, &r);
+                    if r.clicked()
+                        || (r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
+                    {
                         *zoom = Some(p.clone());
                     }
                 }

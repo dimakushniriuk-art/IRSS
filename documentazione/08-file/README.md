@@ -10,7 +10,7 @@ I nomi restano dentro la cartella di arrivo. I collegamenti simbolici si saltano
 
 Nella finestra: scelta del file o della cartella, coda, avanzamento, annulla, gestore a due colonne (questo PC e cartella di arrivo dell’altro capo). Sotto i 560 px le due colonne si impilano e il gestore si scorre. Si può anche trascinare un file nella finestra.
 
-Il permesso file si chiede all’inizio e il cliente lo conferma nella finestra «Accetta». Senza quel permesso i file non passano. Durante la sessione il tecnico può fermare i file nei due sensi dalla barra; il cliente vede «Files paused by the technician».
+Il permesso file si chiede all’inizio e il cliente lo conferma nella finestra «Accetta». Senza quel permesso i file non passano. Durante la sessione il tecnico può fermare i file nei due sensi dalla barra; il cliente vede «File in pausa dal tecnico» oppure «Files paused by the technician», secondo la lingua della finestra. Il gestore a due colonne usa la stessa lingua: «Questo PC» / «This PC», «Invia il selezionato» / «Send selected».
 
 Sulla tessera File il cliente legge se i file erano concessi all’inizio e se lo scambio è attivo, in pausa o revocato su questo PC. «Revoca i file» ferma i trasferimenti e il tecnico non può riaccenderli. Un file trascinato o un’immagine incollata parte solo dopo «Invia»; «Annulla» non manda nulla. Se la coda è piena, il testo resta e si può riprovare. La cartella di arrivo ha «Apri cartella». Un nome già presente arriva come «nome (1)».
 
@@ -40,7 +40,7 @@ In laboratorio il trascinamento e i dialoghi di Windows restano da provare sul P
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `0f04e05d073ddf5dcbf9f6cc6c6617c95d5d3c065dda2c6929ea60f53b4947ee`
+- Impronta dei sorgenti: `92416e168d48aef11dc08b29c466906bda3f38bd24b5d6c2af5821043b34476e`
 - Sorgenti: `crates/files`, `crates/ui-common`
 - Programmi: `ters-industry-client`, `ters-industry-technician`
 

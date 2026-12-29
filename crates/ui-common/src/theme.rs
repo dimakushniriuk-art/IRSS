@@ -176,6 +176,18 @@ pub fn warning() -> Color32 {
 pub fn focus() -> Color32 {
     pair(rgb(0x14, 0x6B, 0x57), rgb(0x6B, 0xDF, 0xB9))
 }
+
+/// Contorno visibile quando il controllo ha il fuoco da tastiera.
+pub fn focus_ring(ui: &egui::Ui, resp: &egui::Response) {
+    if resp.has_focus() {
+        ui.painter().rect_stroke(
+            resp.rect.expand(2.0),
+            egui::CornerRadius::same(8),
+            egui::Stroke::new(2.0, focus()),
+            egui::StrokeKind::Outside,
+        );
+    }
+}
 /// Informazioni: in TERS restano inchiostro, senza blu decorativo.
 pub fn info() -> Color32 {
     text()
