@@ -842,7 +842,10 @@ impl SessionView {
                 ui.add_space(6.0);
                 let detach = ui.add(theme::danger(t.tel_stacca));
                 Self::publish_phone(ui, detach.rect);
-                if detach.clicked() {
+                if ters_industry_input::local_activation(
+                    detach.clicked(),
+                    detach.clicked_by(egui::PointerButton::Primary),
+                ) {
                     out = Some(PhoneUi::Stop);
                 }
                 return;
