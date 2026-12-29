@@ -58,6 +58,111 @@ pub fn open_tech(usb: &Path, net: &Net) -> Result<OpenTech, String> {
     })
 }
 
+/// Tipo di errore dopo Collegati. La lettura del codice resta generica.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FailKind {
+    /// Il cliente ha rifiutato.
+    Refused,
+    /// Nessuna risposta entro il tempo.
+    Expired,
+    /// Centralino o rete non raggiungibili.
+    Network,
+    /// Configurazione o certificato locale.
+    Config,
+    /// Non si sa se la richiesta è arrivata o se il codice è ancora valido.
+    Uncertain,
+    /// Il tecnico ha annullato.
+    Cancelled,
+    /// Chiave tolta.
+    KeyRemoved,
+    /// Identità diversa da quella del codice.
+    Identity,
+}
+
+/// Errore tipizzato: fase, richiesta e consumo del codice, senza segreti.
+#[derive(Clone, Debug)]
+pub struct ConnectFail {
+    /// Tipo.
+    pub kind: FailKind,
+    /// Fase: login, offer, wait, channel.
+    pub phase: &'static str,
+    /// Richiesta, se già creata.
+    pub request: Option<[u8; 16]>,
+    /// `Some(true)` se il codice risulta consumato, `Some(false)` se risulta ancora libero.
+    pub code_consumed: Option<bool>,
+}
+
+impl ConnectFail {
+    fn new(
+        kind: FailKind,
+        phase: &'static str,
+        request: Option<[u8; 16]>,
+        code_consumed: Option<bool>,
+    ) -> Self {
+        Self {
+            kind,
+            phase,
+            request,
+            code_consumed,
+        }
+    }
+
+    /// Testo per la finestra, con il passo per ripartire.
+    pub fn message(&self, lang: &str) -> String {
+        let (en, it) = match self.kind {
+            FailKind::Refused => (
+                "The customer refused. Ask for a new code.",
+                "Il cliente ha rifiutato. Chiedi un codice nuovo.",
+            ),
+            FailKind::Expired => (
+                "The customer did not answer. Use the code now shown on the customer PC.",
+                "Il cliente non ha risposto. Usa il codice ora mostrato sul PC del cliente.",
+            ),
+            FailKind::Network => (
+                "Server not reachable. Check the network or contact IT. The code was not used.",
+                "Server non raggiungibile. Controlla la rete o contatta l'IT. Il codice non è stato usato.",
+            ),
+            FailKind::Config => (
+                "This program is not configured correctly. Check the settings file.",
+                "Il programma non è configurato correttamente. Controlla il file di impostazioni.",
+            ),
+            FailKind::Uncertain => (
+                "The result is uncertain. Check the network, then try again. Do not assume the code is unused.",
+                "L'esito è incerto. Controlla la rete, poi riprova. Non dare per scontato che il codice sia ancora libero.",
+            ),
+            FailKind::Cancelled => ("cancelled", "annullata"),
+            FailKind::KeyRemoved => ("Technician key removed.", "Chiave del tecnico tolta."),
+            FailKind::Identity => (
+                "The certificate does not match the name from the code. Ask for a new code.",
+                "Il certificato non corrisponde al nome del codice. Chiedi un codice nuovo.",
+            ),
+        };
+        if lang == "it" { it.into() } else { en.into() }
+    }
+
+    /// Dettagli tecnici copiabili, senza codice, token o PIN.
+    pub fn technical(&self) -> String {
+        let request = self
+            .request
+            .map(|s| format!("{:02x}{:02x}{:02x}{:02x}", s[0], s[1], s[2], s[3]))
+            .unwrap_or_else(|| "-".into());
+        let consumed = match self.code_consumed {
+            Some(true) => "yes",
+            Some(false) => "no",
+            None => "unknown",
+        };
+        format!(
+            "TERS Industry\nphase={}\nkind={:?}\nrequest={request}\ncode_consumed={consumed}",
+            self.phase, self.kind
+        )
+    }
+}
+
+fn looks_like_config(err: &str) -> bool {
+    let e = err.to_ascii_lowercase();
+    e.contains("config") || e.contains("certificate") || e.contains("no such file")
+}
+
 /// Cliente e macchina dopo un codice valido.
 pub struct Found {
     /// Nome del cliente.
@@ -126,21 +231,30 @@ pub async fn connect_for_window(
     cancel: &std::sync::atomic::AtomicBool,
     requested: ters_industry_proto::Profile,
     started: Option<std::sync::mpsc::Sender<[u8; 16]>>,
-) -> Result<Accepted, String> {
-    let client = net.client()?;
+) -> Result<Accepted, ConnectFail> {
+    let client = net.client().map_err(|e| {
+        if looks_like_config(&e) {
+            ConnectFail::new(FailKind::Config, "login", None, Some(false))
+        } else {
+            ConnectFail::new(FailKind::Network, "login", None, Some(false))
+        }
+    })?;
     let mut api = client
         .api()
         .await
-        .map_err(|_| "Server not reachable. Check the network or contact IT.".to_string())?;
+        .map_err(|_| ConnectFail::new(FailKind::Network, "login", None, Some(false)))?;
     let (token, me, offset) = login(&mut api, &open.id.cert, &open.id.key, server_now(0))
         .await
-        .map_err(|_| "Server not reachable. Check the network or contact IT.".to_string())?;
-    let second = CodePart::generate(CodePolicy::default()).map_err(|e| e.to_string())?;
+        .map_err(|_| ConnectFail::new(FailKind::Network, "login", None, Some(false)))?;
+    let second = CodePart::generate(CodePolicy::default())
+        .map_err(|_| ConnectFail::new(FailKind::Config, "offer", None, Some(false)))?;
     let mut session_id = [0u8; 16];
-    random_bytes(&mut session_id).map_err(|e| e.to_string())?;
+    random_bytes(&mut session_id)
+        .map_err(|_| ConnectFail::new(FailKind::Config, "offer", None, Some(false)))?;
     let mut ephemeral = [0u8; 32];
-    random_bytes(&mut ephemeral).map_err(|e| e.to_string())?;
-    offer(
+    random_bytes(&mut ephemeral)
+        .map_err(|_| ConnectFail::new(FailKind::Config, "offer", None, Some(false)))?;
+    if offer(
         &mut api,
         token,
         open,
@@ -151,23 +265,49 @@ pub async fn connect_for_window(
         requested,
     )
     .await
-    .map_err(|_| "Invalid code. Check it or ask for a new one.".to_string())?;
+    .is_err()
+    {
+        return Err(ConnectFail::new(
+            FailKind::Uncertain,
+            "offer",
+            Some(session_id),
+            None,
+        ));
+    }
     if let Some(tx) = &started {
         let _ = tx.send(session_id);
     }
     let (machine, grant) = loop {
         if cancel.load(std::sync::atomic::Ordering::Relaxed) {
             let _ = call(&mut api, &ApiRequest::ConnectCancel { token, session_id }).await;
-            return Err("cancelled".into());
+            return Err(ConnectFail::new(
+                FailKind::Cancelled,
+                "wait",
+                Some(session_id),
+                Some(false),
+            ));
         }
         if !open.id.present() {
-            return Err("technician key removed".into());
+            return Err(ConnectFail::new(
+                FailKind::KeyRemoved,
+                "wait",
+                Some(session_id),
+                Some(false),
+            ));
         }
-        match call(&mut api, &ApiRequest::ConnectState { token, session_id }).await? {
-            ApiResponse::ConnectWait(ConnectWait::Pending) => {
+        match call(&mut api, &ApiRequest::ConnectState { token, session_id }).await {
+            Err(_) => {
+                return Err(ConnectFail::new(
+                    FailKind::Uncertain,
+                    "wait",
+                    Some(session_id),
+                    None,
+                ));
+            }
+            Ok(ApiResponse::ConnectWait(ConnectWait::Pending)) => {
                 tokio::time::sleep(Duration::from_millis(250)).await;
             }
-            ApiResponse::ConnectWait(ConnectWait::Accepted {
+            Ok(ApiResponse::ConnectWait(ConnectWait::Accepted {
                 cert,
                 ephemeral: customer_eph,
                 nonce,
@@ -177,13 +317,23 @@ pub async fn connect_for_window(
                 machine,
                 grant,
                 ..
-            }) => {
+            })) => {
                 if cancel.load(std::sync::atomic::Ordering::Relaxed) {
                     let _ = call(&mut api, &ApiRequest::ConnectCancel { token, session_id }).await;
-                    return Err("cancelled".into());
+                    return Err(ConnectFail::new(
+                        FailKind::Cancelled,
+                        "wait",
+                        Some(session_id),
+                        Some(true),
+                    ));
                 }
                 if machine != found.machine {
-                    return Err("identity rejected".into());
+                    return Err(ConnectFail::new(
+                        FailKind::Identity,
+                        "wait",
+                        Some(session_id),
+                        Some(true),
+                    ));
                 }
                 verify_customer(
                     net,
@@ -199,22 +349,44 @@ pub async fn connect_for_window(
                     offset,
                     &machine,
                     &found.customer,
-                )?;
+                )
+                .map_err(|_| {
+                    ConnectFail::new(FailKind::Identity, "wait", Some(session_id), Some(true))
+                })?;
                 break (machine, grant);
             }
-            ApiResponse::ConnectWait(ConnectWait::Rejected) => {
-                return Err("The customer did not authorize the connection.".into());
+            Ok(ApiResponse::ConnectWait(ConnectWait::Rejected)) => {
+                return Err(ConnectFail::new(
+                    FailKind::Refused,
+                    "wait",
+                    Some(session_id),
+                    Some(true),
+                ));
             }
-            ApiResponse::ConnectWait(ConnectWait::TimedOut) => {
-                return Err("No answer from the customer: request expired.".into());
+            Ok(ApiResponse::ConnectWait(ConnectWait::TimedOut)) => {
+                return Err(ConnectFail::new(
+                    FailKind::Expired,
+                    "wait",
+                    Some(session_id),
+                    Some(false),
+                ));
             }
-            _ => return Err("unexpected answer from the broker".into()),
+            Ok(_) => {
+                return Err(ConnectFail::new(
+                    FailKind::Uncertain,
+                    "wait",
+                    Some(session_id),
+                    None,
+                ));
+            }
         }
     };
     let io = client
         .open(session_id, Role::Technician.code(), token)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|_| {
+            ConnectFail::new(FailKind::Network, "channel", Some(session_id), Some(true))
+        })?;
     let crl_now = net.crl.snapshot();
     let me_id = PeerIdentity {
         anchor: &net.anchor,
@@ -227,14 +399,21 @@ pub async fn connect_for_window(
     };
     let channel = establish_on_relay(io, Role::Technician, session_id, &me_id, server_now(offset))
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|_| {
+            ConnectFail::new(FailKind::Uncertain, "channel", Some(session_id), Some(true))
+        })?;
     if !identita_coincide(
         &found.customer,
         &found.machine,
         &channel.peer.organization,
         &channel.peer.subject,
     ) {
-        return Err("identity rejected".into());
+        return Err(ConnectFail::new(
+            FailKind::Identity,
+            "channel",
+            Some(session_id),
+            Some(true),
+        ));
     }
     Ok(Accepted {
         channel,
@@ -713,5 +892,49 @@ fn claim(
         session: session.into(),
         nonce,
         fields,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample(kind: FailKind, consumed: Option<bool>) -> ConnectFail {
+        ConnectFail::new(
+            kind,
+            "wait",
+            Some([0x11, 0x22, 0x33, 0x44, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+            consumed,
+        )
+    }
+
+    #[test]
+    fn errori_dopo_invio_hanno_un_recupero_distinto() {
+        let refused = sample(FailKind::Refused, Some(true));
+        let expired = sample(FailKind::Expired, Some(false));
+        let network = sample(FailKind::Network, Some(false));
+        let config = sample(FailKind::Config, Some(false));
+        let uncertain = sample(FailKind::Uncertain, None);
+        assert!(refused.message("en").contains("new code"));
+        assert!(expired.message("en").contains("customer PC"));
+        assert!(!expired.message("en").contains("new code"));
+        assert!(!network.message("en").contains("new code"));
+        assert!(config.message("en").contains("settings"));
+        assert!(uncertain.message("it").contains("incerto"));
+        assert_ne!(refused.message("en"), expired.message("en"));
+        assert_ne!(network.message("en"), config.message("en"));
+    }
+
+    #[test]
+    fn copia_tecnica_senza_segreti() {
+        let fail = sample(FailKind::Network, Some(false));
+        let text = fail.technical();
+        assert!(text.contains("phase=wait"));
+        assert!(text.contains("request=11223344"));
+        assert!(text.contains("code_consumed=no"));
+        let lower = text.to_ascii_lowercase();
+        assert!(!lower.contains("pin"));
+        assert!(!lower.contains("token"));
+        assert!(!text.contains("K7M4"));
     }
 }

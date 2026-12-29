@@ -86,22 +86,27 @@ fn gui(args: &[String]) -> Result<(), String> {
         .and_then(|i| args.get(i + 1))
         .map(std::path::PathBuf::from)
         .unwrap_or_else(config::Config::default_path);
-    let cfg = config::Config::load(&path);
-    if let Ok(c) = &cfg {
-        let net = rete::Net::from_config(c)?;
-        let roots = match &c.chiave {
-            Some(p) => vec![p.clone()],
-            None => rete::candidate_roots(),
-        };
-        let found = rete::find_tech_keys(&roots);
-        if found.is_empty() {
-            return Err("Insert your TERS Industry key.".into());
-        }
-        // Una sola chiave si apre subito. Con più chiavi la finestra chiede quale usare.
-        if found.len() == 1 {
-            collega::open_tech(&found[0], &net)?;
-        }
-    }
+    let cfg = match config::Config::load(&path) {
+        Ok(c) => match rete::Net::from_config(&c) {
+            Ok(net) => {
+                let roots = match &c.chiave {
+                    Some(p) => vec![p.clone()],
+                    None => rete::candidate_roots(),
+                };
+                let found = rete::find_tech_keys(&roots);
+                if found.is_empty() {
+                    return Err("Insert your TERS Industry key.".into());
+                }
+                // Una sola chiave si apre subito. Con più chiavi la finestra chiede quale usare.
+                if found.len() == 1 {
+                    collega::open_tech(&found[0], &net)?;
+                }
+                Ok(c)
+            }
+            Err(e) => Err(e),
+        },
+        Err(e) => Err(e),
+    };
     let fonts =
         ters_industry_ui_common::system_fonts().ok_or("no system font found for the window")?;
     let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;

@@ -25,7 +25,7 @@ Un codice sbagliato, scaduto, già usato o di un cliente non autorizzato mostra 
 1. Chiave trovata da sola se ce n’è una. Con più chiavi la finestra chiede quale usare e non ne apre una in silenzio. Senza chiave valida il programma esce e non apre la finestra.
 2. Incolla il codice, anche su più righe, oppure apri un’immagine con il QR. Un vecchio invito e un’immagine senza codice hanno ciascuno un messaggio. Continua.
 3. Cliente trovato: la finestra dice se è una richiesta del cliente o l’invito di un collega, e mostra quanto manca alla scadenza secondo l’ora del server. Il nome e la macchina letti dal codice sono indicativi. Si parte dalla sola visione. Mouse e tastiera, o i file, si chiedono solo per questo cliente. Collegati o Annulla. Se il codice è scaduto, si chiede un codice nuovo.
-4. Attesa del permesso del cliente (2 minuti, Annulla). Il nome resta indicativo finché il certificato non è controllato. La richiesta mostra macchina, identificativo e tempo rimasto secondo il server. Durante l’attesa si può tornare a una sessione già aperta. Se il consenso arriva mentre si lavora altrove, la nuova sessione resta nella scheda Ready e si apre solo con un clic.
+4. Attesa del permesso del cliente (2 minuti, Annulla). Il nome resta indicativo finché il certificato non è controllato. La richiesta mostra macchina, identificativo e tempo rimasto secondo il server. Durante l’attesa si può tornare a una sessione già aperta. Se il consenso arriva mentre si lavora altrove, la nuova sessione resta nella scheda Ready e si apre solo con un clic. Se il collegamento fallisce dopo Collegati, la finestra distingue rifiuto, mancata risposta, rete, configurazione e stato incerto, e offre una copia tecnica senza codice, token o PIN.
 5. Sessione: cliente e macchina confermati dal certificato, schermo del cliente, chat a destra, file, Termina. Se il certificato non coincide con il nome del codice, la sessione non si apre e si chiede un codice nuovo. Nella colonna della chat compare il codice di invito per un collega. Il collega scrive quel codice, non il codice già usato dal cliente.
 6. Fine: riepilogo e modulo del rapporto PDF.
 
@@ -65,7 +65,7 @@ Segni sullo schermo del tecnico (restano su questo PC):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `6778476da2b1b68cbe87a6cc9ddaa2e069398a20035904316fbb2e53f57fd25a`
+- Impronta dei sorgenti: `9ab5eed62e13cfc3c9be25a8f36aa7a2fe55b5ed27ba1808d62317831f2541e0`
 - Sorgenti: `crates/ui-tech`
 - Programmi: `ters-industry-technician`
 

@@ -28,7 +28,7 @@ const PING_EVERY: Duration = Duration::from_secs(30);
 enum Msg {
     KeyOpened(Result<collega::OpenTech, String>),
     LookedUp(Result<Found, String>),
-    Requested(Result<Box<Accepted>, String>),
+    Requested(Result<Box<Accepted>, collega::ConnectFail>),
     Notes([u8; 16], Vec<String>),
     Ping(Result<u64, String>),
     QrRead(Result<String, String>),
@@ -189,6 +189,8 @@ pub struct TechApp {
     held: Option<HeldWait>,
     /// Sessione della richiesta ancora sulla schermata di attesa.
     wait_session: Option<[u8; 16]>,
+    /// Ultimo errore dopo Collegati, per la copia tecnica.
+    last_fail: Option<collega::ConnectFail>,
 }
 
 impl TechApp {
@@ -240,6 +242,7 @@ impl TechApp {
             last_requested: Profile::VIEW_ONLY,
             held: None,
             wait_session: None,
+            last_fail: None,
         };
         app.scan_keys();
         app.try_open();
@@ -591,7 +594,7 @@ impl TechApp {
     }
 
     /// Fine della richiesta: sessione aperta oppure ritorno al codice.
-    fn requested(&mut self, r: Result<Box<Accepted>, String>) {
+    fn requested(&mut self, r: Result<Box<Accepted>, collega::ConnectFail>) {
         let (machine, customer) = if let Phase::Waiting {
             machine, customer, ..
         } = &self.phase
@@ -605,25 +608,27 @@ impl TechApp {
         let (acc, id, cfg) = match (r, self.identity.clone(), self.cfg.clone()) {
             (Ok(acc), Some(id), Some(cfg)) => (acc, id, cfg),
             (Err(e), _, _) => {
-                if e != "cancelled" {
+                let text = e.message(&self.ui_lang);
+                if e.kind != collega::FailKind::Cancelled {
                     self.remember(&cronologia::Entry {
                         when: rete_now(),
                         customer,
                         machine,
                         seconds: 0,
                         perms: String::new(),
-                        result: e.trim_end_matches('.').to_string(),
+                        result: text.trim_end_matches('.').to_string(),
                         outcome: Outcome::Failed,
                     });
                 }
+                self.last_fail = Some(e);
                 if self.held.is_some() && matches!(self.phase, Phase::Session(..)) {
                     if let Some(held) = &mut self.held {
-                        held.error = Some(e);
+                        held.error = Some(text);
                         held.ready = false;
                     }
                 } else {
                     self.held = None;
-                    self.phase = self.ready_phase(Some(e), String::new());
+                    self.phase = self.ready_phase(Some(text), String::new());
                 }
                 return;
             }
@@ -1591,11 +1596,13 @@ impl TechApp {
 
     fn draw_ready(&mut self, ui: &mut egui::Ui) {
         let looking = matches!(self.phase, Phase::Ready { looking: true, .. });
+        let fail = self.last_fail.clone();
+        let lang = self.ui_lang.clone();
         let Phase::Ready { code, error, .. } = &mut self.phase else {
             return;
         };
         ui.label(bold(
-            if self.ui_lang == "it" {
+            if lang == "it" {
                 "Incolla il codice o apri un'immagine"
             } else {
                 "Paste the code or open an image"
@@ -1605,9 +1612,19 @@ impl TechApp {
         ui.add_space(8.0);
         if let Some(e) = error {
             ui.label(
-                RichText::new(Self::window_error(self.ui_lang.as_str(), e))
-                    .color(theme::DANGER_TEXT()),
+                RichText::new(Self::window_error(lang.as_str(), e)).color(theme::DANGER_TEXT()),
             );
+            if let Some(fail) = &fail
+                && ui
+                    .button(if lang == "it" {
+                        "Copia i dettagli tecnici"
+                    } else {
+                        "Copy technical details"
+                    })
+                    .clicked()
+            {
+                ui.ctx().copy_text(fail.technical());
+            }
         }
         let enter = ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
         let r = ui.add(
