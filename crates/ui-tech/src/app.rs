@@ -32,6 +32,21 @@ enum Msg {
     Notes([u8; 16], Vec<String>),
     Ping(Result<u64, String>),
     QrRead(Result<String, String>),
+    WaitId([u8; 16]),
+}
+
+/// Richiesta in corso mentre il tecnico lavora su un'altra macchina.
+struct HeldWait {
+    machine: String,
+    customer: String,
+    cancel: Arc<AtomicBool>,
+    session: Option<[u8; 16]>,
+    ready: bool,
+    error: Option<String>,
+    /// Scarto tra l'ora del server e quella di questo PC.
+    offset: i64,
+    /// Istante di invio, ora del server.
+    sent_server: u64,
 }
 
 /// Una sessione aperta in una scheda.
@@ -79,6 +94,8 @@ enum Phase {
         sent_at: Option<Instant>,
         cancel: Arc<AtomicBool>,
         customer: String,
+        offset: i64,
+        sent_server: u64,
     },
     /// Sessione (anche chiusa, finché il tecnico non sceglie).
     Session(Box<Viewer>, [u8; 16]),
@@ -102,6 +119,20 @@ pub(crate) fn indice_chiave(found: &[PathBuf], path: &std::path::Path) -> Option
 /// D41: nessuna durata di inattività chiude la sessione.
 pub(crate) fn inattivita_chiude(_secondi: u64) -> bool {
     false
+}
+
+/// Secondi rimasti per il consenso, con l'ora del server.
+pub(crate) fn attesa_rimasta(sent_server: u64, local: u64, offset: i64) -> u64 {
+    crate::codice::secondi_rimasti(
+        sent_server.saturating_add(ANSWER_TIME.as_secs()),
+        local,
+        offset,
+    )
+}
+
+/// Durante l'attesa si può tornare a una sessione già aperta.
+pub(crate) fn ripresa_durante_attesa(_in_attesa: bool, schede: usize) -> bool {
+    schede > 0
 }
 
 /// Con la console bloccata i dati del cliente non si mostrano.
@@ -154,6 +185,10 @@ pub struct TechApp {
     ask_files: bool,
     /// Permessi dell'ultima richiesta, per confrontarli con quelli concessi.
     last_requested: Profile,
+    /// Richiesta lasciata in corso mentre si guarda un'altra sessione.
+    held: Option<HeldWait>,
+    /// Sessione della richiesta ancora sulla schermata di attesa.
+    wait_session: Option<[u8; 16]>,
 }
 
 impl TechApp {
@@ -203,6 +238,8 @@ impl TechApp {
             ask_control: false,
             ask_files: false,
             last_requested: Profile::VIEW_ONLY,
+            held: None,
+            wait_session: None,
         };
         app.scan_keys();
         app.try_open();
@@ -541,19 +578,30 @@ impl TechApp {
                 }
                 Msg::Ping(r) => self.ping = Some(r),
                 Msg::QrRead(r) => self.qr_read(r),
+                Msg::WaitId(id) => {
+                    if let Phase::Waiting { .. } = self.phase {
+                        self.wait_session = Some(id);
+                    }
+                    if let Some(held) = &mut self.held {
+                        held.session = Some(id);
+                    }
+                }
             }
         }
     }
 
     /// Fine della richiesta: sessione aperta oppure ritorno al codice.
     fn requested(&mut self, r: Result<Box<Accepted>, String>) {
-        let Phase::Waiting {
+        let (machine, customer) = if let Phase::Waiting {
             machine, customer, ..
         } = &self.phase
-        else {
+        {
+            (machine.clone(), customer.clone())
+        } else if let Some(held) = &self.held {
+            (held.machine.clone(), held.customer.clone())
+        } else {
             return;
         };
-        let (machine, customer) = (machine.clone(), customer.clone());
         let (acc, id, cfg) = match (r, self.identity.clone(), self.cfg.clone()) {
             (Ok(acc), Some(id), Some(cfg)) => (acc, id, cfg),
             (Err(e), _, _) => {
@@ -568,7 +616,15 @@ impl TechApp {
                         outcome: Outcome::Failed,
                     });
                 }
-                self.phase = self.ready_phase(Some(e), String::new());
+                if self.held.is_some() && matches!(self.phase, Phase::Session(..)) {
+                    if let Some(held) = &mut self.held {
+                        held.error = Some(e);
+                        held.ready = false;
+                    }
+                } else {
+                    self.held = None;
+                    self.phase = self.ready_phase(Some(e), String::new());
+                }
                 return;
             }
             _ => return,
@@ -709,7 +765,63 @@ impl TechApp {
             let _ = tx.send(Msg::Notes(session_id, notes));
             ctx.request_repaint();
         });
-        self.show_session(viewer, session_id);
+        if self.held.is_some() && !matches!(self.phase, Phase::Waiting { .. }) {
+            viewer.park();
+            self.tabs.push(LiveTab {
+                machine: format!("{} · Ready", viewer.machine_name()),
+                session: session_id,
+                viewer,
+            });
+            if let Some(held) = &mut self.held {
+                held.ready = true;
+                held.session = Some(session_id);
+            }
+        } else {
+            self.held = None;
+            self.wait_session = None;
+            self.show_session(viewer, session_id);
+        }
+    }
+
+    fn draw_held(&mut self, ui: &mut egui::Ui) {
+        let Some(held) = &self.held else {
+            return;
+        };
+        let left = Duration::from_secs(attesa_rimasta(
+            held.sent_server,
+            ters_industry_transport::client_api::server_now(0),
+            held.offset,
+        ));
+        let id = held
+            .session
+            .map(|s| format!("{:02x}{:02x}{:02x}{:02x}", s[0], s[1], s[2], s[3]))
+            .unwrap_or_else(|| "…".into());
+        let state = if let Some(err) = &held.error {
+            err.clone()
+        } else if held.ready {
+            self.tx_ui(
+                "Ready. Open it from the tab.",
+                "Pronta. Aprilo dalla scheda.",
+            )
+            .to_string()
+        } else {
+            format!("{} {}", self.tx_ui("Waiting", "In attesa"), clock(left))
+        };
+        let machine = held.machine.clone();
+        let cancel = held.cancel.clone();
+        let ready = held.ready;
+        egui::Panel::top("richiesta-in-corso").show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(format!("{machine} · {id} · {state}"));
+                if !ready
+                    && ui
+                        .button(self.tx_ui("Cancel request", "Annulla richiesta"))
+                        .clicked()
+                {
+                    cancel.store(true, Ordering::Relaxed);
+                }
+            });
+        });
     }
 
     /// Porta una sessione in primo piano, con il suo nome nel titolo.
@@ -862,6 +974,12 @@ impl TechApp {
         let _ = net.reload_crl(&cfg.revoche);
         let net = net.clone();
         let cancel = Arc::new(AtomicBool::new(false));
+        self.wait_session = None;
+        self.held = None;
+        let offset = match &self.phase {
+            Phase::Found { found, .. } => found.offset,
+            _ => return,
+        };
         let Phase::Found { found, .. } = std::mem::replace(
             &mut self.phase,
             Phase::Waiting {
@@ -869,6 +987,8 @@ impl TechApp {
                 sent_at: Some(Instant::now()),
                 cancel: cancel.clone(),
                 customer: String::new(),
+                offset,
+                sent_server: ters_industry_transport::client_api::server_now(offset),
             },
         ) else {
             return;
@@ -890,7 +1010,18 @@ impl TechApp {
         let ctx = self.ctx.clone();
         let busy = self.busy.clone();
         self.rt.spawn(async move {
-            let r = collega::connect_for_window(&net, &open, &found, &cancel, requested).await;
+            let (id_tx, id_rx) = std::sync::mpsc::channel();
+            let tx_id = tx.clone();
+            let ctx_id = ctx.clone();
+            std::thread::spawn(move || {
+                if let Ok(id) = id_rx.recv() {
+                    let _ = tx_id.send(Msg::WaitId(id));
+                    ctx_id.request_repaint();
+                }
+            });
+            let r =
+                collega::connect_for_window(&net, &open, &found, &cancel, requested, Some(id_tx))
+                    .await;
             drop(busy);
             let _ = tx.send(Msg::Requested(r.map(Box::new)));
             ctx.request_repaint();
@@ -1652,12 +1783,22 @@ impl TechApp {
             sent_at,
             cancel,
             customer,
+            offset,
+            sent_server,
             ..
         } = &self.phase
         else {
             return;
         };
-        let left = sent_at.map_or(ANSWER_TIME, |t| ANSWER_TIME.saturating_sub(t.elapsed()));
+        let left = if *sent_server == 0 {
+            sent_at.map_or(ANSWER_TIME, |t| ANSWER_TIME.saturating_sub(t.elapsed()))
+        } else {
+            Duration::from_secs(attesa_rimasta(
+                *sent_server,
+                ters_industry_transport::client_api::server_now(0),
+                *offset,
+            ))
+        };
         ui.vertical_centered(|ui| {
             ui.label(bold(
                 if self.ui_lang == "it" {
@@ -1677,6 +1818,20 @@ impl TechApp {
             );
             ui.label(RichText::new(customer).color(theme::MUTED()));
             ui.label(RichText::new(machine).color(theme::MUTED()));
+            if let Some(id) = self.wait_session {
+                ui.label(
+                    RichText::new(format!(
+                        "{} {:02x}{:02x}{:02x}{:02x}",
+                        self.tx_ui("Request", "Richiesta"),
+                        id[0],
+                        id[1],
+                        id[2],
+                        id[3]
+                    ))
+                    .small()
+                    .color(theme::MUTED()),
+                );
+            }
         });
         ui.add_space(10.0);
         let m = if machine.is_empty() {
@@ -2028,10 +2183,18 @@ impl eframe::App for TechApp {
                 && i < self.tabs.len()
             {
                 let next = self.tabs.remove(i);
+                if self
+                    .held
+                    .as_ref()
+                    .is_some_and(|h| h.ready && h.session == Some(next.session))
+                {
+                    self.held = None;
+                }
                 self.park_session();
                 self.show_session(next.viewer, next.session);
                 return;
             }
+            self.draw_held(ui);
             if let Phase::Session(v, _) = &mut self.phase {
                 match v.draw(ui) {
                     Some(EndChoice::New) => {
@@ -2062,14 +2225,13 @@ impl eframe::App for TechApp {
         if !self.tabs.is_empty() {
             let mut resume = None;
             let waiting = matches!(self.phase, Phase::Waiting { .. });
+            let can_resume = ripresa_durante_attesa(waiting, self.tabs.len());
             egui::Panel::top("schede-sessioni-parcheggio").show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label("Open sessions:");
                     for (i, tab) in self.tabs.iter().enumerate() {
-                        // Durante una richiesta si resta qui: la risposta del
-                        // cliente non saprebbe dove aprirsi.
                         if ui
-                            .add_enabled(!waiting, egui::Button::selectable(false, tab.label()))
+                            .add_enabled(can_resume, egui::Button::selectable(false, tab.label()))
                             .clicked()
                         {
                             resume = Some(i);
@@ -2080,6 +2242,26 @@ impl eframe::App for TechApp {
             if let Some(i) = resume
                 && i < self.tabs.len()
             {
+                if let Phase::Waiting {
+                    machine,
+                    cancel,
+                    customer,
+                    offset,
+                    sent_server,
+                    ..
+                } = &self.phase
+                {
+                    self.held = Some(HeldWait {
+                        machine: machine.clone(),
+                        customer: customer.clone(),
+                        cancel: cancel.clone(),
+                        session: self.wait_session,
+                        ready: false,
+                        error: None,
+                        offset: *offset,
+                        sent_server: *sent_server,
+                    });
+                }
                 let tab = self.tabs.remove(i);
                 self.show_session(tab.viewer, tab.session);
                 return;
@@ -2089,6 +2271,9 @@ impl eframe::App for TechApp {
             && ui.ctx().input(|i| i.viewport().close_requested())
         {
             cancel.store(true, Ordering::Relaxed);
+        }
+        if self.held.is_some() && !matches!(self.phase, Phase::Session(..)) {
+            self.draw_held(ui);
         }
         if !matches!(self.phase, Phase::Setup(_)) && ui.available_width() >= 640.0 {
             self.rail(ui);
@@ -2248,5 +2433,20 @@ mod tests {
         assert!(super::dati_visibili(true, false));
         assert!(!super::dati_visibili(false, false));
         assert!(!super::blocco_chiude_sessione());
+    }
+
+    #[test]
+    fn attesa_usa_ora_del_server() {
+        // Il PC è avanti o indietro: conta solo l'ora del server.
+        assert_eq!(super::attesa_rimasta(1_000, 1_030, -30), 120);
+        assert_eq!(super::attesa_rimasta(1_000, 970, 30), 120);
+        assert_eq!(super::attesa_rimasta(1_000, 1_090, 0), 30);
+        assert_eq!(super::attesa_rimasta(1_000, 1_200, 0), 0);
+    }
+
+    #[test]
+    fn attesa_non_blocca_le_altre_sessioni() {
+        assert!(super::ripresa_durante_attesa(true, 1));
+        assert!(!super::ripresa_durante_attesa(true, 0));
     }
 }

@@ -125,6 +125,7 @@ pub async fn connect_for_window(
     found: &Found,
     cancel: &std::sync::atomic::AtomicBool,
     requested: ters_industry_proto::Profile,
+    started: Option<std::sync::mpsc::Sender<[u8; 16]>>,
 ) -> Result<Accepted, String> {
     let client = net.client()?;
     let mut api = client
@@ -151,6 +152,9 @@ pub async fn connect_for_window(
     )
     .await
     .map_err(|_| "Invalid code. Check it or ask for a new one.".to_string())?;
+    if let Some(tx) = &started {
+        let _ = tx.send(session_id);
+    }
     let (machine, grant) = loop {
         if cancel.load(std::sync::atomic::Ordering::Relaxed) {
             let _ = call(&mut api, &ApiRequest::ConnectCancel { token, session_id }).await;

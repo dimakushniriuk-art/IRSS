@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **T09**
+Ultimo punto finito: **T11**
 Punto in corso: **6.3**
-Prossima azione precisa: T11, attesa senza bloccare le altre macchine.
+Prossima azione precisa: T12, errori con il passo per ripartire.
 
 Niente segreti in questo file.
 
@@ -95,7 +95,8 @@ Niente segreti in questo file.
 | T07 | fatto | | finestra su Xvfb: prima del collegamento «Name from the code, not yet checked»; in sessione «Cliente C07 · MAC-C07» con «Confirmed»; `nome_previsto_e_verificato_devono_coincidere`, `nome_rifiutato_chiede_un_codice_nuovo` | Il nome del codice è indicativo. In sessione valgono cliente e macchina del certificato. Se non coincidono, la sessione non si apre e si chiede un codice nuovo |
 | T08 | fatto | | finestra su Xvfb: cliente A con mouse e file; cliente B con le due caselle spente; richiesta «Il tecnico chiede: schermo»; sola visione, comandi e file indisponibili; `permessi_del_cliente_successivo_ripartono_spenti`, `consenso_non_supera_quanto_chiesto`, `consenso_oltre_il_chiesto_si_rifiuta` | Ogni cliente riparte dalla sola visione. Il consenso non supera quanto chiesto |
 | T09 | fatto | | finestra su Xvfb: codice su due righe; QR da immagine; immagine senza QR; vecchio invito; scadenza «The code expires in 59:23» con l’ora del server; `codice_su_piu_righe_e_invito_vecchio`, `orologio_del_pc_non_cambia_la_scadenza_del_server`, `qr_valido_e_immagine_senza_qr`, `codice_durante_la_sessione_e_invito_del_collega` | Incolla e immagine nello stesso riquadro. La cronologia non tiene il codice. L’orologio del PC non decide la scadenza |
-| 6.3 | in corso | | | Restano T11, T12, T17–T24, T26, T27, T29, T30, T32, T35–T39, T41–T46 |
+| T11 | fatto | | finestra su Xvfb con due clienti: durante l’attesa di B si torna a A e si scrive in chat; all’accettazione di B il titolo resta su A e la scheda di B dice Ready; apertura solo dal clic; `attesa_usa_ora_del_server`, `attesa_non_blocca_le_altre_sessioni` | La richiesta in corso ha macchina, identificativo, stato e tempo rimasto secondo il server. Il consenso arrivato altrove non sposta il fuoco |
+| 6.3 | in corso | | | Restano T12, T17–T24, T26, T27, T29, T30, T32, T35–T39, T41–T46 |
 | 6.4 | da fare | | | B08, B09, B11–B13, B16–B19, B23–B31, B33, B34, B39, B42–B45, B49, B50 |
 | 7.1 | da fare | | | |
 | 7.2 | da fare | | | |
