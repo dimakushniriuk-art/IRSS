@@ -80,16 +80,16 @@ mod tests {
     fn invitato_e_responsabile_hanno_etichette_diverse() {
         let it = testi::ui("it");
         assert_eq!(
-            etichetta_azione("Bruno L", "Elena B", 3, &it),
+            etichetta_azione("Bruno L", "Elena B", 3, it),
             "Rimuovi questa persona"
         );
         assert_eq!(
-            etichetta_azione("Elena B", "Elena B", 3, &it),
+            etichetta_azione("Elena B", "Elena B", 3, it),
             "Termina per tutti (3)"
         );
         let en = testi::ui("en");
         assert_eq!(
-            etichetta_azione("Elena B", "Elena B", 2, &en),
+            etichetta_azione("Elena B", "Elena B", 2, en),
             "End for everyone (2)"
         );
     }

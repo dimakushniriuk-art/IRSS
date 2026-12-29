@@ -1491,6 +1491,7 @@ fn open_receive_folder(path: &std::path::Path) {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod bar_tests {
     use super::rec_bar_shown;
 

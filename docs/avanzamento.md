@@ -10,7 +10,8 @@ Niente segreti in questo file.
 
 | Punto | Stato | Commit | Prova eseguita | Note |
 |---|---|---|---|---|
-| 2D CI servizi | fatto | d2337b4 | gruppo `servizi` su `d2337b4`: 5 prove servizio, Consenti avviata, clic simulato rifiutato, percorso ok, remove senza servizi rimasti | Il clic vero resta C1E.6. Su `ae4e9b1` il gruppo non è ripartito: sul push gira solo `leggeri` |
+| 2D CI servizi | fatto | d2337b4 | gruppo `servizi` su `d2337b4`: 5 prove servizio, Consenti avviata, clic simulato rifiutato, percorso ok, remove senza servizi rimasti | Il clic vero resta C1E.6. Gruppo `check` su `d2337b4`: clippy `-D warnings` |
+| 2D CI check | parziale | d2337b4 | gruppo `check` su `d2337b4`: clippy senza sim-usb, `needless_borrow` e `expect_used` | Clippy corretto in locale. Gruppo da rilanciare |
 | 2D C1E.6 clic vero | serve Dima | | | Collaudo sul PC |
 | 2D C1E.3 tocco | serve Dima | | | Se il tocco è marcato iniettato, annotare; non si indebolisce il rifiuto |
 | 0.1 | parziale | a908383 | CI #225 su `94ca7fd`: solo `leggeri` verde; check, servizi, telefono, traduzione, pacchetto saltati | `servizi` a mano: dispatch HTTP 403, da rilanciare |
