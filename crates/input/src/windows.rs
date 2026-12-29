@@ -149,6 +149,7 @@ fn key(k: KeyCode) -> enigo::Key {
             NamedKey::Ctrl => E::Control,
             NamedKey::Shift => E::Shift,
             NamedKey::Alt => E::Alt,
+            NamedKey::Meta => E::Meta,
         },
     }
 }

@@ -22,6 +22,40 @@ pub fn aiuto_ammesso(consenso_completo: bool) -> bool {
     consenso_completo
 }
 
+/// Stato dei modificatori iniettati dal tecnico.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct TastiTecnico {
+    /// Ctrl premuto dal tecnico.
+    pub ctrl: bool,
+    /// Maiusc premuto dal tecnico.
+    pub shift: bool,
+}
+
+impl TastiTecnico {
+    /// Aggiorna lo stato. Vero se questo evento completerebbe Ctrl+Maiusc+F12.
+    pub fn stop_dal_tecnico(&mut self, ev: &InputEvent) -> bool {
+        let InputEvent::Key { key, down } = ev else {
+            return false;
+        };
+        match key {
+            ters_industry_input::KeyCode::Named(ters_industry_input::NamedKey::Ctrl) => {
+                self.ctrl = *down;
+                false
+            }
+            ters_industry_input::KeyCode::Named(ters_industry_input::NamedKey::Shift) => {
+                self.shift = *down;
+                false
+            }
+            ters_industry_input::KeyCode::Named(ters_industry_input::NamedKey::F(12))
+                if *down && self.ctrl && self.shift =>
+            {
+                true
+            }
+            _ => false,
+        }
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -50,5 +84,31 @@ mod tests {
         assert!(comando_da_tubo(MSG_COMANDO, b"non-cbor").is_err());
         assert!(!aiuto_ammesso(false));
         assert!(aiuto_ammesso(true));
+    }
+
+    #[test]
+    fn combinazione_stop_del_tecnico_si_scarta() {
+        let mut t = TastiTecnico::default();
+        let ctrl = InputEvent::Key {
+            key: ters_industry_input::KeyCode::Named(ters_industry_input::NamedKey::Ctrl),
+            down: true,
+        };
+        let shift = InputEvent::Key {
+            key: ters_industry_input::KeyCode::Named(ters_industry_input::NamedKey::Shift),
+            down: true,
+        };
+        let f12 = InputEvent::Key {
+            key: ters_industry_input::KeyCode::Named(ters_industry_input::NamedKey::F(12)),
+            down: true,
+        };
+        assert!(!t.stop_dal_tecnico(&ctrl));
+        assert!(!t.stop_dal_tecnico(&shift));
+        assert!(t.stop_dal_tecnico(&f12));
+        let meta = InputEvent::Key {
+            key: ters_industry_input::KeyCode::Named(ters_industry_input::NamedKey::Meta),
+            down: true,
+        };
+        assert!(!t.stop_dal_tecnico(&meta));
+        assert!(comando_da_tubo(MSG_COMANDO, &meta.to_bytes()).is_ok());
     }
 }

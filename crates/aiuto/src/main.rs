@@ -58,6 +58,7 @@ mod windows_run {
         std::thread::spawn(move || cattura(tx));
         let mut gate = InputGate::new(Profile::FULL);
         let mut inj = WindowsInjector::new().map_err(|e| e.to_string())?;
+        let mut tasti = ters_industry_aiuto::TastiTecnico::default();
         let mut asm = AssemblaTubo::aiuto();
         loop {
             if let Ok(n) = tubo.disponibili()
@@ -78,6 +79,9 @@ mod windows_run {
                             let Ok(ev) = comando_da_tubo(tipo, &payload) else {
                                 continue;
                             };
+                            if tasti.stop_dal_tecnico(&ev) {
+                                continue;
+                            }
                             if let Ok(ok) = gate.check(ev, Instant::now()) {
                                 let _ = inj.inject(&ok);
                             }

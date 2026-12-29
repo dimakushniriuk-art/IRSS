@@ -796,6 +796,7 @@ fn map_key(key: egui::Key, with_command: bool) -> Option<KeyCode> {
         K::F10 => NamedKey::F(10),
         K::F11 => NamedKey::F(11),
         K::F12 => NamedKey::F(12),
+        K::SuperLeft | K::SuperRight => NamedKey::Meta,
         other => {
             let name = other.name();
             let mut chars = name.chars();

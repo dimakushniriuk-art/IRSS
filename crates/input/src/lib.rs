@@ -57,7 +57,7 @@ pub enum Button {
     Middle,
 }
 
-/// Tasti speciali consentiti. Il tasto Windows non c'è di proposito.
+/// Tasti speciali consentiti, compreso il tasto Windows dopo il consenso completo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[allow(missing_docs)]
 pub enum NamedKey {
@@ -81,6 +81,8 @@ pub enum NamedKey {
     Ctrl,
     Shift,
     Alt,
+    /// Tasto Windows / Super.
+    Meta,
 }
 
 /// Un tasto: speciale o carattere.
@@ -495,6 +497,18 @@ mod tests {
         };
         let back = InputEvent::from_bytes(&ev.to_bytes()).unwrap();
         assert_eq!(g.check(back, Instant::now()).unwrap(), ev);
+    }
+
+    #[test]
+    fn tasto_windows_passa() {
+        let mut g = InputGate::new(full());
+        let ev = InputEvent::Key {
+            key: KeyCode::Named(NamedKey::Meta),
+            down: true,
+        };
+        assert_eq!(g.check(ev.clone(), Instant::now()).unwrap(), ev);
+        let back = InputEvent::from_bytes(&ev.to_bytes()).unwrap();
+        assert_eq!(back, ev);
     }
 
     #[test]

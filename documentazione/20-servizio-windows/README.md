@@ -26,7 +26,7 @@ La finestra Consenti (Allow / Deny, nome dal certificato) si apre dal servizio. 
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `1af7bccb24b520b7b4e0971117ab1e285931a62e7a101d427a188a0a9d594fa1`
+- Impronta dei sorgenti: `218bedaeeefe0d8e32685b923e8aa5d06234b424d224072e977ba85629c3935a`
 - Sorgenti: `crates/servizio`, `crates/rete`, `crates/sessione-nt`, `crates/aiuto`
 - Programmi: `ters-industry-servizio`, `ters-industry-rete`, `ters-industry-aiuto`
 
