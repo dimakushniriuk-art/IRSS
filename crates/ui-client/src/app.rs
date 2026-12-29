@@ -1212,9 +1212,9 @@ mod tests {
 
     #[test]
     fn codice_a_righe_senza_perdere_caratteri() {
-        let code = "IRSS1-ABCDEFGHIJ";
-        let g = grouped(code, 6);
-        assert_eq!(g, "IRSS1-\nABCDEF\nGHIJ");
+        let code = "K7M4X9PR";
+        let g = grouped(code, 4);
+        assert_eq!(g, "K7M4\nX9PR");
         assert_eq!(g.replace('\n', ""), code);
     }
 }

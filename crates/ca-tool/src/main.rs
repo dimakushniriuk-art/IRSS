@@ -20,17 +20,17 @@ const HELP: &str = "ters-industry-ca-tool: CA TERS Industry di sviluppo
 
 Comandi:
   init --ca DIR --dev                     crea la CA di sviluppo
-  prepara-chiavetta --usb DIR --seriale S --pin P
+  prepara-chiavetta --usb DIR --seriale S
                                           crea una chiave simulata sulla chiavetta (feature sim-usb)
-  emetti-macchina --ca DIR --usb DIR --pin P --macchina ID --cliente NOME [--giorni N]
+  emetti-macchina --ca DIR --usb DIR --macchina ID --cliente NOME [--giorni N]
                                           firma il certificato della macchina e lo scrive sulla chiavetta
-  emetti-tecnico --ca DIR --usb DIR --pin P --nome NOME --ruolo RUOLO --clienti \"A,B\" [--giorni N]
+  emetti-tecnico --ca DIR --usb DIR --nome NOME --ruolo RUOLO --clienti \"A,B\" [--giorni N]
                                           firma il certificato del tecnico (chiave simulata al posto di FIDO2)
-  emetti-amministratore --ca DIR --usb DIR --pin P --nome NOME [--giorni N]
+  emetti-amministratore --ca DIR --usb DIR --nome NOME [--giorni N]
                                           firma il certificato dell'amministratore della console
-  rinnova --ca DIR --usb DIR --pin P [--giorni N]
+  rinnova --ca DIR --usb DIR [--giorni N]
                                           riemette il certificato della stessa chiave
-  riserva --ca DIR --usb DIR --pin P --usb-riserva DIR --pin-riserva P [--giorni N]
+  riserva --ca DIR --usb DIR --usb-riserva DIR [--giorni N]
                                           emette un secondo certificato per lo stesso soggetto, su un'altra chiave
   postazione --ca DIR --dev [--elenco]    menu della postazione CA (separata dal centralino)
   revoca --ca DIR [--seriale HEX]         aggiunge un seriale revocato (opzionale) e riemette l'elenco di revoca
@@ -242,8 +242,8 @@ mod sim {
 
     pub fn provision(args: &[String]) -> Result<(), String> {
         let usb = PathBuf::from(req(args, "--usb")?);
-        let k = SimUsbKey::provision(&usb, &req(args, "--seriale")?, &req(args, "--pin")?)
-            .map_err(|e| e.to_string())?;
+        let k =
+            SimUsbKey::provision(&usb, &req(args, "--seriale")?, "").map_err(|e| e.to_string())?;
         println!(
             "Chiave SIMULATA creata su {} (seriale {}, id {}). Solo per sviluppo.",
             usb.display(),
@@ -305,7 +305,7 @@ mod sim {
         let dir = PathBuf::from(req(args, "--ca")?);
         let ca = load_ca(&dir)?;
         let usb = PathBuf::from(req(args, "--usb")?);
-        let key = SimUsbKey::open(&usb, &req(args, "--pin")?).map_err(|e| e.to_string())?;
+        let key = SimUsbKey::open_without_pin(&usb).map_err(|e| e.to_string())?;
         let days: u64 = opt(args, "--giorni")
             .map(|d| d.parse().map_err(|_| "--giorni non valido".to_string()))
             .transpose()?
@@ -385,7 +385,7 @@ mod sim {
 
     pub fn renew(args: &[String]) -> Result<(), String> {
         let usb = PathBuf::from(req(args, "--usb")?);
-        let key = SimUsbKey::open(&usb, &req(args, "--pin")?).map_err(|e| e.to_string())?;
+        let key = SimUsbKey::open_without_pin(&usb).map_err(|e| e.to_string())?;
         let dir = PathBuf::from(req(args, "--ca")?);
         let (kind, body) = read_any_cert(&dir, &load_ca(&dir)?, &key)?;
         let days = opt(args, "--giorni").unwrap_or_else(|| {
@@ -427,19 +427,16 @@ mod sim {
 
     pub fn spare(args: &[String]) -> Result<(), String> {
         let usb = PathBuf::from(req(args, "--usb")?);
-        let key = SimUsbKey::open(&usb, &req(args, "--pin")?).map_err(|e| e.to_string())?;
+        let key = SimUsbKey::open_without_pin(&usb).map_err(|e| e.to_string())?;
         let dir = PathBuf::from(req(args, "--ca")?);
         let (kind, body) = read_any_cert(&dir, &load_ca(&dir)?, &key)?;
         let spare_usb = req(args, "--usb-riserva")?;
-        let spare_pin = req(args, "--pin-riserva")?;
         let mut forwarded = vec![
             "riserva".into(),
             "--ca".into(),
             req(args, "--ca")?,
             "--usb".into(),
             spare_usb,
-            "--pin".into(),
-            spare_pin,
         ];
         if let Some(d) = opt(args, "--giorni") {
             forwarded.push("--giorni".into());
@@ -535,8 +532,6 @@ fn station(args: &[String]) -> Result<(), String> {
                 cmd.extend([
                     "--usb".into(),
                     ask("chiavetta")?,
-                    "--pin".into(),
-                    ask("PIN")?,
                     "--macchina".into(),
                     ask("macchina")?,
                     "--cliente".into(),
@@ -549,8 +544,6 @@ fn station(args: &[String]) -> Result<(), String> {
                 cmd.extend([
                     "--usb".into(),
                     ask("chiavetta")?,
-                    "--pin".into(),
-                    ask("PIN")?,
                     "--nome".into(),
                     ask("nome")?,
                     "--ruolo".into(),
@@ -565,8 +558,6 @@ fn station(args: &[String]) -> Result<(), String> {
                 cmd.extend([
                     "--usb".into(),
                     ask("chiavetta")?,
-                    "--pin".into(),
-                    ask("PIN")?,
                     "--nome".into(),
                     ask("nome")?,
                 ]);
@@ -574,12 +565,7 @@ fn station(args: &[String]) -> Result<(), String> {
             }
             "4" => {
                 cmd[0] = "rinnova".into();
-                cmd.extend([
-                    "--usb".into(),
-                    ask("chiavetta")?,
-                    "--pin".into(),
-                    ask("PIN")?,
-                ]);
+                cmd.extend(["--usb".into(), ask("chiavetta")?]);
                 run(&cmd)
             }
             "5" => {
@@ -587,12 +573,8 @@ fn station(args: &[String]) -> Result<(), String> {
                 cmd.extend([
                     "--usb".into(),
                     ask("chiavetta attuale")?,
-                    "--pin".into(),
-                    ask("PIN attuale")?,
                     "--usb-riserva".into(),
                     ask("chiavetta di riserva")?,
-                    "--pin-riserva".into(),
-                    ask("PIN di riserva")?,
                 ]);
                 run(&cmd)
             }
@@ -809,15 +791,8 @@ mod prove {
     use ters_industry_hwkey_client::sim::SimUsbKey;
     use ters_industry_proto::Certificate;
 
-    fn pin_prova() -> String {
-        let mut b = [0u8; 4];
-        ters_industry_core_crypto::random_bytes(&mut b).unwrap();
-        format!("{:06}", u32::from_le_bytes(b) % 1_000_000)
-    }
-
     struct Banco {
         dir: PathBuf,
-        pin: String,
     }
 
     impl Banco {
@@ -825,10 +800,7 @@ mod prove {
             let d = std::env::temp_dir()
                 .join(format!("ters-industry-ca-{nome}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&d);
-            let b = Banco {
-                dir: d,
-                pin: pin_prova(),
-            };
+            let b = Banco { dir: d };
             b.run("init --ca CA --dev").unwrap();
             b
         }
@@ -847,15 +819,12 @@ mod prove {
 
         fn chiavetta(&self, usb: &str) {
             std::fs::create_dir_all(self.dir.join(usb)).unwrap();
-            self.run(&format!(
-                "prepara-chiavetta --usb {usb} --seriale {usb} --pin {}",
-                self.pin
-            ))
-            .unwrap();
+            self.run(&format!("prepara-chiavetta --usb {usb} --seriale {usb}"))
+                .unwrap();
         }
 
         fn chiave(&self, usb: &str) -> SimUsbKey {
-            SimUsbKey::open(&self.dir.join(usb), &self.pin).unwrap()
+            SimUsbKey::open_without_pin(&self.dir.join(usb)).unwrap()
         }
 
         fn tecnico(&self) -> ters_industry_proto::CertBody {
@@ -866,21 +835,15 @@ mod prove {
         }
 
         fn emetti(&self) -> String {
-            format!(
-                "emetti-tecnico --ca CA --usb USB --pin {} --nome Mario --ruolo t --clienti Alfa",
-                self.pin
-            )
+            "emetti-tecnico --ca CA --usb USB --nome Mario --ruolo t --clienti Alfa".into()
         }
 
         fn rinnova(&self) -> String {
-            format!("rinnova --ca CA --usb USB --pin {}", self.pin)
+            "rinnova --ca CA --usb USB".into()
         }
 
         fn riserva(&self) -> String {
-            format!(
-                "riserva --ca CA --usb USB --pin {} --usb-riserva USB2 --pin-riserva {}",
-                self.pin, self.pin
-            )
+            "riserva --ca CA --usb USB --usb-riserva USB2".into()
         }
     }
 

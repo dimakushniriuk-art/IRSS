@@ -125,8 +125,8 @@ pub enum BrokerError {
     /// Invito sconosciuto o scaduto.
     #[error("invite missing or expired")]
     BadInvite,
-    /// Già 10 tecnici nella stanza.
-    #[error("the session already has 10 technicians")]
+    /// Già 3 tecnici nella stanza.
+    #[error("the session already has 3 technicians")]
     RoomFull,
     /// Chi chiama non è nella stanza.
     #[error("you are not in this session")]
@@ -749,112 +749,10 @@ impl Broker {
         requested: Profile,
         now: u64,
     ) -> Result<Id, BrokerError> {
-        self.expire(now);
-        let tech = match self.tech(token, now) {
-            Ok(t) => t,
-            Err(e) => return self.fail(now, "richiesta di sessione", e),
-        };
-        if let Err(e) = self.recheck(&tech, now) {
-            return self.fail(now, &format!("richiesta di {}", tech.subject), e);
-        }
-        if !self.audit_ok {
-            return self.fail(now, "richiesta di sessione", BrokerError::AuditUnavailable);
-        }
-        if !self.store_ok {
-            return self.fail(now, "richiesta di sessione", BrokerError::StoreUnavailable);
-        }
-        if self.open_sessions() >= MAX_SESSIONS {
-            return self.fail(now, "richiesta di sessione", BrokerError::TooManySessions);
-        }
-        if self.blocked(&tech.subject) {
-            return self.fail(
-                now,
-                &format!("richiesta di {}", tech.subject),
-                BrokerError::Blocked,
-            );
-        }
-        let hint = qr.machine_hint()?;
-        let Some(machine_cert) = self.machines.get(&hint).cloned() else {
-            return self.fail(
-                now,
-                &format!("richiesta di {}", tech.subject),
-                BrokerError::UnknownMachine,
-            );
-        };
-        if self.blocked(&hint) {
-            return self.fail(
-                now,
-                &format!("richiesta di {}", tech.subject),
-                BrokerError::Blocked,
-            );
-        }
-        let verified = match qr.verify(
-            &machine_cert,
-            &self.anchor,
-            &self.crl,
-            now,
-            self.policy,
-            &mut self.nonces,
-        ) {
-            Ok(v) => v,
-            Err(e) => {
-                return self.fail(now, &format!("QR presentato da {}", tech.subject), e.into());
-            }
-        };
-        // Il codice è già consumato: va su disco prima di accettare la richiesta.
-        if self.persist().is_err() {
-            return self.fail(now, "richiesta di sessione", BrokerError::StoreUnavailable);
-        }
-        if !tech
-            .customers
-            .iter()
-            .any(|c| c == &verified.machine.organization)
-        {
-            return self.fail(
-                now,
-                &format!("{} per {}", tech.subject, verified.machine.organization),
-                BrokerError::NotAuthorized,
-            );
-        }
-        let id = random_nonce()?;
-        let view = RequestView {
-            id,
-            technician: tech.subject.clone(),
-            technician_org: tech.organization.clone(),
-            requested,
-            answer_by: now + DECISION_TIMEOUT,
-        };
-        self.requests.insert(
-            id,
-            Request {
-                view,
-                machine: verified.machine.subject.clone(),
-                state: RequestState::Pending,
-                expires: now + REQUEST_TTL,
-                accepted_at: None,
-                joined: [false, false],
-                closed: false,
-                machine_serial: verified.machine.serial,
-                machine_until: verified.machine.not_after,
-                tech_serial: tech.serial,
-                tech_until: tech.not_after,
-                last_pulse: None,
-                pulse_machine: None,
-                pulse_tech: None,
-                room: None,
-            },
-        );
-        self.record(
-            now,
-            format!(
-                "richiesta di sessione: {} → {} ({})",
-                tech.subject,
-                verified.machine.subject,
-                requested.describe()
-            ),
-        );
-        self.persist_or_flag();
-        Ok(id)
+        let _ = (token, qr, requested, now);
+        Err(BrokerError::Proto(ProtoError::Decode(
+            "old code refused".into(),
+        )))
     }
 
     pub(crate) fn recheck(&self, tech: &CertBody, now: u64) -> Result<(), BrokerError> {
@@ -1954,7 +1852,16 @@ impl Broker {
         if !matches!(r.state, RequestState::Accepted { .. }) {
             return Err(BrokerError::UnknownRequest);
         }
-        self.shut(session, now);
+        let room = r.room.unwrap_or(*session);
+        let membri: Vec<Id> = self
+            .rooms
+            .get(&room)
+            .map(|room| room.members.iter().map(|m| m.session_id).collect())
+            .unwrap_or_else(|| vec![*session]);
+        for id in membri {
+            self.shut(&id, now);
+        }
+        self.shut(&room, now);
         self.record(
             now,
             format!("sessione {} chiusa dalla console", hex(session)),

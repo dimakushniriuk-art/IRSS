@@ -136,10 +136,10 @@ pub fn find_tech_keys(roots: &[PathBuf]) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Apre la chiave con il PIN e verifica il proprio certificato (scadenza,
+/// Apre la chiave senza PIN e verifica il proprio certificato (scadenza,
 /// revoca, chiave corrispondente) prima di contattare il centralino.
-pub fn open_key(root: &Path, pin: &str, net: &Net) -> Result<TechIdentity, String> {
-    let key = SimUsbKey::open(root, pin).map_err(|e| e.to_string())?;
+pub fn open_key(root: &Path, _pin: &str, net: &Net) -> Result<TechIdentity, String> {
+    let key = SimUsbKey::open_without_pin(root).map_err(|e| e.to_string())?;
     let cert = Certificate::from_bytes(
         &std::fs::read(key.tech_cert_path())
             .map_err(|_| "the technician certificate is missing from the key")?,
@@ -199,95 +199,8 @@ pub async fn request(
     cancel: &AtomicBool,
     step: &(dyn Fn(Step) + Sync),
 ) -> Result<Accepted, String> {
-    let client = net.client()?;
-    let mut api = client
-        .api()
-        .await
-        .map_err(|e| format!("broker unreachable ({e})"))?;
-    let (token, me, offset) = login(&mut api, &id.cert, &id.key, server_now(0)).await?;
-    step(Step::LoggedIn(me.clone()));
-    let invite = ters_industry_proto::invite_from_text(code).is_some();
-    let ApiResponse::RequestCreated { id: req, machine } = call(
-        &mut api,
-        &if invite {
-            ApiRequest::JoinInvite {
-                token,
-                invite: code.to_string(),
-            }
-        } else {
-            ApiRequest::RequestSession {
-                token,
-                code: code.to_string(),
-                profile,
-            }
-        },
-    )
-    .await?
-    else {
-        return Err("unexpected answer from the broker".into());
-    };
-    step(Step::Sent(machine.clone()));
-    let (session_id, granted, language) = loop {
-        for _ in 0..4 {
-            tokio::time::sleep(Duration::from_millis(250)).await;
-            if cancel.load(Ordering::Relaxed) {
-                let _ = call(&mut api, &ApiRequest::CancelRequest { token, id: req }).await;
-                return Err("Request cancelled.".into());
-            }
-        }
-        match call(&mut api, &ApiRequest::RequestState { token, id: req }).await? {
-            ApiResponse::State(ApiState::Pending) => continue,
-            ApiResponse::State(ApiState::Accepted {
-                session_id,
-                profile,
-                language,
-                ..
-            }) => {
-                if cancel.load(Ordering::Relaxed) {
-                    let _ = call(&mut api, &ApiRequest::CancelRequest { token, id: req }).await;
-                    return Err("Request cancelled.".into());
-                }
-                break (session_id, profile, language);
-            }
-            ApiResponse::State(ApiState::Rejected) => {
-                return Err("The customer rejected the request.".into());
-            }
-            ApiResponse::State(ApiState::TimedOut) => {
-                return Err("No answer from the customer: request expired.".into());
-            }
-            ApiResponse::State(ApiState::Cancelled) => {
-                return Err("Request cancelled.".into());
-            }
-            _ => return Err("unexpected answer from the broker".into()),
-        }
-    };
-    step(Step::Accepted(granted));
-    let io = client
-        .open(session_id, Role::Technician.code(), token)
-        .await
-        .map_err(|e| e.to_string())?;
-    let me_id = PeerIdentity {
-        anchor: &net.anchor,
-        crl: &net.crl,
-        my_cert: &id.cert,
-        signer: &id.key,
-        expect_subject: &machine,
-    };
-    let channel = establish_on_relay(io, Role::Technician, session_id, &me_id, server_now(offset))
-        .await
-        .map_err(|e| e.to_string())?;
-    Ok(Accepted {
-        channel,
-        client,
-        machine,
-        granted,
-        complete: granted.control && granted.files,
-        session_id,
-        token,
-        offset,
-        me,
-        language,
-    })
+    let _ = (net, id, code, profile, cancel, step);
+    Err("old code refused".into())
 }
 
 /// Ritardo di andata e ritorno verso il centralino (ms), misurato con una

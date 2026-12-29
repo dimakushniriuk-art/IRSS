@@ -1,8 +1,6 @@
-//! Stanze con fino a 10 tecnici: invito, «Accetta», gettone, caccia.
+//! Stanze con al massimo 3 tecnici: tutti comandano insieme, senza gettone.
 
-use crate::{
-    Broker, BrokerError, DECISION_TIMEOUT, Id, REQUEST_TTL, Request, RequestState, RequestView,
-};
+use crate::{Broker, BrokerError, Id, Request, RequestState};
 use std::io::{Read, Seek, SeekFrom};
 use ters_industry_core_crypto::random_nonce;
 use ters_industry_proto::{
@@ -226,119 +224,14 @@ impl Broker {
         session: &Id,
         now: u64,
     ) -> Result<(String, u64), BrokerError> {
-        let tech = self.tech(token, now)?;
-        self.recheck(&tech, now)?;
-        let Some(room_id) = self.room_of(session) else {
-            return self.fail(now, "invito", BrokerError::UnknownRequest);
-        };
-        if let Err(e) = self.ensure_member(&room_id, &tech.subject) {
-            return self.fail(now, "invito", e);
-        }
-        let n = self
-            .rooms
-            .get(&room_id)
-            .map(|r| r.members.len())
-            .unwrap_or(0);
-        if n >= MAX_TECHS {
-            return self.fail(now, "invito", BrokerError::RoomFull);
-        }
-        let id = random_nonce()?;
-        let expires = now + INVITE_TTL;
-        self.invites.insert(
-            id,
-            Invite {
-                room: room_id,
-                from: tech.subject.clone(),
-                expires,
-            },
-        );
-        self.record(
-            now,
-            format!("{} crea un invito per la sessione", tech.subject),
-        );
-        self.persist_or_flag();
-        Ok((invite_to_text(&id), expires))
+        let _ = (token, session, now);
+        Err(BrokerError::BadInvite)
     }
 
     /// Il collega presenta l'invito: nasce una richiesta in attesa di «Accetta».
     pub fn join_invite(&mut self, token: &Id, invite: &str, now: u64) -> Result<Id, BrokerError> {
-        let tech = self.tech(token, now)?;
-        self.recheck(&tech, now)?;
-        if self.blocked(&tech.subject) {
-            return self.fail(now, "invito", BrokerError::Blocked);
-        }
-        let Some(invite_id) = invite_from_text(invite) else {
-            return self.fail(now, "invito", BrokerError::BadInvite);
-        };
-        self.invites.retain(|_, i| i.expires >= now);
-        let Some(inv) = self.invites.get(&invite_id).cloned() else {
-            return self.fail(now, "invito", BrokerError::BadInvite);
-        };
-        let Some(room) = self.rooms.get(&inv.room).cloned() else {
-            return self.fail(now, "invito", BrokerError::BadInvite);
-        };
-        if room.members.len() >= MAX_TECHS {
-            return self.fail(now, "invito", BrokerError::RoomFull);
-        }
-        if room.members.iter().any(|m| m.name == tech.subject) {
-            return self.fail(now, "invito", BrokerError::NotAuthorized);
-        }
-        if self.open_sessions() >= crate::MAX_SESSIONS {
-            return self.fail(now, "invito", BrokerError::TooManySessions);
-        }
-        if self.blocked(&room.machine) {
-            return self.fail(now, "invito", BrokerError::Blocked);
-        }
-        let Some(machine_cert) = self.machines.get(&room.machine).cloned() else {
-            return self.fail(now, "invito", BrokerError::UnknownMachine);
-        };
-        let machine = machine_cert.peek().map_err(BrokerError::from)?;
-        if !tech.customers.iter().any(|c| c == &machine.organization) {
-            return self.fail(now, "invito", BrokerError::NotAuthorized);
-        }
-        let Some(primary) = self.requests.get(&inv.room).cloned() else {
-            return self.fail(now, "invito", BrokerError::UnknownRequest);
-        };
-        if primary.closed || !matches!(primary.state, RequestState::Accepted { .. }) {
-            return self.fail(now, "invito", BrokerError::UnknownRequest);
-        }
-        let id = random_nonce()?;
-        self.requests.insert(
-            id,
-            Request {
-                view: RequestView {
-                    id,
-                    technician: tech.subject.clone(),
-                    technician_org: tech.organization.clone(),
-                    requested: Profile::VIEW_ONLY,
-                    answer_by: now + DECISION_TIMEOUT,
-                },
-                machine: room.machine.clone(),
-                state: RequestState::Pending,
-                expires: now + REQUEST_TTL,
-                accepted_at: None,
-                joined: [false, false],
-                closed: false,
-                machine_serial: primary.machine_serial,
-                machine_until: primary.machine_until,
-                tech_serial: tech.serial,
-                tech_until: tech.not_after,
-                last_pulse: None,
-                pulse_machine: None,
-                pulse_tech: None,
-                room: Some(inv.room),
-            },
-        );
-        self.invites.remove(&invite_id);
-        self.record(
-            now,
-            format!(
-                "{} chiede di entrare nella sessione di {} (invito di {})",
-                tech.subject, room.machine, inv.from
-            ),
-        );
-        self.persist_or_flag();
-        Ok(id)
+        let _ = (token, invite, now);
+        Err(BrokerError::BadInvite)
     }
 
     /// Elenco partecipanti. Macchina o tecnico della stanza.
@@ -394,6 +287,9 @@ impl Broker {
             return self.fail(now, "comando", BrokerError::NotInRoom);
         }
         let requested = matches!(op, PartyOp::RequestCommand);
+        if !matches!(op, PartyOp::Kick { .. }) {
+            return self.fail(now, "comando", BrokerError::CommandDenied);
+        }
         match op {
             PartyOp::RequestCommand => {
                 if !is_tech {

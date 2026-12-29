@@ -158,24 +158,141 @@ fn blocco_chiude_la_sessione_aperta() {
             NOW,
         )
         .unwrap();
-    let qr = SignedQr::create("MAC-1", NOW, 600, &cliente).unwrap();
-    let id = broker
-        .request_session(&token, &qr, Profile::FULL, NOW)
+    let inst_c = SoftKey::generate().unwrap();
+    let inst_t = SoftKey::generate().unwrap();
+    broker
+        .load_associazioni(&format!(
+            "macchina|MAC-1|SIM|inst-c|{}|approvata\ntecnico|Mario|SIM|inst-t|{}|approvata\nautorizza|Mario|Cliente\n",
+            ters_industry_core_crypto::hex(&inst_c.public_key().to_sec1()),
+            ters_industry_core_crypto::hex(&inst_t.public_key().to_sec1())
+        ))
         .unwrap();
-    let decision = SignedDecision::sign(
-        &DecisionBody {
-            v: FORMAT_VERSION,
-            request_id: id,
-            machine: "MAC-1".into(),
-            accept: true,
-            profile: Profile::VIEW_ONLY,
-            language: "en".into(),
-            at: NOW + 1,
-        },
-        &cliente,
-    )
-    .unwrap();
-    broker.decide(&decision, NOW + 1).unwrap();
+    let ch = broker.login_challenge(NOW).unwrap();
+    let mt = broker
+        .login(
+            &cert(&ca, CertKind::Machine, &cliente, "MAC-1", "Cliente", 1),
+            ch,
+            &cliente.sign(Domain::TechLogin, &ch).unwrap(),
+            NOW,
+        )
+        .unwrap();
+    let nonce = broker.connect_challenge(&mt, NOW).unwrap();
+    let claim = ConnectClaim {
+        message: "RegisterCode".into(),
+        version: 1,
+        role: ConnectRole::Customer,
+        key_serial: "SIM".into(),
+        install_id: "inst-c".into(),
+        session: String::new(),
+        nonce,
+        fields: vec!["K7M4X9PR".into(), String::new()],
+    };
+    broker
+        .register_code(
+            &mt,
+            &SecretCode("K7M4X9PR".into()),
+            "inst-c",
+            &nonce,
+            &claim.sign(&cliente).unwrap(),
+            &claim.sign(&inst_c).unwrap(),
+            NOW,
+        )
+        .unwrap();
+    let nonce = broker.connect_challenge(&token, NOW).unwrap();
+    let claim = ConnectClaim {
+        message: "LookupCode".into(),
+        version: 1,
+        role: ConnectRole::Technician,
+        key_serial: "SIM".into(),
+        install_id: "inst-t".into(),
+        session: String::new(),
+        nonce,
+        fields: vec!["K7M4X9PR".into(), String::new()],
+    };
+    broker
+        .lookup_code(
+            &token,
+            &SecretCode("K7M4X9PR".into()),
+            "inst-t",
+            &nonce,
+            &claim.sign(&tecnico).unwrap(),
+            &claim.sign(&inst_t).unwrap(),
+            NOW,
+        )
+        .unwrap();
+    let mut id = [0u8; 16];
+    ters_industry_core_crypto::random_bytes(&mut id).unwrap();
+    let mut ephemeral = [0u8; 32];
+    ters_industry_core_crypto::random_bytes(&mut ephemeral).unwrap();
+    let cert_b = tech_cert.to_bytes().unwrap();
+    let nonce = broker.connect_challenge(&token, NOW).unwrap();
+    let first = SecretCode("K7M4X9PR".into());
+    let second = SecretCode("ABCDEFGH".into());
+    let claim = ConnectClaim {
+        message: "ConnectRequest".into(),
+        version: 1,
+        role: ConnectRole::Technician,
+        key_serial: "SIM".into(),
+        install_id: "inst-t".into(),
+        session: ters_industry_core_crypto::hex(&id),
+        nonce,
+        fields: ters_industry_server::collegamento::connect_fields(
+            &first, &second, &cert_b, &ephemeral,
+        ),
+    };
+    broker
+        .connect_request(
+            ters_industry_server::collegamento::ConnectOffer {
+                token: &token,
+                first: &first,
+                second: &second,
+                install_id: "inst-t",
+                nonce: &nonce,
+                hw_sig: &claim.sign(&tecnico).unwrap(),
+                install_sig: &claim.sign(&inst_t).unwrap(),
+                session_id: id,
+                cert: &cert_b,
+                ephemeral,
+            },
+            NOW,
+        )
+        .unwrap();
+    let cert_c = cert(&ca, CertKind::Machine, &cliente, "MAC-1", "Cliente", 1)
+        .to_bytes()
+        .unwrap();
+    let mut eph_c = [0u8; 32];
+    ters_industry_core_crypto::random_bytes(&mut eph_c).unwrap();
+    let nonce = broker.connect_challenge(&mt, NOW + 1).unwrap();
+    let grant = ConsentGrant::COMPLETE;
+    let claim = ConnectClaim {
+        message: "ConsentResponse".into(),
+        version: 1,
+        role: ConnectRole::Customer,
+        key_serial: "SIM".into(),
+        install_id: "inst-c".into(),
+        session: ters_industry_core_crypto::hex(&id),
+        nonce,
+        fields: ters_industry_server::collegamento::consent_fields(
+            true, &ephemeral, &eph_c, &cert_c, grant,
+        ),
+    };
+    broker
+        .consent_response(
+            ters_industry_server::collegamento::ConsentOffer {
+                token: &mt,
+                session_id: id,
+                accept: true,
+                grant,
+                cert: &cert_c,
+                ephemeral: eph_c,
+                install_id: "inst-c",
+                nonce: &nonce,
+                hw_sig: &claim.sign(&cliente).unwrap(),
+                install_sig: &claim.sign(&inst_c).unwrap(),
+            },
+            NOW + 1,
+        )
+        .unwrap();
     assert_eq!(broker.sessions_view().len(), 1);
     broker.block("Mario", "console", NOW + 2).unwrap();
     assert!(broker.sessions_view().is_empty());

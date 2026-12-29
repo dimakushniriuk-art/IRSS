@@ -346,4 +346,5 @@ Una chiavetta USB normale si copia: la chiave privata è un file. Serve solo a s
 | 2026-12-29 | T15: il tecnico vede il comando di sessione come inviato finché la macchina non manda lo stato applicato | Distinguere inviato e applicato evita di credere che oscuramento o blocco siano già attivi |
 | 2026-12-29 | 2.1: il QR del telefono vale 2 minuti, una volta. D64 è una proposta: si tiene quel valore iniziale | Un invito lungo aumenta la finestra di riuso |
 | 2026-12-29 | 2.2: nel PDF il nome esteso è Technical Equipment Remote Support. Tecnico nero, cliente blu `#1F78F0`. I loghi del kit 2.0 non sono nel repository: serve Dima | Il kit non è arrivato; si usano i colori chiesti e il nome esteso |
+| 2026-12-29 | 3.1: i vecchi codici `IRSS1-` e gli inviti `IRSSJ-` si rifiutano. Il gettone non decide più il comando: tutti i tecnici comandano insieme se il cliente ha concesso mouse e tastiera. Massimo 3 tecnici. I comandi aprono la chiave simulata senza PIN. `qr`, `attendi`, `assisti`, `verifica-qr` e `prova-sessione` rispondono che il vecchio codice è rifiutato | D11, D12, D32, D38. Un comando che chiede ancora il PIN terrebbe in vita il flusso vecchio |
 

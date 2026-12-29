@@ -38,14 +38,6 @@ Commands:
       full window: insert the key, enter the customer's short code, connect
       after the customer allows access. Without a valid key no window appears.
       Settings in ters-industry-tecnico.cfg next to the program (see docs/interfaccia-tecnico.md).
-  assisti --server IP:PORT --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE --codice CODE [--profilo vista|controllo|completo] [--senza-finestra] [--cartella-file DIR] [--lingua CODE] [--modelli DIR] [--chiave-registri FILE]
-      like the window, but all from the command line (automatic tests).
-      --senza-finestra: chat and files only in the terminal. Received files and file
-      log in --cartella-file (default: TERS-Industry-ricevuti in the user's folder).
-      --lingua: technician's chat language (default it). --modelli: folder of the OPUS-MT
-      translation models (default: modelli-traduzione next to the program).
-      --chiave-registri: public log key; at the end of the session the log is signed,
-      encrypted and delivered to the broker (without it: readable copy only on this PC)
   collega --server IP:PORT --cert-server FILE --usb DIR --radice FILE --revoche FILE --codice CODE
       new connection with the customer's one-time code and simulated keys, no PIN.
       Looks up the code, sends the signed request, waits for consent and opens
@@ -74,7 +66,7 @@ fn run(_args: &[String]) -> Result<(), String> {
 fn run(args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
         None | Some("finestra" | "--config") => gui(args),
-        Some("assisti") => assisti(args),
+        Some("assisti") => Err("old code refused".into()),
         Some("collega") => {
             let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
             rt.block_on(collega::cli(args))
@@ -142,7 +134,7 @@ fn gui(args: &[String]) -> Result<(), String> {
 }
 
 /// Tutto da riga di comando.
-#[cfg(feature = "sim-usb")]
+#[cfg(all(feature = "sim-usb", any()))]
 fn assisti(args: &[String]) -> Result<(), String> {
     let opt = |k: &str| {
         args.iter()
@@ -255,7 +247,7 @@ fn assisti(args: &[String]) -> Result<(), String> {
 }
 
 /// Solo terminale: chat, file e conteggio degli aggiornamenti dello schermo.
-#[cfg(feature = "sim-usb")]
+#[cfg(all(feature = "sim-usb", any()))]
 async fn headless(
     channel: rete::Channel,
     machine: &str,
@@ -391,7 +383,7 @@ async fn headless(
 
 /// Finestra della sola sessione (comando `assisti`): la rete gira nel runtime,
 /// la finestra nel thread principale (obbligatorio su macOS).
-#[cfg(feature = "sim-usb")]
+#[cfg(all(feature = "sim-usb", any()))]
 #[allow(clippy::too_many_arguments)]
 fn windowed(
     rt: &tokio::runtime::Runtime,
@@ -484,7 +476,7 @@ fn windowed(
 }
 
 /// Login, codice, attesa dell'«Accetta» e canale, con i parametri da riga di comando.
-#[cfg(feature = "sim-usb")]
+#[cfg(all(feature = "sim-usb", any()))]
 async fn connect(
     args: &[String],
 ) -> Result<

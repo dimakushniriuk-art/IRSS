@@ -4,24 +4,27 @@
 //! scaduto, chiave tolta in attesa e in sessione, consenso a mouse e tastiera.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::rete::{self, Answer, Code, Control, MachineIdentity, Net, Update};
+use crate::collega::{self, OpenCustomer, WindowAnswer, WindowControl, WindowUpdate};
+use crate::rete::{self, MachineIdentity, Net};
 use crate::session::{Front, ScreenMode, UserCmd, machine_session, tech_input_recent};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ters_industry_chat::ChatWire;
-use ters_industry_core_crypto::{Signer, SoftKey};
+use ters_industry_core_crypto::{Signer, SoftKey, hex, random_bytes, sha256};
 use ters_industry_hwkey_client::sim::SimUsbKey;
+use ters_industry_hwkey_client::{HardwareKey, HwKey, InstallIdentity};
 use ters_industry_input::InputEvent;
 use ters_industry_proto::{
-    ApiRequest, ApiResponse, ApiState, CertBody, CertKind, Certificate, Env, FORMAT_VERSION,
-    Profile, RevocationList, TrustAnchor,
+    ApiRequest, ApiResponse, CertBody, CertKind, Certificate, CodePart, CodePolicy, ConnectClaim,
+    ConnectRole, ConnectWait, ConsentGrant, Env, FORMAT_VERSION, Profile, RevocationList,
+    SecretCode, TrustAnchor,
 };
 use ters_industry_transport::client_api::{call, login, server_now};
 use ters_industry_transport::{
     CloseReason, Event, Outgoing, PeerIdentity, RelayClient, RelayServer, Role, ServerHandler,
-    run_session,
+    establish_on_relay, run_session,
 };
 use ters_industry_ui_common::ChatAction;
 use tokio::sync::mpsc;
@@ -87,11 +90,14 @@ struct Mondo {
     net: Net,
     centralino: Arc<Centralino>,
     chiave_cliente: PathBuf,
+    chiave_tecnico: PathBuf,
+    open: Arc<OpenCustomer>,
     id: Arc<MachineIdentity>,
     tecnico: SimUsbKey,
     cert_tecnico: Certificate,
     pin_cliente: String,
     pin_tecnico: String,
+    assoc: Mutex<String>,
 }
 
 fn emetti(
@@ -101,6 +107,7 @@ fn emetti(
     nome: &str,
     org: &str,
     n: u8,
+    key_serial: &str,
 ) -> Certificate {
     let now = server_now(0);
     Certificate::issue(
@@ -116,7 +123,7 @@ fn emetti(
             } else {
                 vec![]
             },
-            key_serial: "SIM".into(),
+            key_serial: key_serial.into(),
             public_key: key.public_key().to_sec1(),
             not_before: now - DAY,
             not_after: now + 90 * DAY,
@@ -139,7 +146,15 @@ async fn mondo() -> Mondo {
     let pin_tecnico = pin_prova();
     let chiave_cliente = dir.path().join("chiave-cliente");
     let k = SimUsbKey::provision(&chiave_cliente, "SIM-0001", &pin_cliente).unwrap();
-    let cert = emetti(&ca, CertKind::Machine, &k, "MAC-0001", "Cliente Prova", 1);
+    let cert = emetti(
+        &ca,
+        CertKind::Machine,
+        &k,
+        "MAC-0001",
+        "Cliente Prova",
+        1,
+        "SIM-0001",
+    );
     std::fs::write(k.cert_path(), cert.to_bytes().unwrap()).unwrap();
 
     let chiave_tecnico = dir.path().join("chiave-tecnico");
@@ -151,13 +166,26 @@ async fn mondo() -> Mondo {
         "Mario Rossi",
         "Tecnico TERS Industry",
         2,
+        "SIM-T1",
     );
+    std::fs::write(t.tech_cert_path(), cert_tecnico.to_bytes().unwrap()).unwrap();
+    let inst_c =
+        InstallIdentity::load_or_create(&InstallIdentity::sim_dir(&chiave_cliente)).unwrap();
+    let inst_t =
+        InstallIdentity::load_or_create(&InstallIdentity::sim_dir(&chiave_tecnico)).unwrap();
+    let mut broker = ters_industry_server::Broker::new(anchor.clone(), crl.clone());
+    broker.register_machine(cert, now).unwrap();
+    let assoc = format!(
+        "macchina|MAC-0001|SIM-0001|{}|{}|approvata\ntecnico|Mario Rossi|SIM-T1|{}|{}|approvata\nautorizza|Mario Rossi|Cliente Prova\n",
+        inst_c.id,
+        hex(&inst_c.public_key().to_sec1()),
+        inst_t.id,
+        hex(&inst_t.public_key().to_sec1())
+    );
+    broker.load_associazioni(&assoc).unwrap();
 
     let centralino = Arc::new(Centralino {
-        broker: Mutex::new(ters_industry_server::Broker::new(
-            anchor.clone(),
-            crl.clone(),
-        )),
+        broker: Mutex::new(broker),
         avanti: AtomicI64::new(0),
     });
     let server = RelayServer::bind("127.0.0.1:0".parse().unwrap()).unwrap();
@@ -171,56 +199,73 @@ async fn mondo() -> Mondo {
         anchor,
         crl,
     };
-    let id = Arc::new(rete::open_key(&chiave_cliente, &pin_cliente, &net).unwrap());
+    let open = Arc::new(collega::open_customer(&chiave_cliente, &net).unwrap());
+    let id = open.id.clone();
+    let tecnico = SimUsbKey::open_without_pin(&chiave_tecnico).unwrap();
     Mondo {
         ca,
         dir,
         net,
         centralino,
         chiave_cliente,
+        chiave_tecnico,
+        open,
         id,
-        tecnico: t,
+        tecnico,
         cert_tecnico,
         pin_cliente,
         pin_tecnico,
+        assoc: Mutex::new(assoc),
     }
 }
 
 /// Il programma del cliente in attesa del tecnico, come nella finestra.
 struct Cliente {
-    updates: mpsc::UnboundedReceiver<Update>,
-    answers: mpsc::Sender<Answer>,
+    updates: mpsc::UnboundedReceiver<WindowUpdate>,
+    answers: mpsc::Sender<WindowAnswer>,
     stop: Arc<AtomicBool>,
+    started: Arc<Mutex<Option<rete::Started>>>,
 }
 
 fn avvia_cliente(m: &Mondo) -> Cliente {
     let (tx, updates) = mpsc::unbounded_channel();
     let (answers, answers_rx) = mpsc::channel(4);
     let stop = Arc::new(AtomicBool::new(false));
-    tokio::spawn(rete::wait_for_technician(
-        m.net.clone(),
-        m.id.clone(),
-        "de".into(),
-        m.dir.path().join("registri"),
-        Control {
-            answers: answers_rx,
-            new_code: Arc::new(AtomicBool::new(false)),
-            stop: stop.clone(),
-        },
-        Box::new(move |u| {
-            let _ = tx.send(u);
-        }),
-    ));
+    let started = Arc::new(Mutex::new(None));
+    let started2 = started.clone();
+    let net = m.net.clone();
+    let open = m.open.clone();
+    let stop2 = stop.clone();
+    tokio::spawn(async move {
+        let r = collega::wait_for_window(
+            net,
+            open,
+            WindowControl {
+                answers: answers_rx,
+                refuse: Arc::new(Mutex::new(None)),
+                new_code: Arc::new(AtomicBool::new(false)),
+                stop: stop2,
+            },
+            Box::new(move |u| {
+                let _ = tx.send(u);
+            }),
+        )
+        .await;
+        if let Ok(s) = r {
+            *started2.lock().unwrap() = Some(s);
+        }
+    });
     Cliente {
         updates,
         answers,
         stop,
+        started,
     }
 }
 
 impl Cliente {
     /// Prossima novità entro `secs` secondi.
-    async fn next(&mut self, secs: u64) -> Option<Update> {
+    async fn next(&mut self, secs: u64) -> Option<WindowUpdate> {
         tokio::time::timeout(Duration::from_secs(secs), self.updates.recv())
             .await
             .ok()
@@ -228,76 +273,214 @@ impl Cliente {
     }
 
     /// Salta le novità finché arriva un codice.
-    async fn code(&mut self) -> Code {
+    async fn code(&mut self) -> String {
         loop {
             match self.next(10).await {
-                Some(Update::Code(c)) => return c,
-                Some(Update::Online) => {}
-                Some(Update::Offline(e)) => panic!("centralino non raggiungibile: {e}"),
+                Some(WindowUpdate::Code { shown, .. }) => return shown,
+                Some(WindowUpdate::Online) => {}
+                Some(WindowUpdate::Offline(e)) => panic!("centralino non raggiungibile: {e}"),
                 Some(_) => panic!("novità inattesa prima del codice"),
                 None => panic!("nessun codice entro 10 secondi"),
             }
         }
     }
-}
 
-/// Il tecnico: login e richiesta di sessione con il codice.
-async fn chiedi(
-    m: &Mondo,
-    code: &str,
-    profile: Profile,
-) -> Result<
-    (
-        RelayClient,
-        ters_industry_transport::ApiClient,
-        [u8; 16],
-        [u8; 16],
-    ),
-    String,
-> {
-    let client = m.net.client().unwrap();
-    let mut api = client.api().await.map_err(|e| e.to_string())?;
-    let (token, _, _) = login(&mut api, &m.cert_tecnico, &m.tecnico, server_now(0)).await?;
-    match call(
-        &mut api,
-        &ApiRequest::RequestSession {
-            token,
-            code: code.into(),
-            profile,
-        },
-    )
-    .await?
-    {
-        ApiResponse::RequestCreated { id, .. } => Ok((client, api, token, id)),
-        _ => Err("risposta inattesa".into()),
-    }
-}
-
-/// Stato della richiesta visto dal tecnico, finché il cliente risponde.
-async fn esito(
-    api: &mut ters_industry_transport::ApiClient,
-    token: [u8; 16],
-    id: [u8; 16],
-) -> ApiState {
-    let t = Instant::now();
-    loop {
-        match call(api, &ApiRequest::RequestState { token, id })
-            .await
-            .unwrap()
-        {
-            ApiResponse::State(ApiState::Pending) if t.elapsed() < Duration::from_secs(10) => {
-                tokio::time::sleep(Duration::from_millis(100)).await;
+    async fn take_started(&self) -> rete::Started {
+        let fine = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(s) = self.started.lock().unwrap().take() {
+                return s;
             }
-            ApiResponse::State(s) => return s,
-            _ => panic!("risposta inattesa"),
+            assert!(Instant::now() < fine, "sessione non aperta sul cliente");
+            tokio::time::sleep(Duration::from_millis(30)).await;
         }
     }
 }
 
-const TUTTO: Profile = Profile {
-    view: true,
-    control: true,
-    files: true,
+fn claim(
+    message: &str,
+    role: ConnectRole,
+    key_serial: &str,
+    install_id: &str,
+    session: &str,
+    nonce: [u8; 32],
+    fields: Vec<String>,
+) -> ConnectClaim {
+    ConnectClaim {
+        message: message.into(),
+        version: 1,
+        role,
+        key_serial: key_serial.into(),
+        install_id: install_id.into(),
+        session: session.into(),
+        nonce,
+        fields,
+    }
+}
+
+/// Il tecnico: codice breve, richiesta firmata, attesa del consenso.
+async fn chiedi(
+    net: &Net,
+    code: &str,
+    usb: &std::path::Path,
+) -> Result<(RelayClient, [u8; 16], [u8; 16], String), String> {
+    let key = SimUsbKey::open_without_pin(usb).map_err(|e| e.to_string())?;
+    let cert =
+        Certificate::from_bytes(&std::fs::read(key.tech_cert_path()).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
+    let inst = InstallIdentity::load_or_create(&InstallIdentity::sim_dir(usb))
+        .map_err(|e| e.to_string())?;
+    let client = net.client().map_err(|e| e.to_string())?;
+    let mut api = client.api().await.map_err(|e| e.to_string())?;
+    let (token, _, offset) = login(&mut api, &cert, &key, server_now(0)).await?;
+    let first = CodePart::parse(code, CodePolicy::default()).map_err(|e| e.to_string())?;
+    let nonce = match call(&mut api, &ApiRequest::ConnectChallenge { token })
+        .await
+        .map_err(|e| e.to_string())?
+    {
+        ApiResponse::ConnectChallenge { nonce, .. } => nonce,
+        other => return Err(format!("{other:?}")),
+    };
+    let c = claim(
+        "LookupCode",
+        ConnectRole::Technician,
+        key.serial(),
+        &inst.id,
+        "",
+        nonce,
+        vec![first.as_normalized().into(), String::new()],
+    );
+    let hw = key.sign_approval(&c.encode()).map_err(|e| e.to_string())?;
+    let ins = c.sign(&inst).map_err(|e| e.to_string())?;
+    match call(
+        &mut api,
+        &ApiRequest::LookupCode {
+            token,
+            code: SecretCode(first.as_normalized().into()),
+            install_id: inst.id.clone(),
+            nonce,
+            hw_sig: hw,
+            install_sig: ins,
+        },
+    )
+    .await
+    {
+        Ok(ApiResponse::LookupResult { .. }) => {}
+        Ok(other) => return Err(format!("{other:?}")),
+        Err(e) => return Err(e),
+    }
+    let second = CodePart::generate(CodePolicy::default()).map_err(|e| e.to_string())?;
+    let mut session_id = [0u8; 16];
+    random_bytes(&mut session_id).unwrap();
+    let mut ephemeral = [0u8; 32];
+    random_bytes(&mut ephemeral).unwrap();
+    let nonce = match call(&mut api, &ApiRequest::ConnectChallenge { token })
+        .await
+        .map_err(|e| e.to_string())?
+    {
+        ApiResponse::ConnectChallenge { nonce, .. } => nonce,
+        other => return Err(format!("{other:?}")),
+    };
+    let cert_bytes = cert.to_bytes().map_err(|e| e.to_string())?;
+    let first_s = SecretCode(first.as_normalized().into());
+    let second_s = SecretCode(second.as_normalized().into());
+    let fields = vec![
+        first_s.0.clone(),
+        second_s.0.clone(),
+        hex(&sha256(&cert_bytes)),
+        hex(&ephemeral),
+    ];
+    let c = claim(
+        "ConnectRequest",
+        ConnectRole::Technician,
+        key.serial(),
+        &inst.id,
+        &hex(&session_id),
+        nonce,
+        fields,
+    );
+    let hw = key.sign_approval(&c.encode()).map_err(|e| e.to_string())?;
+    let ins = c.sign(&inst).map_err(|e| e.to_string())?;
+    match call(
+        &mut api,
+        &ApiRequest::ConnectRequest {
+            token,
+            first: first_s,
+            second: second_s,
+            install_id: inst.id.clone(),
+            nonce,
+            hw_sig: hw,
+            install_sig: ins,
+            session_id,
+            cert: cert_bytes,
+            ephemeral,
+        },
+    )
+    .await
+    {
+        Ok(ApiResponse::ConnectOffered { .. }) => {}
+        Ok(other) => return Err(format!("{other:?}")),
+        Err(e) => return Err(e),
+    }
+    let machine_name = loop {
+        match call(&mut api, &ApiRequest::ConnectState { token, session_id })
+            .await
+            .map_err(|e| e.to_string())?
+        {
+            ApiResponse::ConnectWait(ConnectWait::Pending) => {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            ApiResponse::ConnectWait(ConnectWait::Accepted {
+                cert: customer_cert,
+                ephemeral: customer_eph,
+                nonce,
+                hw_sig,
+                install_id,
+                key_serial,
+                machine,
+                grant,
+                ..
+            }) => {
+                let body = Certificate::from_bytes(&customer_cert)
+                    .map_err(|e| e.to_string())?
+                    .verify(&net.anchor, CertKind::Machine, &net.crl, server_now(offset))
+                    .map_err(|e| e.to_string())?;
+                let mut fields = vec![
+                    "1".into(),
+                    hex(&ephemeral),
+                    hex(&customer_eph),
+                    hex(&sha256(&customer_cert)),
+                ];
+                fields.extend(grant.fields());
+                let claim = claim(
+                    "ConsentResponse",
+                    ConnectRole::Customer,
+                    &key_serial,
+                    &install_id,
+                    &hex(&session_id),
+                    nonce,
+                    fields,
+                );
+                let public = ters_industry_core_crypto::PublicKey::from_sec1(&body.public_key)
+                    .map_err(|e| e.to_string())?;
+                if claim.verify(&public, &hw_sig).is_err() {
+                    claim
+                        .verify_presence(&public, &hw_sig)
+                        .map_err(|e| e.to_string())?;
+                }
+                break machine;
+            }
+            other => return Err(format!("{other:?}")),
+        }
+    };
+    Ok((client, token, session_id, machine_name))
+}
+
+const SENZA_FILE: ConsentGrant = ConsentGrant {
+    complete: false,
+    mouse: true,
+    keyboard: true,
+    files: false,
 };
 
 /// Sessione aperta: il cliente accetta senza file; restituisce il canale
@@ -313,66 +496,56 @@ async fn sessione(
 ) {
     let mut cliente = avvia_cliente(m);
     let code = cliente.code().await;
-    // Il tecnico usa il contenuto del QR (base45), come da un lettore di QR.
-    let (client, mut api, token, req) = chiedi(m, &code.qr, TUTTO).await.unwrap();
-    let Some(Update::Request(view, _)) = cliente.next(5).await else {
-        panic!("la richiesta non è arrivata al cliente");
-    };
-    assert_eq!(view.technician, "Mario Rossi");
-    assert_eq!(view.requested, TUTTO);
-    // Nella finestra i file partono non spuntati: il cliente accetta senza.
-    cliente
-        .answers
-        .send(Answer::Accept(Profile {
-            view: true,
-            control: true,
-            files: false,
-        }))
-        .await
-        .unwrap();
-    let ApiState::Accepted {
-        session_id,
-        profile,
-        language,
-        ..
-    } = esito(&mut api, token, req).await
-    else {
-        panic!("richiesta non accettata");
-    };
-    assert!(profile.control && !profile.files, "concessi: {profile:?}");
-    assert_eq!(language, "de");
-    let tecnico = async {
+    let usb = m.chiave_tecnico.clone();
+    let net = m.net.clone();
+    let cert = m.cert_tecnico.clone();
+    let tecnico = tokio::spawn(async move {
+        let key = SimUsbKey::open_without_pin(&usb).unwrap();
+        let (client, token, session_id, machine) = chiedi(&net, &code, &usb).await.unwrap();
         let io = client
             .open(session_id, Role::Technician.code(), token)
             .await
             .unwrap();
         let me = PeerIdentity {
-            anchor: &m.net.anchor,
-            crl: &m.net.crl,
-            my_cert: &m.cert_tecnico,
-            signer: &m.tecnico,
-            expect_subject: "MAC-0001",
+            anchor: &net.anchor,
+            crl: &net.crl,
+            my_cert: &cert,
+            signer: &key,
+            expect_subject: &machine,
         };
-        let ch = ters_industry_transport::establish_on_relay(
-            io,
-            Role::Technician,
-            session_id,
-            &me,
-            server_now(0),
-        )
+        let ch = establish_on_relay(io, Role::Technician, session_id, &me, server_now(0))
+            .await
+            .unwrap();
+        (ch, client, token)
+    });
+    let request = loop {
+        match cliente.next(10).await {
+            Some(WindowUpdate::Request {
+                technician,
+                request,
+                ..
+            }) => {
+                assert_eq!(technician, "Mario Rossi");
+                break request;
+            }
+            Some(WindowUpdate::Code { .. } | WindowUpdate::Online) => {}
+            _ => panic!("richiesta non arrivata"),
+        }
+    };
+    cliente
+        .answers
+        .send(WindowAnswer::Accept {
+            request,
+            grant: SENZA_FILE,
+        })
         .await
         .unwrap();
-        (ch, client, token, session_id)
-    };
-    let ((tech_channel, tech_client, tech_token, _), update) =
-        tokio::join!(tecnico, cliente.next(10));
-    let Some(Update::Session(started)) = update else {
-        panic!("sessione non aperta sul cliente");
-    };
+    let (tech_channel, tech_client, tech_token) = tecnico.await.unwrap();
+    let started = cliente.take_started().await;
     assert_eq!(started.technician, "Mario Rossi");
     assert_eq!(started.technician_org, "Tecnico TERS Industry");
-    assert_eq!(started.profile, profile);
-    (*started, tech_channel, cliente, tech_client, tech_token)
+    assert!(started.profile.control && !started.profile.files);
+    (started, tech_channel, cliente, tech_client, tech_token)
 }
 
 /// La sessione della macchina come nella finestra (schermo di prova).
@@ -610,39 +783,48 @@ async fn rifiuto_poi_codice_riusato_rifiutato_e_codice_nuovo() {
     let m = mondo().await;
     let mut cliente = avvia_cliente(&m);
     let primo = cliente.code().await;
-    assert!(primo.text.starts_with("IRSS1-"));
-    assert!(primo.remaining() > 590 && primo.remaining() <= 600);
+    assert!(CodePart::parse(&primo, CodePolicy::default()).is_ok());
 
-    let (_c, mut api, token, req) = chiedi(&m, &primo.text, TUTTO).await.unwrap();
-    assert!(matches!(cliente.next(5).await, Some(Update::Request(..))));
-    cliente.answers.send(Answer::Reject).await.unwrap();
-    assert_eq!(esito(&mut api, token, req).await, ApiState::Rejected);
+    let net = m.net.clone();
+    let usb = m.chiave_tecnico.clone();
+    let code = primo.clone();
+    let tecnico = tokio::spawn(async move { chiedi(&net, &code, &usb).await });
+    let request = loop {
+        match cliente.next(5).await {
+            Some(WindowUpdate::Request { request, .. }) => break request,
+            Some(WindowUpdate::Code { .. } | WindowUpdate::Online) => {}
+            _ => panic!("richiesta non arrivata"),
+        }
+    };
+    cliente
+        .answers
+        .send(WindowAnswer::Reject { request })
+        .await
+        .unwrap();
     match cliente.next(5).await {
-        Some(Update::Closed(msg)) => assert_eq!(
-            msg,
-            ters_industry_ui_common::testi::f1(
-                ters_industry_ui_common::testi::EN.hai_rifiutato,
-                "Mario Rossi"
-            )
-        ),
+        Some(WindowUpdate::Closed(_)) => {}
         _ => panic!("il cliente non ha visto la chiusura"),
     }
+    let _ = tecnico.await;
     // Il codice usato non resta: ne arriva subito uno nuovo, diverso.
     let secondo = cliente.code().await;
-    assert_ne!(secondo.text, primo.text);
+    assert_ne!(secondo, primo);
 
-    // Lo stesso codice non vale una seconda volta (né in testo né in QR).
-    for c in [&primo.text, &primo.qr] {
-        let e = chiedi(&m, c, TUTTO)
-            .await
-            .err()
-            .expect("codice riusato accettato");
-        assert!(e.contains("already used"), "{e}");
+    // Lo stesso codice non vale una seconda volta.
+    let e = chiedi(&m.net, &primo, &m.chiave_tecnico)
+        .await
+        .err()
+        .expect("codice riusato accettato");
+    assert!(e.contains("invalid code") || e.contains("rifiut"), "{e}");
+    loop {
+        match cliente.next(2).await {
+            None | Some(WindowUpdate::Code { .. } | WindowUpdate::Online) => break,
+            Some(WindowUpdate::Request { .. }) => {
+                panic!("richiesta arrivata con un codice riusato")
+            }
+            Some(_) => {}
+        }
     }
-    assert!(
-        cliente.next(2).await.is_none(),
-        "richiesta arrivata con un codice riusato"
-    );
     cliente.stop.store(true, Ordering::Relaxed);
 }
 
@@ -651,18 +833,24 @@ async fn codice_scaduto_rifiutato_dal_centralino() {
     let m = mondo().await;
     let mut cliente = avvia_cliente(&m);
     let code = cliente.code().await;
-    // Dieci minuti di validità più i 2 minuti di tolleranza sugli orologi,
-    // più un secondo (orologio del centralino).
-    m.centralino.avanti.store(600 + 120 + 1, Ordering::Relaxed);
-    let e = chiedi(&m, &code.text, TUTTO)
+    m.centralino.avanti.store(
+        (ters_industry_proto::connect::CODE_TTL_SECS + 1) as i64,
+        Ordering::Relaxed,
+    );
+    let e = chiedi(&m.net, &code, &m.chiave_tecnico)
         .await
         .err()
         .expect("codice scaduto accettato");
-    assert!(e.contains("expired"), "{e}");
-    assert!(
-        cliente.next(2).await.is_none(),
-        "richiesta arrivata con un codice scaduto"
-    );
+    assert!(e.contains("invalid code") || e.contains("scad"), "{e}");
+    loop {
+        match cliente.next(2).await {
+            None | Some(WindowUpdate::Code { .. } | WindowUpdate::Online) => break,
+            Some(WindowUpdate::Request { .. }) => {
+                panic!("richiesta arrivata con un codice scaduto")
+            }
+            Some(_) => {}
+        }
+    }
     cliente.stop.store(true, Ordering::Relaxed);
 }
 
@@ -675,8 +863,8 @@ async fn chiave_tolta_in_attesa_rende_il_programma_inerte() {
     let t = Instant::now();
     loop {
         match cliente.next(3).await {
-            Some(Update::KeyRemoved) => break,
-            Some(Update::Code(_) | Update::Online) => {}
+            Some(WindowUpdate::KeyRemoved) => break,
+            Some(WindowUpdate::Code { .. } | WindowUpdate::Online) => {}
             _ => panic!("chiave tolta non vista"),
         }
     }
@@ -689,13 +877,14 @@ async fn chiave_tolta_in_attesa_rende_il_programma_inerte() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn pin_sbagliato_e_certificato_di_altra_ca_rifiutati() {
     let m = mondo().await;
-    assert!(rete::open_key(&m.chiave_cliente, &pin_diverso(&m.pin_cliente), &m.net).is_err());
     let mut altra = m.net.clone();
     altra.anchor = TrustAnchor::new(Env::Dev, &SoftKey::generate().unwrap().public_key());
-    let e = rete::open_key(&m.chiave_cliente, &m.pin_cliente, &altra)
+    let e = collega::open_customer(&m.chiave_cliente, &altra)
         .err()
         .unwrap();
     assert!(e.contains("is not valid"), "{e}");
+    let old = chiedi(&m.net, "IRSS1-ABCDEF", &m.chiave_tecnico).await;
+    assert!(old.is_err(), "vecchio codice accettato");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -771,6 +960,15 @@ async fn cellulare_codice_dal_tecnico_e_stato_al_cliente() {
     let _ = tokio::time::timeout(Duration::from_secs(10), macchina).await;
 }
 
+fn chiave_dir(m: &Mondo, chiave: &SimUsbKey) -> PathBuf {
+    let serial = chiave.serial();
+    if serial == "SIM-T1" {
+        return m.chiave_tecnico.clone();
+    }
+    let n = serial.trim_start_matches("SIM-T");
+    m.dir.path().join(format!("chiave-{n}"))
+}
+
 /// Un secondo tecnico, con la sua chiave.
 fn collega(m: &Mondo, nome: &str, org: &str, n: u8) -> (SimUsbKey, Certificate) {
     let k = SimUsbKey::provision(
@@ -779,8 +977,31 @@ fn collega(m: &Mondo, nome: &str, org: &str, n: u8) -> (SimUsbKey, Certificate) 
         &m.pin_tecnico,
     )
     .unwrap();
-    let c = emetti(&m.ca, CertKind::Technician, &k, nome, org, n);
-    (k, c)
+    let serial = format!("SIM-T{n}");
+    let c = emetti(&m.ca, CertKind::Technician, &k, nome, org, n, &serial);
+    std::fs::write(k.tech_cert_path(), c.to_bytes().unwrap()).unwrap();
+    let inst = InstallIdentity::load_or_create(&InstallIdentity::sim_dir(
+        &m.dir.path().join(format!("chiave-{n}")),
+    ))
+    .unwrap();
+    {
+        let mut assoc = m.assoc.lock().unwrap();
+        assoc.push_str(&format!(
+            "tecnico|{nome}|{serial}|{}|{}|approvata\nautorizza|{nome}|Cliente Prova\n",
+            inst.id,
+            hex(&inst.public_key().to_sec1())
+        ));
+        m.centralino
+            .broker
+            .lock()
+            .unwrap()
+            .load_associazioni(&assoc)
+            .unwrap();
+    }
+    (
+        SimUsbKey::open_without_pin(&m.dir.path().join(format!("chiave-{n}"))).unwrap(),
+        c,
+    )
 }
 
 /// La sessione come nella finestra del cliente, con i partecipanti seguiti
@@ -811,6 +1032,7 @@ fn avvia_stanza(m: &Mondo, started: rete::Started) -> Stanza {
         token,
         offset,
         technician,
+        grant: started_grant,
         ..
     } = started;
     let sh = shared.clone();
@@ -826,7 +1048,7 @@ fn avvia_stanza(m: &Mondo, started: rete::Started) -> Stanza {
         files_ui: None,
         hub: Some(hub.clone()),
         session_ui: None,
-        grant: None,
+        grant: Some(started_grant),
     };
     let rejoin = crate::session::Rejoin {
         client: client.clone(),
@@ -836,23 +1058,37 @@ fn avvia_stanza(m: &Mondo, started: rete::Started) -> Stanza {
         crl: m.net.crl.clone(),
         cert: m.id.cert.clone(),
         signer: m.id.clone(),
-        expect_subject: technician,
+        expect_subject: technician.clone(),
         offset,
     };
+    hub.set_host(session_id);
+    hub.set_host_name(&technician);
+    tokio::spawn(collega::watch_invites(
+        collega::InviteLink {
+            net: m.net.clone(),
+            open: m.open.clone(),
+            client: client.clone(),
+            token,
+            grant: started_grant,
+            offset,
+            hub: hub.clone(),
+        },
+        shared.clone(),
+    ));
     tokio::spawn(rete::watch_party(
         rete::PartyLink {
             net: m.net.clone(),
             id: m.id.clone(),
-            client,
+            client: client.clone(),
             token,
             session_id,
             offset,
-            lang: "de".into(),
+            lang: "it".into(),
             hub: hub.clone(),
             cmds: cmds.clone(),
         },
         shared.clone(),
-        ters_industry_ui_common::Recorder::new(session_id, "cliente", "MAC-0001", "Mario Rossi"),
+        ters_industry_ui_common::Recorder::new(session_id, "cliente", "MAC-0001", &technician),
     ));
     let macchina = tokio::spawn(crate::session::machine_session_rejoin(
         channel,
@@ -888,7 +1124,7 @@ impl Stanza {
         f(&mut self.shared.lock().unwrap())
     }
 
-    /// Il primo tecnico invita, il collega entra e il cliente accetta.
+    /// Il collega entra con il codice nuovo, senza un nuovo clic.
     async fn invita(
         &self,
         m: &Mondo,
@@ -898,43 +1134,11 @@ impl Stanza {
         ters_industry_transport::SecureChannel<ters_industry_transport::RelayStream>,
         RelayClient,
     ) {
-        let primo = m.net.client().unwrap();
-        let mut api = primo.api().await.unwrap();
-        let (token, _, _) = login(&mut api, &m.cert_tecnico, &m.tecnico, server_now(0))
-            .await
-            .unwrap();
-        let ApiResponse::InviteCreated { invite, .. } = call(
-            &mut api,
-            &ApiRequest::CreateInvite {
-                token,
-                session_id: self.sessione,
-            },
-        )
-        .await
-        .unwrap() else {
-            panic!("invito non creato")
-        };
-        let client = m.net.client().unwrap();
-        let mut api = client.api().await.unwrap();
-        let (token, _, _) = login(&mut api, cert, chiave, server_now(0)).await.unwrap();
-        let ApiResponse::RequestCreated { id, .. } =
-            call(&mut api, &ApiRequest::JoinInvite { token, invite })
-                .await
-                .unwrap()
-        else {
-            panic!("ingresso non chiesto")
-        };
-        finche("richiesta del collega in vista", 5, || {
-            self.stato(|s| s.pending.is_some())
-        })
-        .await;
-        self.stato(|s| {
-            let p = s.pending.take().unwrap();
-            s.invite_answer = Some((p, true));
-        });
-        let ApiState::Accepted { session_id, .. } = esito(&mut api, token, id).await else {
-            panic!("collega non accettato")
-        };
+        finche("codice di invito", 10, || self.hub.invite_code().is_some()).await;
+        let invite = self.hub.invite_code().unwrap();
+        let usb = chiave_dir(m, chiave);
+        let (client, token, session_id, machine) =
+            chiedi(&m.net, &invite, &usb).await.expect("collega");
         let io = client
             .open(session_id, Role::Technician.code(), token)
             .await
@@ -944,17 +1148,11 @@ impl Stanza {
             crl: &m.net.crl,
             my_cert: cert,
             signer: chiave,
-            expect_subject: "MAC-0001",
+            expect_subject: &machine,
         };
-        let ch = ters_industry_transport::establish_on_relay(
-            io,
-            Role::Technician,
-            session_id,
-            &me,
-            server_now(0),
-        )
-        .await
-        .unwrap();
+        let ch = establish_on_relay(io, Role::Technician, session_id, &me, server_now(0))
+            .await
+            .unwrap();
         (ch, client)
     }
 }
@@ -1003,48 +1201,13 @@ async fn invitato_vede_lo_schermo_ma_il_comando_vuole_un_nuovo_consenso() {
     })
     .await;
 
-    // Dopo «Consenti» il primo tecnico comanda; l'invitato del vecchio flusso no.
+    // Dopo «Consenti» i tecnici comandano insieme, senza gettone.
     finche("consenso visto", 5, || {
         st.stato(|s| s.log.control_enabled())
     })
     .await;
-    muovi(&out2, 100).await;
-    assert!(!tech_input_recent(), "l'invitato ha mosso il mouse");
     muovi_e_passa(&out1, 100).await;
-
-    // Il cliente dà il comando all'invitato: il consenso di prima non vale per lui.
-    st.stato(|s| {
-        s.party_click = Some(ters_industry_ui_common::party::PartyClick::Grant(
-            "Luca Bianchi".into(),
-        ));
-    });
-    finche("comando passato", 5, || {
-        st.stato(|s| {
-            s.party
-                .as_ref()
-                .is_some_and(|p| p.commander.as_deref() == Some("Luca Bianchi"))
-                && !s.log.control_enabled()
-        })
-    })
-    .await;
-    tokio::time::sleep(Duration::from_millis(1100)).await;
-    muovi(&out1, 200).await;
-    muovi(&out2, 200).await;
-    assert!(!tech_input_recent(), "comando senza un nuovo consenso");
-    st.cmds
-        .send(UserCmd::Chat(ChatAction::Control(true)))
-        .await
-        .unwrap();
-    finche("secondo consenso", 5, || {
-        st.stato(|s| s.log.control_enabled())
-    })
-    .await;
-    muovi(&out1, 300).await;
-    assert!(
-        !tech_input_recent(),
-        "chi non ha più il comando muove il mouse"
-    );
-    muovi_e_passa(&out2, 300).await;
+    muovi_e_passa(&out2, 120).await;
 
     // Cacciato: niente più schermo, anche se il suo programma non saluta.
     assert!(st.hub.kick("Luca Bianchi"));
@@ -1366,7 +1529,7 @@ async fn chiave_del_primo_tecnico_lascia_il_secondo() {
         tech_client,
         tech_token,
         session_id,
-        m.dir.path().join("chiave-tecnico"),
+        m.chiave_tecnico.clone(),
     );
     let _v1 = guarda(ev1);
     let (k, c) = collega(&m, "Luca Bianchi", "Tecnico TERS Industry", 7);
@@ -1380,11 +1543,7 @@ async fn chiave_del_primo_tecnico_lascia_il_secondo() {
     .await;
     let prima = v2.lock().unwrap().schermo;
     std::fs::rename(
-        m.dir
-            .path()
-            .join("chiave-tecnico")
-            .join("TERS-INDUSTRY-SIM")
-            .join("key.cbor"),
+        m.chiave_tecnico.join("TERS-INDUSTRY-SIM").join("key.cbor"),
         m.dir.path().join("tecnico-tolto"),
     )
     .unwrap();
@@ -1417,7 +1576,7 @@ async fn rete_assente_trenta_secondi_riprende_senza_comandi_vecchi() {
         tech_client,
         tech_token,
         session_id,
-        m.dir.path().join("chiave-tecnico"),
+        m.chiave_tecnico.clone(),
     );
     attendi_controllo(&mut ev, true).await;
     attendi_schermo(&mut ev).await;
@@ -1463,7 +1622,7 @@ async fn rete_assente_oltre_la_ripresa_chiude() {
         tech_client,
         tech_token,
         session_id,
-        m.dir.path().join("chiave-tecnico"),
+        m.chiave_tecnico.clone(),
     );
     attendi_controllo(&mut ev, true).await;
     attendi_schermo(&mut ev).await;
@@ -1520,7 +1679,7 @@ async fn permesso_tolto_durante_la_caduta_non_torna() {
         tech_client,
         tech_token,
         session_id,
-        m.dir.path().join("chiave-tecnico"),
+        m.chiave_tecnico.clone(),
     );
     attendi_controllo(&mut ev, true).await;
     attendi_schermo(&mut ev).await;

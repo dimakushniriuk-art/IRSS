@@ -9,9 +9,7 @@ mod window;
 
 use std::process::ExitCode;
 use ters_industry_core_crypto::Signer;
-use ters_industry_proto::{
-    Certificate, NonceStore, QrPolicy, RevocationList, SignedQr, radice_da_bytes,
-};
+use ters_industry_proto::{RevocationList, radice_da_bytes};
 
 const HELP: &str = "ters-industry-server: centralino (fase 0)
 
@@ -23,8 +21,6 @@ Comandi:
       Se manca la CA e c'e' ters-industry-ca-tool, crea la CA di sviluppo.
       La finestra accende anche la pagina HTTPS del telefono (porta 8443)
       e il relay media (UDP 3478), con un certificato di prova.
-  verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
-      verifica un codice di assistenza (testo IRSS1-... o base45)
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR
       avvia centralino + relay (QUIC e TCP sulla stessa porta). Il certificato e la
       chiave restano gli stessi ai riavvii (chiave: FILE.key, oppure --chiave-server).
@@ -52,10 +48,10 @@ Comandi:
       controlla catena di hash e firme periodiche
   esporta-registro --dati DIR --uscita FILE
       copia registro e firme per un controllo; il registro non si modifica
-  firma-console --usb DIR --pin P --sfida HEX
+  firma-console --usb DIR --sfida HEX
       firma la sfida della console con la chiave dell'amministratore (feature sim-usb)
-  prova-sessione --ca DIR --usb-cliente DIR --pin-cliente P --usb-tecnico DIR --pin-tecnico P [--profilo vista|controllo|completo]
-      simula in un solo processo login del tecnico, richiesta e finestra «Accetta» (feature sim-usb)";
+  prova-sessione
+      rifiutato: il vecchio codice di assistenza non si usa più";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -89,7 +85,7 @@ fn run(args: &[String]) -> Result<(), String> {
             println!("{HELP}");
             Ok(())
         }
-        Some("verifica-qr") => verify_qr(args),
+        Some("verifica-qr") => Err("old code refused".into()),
         Some("avvia") => start(args),
         Some("verifica-registro") => verify_log(args),
         Some("esporta-registro") => export_log(args),
@@ -104,7 +100,7 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("blocca") => block_cmd(args, true),
         Some("sblocca") => block_cmd(args, false),
         #[cfg(feature = "sim-usb")]
-        Some("prova-sessione") => demo::run(args),
+        Some("prova-sessione") => Err("old code refused".into()),
         #[cfg(not(feature = "sim-usb"))]
         Some("prova-sessione") => {
             Err("questo comando richiede la feature di sviluppo sim-usb".into())
@@ -586,10 +582,9 @@ fn sign_console(args: &[String]) -> Result<(), String> {
     use ters_industry_core_crypto::{Domain, Signer};
     use ters_industry_hwkey_client::sim::SimUsbKey;
     let usb = opt(args, "--usb").ok_or("manca --usb")?;
-    let pin = opt(args, "--pin").ok_or("manca --pin")?;
     let sfida = opt(args, "--sfida").ok_or("manca --sfida")?;
     let challenge = parse_hex16(&sfida)?;
-    let key = SimUsbKey::open(std::path::Path::new(&usb), &pin).map_err(|e| e.to_string())?;
+    let key = SimUsbKey::open_without_pin(std::path::Path::new(&usb)).map_err(|e| e.to_string())?;
     let sig = key
         .sign(Domain::AdminLogin, &challenge)
         .map_err(|e| e.to_string())?;
@@ -612,6 +607,7 @@ fn parse_hex16(s: &str) -> Result<[u8; 16], String> {
     Ok(out)
 }
 
+#[cfg(any())]
 fn verify_qr(args: &[String]) -> Result<(), String> {
     let read = |n: &str| -> Result<Vec<u8>, String> {
         let p = opt(args, n).ok_or_else(|| format!("manca {n}\n\n{HELP}"))?;
@@ -640,7 +636,7 @@ fn verify_qr(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(feature = "sim-usb")]
+#[cfg(any())]
 mod demo {
     use super::*;
     use std::path::PathBuf;

@@ -71,14 +71,11 @@ fn forme_testo_e_qr_andata_e_ritorno() {
     let m = mondo();
     let qr = SignedQr::create("MAC-0001", NOW, 600, &m.cliente).unwrap();
     let text = qr.to_text().unwrap();
-    assert!(text.starts_with("IRSS1-"));
-    assert!(text.len() < 260, "testo troppo lungo: {}", text.len());
-    assert_eq!(SignedQr::parse(&text).unwrap(), qr);
-    assert_eq!(
-        SignedQr::parse(&text.to_lowercase().replace("irss1-", "IRSS1-")).unwrap(),
-        qr
+    assert!(SignedQr::parse(&text).is_err(), "vecchio codice accettato");
+    assert!(
+        SignedQr::parse(&qr.to_qr_string().unwrap()).is_err(),
+        "vecchio QR accettato"
     );
-    assert_eq!(SignedQr::parse(&qr.to_qr_string().unwrap()).unwrap(), qr);
 }
 
 #[test]

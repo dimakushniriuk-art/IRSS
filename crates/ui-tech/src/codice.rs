@@ -64,15 +64,8 @@ pub fn check(input: &str, now: u64) -> CodeCheck {
             remaining: 600,
         };
     }
-    let Ok(p) = SignedQr::parse(&code).and_then(|q| q.payload_unverified()) else {
-        return CodeCheck::Invalid;
-    };
-    let remaining =
-        i64::try_from(p.expires_at()).unwrap_or(i64::MAX) - i64::try_from(now).unwrap_or(i64::MAX);
-    CodeCheck::Readable {
-        machine: p.machine().to_string(),
-        remaining,
-    }
+    let _ = now;
+    CodeCheck::Invalid
 }
 
 #[cfg(test)]
@@ -96,22 +89,13 @@ mod tests {
         let mail = format!("> Ecco il codice:\n> {a}\n> {}\n", b.to_lowercase());
         assert_eq!(normalize(&mail), code);
         assert_eq!(normalize(&format!("codice: {code}.")), code);
-        assert_eq!(
-            check(&mail, 1_100),
-            CodeCheck::Readable {
-                machine: "MAC-0001".into(),
-                remaining: 500
-            }
-        );
+        assert_eq!(check(&mail, 1_100), CodeCheck::Invalid);
     }
 
     #[test]
     fn scaduto_vuoto_e_rotto() {
         let code = sample(1_000);
-        assert!(matches!(
-            check(&code, 2_000),
-            CodeCheck::Readable { remaining, .. } if remaining < 0
-        ));
+        assert_eq!(check(&code, 2_000), CodeCheck::Invalid);
         assert_eq!(check("   \n", 0), CodeCheck::Empty);
         assert_eq!(check("IRSS1-ABC", 0), CodeCheck::Invalid);
         assert_eq!(check(&code[..code.len() - 9], 1_000), CodeCheck::Invalid);

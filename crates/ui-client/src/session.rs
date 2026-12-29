@@ -149,7 +149,7 @@ struct HubState {
     last_reset: Option<Instant>,
     /// Comandi di sessione del tecnico (video, privacy, mouse locale, file).
     session: Option<Arc<dyn Fn(ters_industry_screen::SessionWant) + Send + Sync>>,
-    /// Nuovo collegamento: tutti i tecnici mandano mouse e tastiera.
+    /// Tutti i tecnici mandano mouse e tastiera.
     shared_input: bool,
     /// Ultimo tecnico che ha mosso il puntatore, con la posizione.
     actor: Option<(String, u16, u16)>,
@@ -228,7 +228,9 @@ const HOST_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 impl GuestHub {
     /// Hub vuoto per una sessione.
     pub fn new() -> Self {
-        Self::default()
+        let hub = Self::default();
+        hub.set_shared_input(true);
+        hub
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, HubState> {
@@ -265,6 +267,12 @@ impl GuestHub {
     #[cfg(test)]
     pub fn accepted_ids(&self) -> Vec<[u8; 16]> {
         self.state().accepted.keys().copied().collect()
+    }
+
+    /// Codice di invito in corso, per le prove.
+    #[cfg(test)]
+    pub fn invite_code(&self) -> Option<String> {
+        self.state().invite.clone()
     }
 
     /// Invitati il cui canale è già aperto su questo PC.

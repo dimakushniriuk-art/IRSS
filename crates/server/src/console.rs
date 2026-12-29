@@ -368,7 +368,7 @@ fn login_page(c: &Console, err: Option<&str>) -> String {
         &format!(
             "{err}<p>Accesso con la chiave dell'amministratore, non con una password.</p>\
              <p>Sfida (valida 60 secondi): <code>{hex_c}</code></p>\
-             <p>Firma: <code>ters-industry-server firma-console --usb CHIAVE --pin PIN --sfida {hex_c}</code></p>\
+             <p>Firma: <code>ters-industry-server firma-console --usb CHIAVE --sfida {hex_c}</code></p>\
              <form method=\"post\" action=\"/console/accedi\">\
              <input type=\"hidden\" name=\"sfida\" value=\"{hex_c}\">\
              <p>Certificato (esadecimale del file <code>admin.cert</code>)<br>\

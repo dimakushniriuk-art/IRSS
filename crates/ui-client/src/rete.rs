@@ -99,10 +99,10 @@ pub fn find_machine_keys(roots: &[PathBuf]) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Apre la chiave con il PIN e verifica il certificato della macchina
+/// Apre la chiave senza PIN e verifica il certificato della macchina
 /// (scadenza, revoca, chiave corrispondente) prima di contattare il centralino.
-pub fn open_key(root: &Path, pin: &str, net: &Net) -> Result<MachineIdentity, String> {
-    let key = SimUsbKey::open(root, pin).map_err(|e| e.to_string())?;
+pub fn open_key(root: &Path, _pin: &str, net: &Net) -> Result<MachineIdentity, String> {
+    let key = SimUsbKey::open_without_pin(root).map_err(|e| e.to_string())?;
     ters_industry_hwkey_client::presence_check(&key).map_err(|e| e.to_string())?;
     let cert = Certificate::from_bytes(
         &std::fs::read(key.cert_path())
@@ -217,16 +217,8 @@ async fn tick(id: &MachineIdentity, ctl: &Control, send: &(dyn Fn(Update) + Sync
     true
 }
 
-async fn new_code(id: &MachineIdentity, offset: i64) -> Result<Code, String> {
-    let now = server_now(offset);
-    let qr = SignedQr::create(&id.body.subject, now, CODE_LIFETIME, &id.key)
-        .map_err(|e| e.to_string())?;
-    Ok(Code {
-        text: qr.to_text().map_err(|e| e.to_string())?,
-        qr: qr.to_qr_string().map_err(|e| e.to_string())?,
-        expires_at: now + CODE_LIFETIME,
-        offset,
-    })
+async fn new_code(_id: &MachineIdentity, _offset: i64) -> Result<Code, String> {
+    Err("old code refused".into())
 }
 
 /// Collegamento al centralino, codice di assistenza e attesa del tecnico,

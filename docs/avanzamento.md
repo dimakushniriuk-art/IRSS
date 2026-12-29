@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **2.3**
-Punto in corso: **3.1**
-Prossima azione precisa: togliere i codici `IRSS1-` e gli inviti `IRSSJ-`.
+Ultimo punto finito: **3.1**
+Punto in corso: **3.2**
+Prossima azione precisa: togliere testi, script e prove del vecchio flusso.
 
 Niente segreti in questo file.
 
@@ -40,7 +40,7 @@ Niente segreti in questo file.
 | 2.1 | fatto | | `invito_vale_due_minuti`, `invito_monouso_e_pacchetti_solo_verso_il_telefono`, `invito_scaduto_usato_o_revocato_si_rifiuta` | QR su richiesta, una volta, 2 minuti. Usato, scaduto o revocato: rifiutato |
 | 2.2 | parziale | | `pdf_con_testi_e_immagini`, `token_chiari_ters` | Nome esteso nel PDF. Tecnico nero, cliente blu. Loghi kit 2.0: serve Dima |
 | 2.3 | fatto | | `rec_vale_solo_se_la_barra_e_mostrata` | Termina in alto, testo intero, 48 punti. A schermo oscurato: nome, Termina, combinazione. Codice grande a gruppi di 4 con copia |
-| 3.1 | da fare | | | |
+| 3.1 | fatto | | `forme_testo_e_qr_andata_e_ritorno`, `due_tecnici_insieme_e_caccia`, `tutti_i_tecnici_comandano_insieme`, `rinnovo_e_riserva_di_un_certificato_buono`; 46 prove cliente; prove server | Vecchio codice e invito rifiutati. Due tecnici insieme. Comandi senza PIN. Script e testi restano al 3.2 |
 | 3.2 | da fare | | | |
 | 3.3 | da fare | | | |
 | 4.1 | da fare | | | |

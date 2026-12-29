@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Massimo di tecnici nella stessa sessione (primo compreso).
-pub const MAX_TECHS: usize = 10;
+pub const MAX_TECHS: usize = MAX_CONNECT_TECHS;
 
 /// Tecnici insieme nel nuovo collegamento. Valore proposto dalla specifica.
 pub const MAX_CONNECT_TECHS: usize = 3;
@@ -103,10 +103,7 @@ pub fn invite_to_text(id: &[u8; 16]) -> String {
     format!("{INVITE_PREFIX}{}", data_encoding::BASE32_NOPAD.encode(id))
 }
 
-/// Legge un codice di invito. `None` se non è un invito.
-pub fn invite_from_text(code: &str) -> Option<[u8; 16]> {
-    let t = code.trim().to_ascii_uppercase();
-    let rest = t.strip_prefix(INVITE_PREFIX)?;
-    let bytes = data_encoding::BASE32_NOPAD.decode(rest.as_bytes()).ok()?;
-    bytes.try_into().ok()
+/// Il vecchio invito non si legge più.
+pub fn invite_from_text(_code: &str) -> Option<[u8; 16]> {
+    None
 }

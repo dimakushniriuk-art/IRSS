@@ -58,9 +58,10 @@ impl SimUsbKey {
         usb_root.join(SIM_DIR)
     }
 
-    /// Prepara una chiavetta: crea la chiave e la protegge con il PIN.
+    /// Prepara una chiavetta. Senza PIN (D11): `pin` vuoto. Un PIN non vuoto
+    /// resta solo per aprire chiavi di prova già create.
     pub fn provision(usb_root: &Path, serial: &str, pin: &str) -> Result<Self, HwKeyError> {
-        if pin.chars().count() < 6 {
+        if !pin.is_empty() && pin.chars().count() < 6 {
             return Err(HwKeyError::Corrupt(
                 "il PIN deve avere almeno 6 cifre".into(),
             ));
