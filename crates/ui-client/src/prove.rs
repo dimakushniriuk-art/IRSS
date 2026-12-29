@@ -492,6 +492,7 @@ async fn sessione(
             my_cert: &cert,
             signer: &key,
             expect_subject: &machine,
+            expect_org: None,
         };
         let ch = establish_on_relay(io, Role::Technician, session_id, &me, server_now(0))
             .await
@@ -1132,6 +1133,7 @@ impl Stanza {
             my_cert: cert,
             signer: chiave,
             expect_subject: &machine,
+            expect_org: None,
         };
         let ch = establish_on_relay(io, Role::Technician, session_id, &me, server_now(0))
             .await
@@ -1436,6 +1438,7 @@ fn avvia_tecnico_con_ripresa(
                                 my_cert: &cert,
                                 signer: &key,
                                 expect_subject: "MAC-0001",
+                                expect_org: None,
                             };
                             ters_industry_transport::establish_on_relay(
                                 io,
@@ -1635,6 +1638,7 @@ async fn reopen_tech(
         my_cert: &m.cert_tecnico,
         signer: &m.tecnico,
         expect_subject: "MAC-0001",
+        expect_org: None,
     };
     ters_industry_transport::establish_on_relay(
         io,

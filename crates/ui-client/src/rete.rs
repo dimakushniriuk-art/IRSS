@@ -9,12 +9,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use ters_industry_hwkey_client::HwKey;
-use ters_industry_hwkey_client::sim::{CERT_FILE, SIM_DIR, SimUsbKey};
+use ters_industry_hwkey_client::sim::{CERT_FILE, MASTER_CERT_FILE, SIM_DIR, SimUsbKey};
 use ters_industry_proto::{
     ApiRequest, ApiResponse, ApiState, CertBody, CertKind, Certificate, DecisionBody,
     FORMAT_VERSION, PendingView, Profile, RevocationList, SignedDecision, TrustAnchor,
 };
-use ters_industry_transport::client_api::{call, login, server_now};
+use ters_industry_transport::client_api::{call, login_as, server_now};
 use ters_industry_transport::{ApiClient, PeerIdentity, RelayClient, Role, establish_on_relay};
 use ters_industry_ui_common::testi::{EN, f1};
 use tokio::sync::mpsc;
@@ -63,10 +63,14 @@ impl Net {
 pub struct MachineIdentity {
     /// Chiave.
     pub key: SimUsbKey,
-    /// Certificato della macchina.
+    /// Certificato inserito (macchina o master).
     pub cert: Certificate,
-    /// Contenuto verificato (macchina, cliente).
+    /// Contenuto verificato del certificato inserito.
     pub body: CertBody,
+    /// Macchina di questo PC.
+    pub machine: String,
+    /// Cliente di questo PC.
+    pub customer: String,
 }
 
 impl MachineIdentity {
@@ -89,32 +93,33 @@ impl ters_industry_core_crypto::Signer for MachineIdentity {
     }
 }
 
-/// Chiavette che contengono la chiave di una macchina.
+/// File locale con il certificato della macchina di questo PC.
+pub const MACHINE_ID_FILE: &str = "ters-industry-macchina.cert";
+
+/// Dove questo PC ricorda quale macchina è.
+pub fn machine_id_path() -> PathBuf {
+    crate::config::Config::default_path()
+        .parent()
+        .unwrap_or(Path::new("."))
+        .join(MACHINE_ID_FILE)
+}
+
+/// Chiavette che contengono la chiave di una macchina o la master del cliente.
 pub fn find_machine_keys(roots: &[PathBuf]) -> Vec<PathBuf> {
     roots
         .iter()
-        .filter(|r| r.join(SIM_DIR).join(CERT_FILE).is_file())
+        .filter(|r| {
+            let dir = r.join(SIM_DIR);
+            dir.join(CERT_FILE).is_file() || dir.join(MASTER_CERT_FILE).is_file()
+        })
         .cloned()
         .collect()
 }
 
 /// Apre la chiave senza PIN e verifica il certificato della macchina
-/// (scadenza, revoca, chiave corrispondente) prima di contattare il centralino.
+/// oppure la master dello stesso cliente.
 pub fn open_key(root: &Path, _pin: &str, net: &Net) -> Result<MachineIdentity, String> {
-    let key = SimUsbKey::open_without_pin(root).map_err(|e| e.to_string())?;
-    ters_industry_hwkey_client::presence_check(&key).map_err(|e| e.to_string())?;
-    let cert = Certificate::from_bytes(
-        &std::fs::read(key.cert_path())
-            .map_err(|_| "the machine certificate is missing from the key")?,
-    )
-    .map_err(|e| e.to_string())?;
-    let body = cert
-        .verify(&net.anchor, CertKind::Machine, &net.crl, server_now(0))
-        .map_err(|e| format!("the machine certificate is not valid: {e}"))?;
-    if body.public_key != ters_industry_core_crypto::Signer::public_key(&key).to_sec1() {
-        return Err("the certificate on the key does not match the key".into());
-    }
-    Ok(MachineIdentity { key, cert, body })
+    crate::collega::open_identity(root, net)
 }
 
 /// Codice di assistenza pronto da mostrare.
@@ -246,7 +251,9 @@ pub async fn wait_for_technician(
                 .api()
                 .await
                 .map_err(|e| format!("broker unreachable ({e})"))?;
-            let (token, _, offset) = login(&mut api, &id.cert, &id.key, server_now(0)).await?;
+            let machine = (id.body.kind == CertKind::Master).then_some(id.machine.as_str());
+            let (token, _, offset) =
+                login_as(&mut api, &id.cert, &id.key, machine, server_now(0)).await?;
             Ok::<_, String>((api, token, offset))
         }
         .await;
@@ -407,7 +414,7 @@ async fn serve(
                 &DecisionBody {
                     v: FORMAT_VERSION,
                     request_id: view.id,
-                    machine: id.body.subject.clone(),
+                    machine: id.machine.clone(),
                     accept,
                     profile,
                     language: lang.to_string(),
@@ -454,6 +461,7 @@ async fn serve(
                 // Il nome che il cliente ha letto e accettato, non quello che
                 // il centralino dice dopo.
                 expect_subject: &view.technician,
+                expect_org: None,
             };
             let ch = establish_on_relay(io, Role::Machine, session_id, &me, server_now(offset))
                 .await
@@ -571,7 +579,7 @@ async fn party_round(
             &DecisionBody {
                 v: FORMAT_VERSION,
                 request_id: view.id,
-                machine: p.id.body.subject.clone(),
+                machine: p.id.machine.clone(),
                 accept,
                 profile: Profile::VIEW_ONLY,
                 language: p.lang.clone(),
@@ -684,6 +692,7 @@ fn open_guest(p: &PartyLink, sid: [u8; 16], name: String, org: String) {
                 my_cert: &id.cert,
                 signer: &id.key,
                 expect_subject: &name,
+                expect_org: None,
             };
             let ch = establish_on_relay(io, Role::Machine, sid, &me, server_now(offset))
                 .await

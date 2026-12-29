@@ -419,6 +419,8 @@ impl TechApp {
         }
         sh.ctx = Some(self.ctx.clone());
         let shared = Arc::new(Mutex::new(sh));
+        let customer = acc.channel.peer.organization.clone();
+        let machine = acc.machine.clone();
         let Accepted {
             channel,
             client,
@@ -433,7 +435,8 @@ impl TechApp {
             session_id,
             net,
             id: id.clone(),
-            machine: acc.machine.clone(),
+            machine,
+            customer,
             offset,
         });
         let client = Arc::new(client);

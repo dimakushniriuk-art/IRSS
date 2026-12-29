@@ -441,7 +441,7 @@ impl ClientApp {
         let machine = self
             .identity
             .as_ref()
-            .map(|i| i.body.subject.clone())
+            .map(|i| i.machine.clone())
             .unwrap_or_default();
         let shared = Arc::new(Mutex::new(ClientShared {
             ctx: Some(self.ctx.clone()),
@@ -472,7 +472,7 @@ impl ClientApp {
         let (Some(cfg), Some(id)) = (&self.cfg, &self.identity) else {
             return;
         };
-        let machine = id.body.subject.clone();
+        let machine = id.machine.clone();
         let shared = Arc::new(Mutex::new(ClientShared {
             ctx: Some(self.ctx.clone()),
             ..Default::default()
@@ -537,8 +537,8 @@ impl ClientApp {
         let report = ters_industry_ui_common::report::ReportContext {
             dir: cfg.reports_dir(),
             lang: lang.clone(),
-            customer: id.body.organization.clone(),
-            machine: id.body.subject.clone(),
+            customer: id.customer.clone(),
+            machine: id.machine.clone(),
             technician: format!("{} ({})", technician, s.technician_org),
             perms: ters_industry_ui_common::report::perms_text(
                 &lang,
@@ -739,7 +739,7 @@ impl ClientApp {
         let machine = self
             .identity
             .as_ref()
-            .map(|i| (i.body.subject.clone(), i.body.organization.clone()))
+            .map(|i| (i.machine.clone(), i.customer.clone()))
             .unwrap_or_default();
         let Phase::Waiting(w) = &mut self.phase else {
             return;

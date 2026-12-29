@@ -242,6 +242,8 @@ pub struct TechRejoin {
     pub id: Arc<TechIdentity>,
     /// Macchina attesa.
     pub machine: String,
+    /// Cliente della macchina, per la chiave master.
+    pub customer: String,
     /// Differenza tra l'ora del centralino e quella di questo PC (secondi).
     pub offset: i64,
 }
@@ -286,6 +288,7 @@ pub(crate) async fn try_rejoin(r: &TechRejoin) -> Result<Channel, String> {
                 my_cert: &r.id.cert,
                 signer: &r.id.key,
                 expect_subject: &r.machine,
+                expect_org: Some(r.customer.as_str()),
             };
             establish_on_relay(
                 io,

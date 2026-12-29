@@ -75,6 +75,15 @@ pub enum CertKind {
     Technician,
     /// Amministratore della console del centralino.
     Administrator,
+    /// Chiave master del cliente: riserva su tutte le sue macchine.
+    Master,
+}
+
+impl CertKind {
+    /// Vero se la chiave può aprire il PC di una macchina.
+    pub fn opens_machine(self) -> bool {
+        matches!(self, Self::Machine | Self::Master)
+    }
 }
 
 /// Radice di fiducia: l'unica chiave che i software conoscono in anticipo.

@@ -28,7 +28,7 @@ Comandi di `ters-industry-ca-tool`, compreso `postazione`:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `523f53e3fdbd57401600a25c08145f66d5c4976c7da5c955c00ba936ad1d7efa`
+- Impronta dei sorgenti: `b0d854fb98956b3774333c1ca448e436fefa573cac7568ea131f1b3f6e9ed3b4`
 - Sorgenti: `crates/ca-tool`
 - Programmi: `ters-industry-ca-tool`
 
@@ -43,6 +43,8 @@ Comandi:
                                           crea una chiave simulata sulla chiavetta (feature sim-usb)
   emetti-macchina --ca DIR --usb DIR --macchina ID --cliente NOME [--giorni N]
                                           firma il certificato della macchina e lo scrive sulla chiavetta
+  emetti-master --ca DIR --usb DIR --nome NOME --cliente NOME [--giorni N]
+                                          firma il certificato master del cliente e lo scrive sulla chiavetta
   emetti-tecnico --ca DIR --usb DIR --nome NOME --ruolo RUOLO --clienti "A,B" [--giorni N]
                                           firma il certificato del tecnico (chiave simulata al posto di FIDO2)
   emetti-amministratore --ca DIR --usb DIR --nome NOME [--giorni N]

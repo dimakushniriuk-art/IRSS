@@ -8,7 +8,7 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 
 ## Cosa resta da fare (riepilogo, 29 dicembre 2026)
 
-- [~] Lavoro completo blocchi 0–8 sul ramo `cursor/blocco-2`, richiesta #63 in bozza, da non unire. Dettaglio in [avanzamento.md](avanzamento.md). Blocco 2 chiuso salvo 2.2 loghi kit 2.0 (serve Dima) e prove Windows `servizi`. Blocco 3: vecchio flusso QR rimosso; eccezioni del vecchio nome solo nei documenti storici. Restano C1E.6 (serve Dima), chiave di produzione (blocco 4), gruppi `servizi` e `pacchetto` da lanciare.
+- [~] Lavoro completo blocchi 0–8 sul ramo `cursor/blocco-2`, richiesta #63 in bozza, da non unire. Dettaglio in [avanzamento.md](avanzamento.md). Blocco 2 chiuso salvo 2.2 loghi kit 2.0 (serve Dima) e prove Windows `servizi`. Blocco 3: vecchio flusso QR rimosso; eccezioni del vecchio nome solo nei documenti storici. 4.1: chiave macchina e master dello stesso cliente. Restano C1E.6 (serve Dima), interfaccia PIV (4.2), gruppi `servizi` e `pacchetto` da lanciare.
 - [~] Blocco 2D sul ramo `cursor/blocco-2`: correzione del 2C. CI #224 `servizi` rossa su FindWindow di Consenti; correzione locale. Restano clic vero (C1E.6) e il rilancio del gruppo `servizi`.
 
 ## Cosa resta da fare (riepilogo, 28 dicembre 2026)
@@ -140,7 +140,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 ### 4. CA offline e nucleo crittografico **(c)** `[~]`
 - [x] `core-crypto`: ECDSA P-256 su SHA-256 con separazione dei domini, firme low-S, nonce 128 bit
 - [x] `proto`: certificati macchina/tecnico, elenco di revoca, ambiente Dev/Prod separato, CBOR
-- [x] `ca-tool` di sviluppo: init, emetti-macchina, emetti-tecnico, emetti-amministratore, rinnova, riserva, revoca, postazione (produzione rifiutata finché manca l'hardware)
+- [x] `ca-tool` di sviluppo: init, emetti-macchina, emetti-master, emetti-tecnico, emetti-amministratore, rinnova, riserva, revoca, postazione (produzione rifiutata finché manca l'hardware)
 - [x] Test: firma, alterazione, CA sbagliata, ambiente sbagliato, scadenza, revoca
 - [x] `ca-tool emetti-tecnico` (in fase 0 con chiave simulata; clienti abilitati nel certificato, validità 90 giorni)
 - [ ] CA di produzione su YubiKey/HSM e procedura di cerimonia a due persone

@@ -60,7 +60,7 @@ impl AssocBook {
                         .push((*customer).to_string());
                 }
                 [role, subject, key_serial, install_id, pubkey, status]
-                    if (*role == "macchina" || *role == "tecnico")
+                    if (*role == "macchina" || *role == "tecnico" || *role == "master")
                         && !subject.is_empty()
                         && !key_serial.is_empty()
                         && !install_id.is_empty() =>

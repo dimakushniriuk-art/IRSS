@@ -40,6 +40,17 @@ pub async fn login(
     key: &(dyn Signer + Sync),
     local_now: u64,
 ) -> Result<([u8; 16], String, i64), String> {
+    login_as(api, cert, key, None, local_now).await
+}
+
+/// Come [`login`], indicando la macchina quando si usa la chiave master.
+pub async fn login_as(
+    api: &mut ApiClient,
+    cert: &Certificate,
+    key: &(dyn Signer + Sync),
+    machine: Option<&str>,
+    local_now: u64,
+) -> Result<([u8; 16], String, i64), String> {
     let ApiResponse::Challenge {
         challenge,
         server_time,
@@ -57,6 +68,7 @@ pub async fn login(
             cert,
             challenge,
             sig,
+            machine: machine.map(str::to_string),
         },
     )
     .await?

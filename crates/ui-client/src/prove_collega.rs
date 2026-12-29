@@ -58,11 +58,12 @@ impl ServerHandler for Centralino {
 
 struct Mondo {
     net: Net,
+    ca: SoftKey,
     _centralino: Arc<Centralino>,
     usb_c: std::path::PathBuf,
     usb_t: std::path::PathBuf,
     usb_t2: std::path::PathBuf,
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
 }
 
 fn emetti(
@@ -169,11 +170,12 @@ async fn mondo() -> Mondo {
             anchor,
             crl,
         },
+        ca,
         _centralino: centralino,
         usb_c,
         usb_t,
         usb_t2,
-        _dir: dir,
+        dir,
     }
 }
 
@@ -386,6 +388,7 @@ async fn due_programmi_si_collegano_con_chiavi_simulate() {
             my_cert: &cert,
             signer: &key,
             expect_subject: &machine,
+            expect_org: None,
         };
         let tech_ch = establish_on_relay(io, Role::Technician, session_id, &me, server_now(0))
             .await
@@ -480,6 +483,7 @@ async fn ripresa_con_chiavi_nuove_dopo_caduta() {
             my_cert: &cert,
             signer: &key,
             expect_subject: &machine,
+            expect_org: None,
         };
         let tech_ch = establish_on_relay(io, Role::Technician, session_id, &me, server_now(0))
             .await
@@ -509,6 +513,7 @@ async fn ripresa_con_chiavi_nuove_dopo_caduta() {
             my_cert: &open.id.cert,
             signer: &open.id.key,
             expect_subject: &technician,
+            expect_org: None,
         };
         establish_on_relay(io, Role::Machine, session_id, &me, server_now(offset))
             .await
@@ -526,6 +531,7 @@ async fn ripresa_con_chiavi_nuove_dopo_caduta() {
             my_cert: &cert,
             signer: &key,
             expect_subject: &machine,
+            expect_org: None,
         };
         establish_on_relay(io, Role::Technician, session_id, &me, server_now(0))
             .await
@@ -589,6 +595,7 @@ async fn finestra_codice_breve_e_consenso() {
             my_cert: &cert,
             signer: &key,
             expect_subject: &machine,
+            expect_org: None,
         };
         establish_on_relay(io, Role::Technician, session_id, &me, server_now(0))
             .await
@@ -673,6 +680,7 @@ async fn due_tecnici_sulla_stessa_macchina() {
             my_cert: &cert,
             signer: &key,
             expect_subject: &machine,
+            expect_org: None,
         };
         let ch = establish_on_relay(io, Role::Technician, session_id, &me, server_now(0))
             .await
@@ -787,6 +795,7 @@ async fn due_tecnici_sulla_stessa_macchina() {
             my_cert: &cert,
             signer: &key,
             expect_subject: &machine,
+            expect_org: None,
         };
         let ch = establish_on_relay(io, Role::Technician, session_id, &me, server_now(0))
             .await
@@ -815,6 +824,7 @@ async fn due_tecnici_sulla_stessa_macchina() {
         my_cert: &open.id.cert,
         signer: &open.id.key,
         expect_subject: "Anna Bianchi",
+        expect_org: None,
     };
     let machine_guest = establish_on_relay(io, Role::Machine, sid2, &me, server_now(0))
         .await
@@ -1272,6 +1282,7 @@ async fn sessione_parziale(
             my_cert: &cert,
             signer: &key,
             expect_subject: &machine,
+            expect_org: None,
         };
         establish_on_relay(io, Role::Technician, session_id, &me, server_now(0))
             .await
@@ -1302,7 +1313,7 @@ async fn sessione_parziale(
     });
     let (cmd_tx, cmds) = mpsc::channel(16);
     let present = open.clone();
-    let files = m._dir.path().join("ricevuti");
+    let files = m.dir.path().join("ricevuti");
     let macchina = tokio::spawn(machine_session(
         started.channel,
         Box::new(move || present.id.present()),
@@ -1414,5 +1425,45 @@ async fn pc_cliente_verifica_la_chiave_da_solo() {
     assert!(
         collega::open_customer(&m.usb_c, &m.net).is_err(),
         "senza chiave il PC del cliente deve negare"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn master_stesso_cliente_apre_altra_no() {
+    let m = mondo().await;
+    assert!(collega::open_customer(&m.usb_c, &m.net).is_ok());
+    let usb_m = m.dir.path().join("usb-master");
+    let km = SimUsbKey::provision(&usb_m, "SIM-M1", "").unwrap();
+    let cert_m = emetti(
+        &m.ca,
+        CertKind::Master,
+        &km,
+        "Responsabile",
+        "Cliente Prova",
+        9,
+        "SIM-M1",
+    );
+    std::fs::write(km.master_cert_path(), cert_m.to_bytes().unwrap()).unwrap();
+    let open = collega::open_customer(&usb_m, &m.net).unwrap();
+    assert_eq!(open.id.body.kind, CertKind::Master);
+    assert_eq!(open.id.machine, "MAC-0001");
+    assert_eq!(open.id.customer, "Cliente Prova");
+
+    let usb_x = m.dir.path().join("usb-altra");
+    let kx = SimUsbKey::provision(&usb_x, "SIM-M2", "").unwrap();
+    let cert_x = emetti(
+        &m.ca,
+        CertKind::Master,
+        &kx,
+        "Altro",
+        "Altro Cliente",
+        8,
+        "SIM-M2",
+    );
+    std::fs::write(kx.master_cert_path(), cert_x.to_bytes().unwrap()).unwrap();
+    let e = collega::open_customer(&usb_x, &m.net).err().unwrap();
+    assert!(
+        e.contains("another customer") || e.contains("altro cliente"),
+        "{e}"
     );
 }

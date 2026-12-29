@@ -22,7 +22,7 @@ use ters_industry_hwkey_client::{HwKey, InstallIdentity};
 #[cfg(feature = "sim-usb")]
 use ters_industry_proto::{ApiRequest, ApiResponse, CertKind, CodePart, CodePolicy, ConsentGrant};
 #[cfg(feature = "sim-usb")]
-use ters_industry_transport::client_api::{call, login};
+use ters_industry_transport::client_api::{call, login_as};
 #[cfg(feature = "sim-usb")]
 use ters_industry_transport::{
     Event, Outgoing, PeerIdentity, RelayClient, Role, establish_on_relay, run_session,
@@ -111,6 +111,16 @@ struct Macchina {
     key: ters_industry_hwkey_client::sim::SimUsbKey,
     cert: Certificate,
     install: InstallIdentity,
+    machine: String,
+    master: bool,
+}
+
+#[cfg(feature = "sim-usb")]
+fn machine_id_path() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(|d| d.join("ters-industry-macchina.cert")))
+        .unwrap_or_else(|| PathBuf::from("ters-industry-macchina.cert"))
 }
 
 #[cfg(feature = "sim-usb")]
@@ -118,15 +128,57 @@ fn apri_macchina(usb: &Path, net: &Net) -> Result<Macchina, String> {
     let key = ters_industry_hwkey_client::sim::SimUsbKey::open_without_pin(usb)
         .map_err(|e| e.to_string())?;
     ters_industry_proto::chiave_di_prova_ammessa(key.is_simulated())?;
-    let cert = Certificate::from_bytes(
-        &std::fs::read(key.cert_path()).map_err(|_| "certificato macchina assente")?,
-    )
-    .map_err(|e| e.to_string())?;
-    cert.verify(&net.anchor, CertKind::Machine, &net.crl, server_now(0))
+    let master_path = key.master_cert_path();
+    let (cert, kind) = if master_path.is_file() {
+        (
+            Certificate::from_bytes(
+                &std::fs::read(&master_path).map_err(|_| "certificato master assente")?,
+            )
+            .map_err(|e| e.to_string())?,
+            CertKind::Master,
+        )
+    } else {
+        (
+            Certificate::from_bytes(
+                &std::fs::read(key.cert_path()).map_err(|_| "certificato macchina assente")?,
+            )
+            .map_err(|e| e.to_string())?,
+            CertKind::Machine,
+        )
+    };
+    let body = cert
+        .verify(&net.anchor, kind, &net.crl, server_now(0))
         .map_err(|e| e.to_string())?;
+    let machine = if kind == CertKind::Machine {
+        std::fs::write(
+            machine_id_path(),
+            cert.to_bytes().map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+        body.subject
+    } else {
+        let local = Certificate::from_bytes(
+            &std::fs::read(machine_id_path())
+                .map_err(|_| "questo PC non conosce ancora la macchina")?,
+        )
+        .map_err(|e| e.to_string())?;
+        let local_body = local
+            .verify(&net.anchor, CertKind::Machine, &net.crl, server_now(0))
+            .map_err(|e| e.to_string())?;
+        if local_body.organization != body.organization {
+            return Err("chiave master di un altro cliente".into());
+        }
+        local_body.subject
+    };
     let install = InstallIdentity::load_or_create(&InstallIdentity::sim_dir(usb))
         .map_err(|e| e.to_string())?;
-    Ok(Macchina { key, cert, install })
+    Ok(Macchina {
+        key,
+        cert,
+        install,
+        machine,
+        master: kind == CertKind::Master,
+    })
 }
 
 fn claim(
@@ -265,7 +317,15 @@ pub async fn attendi_e_collega(
         .api()
         .await
         .map_err(|e| format!("centralino irraggiungibile ({e})"))?;
-    let (token, _, offset) = login(&mut api, &macchina.cert, &macchina.key, server_now(0)).await?;
+    let machine = macchina.master.then_some(macchina.machine.as_str());
+    let (token, _, offset) = login_as(
+        &mut api,
+        &macchina.cert,
+        &macchina.key,
+        machine,
+        server_now(0),
+    )
+    .await?;
     #[cfg(windows)]
     avvia_ponte_chat(stop);
     let first = registra(&mut api, token, &macchina).await?;
@@ -317,6 +377,7 @@ pub async fn attendi_e_collega(
         my_cert: &macchina.cert,
         signer: &macchina.key,
         expect_subject: &nome,
+        expect_org: None,
     };
     let channel = establish_on_relay(
         io,

@@ -249,7 +249,8 @@ impl Store {
                         .map_err(|e| format!("migrazione certificati: {e}"))?;
                 }
                 ters_industry_proto::CertKind::Technician
-                | ters_industry_proto::CertKind::Administrator => {
+                | ters_industry_proto::CertKind::Administrator
+                | ters_industry_proto::CertKind::Master => {
                     self.conn
                         .execute(
                             "INSERT OR REPLACE INTO tecnici
@@ -270,6 +271,7 @@ impl Store {
                 ters_industry_proto::CertKind::Machine => "macchina",
                 ters_industry_proto::CertKind::Technician => "tecnico",
                 ters_industry_proto::CertKind::Administrator => "amministratore",
+                ters_industry_proto::CertKind::Master => "master",
             };
             self.conn
                 .execute(

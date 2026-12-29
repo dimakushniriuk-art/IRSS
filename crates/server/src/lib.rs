@@ -143,6 +143,8 @@ pub enum BrokerError {
 #[derive(Debug, Clone)]
 struct LoginSession {
     cert: CertBody,
+    /// Macchina aperta da questa sessione (uguale al soggetto, salvo master).
+    machine: String,
     expires: u64,
 }
 
@@ -665,6 +667,18 @@ impl Broker {
         signature: &[u8],
         now: u64,
     ) -> Result<Id, BrokerError> {
+        self.login_for(cert, challenge, signature, None, now)
+    }
+
+    /// Login con la macchina da aprire. La master la richiede; le altre chiavi no.
+    pub fn login_for(
+        &mut self,
+        cert: &Certificate,
+        challenge: Id,
+        signature: &[u8],
+        machine: Option<&str>,
+        now: u64,
+    ) -> Result<Id, BrokerError> {
         match self.challenges.remove(&challenge) {
             Some(exp) if exp >= now => {}
             _ => return self.fail(now, "login", BrokerError::BadChallenge),
@@ -689,25 +703,56 @@ impl Broker {
             );
         }
         let token = random_nonce()?;
-        let who = match kind {
+        let (who, machine_id) = match kind {
             CertKind::Technician => {
                 self.technicians.insert(body.subject.clone(), cert.clone());
-                "tecnico"
+                ("tecnico", body.subject.clone())
             }
             CertKind::Machine => {
                 self.machines.insert(body.subject.clone(), cert.clone());
-                "macchina"
+                ("macchina", body.subject.clone())
+            }
+            CertKind::Master => {
+                let Some(machine_id) = machine.filter(|m| !m.is_empty()) else {
+                    return self.fail(now, "login master", BrokerError::WrongRole);
+                };
+                let Some(machine_cert) = self.machines.get(machine_id) else {
+                    return self.fail(now, "login master", BrokerError::UnknownMachine);
+                };
+                let machine_body =
+                    match machine_cert.verify(&self.anchor, CertKind::Machine, &self.crl, now) {
+                        Ok(b) => b,
+                        Err(e) => return self.fail(now, "login master", e.into()),
+                    };
+                if machine_body.organization != body.organization {
+                    return self.fail(now, "login master", BrokerError::WrongRole);
+                }
+                if self.blocked(machine_id) {
+                    return self.fail(now, "login master", BrokerError::Blocked);
+                }
+                ("MASTER", machine_id.to_string())
             }
             CertKind::Administrator => {
                 return self.fail(now, "login", BrokerError::WrongRole);
             }
         };
-        self.record(now, format!("login {who}: {}", body.subject));
+        if kind == CertKind::Master {
+            self.record(
+                now,
+                format!(
+                    "USO MASTER: {} sulla macchina {machine_id} del cliente {}",
+                    body.subject, body.organization
+                ),
+            );
+        } else {
+            self.record(now, format!("login {who}: {}", body.subject));
+        }
         self.persist_or_flag();
         self.logins.insert(
             token,
             LoginSession {
                 cert: body,
+                machine: machine_id,
                 expires: now + TECH_SESSION_TTL,
             },
         );
@@ -725,10 +770,19 @@ impl Broker {
             .get(token)
             .filter(|s| s.expires >= now)
             .ok_or(BrokerError::NotLoggedIn)?;
-        if s.cert.kind != kind {
-            return Err(BrokerError::WrongRole);
+        if s.cert.kind == kind {
+            let mut body = s.cert.clone();
+            if kind.opens_machine() {
+                body.subject = s.machine.clone();
+            }
+            return Ok(body);
         }
-        Ok(s.cert.clone())
+        if kind == CertKind::Machine && s.cert.kind == CertKind::Master {
+            let mut body = s.cert.clone();
+            body.subject = s.machine.clone();
+            return Ok(body);
+        }
+        Err(BrokerError::WrongRole)
     }
 
     pub(crate) fn tech(&self, token: &Id, now: u64) -> Result<CertBody, BrokerError> {
@@ -890,7 +944,7 @@ impl Broker {
             .ok_or(BrokerError::UnknownRequest)?;
         let (owner,) = match (me.kind, sealed.role.as_str()) {
             (CertKind::Technician, "tecnico") => (&acc.technician,),
-            (CertKind::Machine, "cliente") => (&acc.machine,),
+            (CertKind::Machine | CertKind::Master, "cliente") => (&acc.machine,),
             _ => return Err(BrokerError::WrongRole),
         };
         if *owner != me.subject {
@@ -1168,7 +1222,7 @@ impl Broker {
             let first = r.accepted_at.is_some_and(|t| now <= t + JOIN_WINDOW);
             let live = r.accepted_at.is_some() && !r.closed;
             let right_person = match kind {
-                CertKind::Machine => r.machine == who.subject,
+                CertKind::Machine | CertKind::Master => r.machine == who.subject,
                 CertKind::Technician => r.view.technician == who.subject,
                 CertKind::Administrator => false,
             };
@@ -1180,7 +1234,7 @@ impl Broker {
                 return Err(BrokerError::JoinDenied);
             }
             r.joined[slot] = true;
-            note_pulse(r, kind == CertKind::Machine, now);
+            note_pulse(r, kind.opens_machine(), now);
         }
         self.persist_or_flag();
         Ok(())
@@ -1308,7 +1362,7 @@ impl Broker {
         };
         // La macchina chiude tutta la stanza. Un tecnico chiude solo il suo
         // collegamento; nel vecchio invito il primo tecnico chiude i colleghi.
-        if who.kind == CertKind::Machine {
+        if who.kind.opens_machine() {
             self.shut(&room, now);
         }
         self.shut(session, now);
@@ -1325,7 +1379,11 @@ impl Broker {
         if s.expires < now {
             return Err(BrokerError::NotLoggedIn);
         }
-        Ok(s.cert.clone())
+        let mut body = s.cert.clone();
+        if body.kind.opens_machine() {
+            body.subject = s.machine.clone();
+        }
+        Ok(body)
     }
 
     /// Il tecnico chiede di collegare il cellulare del cliente: solo il
@@ -1382,17 +1440,18 @@ impl Broker {
                 cert,
                 challenge,
                 sig,
+                machine,
             } => {
                 let cert = match Certificate::from_bytes(&cert) {
                     Ok(c) => c,
                     Err(e) => return err(e.into()),
                 };
-                match self.login(&cert, challenge, &sig, now) {
+                match self.login_for(&cert, challenge, &sig, machine.as_deref(), now) {
                     Ok(token) => {
                         let subject = self
                             .logins
                             .get(&token)
-                            .map(|s| s.cert.subject.clone())
+                            .map(|s| s.machine.clone())
                             .unwrap_or_default();
                         ApiResponse::LoggedIn { token, subject }
                     }
@@ -1797,6 +1856,20 @@ impl Broker {
         let kind = cert.peek()?.kind;
         match kind {
             CertKind::Machine => self.register_machine(cert, now),
+            CertKind::Master => match cert.verify(&self.anchor, CertKind::Master, &self.crl, now) {
+                Ok(body) => {
+                    self.record(
+                        now,
+                        format!(
+                            "USO MASTER: certificato caricato {} del cliente {}",
+                            body.subject, body.organization
+                        ),
+                    );
+                    self.persist_or_flag();
+                    Ok(body.subject)
+                }
+                Err(e) => self.fail(now, "carico master", e.into()),
+            },
             CertKind::Technician => {
                 match cert.verify(&self.anchor, CertKind::Technician, &self.crl, now) {
                     Ok(body) => {

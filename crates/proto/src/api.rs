@@ -26,6 +26,9 @@ pub enum ApiRequest {
         /// Firma della sfida.
         #[serde(with = "serde_bytes")]
         sig: Vec<u8>,
+        /// Macchina da aprire. Obbligatoria per la chiave master.
+        #[serde(default)]
+        machine: Option<String>,
     },
     /// Il tecnico presenta il codice del cliente.
     RequestSession {

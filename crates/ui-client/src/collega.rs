@@ -15,7 +15,7 @@ use ters_industry_proto::{
     ApiRequest, ApiResponse, CertKind, Certificate, CodePart, CodePolicy, ConnectClaim,
     ConnectRole, ConsentGrant, PendingConnectView, SecretCode,
 };
-use ters_industry_transport::client_api::{call, login, server_now};
+use ters_industry_transport::client_api::{call, login_as, server_now};
 use ters_industry_transport::{
     CloseReason, PeerIdentity, RelayClient, Role, establish_on_relay, run_session,
 };
@@ -31,24 +31,78 @@ pub struct OpenCustomer {
 
 /// Apre la chiave simulata senza PIN e verifica il certificato.
 pub fn open_customer(usb: &Path, net: &Net) -> Result<OpenCustomer, String> {
-    let key = SimUsbKey::open_without_pin(usb).map_err(|e| e.to_string())?;
-    ters_industry_hwkey_client::presence_check(&key).map_err(|e| e.to_string())?;
-    let cert = Certificate::from_bytes(
-        &std::fs::read(key.cert_path())
-            .map_err(|_| "the machine certificate is missing from the key")?,
-    )
-    .map_err(|e| e.to_string())?;
-    let body = cert
-        .verify(&net.anchor, CertKind::Machine, &net.crl, server_now(0))
-        .map_err(|e| format!("the machine certificate is not valid: {e}"))?;
-    if body.public_key != Signer::public_key(&key).to_sec1() {
-        return Err("the certificate on the key does not match the key".into());
-    }
+    let id = open_identity(usb, net)?;
     let install = InstallIdentity::load_or_create(&InstallIdentity::sim_dir(usb))
         .map_err(|e| e.to_string())?;
     Ok(OpenCustomer {
-        id: Arc::new(MachineIdentity { key, cert, body }),
+        id: Arc::new(id),
         install,
+    })
+}
+
+/// Apre la chiave della macchina o la master dello stesso cliente.
+pub fn open_identity(usb: &Path, net: &Net) -> Result<MachineIdentity, String> {
+    let key = SimUsbKey::open_without_pin(usb).map_err(|e| e.to_string())?;
+    ters_industry_hwkey_client::presence_check(&key).map_err(|e| e.to_string())?;
+    let master_path = key.master_cert_path();
+    let machine_path = key.cert_path();
+    let (cert, kind) = if master_path.is_file() {
+        (
+            Certificate::from_bytes(
+                &std::fs::read(&master_path)
+                    .map_err(|_| "the master certificate is missing from the key")?,
+            )
+            .map_err(|e| e.to_string())?,
+            CertKind::Master,
+        )
+    } else {
+        (
+            Certificate::from_bytes(
+                &std::fs::read(&machine_path)
+                    .map_err(|_| "the machine certificate is missing from the key")?,
+            )
+            .map_err(|e| e.to_string())?,
+            CertKind::Machine,
+        )
+    };
+    let body = cert
+        .verify(&net.anchor, kind, &net.crl, server_now(0))
+        .map_err(|e| format!("the certificate is not valid: {e}"))?;
+    if body.public_key != Signer::public_key(&key).to_sec1() {
+        return Err("the certificate on the key does not match the key".into());
+    }
+    let (machine, customer) = if kind == CertKind::Machine {
+        let path = crate::rete::machine_id_path();
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        std::fs::write(&path, cert.to_bytes().map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
+        (body.subject.clone(), body.organization.clone())
+    } else {
+        let local = Certificate::from_bytes(
+            &std::fs::read(crate::rete::machine_id_path()).map_err(|_| {
+                "this PC does not know its machine yet. Insert the machine key once.".to_string()
+            })?,
+        )
+        .map_err(|e| e.to_string())?;
+        let local_body = local
+            .verify(&net.anchor, CertKind::Machine, &net.crl, server_now(0))
+            .map_err(|e| format!("the machine certificate of this PC is not valid: {e}"))?;
+        if local_body.organization != body.organization {
+            return Err(
+                "TERS Industry: this master key belongs to another customer. / TERS Industry: questa chiave master è di un altro cliente."
+                    .into(),
+            );
+        }
+        (local_body.subject, local_body.organization)
+    };
+    Ok(MachineIdentity {
+        key,
+        cert,
+        body,
+        machine,
+        customer,
     })
 }
 
@@ -162,7 +216,7 @@ pub async fn wait_and_link(
         .api()
         .await
         .map_err(|e| format!("broker unreachable ({e})"))?;
-    let (token, _, offset) = login(&mut api, &open.id.cert, &open.id.key, server_now(0)).await?;
+    let (token, _, offset) = login_customer(&mut api, open).await?;
     let first = register(&mut api, token, open).await?;
     on_code(first.as_normalized());
     println!("Support code: {}", first.grouped());
@@ -212,6 +266,7 @@ pub async fn wait_and_link(
         my_cert: &open.id.cert,
         signer: &open.id.key,
         expect_subject: &tech_cert.subject,
+        expect_org: None,
     };
     let channel = establish_on_relay(
         io,
@@ -276,17 +331,16 @@ pub async fn wait_for_window(
                 continue;
             }
         };
-        let (token, _, offset) =
-            match login(&mut api, &open.id.cert, &open.id.key, server_now(0)).await {
-                Ok(v) => v,
-                Err(_) => {
-                    send(WindowUpdate::Offline(
-                        "Server not reachable. Check the network or contact IT.".into(),
-                    ));
-                    tokio::time::sleep(Duration::from_secs(2)).await;
-                    continue;
-                }
-            };
+        let (token, _, offset) = match login_customer(&mut api, &open).await {
+            Ok(v) => v,
+            Err(_) => {
+                send(WindowUpdate::Offline(
+                    "Server not reachable. Check the network or contact IT.".into(),
+                ));
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                continue;
+            }
+        };
         send(WindowUpdate::Online);
         let mut first = match register(&mut api, token, &open).await {
             Ok(c) => c,
@@ -487,6 +541,7 @@ pub async fn wait_for_window(
                                 my_cert: &open.id.cert,
                                 signer: &open.id.key,
                                 expect_subject: &tech_cert.subject,
+                                expect_org: None,
                             };
                             let channel = establish_on_relay(
                                 io,
@@ -661,6 +716,7 @@ async fn resume(net: &Net, open: &OpenCustomer, linked: &Resume<'_>) -> Result<C
                 my_cert: &open.id.cert,
                 signer: &open.id.key,
                 expect_subject: linked.technician,
+                expect_org: None,
             };
             establish_on_relay(
                 io,
@@ -680,6 +736,14 @@ async fn resume(net: &Net, open: &OpenCustomer, linked: &Resume<'_>) -> Result<C
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
+}
+
+async fn login_customer(
+    api: &mut ters_industry_transport::ApiClient,
+    open: &OpenCustomer,
+) -> Result<([u8; 16], String, i64), String> {
+    let machine = (open.id.body.kind == CertKind::Master).then_some(open.id.machine.as_str());
+    login_as(api, &open.id.cert, &open.id.key, machine, server_now(0)).await
 }
 
 async fn register(

@@ -1363,6 +1363,7 @@ async fn try_rejoin(
                 my_cert: &r.cert,
                 signer: &*r.signer,
                 expect_subject: &r.expect_subject,
+                expect_org: None,
             };
             ters_industry_transport::establish_on_relay(
                 io,

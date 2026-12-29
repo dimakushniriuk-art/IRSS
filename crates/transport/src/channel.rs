@@ -101,6 +101,8 @@ pub struct PeerIdentity<'a> {
     /// Nome atteso dall'altra parte: ID macchina oppure nome del tecnico
     /// (lo stabilisce la richiesta accettata).
     pub expect_subject: &'a str,
+    /// Cliente atteso se l'altra parte presenta la chiave master.
+    pub expect_org: Option<&'a str>,
 }
 
 /// Canale stabilito e verificato.
@@ -249,10 +251,25 @@ where
         return Err(reject("peer role not valid".into()));
     }
     let cert = Certificate::from_bytes(&cert).map_err(|e| reject(e.to_string()))?;
+    let peeked = cert.peek().map_err(|e| reject(e.to_string()))?;
+    let want = if role == Role::Technician && peeked.kind == CertKind::Master {
+        CertKind::Master
+    } else {
+        role.peer_kind()
+    };
     let peer = cert
-        .verify(me.anchor, role.peer_kind(), me.crl, now)
+        .verify(me.anchor, want, me.crl, now)
         .map_err(|e| reject(e.to_string()))?;
-    if peer.subject != me.expect_subject {
+    if peer.kind == CertKind::Master {
+        let Some(org) = me.expect_org else {
+            return Err(reject(
+                "master key needs the customer of this machine".into(),
+            ));
+        };
+        if peer.organization != org {
+            return Err(reject("master key of another customer".into()));
+        }
+    } else if peer.subject != me.expect_subject {
         return Err(reject(format!(
             "expected «{}», found «{}»",
             me.expect_subject, peer.subject

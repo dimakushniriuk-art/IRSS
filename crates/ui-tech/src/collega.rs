@@ -157,6 +157,8 @@ pub async fn connect_for_window(
                     &key_serial,
                     grant,
                     offset,
+                    &machine,
+                    &found.customer,
                 )?;
                 break (machine, grant);
             }
@@ -179,6 +181,7 @@ pub async fn connect_for_window(
         my_cert: &open.id.cert,
         signer: &open.id.key,
         expect_subject: &machine,
+        expect_org: Some(found.customer.as_str()),
     };
     let channel = establish_on_relay(io, Role::Technician, session_id, &me_id, server_now(offset))
         .await
@@ -209,6 +212,8 @@ pub struct Linked {
     pub session_id: [u8; 16],
     /// Macchina verificata.
     pub machine: String,
+    /// Cliente della macchina.
+    pub customer: String,
     /// Differenza di orologio.
     pub offset: i64,
 }
@@ -223,7 +228,7 @@ pub async fn connect_with_code(net: &Net, open: &OpenTech, code: &str) -> Result
     let (token, me, offset) = login(&mut api, &open.id.cert, &open.id.key, server_now(0)).await?;
     println!("Signed in as {me}.");
     let first = CodePart::parse(code, CodePolicy::default()).map_err(|_| "invalid code")?;
-    lookup(&mut api, token, open, &first).await?;
+    let (customer, _) = lookup_info(&mut api, token, open, &first).await?;
     let second = CodePart::generate(CodePolicy::default()).map_err(|e| e.to_string())?;
     let mut session_id = [0u8; 16];
     random_bytes(&mut session_id).map_err(|e| e.to_string())?;
@@ -265,6 +270,8 @@ pub async fn connect_with_code(net: &Net, open: &OpenTech, code: &str) -> Result
                     &key_serial,
                     grant,
                     offset,
+                    &machine,
+                    &customer,
                 )?;
                 break machine;
             }
@@ -287,6 +294,7 @@ pub async fn connect_with_code(net: &Net, open: &OpenTech, code: &str) -> Result
         my_cert: &open.id.cert,
         signer: &open.id.key,
         expect_subject: &accepted,
+        expect_org: Some(customer.as_str()),
     };
     let channel = establish_on_relay(io, Role::Technician, session_id, &me_id, server_now(offset))
         .await
@@ -298,6 +306,7 @@ pub async fn connect_with_code(net: &Net, open: &OpenTech, code: &str) -> Result
         token,
         session_id,
         machine: accepted,
+        customer,
         offset,
     })
 }
@@ -311,6 +320,7 @@ pub async fn hold(net: &Net, open: &OpenTech, linked: Linked) -> Result<(), Stri
         token,
         session_id,
         machine,
+        customer,
         offset,
     } = linked;
     loop {
@@ -343,6 +353,7 @@ pub async fn hold(net: &Net, open: &OpenTech, linked: Linked) -> Result<(), Stri
                         token,
                         session_id,
                         machine: &machine,
+                        customer: &customer,
                         offset,
                     },
                 )
@@ -359,6 +370,7 @@ struct Resume<'a> {
     token: [u8; 16],
     session_id: [u8; 16],
     machine: &'a str,
+    customer: &'a str,
     offset: i64,
 }
 
@@ -405,6 +417,7 @@ async fn resume(net: &Net, open: &OpenTech, linked: &Resume<'_>) -> Result<Chann
                 my_cert: &open.id.cert,
                 signer: &open.id.key,
                 expect_subject: linked.machine,
+                expect_org: Some(linked.customer),
             };
             establish_on_relay(
                 io,
@@ -423,45 +436,6 @@ async fn resume(net: &Net, open: &OpenTech, linked: &Resume<'_>) -> Result<Chann
             return Err("reconnect failed".into());
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
-    }
-}
-
-async fn lookup(
-    api: &mut ters_industry_transport::ApiClient,
-    token: [u8; 16],
-    open: &OpenTech,
-    first: &CodePart,
-) -> Result<(), String> {
-    let nonce = challenge(api, token).await?;
-    let claim = claim(
-        "LookupCode",
-        ConnectRole::Technician,
-        open.id.key.serial(),
-        &open.install.id,
-        "",
-        nonce,
-        vec![first.as_normalized().into(), String::new()],
-    );
-    let (hw, inst) = sign_claim(open, &claim)?;
-    match call(
-        api,
-        &ApiRequest::LookupCode {
-            token,
-            code: SecretCode(first.as_normalized().into()),
-            install_id: open.install.id.clone(),
-            nonce,
-            hw_sig: hw,
-            install_sig: inst,
-        },
-    )
-    .await
-    {
-        Ok(ApiResponse::LookupResult { customer, machine }) => {
-            println!("Customer {customer}, machine {machine}.");
-            Ok(())
-        }
-        Ok(_) => Err("unexpected answer from the broker".into()),
-        Err(_) => Err("invalid code".into()),
     }
 }
 
@@ -566,11 +540,25 @@ fn verify_customer(
     key_serial: &str,
     grant: ters_industry_proto::ConsentGrant,
     offset: i64,
+    machine: &str,
+    customer: &str,
 ) -> Result<(), String> {
     let cert = Certificate::from_bytes(cert_bytes).map_err(|e| e.to_string())?;
+    let peeked = cert.peek().map_err(|_| "identity rejected".to_string())?;
+    let kind = if peeked.kind.opens_machine() {
+        peeked.kind
+    } else {
+        return Err("identity rejected".into());
+    };
     let body = cert
-        .verify(&net.anchor, CertKind::Machine, &net.crl, server_now(offset))
+        .verify(&net.anchor, kind, &net.crl, server_now(offset))
         .map_err(|_| "identity rejected".to_string())?;
+    if body.kind == CertKind::Machine && body.subject != machine {
+        return Err("identity rejected".into());
+    }
+    if body.kind == CertKind::Master && body.organization != customer {
+        return Err("identity rejected".into());
+    }
     let mut fields = vec![
         "1".into(),
         hex(&tech_ephemeral),

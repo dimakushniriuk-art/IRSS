@@ -32,7 +32,7 @@ In laboratorio: `https://127.0.0.1:8443/console` con un certificato PEM di prova
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `12b3698e860494ac81d2710a1a4ac682cf8de070e309d483fbac06b9c6aea56e`
+- Impronta dei sorgenti: `f3b81a797b1395c4b71fd4b53999fc91c6e75f958a4aff12d820694524d19475`
 - Sorgenti: `crates/server/src/console.rs`, `crates/server`
 - Programmi: `ters-industry-server`
 

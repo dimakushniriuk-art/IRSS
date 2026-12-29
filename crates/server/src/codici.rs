@@ -493,13 +493,14 @@ impl Broker {
         if challenge.token != *token || challenge.expires < now {
             return Err(BrokerError::BadChallenge);
         }
-        let role_name = match role {
-            ConnectRole::Customer => "macchina",
-            ConnectRole::Technician => "tecnico",
+        let (role_name, assoc_subject) = match (role, body.kind) {
+            (ConnectRole::Customer, CertKind::Master) => ("master", body.organization.as_str()),
+            (ConnectRole::Customer, _) => ("macchina", body.subject.as_str()),
+            (ConnectRole::Technician, _) => ("tecnico", body.subject.as_str()),
         };
         let Some(assoc) = self
             .assoc
-            .find(role_name, &body.subject, &body.key_serial, install_id)
+            .find(role_name, assoc_subject, &body.key_serial, install_id)
         else {
             return Err(BrokerError::NotAssociated);
         };

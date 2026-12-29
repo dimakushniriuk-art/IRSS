@@ -659,8 +659,14 @@ pub fn local_challenge_ok(check: LocalCheck<'_>) -> Result<(), ConnectError> {
         signature,
         public,
     } = check;
+    let peeked = cert.peek().map_err(|_| ConnectError::Identity)?;
+    let kind = if role == ConnectRole::Customer && peeked.kind.opens_machine() {
+        peeked.kind
+    } else {
+        role.cert_kind()
+    };
     let body = cert
-        .verify(anchor, role.cert_kind(), crl, now)
+        .verify(anchor, kind, crl, now)
         .map_err(|_| ConnectError::Identity)?;
     let expected = Certificate::subject_key(&body).map_err(|_| ConnectError::Identity)?;
     if expected != *public {

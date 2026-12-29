@@ -1,6 +1,6 @@
 # CA e chiavette USB
 
-La CA TERS Industry firma i certificati delle macchine, dei tecnici e dell’amministratore della console. Ogni sessione parte solo se la chiave è presente e il certificato è valido, non revocato e firmato dalla CA attesa. Il PC del cliente fa questo controllo da solo, senza dipendere dal centralino.
+La CA TERS Industry firma i certificati delle macchine, della chiave master del cliente, dei tecnici e dell’amministratore della console. Ogni sessione parte solo se la chiave è presente e il certificato è valido, non revocato e firmato dalla CA attesa. Il PC del cliente fa questo controllo da solo, senza dipendere dal centralino. Ogni macchina accetta la propria chiave oppure la master dello stesso cliente. La master di un altro cliente è rifiutata.
 
 In laboratorio si usa la CA di sviluppo (`ters-industry-ca-tool init --ca DIR --dev`) e chiavette simulate (`sim-usb`). La simulazione non entra nei rilasci. Cliente, tecnico, rete e centralino distinguono laboratorio e produzione: in sviluppo accettano la radice di laboratorio; in rilascio rifiutano radice, certificati e chiavi di laboratorio, con il nome TERS Industry nel messaggio. In produzione le chiavi vere restano dietro `HwKey` / `TechKey`; senza YubiKey `open()` rifiuta.
 
@@ -14,7 +14,7 @@ Il nuovo collegamento usa anche un’identità di installazione: in sviluppo sta
 - Prepara una chiavetta: chiave, PIN, certificato.
 - Configura le chiavette da Windows: `PREPARA-CHIAVETTE.bat` prepara prima quella del tecnico e poi quella del cliente. Su ciascuna scrive la licenza, copia il programma e mette lo script di avvio (`TERS Industry\AVVIA-TECNICO.bat` oppure `TERS Industry\AVVIA-CLIENTE.bat`). Il centralino resta sul PC del tecnico (`AVVIA-SERVER.bat`). Prima di formattare, lo script ricontrolla che la lettera sia ancora lo stesso disco USB. Si avvia solo il `.bat`: `configura-chiavetta.ps1` non si incolla in PowerShell. Per creare `server.der` lo script accende il centralino, aspetta il certificato e, se manca, ritenta una volta e mostra il messaggio del centralino.
 - Aggiorna una versione nuova senza rifare le chiavette: `AGGIORNA.bat` si avvia dalla cartella del pacchetto nuovo. Sul PC sostituisce programmi, script e modelli e lascia CA, dati e certificato del centralino. Sulle chiavette già preparate sostituisce programma, avvio, file di fiducia e modelli. Non formatta e non tocca `TERS-INDUSTRY-SIM`. Si avvia solo il `.bat`: `aggiorna.ps1` non si incolla in PowerShell.
-- Emette certificati macchina, tecnico e amministratore.
+- Emette certificati macchina, master, tecnico e amministratore.
 - Rinnova, emette una chiave di riserva, revoca.
 - Apre i registri di sessione cifrati (`leggi-registro`).
 
@@ -46,7 +46,7 @@ La chiave simulata è un file copiabile. Le finestre e i comandi attuali non chi
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `52d0355e35920ee35f4ef3f07cef28b67e344433af66775cecf551a6a0c9fa45`
+- Impronta dei sorgenti: `ac50ee9ff1bb28241cd7228a5b68b3bf9bbdb49e048cfa057cde93380ba3f996`
 - Sorgenti: `crates/ca-tool`, `crates/hwkey-client`, `crates/hwkey-tech`, `crates/core-crypto`, `crates/proto`
 - Programmi: `ters-industry-ca-tool`
 
@@ -61,6 +61,8 @@ Comandi:
                                           crea una chiave simulata sulla chiavetta (feature sim-usb)
   emetti-macchina --ca DIR --usb DIR --macchina ID --cliente NOME [--giorni N]
                                           firma il certificato della macchina e lo scrive sulla chiavetta
+  emetti-master --ca DIR --usb DIR --nome NOME --cliente NOME [--giorni N]
+                                          firma il certificato master del cliente e lo scrive sulla chiavetta
   emetti-tecnico --ca DIR --usb DIR --nome NOME --ruolo RUOLO --clienti "A,B" [--giorni N]
                                           firma il certificato del tecnico (chiave simulata al posto di FIDO2)
   emetti-amministratore --ca DIR --usb DIR --nome NOME [--giorni N]

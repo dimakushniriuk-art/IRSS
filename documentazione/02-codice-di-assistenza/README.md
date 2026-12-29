@@ -38,7 +38,7 @@ Stesso codice con anche il permesso file:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `f54408be8847a7cb4f3adf2c90906983afa086443072742c0426bf12b2bc5629`
+- Impronta dei sorgenti: `b1b8b6d9b10aacfe9550745fb8554328cfeb2cd333735a2f31ebb25c007d4c91`
 - Sorgenti: `crates/proto`, `crates/ui-client/src/qr.rs`, `crates/ui-tech/src/codice.rs`
 - Programmi: `ters-industry-client`, `ters-industry-server`
 

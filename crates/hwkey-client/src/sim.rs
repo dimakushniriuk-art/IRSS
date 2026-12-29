@@ -21,6 +21,8 @@ pub const CERT_FILE: &str = "machine.cert";
 pub const TECH_CERT_FILE: &str = "technician.cert";
 /// Nome del file del certificato amministratore sulla chiavetta.
 pub const ADMIN_CERT_FILE: &str = "admin.cert";
+/// Nome del file del certificato master sulla chiavetta.
+pub const MASTER_CERT_FILE: &str = "master.cert";
 
 #[derive(Serialize, Deserialize)]
 struct KeyFile {
@@ -150,6 +152,11 @@ impl SimUsbKey {
     pub fn admin_cert_path(&self) -> PathBuf {
         Self::dir(&self.root).join(ADMIN_CERT_FILE)
     }
+
+    /// Percorso del certificato master sulla chiavetta.
+    pub fn master_cert_path(&self) -> PathBuf {
+        Self::dir(&self.root).join(MASTER_CERT_FILE)
+    }
 }
 
 impl Signer for SimUsbKey {
@@ -169,6 +176,8 @@ impl crate::HardwareKey for SimUsbKey {
     fn certificate(&self) -> Result<ters_industry_proto::Certificate, HwKeyError> {
         let path = if self.tech_cert_path().is_file() {
             self.tech_cert_path()
+        } else if self.master_cert_path().is_file() {
+            self.master_cert_path()
         } else {
             self.cert_path()
         };

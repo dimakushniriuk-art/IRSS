@@ -237,7 +237,7 @@ impl Broker {
             .get(&room_id)
             .ok_or(BrokerError::UnknownRequest)?;
         let allowed = match who.kind {
-            CertKind::Machine => room.machine == who.subject,
+            CertKind::Machine | CertKind::Master => room.machine == who.subject,
             CertKind::Technician => room.members.iter().any(|m| m.name == who.subject),
             CertKind::Administrator => false,
         };
@@ -265,7 +265,7 @@ impl Broker {
             .get(&room_id)
             .map(|r| r.machine.clone())
             .ok_or(BrokerError::UnknownRequest)?;
-        let is_operator = who.kind == CertKind::Machine && who.subject == machine;
+        let is_operator = who.kind.opens_machine() && who.subject == machine;
         let is_tech = who.kind == CertKind::Technician;
         if is_tech {
             self.ensure_member(&room_id, &who.subject)?;

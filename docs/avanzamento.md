@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **3.3**
-Punto in corso: **4.1**
-Prossima azione precisa: ogni macchina accetta la propria chiave oppure la master dello stesso cliente.
+Ultimo punto finito: **4.1**
+Punto in corso: **4.2**
+Prossima azione precisa: interfaccia PIV senza PIN, presenza senza tocco, approvazione con tocco.
 
 Niente segreti in questo file.
 
@@ -43,7 +43,7 @@ Niente segreti in questo file.
 | 3.1 | fatto | | `forme_testo_e_qr_andata_e_ritorno`, `due_tecnici_insieme_e_caccia`, `tutti_i_tecnici_comandano_insieme`, `rinnovo_e_riserva_di_un_certificato_buono`; 46 prove cliente; prove server | Vecchio codice e invito rifiutati. Due tecnici insieme. Comandi senza PIN. Script e testi restano al 3.2 |
 | 3.2 | fatto | | `certificato_di_altra_ca_e_vecchio_codice_rifiutati`; `documentazione.py --controlla`; `controlla-pin.py` | Script sul flusso `collega`, senza PIN. Testi e aiuti aggiornati. Prove di rifiuto del vecchio codice tenute |
 | 3.3 | fatto | 8db6287 | `forme_testo_e_qr_andata_e_ritorno`; `due_tecnici_insieme_e_caccia`; `certificato_di_altra_ca_e_vecchio_codice_rifiutati`; `controlla-nome.py`; `abusi`; clippy e test dei crate del blocco | Eccezioni del vecchio nome solo nei documenti storici. Prefissi vecchi fuori dal codice corrente. Vecchio codice rifiutato. Due tecnici insieme |
-| 4.1 | da fare | | | |
+| 4.1 | fatto | | `master_dello_stesso_cliente_entra_e_l_altra_no`; `master_stesso_cliente_apre_altra_no`; 47 prove cliente; prove server | Chiave propria o master dello stesso cliente. Master di altro cliente rifiutata. Uso master evidenziato nel log |
 | 4.2 | da fare | | | Chiave vera: serve Dima |
 | C05, T04 | da fare | | | |
 | T03, I21 | da fare | | | |

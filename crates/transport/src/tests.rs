@@ -92,6 +92,7 @@ where
         my_cert: &p.machine_cert,
         signer: &p.machine_key,
         expect_subject: "Mario Rossi",
+        expect_org: None,
     };
     let t = PeerIdentity {
         anchor: &p.anchor,
@@ -99,6 +100,7 @@ where
         my_cert: &p.tech_cert,
         signer: &p.tech_key,
         expect_subject: "MAC-0001",
+        expect_org: None,
     };
     tokio::join!(
         establish(m_io, Role::Machine, SID, &m, now()),
@@ -339,6 +341,7 @@ async fn tecnico_diverso_da_quello_accettato() {
         my_cert: &p.machine_cert,
         signer: &p.machine_key,
         expect_subject: "Luca Bianchi",
+        expect_org: None,
     };
     let t = PeerIdentity {
         anchor: &p.anchor,
@@ -346,6 +349,7 @@ async fn tecnico_diverso_da_quello_accettato() {
         my_cert: &p.tech_cert,
         signer: &p.tech_key,
         expect_subject: "MAC-0001",
+        expect_org: None,
     };
     let (mr, _tr) = tokio::join!(
         establish(m_io, Role::Machine, SID, &m, now()),

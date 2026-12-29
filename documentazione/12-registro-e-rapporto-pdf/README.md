@@ -34,7 +34,7 @@ La prova a vista del PDF su Windows resta a Dima.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `79b27451029a812f0e41dd5278b40828c31d5aaaaf463d2c2b95aeacffceea07`
+- Impronta dei sorgenti: `f88f97379f08cd7023c4b88fec686b8d4f7d29d2b3bb705483c578dcffad6177`
 - Sorgenti: `crates/ui-common/src/report.rs`, `crates/ca-tool`, `crates/server`
 - Programmi: `ters-industry-ca-tool`, `ters-industry-server`
 
@@ -49,6 +49,8 @@ Comandi:
                                           crea una chiave simulata sulla chiavetta (feature sim-usb)
   emetti-macchina --ca DIR --usb DIR --macchina ID --cliente NOME [--giorni N]
                                           firma il certificato della macchina e lo scrive sulla chiavetta
+  emetti-master --ca DIR --usb DIR --nome NOME --cliente NOME [--giorni N]
+                                          firma il certificato master del cliente e lo scrive sulla chiavetta
   emetti-tecnico --ca DIR --usb DIR --nome NOME --ruolo RUOLO --clienti "A,B" [--giorni N]
                                           firma il certificato del tecnico (chiave simulata al posto di FIDO2)
   emetti-amministratore --ca DIR --usb DIR --nome NOME [--giorni N]

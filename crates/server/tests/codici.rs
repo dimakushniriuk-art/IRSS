@@ -887,3 +887,94 @@ fn seconda_parte_sbagliata_e_altra_installazione_non_collegano() {
             .is_err()
     );
 }
+
+#[test]
+fn master_dello_stesso_cliente_entra_e_l_altra_no() {
+    let mut m = mondo();
+    let master = SoftKey::generate().unwrap();
+    let cert_master = cert(
+        &m.ca,
+        CertKind::Master,
+        &master,
+        "Responsabile",
+        "Cliente Srl",
+        9,
+        "SIM-M1",
+    );
+    let altra = SoftKey::generate().unwrap();
+    let cert_altra = cert(
+        &m.ca,
+        CertKind::Master,
+        &altra,
+        "Altro",
+        "Altro Cliente",
+        8,
+        "SIM-M2",
+    );
+    let c = m.broker.login_challenge(NOW).unwrap();
+    let sig = master.sign(Domain::TechLogin, &c).unwrap();
+    assert!(
+        m.broker
+            .login_for(&cert_master, c, &sig, Some("MAC-0001"), NOW)
+            .is_ok()
+    );
+    assert!(
+        m.broker.log().iter().any(|e| e.what.contains("USO MASTER")),
+        "uso master non evidenziato"
+    );
+    let c = m.broker.login_challenge(NOW + 1).unwrap();
+    let sig = altra.sign(Domain::TechLogin, &c).unwrap();
+    assert!(
+        m.broker
+            .login_for(&cert_altra, c, &sig, Some("MAC-0001"), NOW + 1)
+            .is_err()
+    );
+    let c = m.broker.login_challenge(NOW + 2).unwrap();
+    let sig = master.sign(Domain::TechLogin, &c).unwrap();
+    assert!(
+        m.broker
+            .login_for(&cert_master, c, &sig, None, NOW + 2)
+            .is_err()
+    );
+
+    let inst_m = SoftKey::generate().unwrap();
+    let mut assoc = assoc_text(
+        &m.inst_cliente.public_key(),
+        &m.inst_tecnico.public_key(),
+        true,
+    );
+    assoc.push_str(&format!(
+        "master|Cliente Srl|SIM-M1|inst-m|{}|approvata\n",
+        ters_industry_core_crypto::hex(&inst_m.public_key().to_sec1())
+    ));
+    m.broker.load_associazioni(&assoc).unwrap();
+    let c = m.broker.login_challenge(NOW + 3).unwrap();
+    let sig = master.sign(Domain::TechLogin, &c).unwrap();
+    let token = m
+        .broker
+        .login_for(&cert_master, c, &sig, Some("MAC-0001"), NOW + 3)
+        .unwrap();
+    let nonce = m.broker.connect_challenge(&token, NOW + 3).unwrap();
+    let claim = claim(
+        "RegisterCode",
+        ConnectRole::Customer,
+        "SIM-M1",
+        "inst-m",
+        nonce,
+        FIRST,
+        "",
+    );
+    let (hw, inst) = firma(&master, &inst_m, &claim);
+    m.broker
+        .register_code(
+            &token,
+            &SecretCode(FIRST.into()),
+            "inst-m",
+            &nonce,
+            &hw,
+            &inst,
+            NOW + 3,
+        )
+        .unwrap();
+    assert_eq!(m.broker.live_codes(), 1);
+}

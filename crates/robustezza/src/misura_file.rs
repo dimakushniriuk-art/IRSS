@@ -137,6 +137,7 @@ pub async fn prova(link: Link, file: &Path, limite: Duration) -> Tempi {
         my_cert: &mc,
         signer: &mk,
         expect_subject: "Mario Rossi",
+        expect_org: None,
     };
     let t_id = PeerIdentity {
         anchor: &anchor,
@@ -144,6 +145,7 @@ pub async fn prova(link: Link, file: &Path, limite: Duration) -> Tempi {
         my_cert: &tc,
         signer: &tk,
         expect_subject: "MAC-0001",
+        expect_org: None,
     };
     let (m, t) = tokio::join!(
         establish_on_relay(m_io.unwrap(), Role::Machine, sid, &m_id, now()),

@@ -20,7 +20,7 @@ I servizi Windows si installano solo da Program Files, con rete e aiuti nella st
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `7fd275791552a4068e5cd8e889d281a8fbd7c9186579a1eadb9214f6288e03ed`
+- Impronta dei sorgenti: `bc83c3a7358f12636aabbcf0132fd9437af3e72334ab08c1821960d789ea3c31`
 - Sorgenti: `crates/installer`, `crates/updater`, `crates/ca-tool`
 - Programmi: `ters-industry-installer`, `ters-industry-updater`, `ters-industry-ca-tool`
 
@@ -64,6 +64,8 @@ Comandi:
                                           crea una chiave simulata sulla chiavetta (feature sim-usb)
   emetti-macchina --ca DIR --usb DIR --macchina ID --cliente NOME [--giorni N]
                                           firma il certificato della macchina e lo scrive sulla chiavetta
+  emetti-master --ca DIR --usb DIR --nome NOME --cliente NOME [--giorni N]
+                                          firma il certificato master del cliente e lo scrive sulla chiavetta
   emetti-tecnico --ca DIR --usb DIR --nome NOME --ruolo RUOLO --clienti "A,B" [--giorni N]
                                           firma il certificato del tecnico (chiave simulata al posto di FIDO2)
   emetti-amministratore --ca DIR --usb DIR --nome NOME [--giorni N]

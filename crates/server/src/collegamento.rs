@@ -305,9 +305,12 @@ impl Broker {
         }
         let cert = Certificate::from_bytes(offer.cert).map_err(|_| BrokerError::InvalidCode)?;
         let presented = cert
-            .verify(&self.anchor, CertKind::Machine, &self.crl, now)
+            .verify(&self.anchor, machine.kind, &self.crl, now)
             .map_err(|_| BrokerError::InvalidCode)?;
-        if presented.subject != machine.subject || presented.public_key != machine.public_key {
+        if presented.public_key != machine.public_key
+            || (machine.kind == CertKind::Machine && presented.subject != machine.subject)
+            || (machine.kind == CertKind::Master && presented.organization != machine.organization)
+        {
             return self.fail(now, "consenso", BrokerError::InvalidCode);
         }
         let Some(live) = self.connects.get(&offer.session_id).cloned() else {

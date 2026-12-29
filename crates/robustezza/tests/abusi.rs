@@ -184,7 +184,8 @@ fn richiesta() -> impl Strategy<Value = ApiRequest> {
             .prop_map(|(cert, challenge, sig)| ApiRequest::Login {
                 cert,
                 challenge,
-                sig
+                sig,
+                machine: None,
             }),
         (tok, "[A-Z0-9-]{0,300}", profilo).prop_map(|(token, code, profile)| {
             ApiRequest::RequestSession {
@@ -231,7 +232,7 @@ proptest! {
         for (i, r) in reqs.into_iter().enumerate() {
             // Login con la sfida vera ma con firma e certificato casuali.
             let r = match (r, ultima_sfida) {
-                (ApiRequest::Login { cert, sig, .. }, Some(c)) => ApiRequest::Login { cert, challenge: c, sig },
+                (ApiRequest::Login { cert, sig, machine, .. }, Some(c)) => ApiRequest::Login { cert, challenge: c, sig, machine },
                 (r, _) => r,
             };
             match b.handle_api(r, NOW + i as u64) {

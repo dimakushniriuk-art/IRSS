@@ -156,11 +156,11 @@ impl SealedLog {
         let Inner(signed, cert) = from_cbor(&plain)?;
         let cert = Certificate::from_bytes(&cert)?.verify_issued(anchor)?;
         let expected = if self.role == "tecnico" {
-            CertKind::Technician
+            cert.kind == CertKind::Technician
         } else {
-            CertKind::Machine
+            cert.kind.opens_machine()
         };
-        if cert.kind != expected {
+        if !expected {
             return Err(ProtoError::WrongKind);
         }
         let log: SessionLog = signed.open(Domain::SessionLog, &Certificate::subject_key(&cert)?)?;

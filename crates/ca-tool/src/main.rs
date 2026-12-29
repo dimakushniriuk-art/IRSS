@@ -24,6 +24,8 @@ Comandi:
                                           crea una chiave simulata sulla chiavetta (feature sim-usb)
   emetti-macchina --ca DIR --usb DIR --macchina ID --cliente NOME [--giorni N]
                                           firma il certificato della macchina e lo scrive sulla chiavetta
+  emetti-master --ca DIR --usb DIR --nome NOME --cliente NOME [--giorni N]
+                                          firma il certificato master del cliente e lo scrive sulla chiavetta
   emetti-tecnico --ca DIR --usb DIR --nome NOME --ruolo RUOLO --clienti \"A,B\" [--giorni N]
                                           firma il certificato del tecnico (chiave simulata al posto di FIDO2)
   emetti-amministratore --ca DIR --usb DIR --nome NOME [--giorni N]
@@ -83,6 +85,8 @@ fn run(args: &[String]) -> Result<(), String> {
         #[cfg(feature = "sim-usb")]
         Some("emetti-macchina") => sim::issue_machine(args),
         #[cfg(feature = "sim-usb")]
+        Some("emetti-master") => sim::issue_master(args),
+        #[cfg(feature = "sim-usb")]
         Some("emetti-tecnico") => sim::issue_technician(args),
         #[cfg(feature = "sim-usb")]
         Some("emetti-amministratore") => sim::issue_admin(args),
@@ -94,6 +98,7 @@ fn run(args: &[String]) -> Result<(), String> {
         Some(
             "prepara-chiavetta"
             | "emetti-macchina"
+            | "emetti-master"
             | "emetti-tecnico"
             | "emetti-amministratore"
             | "rinnova"
@@ -264,6 +269,17 @@ mod sim {
         )
     }
 
+    pub fn issue_master(args: &[String]) -> Result<(), String> {
+        issue(
+            args,
+            CertKind::Master,
+            req(args, "--nome")?,
+            req(args, "--cliente")?,
+            vec![],
+            365,
+        )
+    }
+
     pub fn issue_admin(args: &[String]) -> Result<(), String> {
         issue(
             args,
@@ -329,6 +345,7 @@ mod sim {
         let cert = Certificate::issue(body, &ca).map_err(|e| e.to_string())?;
         let (path, what) = match kind {
             CertKind::Machine => (key.cert_path(), "macchina"),
+            CertKind::Master => (key.master_cert_path(), "master"),
             CertKind::Technician => (key.tech_cert_path(), "tecnico"),
             CertKind::Administrator => (key.admin_cert_path(), "amministratore"),
         };
@@ -370,6 +387,7 @@ mod sim {
     fn stored_cert(key: &SimUsbKey) -> Result<(CertKind, Certificate), String> {
         for (path, kind) in [
             (key.cert_path(), CertKind::Machine),
+            (key.master_cert_path(), CertKind::Master),
             (key.tech_cert_path(), CertKind::Technician),
             (key.admin_cert_path(), CertKind::Administrator),
         ] {
@@ -389,7 +407,7 @@ mod sim {
         let dir = PathBuf::from(req(args, "--ca")?);
         let (kind, body) = read_any_cert(&dir, &load_ca(&dir)?, &key)?;
         let days = opt(args, "--giorni").unwrap_or_else(|| {
-            if kind == CertKind::Machine {
+            if kind == CertKind::Machine || kind == CertKind::Master {
                 "365".into()
             } else {
                 "90".into()
@@ -407,6 +425,13 @@ mod sim {
                 forwarded.push("--cliente".into());
                 forwarded.push(body.organization);
                 issue_machine(&forwarded)
+            }
+            CertKind::Master => {
+                forwarded.push("--nome".into());
+                forwarded.push(body.subject);
+                forwarded.push("--cliente".into());
+                forwarded.push(body.organization);
+                issue_master(&forwarded)
             }
             CertKind::Technician => {
                 forwarded.push("--nome".into());
@@ -449,6 +474,13 @@ mod sim {
                 forwarded.push("--cliente".into());
                 forwarded.push(body.organization);
                 issue_machine(&forwarded)
+            }
+            CertKind::Master => {
+                forwarded.push("--nome".into());
+                forwarded.push(body.subject);
+                forwarded.push("--cliente".into());
+                forwarded.push(body.organization);
+                issue_master(&forwarded)
             }
             CertKind::Technician => {
                 forwarded.push("--nome".into());
