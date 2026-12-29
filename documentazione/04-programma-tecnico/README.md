@@ -24,9 +24,9 @@ Un codice sbagliato, scaduto, già usato o di un cliente non autorizzato mostra 
 
 1. Chiave trovata da sola se ce n’è una. Con più chiavi la finestra chiede quale usare e non ne apre una in silenzio. Senza chiave valida il programma esce e non apre la finestra.
 2. Codice del cliente e Continua.
-3. Cliente trovato: nome, macchina, Collegati o Annulla.
-4. Attesa del permesso del cliente (2 minuti, Annulla).
-5. Sessione: schermo del cliente, chat a destra, file, Termina. Nella colonna della chat compare il codice di invito per un collega. Il collega scrive quel codice, non il codice già usato dal cliente.
+3. Cliente trovato: il nome e la macchina letti dal codice sono indicativi. Collegati o Annulla.
+4. Attesa del permesso del cliente (2 minuti, Annulla). Il nome resta indicativo finché il certificato non è controllato.
+5. Sessione: cliente e macchina confermati dal certificato, schermo del cliente, chat a destra, file, Termina. Se il certificato non coincide con il nome del codice, la sessione non si apre e si chiede un codice nuovo. Nella colonna della chat compare il codice di invito per un collega. Il collega scrive quel codice, non il codice già usato dal cliente.
 6. Fine: riepilogo e modulo del rapporto PDF.
 
 Non c’è una rubrica di macchine da aprire con un clic: ogni sessione parte dal codice del cliente.
@@ -65,7 +65,7 @@ Segni sullo schermo del tecnico (restano su questo PC):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `4fb9d327621f8c66c5bdc1a640af300b645ac0a8eed47788433f61fc0a3fdd3d`
+- Impronta dei sorgenti: `578301d04779e8828b514a66707d9a0db214ff5e3f79781c549515f968a6696b`
 - Sorgenti: `crates/ui-tech`
 - Programmi: `ters-industry-technician`
 

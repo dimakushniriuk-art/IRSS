@@ -67,6 +67,16 @@ pub struct Found {
     first: CodePart,
 }
 
+/// Il nome letto dal codice coincide con quello del certificato.
+pub(crate) fn identita_coincide(
+    previsto_cliente: &str,
+    prevista_macchina: &str,
+    cliente: &str,
+    macchina: &str,
+) -> bool {
+    previsto_cliente == cliente && prevista_macchina == macchina
+}
+
 /// Cerca il codice e prenota. Il tecnico vede sempre lo stesso errore.
 pub async fn lookup_for_window(net: &Net, open: &OpenTech, code: &str) -> Result<Found, String> {
     let client = net.client()?;
@@ -153,6 +163,9 @@ pub async fn connect_for_window(
                     let _ = call(&mut api, &ApiRequest::ConnectCancel { token, session_id }).await;
                     return Err("cancelled".into());
                 }
+                if machine != found.machine {
+                    return Err("identity rejected".into());
+                }
                 verify_customer(
                     net,
                     &cert,
@@ -196,6 +209,14 @@ pub async fn connect_for_window(
     let channel = establish_on_relay(io, Role::Technician, session_id, &me_id, server_now(offset))
         .await
         .map_err(|e| e.to_string())?;
+    if !identita_coincide(
+        &found.customer,
+        &found.machine,
+        &channel.peer.organization,
+        &channel.peer.subject,
+    ) {
+        return Err("identity rejected".into());
+    }
     Ok(Accepted {
         channel,
         client,
@@ -238,7 +259,7 @@ pub async fn connect_with_code(net: &Net, open: &OpenTech, code: &str) -> Result
     let (token, me, offset) = login(&mut api, &open.id.cert, &open.id.key, server_now(0)).await?;
     println!("Signed in as {me}.");
     let first = CodePart::parse(code, CodePolicy::default()).map_err(|_| "invalid code")?;
-    let (customer, _) = lookup_info(&mut api, token, open, &first).await?;
+    let (customer, found_machine) = lookup_info(&mut api, token, open, &first).await?;
     let second = CodePart::generate(CodePolicy::default()).map_err(|e| e.to_string())?;
     let mut session_id = [0u8; 16];
     random_bytes(&mut session_id).map_err(|e| e.to_string())?;
@@ -268,6 +289,9 @@ pub async fn connect_with_code(net: &Net, open: &OpenTech, code: &str) -> Result
                 grant,
                 ..
             }) => {
+                if machine != found_machine {
+                    return Err("identity rejected".into());
+                }
                 verify_customer(
                     net,
                     &cert,
@@ -311,6 +335,14 @@ pub async fn connect_with_code(net: &Net, open: &OpenTech, code: &str) -> Result
     let channel = establish_on_relay(io, Role::Technician, session_id, &me_id, server_now(offset))
         .await
         .map_err(|e| e.to_string())?;
+    if !identita_coincide(
+        &customer,
+        &accepted,
+        &channel.peer.organization,
+        &channel.peer.subject,
+    ) {
+        return Err("identity rejected".into());
+    }
     println!("Connected: identities verified ({}).", channel.peer.subject);
     Ok(Linked {
         channel,
@@ -576,7 +608,7 @@ fn verify_customer(
     if body.kind == CertKind::Machine && body.subject != machine {
         return Err("identity rejected".into());
     }
-    if body.kind == CertKind::Master && body.organization != customer {
+    if body.organization != customer {
         return Err("identity rejected".into());
     }
     let mut fields = vec![

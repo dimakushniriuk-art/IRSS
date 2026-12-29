@@ -251,6 +251,13 @@ impl TechApp {
     }
 
     fn window_error(lang: &str, s: &str) -> String {
+        if s == "identity rejected" {
+            return if lang == "it" {
+                "Il certificato non corrisponde al nome del codice. Chiedi un codice nuovo.".into()
+            } else {
+                "The certificate does not match the name from the code. Ask for a new code.".into()
+            };
+        }
         if lang != "it" {
             return s.to_string();
         }
@@ -1441,8 +1448,24 @@ impl TechApp {
         let machine = found.machine.clone();
         let err = error.clone();
         ui.vertical_centered(|ui| {
+            ui.label(
+                RichText::new(self.tx_ui(
+                    "Name from the code, not yet checked",
+                    "Nome letto dal codice, non ancora controllato",
+                ))
+                .small()
+                .color(theme::MUTED()),
+            );
             ui.label(bold(&customer, 28.0));
             ui.label(RichText::new(&machine).color(theme::MUTED()));
+            ui.label(
+                RichText::new(self.tx_ui(
+                    "After the customer allows access, this PC checks the certificate. If the name differs, the session does not open.",
+                    "Dopo il consenso, questo PC controlla il certificato. Se il nome è diverso, la sessione non si apre.",
+                ))
+                .small()
+                .color(theme::MUTED()),
+            );
             if let Some(e) = &err {
                 ui.label(
                     RichText::new(Self::window_error(self.ui_lang.as_str(), e))
@@ -1500,7 +1523,16 @@ impl TechApp {
                 },
                 30.0,
             ));
+            ui.label(
+                RichText::new(self.tx_ui(
+                    "Name from the code, not yet checked",
+                    "Nome letto dal codice, non ancora controllato",
+                ))
+                .small()
+                .color(theme::MUTED()),
+            );
             ui.label(RichText::new(customer).color(theme::MUTED()));
+            ui.label(RichText::new(machine).color(theme::MUTED()));
         });
         ui.add_space(10.0);
         let m = if machine.is_empty() {
@@ -2023,6 +2055,37 @@ mod tests {
     fn inattivita_non_chiude_la_sessione() {
         assert!(!super::inattivita_chiude(0));
         assert!(!super::inattivita_chiude(86_400));
+    }
+
+    #[test]
+    fn nome_previsto_e_verificato_devono_coincidere() {
+        assert!(crate::collega::identita_coincide(
+            "Cliente Srl",
+            "PC-1",
+            "Cliente Srl",
+            "PC-1"
+        ));
+        assert!(!crate::collega::identita_coincide(
+            "Cliente Srl",
+            "PC-1",
+            "Altro Cliente",
+            "PC-1"
+        ));
+        assert!(!crate::collega::identita_coincide(
+            "Cliente Srl",
+            "PC-1",
+            "Cliente Srl",
+            "PC-2"
+        ));
+    }
+
+    #[test]
+    fn nome_rifiutato_chiede_un_codice_nuovo() {
+        let en = super::TechApp::window_error("en", "identity rejected");
+        let it = super::TechApp::window_error("it", "identity rejected");
+        assert!(en.contains("new code"));
+        assert!(it.contains("codice nuovo"));
+        assert!(!en.contains("identity rejected"));
     }
 
     #[test]

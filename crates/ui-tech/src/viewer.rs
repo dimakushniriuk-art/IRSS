@@ -1888,6 +1888,11 @@ impl Viewer {
                                     .on_hover_text(
                                         "Customer and machine verified by the machine certificate (TERS Industry CA)",
                                     );
+                                    ui.label(
+                                        egui::RichText::new("Confirmed")
+                                            .small()
+                                            .color(theme::OK_TEXT()),
+                                    );
                                     let (r, _) = ui
                                         .allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
                                     if active {
