@@ -2,7 +2,7 @@
 
 Il centralino tiene fino a 100 sessioni aperte. Il relay ha una prova di carico con 100 coppie. Ogni sessione ha un tetto di banda di 50 MB/s per senso.
 
-Il tecnico può seguire più macchine in schede. Ogni scheda mostra cliente, macchina, permessi, comando o sola visione, file, telefono. Durante l’attesa di un altro cliente le schede già aperte restano raggiungibili. Se il consenso arriva mentre si lavora su un’altra macchina, la nuova sessione compare come Ready e si apre solo con un clic.
+Il tecnico può seguire più macchine in schede. Ogni scheda mostra cliente e macchina. Se due schede hanno lo stesso cliente e la stessa macchina, la scheda aggiunge un suffisso. Mostra anche i messaggi non letti, il controllo, la chiamata e REC. Sotto i 900 px, o da quattro schede, l’elenco è verticale. Tab e Invio aprono una scheda. Durante l’attesa di un altro cliente le schede già aperte restano raggiungibili. Se il consenso arriva mentre si lavora su un’altra macchina, la nuova sessione compare come Ready e si apre solo con un clic.
 
 Quando si passa a un'altra scheda il microfono del telefono si spegne. Chiudere la finestra con altre sessioni aperte chiede conferma («Other sessions are still open») e le termina.
 
@@ -28,6 +28,10 @@ Cronologia nel programma del tecnico:
 
 ![Cronologia tecnico](cronologia-tecnico.png)
 
+Due schede, ciascuna con cliente e macchina:
+
+![Schede cliente e macchina](schede-cliente-macchina.png)
+
 Indicatori della sessione (vedere, comando, file, schermo, chat a destra, Termina):
 
 ![Indicatori sessione](indicatori-sessione.png)
@@ -38,7 +42,7 @@ Indicatori della sessione (vedere, comando, file, schermo, chat a destra, Termin
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `6d3b2547928d66f4aec6b2296f71c284a542dc296e305a3e60dfba23ed035602`
+- Impronta dei sorgenti: `0363c5b714f31214d1bff64751f0b7be2216af4c84356b962ce5c8f352952e56`
 - Sorgenti: `crates/server`, `crates/transport`, `crates/ui-tech`
 - Programmi: `ters-industry-server`, `ters-industry-technician`
 

@@ -443,6 +443,37 @@ impl Viewer {
         self.info.machine.clone()
     }
 
+    /// Cliente verificato di questa sessione.
+    pub fn customer_name(&self) -> String {
+        self.info.customer.clone()
+    }
+
+    /// Messaggi non letti, per la scheda.
+    pub fn tab_unread(&self) -> usize {
+        self.shared
+            .lock()
+            .ok()
+            .map(|s| self.chat.unread(&s.log))
+            .unwrap_or(0)
+    }
+
+    /// Mouse e tastiera concessi su questa macchina.
+    pub fn tab_control(&self) -> bool {
+        self.shared
+            .lock()
+            .is_ok_and(|s| may_command(&s, self.info.granted))
+    }
+
+    /// Telefono del cliente collegato.
+    pub fn tab_call(&self) -> bool {
+        self.phone.connected()
+    }
+
+    /// Registrazione in corso o in attesa di REC.
+    pub fn tab_recording(&self) -> bool {
+        self.recording.is_some() || self.record_wait.is_some()
+    }
+
     /// Collega il registro di sessione agli eventi della finestra.
     pub fn with_recorder(mut self, rec: ters_industry_ui_common::Recorder) -> Self {
         self.rec = Some(rec);

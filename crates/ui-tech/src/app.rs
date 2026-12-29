@@ -54,16 +54,90 @@ struct LiveTab {
     machine: String,
     session: [u8; 16],
     viewer: Viewer,
+    /// Consenso arrivato mentre si lavorava altrove.
+    ready: bool,
 }
 
 impl LiveTab {
-    fn label(&self) -> String {
-        if self.viewer.is_open() {
-            self.machine.clone()
-        } else {
-            format!("{} (closed)", self.machine)
-        }
+    fn base_name(&self) -> String {
+        format!("{} · {}", self.viewer.customer_name(), self.machine)
     }
+
+    fn label(&self, duplicate: bool) -> String {
+        etichetta_scheda(
+            &self.viewer.customer_name(),
+            &self.machine,
+            &self.session,
+            SegniScheda {
+                duplicate,
+                closed: !self.viewer.is_open(),
+                ready: self.ready,
+                unread: self.viewer.tab_unread(),
+                control: self.viewer.tab_control(),
+                call: self.viewer.tab_call(),
+                rec: self.viewer.tab_recording(),
+            },
+        )
+    }
+}
+
+/// Segni di stato mostrati sulla scheda.
+struct SegniScheda {
+    duplicate: bool,
+    closed: bool,
+    ready: bool,
+    unread: usize,
+    control: bool,
+    call: bool,
+    rec: bool,
+}
+
+/// Testo di una scheda: cliente, macchina, suffisso se il nome si ripete, stato.
+fn etichetta_scheda(
+    customer: &str,
+    machine: &str,
+    session: &[u8; 16],
+    segni: SegniScheda,
+) -> String {
+    let SegniScheda {
+        duplicate,
+        closed,
+        ready,
+        unread,
+        control,
+        call,
+        rec,
+    } = segni;
+    let mut label = format!("{customer} · {machine}");
+    if duplicate {
+        label.push_str(&format!(" · {:02x}{:02x}", session[0], session[1]));
+    }
+    if closed {
+        label.push_str(" (closed)");
+    }
+    if ready {
+        label.push_str(" · Ready");
+    }
+    if unread > 0 {
+        label.push_str(&format!(" · {unread}"));
+    }
+    if control {
+        label.push_str(" · control");
+    }
+    if call {
+        label.push_str(" · call");
+    }
+    if rec {
+        label.push_str(" · REC");
+    }
+    label
+}
+
+fn nomi_doppi(names: &[String]) -> Vec<bool> {
+    names
+        .iter()
+        .map(|name| names.iter().filter(|other| *other == name).count() > 1)
+        .collect()
 }
 
 /// Schermata attuale.
@@ -779,9 +853,10 @@ impl TechApp {
         if self.held.is_some() && !matches!(self.phase, Phase::Waiting { .. }) {
             viewer.park();
             self.tabs.push(LiveTab {
-                machine: format!("{} · Ready", viewer.machine_name()),
+                machine: viewer.machine_name(),
                 session: session_id,
                 viewer,
+                ready: true,
             });
             if let Some(held) = &mut self.held {
                 held.ready = true;
@@ -897,6 +972,7 @@ impl TechApp {
                 machine: v.machine_name(),
                 session,
                 viewer: *v,
+                ready: false,
             });
             self.ctx.send_viewport_cmd(egui::ViewportCommand::Title(
                 "TERS Industry Technician".into(),
@@ -2176,16 +2252,42 @@ impl eframe::App for TechApp {
             let mut switch = None;
             let mut open_another = false;
             egui::Panel::top("schede-sessioni").show(ui, |ui| {
-                ui.horizontal(|ui| {
+                let current = if let Phase::Session(v, session) = &self.phase {
+                    Some(etichetta_scheda(
+                        &v.customer_name(),
+                        &v.machine_name(),
+                        session,
+                        SegniScheda {
+                            duplicate: self.tabs.iter().any(|t| {
+                                t.viewer.customer_name() == v.customer_name()
+                                    && t.machine == v.machine_name()
+                            }),
+                            closed: !v.is_open(),
+                            ready: false,
+                            unread: v.tab_unread(),
+                            control: v.tab_control(),
+                            call: v.tab_call(),
+                            rec: v.tab_recording(),
+                        },
+                    ))
+                } else {
+                    None
+                };
+                let names: Vec<String> = self.tabs.iter().map(LiveTab::base_name).collect();
+                let doppi = nomi_doppi(&names);
+                let vertical = ui.available_width() < 900.0 || self.tabs.len() >= 4;
+                let draw = |ui: &mut egui::Ui| {
                     for (i, tab) in self.tabs.iter().enumerate() {
-                        if ui.selectable_label(false, tab.label()).clicked() {
+                        let label = tab.label(doppi[i]);
+                        let resp = ui.selectable_label(false, label.clone());
+                        if resp.clicked() {
                             switch = Some(i);
                         }
+                        resp.on_hover_text(label);
                     }
-                    if let Phase::Session(v, _) = &self.phase
-                        && ui.selectable_label(true, v.machine_name()).clicked()
-                    {
-                        // già visibile
+                    if let Some(label) = &current {
+                        ui.selectable_label(true, label.clone())
+                            .on_hover_text(label.clone());
                     }
                     if ui.button("Open another machine").clicked() {
                         open_another = true;
@@ -2196,7 +2298,12 @@ impl eframe::App for TechApp {
                     {
                         self.lock_console();
                     }
-                });
+                };
+                if vertical {
+                    ui.vertical(draw);
+                } else {
+                    ui.horizontal_wrapped(draw);
+                }
             });
             if open_another {
                 self.park_session();
@@ -2250,17 +2357,28 @@ impl eframe::App for TechApp {
             let waiting = matches!(self.phase, Phase::Waiting { .. });
             let can_resume = ripresa_durante_attesa(waiting, self.tabs.len());
             egui::Panel::top("schede-sessioni-parcheggio").show(ui, |ui| {
-                ui.horizontal(|ui| {
+                let names: Vec<String> = self.tabs.iter().map(LiveTab::base_name).collect();
+                let doppi = nomi_doppi(&names);
+                let vertical = ui.available_width() < 900.0 || self.tabs.len() >= 4;
+                let draw = |ui: &mut egui::Ui| {
                     ui.label("Open sessions:");
                     for (i, tab) in self.tabs.iter().enumerate() {
-                        if ui
-                            .add_enabled(can_resume, egui::Button::selectable(false, tab.label()))
-                            .clicked()
-                        {
+                        let label = tab.label(doppi[i]);
+                        let resp = ui.add_enabled(
+                            can_resume,
+                            egui::Button::selectable(false, label.clone()),
+                        );
+                        if resp.clicked() {
                             resume = Some(i);
                         }
+                        resp.on_hover_text(label);
                     }
-                });
+                };
+                if vertical {
+                    ui.vertical(draw);
+                } else {
+                    ui.horizontal_wrapped(draw);
+                }
             });
             if let Some(i) = resume
                 && i < self.tabs.len()
@@ -2408,6 +2526,100 @@ mod tests {
     fn inattivita_non_chiude_la_sessione() {
         assert!(!super::inattivita_chiude(0));
         assert!(!super::inattivita_chiude(86_400));
+    }
+
+    #[test]
+    fn schede_distinguono_nomi_uguali_e_cliente_lungo() {
+        let mut a = [0u8; 16];
+        a[0] = 0xab;
+        a[1] = 0xcd;
+        let mut b = [0u8; 16];
+        b[0] = 0x11;
+        b[1] = 0x22;
+        let long = "Cliente con un nome molto lungo che non deve sparire dalla scheda";
+        let names = vec![
+            format!("{long} · MAC-1"),
+            "Rossi · MAC-2".into(),
+            "Rossi · MAC-2".into(),
+        ];
+        let doppi = super::nomi_doppi(&names);
+        assert_eq!(doppi, vec![false, true, true]);
+        let uno = super::etichetta_scheda(
+            long,
+            "MAC-1",
+            &a,
+            super::SegniScheda {
+                duplicate: false,
+                closed: false,
+                ready: false,
+                unread: 2,
+                control: true,
+                call: false,
+                rec: true,
+            },
+        );
+        assert!(uno.starts_with(long));
+        assert!(uno.contains("MAC-1"));
+        assert!(uno.contains(" · 2"));
+        assert!(uno.contains("control"));
+        assert!(uno.contains("REC"));
+        let due = super::etichetta_scheda(
+            "Rossi",
+            "MAC-2",
+            &a,
+            super::SegniScheda {
+                duplicate: true,
+                closed: false,
+                ready: true,
+                unread: 0,
+                control: false,
+                call: true,
+                rec: false,
+            },
+        );
+        let tre = super::etichetta_scheda(
+            "Rossi",
+            "MAC-2",
+            &b,
+            super::SegniScheda {
+                duplicate: true,
+                closed: true,
+                ready: false,
+                unread: 0,
+                control: false,
+                call: false,
+                rec: false,
+            },
+        );
+        assert_ne!(due, tre);
+        assert!(due.contains("abcd"));
+        assert!(tre.contains("1122"));
+        assert!(due.contains("Ready"));
+        assert!(due.contains("call"));
+        assert!(tre.contains("(closed)"));
+        // Dieci schede restano tutte etichettate.
+        let mut labels = Vec::new();
+        for i in 0..10u8 {
+            let mut session = [0u8; 16];
+            session[0] = i;
+            let customer = if i < 2 { "Stesso" } else { "Cliente" };
+            labels.push(super::etichetta_scheda(
+                customer,
+                "MAC",
+                &session,
+                super::SegniScheda {
+                    duplicate: i < 2,
+                    closed: false,
+                    ready: false,
+                    unread: 0,
+                    control: false,
+                    call: false,
+                    rec: false,
+                },
+            ));
+        }
+        assert_eq!(labels.len(), 10);
+        assert_ne!(labels[0], labels[1]);
     }
 
     #[test]
