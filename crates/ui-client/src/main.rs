@@ -121,11 +121,8 @@ fn gui(args: &[String]) -> Result<(), String> {
 
 #[cfg(not(feature = "sim-usb"))]
 async fn run(_args: &[String]) -> Result<(), String> {
-    Err(
-        "Inserire la chiave di assistenza. (Il supporto YubiKey non è ancora pronto; \
-         in sviluppo compila con --features sim-usb.)"
-            .into(),
-    )
+    let _ = ters_industry_hwkey_client::piv::PivKey::open();
+    Err(ters_industry_hwkey_client::piv::SENZA_CHIAVE.into())
 }
 
 #[cfg(all(feature = "sim-usb", any()))]

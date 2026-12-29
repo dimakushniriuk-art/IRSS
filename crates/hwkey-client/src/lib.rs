@@ -3,7 +3,7 @@
 //! Tutto il codice passa dall'interfaccia [`HwKey`]. Implementazioni:
 //! - `sim` (feature `sim-usb`): chiavetta USB normale che simula la chiave.
 //!   La chiave privata è un file e si può copiare: **solo sviluppo**.
-//! - `piv`: YubiKey reale via PC/SC (interfaccia pronta; hardware dopo).
+//! - `piv`: chiave PIV P-256, senza marca (interfaccia pronta; hardware dopo).
 #![forbid(unsafe_code)]
 
 #[cfg(all(feature = "sim-usb", not(debug_assertions)))]

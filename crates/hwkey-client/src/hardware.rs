@@ -1,7 +1,7 @@
 //! Interfaccia unica della chiave hardware per il nuovo collegamento.
 //!
 //! Due firme: `presence` (avvio, server, codice) e `approval` (Consenti / Collegati).
-//! Sulla simulazione il tocco è un flag di prova. Sulla YubiKey vera il tocco arriva in fase 6.
+//! Sulla simulazione il tocco è un flag di prova. Sulla chiave PIV vera il tocco arriva dopo.
 
 use crate::{HwKey, HwKeyError};
 use ters_industry_core_crypto::{Domain, Signer};

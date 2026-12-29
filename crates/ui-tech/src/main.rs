@@ -57,7 +57,7 @@ fn main() -> ExitCode {
 #[cfg(not(feature = "sim-usb"))]
 fn run(_args: &[String]) -> Result<(), String> {
     Err(
-        "Technician FIDO2 key not supported yet; for development build with --features sim-usb."
+        "TERS Industry: serve la chiave hardware del tecnico. Senza chiave vera il programma non parte. / TERS Industry: the technician hardware key is required. Without a real key the program does not start."
             .into(),
     )
 }
