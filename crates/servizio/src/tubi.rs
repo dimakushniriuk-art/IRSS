@@ -126,6 +126,10 @@ fn gestisci_riavvio(chi: ters_industry_sessione_nt::Identita, resto: &str) -> St
         if std::fs::write(crate::percorso(&base), chiuso).is_err() {
             return "NO".into();
         }
+        if ters_industry_sessione_nt::riavvia_windows().is_err() {
+            let _ = std::fs::remove_file(crate::percorso(&base));
+            return "NO".into();
+        }
         "SI".into()
     }
 }

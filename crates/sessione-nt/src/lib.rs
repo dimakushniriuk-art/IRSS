@@ -306,7 +306,9 @@ mod win;
 mod winlogon_win;
 
 #[cfg(windows)]
-pub use sas_win::{applica_sas, prepara_sas_installazione, ripristina_sas, sas_politica_letta};
+pub use sas_win::{
+    applica_sas, prepara_sas_installazione, riavvia_windows, ripristina_sas, sas_politica_letta,
+};
 #[cfg(windows)]
 pub use winlogon_win::{StatoWinlogon, desktop_input, stato_winlogon};
 

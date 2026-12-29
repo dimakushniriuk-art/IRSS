@@ -109,6 +109,26 @@ pub fn ripristina_sas() {
     let _ = std::fs::remove_file(dir);
 }
 
+/// Riavvia Windows. Su GitHub Actions non si spegne il runner.
+pub fn riavvia_windows() -> Result<(), NtError> {
+    if std::env::var_os("GITHUB_ACTIONS").is_some() {
+        return Ok(());
+    }
+    use windows::Win32::System::Shutdown::{InitiateSystemShutdownExW, SHUTDOWN_REASON};
+    // SAFETY: riavvio locale chiesto dopo consenso completo e biglietto scritto.
+    unsafe {
+        InitiateSystemShutdownExW(
+            PCWSTR::null(),
+            PCWSTR::null(),
+            0,
+            true,
+            true,
+            SHUTDOWN_REASON(0),
+        )
+    }
+    .map_err(|e| NtError::Windows(e.to_string()))
+}
+
 /// Invia Ctrl+Alt+Canc come servizio. Politica chiusa: non si insiste.
 pub fn applica_sas() -> Result<(), &'static str> {
     if !super::sas_servizi_ammesso(sas_politica_letta()) {
