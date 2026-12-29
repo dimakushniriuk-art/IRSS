@@ -246,6 +246,29 @@ impl ClientApp {
                     ctx.request_repaint();
                 }) as Box<dyn Fn(WindowUpdate) + Send + Sync>
             };
+            if crate::servizio::percorso_servizio() {
+                let send_ref = send;
+                let stop_b = stop_task.clone();
+                let esito = tokio::task::spawn_blocking(move || {
+                    crate::servizio::attendi_codice_e_chat(&stop_b, &*send_ref)
+                })
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()));
+                match esito {
+                    Ok(s) => {
+                        let _ = tx.send(Msg::Started(Box::new(s)));
+                    }
+                    Err(e) if e.contains("key removed") => {
+                        let _ = tx.send(Msg::Win(WindowUpdate::KeyRemoved));
+                    }
+                    Err(e) if e == "stopped" => {}
+                    Err(e) => {
+                        let _ = tx.send(Msg::Fail(e));
+                    }
+                }
+                ctx.request_repaint();
+                return;
+            }
             match collega::wait_for_window(
                 net,
                 open,

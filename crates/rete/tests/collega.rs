@@ -418,6 +418,18 @@ mod percorso {
             }
             ultimo.expect("tubo chat")
         };
+        let mut buf_codice = [0u8; 64];
+        for _ in 0..50 {
+            if let Ok(n) = tubo.disponibili()
+                && n > 0
+            {
+                let letto = tubo.leggi(&mut buf_codice).unwrap();
+                let t = String::from_utf8_lossy(&buf_codice[..letto]);
+                assert!(t.starts_with("CODICE "), "{t}");
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
         out_tx
             .send(Outgoing::Chat(b"ciao dal tecnico".to_vec()))
             .await

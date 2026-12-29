@@ -10,6 +10,11 @@ compile_error!(
 mod collega;
 mod tecnico;
 pub use collega::{ConfigRete, Net, attendi_e_collega, verifica_tecnico};
+
+/// Codice creato dalla rete, visibile al cliente.
+pub fn pubblica_codice(code: &str) {
+    collega::pubblica_codice(code);
+}
 pub use tecnico::{AttesiTecnico, NonceUsati, RichiestaTecnico, nome_da_certificato};
 
 use ters_industry_servizio::{Fase, rete_schermo_accesa, rete_verifica_ammessa};

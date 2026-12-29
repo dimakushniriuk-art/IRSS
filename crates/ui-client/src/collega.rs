@@ -607,6 +607,9 @@ pub async fn cli(args: &[String]) -> Result<(), String> {
     }
     let grant = match opt("--consenti").as_deref() {
         Some("completo") | None if crate::servizio::completo_ammesso() => ConsentGrant::COMPLETE,
+        Some("completo") | None if crate::servizio::percorso_servizio() => {
+            return Err("complete consent is only the high Allow window".into());
+        }
         Some("completo") | None | Some("parziale") => ConsentGrant {
             complete: false,
             mouse: args.iter().any(|a| a == "--mouse"),

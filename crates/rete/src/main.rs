@@ -232,7 +232,9 @@ mod windows_run {
                 let _ = rt.block_on(ters_industry_rete::attendi_e_collega(
                     &cfg,
                     &stop_t,
-                    &|_| {},
+                    &|code| {
+                        ters_industry_rete::pubblica_codice(code);
+                    },
                     &|nome| ters_industry_sessione_nt::chiedi_consenti(nome).unwrap_or(false),
                 ));
             }

@@ -240,8 +240,11 @@ pub async fn attendi_e_collega(
         .await
         .map_err(|e| format!("centralino irraggiungibile ({e})"))?;
     let (token, _, offset) = login(&mut api, &macchina.cert, &macchina.key, server_now(0)).await?;
+    #[cfg(windows)]
+    avvia_ponte_chat(stop);
     let first = registra(&mut api, token, &macchina).await?;
     on_code(first.as_normalized());
+    pubblica_codice(first.as_normalized());
     let pending = loop {
         if stop.load(Ordering::Relaxed) || !macchina.key.is_present() {
             return Err("chiave tolta o stop".into());
@@ -386,22 +389,14 @@ async fn tieni_chat(
     let (tx, mut rx) = mpsc::channel::<Outgoing>(32);
     let (ev_tx, mut ev_rx) = mpsc::channel::<Event>(32);
     let stop_chat = Arc::new(AtomicBool::new(false));
-    let stop_c = Arc::clone(&stop_chat);
-    let tx_in = tx.clone();
-    #[cfg(windows)]
-    let (chat_out_tx, chat_out_rx) = std::sync::mpsc::channel::<Vec<u8>>();
     #[cfg(windows)]
     {
-        {
-            let mut g = CHAT_OUT.lock().unwrap_or_else(|e| e.into_inner());
-            *g = Some(chat_out_tx);
-        }
-        std::thread::spawn(move || ponte_chat(tx_in, chat_out_rx, stop_c));
+        let mut g = CHAT_IN.lock().unwrap_or_else(|e| e.into_inner());
+        *g = Some(tx.clone());
     }
     #[cfg(not(windows))]
     {
-        let _ = tx_in;
-        let _ = stop_c;
+        let _ = &tx;
     }
     let usb_p = usb.to_path_buf();
     let sessione = run_session(
@@ -457,13 +452,43 @@ async fn tieni_chat(
 #[cfg(all(windows, feature = "sim-usb"))]
 static CHAT_OUT: std::sync::Mutex<Option<std::sync::mpsc::Sender<Vec<u8>>>> =
     std::sync::Mutex::new(None);
+#[cfg(all(windows, feature = "sim-usb"))]
+static CODICE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+#[cfg(all(windows, feature = "sim-usb"))]
+static PONTE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[cfg(all(windows, feature = "sim-usb"))]
+static CHAT_IN: std::sync::Mutex<Option<mpsc::Sender<Outgoing>>> = std::sync::Mutex::new(None);
+
+/// Codice creato dalla rete, da mostrare al cliente sul tubo chat.
+pub fn pubblica_codice(code: &str) {
+    #[cfg(all(windows, feature = "sim-usb"))]
+    {
+        let mut g = CODICE.lock().unwrap_or_else(|e| e.into_inner());
+        *g = Some(code.to_string());
+    }
+    #[cfg(not(all(windows, feature = "sim-usb")))]
+    {
+        let _ = code;
+    }
+}
 
 #[cfg(all(windows, feature = "sim-usb"))]
-fn ponte_chat(
-    tx: mpsc::Sender<Outgoing>,
-    rx_out: std::sync::mpsc::Receiver<Vec<u8>>,
-    stop: Arc<AtomicBool>,
-) {
+fn avvia_ponte_chat(stop: &AtomicBool) {
+    if PONTE.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let (chat_out_tx, chat_out_rx) = std::sync::mpsc::channel::<Vec<u8>>();
+    {
+        let mut g = CHAT_OUT.lock().unwrap_or_else(|e| e.into_inner());
+        *g = Some(chat_out_tx);
+    }
+    let stop_c = Arc::new(AtomicBool::new(false));
+    let _ = stop;
+    std::thread::spawn(move || ponte_chat(chat_out_rx, stop_c));
+}
+
+#[cfg(all(windows, feature = "sim-usb"))]
+fn ponte_chat(rx_out: std::sync::mpsc::Receiver<Vec<u8>>, stop: Arc<AtomicBool>) {
     while !stop.load(Ordering::SeqCst) {
         let sddl = sddl_ferma().unwrap_or_else(|_| "D:(A;;GA;;;AU)".into());
         let Ok(tubo) = crea_tubo_solo(&sddl, TUBO_CHAT) else {
@@ -476,6 +501,10 @@ fn ponte_chat(
         if tubo.identita_cliente().ok() != Some(ters_industry_sessione_nt::Identita::Cliente) {
             tubo.disconnetti();
             continue;
+        }
+        if let Some(code) = CODICE.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+            let msg = format!("CODICE {code}");
+            let _ = tubo.scrivi(msg.as_bytes());
         }
         loop {
             if stop.load(Ordering::SeqCst) {
@@ -493,7 +522,11 @@ fn ponte_chat(
                     match tubo.leggi(&mut buf) {
                         Ok(0) | Err(_) => break,
                         Ok(n) if chat_verso_cliente(&buf[..n]).is_ok() => {
-                            let _ = tx.blocking_send(Outgoing::Chat(buf[..n].to_vec()));
+                            if let Some(tx) =
+                                CHAT_IN.lock().unwrap_or_else(|e| e.into_inner()).as_ref()
+                            {
+                                let _ = tx.blocking_send(Outgoing::Chat(buf[..n].to_vec()));
+                            }
                         }
                         Ok(_) => {}
                     }
