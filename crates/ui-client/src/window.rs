@@ -101,6 +101,10 @@ pub struct SessionView {
     bar_shown: bool,
     /// Errore di «Ferma» verso il servizio, se c'è.
     ferma_errore: Option<String>,
+    /// Nomi già visti nella stanza. Il primo elenco non è un nuovo ingresso.
+    seen_party: Vec<String>,
+    /// Avviso del tecnico appena entrato: nome, azienda, presenti.
+    join_notice: Option<(String, String, usize)>,
 }
 
 /// Scelta nella scheda del cellulare.
@@ -156,6 +160,8 @@ impl SessionView {
             privacy_on: false,
             bar_shown: false,
             ferma_errore: None,
+            seen_party: Vec::new(),
+            join_notice: None,
         }
     }
 
@@ -582,6 +588,18 @@ impl SessionView {
 
         // Il lucchetto è già tenuto: un secondo `lock` sulla stessa Mutex blocca la finestra.
         if let Some(party) = shared.party.clone() {
+            let names: Vec<String> = party.participants.iter().map(|p| p.name.clone()).collect();
+            if self.seen_party.is_empty() {
+                self.seen_party = names.clone();
+            } else {
+                for p in &party.participants {
+                    if !self.seen_party.iter().any(|n| n == &p.name) {
+                        self.join_notice =
+                            Some((p.name.clone(), p.org.clone(), party.participants.len()));
+                    }
+                }
+                self.seen_party = names;
+            }
             egui::Panel::top("partecipanti-cliente").show(ui, |ui| {
                 // Come le conferme: mentre il tecnico usa il mouse il clic
                 // potrebbe essere suo.
@@ -611,18 +629,60 @@ impl SessionView {
                 }
             });
         }
+        if let Some((name, org, count)) = self.join_notice.clone() {
+            egui::Panel::top("nuovo-tecnico").show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(ters_industry_ui_common::testi::f1(
+                        &ters_industry_ui_common::testi::f2(self.t.nuovo_tecnico, &name, &org),
+                        count,
+                    ));
+                    if ui.button(self.t.chiudi_avviso).clicked() {
+                        self.join_notice = None;
+                    }
+                });
+            });
+        }
         if let Some(pending) = shared.pending.clone() {
+            let present = shared
+                .party
+                .as_ref()
+                .map(|p| p.participants.len())
+                .unwrap_or(1);
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            let left = pending.answer_by.saturating_sub(now);
             egui::Panel::top("invito-cliente").show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(format!(
-                        "{} ({}) asks to join. New technicians start view only.",
-                        pending.technician, pending.technician_org
+                    ui.label(ters_industry_ui_common::testi::f2(
+                        self.t.invito_domanda,
+                        &pending.technician,
+                        &pending.technician_org,
                     ));
-                    for (label, yes) in [("Accept", true), ("Reject", false)] {
-                        if ui.add_enabled(!locked, egui::Button::new(label)).clicked() {
-                            shared.invite_answer = Some((pending.clone(), yes));
-                            shared.pending = None;
-                        }
+                    ui.label(ters_industry_ui_common::testi::f1(
+                        self.t.invito_presenti,
+                        present,
+                    ));
+                    if left > 0 {
+                        ui.label(ters_industry_ui_common::testi::f1(
+                            self.t.invito_scade,
+                            left,
+                        ));
+                    }
+                    if ui
+                        .add_enabled(!locked, egui::Button::new(self.t.invito_accetta))
+                        .clicked()
+                    {
+                        shared.invite_answer = Some((pending.clone(), true));
+                        shared.pending = None;
+                    }
+                    if ui
+                        .add_enabled(!locked, egui::Button::new(self.t.invito_rifiuta))
+                        .clicked()
+                    {
+                        shared.invite_answer = Some((pending.clone(), false));
+                        shared.pending = None;
                     }
                 });
             });

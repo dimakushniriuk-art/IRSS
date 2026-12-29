@@ -1,6 +1,6 @@
 # Più tecnici sulla stessa macchina
 
-Sul nuovo collegamento, dopo il primo tecnico il cliente registra subito un codice nuovo. Quel codice arriva ai tecnici già collegati solo sul canale cifrato e compare come «Invite code» nella colonna della chat. Il collega lo scrive nella stessa casella del codice cliente e usa la propria chiave. Il cliente non preme nulla e vede l’avviso con il nome. Il secondo tecnico riceve al massimo i permessi già dati. Tutti vedono l’elenco. Mouse e tastiera di tutti restano attivi insieme, ciascuno solo se quel dispositivo è stato concesso. Limite: 3 tecnici. Se il codice scade, se ne crea uno nuovo. Se il primo tecnico esce o toglie la chiave, il suo collegamento si chiude e gli altri restano. Quando esce l’ultimo tecnico, l’intervento finisce.
+Sul nuovo collegamento, dopo il primo tecnico il cliente registra subito un codice nuovo. Quel codice arriva ai tecnici già collegati solo sul canale cifrato e compare come «Invite code» nella colonna della chat. Il collega lo scrive nella stessa casella del codice cliente e usa la propria chiave. Il cliente non preme nulla e vede l’avviso con nome, ruolo o azienda e numero di persone collegate. Il secondo tecnico riceve al massimo i permessi già dati. Tutti vedono l’elenco. Mouse e tastiera di tutti restano attivi insieme, ciascuno solo se quel dispositivo è stato concesso. Limite: 3 tecnici. Se il codice scade, se ne crea uno nuovo. Se il primo tecnico esce o toglie la chiave, il suo collegamento si chiude e gli altri restano. Quando esce l’ultimo tecnico, l’intervento finisce.
 
 Il vecchio invito testuale è rifiutato. Il secondo tecnico entra con un codice nuovo, senza un nuovo clic del cliente.
 
@@ -28,7 +28,7 @@ Due tecnici insieme, con codice di invito e schermo del cliente. La schermata so
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `8febbeb0b483533295b622fd0e68e2fafc514ca7797768eabc866f2e88674b15`
+- Impronta dei sorgenti: `c8883f590875a4a09aeff0c52ee24516148ee52a82b50904f34282cfcfae52b3`
 - Sorgenti: `crates/server`, `crates/ui-common`, `crates/ui-tech`, `crates/ui-client`
 - Programmi: `ters-industry-technician`, `ters-industry-client`
 

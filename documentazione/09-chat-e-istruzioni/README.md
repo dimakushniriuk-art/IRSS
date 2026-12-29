@@ -34,7 +34,7 @@ Chat del tecnico con invito e stato; i testi di sicurezza non si inviano più:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `5721ce32258be70e8f273abfe10db1f7da36a049c54efadcae91d40ac5350dfc`
+- Impronta dei sorgenti: `b9ddcf4b67f789b594542ce86a1d0e2fd890dbdb4a00e4716aba70999724d1ee`
 - Sorgenti: `crates/chat`, `crates/ui-common`
 - Programmi: `ters-industry-client`, `ters-industry-technician`
 
