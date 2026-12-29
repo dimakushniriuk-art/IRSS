@@ -1,6 +1,6 @@
 # Programma del tecnico
 
-`ters-industry-technician` senza argomenti apre la finestra completa. Il tecnico inserisce la chiave, scrive il codice breve del cliente, vede nome e macchina, preme Collegati e attende il permesso. Senza chiave valida non appare nessuna finestra. Non c’è PIN. In produzione TERS Industry rifiuta la radice e la chiave di laboratorio.
+`ters-industry-technician` senza argomenti apre la finestra completa. Il tecnico inserisce la chiave, scrive il codice breve del cliente, vede nome e macchina, preme Collegati e attende il permesso. Senza chiave valida non appare nessuna finestra, e non si vedono cronologia né dati dei clienti. Non c’è PIN. In produzione TERS Industry rifiuta la radice e la chiave di laboratorio.
 
 Impostazioni in `ters-industry-tecnico.cfg` (`lingua-ui` = `it` o `en`). Il comando `assisti` resta per le prove fino alla fase di pulizia. Il comando `collega` prova lo stesso collegamento da terminale.
 
@@ -12,7 +12,7 @@ Con un clic sullo schermo la tastiera va alla macchina, compresi Tab, Spazio, In
 
 Dopo il consenso, mouse e tastiera concessi partono accesi. «Ask for control» serve solo se il cliente li ha bloccati dopo. Oscuramento e blocco del mouse locale restano spenti se il consenso non è completo. Se il tecnico annulla l’attesa, la richiesta si chiude e non resta aperta per un consenso tardivo. Se Annulla e Consenti arrivano insieme, vince Annulla.
 
-Se la rete cade, il programma si ricollega da solo entro `resume-secs` in `ters-industry-tecnico.cfg` (predefinito 120). Mouse e tastiera usati nel frattempo non partono. I comandi ripartono solo dopo la prima immagine aggiornata. Dopo la ripresa il tecnico rimanda se REC deve restare acceso o spento, così una conferma persa non lascia REC acceso. Togliere la chiave chiude solo i collegamenti di quel tecnico, in ogni scheda.
+Se la rete cade, il programma si ricollega da solo entro `resume-secs` in `ters-industry-tecnico.cfg` (predefinito 120). Mouse e tastiera usati nel frattempo non partono. I comandi ripartono solo dopo la prima immagine aggiornata, con avviso finché l’immagine manca. Un comando di sessione resta «inviato» finché la macchina non conferma di averlo applicato. Dopo la ripresa il tecnico rimanda se REC deve restare acceso o spento, così una conferma persa non lascia REC acceso. Togliere la chiave chiude solo i collegamenti di quel tecnico, in ogni scheda.
 
 I modelli di traduzione si caricano solo se il pacchetto è integro: un modello in cartella ma non elencato in `PACCHETTO.sha256` fa rifiutare tutto il pacchetto. Senza cartella dei modelli il programma si avvia, mostra il messaggio originale e dice che la traduzione non è installata.
 
@@ -63,7 +63,7 @@ Segni sullo schermo del tecnico (restano su questo PC):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `85ec3536b044b514eddfce16400ee9d4452a58e4aec1d585099c3cf490311b6e`
+- Impronta dei sorgenti: `4e734ec58395306ff5fdf0b7508e43ba67d29b2626f55555ba4ac5cffc860fcb`
 - Sorgenti: `crates/ui-tech`
 - Programmi: `ters-industry-technician`
 

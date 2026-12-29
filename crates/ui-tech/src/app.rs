@@ -78,6 +78,11 @@ enum Phase {
     Session(Box<Viewer>, [u8; 16]),
 }
 
+/// Senza chiave il tecnico non vede cronologia né dati dei clienti.
+pub(crate) fn dati_con_chiave(ha_chiave: bool) -> bool {
+    ha_chiave
+}
+
 /// Il programma.
 pub struct TechApp {
     rt: tokio::runtime::Handle,
@@ -120,10 +125,7 @@ impl TechApp {
             }
             Err(e) => (None, None, Phase::Setup(e)),
         };
-        let history = cfg
-            .as_ref()
-            .map(|c| cronologia::recent(&c.files_dir(), 6))
-            .unwrap_or_default();
+        let history = Vec::new();
         let ui_lang = cfg
             .as_ref()
             .map(|c| c.lingua_ui.clone())
@@ -203,6 +205,7 @@ impl TechApp {
                 }
                 self.identity = Some(open.id.clone());
                 self.open = Some(Arc::new(open));
+                self.reload_history();
                 self.phase = self.ready_phase(None, String::new());
             }
             Err(e) => {
@@ -230,6 +233,10 @@ impl TechApp {
     }
 
     fn reload_history(&mut self) {
+        if !dati_con_chiave(self.identity.is_some()) {
+            self.history.clear();
+            return;
+        }
         if let Some(c) = &self.cfg {
             self.history = cronologia::recent(&c.files_dir(), 6);
         }
@@ -286,6 +293,7 @@ impl TechApp {
             if !matches!(self.phase, Phase::Session(..)) && self.tabs.is_empty() {
                 self.identity = None;
                 self.open = None;
+                self.history.clear();
                 self.ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         }
@@ -1618,7 +1626,10 @@ impl eframe::App for TechApp {
                 );
             });
         let wide = ui.available_width() >= 1100.0;
-        if wide && !matches!(self.phase, Phase::Setup(_)) {
+        if wide
+            && dati_con_chiave(self.identity.is_some())
+            && !matches!(self.phase, Phase::Setup(_))
+        {
             self.right(ui);
         }
         let compact = ui.available_width() < 800.0;
@@ -1664,5 +1675,16 @@ impl eframe::App for TechApp {
                 });
             });
         ui.ctx().request_repaint_after(Duration::from_secs(1));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dati_con_chiave;
+
+    #[test]
+    fn senza_chiave_niente_cronologia_ne_schede() {
+        assert!(!dati_con_chiave(false));
+        assert!(dati_con_chiave(true));
     }
 }
