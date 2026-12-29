@@ -1410,7 +1410,7 @@ fn entry_ui(
                             } else {
                                 art::Icon::Alert
                             },
-                            egui::Color32::WHITE,
+                            theme::on_fill(fill_c),
                         );
                         ui.label(theme::kicker(
                             &format!("{kind} no. {id}"),

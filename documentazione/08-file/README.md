@@ -40,7 +40,7 @@ In laboratorio il trascinamento e i dialoghi di Windows restano da provare sul P
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `a11911b52f8d3ee8aa83a9db510e12c42b62d69adbad2e62e13b18e51e461848`
+- Impronta dei sorgenti: `7e03b88375edefc37b4d86e27b0dc2c60123100e64e0d1e5c3b7a175d06abca3`
 - Sorgenti: `crates/files`, `crates/ui-common`
 - Programmi: `ters-industry-client`, `ters-industry-technician`
 

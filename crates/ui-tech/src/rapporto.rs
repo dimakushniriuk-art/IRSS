@@ -87,7 +87,7 @@ impl ReportForm {
             ui.add_space(8.0);
             let pill = |ui: &mut egui::Ui, on: bool, text: &str, color: egui::Color32| {
                 let (fill, fg) = if on {
-                    (color, egui::Color32::WHITE)
+                    (color, theme::on_fill(color))
                 } else {
                     (theme::PANEL(), theme::TEXT())
                 };

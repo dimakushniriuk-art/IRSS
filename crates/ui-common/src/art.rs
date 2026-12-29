@@ -393,6 +393,13 @@ pub fn badge(ui: &mut egui::Ui, icon: Icon, size: f32, fill: Color32, color: Col
     paint_icon(ui.painter(), rect.shrink(size * 0.22), icon, color);
 }
 
+/// Un pulsante disegnato a mano non ha testo: qui riceve il nome per il lettore
+/// di schermo e il contorno quando ci si arriva con Tab.
+pub fn accessibile(ui: &egui::Ui, resp: &egui::Response, nome: &str) {
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, resp.enabled(), nome));
+    theme::focus_ring(ui, resp);
+}
+
 /// Pulsante con sola icona (barra della sessione); `tip` spiega cosa fa.
 pub fn icon_button(
     ui: &mut egui::Ui,
@@ -424,6 +431,7 @@ pub fn icon_button(
         egui::StrokeKind::Inside,
     );
     paint_icon(ui.painter(), rect.shrink(10.0), icon, color);
+    accessibile(ui, &resp, tip);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(tip)
 }

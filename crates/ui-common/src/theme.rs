@@ -596,6 +596,9 @@ pub fn stacked(ui: &egui::Ui, breakpoint: f32) -> bool {
 mod tests {
     use super::*;
 
+    /// Tema e ruolo sono globali: le prove che li cambiano vanno una alla volta.
+    static TEMA: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn larghezza_resta_nel_riquadro() {
         assert_eq!(fit_width(340.0, 200.0), 200.0);
@@ -607,6 +610,7 @@ mod tests {
 
     #[test]
     fn token_chiari_ters() {
+        let _una = TEMA.lock().unwrap_or_else(|e| e.into_inner());
         DARK.store(false, Ordering::Relaxed);
         assert_eq!(bg(), rgb(0xFF, 0xFF, 0xFF));
         assert_eq!(text(), rgb(0x0D, 0x0D, 0x0D));
@@ -624,7 +628,40 @@ mod tests {
     }
 
     #[test]
+    fn contrasto_testo_tecnico() {
+        let _una = TEMA.lock().unwrap_or_else(|e| e.into_inner());
+        set_cliente(false);
+        for dark in [false, true] {
+            DARK.store(dark, Ordering::Relaxed);
+            for fondo in [bg(), side(), bg_deep(), panel()] {
+                for (nome, colore) in [
+                    ("testo", text()),
+                    ("secondario", muted()),
+                    ("accento", accent()),
+                    ("errore", danger_text()),
+                    ("verde", ok_text()),
+                ] {
+                    let c = contrasto(colore, fondo);
+                    assert!(c >= 4.5, "{nome} su {fondo:?}, scuro {dark}: {c:.2}");
+                }
+            }
+            for (nome, pieno) in [
+                ("azione", accent()),
+                ("arresto", danger_color()),
+                ("conferma", ok()),
+                ("persona", avatar()),
+                ("spento", line()),
+            ] {
+                let c = contrasto(on_fill(pieno), pieno);
+                assert!(c >= 4.5, "scritta su {nome}, scuro {dark}: {c:.2}");
+            }
+        }
+        DARK.store(false, Ordering::Relaxed);
+    }
+
+    #[test]
     fn contrasto_testo_cliente() {
+        let _una = TEMA.lock().unwrap_or_else(|e| e.into_inner());
         set_cliente(true);
         for dark in [false, true] {
             DARK.store(dark, Ordering::Relaxed);

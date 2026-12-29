@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **T39**
+Ultimo punto finito: **T44**
 Punto in corso: **6.3**
-Prossima azione precisa: T32 e T35, qualità adattata alla rete e misure con carico reale.
+Prossima azione precisa: T35 misure con carico reale, T45 lingua del tecnico, T46 interfaccia separata dallo stato.
 
 Niente segreti in questo file.
 
@@ -117,7 +117,11 @@ Niente segreti in questo file.
 | T30 | fatto | | `riprova_continua_da_dove_era`, `il_file_riprende_dopo_una_caduta`, `non_si_sovrascrive_un_file_esistente` | Annullato a metà: la parte arrivata resta e il nuovo invio continua da lì, senza doppioni |
 | T38 | fatto | | `ogni_chiave_vede_solo_la_sua_cronologia`, `senza_chiave_niente_cronologia_ne_schede` | Un file per persona. Cambiando la cartella dei file la cronologia non si perde più. Il vecchio file comune non si legge più |
 | T39 | fatto | | `un_rapporto_scritto_non_si_perde_in_silenzio` | Uscendo con un rapporto scritto e non salvato si chiede conferma. Finestra da ripassare |
-| 6.3 | in corso | | | Restano T32, T35, T41–T46 |
+| T32 | già risolto | | `finestra_cresce_senza_coda_e_cala_con_la_coda`, `datagrammi_fanno_salire_la_banda_del_video`, `rete_scarsa_sessione_reattiva` | Banda e risoluzione del video seguono la rete misurata |
+| T41, T42 | fatto | | `contrasto_testo_tecnico` | Nel tema scuro del tecnico alcune scritte erano bianche su fondo quasi bianco: ora il colore si sceglie dal fondo. Almeno 4,5:1 nei due temi |
+| T43 | già risolto | | T18, T19 su Xvfb a 800 px | Barra compatta, dialoghi e riepilogo che si impilano |
+| T44 | parziale | | clippy, prove finestre | Pulsanti solo icona con nome e contorno con Tab. Lettore di schermo spento: attivandolo nel tecnico si attiverebbe anche nel cliente, perché si compilano insieme. Vedi decisioni |
+| 6.3 | in corso | | | Restano T35, T45, T46 |
 | 6.4 | da fare | | | B08, B09, B11–B13, B16–B19, B23–B31, B33, B34, B39, B42–B45, B49, B50 |
 | 7.1 | da fare | | | |
 | 7.2 | da fare | | | |

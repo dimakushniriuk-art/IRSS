@@ -1496,6 +1496,7 @@ impl Viewer {
                                 8.0,
                                 egui::Stroke::new(1.0, theme::LINE()),
                             );
+                            art::accessibile(ui, &resp, "Change color");
                             if resp
                                 .on_hover_text("Change color")
                                 .on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -1976,7 +1977,7 @@ impl Viewer {
                                     self.report.outcome.is_some(),
                                     egui::Button::new(
                                         ters_industry_ui_common::bold("Save report and end", 14.0)
-                                            .color(egui::Color32::WHITE),
+                                            .color(theme::on_fill(theme::DANGER())),
                                     )
                                     .fill(theme::DANGER())
                                     .stroke(egui::Stroke::NONE)
@@ -2112,6 +2113,7 @@ impl Viewer {
                                     egui::StrokeKind::Inside,
                                 );
                                 art::paint_icon(ui.painter(), r.shrink(10.0), icon, fg);
+                                art::accessibile(ui, &resp, tip);
                                 let resp = resp.on_hover_text(tip);
                                 if clickable {
                                     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -2529,7 +2531,7 @@ impl Viewer {
                                 }
                                 let b = egui::Button::new((
                                     egui::Atom::custom(egui::IdSalt::new("ico-fine"), egui::vec2(16.0, 16.0)),
-                                    ters_industry_ui_common::bold("End", 14.0).color(egui::Color32::WHITE),
+                                    ters_industry_ui_common::bold("End", 14.0).color(theme::on_fill(theme::DANGER())),
                                 ))
                                 .fill(theme::DANGER())
                                 .stroke(egui::Stroke::NONE)
@@ -2543,7 +2545,7 @@ impl Viewer {
                                         egui::vec2(16.0, 16.0),
                                     ),
                                     Icon::Power,
-                                    egui::Color32::WHITE,
+                                    theme::on_fill(theme::DANGER()),
                                 );
                                 if resp.clicked() {
                                     self.confirm_end = true;
@@ -2690,7 +2692,7 @@ impl Viewer {
                                             egui::vec2(26.0, 26.0),
                                         ),
                                         Icon::Alert,
-                                        egui::Color32::WHITE,
+                                        theme::on_fill(theme::ACCENT()),
                                     );
                                 }
                                 ui.add_space(6.0);
@@ -2855,6 +2857,7 @@ fn ink_button(ui: &mut egui::Ui, icon: Icon, on: bool, tip: &str) -> egui::Respo
     ui.painter()
         .rect_filled(rect, egui::CornerRadius::same(16), fill);
     art::paint_icon(ui.painter(), rect.shrink(7.0), icon, fg);
+    art::accessibile(ui, &resp, tip);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(tip)
 }
@@ -2887,6 +2890,7 @@ fn bar_tool(
         egui::StrokeKind::Inside,
     );
     art::paint_icon(ui.painter(), r.shrink(10.0), icon, fg);
+    art::accessibile(ui, &resp, tip);
     resp.on_hover_text(tip)
         .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
@@ -2900,7 +2904,7 @@ fn rec_button(ui: &mut egui::Ui, on: bool, clickable: bool) -> egui::Response {
     };
     let (r, resp) = ui.allocate_exact_size(egui::vec2(86.0, 40.0), sense);
     let (fill, fg) = if on {
-        (theme::DANGER(), egui::Color32::WHITE)
+        (theme::DANGER(), theme::on_fill(theme::DANGER()))
     } else {
         (theme::PANEL(), theme::DANGER())
     };
@@ -2932,6 +2936,15 @@ fn rec_button(ui: &mut egui::Ui, on: bool, clickable: bool) -> egui::Response {
         if on { "REC ●" } else { "REC" },
         egui::FontId::proportional(13.0),
         fg,
+    );
+    art::accessibile(
+        ui,
+        &resp,
+        if on {
+            "Stop and save the recording"
+        } else {
+            "Record the screen"
+        },
     );
     let resp = resp.on_hover_text(if on {
         "REC: click to stop and save the recording"

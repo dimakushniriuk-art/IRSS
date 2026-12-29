@@ -1248,7 +1248,7 @@ impl TechApp {
                                 16.0,
                                 egui::FontFamily::Name(ters_industry_ui_common::BOLD.into()),
                             ),
-                            Color32::WHITE,
+                            theme::on_fill(theme::avatar()),
                         );
                         resp.on_hover_text(format!(
                             "{}\n{}\nCustomers: {}\nRemove the key and TERS Industry locks.",
@@ -2242,12 +2242,14 @@ fn tile(
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let (r, _) =
                         ui.allocate_exact_size(egui::vec2(26.0, 26.0), egui::Sense::hover());
-                    ui.painter().circle_filled(
-                        r.center(),
-                        13.0,
-                        if lit { color } else { theme::LINE() },
+                    let fill = if lit { color } else { theme::LINE() };
+                    ui.painter().circle_filled(r.center(), 13.0, fill);
+                    art::paint_icon(
+                        ui.painter(),
+                        r.shrink(6.0),
+                        Icon::Check,
+                        theme::on_fill(fill),
                     );
-                    art::paint_icon(ui.painter(), r.shrink(6.0), Icon::Check, Color32::WHITE);
                 });
             });
         })
