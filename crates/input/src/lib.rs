@@ -10,7 +10,10 @@
 mod local;
 mod stop;
 
-pub use local::{HoldFilter, local_blocked, set_local_blocked, start_guard, watch_local_pointer};
+pub use local::{
+    HoldFilter, local_blocked, origine_verificabile, set_local_blocked, start_guard,
+    watch_local_pointer,
+};
 pub use stop::{
     ComboWatch, DEFAULT_HOLD, PhysKey, StopCombo, StopKey, arm_operator_stop, clear_operator_stop,
     configure_hold, disarm_operator_stop, end_contains, feed_physical_key, hold_ms,

@@ -116,6 +116,19 @@ pub fn start_guard() -> Result<(), crate::InputError> {
     }
 }
 
+/// Vero se l'origine di clic e tasti si può leggere.
+/// Su Windows serve l'hook; senza, Consenti e End si negano.
+pub fn origine_verificabile() -> bool {
+    #[cfg(not(windows))]
+    {
+        true
+    }
+    #[cfg(windows)]
+    {
+        GUARD.lock().ok().is_some_and(|g| g.is_some())
+    }
+}
+
 /// Toglie gli hook. Il blocco locale si spegne.
 pub fn stop_guard() {
     BLOCKED.store(false, Ordering::SeqCst);

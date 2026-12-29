@@ -215,8 +215,12 @@ pub fn last_key_injected() -> bool {
 }
 
 /// Consenso, rifiuto o End: il clic vale solo se fisico, il tasto solo se fisico.
+/// Se l'origine non si può verificare, si nega.
 pub fn local_activation(activated: bool, from_pointer: bool) -> bool {
     if !activated {
+        return false;
+    }
+    if !crate::local::origine_verificabile() {
         return false;
     }
     if from_pointer {
@@ -374,10 +378,18 @@ mod tests {
         assert!(last_key_injected());
         assert!(!local_activation(true, false));
         note_key(false);
+        #[cfg(windows)]
+        {
+            assert!(!crate::local::origine_verificabile());
+            assert!(!local_activation(true, false));
+            crate::local::start_guard().unwrap();
+        }
         assert!(local_activation(true, false));
         note_pointer(true);
         assert!(!local_activation(true, true));
         assert!(!local_activation(false, true));
+        note_pointer(false);
+        assert!(local_activation(true, true));
         set_end_rect(0, 0, 0, 0);
         set_phone_rect(50, 60, 90, 80);
         assert!(phone_contains(50, 60));
