@@ -10,7 +10,7 @@ Niente segreti in questo file.
 
 | Punto | Stato | Commit | Prova eseguita | Note |
 |---|---|---|---|---|
-| 2D CI servizi | parziale | 70da6bc | gruppo `servizi` su `70da6bc`: clic arrivato, Allow rifiutato, prova percorso ok; script su ExitCode vuoto | Handle del processo percorso. Gruppo da rilanciare |
+| 2D CI servizi | fatto | d2337b4 | gruppo `servizi` su `d2337b4`: 5 prove servizio, Consenti avviata, clic simulato rifiutato, percorso ok, remove senza servizi rimasti | Il clic vero resta C1E.6. Su `ae4e9b1` il gruppo non è ripartito: sul push gira solo `leggeri` |
 | 2D C1E.6 clic vero | serve Dima | | | Collaudo sul PC |
 | 2D C1E.3 tocco | serve Dima | | | Se il tocco è marcato iniettato, annotare; non si indebolisce il rifiuto |
 | 0.1 | parziale | a908383 | CI #225 su `94ca7fd`: solo `leggeri` verde; check, servizi, telefono, traduzione, pacchetto saltati | `servizi` a mano: dispatch HTTP 403, da rilanciare |
@@ -109,7 +109,7 @@ Niente segreti in questo file.
 | 2D CI servizi | clic simulato non arrivato: Consenti ancora aperta | clic a `L+70,T+100` cade sopra Allow, sulla barra del titolo | Cerca il pulsante Allow e clicca al centro | da rilanciare: il giro `b8d93fb` si è fermato prima, alla pulizia iniziale |
 | 2D CI servizi | `rimozione servizio=1 rete=1` e `non installato` | `Rimuovi` all'avvio pretendeva uscita 0 anche se i servizi non c'erano ancora | Se l'uscita dice `non installato`, la pulizia iniziale non è un errore; gli altri errori restano | superato |
 | 2D CI servizi | rete non avviata su richiesta: START_PENDING | dopo `inheritance:r` l'account `NT SERVICE\ters-industry-rete` non era nell'ACL | Lettura per l'account rete sulla cartella e sull'exe; in errore si stampa `queryex` | da rilanciare |
-| 1.7 remove | servizio ancora presente dopo remove | delete subito dopo stop, senza attendere fermo; finally nascondeva il primo errore | Attesa fino a 30 s; stop chiude Consenti; lo script stampa primo errore e poi rimozione | codice corretto; gruppo `servizi` non rilanciato, dispatch 403 |
+| 1.7 remove | servizio ancora presente dopo remove | delete subito dopo stop, senza attendere fermo; finally nascondeva il primo errore | Attesa fino a 30 s; stop chiude Consenti; lo script stampa primo errore e poi rimozione | superato: gruppo `servizi` su `d2337b4`, uscita 0 e servizi assenti dopo remove |
 | 1.7 Consenti | finestra Consenti non avviata dal servizio | il servizio non avrebbe lanciato Consenti | Letto il codice: il servizio lancia `consenti --nome`. Sul giro `343dcfa` Consenti è partito; il codice del percorso non è arrivato | ipotesi non confermata |
 
 ## Punti bloccati
