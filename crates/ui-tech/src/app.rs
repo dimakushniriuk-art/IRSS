@@ -98,6 +98,21 @@ pub(crate) fn indice_chiave(found: &[PathBuf], path: &std::path::Path) -> Option
     found.iter().position(|p| p == path)
 }
 
+/// D41: nessuna durata di inattività chiude la sessione.
+pub(crate) fn inattivita_chiude(_secondi: u64) -> bool {
+    false
+}
+
+/// Con la console bloccata i dati del cliente non si mostrano.
+pub(crate) fn dati_visibili(ha_chiave: bool, bloccata: bool) -> bool {
+    ha_chiave && !bloccata
+}
+
+/// Il blocco manuale non chiude le sessioni.
+pub(crate) fn blocco_chiude_sessione() -> bool {
+    false
+}
+
 /// Il programma.
 pub struct TechApp {
     rt: tokio::runtime::Handle,
@@ -125,6 +140,8 @@ pub struct TechApp {
     busy: Arc<()>,
     /// Uscita chiesta con altre sessioni aperte.
     confirm_exit: bool,
+    /// Blocco manuale: la finestra nasconde i dati, le sessioni restano aperte.
+    console_locked: bool,
 }
 
 impl TechApp {
@@ -170,6 +187,7 @@ impl TechApp {
             crl_stale_since: None,
             busy,
             confirm_exit: false,
+            console_locked: false,
         };
         app.scan_keys();
         app.try_open();
@@ -1083,6 +1101,52 @@ impl TechApp {
             });
     }
 
+    fn lock_console(&mut self) {
+        if self.identity.is_none() {
+            return;
+        }
+        if let Phase::Session(v, _) = &mut self.phase {
+            v.release_held();
+        }
+        for tab in &mut self.tabs {
+            tab.viewer.release_held();
+        }
+        self.console_locked = true;
+        debug_assert!(!blocco_chiude_sessione());
+    }
+
+    fn unlock_console(&mut self) {
+        if self.identity.as_ref().is_some_and(|i| i.present()) {
+            self.console_locked = false;
+        }
+    }
+
+    fn draw_locked(&mut self, ui: &mut egui::Ui) {
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(theme::BG()))
+            .show(ui, |ui| {
+                ui.vertical_centered(|ui| {
+                    ui.add_space(80.0);
+                    ui.label(
+                        bold(self.tx_ui("Console locked", "Console bloccata"), 28.0)
+                            .color(theme::TEXT()),
+                    );
+                    ui.add_space(8.0);
+                    ui.label(
+                        RichText::new(self.tx_ui(
+                            "Sessions stay open. Customer data is hidden.",
+                            "Le sessioni restano aperte. I dati dei clienti sono nascosti.",
+                        ))
+                        .color(theme::TEXT()),
+                    );
+                    ui.add_space(16.0);
+                    if ui.button(self.tx_ui("Unlock", "Sblocca")).clicked() {
+                        self.unlock_console();
+                    }
+                });
+            });
+    }
+
     /// Saluto e stato della chiave sopra la scheda centrale.
     fn greeting(&mut self, ui: &mut egui::Ui) {
         let name = self
@@ -1122,6 +1186,13 @@ impl TechApp {
                             });
                         if lang != self.ui_lang {
                             self.ui_lang = lang;
+                        }
+                        if self.identity.is_some()
+                            && ui
+                                .button(self.tx_ui("Lock console", "Blocca console"))
+                                .clicked()
+                        {
+                            self.lock_console();
                         }
                     });
                 });
@@ -1721,6 +1792,9 @@ fn utc_quando(secs: u64) -> String {
 
 impl eframe::App for TechApp {
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+        if self.console_locked {
+            return;
+        }
         if let Phase::Session(v, _) = &mut self.phase {
             v.take_keys(raw);
         }
@@ -1728,6 +1802,8 @@ impl eframe::App for TechApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.poll();
+        // D41: il tempo passato non chiude le sessioni.
+        let _ = inattivita_chiude(self.last_check.elapsed().as_secs());
         self.scan_keys();
         self.refresh_crl();
         self.maybe_ping();
@@ -1736,6 +1812,11 @@ impl eframe::App for TechApp {
             t.viewer.background(&ctx);
         }
         self.exit_guard(&ctx);
+        if self.console_locked {
+            self.draw_locked(ui);
+            ui.ctx().request_repaint_after(Duration::from_secs(1));
+            return;
+        }
         self.draw_crl_notice(ui);
         if matches!(self.phase, Phase::Session(..)) {
             let mut switch = None;
@@ -1754,6 +1835,12 @@ impl eframe::App for TechApp {
                     }
                     if ui.button("Open another machine").clicked() {
                         open_another = true;
+                    }
+                    if ui
+                        .button(self.tx_ui("Lock console", "Blocca console"))
+                        .clicked()
+                    {
+                        self.lock_console();
                     }
                 });
             });
@@ -1844,7 +1931,7 @@ impl eframe::App for TechApp {
             });
         let wide = ui.available_width() >= 1100.0;
         if wide
-            && dati_con_chiave(self.identity.is_some())
+            && dati_visibili(self.identity.is_some(), self.console_locked)
             && !matches!(self.phase, Phase::Setup(_))
         {
             self.right(ui);
@@ -1930,5 +2017,19 @@ mod tests {
             super::indice_chiave(&found, std::path::Path::new("/chiavi/c")),
             None
         );
+    }
+
+    #[test]
+    fn inattivita_non_chiude_la_sessione() {
+        assert!(!super::inattivita_chiude(0));
+        assert!(!super::inattivita_chiude(86_400));
+    }
+
+    #[test]
+    fn blocco_nasconde_i_dati_e_non_chiude() {
+        assert!(!super::dati_visibili(true, true));
+        assert!(super::dati_visibili(true, false));
+        assert!(!super::dati_visibili(false, false));
+        assert!(!super::blocco_chiude_sessione());
     }
 }

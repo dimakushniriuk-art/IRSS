@@ -846,6 +846,12 @@ fn may_command(s: &Shared, granted: Profile) -> bool {
 }
 
 impl Viewer {
+    /// Rilascia tasti e pulsanti tenuti premuti (cambio di fuoco, fine, blocco).
+    pub fn release_held(&mut self) {
+        self.release_all();
+        self.remote_focus = false;
+    }
+
     /// Rilascia tasti e pulsanti tenuti premuti (cambio di fuoco, fine).
     fn release_all(&mut self) {
         for k in self.keys_down.clone() {
