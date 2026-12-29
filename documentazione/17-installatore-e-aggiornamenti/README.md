@@ -12,7 +12,7 @@ Comandi di `ters-industry-installer` e `ters-industry-updater`:
 
 ![Comandi installatore e aggiornamenti](comandi.png)
 
-L’installazione sul PC Windows di Dima resta da collaudare. L’obiettivo client sotto 15 MB non è ancora raggiunto (finestra di laboratorio circa 26 MB cliente e 36 MB tecnico, dopo strip).
+I servizi Windows si installano solo da Program Files, con rete e aiuti nella stessa cartella. L’aggiornamento sostituisce i programmi a servizi fermi. La rimozione toglie servizi, biglietto e impostazione SAS. L’installazione sul PC Windows di Dima resta da collaudare. L’obiettivo client sotto 15 MB non è ancora raggiunto (finestra di laboratorio circa 26 MB cliente e 36 MB tecnico, dopo strip).
 
 <!-- inizio-auto -->
 ## Aggiornamento automatico

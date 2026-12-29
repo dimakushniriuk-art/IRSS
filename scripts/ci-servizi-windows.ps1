@@ -322,6 +322,12 @@ finally {
     cmd /c "net user tersci /delete >nul 2>&1"
     Remove-Item -Recurse -Force $scambio -ErrorAction SilentlyContinue
     Rimuovi
+    $qSvc = sc.exe query ters-industry-servizio 2>&1 | Out-String
+    $qRete = sc.exe query ters-industry-rete 2>&1 | Out-String
+    if ($qSvc -match "RUNNING|STOPPED|START_PENDING") { throw "dopo remove resta il servizio: $qSvc" }
+    if ($qRete -match "RUNNING|STOPPED|START_PENDING") { throw "dopo remove resta la rete: $qRete" }
+    $biglietto = Join-Path ${env:ProgramData} "TERS Industry\biglietto-ripresa.bin"
+    if (Test-Path $biglietto) { throw "dopo remove resta il biglietto" }
 }
 
 # Un errore a meta' non deve mai risultare verde.

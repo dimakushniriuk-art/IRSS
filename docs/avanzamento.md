@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **1.6**
-Punto in corso: **1.7**
-Prossima azione precisa: installazione e rimozione, niente residui.
+Ultimo punto finito: **1.7**
+Punto in corso: **C01**
+Prossima azione precisa: verificare se laboratorio e produzione sono già distinti.
 
 Niente segreti in questo file.
 
@@ -24,7 +24,7 @@ Niente segreti in questo file.
 | 1.4 | parziale | 4afe406 | `sas_politica`, `sas_parte_solo_con_consenso_completo`, `inerte_rifiuta_schermo_comandi_sas`; clippy e check Windows GNU | SAS dal tecnico alla rete al servizio. Politica salvata in installazione. SendSAS vero: gruppo `servizi` |
 | 1.5 | parziale | c3a21e7 | `biglietto_valido_passa`, `rifiuti_del_biglietto` | Biglietto cifrato e firmato, rifiuti di altro tecnico, riuso, chiave, copia e scadenza. Riavvio Windows vero e ripresa: gruppo `servizi` e collaudo. Senza `sim-usb` il biglietto resta spento |
 | 1.6 | parziale | | `combinazione_tenuta_due_secondi_ferma`, `combinazione_iniettata_non_ferma`, `comando_rifiutato` | Gli aiuti armano la combinazione fisica e chiedono ferma. Chiave tolta già vista dal servizio. Stop su UAC, oscuramento e rete assente: gruppo `servizi` e collaudo |
-| 1.7 | da fare | | | |
+| 1.7 | parziale | | `install_fuori_program_files_rifiuta` | Install rifiuta fuori Program Files e se mancano rete o aiuti. Remove ripristina SAS e toglie il biglietto. Gruppo `servizi` da rilanciare: dispatch ancora 403 |
 | C01 | da fare | | | |
 | C17, C19, T10 | da fare | | | |
 | C21, C22, C23, T13 | da fare | | | |

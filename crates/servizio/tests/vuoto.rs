@@ -43,7 +43,7 @@ fn install_fuori_program_files_rifiuta() {
     );
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(
-        err.contains("Program Files") || err.contains("solo Windows"),
+        err.contains("Program Files") || err.contains("solo su Windows"),
         "messaggio inatteso: {err}"
     );
 }

@@ -435,6 +435,18 @@ mod windows_run {
     pub fn installa() -> Result<(), String> {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         ters_industry_sessione_nt::installazione_ammessa(&exe).map_err(|e| e.to_string())?;
+        let dir = exe
+            .parent()
+            .ok_or_else(|| "cartella servizio".to_string())?;
+        for nome in [
+            "ters-industry-rete.exe",
+            "ters-industry-aiuto.exe",
+            "ters-industry-aiuto-winlogon.exe",
+        ] {
+            if !dir.join(nome).is_file() {
+                return Err(format!("manca {nome}"));
+            }
+        }
         let manager = ServiceManager::local_computer(
             None::<&str>,
             ServiceManagerAccess::CONNECT | ServiceManagerAccess::CREATE_SERVICE,
@@ -471,6 +483,11 @@ mod windows_run {
         let _ = svc.stop();
         svc.delete().map_err(|e| e.to_string())?;
         ters_industry_sessione_nt::ripristina_sas();
+        let base = std::env::var_os("ProgramData")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::path::PathBuf::from(r"C:\ProgramData"));
+        let _ = std::fs::remove_file(ters_industry_servizio::percorso(&base));
+        let _ = std::fs::remove_file(base.join("TERS Industry").join("biglietto-usato.bin"));
         Ok(())
     }
 }
