@@ -148,7 +148,13 @@ fn main() {
             install_id: "inst-t".into(),
             session: hex(&session_id),
             nonce,
-            fields: connect_fields(&first, &second, &cert_b, &ephemeral, ters_industry_proto::Profile::FULL),
+            fields: connect_fields(
+                &first,
+                &second,
+                &cert_b,
+                &ephemeral,
+                ters_industry_proto::Profile::FULL,
+            ),
         };
         broker
             .connect_request(
