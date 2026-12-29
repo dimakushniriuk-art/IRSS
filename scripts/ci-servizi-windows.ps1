@@ -82,13 +82,17 @@ try {
     & $rete install
     if ((Codice-Nativo) -ne 0) { throw "install rete" }
 
+    $dati = Join-Path $env:ProgramData "TERS Industry"
+    New-Item -ItemType Directory -Force -Path $dati | Out-Null
+    icacls $dati /grant "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F" "NT SERVICE\ters-industry-rete:(OI)(CI)M" | Out-Null
+
     New-Item -ItemType Directory -Force -Path $scambio | Out-Null
     icacls $scambio /grant "Users:(OI)(CI)M" | Out-Null
     $usbAvvio = Join-Path $scambio "usb-avvio"
     $simAvvio = Join-Path $usbAvvio "TERS-INDUSTRY-SIM"
     New-Item -ItemType Directory -Force -Path $simAvvio | Out-Null
     Set-Content -Path (Join-Path $simAvvio "key.cbor") -Value "ci" -Encoding ASCII
-    icacls $usbAvvio /grant "SYSTEM:(OI)(CI)RX" "Users:(OI)(CI)RX" | Out-Null
+    icacls $usbAvvio /grant "SYSTEM:(OI)(CI)RX" "Users:(OI)(CI)RX" "NT SERVICE\ters-industry-rete:(OI)(CI)RX" | Out-Null
     Set-Content -Path (Join-Path $dest "ters-industry-servizio.cfg") -Value "usb = $usbAvvio" -Encoding ASCII
 
     Avvia-Servizi
@@ -187,13 +191,14 @@ try {
     }
     if (-not (Test-Path (Join-Path $scambio "broker-pronto"))) {
         if (Test-Path $percorsoLog) { Get-Content $percorsoLog -Raw | Write-Host }
+        if (Test-Path (Join-Path $scambio "percorso-err.txt")) { Get-Content (Join-Path $scambio "percorso-err.txt") -Raw | Write-Host }
         throw "broker del percorso non pronto"
     }
     $usb = (Get-Content (Join-Path $scambio "percorso\usb.txt") -Raw).Trim()
     Copy-Item (Join-Path $scambio "percorso\rete.cfg") (Join-Path $dest "ters-industry-rete.cfg") -Force
     Set-Content -Path (Join-Path $dest "ters-industry-servizio.cfg") -Value "usb = $usb" -Encoding ASCII
-    icacls (Join-Path $dest "ters-industry-rete.cfg") /grant "SYSTEM:F" "Administrators:F" "Users:R" | Out-Null
-    icacls (Join-Path $scambio "percorso") /grant "SYSTEM:(OI)(CI)RX" "Users:(OI)(CI)RX" "Everyone:(OI)(CI)RX" | Out-Null
+    icacls (Join-Path $dest "ters-industry-rete.cfg") /grant "SYSTEM:F" "Administrators:F" "Users:R" "NT SERVICE\ters-industry-rete:R" | Out-Null
+    icacls (Join-Path $scambio "percorso") /grant "SYSTEM:(OI)(CI)RX" "Users:(OI)(CI)RX" "Everyone:(OI)(CI)RX" "NT SERVICE\ters-industry-rete:(OI)(CI)RX" | Out-Null
     sc.exe stop ters-industry-rete | Out-Host
     sc.exe stop ters-industry-servizio | Out-Host
     Start-Sleep -Seconds 2
@@ -205,8 +210,16 @@ try {
         if ($percorso.HasExited) { break }
         Start-Sleep -Seconds 1
     }
-    if (-not (Test-Path (Join-Path $scambio "codice-visto"))) { throw "codice non arrivato al cliente" }
-    if (-not (Test-Path (Join-Path $scambio "consent-atteso"))) { throw "Consenti non richiesto" }
+    if (-not (Test-Path (Join-Path $scambio "codice-visto"))) {
+        if (Test-Path $percorsoLog) { Get-Content $percorsoLog -Raw | Write-Host }
+        if (Test-Path (Join-Path $scambio "percorso-err.txt")) { Get-Content (Join-Path $scambio "percorso-err.txt") -Raw | Write-Host }
+        throw "codice non arrivato al cliente"
+    }
+    if (-not (Test-Path (Join-Path $scambio "consent-atteso"))) {
+        if (Test-Path $percorsoLog) { Get-Content $percorsoLog -Raw | Write-Host }
+        if (Test-Path (Join-Path $scambio "percorso-err.txt")) { Get-Content (Join-Path $scambio "percorso-err.txt") -Raw | Write-Host }
+        throw "Consenti non richiesto"
+    }
 
     $procConsenti = $null
     for ($i = 0; $i -lt 40; $i++) {
@@ -326,16 +339,27 @@ catch {
     if ($errore.InvocationInfo) { Write-Host $errore.InvocationInfo.PositionMessage }
 }
 finally {
+    if (Test-Path (Join-Path $scambio "percorso.txt")) { Get-Content (Join-Path $scambio "percorso.txt") -Raw | Write-Host }
+    if (Test-Path (Join-Path $scambio "percorso-err.txt")) { Get-Content (Join-Path $scambio "percorso-err.txt") -Raw | Write-Host }
     cmd /c "net user tersci /delete >nul 2>&1"
     Remove-Item -Recurse -Force $scambio -ErrorAction SilentlyContinue
     try {
         Rimuovi
+        for ($i = 0; $i -lt 40; $i++) {
+            $qSvc = sc.exe query ters-industry-servizio 2>&1 | Out-String
+            $qRete = sc.exe query ters-industry-rete 2>&1 | Out-String
+            $svcVia = $qSvc -notmatch "RUNNING|STOPPED|START_PENDING|STOP_PENDING"
+            $reteVia = $qRete -notmatch "RUNNING|STOPPED|START_PENDING|STOP_PENDING"
+            if ($svcVia -and $reteVia) { break }
+            Start-Sleep -Milliseconds 250
+        }
         $qSvc = sc.exe query ters-industry-servizio 2>&1 | Out-String
         $qRete = sc.exe query ters-industry-rete 2>&1 | Out-String
-        if ($qSvc -match "RUNNING|STOPPED|START_PENDING") { throw "dopo remove resta il servizio: $qSvc" }
-        if ($qRete -match "RUNNING|STOPPED|START_PENDING") { throw "dopo remove resta la rete: $qRete" }
+        if ($qSvc -match "RUNNING|STOPPED|START_PENDING|STOP_PENDING") { throw "dopo remove resta il servizio: $qSvc" }
+        if ($qRete -match "RUNNING|STOPPED|START_PENDING|STOP_PENDING") { throw "dopo remove resta la rete: $qRete" }
         $biglietto = Join-Path ${env:ProgramData} "TERS Industry\biglietto-ripresa.bin"
         if (Test-Path $biglietto) { throw "dopo remove resta il biglietto" }
+        Remove-Item (Join-Path ${env:ProgramData} "TERS Industry\ters-industry-macchina.cert") -Force -ErrorAction SilentlyContinue
     }
     catch {
         $erroreRimozione = $_

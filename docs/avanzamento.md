@@ -10,7 +10,7 @@ Niente segreti in questo file.
 
 | Punto | Stato | Commit | Prova eseguita | Note |
 |---|---|---|---|---|
-| 2D CI servizi | parziale | 1171d4b | gruppo `servizi` su `1e6a8c4`: 5 prove utente ok, script cercava ancora `4 passed` | Lo script ora accetta qualsiasi esito `ok` senza fallimenti. Gruppo da rilanciare |
+| 2D CI servizi | parziale | 343dcfa | gruppo `servizi` su `343dcfa`: tubi, utente, muto e collega ok; codice del percorso assente; remove lasciava il servizio acceso | Certificato macchina in ProgramData. Gruppo da rilanciare |
 | 2D C1E.6 clic vero | serve Dima | | | Collaudo sul PC |
 | 2D C1E.3 tocco | serve Dima | | | Se il tocco è marcato iniettato, annotare; non si indebolisce il rifiuto |
 | 0.1 | parziale | a908383 | CI #225 su `94ca7fd`: solo `leggeri` verde; check, servizi, telefono, traduzione, pacchetto saltati | `servizi` a mano: dispatch HTTP 403, da rilanciare |
@@ -96,9 +96,10 @@ Niente segreti in questo file.
 | Punto | Errore, prima riga | Causa ipotizzata | Modifica provata | Esito |
 |---|---|---|---|---|
 | 2D CI servizi | finestra Consenti non trovata | PowerShell 5.1 passa `$null` a FindWindow come stringa vuota | Cerca classe `TERSConsenti` e titolo `TERS Industry` | superato: Consenti trovato |
-| 2D CI servizi | prova utente normale senza esito ok | lo script pretendeva `4 passed`; ora le prove sono 5 | Accetta `ok` con zero fallimenti | da rilanciare |
+| 2D CI servizi | prova utente normale senza esito ok | lo script pretendeva `4 passed`; ora le prove sono 5 | Accetta `ok` con zero fallimenti | superato |
+| 2D CI servizi | dopo remove resta il servizio | errore vero nascosto; rete non scriveva il certificato macchina in Program Files | Certificato in ProgramData; finally stampa il log del percorso | da rilanciare |
 | 1.7 remove | servizio ancora presente dopo remove | delete subito dopo stop, senza attendere fermo; finally nascondeva il primo errore | Attesa fino a 30 s; stop chiude Consenti; lo script stampa primo errore e poi rimozione | codice corretto; gruppo `servizi` non rilanciato, dispatch 403 |
-| 1.7 Consenti | finestra Consenti non avviata dal servizio | il servizio non avrebbe lanciato Consenti | Letto il codice: il servizio lancia `consenti --nome`. Senza log CI nuovo la causa vera di quel messaggio non si vede | ipotesi non confermata; ultimo guasto noto resta `4 passed` |
+| 1.7 Consenti | finestra Consenti non avviata dal servizio | il servizio non avrebbe lanciato Consenti | Letto il codice: il servizio lancia `consenti --nome`. Sul giro `343dcfa` Consenti è partito; il codice del percorso non è arrivato | ipotesi non confermata |
 
 ## Punti bloccati
 
