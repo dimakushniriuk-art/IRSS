@@ -63,6 +63,8 @@ function Attendi-Rete-Ferma {
 }
 
 $scambio = Join-Path $env:PUBLIC "ters-ci"
+$errore = $null
+$completa = $false
 
 try {
     Rimuovi
@@ -106,7 +108,7 @@ try {
         "set TMP=$scambio",
         "whoami > `"$logUser`"",
         "`"$prova`" --nocapture --test-threads=1 >> `"$logUser`" 2>&1",
-        "echo %ERRORLEVEL%> `"$fine`""
+        "(echo %ERRORLEVEL%)> `"$fine`""
     ) | Set-Content -Path $cmdUser -Encoding ASCII
     # Avvio diretto con le credenziali dell'utente: le attivita' pianificate
     # chiedono un privilegio che un utente normale non ha.
@@ -148,9 +150,26 @@ try {
     if (-not $consentiOk) {
         Write-Host "CONSENTI_CI=manuale"
     }
+    $completa = $true
+}
+catch {
+    $errore = $_
 }
 finally {
     cmd /c "net user tersci /delete >nul 2>&1"
     Remove-Item -Recurse -Force $scambio -ErrorAction SilentlyContinue
     Rimuovi
 }
+
+# Un errore a meta' non deve mai risultare verde.
+if ($errore) {
+    Write-Host "ERRORE: $errore"
+    Write-Host $errore.InvocationInfo.PositionMessage
+    exit 1
+}
+if (-not $completa) {
+    Write-Host "ERRORE: prova interrotta"
+    exit 1
+}
+Write-Host "SERVIZI: tutte le prove completate"
+exit 0
