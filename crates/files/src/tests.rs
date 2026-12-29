@@ -747,3 +747,49 @@ fn un_file_salvato_durante_l_invio_non_passa_per_buono() {
     o.next_chunk().unwrap();
     assert!(o.next_chunk().is_err());
 }
+
+/// Annullato a metà: l'avviso porta il file da rimandare, la parte arrivata
+/// resta e «Riprova» continua da lì, senza una seconda copia.
+#[test]
+fn riprova_continua_da_dove_era() {
+    let a_dir = tempfile::tempdir().unwrap();
+    let b_dir = tempfile::tempdir().unwrap();
+    let src = tempfile::tempdir().unwrap();
+    let p = write(src.path(), "ricetta.bin", CHUNK as usize * 40 + 9);
+    let (a, _b, an, bn) = pair(true, true, a_dir.path(), b_dir.path());
+    a.send_file(p.clone());
+    wait_for(
+        &bn,
+        |n| matches!(n, Notice::Progress { percent, .. } if *percent > 0),
+    );
+    a.cancel_current();
+    let Notice::Failed {
+        source, partial, ..
+    } = wait_for(&an, |n| matches!(n, Notice::Failed { .. }))
+    else {
+        panic!()
+    };
+    assert_eq!(source.as_ref(), Some(&p));
+    assert!(partial);
+    let Notice::Failed {
+        source: di_b,
+        partial,
+        ..
+    } = wait_for(&bn, |n| matches!(n, Notice::Failed { .. }))
+    else {
+        panic!()
+    };
+    assert!(di_b.is_none(), "chi riceve non ha niente da rimandare");
+    assert!(partial);
+    a.send_file(source.unwrap());
+    assert!(matches!(
+        wait_for(&bn, |n| matches!(n, Notice::Incoming { .. })),
+        Notice::Incoming { resumed: true, .. }
+    ));
+    let Notice::Received { path, .. } = wait_for(&bn, |n| matches!(n, Notice::Received { .. }))
+    else {
+        panic!()
+    };
+    assert_eq!(path.file_name().unwrap(), "ricetta.bin");
+    assert_eq!(std::fs::read(path).unwrap(), std::fs::read(&p).unwrap());
+}

@@ -75,12 +75,21 @@ impl FilesPanel {
                         } else {
                             tx.file_entrata
                         };
-                        ui.label(format!(
-                            "{} · {verso} · {} · {}",
-                            e.name,
-                            e.stato,
-                            e.path.display()
-                        ));
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(format!(
+                                "{} · {verso} · {} · {}",
+                                e.name,
+                                e.stato.testo(tx),
+                                e.path.display()
+                            ));
+                            if let Some(p) = &e.riprova
+                                && ui
+                                    .add_enabled(files.allowed, egui::Button::new(tx.riprova))
+                                    .clicked()
+                            {
+                                actions.push(ChatAction::File(p.clone()));
+                            }
+                        });
                     }
                     if !files.allowed {
                         ui.label(tx.file_trasferimento_negato);

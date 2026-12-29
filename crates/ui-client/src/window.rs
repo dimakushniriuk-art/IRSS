@@ -1385,7 +1385,7 @@ impl SessionView {
                                 ui.label(format!(
                                     "{} · {} · {}",
                                     e.name,
-                                    e.stato,
+                                    e.stato.testo(t),
                                     e.path.display()
                                 ));
                             }

@@ -414,7 +414,7 @@ mod percorso {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(nome, "Mario Rossi");
+        assert_eq!(nome, "Mario Rossi · Tecnico TERS Industry");
         let tech_ch = tokio::time::timeout(Duration::from_secs(15), tecnico)
             .await
             .unwrap()

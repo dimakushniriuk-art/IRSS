@@ -276,6 +276,10 @@ pub struct TechApp {
     busy: Arc<()>,
     /// Uscita chiesta con altre sessioni aperte.
     confirm_exit: bool,
+    /// Chiede conferma: il rapporto scritto non è salvato.
+    confirm_report: bool,
+    /// Uscita senza rapporto già confermata.
+    leave_report: bool,
     /// Blocco manuale: la finestra nasconde i dati, le sessioni restano aperte.
     console_locked: bool,
     /// Mouse e tastiera chiesti per il cliente attuale. Si spengono al cliente successivo.
@@ -337,6 +341,8 @@ impl TechApp {
             crl_stale_since: None,
             busy,
             confirm_exit: false,
+            confirm_report: false,
+            leave_report: false,
             console_locked: false,
             ask_control: false,
             ask_files: false,
@@ -566,14 +572,25 @@ impl TechApp {
             self.history.clear();
             return;
         }
-        if let Some(c) = &self.cfg {
-            self.history = cronologia::recent(&c.files_dir(), 6);
+        if let (Some(c), Some(who)) = (&self.cfg, self.persona()) {
+            self.history = cronologia::recent(&c.files_dir(), &who, 6);
         }
     }
 
+    /// Persona della chiave inserita: l'identificativo stabile del certificato,
+    /// oppure la chiave se il certificato è vecchio e non lo ha.
+    fn persona(&self) -> Option<String> {
+        let body = &self.identity.as_ref()?.body;
+        Some(if body.person_id.is_empty() {
+            body.key_serial.clone()
+        } else {
+            body.person_id.clone()
+        })
+    }
+
     fn remember(&mut self, e: &cronologia::Entry) {
-        if let Some(c) = &self.cfg {
-            cronologia::append(&c.files_dir(), e);
+        if let (Some(c), Some(who)) = (&self.cfg, self.persona()) {
+            cronologia::append(&c.files_dir(), &who, e);
         }
         self.reload_history();
     }
@@ -746,6 +763,9 @@ impl TechApp {
             language: acc.language.clone(),
         };
         let files_dir = ters_industry_ui_common::session_files_dir(cfg.files_dir());
+        // La cronologia resta dove la si rilegge, anche se la cartella dei file cambia.
+        let history_dir = cfg.files_dir();
+        let persona = self.persona().unwrap_or_default();
         let rec = ters_industry_ui_common::Recorder::new(
             acc.session_id,
             "tecnico",
@@ -872,7 +892,7 @@ impl TechApp {
                 outcome,
             };
             // Qui e non nella finestra, che all'uscita è già chiusa.
-            cronologia::append(&files_dir, &entry);
+            cronologia::append(&history_dir, &persona, &entry);
             drop(busy);
             let _ = tx.send(Msg::Notes(session_id, notes));
             ctx.request_repaint();
@@ -959,6 +979,38 @@ impl TechApp {
         if ctx.input(|i| i.viewport().close_requested()) && open > 0 && !visible_open {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.confirm_exit = true;
+        }
+        // Riepilogo con un rapporto scritto e non salvato: chiudendo si perderebbe.
+        if ctx.input(|i| i.viewport().close_requested())
+            && open == 0
+            && !self.leave_report
+            && matches!(&self.phase, Phase::Session(v, _) if v.report_pending())
+        {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.confirm_report = true;
+        }
+        if self.confirm_report {
+            let m = egui::Modal::new(egui::Id::unique("rapporto-non-salvato"))
+                .frame(theme::sheet(24, 26))
+                .show(ctx, |ui| {
+                    ui.set_width(theme::modal_width(ctx, 420.0));
+                    ui.label(bold("The report is not saved", 19.0));
+                    ui.label("If you exit now, what you wrote is lost.");
+                    ui.add_space(12.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Go back").clicked() {
+                            self.confirm_report = false;
+                        }
+                        if ui.button("Exit without saving").clicked() {
+                            self.confirm_report = false;
+                            self.leave_report = true;
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+                    });
+                });
+            if m.should_close() {
+                self.confirm_report = false;
+            }
         }
         if !self.confirm_exit {
             return;
@@ -2537,6 +2589,7 @@ impl eframe::App for TechApp {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::dati_con_chiave;
 

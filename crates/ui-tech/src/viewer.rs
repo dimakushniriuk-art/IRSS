@@ -347,6 +347,11 @@ impl Viewer {
         self.shared.lock().is_ok_and(|s| s.closed.is_none())
     }
 
+    /// Vero se il tecnico ha scritto un rapporto e non è stato salvato.
+    pub fn report_pending(&self) -> bool {
+        self.report.pending()
+    }
+
     /// Titolo della finestra: dice sempre su quale macchina si lavora.
     pub fn title(&self) -> String {
         format!(
@@ -3050,7 +3055,7 @@ fn punto_immagine(p: egui::Pos2, image: egui::Rect) -> Option<[f32; 2]> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 

@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **T24**
+Ultimo punto finito: **T39**
 Punto in corso: **6.3**
-Prossima azione precisa: T26, originale sempre visibile accanto alla traduzione.
+Prossima azione precisa: T32 e T35, qualità adattata alla rete e misure con carico reale.
 
 Niente segreti in questo file.
 
@@ -18,7 +18,7 @@ Niente segreti in questo file.
 | 0.2 | parziale | f3790f2 | `senza_cartella_modelli_il_traduttore_resta_spento` | Pacchetto Windows senza modelli da creare con gruppo `pacchetto` |
 | 0.3 | fatto | 668f20a | `cmp` AGENTS/CLAUDE, controllo nome | `unsafe` solo in `sessione-nt` |
 | 0.4 | fatto | 94ca7fd | formato, clippy e test del tecnico; controlli nome, PIN e documentazione | Questo file |
-| SIC1 cartelle dati | in corso | | `marca_illeggibile_vale_come_usata`, `servizio_e_rete_hanno_cartelle_distinte`, `cartelle_dati_chiuse_all_utente` | Biglietti in `servizio`, chiusa anche alla rete. Certificato in `rete`. Permessi per identificativo, senza ereditarietà. Conferma: gruppo `servizi` |
+| SIC1 cartelle dati | fatto | | gruppo `servizi` #274: permessi letti su Windows; `marca_illeggibile_vale_come_usata`, `servizio_e_rete_hanno_cartelle_distinte`, `cartelle_dati_chiuse_all_utente` | Biglietti in `servizio`, chiusa anche alla rete. Certificato in `rete`. Permessi per identificativo, senza ereditarietà. |
 | SIC2 versione attiva | fatto | | `versione_con_percorso_si_rifiuta` | Servizi, aiuti e server avviato come servizio non passano a un altro eseguibile. In `attiva.txt` niente percorsi |
 | SIC3 log | fatto | | `il_motivo_resta_e_il_codice_no` | Resta il motivo, si toglie solo il codice. Una riga di inizio per collegamento |
 | SIC4 Consenti | in corso | | clippy Windows GNU | Italiano e inglese, nome e azienda dal certificato, sempre in primo piano. Conferma: gruppo `servizi` |
@@ -113,7 +113,11 @@ Niente segreti in questo file.
 | T27 | fatto | | `stato_audio_dice_chi_sente_e_tutti_i_guasti` | La finestra del telefono dice se il cliente sente e mostra tutti i guasti, non solo il primo |
 | T36 | fatto | | `l_esito_lo_sceglie_il_tecnico` | Nessun esito già scelto: senza scelta il rapporto non si salva |
 | T37 | fatto | | clippy, prove tecnico | Se il file non si salva la sessione resta aperta e i testi restano. Il riepilogo dice se è partito anche verso il cliente, senza dire «consegnato» |
-| 6.3 | in corso | | | Restano T29, T30, T32, T35, T38, T39, T41–T46 |
+| T29 | fatto | | `riprova_continua_da_dove_era`; 24 prove file | Ogni esito dice verso, stato nella lingua della finestra e percorso vero. «Riprova» sui file non partiti |
+| T30 | fatto | | `riprova_continua_da_dove_era`, `il_file_riprende_dopo_una_caduta`, `non_si_sovrascrive_un_file_esistente` | Annullato a metà: la parte arrivata resta e il nuovo invio continua da lì, senza doppioni |
+| T38 | fatto | | `ogni_chiave_vede_solo_la_sua_cronologia`, `senza_chiave_niente_cronologia_ne_schede` | Un file per persona. Cambiando la cartella dei file la cronologia non si perde più. Il vecchio file comune non si legge più |
+| T39 | fatto | | `un_rapporto_scritto_non_si_perde_in_silenzio` | Uscendo con un rapporto scritto e non salvato si chiede conferma. Finestra da ripassare |
+| 6.3 | in corso | | | Restano T32, T35, T41–T46 |
 | 6.4 | da fare | | | B08, B09, B11–B13, B16–B19, B23–B31, B33, B34, B39, B42–B45, B49, B50 |
 | 7.1 | da fare | | | |
 | 7.2 | da fare | | | |

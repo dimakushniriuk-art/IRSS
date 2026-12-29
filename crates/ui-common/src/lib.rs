@@ -1213,7 +1213,7 @@ impl ChatWindow {
             ));
         }
         if let Some(last) = self.files.esiti.last()
-            && last.stato == "completato"
+            && last.stato == crate::link::StatoFile::Completato
         {
             ui.label(format!("{}: {}", self.tx.file_completato, last.name));
         }

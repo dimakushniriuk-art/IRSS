@@ -54,8 +54,32 @@ pub struct FileEsito {
     pub path: PathBuf,
     /// Vero se partito da questo PC.
     pub outgoing: bool,
-    /// completato, parziale o rifiutato.
-    pub stato: &'static str,
+    /// Come è finito.
+    pub stato: StatoFile,
+    /// File da rimandare, se era in uscita e non è arrivato.
+    pub riprova: Option<PathBuf>,
+}
+
+/// Come è finito un trasferimento.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatoFile {
+    /// Arrivato e verificato.
+    Completato,
+    /// Interrotto: la parte arrivata resta e il file riprende da lì.
+    Parziale,
+    /// Non passato.
+    Rifiutato,
+}
+
+impl StatoFile {
+    /// Testo nella lingua della finestra.
+    pub fn testo(self, tx: &Testi) -> &'static str {
+        match self {
+            StatoFile::Completato => tx.file_completato,
+            StatoFile::Parziale => tx.file_parziale,
+            StatoFile::Rifiutato => tx.file_rifiutato,
+        }
+    }
 }
 
 /// Stato dei file mostrato nella finestra.
@@ -261,7 +285,7 @@ impl ChatLink {
                     })
                 },
                 Box::new(move |n| {
-                    apply_notice(&files_ui, &n);
+                    apply_notice(&files_ui, &n, &sent_paths);
                     for l in notice_lines(n, &sent_paths) {
                         show(l);
                     }
@@ -472,6 +496,10 @@ impl ChatLink {
                     && let Ok(mut m) = self.sent_paths.lock()
                 {
                     m.insert(name.to_owned(), p.clone());
+                }
+                // Un nuovo invio dello stesso file sostituisce quello non riuscito.
+                if let Ok(mut u) = self.files_ui.lock() {
+                    u.esiti.retain(|e| e.riprova.as_ref() != Some(&p));
                 }
                 (self.show)(Line::System(format!("Sending: {}", p.display())));
                 self.files.send_file(p);
@@ -1065,14 +1093,16 @@ fn notice_lines(n: Notice, sent: &Mutex<HashMap<String, PathBuf>>) -> Vec<Line> 
                 .unwrap_or_else(|| PathBuf::from(&r.name));
             return vec![Line::FileOut(p), file_note(&r)];
         }
-        Notice::Failed { name, reason } => Line::System(format!("File failed: {name}: {reason}")),
+        Notice::Failed { name, reason, .. } => {
+            Line::System(format!("File failed: {name}: {reason}"))
+        }
         Notice::Dest(p) => Line::System(format!("Receive folder: {}", p.display())),
         Notice::ListFailed { reason } => Line::System(format!("Remote folder: {reason}")),
         Notice::Queue(_) | Notice::Listed { .. } => return Vec::new(),
     }]
 }
 
-fn apply_notice(ui: &Mutex<FilesUi>, n: &Notice) {
+fn apply_notice(ui: &Mutex<FilesUi>, n: &Notice, sent: &Mutex<HashMap<String, PathBuf>>) {
     let Ok(mut u) = ui.lock() else {
         return;
     };
@@ -1104,30 +1134,43 @@ fn apply_notice(ui: &Mutex<FilesUi>, n: &Notice) {
                 name: record.name.clone(),
                 path: path.clone(),
                 outgoing: false,
-                stato: "completato",
+                stato: StatoFile::Completato,
+                riprova: None,
             });
         }
         Notice::Sent(record) => {
             u.esiti.push(FileEsito {
                 name: record.name.clone(),
-                path: PathBuf::from(&record.name),
+                path: sent
+                    .lock()
+                    .ok()
+                    .and_then(|m| m.get(&record.name).cloned())
+                    .unwrap_or_else(|| PathBuf::from(&record.name)),
                 outgoing: true,
-                stato: "completato",
+                stato: StatoFile::Completato,
+                riprova: None,
             });
         }
-        Notice::Failed { name, reason } => {
-            u.incoming = None;
-            let stato = if reason.contains("paused") || reason.contains("cancel") {
-                "parziale"
-            } else {
-                "rifiutato"
-            };
-            let path = u.dest.join(name);
+        Notice::Failed {
+            name,
+            source,
+            partial,
+            ..
+        } => {
+            if source.is_none() {
+                u.incoming = None;
+            }
+            let path = source.clone().unwrap_or_else(|| u.dest.join(name));
             u.esiti.push(FileEsito {
                 name: name.clone(),
                 path,
-                outgoing: false,
-                stato,
+                outgoing: source.is_some(),
+                stato: if *partial {
+                    StatoFile::Parziale
+                } else {
+                    StatoFile::Rifiutato
+                },
+                riprova: source.clone(),
             });
         }
         Notice::Queue(q) => u.queue = q.clone(),

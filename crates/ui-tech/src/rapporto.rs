@@ -49,6 +49,15 @@ impl ReportForm {
         })
     }
 
+    /// Vero se il tecnico ha scritto o scelto qualcosa che non è salvato. Il
+    /// problema proposto dalla chat da solo non conta.
+    pub fn pending(&self) -> bool {
+        !matches!(self.saved, Some(Ok(_)))
+            && (self.outcome.is_some()
+                || !self.text.cause.trim().is_empty()
+                || !self.text.solution.trim().is_empty())
+    }
+
     /// Disegna i campi del modulo.
     pub fn fields(&mut self, ui: &mut egui::Ui) {
         let w = ui.available_width();
@@ -138,8 +147,23 @@ mod tests {
         let mut f = ReportForm::default();
         f.prefill(Some("Il mandrino non parte".into()));
         assert!(f.ready().is_none(), "nessun esito già scelto");
+        assert!(
+            !f.pending(),
+            "la proposta dalla chat non è un rapporto scritto"
+        );
         f.outcome = Some(false);
         let r = f.ready();
         assert!(r.is_some_and(|r| !r.solved && r.problem == "Il mandrino non parte"));
+    }
+
+    #[test]
+    fn un_rapporto_scritto_non_si_perde_in_silenzio() {
+        let mut f = ReportForm::default();
+        f.text.solution = "Cambiato il sensore".into();
+        assert!(f.pending());
+        f.saved = Some(Err("disco pieno".into()));
+        assert!(f.pending(), "salvataggio fallito: resta da salvare");
+        f.saved = Some(Ok(PathBuf::from("rapporto.pdf")));
+        assert!(!f.pending());
     }
 }
