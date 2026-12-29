@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **C24**
-Punto in corso: **C32, T33**
-Prossima azione precisa: verificare la ripresa di rete entro 2 minuti.
+Ultimo punto finito: **I25**
+Punto in corso: **2.1**
+Prossima azione precisa: portare il QR del telefono a 2 minuti, monouso.
 
 Niente segreti in questo file.
 
@@ -29,14 +29,14 @@ Niente segreti in questo file.
 | C17, C19, T10 | fatto | | `richiesta_annullata_non_accetta_la_successiva`, `rifiuto_con_coda_piena`, `annulla_prima_del_consenso_rifiuta_il_consenso`, `annulla_dopo_consenso_vince_se_il_tecnico_non_e_entrato` | C17 e C19 già nel programma. T10: Annulla vince su Consenti finché il tecnico non è entrato |
 | C21, C22, C23, T13 | fatto | | `stop_con_coda_piena_chiude_senza_il_messaggio_end`, `dopo_lo_stop_oscuramento_e_blocco_non_tornano`, `blocco_del_cliente_passa_anche_senza_coda` | End e blocco senza coda. Stop spegne oscuramento, blocco, video e file. Clic vero a schermo oscurato: collaudo |
 | C24 | fatto | | `un_clic_valido`, `clic_iniettato_si_nega`, `rettangolo_end_e_origine_del_puntatore` | Consenti alto e finestra: solo origine fisica. Senza hook su Windows si nega. Clic vero: C1E.6 serve Dima |
-| C32, T33 | da fare | | | |
-| C33 | da fare | | | |
-| C39, B32 | da fare | | | |
-| C42, T28 | da fare | | | |
-| T01, T02, I24 | da fare | | | |
-| T14, T15, T16 | da fare | | | |
-| B41, D53 | da fare | | | |
-| I25 | da fare | | | |
+| C32, T33 | fatto | | `rete_assente_trenta_secondi_riprende_senza_comandi_vecchi`, `rete_assente_oltre_la_ripresa_chiude` | Ripresa entro `resume-secs`; oltre, sessione chiusa. Prova di chiusura con 30 s, stesso codice del valore 120 |
+| C33 | fatto | | `chiave_tolta_chiude_anche_gli_invitati_e_con_la_rete_ferma` | Chiave cliente tolta: sessione e invitati chiusi entro 1 s |
+| C39, B32 | fatto | | `cellulare_codice_dal_tecnico_e_stato_al_cliente` | Stacca telefono sempre in vista; solo origine fisica. A fine sessione il telefono si chiude |
+| C42, T28 | già risolto | | `rec_prima_del_fotogramma_e_chat_file_non_sul_server`, `rec_vale_solo_se_la_barra_e_mostrata`, `registrazione_parte_solo_dopo_rec_e_si_ferma_se_manca` | REC sulla barra e sullo schermo oscurato. Senza conferma la registrazione non parte |
+| T01, T02, I24 | fatto | | `senza_chiave_niente_cronologia_ne_schede` | Senza chiave niente cronologia né colonna con i dati |
+| T14, T15, T16 | fatto | | `a_fine_sessione_si_rilascia_tutto`, `comando_di_sessione_resta_inviato_finche_la_macchina_non_conferma`, `senza_immagine_i_comandi_non_partono` | Tasti rilasciati. Comando inviato distinto da applicato. Senza immagine i comandi si fermano, con avviso |
+| B41, D53 | fatto | | `registro_di_sessione_conservato_solo_dai_due_capi`, `registro_nuovo_non_finisce_sul_disco_e_quello_vecchio_resta` | Assistenza nuova: tecnico, macchina, inizio e fine. Cliente vuoto |
+| I25 | fatto | | `pc_cliente_verifica_la_chiave_da_solo`, `chiave_rimossa` | Il PC del cliente apre e verifica la chiave da solo |
 | 2.1 | da fare | | | |
 | 2.2 | da fare | | | Kit logo 2.0: serve Dima se manca |
 | 2.3 | da fare | | | |

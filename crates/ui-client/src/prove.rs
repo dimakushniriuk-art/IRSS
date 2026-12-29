@@ -1176,8 +1176,8 @@ async fn chiave_tolta_chiude_anche_gli_invitati_e_con_la_rete_ferma() {
         .expect("sessione ancora aperta senza la chiave")
         .unwrap();
     assert_eq!(r, CloseReason::KeyRemoved);
-    assert!(t.elapsed() < Duration::from_secs(5), "{:?}", t.elapsed());
-    tokio::time::timeout(Duration::from_secs(4), t2)
+    assert!(t.elapsed() < Duration::from_secs(1), "{:?}", t.elapsed());
+    tokio::time::timeout(Duration::from_secs(1), t2)
         .await
         .expect("l'invitato guarda ancora lo schermo")
         .unwrap();
@@ -1448,6 +1448,35 @@ async fn rete_assente_trenta_secondi_riprende_senza_comandi_vecchi() {
     st.cmds.send(UserCmd::End).await.unwrap();
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn rete_assente_oltre_la_ripresa_chiude() {
+    let _session = SESSION.lock().await;
+    let _mouse = MOUSE.lock().await;
+    crate::session::set_resume_secs(30);
+    let m = mondo().await;
+    let (started, ch, _cliente, tech_client, tech_token) = sessione(&m).await;
+    let session_id = started.session_id;
+    let st = avvia_stanza(&m, started);
+    let (_out, mut ev, tecnico) = avvia_tecnico_con_ripresa(
+        &m,
+        ch,
+        tech_client,
+        tech_token,
+        session_id,
+        m.dir.path().join("chiave-tecnico"),
+    );
+    attendi_controllo(&mut ev, true).await;
+    attendi_schermo(&mut ev).await;
+    tecnico.abort();
+    let _ = tecnico.await;
+    let chiusa = tokio::time::timeout(Duration::from_secs(40), st.macchina).await;
+    crate::session::set_resume_secs(120);
+    assert!(
+        chiusa.is_ok(),
+        "oltre resume-secs la sessione deve chiudersi"
+    );
+}
+
 async fn reopen_tech(
     m: &Mondo,
     client: &RelayClient,
@@ -1609,7 +1638,7 @@ async fn rec_prima_del_fotogramma_e_chat_file_non_sul_server() {
     let viste = m.centralino.broker.lock().unwrap().assistances_view();
     let a = viste.iter().find(|a| a.machine == "MAC-0001").unwrap();
     assert_eq!(a.technician, "Mario Rossi");
-    assert_eq!(a.customer, "Cliente Prova");
+    assert!(a.customer.is_empty());
     assert!(a.started > 0);
     let dump = format!("{viste:?}");
     assert!(!dump.contains("testo-chat-unico-1d"));

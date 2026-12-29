@@ -341,4 +341,7 @@ Una chiavetta USB normale si copia: la chiave privata è un file. Serve solo a s
 | 2026-12-29 | T10: se Annulla del tecnico e Consenti arrivano insieme, vince Annulla. Vale finché il tecnico non è entrato nel relay. Dopo l’ingresso serve End o la chiusura della sessione | Due messaggi in corsa non devono aprire una sessione che il tecnico ha già ritirato |
 | 2026-12-29 | C21–C23, T13: il blocco del cliente passa da un segnale proprio, anche con la coda piena. Lo stop spegne video, oscuramento, blocco locale e file insieme | Termina e blocco non devono aspettare la coda. Lo stop deve togliere tutto in un colpo |
 | 2026-12-29 | C24: su Windows, se l’hook dell’origine non è attivo, Consenti, Rifiuta e End si negano. Fuori da Windows l’origine resta accettata per il laboratorio | Se l’origine non si verifica, si nega. Il laboratorio Linux non ha hook |
+| 2026-12-29 | C32, T33: oltre `resume-secs` la sessione si chiude. La prova usa 30 secondi, il minimo ammesso, perché il codice è lo stesso del valore 120 | Oltre 2 minuti la sessione deve finire. Il minimo di `resume-secs` è 30 |
+| 2026-12-29 | B41, D53: di ogni assistenza nuova il centralino tiene tecnico, macchina, inizio e fine. Il campo cliente resta vuoto | D53: solo chi, quale macchina, inizio e fine |
+| 2026-12-29 | T15: il tecnico vede il comando di sessione come inviato finché la macchina non manda lo stato applicato | Distinguere inviato e applicato evita di credere che oscuramento o blocco siano già attivi |
 
