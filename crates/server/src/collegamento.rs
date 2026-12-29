@@ -415,8 +415,10 @@ impl Broker {
         }
     }
 
-    /// Il tecnico annulla la propria richiesta ancora in attesa.
-    /// Il codice del cliente non si brucia: una richiesta nuova può usarlo.
+    /// Il tecnico annulla la propria richiesta.
+    /// Se Consenti e Annulla arrivano insieme, vince l'annullamento:
+    /// un consenso già dato si chiude finché il tecnico non è entrato.
+    /// In attesa il codice del cliente non si brucia: una richiesta nuova può usarlo.
     pub fn connect_cancel(
         &mut self,
         token: &Id,
@@ -431,18 +433,40 @@ impl Broker {
         if live.technician != tech.subject {
             return Err(BrokerError::UnknownRequest);
         }
-        if live.state != WaitState::Pending {
-            return Err(BrokerError::UnknownRequest);
+        match live.state {
+            WaitState::Pending => {
+                if let Some(c) = self.connects.get_mut(session_id) {
+                    c.state = WaitState::Rejected;
+                }
+                if let Some(r) = self.requests.get_mut(session_id) {
+                    r.state = RequestState::Rejected;
+                }
+                let _ = self
+                    .codes
+                    .cancel_reserve(&live.first, &live.technician, now);
+            }
+            WaitState::Accepted => {
+                let joined_tech = self
+                    .requests
+                    .get(session_id)
+                    .is_some_and(|r| r.joined[1] || r.closed);
+                if joined_tech {
+                    return Err(BrokerError::UnknownRequest);
+                }
+                if let Some(c) = self.connects.get_mut(session_id) {
+                    c.state = WaitState::Rejected;
+                }
+                if let Some(r) = self.requests.get_mut(session_id) {
+                    r.state = RequestState::Rejected;
+                    r.closed = true;
+                }
+                self.accepted.remove(session_id);
+                self.note_assistance_end(session_id, now);
+            }
+            WaitState::Rejected | WaitState::TimedOut => {
+                return Err(BrokerError::UnknownRequest);
+            }
         }
-        if let Some(c) = self.connects.get_mut(session_id) {
-            c.state = WaitState::Rejected;
-        }
-        if let Some(r) = self.requests.get_mut(session_id) {
-            r.state = RequestState::Rejected;
-        }
-        let _ = self
-            .codes
-            .cancel_reserve(&live.first, &live.technician, now);
         self.record(
             now,
             format!("richiesta di collegamento annullata da {}", tech.subject),

@@ -10,7 +10,7 @@ La barra è in gruppi: pausa video, occhio, lucchetto (blocco mouse locale) e ca
 
 Con un clic sullo schermo la tastiera va alla macchina, compresi Tab, Spazio, Invio, Esc, Ctrl e il tasto Windows. La combinazione Ctrl+Maiusc+F12 non parte verso la macchina. Dopo il consenso completo il pulsante **Ctrl+Alt+Canc** chiede al servizio di inviare la sequenza. Se la politica di Windows lo vieta, compare un avviso e nient'altro. Il pulsante **Riavvio / Restart** vale solo dopo il consenso completo. La ripresa è una sola, entro 10 minuti, con la stessa chiave macchina e solo per quel tecnico. Se la finestra perde il fuoco, i tasti premuti si rilasciano.
 
-Dopo il consenso, mouse e tastiera concessi partono accesi. «Ask for control» serve solo se il cliente li ha bloccati dopo. Oscuramento e blocco del mouse locale restano spenti se il consenso non è completo. Se il tecnico annulla l’attesa, la richiesta si chiude e non resta aperta per un consenso tardivo.
+Dopo il consenso, mouse e tastiera concessi partono accesi. «Ask for control» serve solo se il cliente li ha bloccati dopo. Oscuramento e blocco del mouse locale restano spenti se il consenso non è completo. Se il tecnico annulla l’attesa, la richiesta si chiude e non resta aperta per un consenso tardivo. Se Annulla e Consenti arrivano insieme, vince Annulla.
 
 Se la rete cade, il programma si ricollega da solo entro `resume-secs` in `ters-industry-tecnico.cfg` (predefinito 120). Mouse e tastiera usati nel frattempo non partono. I comandi ripartono solo dopo la prima immagine aggiornata. Dopo la ripresa il tecnico rimanda se REC deve restare acceso o spento, così una conferma persa non lascia REC acceso. Togliere la chiave chiude solo i collegamenti di quel tecnico, in ogni scheda.
 
@@ -63,7 +63,7 @@ Segni sullo schermo del tecnico (restano su questo PC):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `04610a0e6debf3ddd284f9752b72afbbe17d535512790d101e80d98cdb95a9dd`
+- Impronta dei sorgenti: `85ec3536b044b514eddfce16400ee9d4452a58e4aec1d585099c3cf490311b6e`
 - Sorgenti: `crates/ui-tech`
 - Programmi: `ters-industry-technician`
 

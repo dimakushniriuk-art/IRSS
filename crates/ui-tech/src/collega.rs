@@ -141,6 +141,10 @@ pub async fn connect_for_window(
                 grant,
                 ..
             }) => {
+                if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                    let _ = call(&mut api, &ApiRequest::ConnectCancel { token, session_id }).await;
+                    return Err("cancelled".into());
+                }
                 verify_customer(
                     net,
                     &cert,

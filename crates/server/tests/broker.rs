@@ -438,6 +438,21 @@ fn annulla_toglie_la_richiesta_al_cliente() {
 }
 
 #[test]
+fn annulla_dopo_accetta_vince_se_il_tecnico_non_e_entrato() {
+    let mut m = mondo();
+    let (t, _mt, id) = accettata(&mut m);
+    m.broker.cancel_request(&t, &id, NOW + 3).unwrap();
+    assert_eq!(
+        m.broker.request_state(&t, &id, NOW + 3).unwrap(),
+        RequestState::Cancelled
+    );
+    assert_eq!(
+        m.broker.authorize_join(&id, 2, &t, NOW + 3),
+        Err(BrokerError::JoinDenied)
+    );
+}
+
+#[test]
 fn ingresso_fuori_tempo_o_senza_accetta() {
     let mut m = mondo();
     let (t, _mt, id) = accettata(&mut m);

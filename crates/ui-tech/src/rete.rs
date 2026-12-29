@@ -242,7 +242,13 @@ pub async fn request(
                 profile,
                 language,
                 ..
-            }) => break (session_id, profile, language),
+            }) => {
+                if cancel.load(Ordering::Relaxed) {
+                    let _ = call(&mut api, &ApiRequest::CancelRequest { token, id: req }).await;
+                    return Err("Request cancelled.".into());
+                }
+                break (session_id, profile, language);
+            }
             ApiResponse::State(ApiState::Rejected) => {
                 return Err("The customer rejected the request.".into());
             }

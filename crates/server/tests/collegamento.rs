@@ -778,3 +778,84 @@ fn due_tecnici_sulla_stessa_macchina() {
     assert!(names.contains(&"Anna Bianchi"));
     assert!(party.participants.iter().all(|p| !p.view_only));
 }
+
+#[test]
+fn annulla_prima_del_consenso_rifiuta_il_consenso() {
+    let mut m = mondo();
+    let tc = login(&mut m.broker, &m.cliente, &m.cert_cliente, NOW);
+    let tt = login(&mut m.broker, &m.tecnico, &m.cert_tecnico, NOW);
+    registra(&mut m, &tc, NOW);
+    lookup(&mut m, &tt, NOW + 1);
+    let (session, eph, _) = collega(&mut m, &tt, NOW + 2);
+    m.broker.connect_cancel(&tt, &session, NOW + 3).unwrap();
+    let cert = m.cert_cliente.to_bytes().unwrap();
+    let mut ephemeral = [0u8; 32];
+    random_bytes(&mut ephemeral).unwrap();
+    let nonce = m.broker.connect_challenge(&tc, NOW + 3).unwrap();
+    let grant = ConsentGrant::COMPLETE;
+    let claim = ConnectClaim {
+        message: "ConsentResponse".into(),
+        version: 1,
+        role: ConnectRole::Customer,
+        key_serial: "SIM-1".into(),
+        install_id: "inst-c".into(),
+        session: hex(&session),
+        nonce,
+        fields: consent_fields(true, &eph, &ephemeral, &cert, grant),
+    };
+    let (hw, inst) = firma(&m.cliente, &m.inst_cliente, &claim);
+    assert!(
+        m.broker
+            .consent_response(
+                ConsentOffer {
+                    token: &tc,
+                    session_id: session,
+                    accept: true,
+                    grant,
+                    cert: &cert,
+                    ephemeral,
+                    install_id: "inst-c",
+                    nonce: &nonce,
+                    hw_sig: &hw,
+                    install_sig: &inst,
+                },
+                NOW + 3,
+            )
+            .is_err()
+    );
+    assert!(matches!(
+        m.broker.connect_state(&tt, &session, NOW + 3).unwrap(),
+        ConnectWait::Rejected
+    ));
+}
+
+#[test]
+fn annulla_dopo_consenso_vince_se_il_tecnico_non_e_entrato() {
+    let mut m = mondo();
+    let tc = login(&mut m.broker, &m.cliente, &m.cert_cliente, NOW);
+    let tt = login(&mut m.broker, &m.tecnico, &m.cert_tecnico, NOW);
+    registra(&mut m, &tc, NOW);
+    lookup(&mut m, &tt, NOW + 1);
+    let (session, eph, _) = collega(&mut m, &tt, NOW + 2);
+    consenso(
+        &mut m,
+        &tc,
+        session,
+        eph,
+        true,
+        ConsentGrant::COMPLETE,
+        NOW + 3,
+    );
+    m.broker.connect_cancel(&tt, &session, NOW + 4).unwrap();
+    assert!(matches!(
+        m.broker.connect_state(&tt, &session, NOW + 4).unwrap(),
+        ConnectWait::Rejected
+    ));
+    assert_eq!(
+        m.broker.authorize_join(&session, 2, &tt, NOW + 4),
+        Err(BrokerError::JoinDenied)
+    );
+    m.broker
+        .authorize_join(&session, 1, &tc, NOW + 4)
+        .unwrap_err();
+}

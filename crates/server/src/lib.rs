@@ -1378,10 +1378,26 @@ impl Broker {
             let Some(r) = self.requests.get_mut(id) else {
                 return self.fail(now, "annulla richiesta", BrokerError::UnknownRequest);
             };
-            if r.view.technician != tech.subject || r.state != RequestState::Pending {
+            if r.view.technician != tech.subject {
+                return self.fail(now, "annulla richiesta", BrokerError::UnknownRequest);
+            }
+            let accepted_not_joined =
+                matches!(r.state, RequestState::Accepted { .. }) && !r.joined[1] && !r.closed;
+            if r.state != RequestState::Pending && !accepted_not_joined {
                 return self.fail(now, "annulla richiesta", BrokerError::UnknownRequest);
             }
             r.state = RequestState::Cancelled;
+            if accepted_not_joined {
+                r.closed = true;
+            }
+        }
+        if self
+            .requests
+            .get(id)
+            .is_some_and(|r| r.closed && r.state == RequestState::Cancelled)
+        {
+            self.accepted.remove(id);
+            self.note_assistance_end(id, now);
         }
         let who = tech.subject.clone();
         self.record(now, format!("{who} ha ANNULLATO la richiesta"));
