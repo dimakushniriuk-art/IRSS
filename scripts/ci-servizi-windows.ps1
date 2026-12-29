@@ -242,7 +242,7 @@ public class TokIl {
 using System;
 using System.Runtime.InteropServices;
 public class ClicSim {
-  [DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string t);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern uint SendInput(uint n, INPUT[] i, int s);
   [DllImport("kernel32.dll", SetLastError=true)] public static extern IntPtr OpenProcess(uint a, bool b, uint c);
@@ -255,7 +255,14 @@ public class ClicSim {
 }
 "@
     Add-Type -TypeDefinition $click
-    $hwnd = [ClicSim]::FindWindow($null, "TERS Industry")
+    # PowerShell 5.1 trasforma $null in stringa vuota: FindWindow("", titolo)
+    # non trova la classe TERSConsenti. Si cerca classe e titolo.
+    $hwnd = [IntPtr]::Zero
+    for ($i = 0; $i -lt 40; $i++) {
+        $hwnd = [ClicSim]::FindWindow("TERSConsenti", "TERS Industry")
+        if ($hwnd -ne [IntPtr]::Zero) { break }
+        Start-Sleep -Milliseconds 250
+    }
     if ($hwnd -eq [IntPtr]::Zero) { throw "finestra Consenti non trovata" }
     $rect = New-Object ClicSim+RECT
     [void][ClicSim]::GetWindowRect($hwnd, [ref]$rect)
@@ -284,7 +291,7 @@ public class ClicSim {
     [void][ClicSim]::GetExitCodeProcess($hpClick, [ref]$codiceUscita)
     [void][ClicSim]::CloseHandle($hpClick)
     if ($attesa -ne 0) { throw "clic simulato non arrivato: Consenti ancora aperta" }
-    if ([ClicSim]::FindWindow($null, "TERS Industry") -ne [IntPtr]::Zero) {
+    if ([ClicSim]::FindWindow("TERSConsenti", "TERS Industry") -ne [IntPtr]::Zero) {
         throw "clic simulato: la finestra Consenti e ancora aperta"
     }
     if ($codiceUscita -ne 1) { throw "Allow non rifiutato: uscita Consenti $codiceUscita" }
