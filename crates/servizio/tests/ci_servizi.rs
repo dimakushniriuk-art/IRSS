@@ -90,7 +90,14 @@ fn processo_rete_non_apribile() {
             break;
         }
         if inizio.elapsed() > std::time::Duration::from_secs(15) {
-            panic!("rete non avviata su richiesta: {t}");
+            let extra = std::process::Command::new("sc")
+                .args(["queryex", "ters-industry-rete"])
+                .output()
+                .expect("sc queryex");
+            panic!(
+                "rete non avviata su richiesta: {t} {}",
+                String::from_utf8_lossy(&extra.stdout)
+            );
         }
         std::thread::sleep(std::time::Duration::from_millis(200));
     }
