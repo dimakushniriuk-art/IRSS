@@ -35,16 +35,16 @@ function Rimuovi {
     cmd /c "sc.exe delete ters-industry-rete >nul 2>&1"
 }
 
+# Solo il servizio SYSTEM. La rete parte su richiesta del cliente, non da questo script.
 function Avvia-Servizi {
     sc.exe start ters-industry-servizio | Out-Host
-    sc.exe start ters-industry-rete | Out-Host
     Start-Sleep -Seconds 3
     $q1 = & $svc query | Out-String
     $q2 = & $rete query | Out-String
     Write-Host "query servizio: $q1"
     Write-Host "query rete: $q2"
     if ($q1 -notmatch "Running") { throw "servizio non avviato: $q1" }
-    if ($q2 -notmatch "Running") { throw "rete non avviata: $q2" }
+    if ($q2 -match "Running") { throw "rete avviata senza richiesta del cliente: $q2" }
 }
 
 # "Ferma" deve spegnere davvero la rete. Solo dopo si puo' riavviare: prima
@@ -72,6 +72,16 @@ try {
     if ((Codice-Nativo) -ne 0) { throw "install servizio" }
     & $rete install
     if ((Codice-Nativo) -ne 0) { throw "install rete" }
+
+    New-Item -ItemType Directory -Force -Path $scambio | Out-Null
+    icacls $scambio /grant "Users:(OI)(CI)M" | Out-Null
+    $usbAvvio = Join-Path $scambio "usb-avvio"
+    $simAvvio = Join-Path $usbAvvio "TERS-INDUSTRY-SIM"
+    New-Item -ItemType Directory -Force -Path $simAvvio | Out-Null
+    Set-Content -Path (Join-Path $simAvvio "key.cbor") -Value "ci" -Encoding ASCII
+    icacls $usbAvvio /grant "SYSTEM:(OI)(CI)RX" "Users:(OI)(CI)RX" | Out-Null
+    Set-Content -Path (Join-Path $dest "ters-industry-servizio.cfg") -Value "usb = $usbAvvio" -Encoding ASCII
+
     Avvia-Servizi
 
     $user = "tersci"
@@ -94,8 +104,6 @@ try {
     icacls $prova /grant "Users:RX" | Out-Null
     # L'utente di prova non puo' scrivere nella cartella temporanea
     # dell'amministratore: serve una cartella comune.
-    New-Item -ItemType Directory -Force -Path $scambio | Out-Null
-    icacls $scambio /grant "Users:(OI)(CI)M" | Out-Null
     $logUser = Join-Path $scambio "esito.txt"
     $fine = Join-Path $scambio "fine.txt"
     $cmdUser = Join-Path $scambio "prova.cmd"
@@ -115,7 +123,7 @@ try {
     $sicura = ConvertTo-SecureString $pass -AsPlainText -Force
     $cred = New-Object System.Management.Automation.PSCredential(".\$user", $sicura)
     Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" -ArgumentList "/c `"$cmdUser`"" -Credential $cred -WorkingDirectory $scambio -WindowStyle Hidden -ErrorAction Stop
-    for ($i = 0; $i -lt 60; $i++) {
+    for ($i = 0; $i -lt 90; $i++) {
         if (Test-Path $fine) { break }
         Start-Sleep -Seconds 1
     }
@@ -131,7 +139,7 @@ try {
     Attendi-Rete-Ferma
     Avvia-Servizi
 
-    # Servizio muto: installato ma fermo, il completo resta negato.
+    # Servizio muto: installato ma fermo. completo_ammesso() deve essere falso.
     sc.exe stop ters-industry-servizio | Out-Host
     Start-Sleep -Seconds 2
     $qMuto = & $svc query | Out-String
@@ -146,7 +154,11 @@ try {
         $fermaAperto = $false
     }
     if ($fermaAperto) { throw "servizio muto: il tubo Ferma risponde ancora" }
-    Write-Host "Servizio muto: completo negato."
+    $env:TERS_CI_MUTO = "1"
+    cargo test --locked -p ters-industry-client --features sim-usb --bin ters-industry-client servizio_muto_completo_negato -- --nocapture
+    if ((Codice-Nativo) -ne 0) { throw "servizio muto: completo_ammesso non e falso" }
+    Remove-Item Env:TERS_CI_MUTO -ErrorAction SilentlyContinue
+    Write-Host "Servizio muto: completo_ammesso falso."
     sc.exe start ters-industry-servizio | Out-Host
     Start-Sleep -Seconds 2
 
@@ -225,6 +237,7 @@ public class TokIl {
     if ($rid -lt 0x3000) { throw "Consenti non e a integrita alta: $rid" }
     Write-Host "Consenti a integrita alta: $rid"
 
+    Add-Type -AssemblyName System.Windows.Forms
     $click = @"
 using System;
 using System.Runtime.InteropServices;
@@ -232,6 +245,10 @@ public class ClicSim {
   [DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string t);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern uint SendInput(uint n, INPUT[] i, int s);
+  [DllImport("kernel32.dll", SetLastError=true)] public static extern IntPtr OpenProcess(uint a, bool b, uint c);
+  [DllImport("kernel32.dll")] public static extern uint WaitForSingleObject(IntPtr h, uint ms);
+  [DllImport("kernel32.dll")] public static extern bool GetExitCodeProcess(IntPtr h, out uint code);
+  [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr h);
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L; public int T; public int R; public int B; }
   [StructLayout(LayoutKind.Sequential)] public struct INPUT { public uint type; public MOUSEINPUT mi; }
   [StructLayout(LayoutKind.Sequential)] public struct MOUSEINPUT { public int dx; public int dy; public uint mouseData; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
@@ -244,13 +261,12 @@ public class ClicSim {
     [void][ClicSim]::GetWindowRect($hwnd, [ref]$rect)
     $x = $rect.L + 70
     $y = $rect.T + 100
-    $sx = [Math]::Max([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width, 1)
-    # SendInput assoluto usa 0..65535.
-    Add-Type -AssemblyName System.Windows.Forms
-    $w = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width
-    $h = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Height
+    $w = [Math]::Max([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width, 1)
+    $h = [Math]::Max([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Height, 1)
     $ax = [int]($x * 65535 / $w)
     $ay = [int]($y * 65535 / $h)
+    $hpClick = [ClicSim]::OpenProcess(0x101000, $false, [uint32]$procConsenti.ProcessId)
+    if ($hpClick -eq [IntPtr]::Zero) { throw "processo Consenti non sincronizzabile" }
     $mv = New-Object ClicSim+INPUT
     $mv.type = 0
     $mv.mi.dx = $ax
@@ -263,12 +279,16 @@ public class ClicSim {
     $up.type = 0
     $up.mi.dwFlags = 0x0004
     [void][ClicSim]::SendInput(3, @($mv, $dn, $up), [Runtime.InteropServices.Marshal]::SizeOf([type][ClicSim+INPUT]))
-    Start-Sleep -Seconds 2
-    $ancora = Get-Process -Id $procConsenti.ProcessId -ErrorAction SilentlyContinue
-    if ($ancora -and -not $ancora.HasExited) {
-        # Un Allow iniettato deve chiudere in rifiuto; se la finestra resta, il clic non e' arrivato.
-        Write-Host "Consenti ancora aperta dopo il clic simulato."
+    $attesa = [ClicSim]::WaitForSingleObject($hpClick, 15000)
+    $codiceUscita = [uint32]259
+    [void][ClicSim]::GetExitCodeProcess($hpClick, [ref]$codiceUscita)
+    [void][ClicSim]::CloseHandle($hpClick)
+    if ($attesa -ne 0) { throw "clic simulato non arrivato: Consenti ancora aperta" }
+    if ([ClicSim]::FindWindow($null, "TERS Industry") -ne [IntPtr]::Zero) {
+        throw "clic simulato: la finestra Consenti e ancora aperta"
     }
+    if ($codiceUscita -ne 1) { throw "Allow non rifiutato: uscita Consenti $codiceUscita" }
+    Write-Host "Clic simulato arrivato: Allow rifiutato."
     Set-Content -Path (Join-Path $scambio "clic-fatto") -Value "1" -Encoding ASCII
 
     for ($i = 0; $i -lt 50; $i++) {
@@ -280,6 +300,7 @@ public class ClicSim {
     Set-Content -Path (Join-Path $scambio "rete-spenta") -Value "1" -Encoding ASCII
     $percorso.WaitForExit(60000) | Out-Null
     if (Test-Path $percorsoLog) { Get-Content $percorsoLog -Raw | Write-Host }
+    if (Test-Path (Join-Path $scambio "percorso-err.txt")) { Get-Content (Join-Path $scambio "percorso-err.txt") -Raw | Write-Host }
     if (-not $percorso.HasExited -or $percorso.ExitCode -ne 0) { throw "percorso codice-chat fallito" }
     $completa = $true
 }

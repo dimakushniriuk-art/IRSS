@@ -176,4 +176,14 @@ mod tests {
             assert!(!percorso_servizio());
         }
     }
+
+    #[test]
+    fn servizio_muto_completo_negato() {
+        if std::env::var("TERS_CI_MUTO").ok().as_deref() != Some("1") {
+            return;
+        }
+        assert_eq!(uso(), UsoServizio::Muto);
+        assert!(!completo_ammesso());
+        assert!(!percorso_servizio());
+    }
 }

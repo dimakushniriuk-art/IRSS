@@ -12,7 +12,7 @@ Il servizio guida le fasi Inerte, VerificaTecnico e ConsensoCompleto. Consenti v
 
 Senza servizio installato il programma del cliente resta quello del blocco 1. Se il servizio è installato ma non risponde, niente accesso completo. In sviluppo `key.cbor` vale anche senza la feature `sim-usb`. In rilascio la presenza simulata non esiste. Il pacchetto di prova non installa i servizi. I passi elevate, Winlogon, Ctrl+Alt+Canc, riavvio e installatore restano fuori da questo blocco.
 
-Prove automatiche: identità dal token del tubo, più istanze, client muto, nome del tecnico e codice locale, collegamento con chiavi simulate, Consenti senza USB o con origine non hardware, `install` fuori da Program Files. In CI, con servizi installati e utente normale: client muto su Ferma, Consenti a integrità alta, clic simulato rifiutato, chiave tolta, servizio muto. Prove sul PC di Dima: collaudo C1E.1–C1E.8.
+Prove automatiche: identità dal token del tubo, più istanze, client muto, nome del tecnico e codice locale, collegamento con chiavi simulate, Consenti senza USB o con origine non hardware, `install` fuori da Program Files. In CI, con servizi installati e utente normale: client muto su Ferma, due assistenze di seguito, Consenti a integrità alta, clic simulato arrivato e Allow rifiutato, chiave tolta, servizio muto con `completo_ammesso` falso. Prove sul PC di Dima: collaudo C1E.1–C1E.8.
 
 ## Schermate
 
