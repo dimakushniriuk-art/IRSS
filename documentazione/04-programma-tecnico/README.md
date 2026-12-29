@@ -8,7 +8,7 @@ La finestra si può mettere in italiano o in inglese dal selettore in alto. Sott
 
 La barra è in gruppi: pausa video, occhio, lucchetto (blocco mouse locale) e cartella; poi il pulsante **REC** (fotocamera e scritta insieme); poi schermo e 1:1; poi la penna per i segni sullo schermo; poi chat, telefono e invio file; infine **End**. Ogni icona ha bordo anche da spenta. Se i file non sono concessi, la cartella resta visibile in grigio. REC registra ciò che il tecnico vede, anche a schermo fermo o in pausa, e salva da sola un file WebM (VP8) nella cartella dei file ricevuti; un secondo clic ferma e salva. Il tecnico non chiede il permesso: la registrazione parte solo dopo che il PC del cliente conferma di mostrare REC, e si ferma se quella conferma si perde. La durata del file segue il tempo vero. Non ci sono ricerca né testi di sicurezza. I segni (freccia, rettangolo, ellisse, tratto, testo, passo numerato, quattro colori, annulla, cancella) restano solo sulla finestra del tecnico: non viaggiano sul canale e non arrivano al cliente. Mentre si disegna, il mouse resta su questo PC.
 
-Con un clic sullo schermo la tastiera va alla macchina, compresi Tab, Spazio, Invio, Esc, Ctrl e il tasto Windows. La combinazione Ctrl+Maiusc+F12 non parte verso la macchina. Se la finestra perde il fuoco, i tasti premuti si rilasciano.
+Con un clic sullo schermo la tastiera va alla macchina, compresi Tab, Spazio, Invio, Esc, Ctrl e il tasto Windows. La combinazione Ctrl+Maiusc+F12 non parte verso la macchina. Dopo il consenso completo il pulsante **Ctrl+Alt+Canc** chiede al servizio di inviare la sequenza. Se la politica di Windows lo vieta, compare un avviso e nient'altro. Se la finestra perde il fuoco, i tasti premuti si rilasciano.
 
 Dopo il consenso, mouse e tastiera concessi partono accesi. «Ask for control» serve solo se il cliente li ha bloccati dopo. Oscuramento e blocco del mouse locale restano spenti se il consenso non è completo. Se il tecnico annulla l’attesa, la richiesta si chiude e non resta aperta per un consenso tardivo.
 
@@ -63,7 +63,7 @@ Segni sullo schermo del tecnico (restano su questo PC):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `5c536ccb78ab1c5d7d7be281047d93f24ab4b6aea341fa61ec2cde681580b885`
+- Impronta dei sorgenti: `59a0bb3606be272a538072bfa964de2383cc4cd8ec276aa37e7d949d22301692`
 - Sorgenti: `crates/ui-tech`
 - Programmi: `ters-industry-technician`
 

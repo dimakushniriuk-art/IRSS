@@ -5544,6 +5544,7 @@ dependencies = [
  "ters-industry-hwkey-client",
  "ters-industry-input",
  "ters-industry-proto",
+ "ters-industry-screen",
  "ters-industry-server",
  "ters-industry-servizio",
  "ters-industry-sessione-nt",

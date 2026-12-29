@@ -883,6 +883,16 @@ impl Viewer {
         }
     }
 
+    /// Chiede Ctrl+Alt+Canc. Senza consenso completo non parte.
+    fn chiedi_sas(&self) {
+        if !self.info.complete {
+            return;
+        }
+        let _ = self.out.try_send(ters_industry_transport::Outgoing::Ctrl(
+            ters_industry_screen::ScreenCtrl::Sas.to_bytes(),
+        ));
+    }
+
     /// Cambia un comando di sessione e lo manda alla macchina.
     fn toggle_session(&mut self, change: impl FnOnce(&mut ters_industry_screen::SessionWant)) {
         let mut want = self
@@ -1997,6 +2007,19 @@ impl Viewer {
                                 self.toggle_session(|s| s.files = !s.files);
                             }
                             ui.separator();
+                            if ui
+                                .add_enabled(
+                                    active && self.info.complete,
+                                    egui::Button::new("Ctrl+Alt+Canc"),
+                                )
+                                .on_hover_text(
+                                    "Ctrl+Alt+Canc / Send Ctrl+Alt+Del to the customer's PC",
+                                )
+                                .clicked()
+                            {
+                                self.chiedi_sas();
+                            }
+                            ui.separator();
                             // Registrazione: un solo pulsante con la scritta REC, sempre visibile.
                             if rec_button(ui, self.recording.is_some(), active).clicked() {
                                 self.toggle_record();
@@ -2928,5 +2951,31 @@ mod tests {
             }
         }
         assert!(fine);
+    }
+
+    #[test]
+    fn sas_parte_solo_con_consenso_completo() {
+        let (mut v, mut rx) = viewer();
+        v.chiedi_sas();
+        let mut visto = false;
+        while let Ok(m) = rx.try_recv() {
+            if let Outgoing::Ctrl(b) = m
+                && ters_industry_screen::ScreenCtrl::from_bytes(&b)
+                    == Some(ters_industry_screen::ScreenCtrl::Sas)
+            {
+                visto = true;
+            }
+        }
+        assert!(visto);
+        v.info.complete = false;
+        v.chiedi_sas();
+        while let Ok(m) = rx.try_recv() {
+            if let Outgoing::Ctrl(b) = m {
+                assert_ne!(
+                    ters_industry_screen::ScreenCtrl::from_bytes(&b),
+                    Some(ters_industry_screen::ScreenCtrl::Sas)
+                );
+            }
+        }
     }
 }

@@ -539,6 +539,21 @@ pub fn chiedi_consenti(nome: &str) -> Result<bool, NtError> {
     Ok(buf[..n].starts_with(b"SI"))
 }
 
+/// Il processo di rete chiede Ctrl+Alt+Canc al servizio.
+pub fn chiedi_sas() -> Result<&'static str, NtError> {
+    let tubo = super::connetti_tubo(super::TUBO_COMANDI)?;
+    tubo.scrivi(b"SAS")?;
+    let mut buf = [0u8; 16];
+    let n = tubo.leggi(&mut buf)?;
+    if buf[..n].starts_with(b"SI") {
+        Ok("ok")
+    } else if buf[..n].starts_with(b"VIETATO") {
+        Ok("vietato")
+    } else {
+        Ok("negato")
+    }
+}
+
 /// Termina il processo Consenti, se è ancora aperto.
 pub fn ferma_processo(pid: u32) -> Result<(), NtError> {
     use windows::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};

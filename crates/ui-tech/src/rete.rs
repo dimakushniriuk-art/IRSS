@@ -674,6 +674,22 @@ pub fn start_session(
                                     ters_industry_screen::ScreenCtrl::RecordShown => {
                                         s.record_acks = s.record_acks.saturating_add(1);
                                     }
+                                    ters_industry_screen::ScreenCtrl::SasOk => {
+                                        s.push_chat(
+                                            "Ctrl+Alt+Canc inviato. / Ctrl+Alt+Del sent.".into(),
+                                        );
+                                    }
+                                    ters_industry_screen::ScreenCtrl::SasVietato => {
+                                        s.push_chat(
+                                            "Windows non consente Ctrl+Alt+Canc da remoto. / Windows does not allow remote Ctrl+Alt+Del.".into(),
+                                        );
+                                    }
+                                    ters_industry_screen::ScreenCtrl::SasNegato => {
+                                        s.push_chat(
+                                            "Ctrl+Alt+Canc non inviato. / Ctrl+Alt+Del not sent."
+                                                .into(),
+                                        );
+                                    }
                                     _ => {}
                                 }
                             }

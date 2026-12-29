@@ -79,6 +79,14 @@ pub enum ScreenCtrl {
     Record(bool),
     /// Il PC del cliente conferma che REC è visibile.
     RecordShown,
+    /// Il tecnico chiede Ctrl+Alt+Canc. Solo dopo consenso completo.
+    Sas,
+    /// Ctrl+Alt+Canc eseguito.
+    SasOk,
+    /// Ctrl+Alt+Canc negato: consenso, servizio o politica.
+    SasNegato,
+    /// La politica di Windows vieta Ctrl+Alt+Canc da un servizio.
+    SasVietato,
 }
 
 /// Senza conferma di REC per questo tempo la registrazione si ferma.
@@ -160,6 +168,13 @@ mod tests {
         assert_eq!(
             ScreenCtrl::from_bytes(&shown),
             Some(ScreenCtrl::RecordShown)
+        );
+        let sas = ScreenCtrl::Sas.to_bytes();
+        assert_eq!(ScreenCtrl::from_bytes(&sas), Some(ScreenCtrl::Sas));
+        let vietato = ScreenCtrl::SasVietato.to_bytes();
+        assert_eq!(
+            ScreenCtrl::from_bytes(&vietato),
+            Some(ScreenCtrl::SasVietato)
         );
     }
 

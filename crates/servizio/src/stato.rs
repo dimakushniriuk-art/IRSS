@@ -85,6 +85,14 @@ mod tests {
         assert_eq!(valuta(f, Identita::Rete, Richiesta::Comando), Esito::Negato);
         assert_eq!(valuta(f, Identita::Rete, Richiesta::Sas), Esito::Negato);
         assert_eq!(valuta(f, Identita::Cliente, Richiesta::Sas), Esito::Negato);
+        assert_eq!(
+            valuta(Fase::ConsensoCompleto, Identita::Rete, Richiesta::Sas),
+            Esito::Ok
+        );
+        assert_eq!(
+            valuta(Fase::ConsensoCompleto, Identita::Cliente, Richiesta::Sas),
+            Esito::Negato
+        );
         assert!(!rete_schermo_accesa(f));
         assert!(!rete_verifica_ammessa(f));
     }

@@ -10,7 +10,7 @@ Dopo la verifica, `ters-industry-rete` chiede Consenti al servizio. Il servizio 
 
 Il servizio guida le fasi Inerte, VerificaTecnico e ConsensoCompleto. Consenti vale solo in VerificaTecnico. Chiave tolta e «Ferma» del cliente chiudono rete e finestra e riportano a Inerte. Dopo uno stop si può ricominciare con una nuova richiesta «avvia» e un codice nuovo.
 
-Senza servizio installato il programma del cliente resta quello del blocco 1. Se il servizio è installato ma non risponde, niente accesso completo. In sviluppo `key.cbor` vale anche senza la feature `sim-usb`. In rilascio la presenza simulata non esiste. Il pacchetto di prova non installa i servizi. Ctrl+Alt+Canc, riavvio e installatore restano ai punti successivi.
+Senza servizio installato il programma del cliente resta quello del blocco 1. Se il servizio è installato ma non risponde, niente accesso completo. In sviluppo `key.cbor` vale anche senza la feature `sim-usb`. In rilascio la presenza simulata non esiste. Il pacchetto di prova non installa i servizi. Ctrl+Alt+Canc parte dal processo di rete ed è eseguito dal servizio, solo dopo il consenso completo. L'installazione salva SoftwareSASGeneration, la cambia solo se i servizi non possono mandare SAS, e la rimozione la ripristina. Se la politica vieta SAS, il tecnico vede un avviso. Riavvio e installatore restano ai punti successivi.
 
 Prove automatiche: identità dal token del tubo, più istanze, client muto, nome del tecnico e codice locale, collegamento con chiavi simulate, Consenti senza USB o con origine non hardware, `install` fuori da Program Files, comando aiuto valido e rifiutato, tubo aiuto assente senza consenso. In CI, con servizi installati e utente normale: client muto su Ferma, due assistenze di seguito, Consenti a integrità alta, clic simulato arrivato e Allow rifiutato, chiave tolta, servizio muto con `completo_ammesso` falso. Prove sul PC di Dima: collaudo C1E.1–C1E.8, uso di una finestra di amministratore.
 
@@ -26,7 +26,7 @@ La finestra Consenti (Allow / Deny, nome dal certificato) si apre dal servizio. 
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `0a2a02bc0f669a7217e8940d508d41889b1e60d63f52db48c21f2c2bf17bd5ea`
+- Impronta dei sorgenti: `fadd404199369ddddc9b8998a0c7e3d0fe38e45c8d36939e594a426118a94ac0`
 - Sorgenti: `crates/servizio`, `crates/rete`, `crates/sessione-nt`, `crates/aiuto`
 - Programmi: `ters-industry-servizio`, `ters-industry-rete`, `ters-industry-aiuto`, `ters-industry-aiuto-winlogon`
 

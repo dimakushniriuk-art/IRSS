@@ -48,6 +48,9 @@ fn gestisci_comando(chi: ters_industry_sessione_nt::Identita, msg: &[u8]) -> Str
         return "NO".into();
     }
     let testo = String::from_utf8_lossy(msg);
+    if testo.trim() == "SAS" {
+        return gestisci_sas(chi);
+    }
     let Some(nome) = testo.strip_prefix("CONSENTI ") else {
         return "NO".into();
     };
@@ -63,6 +66,20 @@ fn gestisci_comando(chi: ters_industry_sessione_nt::Identita, msg: &[u8]) -> Str
         "SI".into()
     } else {
         "NO".into()
+    }
+}
+
+fn gestisci_sas(chi: ters_industry_sessione_nt::Identita) -> String {
+    if crate::valuta(crate::fase(), chi, crate::Richiesta::Sas) != crate::Esito::Ok {
+        return "NO".into();
+    }
+    if crate::stop_chiesto() {
+        return "NO".into();
+    }
+    match ters_industry_sessione_nt::applica_sas() {
+        Ok(()) => "SI".into(),
+        Err("vietato") => "VIETATO".into(),
+        Err(_) => "NO".into(),
     }
 }
 

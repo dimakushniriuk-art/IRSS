@@ -47,6 +47,20 @@ pub enum DesktopInput {
     Sconosciuto,
 }
 
+/// Vero se SoftwareSASGeneration consente i servizi (1 o 3).
+pub fn sas_servizi_ammesso(valore: Option<u32>) -> bool {
+    matches!(valore, Some(1) | Some(3))
+}
+
+/// Valore da scrivere in installazione. `None` = lasciare com'è.
+pub fn sas_valore_installazione(attuale: Option<u32>) -> Option<u32> {
+    match attuale {
+        Some(1) | Some(3) => None,
+        Some(2) => Some(3),
+        _ => Some(1),
+    }
+}
+
 /// Quale aiuto accendere. Desktop sconosciuto: nessuno.
 pub fn quale_aiuto(desktop: DesktopInput) -> Option<DesktopInput> {
     match desktop {
@@ -285,18 +299,23 @@ pub fn accetta_comando(chi: Identita, cmd: ComandoTubo) -> bool {
 #[cfg(windows)]
 mod consenti_win;
 #[cfg(windows)]
+mod sas_win;
+#[cfg(windows)]
 mod win;
 #[cfg(windows)]
 mod winlogon_win;
 
 #[cfg(windows)]
+pub use sas_win::{applica_sas, prepara_sas_installazione, ripristina_sas, sas_politica_letta};
+#[cfg(windows)]
 pub use winlogon_win::{StatoWinlogon, desktop_input, stato_winlogon};
 
 #[cfg(windows)]
 pub use consenti_win::{
-    EsitoClick, Processo, attendi_processo, chiedi_consenti, ferma_processo, integrita_alta,
-    integrita_corrente_alta, lancia_aiuto_alto, lancia_aiuto_winlogon, lancia_consenti_alto,
-    manda_avvia, manda_ferma, mostra_consenti, usb_da_cfg, usb_macchina_presente,
+    EsitoClick, Processo, attendi_processo, chiedi_consenti, chiedi_sas, ferma_processo,
+    integrita_alta, integrita_corrente_alta, lancia_aiuto_alto, lancia_aiuto_winlogon,
+    lancia_consenti_alto, manda_avvia, manda_ferma, mostra_consenti, usb_da_cfg,
+    usb_macchina_presente,
 };
 #[cfg(windows)]
 pub use win::{
@@ -309,6 +328,12 @@ pub use win::{
 /// Su Unix il desktop di input non si legge.
 pub fn desktop_input() -> DesktopInput {
     DesktopInput::Sconosciuto
+}
+
+#[cfg(not(windows))]
+/// Su Unix Ctrl+Alt+Canc remoto non esiste.
+pub fn chiedi_sas() -> Result<&'static str, NtError> {
+    Err(NtError::SoloWindows)
 }
 
 #[cfg(not(windows))]
@@ -333,6 +358,20 @@ pub fn installazione_ammessa(_exe: &std::path::Path) -> Result<(), NtError> {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sas_politica() {
+        assert!(!sas_servizi_ammesso(None));
+        assert!(!sas_servizi_ammesso(Some(0)));
+        assert!(sas_servizi_ammesso(Some(1)));
+        assert!(!sas_servizi_ammesso(Some(2)));
+        assert!(sas_servizi_ammesso(Some(3)));
+        assert_eq!(sas_valore_installazione(Some(1)), None);
+        assert_eq!(sas_valore_installazione(Some(3)), None);
+        assert_eq!(sas_valore_installazione(Some(2)), Some(3));
+        assert_eq!(sas_valore_installazione(Some(0)), Some(1));
+        assert_eq!(sas_valore_installazione(None), Some(1));
+    }
 
     #[test]
     fn desktop_e_aiuto() {

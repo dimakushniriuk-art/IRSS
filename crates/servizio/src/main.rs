@@ -440,6 +440,7 @@ mod windows_run {
         let _svc = manager
             .create_service(&info, ServiceAccess::QUERY_STATUS)
             .map_err(|e| e.to_string())?;
+        let _ = ters_industry_sessione_nt::prepara_sas_installazione();
         Ok(())
     }
 
@@ -453,6 +454,8 @@ mod windows_run {
             )
             .map_err(|_| "non installato".to_string())?;
         let _ = svc.stop();
-        svc.delete().map_err(|e| e.to_string())
+        svc.delete().map_err(|e| e.to_string())?;
+        ters_industry_sessione_nt::ripristina_sas();
+        Ok(())
     }
 }

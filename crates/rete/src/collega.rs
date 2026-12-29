@@ -474,6 +474,29 @@ async fn tieni_chat(
                             let _ = b;
                         }
                     }
+                    Some(Event::Ctrl(b)) => {
+                        if ters_industry_screen::ScreenCtrl::from_bytes(&b)
+                            == Some(ters_industry_screen::ScreenCtrl::Sas)
+                        {
+                            #[cfg(windows)]
+                            {
+                                let esito = ters_industry_sessione_nt::chiedi_sas()
+                                    .unwrap_or("negato");
+                                let risposta = match esito {
+                                    "ok" => ters_industry_screen::ScreenCtrl::SasOk,
+                                    "vietato" => ters_industry_screen::ScreenCtrl::SasVietato,
+                                    _ => ters_industry_screen::ScreenCtrl::SasNegato,
+                                };
+                                let _ = tx.blocking_send(Outgoing::Ctrl(risposta.to_bytes()));
+                            }
+                            #[cfg(not(windows))]
+                            {
+                                let _ = tx.blocking_send(Outgoing::Ctrl(
+                                    ters_industry_screen::ScreenCtrl::SasNegato.to_bytes(),
+                                ));
+                            }
+                        }
+                    }
                     Some(Event::Screen(_)) => {}
                     Some(_) => {}
                     None => {
