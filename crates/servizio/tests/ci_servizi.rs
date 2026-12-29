@@ -1,5 +1,5 @@
 //! Prove CI con servizi installati. Si saltano fuori dalla CI.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 #[cfg(windows)]
 fn attivo() -> bool {
@@ -17,6 +17,32 @@ fn tubo_comandi_rifiuta_utente() {
         aperto.is_err(),
         "un utente normale non apre il tubo comandi: {aperto:?}"
     );
+}
+
+#[cfg(windows)]
+#[test]
+fn tubo_ferma_client_muto_non_blocca() {
+    if !attivo() {
+        return;
+    }
+    let _muto = ters_industry_sessione_nt::connetti_tubo(ters_industry_sessione_nt::TUBO_FERMA)
+        .expect("client muto collegato");
+    let inizio = std::time::Instant::now();
+    let tubo = loop {
+        match ters_industry_sessione_nt::connetti_tubo(ters_industry_sessione_nt::TUBO_FERMA) {
+            Ok(t) => break t,
+            Err(_) if inizio.elapsed() < std::time::Duration::from_secs(3) => {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            Err(e) => panic!("un client muto non deve bloccare Ferma: {e:?}"),
+        }
+    };
+    tubo.scrivi(b"FERMA").expect("scrivi Ferma");
+    let mut buf = [0u8; 8];
+    let n = tubo
+        .leggi_entro(&mut buf, std::time::Duration::from_secs(1))
+        .expect("risposta");
+    assert!(buf[..n].starts_with(b"OK"), "risposta {:?}", &buf[..n]);
 }
 
 #[cfg(windows)]
