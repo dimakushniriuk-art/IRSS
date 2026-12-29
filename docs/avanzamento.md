@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **T21**
+Ultimo punto finito: **T22**
 Punto in corso: **6.3**
-Prossima azione precisa: T22, sessioni nascoste e notifiche.
+Prossima azione precisa: T23, partecipanti e passaggio di responsabilità.
 
 Niente segreti in questo file.
 
@@ -102,7 +102,8 @@ Niente segreti in questo file.
 | T19 | fatto | | Finestra su Xvfb a 800×800: barra compatta con destinazione, Confirmed, View only, Release, More ed End; il bordo alto dello schermo remoto resta visibile. More apre le azioni rare. Ctrl+Maiusc+B passa alla barra intera e il bordo alto resta visibile. Finestra a 1920×1040: stesso bordo alto sotto la barra. Un clic sulla barra non cambia lo schermo | Lo schermo sintetico non ha un menu remoto da aprire. Il menu vero resta da collaudare su Windows. Release in sola visione resta spento |
 | T20 | fatto | | `stato_distingue_fuoco_e_permesso`, `la_scorciatoia_rilascia_e_non_arriva_alla_macchina`, `passando_a_un_altra_finestra_i_tasti_si_rilasciano`; finestra su Xvfb: View only e Keys: this PC; dopo il consenso You can control; clic sullo schermo You are controlling e Keys: customer; clic in chat scrive in locale e torna a Keys: this PC; Ctrl+Maiusc+F9 rilascia; a 800 px la barra compatta mostra ancora lo stato | Ctrl+Maiusc+Esc apre Gestione attività su Windows e questo desktop lo intercetta. Ctrl+Alt+F8 qui diventa il cambio console. Lo schermo sintetico non mostra i caratteri remoti. Colleague controlling è nella prova unità: un solo tecnico in laboratorio |
 | T21 | fatto | | `schede_distinguono_nomi_uguali_e_cliente_lungo`; finestra su Xvfb: schede «Cliente C07 · MAC-C07» e «Cliente T11 · MAC-T11»; clic e Tab+Invio cambiano scheda; a 800 px l’elenco è verticale | Laboratorio: due macchine, non dieci. Nomi uguali, cliente lungo, non letti, controllo, chiamata e REC sono nella prova unità |
-| 6.3 | in corso | | | Restano T19–T24, T26, T27, T29, T30, T32, T35–T39, T41–T46 |
+| T22 | fatto | | `chiusura_nascosta_da_un_solo_avviso`; finestra su Xvfb: A in REC, B visibile; A terminata dal cliente; un avviso «closed. Recording saved.»; file WebM 18 s; timer di A fermo a 0:20; B resta selezionata e il suo tempo continua; Blocca console nasconde i dati | La chiusura arriva tra due fotogrammi: l’avviso parte la prima volta che la scheda risulta chiusa. Laboratorio: due macchine |
+| 6.3 | in corso | | | Restano T23, T24, T26, T27, T29, T30, T32, T35–T39, T41–T46 |
 | 6.4 | da fare | | | B08, B09, B11–B13, B16–B19, B23–B31, B33, B34, B39, B42–B45, B49, B50 |
 | 7.1 | da fare | | | |
 | 7.2 | da fare | | | |

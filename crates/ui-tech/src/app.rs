@@ -56,6 +56,8 @@ struct LiveTab {
     viewer: Viewer,
     /// Consenso arrivato mentre si lavorava altrove.
     ready: bool,
+    /// La chiusura nascosta è già stata segnalata.
+    close_noted: bool,
 }
 
 impl LiveTab {
@@ -76,6 +78,7 @@ impl LiveTab {
                 control: self.viewer.tab_control(),
                 call: self.viewer.tab_call(),
                 rec: self.viewer.tab_recording(),
+                timer: crate::viewer::clock(self.viewer.tab_elapsed()),
             },
         )
     }
@@ -90,6 +93,7 @@ struct SegniScheda {
     control: bool,
     call: bool,
     rec: bool,
+    timer: String,
 }
 
 /// Testo di una scheda: cliente, macchina, suffisso se il nome si ripete, stato.
@@ -107,6 +111,7 @@ fn etichetta_scheda(
         control,
         call,
         rec,
+        timer,
     } = segni;
     let mut label = format!("{customer} · {machine}");
     if duplicate {
@@ -130,7 +135,27 @@ fn etichetta_scheda(
     if rec {
         label.push_str(" · REC");
     }
+    if !timer.is_empty() {
+        label.push_str(" · ");
+        label.push_str(&timer);
+    }
     label
+}
+
+/// Un solo avviso se una o più schede nascoste si chiudono.
+fn avviso_schede_chiuse(chiusure: &[(String, bool)]) -> Option<String> {
+    if chiusure.is_empty() {
+        return None;
+    }
+    let mut parts = Vec::new();
+    for (name, saved) in chiusure {
+        if *saved {
+            parts.push(format!("{name} closed. Recording saved."));
+        } else {
+            parts.push(format!("{name} closed."));
+        }
+    }
+    Some(parts.join(" "))
 }
 
 fn nomi_doppi(names: &[String]) -> Vec<bool> {
@@ -265,6 +290,8 @@ pub struct TechApp {
     wait_session: Option<[u8; 16]>,
     /// Ultimo errore dopo Collegati, per la copia tecnica.
     last_fail: Option<collega::ConnectFail>,
+    /// Avviso di una scheda nascosta chiusa. Non cambia la sessione visibile.
+    tab_notice: Option<String>,
 }
 
 impl TechApp {
@@ -317,6 +344,7 @@ impl TechApp {
             held: None,
             wait_session: None,
             last_fail: None,
+            tab_notice: None,
         };
         app.scan_keys();
         app.try_open();
@@ -857,6 +885,7 @@ impl TechApp {
                 session: session_id,
                 viewer,
                 ready: true,
+                close_noted: false,
             });
             if let Some(held) = &mut self.held {
                 held.ready = true;
@@ -973,6 +1002,7 @@ impl TechApp {
                 session,
                 viewer: *v,
                 ready: false,
+                close_noted: false,
             });
             self.ctx.send_viewport_cmd(egui::ViewportCommand::Title(
                 "TERS Industry Technician".into(),
@@ -2238,8 +2268,19 @@ impl eframe::App for TechApp {
         self.refresh_crl();
         self.maybe_ping();
         let ctx = ui.ctx().clone();
+        let mut chiusure = Vec::new();
         for t in &mut self.tabs {
+            let was_rec = t.viewer.tab_recording();
             t.viewer.background(&ctx);
+            // La chiusura arriva tra due fotogrammi: si segnala la prima volta
+            // che la scheda risulta chiusa, non solo il passaggio nello stesso fotogramma.
+            if !t.viewer.is_open() && !t.close_noted {
+                t.close_noted = true;
+                chiusure.push((t.base_name(), was_rec || t.viewer.record_saved()));
+            }
+        }
+        if let Some(notice) = avviso_schede_chiuse(&chiusure) {
+            self.tab_notice = Some(notice);
         }
         self.exit_guard(&ctx);
         if self.console_locked {
@@ -2248,6 +2289,16 @@ impl eframe::App for TechApp {
             return;
         }
         self.draw_crl_notice(ui);
+        if let Some(notice) = self.tab_notice.clone() {
+            egui::Panel::top("avviso-scheda-chiusa").show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(&notice).color(theme::TEXT()));
+                    if ui.button("OK").clicked() {
+                        self.tab_notice = None;
+                    }
+                });
+            });
+        }
         if matches!(self.phase, Phase::Session(..)) {
             let mut switch = None;
             let mut open_another = false;
@@ -2268,6 +2319,7 @@ impl eframe::App for TechApp {
                             control: v.tab_control(),
                             call: v.tab_call(),
                             rec: v.tab_recording(),
+                            timer: clock(v.tab_elapsed()),
                         },
                     ))
                 } else {
@@ -2529,6 +2581,16 @@ mod tests {
     }
 
     #[test]
+    fn chiusura_nascosta_da_un_solo_avviso() {
+        let uno = super::avviso_schede_chiuse(&[("Cliente C07 · MAC-C07".into(), true)]).unwrap();
+        assert_eq!(uno, "Cliente C07 · MAC-C07 closed. Recording saved.");
+        assert!(super::avviso_schede_chiuse(&[]).is_none());
+        let due = super::avviso_schede_chiuse(&[("A · M1".into(), false), ("B · M2".into(), true)])
+            .unwrap();
+        assert_eq!(due.matches("closed.").count(), 2);
+    }
+
+    #[test]
     fn schede_distinguono_nomi_uguali_e_cliente_lungo() {
         let mut a = [0u8; 16];
         a[0] = 0xab;
@@ -2556,6 +2618,7 @@ mod tests {
                 control: true,
                 call: false,
                 rec: true,
+                timer: "1:02".into(),
             },
         );
         assert!(uno.starts_with(long));
@@ -2563,6 +2626,7 @@ mod tests {
         assert!(uno.contains(" · 2"));
         assert!(uno.contains("control"));
         assert!(uno.contains("REC"));
+        assert!(uno.contains("1:02"));
         let due = super::etichetta_scheda(
             "Rossi",
             "MAC-2",
@@ -2575,6 +2639,7 @@ mod tests {
                 control: false,
                 call: true,
                 rec: false,
+                timer: "0:10".into(),
             },
         );
         let tre = super::etichetta_scheda(
@@ -2589,6 +2654,7 @@ mod tests {
                 control: false,
                 call: false,
                 rec: false,
+                timer: String::new(),
             },
         );
         assert_ne!(due, tre);
@@ -2615,6 +2681,7 @@ mod tests {
                     control: false,
                     call: false,
                     rec: false,
+                    timer: String::new(),
                 },
             ));
         }

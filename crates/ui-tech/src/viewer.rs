@@ -155,6 +155,8 @@ pub struct Viewer {
     save_dir: std::path::PathBuf,
     /// Registrazione in corso di ciò che il tecnico vede.
     recording: Option<ters_industry_screen::ScreenRecord>,
+    /// Il file della registrazione è stato scritto.
+    record_saved: bool,
     /// Ultimo fotogramma preso per la registrazione.
     record_at: Option<Instant>,
     /// REC chiesto, in attesa che il PC del cliente lo mostri.
@@ -306,6 +308,7 @@ impl Viewer {
             show_summary: true,
             save_dir: std::env::temp_dir().join("TERS-Industry-ricevuti"),
             recording: None,
+            record_saved: false,
             record_at: None,
             record_wait: None,
             record_ack: None,
@@ -377,6 +380,10 @@ impl Viewer {
             }
         }
         if closed {
+            if self.closed_after.is_none() {
+                self.closed_after = Some(self.started.elapsed());
+            }
+            self.remote_focus = false;
             self.finish_record();
         } else {
             self.poll_record();
@@ -472,6 +479,16 @@ impl Viewer {
     /// Registrazione in corso o in attesa di REC.
     pub fn tab_recording(&self) -> bool {
         self.recording.is_some() || self.record_wait.is_some()
+    }
+
+    /// Il file della registrazione di questa scheda è stato scritto.
+    pub fn record_saved(&self) -> bool {
+        self.record_saved
+    }
+
+    /// Tempo della sessione, per la scheda nascosta.
+    pub fn tab_elapsed(&self) -> Duration {
+        self.closed_after.unwrap_or_else(|| self.started.elapsed())
     }
 
     /// Collega il registro di sessione agli eventi della finestra.
@@ -650,6 +667,7 @@ impl Viewer {
                 .map_err(|_| ters_industry_screen::ScreenError::Capture("write".into()))
         }) {
             Ok(()) => {
+                self.record_saved = true;
                 if let Ok(mut s) = self.shared.lock() {
                     s.push_chat(format!("Recording saved: {}", path.display()));
                 }

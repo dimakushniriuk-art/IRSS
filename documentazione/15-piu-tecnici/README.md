@@ -34,7 +34,7 @@ Due tecnici insieme, con codice di invito e schermo del cliente. La schermata so
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `f61caed077b03aa48725f41bdadb3a779946d3d102b177e50dfa2bd27b82bc19`
+- Impronta dei sorgenti: `397cd72369cafd18d96b8957db5f940f0239a217fe705cf4c6fdb6d7292e295d`
 - Sorgenti: `crates/server`, `crates/ui-common`, `crates/ui-tech`, `crates/ui-client`
 - Programmi: `ters-industry-technician`, `ters-industry-client`
 

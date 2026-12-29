@@ -4,7 +4,7 @@ Il centralino tiene fino a 100 sessioni aperte. Il relay ha una prova di carico 
 
 Il tecnico può seguire più macchine in schede. Ogni scheda mostra cliente e macchina. Se due schede hanno lo stesso cliente e la stessa macchina, la scheda aggiunge un suffisso. Mostra anche i messaggi non letti, il controllo, la chiamata e REC. Sotto i 900 px, o da quattro schede, l’elenco è verticale. Tab e Invio aprono una scheda. Durante l’attesa di un altro cliente le schede già aperte restano raggiungibili. Se il consenso arriva mentre si lavora su un’altra macchina, la nuova sessione compare come Ready e si apre solo con un clic.
 
-Quando si passa a un'altra scheda il microfono del telefono si spegne. Chiudere la finestra con altre sessioni aperte chiede conferma («Other sessions are still open») e le termina.
+Quando si passa a un'altra scheda il microfono del telefono si spegne. La scheda nascosta continua a mostrare REC e il tempo della sessione. Se quella sessione si chiude, compare un solo avviso e la scheda visibile non cambia. Se la registrazione era accesa, l’avviso dice che il file è salvato e il tempo della scheda chiusa si ferma. **Blocca console** nasconde i dati dei clienti; le sessioni restano aperte. Chiudere la finestra con altre sessioni aperte chiede conferma («Other sessions are still open») e le termina.
 
 La cronologia sul PC del tecnico (`Recent sessions`) è solo memoria locale: per ricollegarsi serve sempre un codice nuovo del cliente.
 
@@ -32,6 +32,10 @@ Due schede, ciascuna con cliente e macchina:
 
 ![Schede cliente e macchina](schede-cliente-macchina.png)
 
+Una scheda nascosta si chiude: un solo avviso, la registrazione è salvata, l’altra sessione resta aperta:
+
+![Scheda chiusa e avviso](scheda-chiusa-avviso.png)
+
 Indicatori della sessione (vedere, comando, file, schermo, chat a destra, Termina):
 
 ![Indicatori sessione](indicatori-sessione.png)
@@ -42,7 +46,7 @@ Indicatori della sessione (vedere, comando, file, schermo, chat a destra, Termin
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `0363c5b714f31214d1bff64751f0b7be2216af4c84356b962ce5c8f352952e56`
+- Impronta dei sorgenti: `d94acfed4f7cd0f31fecc662123c48b27225b727f021d159393e7112309388c1`
 - Sorgenti: `crates/server`, `crates/transport`, `crates/ui-tech`
 - Programmi: `ters-industry-server`, `ters-industry-technician`
 
