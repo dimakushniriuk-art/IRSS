@@ -475,7 +475,9 @@ pub fn start_session(
     let (ev_tx, mut ev_rx) = mpsc::channel(64);
     let flow = link_cfg.flow.clone().unwrap_or_default();
     if let Ok(mut s) = shared.lock() {
-        s.session = ters_industry_screen::SessionWant::start(link_cfg.files_allowed);
+        let start = ters_industry_screen::SessionWant::start(link_cfg.files_allowed);
+        s.session = start;
+        s.session_sent = start;
     }
     let link = {
         let sh = shared.clone();
@@ -672,6 +674,7 @@ pub fn start_session(
                                     }
                                     ters_industry_screen::ScreenCtrl::SessionState(st) => {
                                         s.session = st;
+                                        s.session_sent = st;
                                         lk.set_files_allowed(st.files);
                                         if st.video {
                                             s.decoder.reset();

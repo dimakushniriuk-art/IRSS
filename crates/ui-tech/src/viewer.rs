@@ -58,6 +58,8 @@ pub struct Shared {
     pub record_wanted: bool,
     /// Comandi di sessione confermati dalla macchina.
     pub session: ters_industry_screen::SessionWant,
+    /// Ultimo comando di sessione inviato, finché la macchina non conferma.
+    pub session_sent: ters_industry_screen::SessionWant,
     rx_since: Option<Instant>,
     rx_bps: u64,
 }
@@ -909,14 +911,14 @@ impl Viewer {
             .shared
             .lock()
             .ok()
-            .map(|s| s.session)
+            .map(|s| s.session_sent)
             .unwrap_or_else(|| ters_industry_screen::SessionWant::start(self.info.granted.files));
         change(&mut want);
         if !self.info.granted.files {
             want.files = false;
         }
         if let Ok(mut s) = self.shared.lock() {
-            s.session = want;
+            s.session_sent = want;
             s.repaint();
         }
         self.link.set_files_allowed(want.files);
@@ -960,6 +962,8 @@ impl Viewer {
         let mut me = String::new();
         let mut closed = None;
         let mut reconnecting = false;
+        let mut frame_ready = false;
+        let mut pending_session = false;
         let mut shared_session = false;
         if let Ok(shared) = self.shared.lock() {
             party = shared.party.clone();
@@ -967,11 +971,15 @@ impl Viewer {
             invite = shared.invite.clone();
             closed = shared.closed.clone();
             reconnecting = shared.reconnecting;
+            frame_ready = shared.frame_ready;
+            pending_session = shared.session_sent != shared.session;
             shared_session = shared.party.is_some() && !control_denied(&shared, self.info.granted);
         }
         let hint = match closed.as_deref() {
             Some(r) => format!("Session closed: {r}"),
             None if reconnecting => "Network lost: reconnecting · mouse and keyboard off".into(),
+            None if !frame_ready => "Waiting for an updated image · mouse and keyboard off".into(),
+            None if pending_session => "Command sent · waiting for the machine to apply it".into(),
             None if !may && shared_session => {
                 "View only: another technician has the command".into()
             }
@@ -2685,6 +2693,9 @@ mod tests {
                 let _ = s.decoder.apply(&m);
             }
             s.frame_ready = s.decoder.frame().is_some();
+            let start = ters_industry_screen::SessionWant::start(true);
+            s.session = start;
+            s.session_sent = start;
         }
         (Viewer::new(shared, out, info, link), rx)
     }
@@ -2718,6 +2729,33 @@ mod tests {
         let v = Viewer::new(shared, out, info, link);
         v.send_input(InputEvent::MouseMove { x: 1, y: 1 });
         assert!(inputs(&mut rx).is_empty());
+    }
+
+    #[test]
+    fn comando_di_sessione_resta_inviato_finche_la_macchina_non_conferma() {
+        let (mut v, mut rx) = viewer();
+        v.toggle_session(|s| s.privacy = true);
+        let s = v.shared.lock().unwrap();
+        assert!(s.session_sent.privacy);
+        assert!(!s.session.privacy, "applicato solo dopo SessionState");
+        drop(s);
+        let mut inviato = false;
+        while let Ok(m) = rx.try_recv() {
+            if let Outgoing::Ctrl(b) = m
+                && matches!(
+                    ters_industry_screen::ScreenCtrl::from_bytes(&b),
+                    Some(ters_industry_screen::ScreenCtrl::Session(w)) if w.privacy
+                )
+            {
+                inviato = true;
+            }
+        }
+        assert!(inviato);
+        if let Ok(mut s) = v.shared.lock() {
+            s.session = s.session_sent;
+        }
+        let s = v.shared.lock().unwrap();
+        assert_eq!(s.session, s.session_sent);
     }
 
     fn inputs(rx: &mut mpsc::Receiver<Outgoing>) -> Vec<InputEvent> {
