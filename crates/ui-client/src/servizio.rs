@@ -170,7 +170,11 @@ mod tests {
 
     #[test]
     fn senza_servizio_resta_il_blocco_1() {
-        if !cfg!(windows) || !ters_industry_sessione_nt::servizio_installato() {
+        #[cfg(windows)]
+        let senza = !ters_industry_sessione_nt::servizio_installato();
+        #[cfg(not(windows))]
+        let senza = true;
+        if senza {
             assert_eq!(uso(), UsoServizio::Assente);
             assert!(completo_ammesso());
             assert!(!percorso_servizio());
