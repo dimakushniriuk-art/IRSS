@@ -180,6 +180,12 @@ pub struct Viewer {
     rec: Option<ters_industry_ui_common::Recorder>,
     /// Altezza della barra di sessione, misurata al disegno precedente.
     bar_h: f32,
+    /// Barra compatta: destinazione, stato, Rilascia, Altro, Termina.
+    bar_compact: bool,
+    /// Il tecnico ha scelto la barra a mano: la larghezza non la cambia da sola.
+    bar_manual: bool,
+    /// In barra compatta, Altro mostra le azioni rare.
+    bar_more: bool,
     /// Alto del riquadro centrale, dove parte la barra.
     page_top: f32,
     /// Annotazione locale sullo schermo del tecnico.
@@ -310,6 +316,9 @@ impl Viewer {
             report: ReportForm::default(),
             rec: None,
             bar_h: 96.0,
+            bar_compact: false,
+            bar_manual: false,
+            bar_more: false,
             page_top: 0.0,
             annotate: false,
             marks: Vec::new(),
@@ -1553,6 +1562,21 @@ impl Viewer {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.confirm_end = true;
         }
+        // Ctrl+Maiusc+B resta sul PC del tecnico: apre o chiude la barra compatta.
+        if active
+            && ctx.input_mut(|i| {
+                i.consume_key(egui::Modifiers::CTRL | egui::Modifiers::SHIFT, egui::Key::B)
+            })
+        {
+            self.bar_compact = !self.bar_compact;
+            self.bar_manual = true;
+            if !self.bar_compact {
+                self.bar_more = false;
+            }
+        }
+        if active && !self.bar_manual {
+            self.bar_compact = ctx.content_rect().width() < 900.0;
+        }
         let elapsed = self.closed_after.unwrap_or_else(|| self.started.elapsed());
         let g = self.info.granted;
         // Mouse e tastiera: gettone della sessione condivisa, altrimenti il
@@ -1891,7 +1915,8 @@ impl Viewer {
         let g = self.info.granted;
         // Sotto ~1400 px «Ask for control» diventa icona: i pulsanti TERS sono più
         // larghi e, altrimenti, End finisce sulla riga sotto.
-        let compact = ui.ctx().content_rect().width() < 1400.0;
+        let compact = self.bar_compact;
+        let narrow_labels = ui.ctx().content_rect().width() < 1400.0;
         let bar = egui::Panel::top("barra-sessione")
             .frame(
                 egui::Frame::new()
@@ -1999,16 +2024,45 @@ impl Viewer {
                                     .map(|p| p.commander.as_deref() == Some(s.me.as_str()))
                                     .unwrap_or(self.control_on)
                             });
-                            if !compact {
-                                ui.label(
-                                    egui::RichText::new(if command { "Command" } else { "View only" })
-                                        .small()
-                                        .color(if command { theme::ACCENT() } else { theme::MUTED() }),
-                                );
+                            ui.label(
+                                egui::RichText::new(if command { "Command" } else { "View only" })
+                                    .small()
+                                    .color(if command { theme::ACCENT() } else { theme::MUTED() }),
+                            );
+                            let release = egui::Button::new(
+                                ters_industry_ui_common::bold("Release", 13.0),
+                            )
+                            .fill(theme::PANEL())
+                            .stroke(egui::Stroke::new(1.0, theme::LINE()))
+                            .corner_radius(egui::CornerRadius::same(13))
+                            .min_size(egui::vec2(0.0, 40.0));
+                            if ui
+                                .add_enabled(self.remote_focus || self.control_on, release)
+                                .on_hover_text("Returns mouse and keyboard to this PC")
+                                .clicked()
+                            {
+                                self.take_back();
+                            }
+                            if compact {
+                                let more = if self.bar_more { "Less" } else { "More" };
+                                if ui
+                                    .add(
+                                        egui::Button::new(ters_industry_ui_common::bold(more, 13.0))
+                                            .fill(theme::PANEL())
+                                            .stroke(egui::Stroke::new(1.0, theme::LINE()))
+                                            .corner_radius(egui::CornerRadius::same(13))
+                                            .min_size(egui::vec2(0.0, 40.0)),
+                                    )
+                                    .on_hover_text("Ctrl+Shift+B switches the compact bar")
+                                    .clicked()
+                                {
+                                    self.bar_more = !self.bar_more;
+                                }
                             }
                             if self.phone.connected() {
                                 art::icon(ui, Icon::Phone, 16.0, theme::OK()).on_hover_text("Phone");
                             }
+                            if !compact || self.bar_more {
                             ui.separator();
                             if perm_icon(
                                 ui,
@@ -2306,8 +2360,10 @@ impl Viewer {
                                     self.phone_button();
                                 }
                             }
+                            }
                             if active {
-                                if g.files
+                                if (!compact || self.bar_more)
+                                    && g.files
                                     && self.link.files_ui().allowed
                                     && bar_tool(
                                         ui,
@@ -2326,8 +2382,8 @@ impl Viewer {
                                     .lock()
                                     .map(|s| s.input_down)
                                     .unwrap_or(false);
-                                if may && !self.control_on && !input_down {
-                                    if compact {
+                                if (!compact || self.bar_more) && may && !self.control_on && !input_down {
+                                    if narrow_labels {
                                         if bar_tool(
                                             ui,
                                             Icon::Cursor,

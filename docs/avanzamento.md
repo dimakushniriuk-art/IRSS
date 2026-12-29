@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **T18**
+Ultimo punto finito: **T19**
 Punto in corso: **6.3**
-Prossima azione precisa: T19, barra che non copre il desktop.
+Prossima azione precisa: T20, fuoco locale e controllo effettivo.
 
 Niente segreti in questo file.
 
@@ -99,6 +99,7 @@ Niente segreti in questo file.
 | T12 | fatto | | finestra su Xvfb: rifiuto «Ask for a new code»; scadenza «Use the code now shown on the customer PC»; centralino spento «Server not reachable… The code was not used»; certificato mancante «Program not configured»; copia tecnica senza codice, token o PIN; `errori_dopo_invio_hanno_un_recupero_distinto`, `copia_tecnica_senza_segreti` | Dopo Collegati ogni errore ha fase, richiesta e consumo del codice. La lettura del codice resta generica |
 | T17 | fatto | | `adatta_mostra_tutti_i_bordi`; finestra su Xvfb: Adatta 990×556 con bande, quattro angoli e centro; Riempi taglia e mostra «Fill crops the edges»; 1:1 resta | Adatta usa il minore dei due rapporti. I clic nelle bande non partono. Riempi resta esplicito |
 | T18 | fatto | | `zoom_e_formati_tengono_i_bordi`; finestra su Xvfb a 1280×800: −, Fit, + e Reset view interi; 125%, 150%, 200%; selettore «Screen 1 · 1280×720» e «Screen 2 · 1024×768»; Reset view torna ad Adatta con i bordi di Screen 2 | Laboratorio: niente DPI vero, verticale, ultrawide, distacco fisico né griglia. Il puntatore in sola visione non è stato cliccato; la prova unità tiene il centro a 125%. Ritratto, ultrawide e distacco sono nella prova unità |
+| T19 | fatto | | Finestra su Xvfb a 800×800: barra compatta con destinazione, Confirmed, View only, Release, More ed End; il bordo alto dello schermo remoto resta visibile. More apre le azioni rare. Ctrl+Maiusc+B passa alla barra intera e il bordo alto resta visibile. Finestra a 1920×1040: stesso bordo alto sotto la barra. Un clic sulla barra non cambia lo schermo | Lo schermo sintetico non ha un menu remoto da aprire. Il menu vero resta da collaudare su Windows. Release in sola visione resta spento |
 | 6.3 | in corso | | | Restano T19–T24, T26, T27, T29, T30, T32, T35–T39, T41–T46 |
 | 6.4 | da fare | | | B08, B09, B11–B13, B16–B19, B23–B31, B33, B34, B39, B42–B45, B49, B50 |
 | 7.1 | da fare | | | |
