@@ -9,7 +9,7 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 ## Cosa resta da fare (riepilogo, 29 dicembre 2026)
 
 - [~] Lavoro completo blocchi 0–8 sul ramo `cursor/blocco-2`, richiesta #63 in bozza, da non unire. Dettaglio in [avanzamento.md](avanzamento.md). Blocco 2 chiuso salvo 2.2 loghi kit 2.0 (serve Dima) e prove Windows `servizi`. Blocco 3: vecchio flusso QR rimosso; eccezioni del vecchio nome solo nei documenti storici. 4.1: chiave macchina e master dello stesso cliente. 4.2 parziale: servizio, rete e biglietto aprono la chiave da un solo punto; senza chiave vera il rilascio rifiuta. 6.2 in corso: C34–C37, C40–C41 e C43–C46 chiusi. Restano C1E.6 (serve Dima), gruppi `servizi` e `pacchetto` da lanciare.
-- [~] Blocco 2D sul ramo `cursor/blocco-2`: correzione del 2C. Gruppo `servizi` su `00b4919`: Consenti arriva; il clic simulato mandava eventi vuoti. Restano clic vero (C1E.6) e il rilancio del gruppo `servizi`.
+- [~] Blocco 2D sul ramo `cursor/blocco-2`: correzione del 2C. Gruppo `servizi` su `70da6bc`: clic simulato arrivato e Allow rifiutato; lo script leggeva `ExitCode` vuoto. Restano clic vero (C1E.6) e il rilancio del gruppo `servizi`.
 
 ## Cosa resta da fare (riepilogo, 28 dicembre 2026)
 

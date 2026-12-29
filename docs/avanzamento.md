@@ -10,7 +10,7 @@ Niente segreti in questo file.
 
 | Punto | Stato | Commit | Prova eseguita | Note |
 |---|---|---|---|---|
-| 2D CI servizi | parziale | 00b4919 | gruppo `servizi` su `00b4919`: codice e Consenti ok; clic simulato, Consenti ancora aperta | Eventi mouse costruiti in C#. Permessi rete dopo install. Gruppo da rilanciare |
+| 2D CI servizi | parziale | 70da6bc | gruppo `servizi` su `70da6bc`: clic arrivato, Allow rifiutato, prova percorso ok; script su ExitCode vuoto | Handle del processo percorso. Gruppo da rilanciare |
 | 2D C1E.6 clic vero | serve Dima | | | Collaudo sul PC |
 | 2D C1E.3 tocco | serve Dima | | | Se il tocco è marcato iniettato, annotare; non si indebolisce il rifiuto |
 | 0.1 | parziale | a908383 | CI #225 su `94ca7fd`: solo `leggeri` verde; check, servizi, telefono, traduzione, pacchetto saltati | `servizi` a mano: dispatch HTTP 403, da rilanciare |

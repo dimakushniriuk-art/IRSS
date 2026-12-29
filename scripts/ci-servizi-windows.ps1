@@ -204,6 +204,8 @@ try {
     $env:TERS_CI_PERCORSO = "1"
     $percorsoLog = Join-Path $scambio "percorso.txt"
     $percorso = Start-Process -FilePath "cargo" -ArgumentList @("test", "--locked", "-p", "ters-industry-rete", "--features", "sim-usb", "--test", "ci_percorso", "--", "--nocapture") -PassThru -NoNewWindow -RedirectStandardOutput $percorsoLog -RedirectStandardError (Join-Path $scambio "percorso-err.txt")
+    # Senza Handle, Start-Process lascia ExitCode vuoto anche a processo finito.
+    $null = $percorso.Handle
     for ($i = 0; $i -lt 90; $i++) {
         if (Test-Path (Join-Path $scambio "broker-pronto")) { break }
         if ($percorso.HasExited) { break }
@@ -366,9 +368,12 @@ public class ClicSim {
     Attendi-Rete-Ferma
     Set-Content -Path (Join-Path $scambio "rete-spenta") -Value "1" -Encoding ASCII
     $percorso.WaitForExit(60000) | Out-Null
+    $percorso.Refresh()
     if (Test-Path $percorsoLog) { Get-Content $percorsoLog -Raw | Write-Host }
     if (Test-Path (Join-Path $scambio "percorso-err.txt")) { Get-Content (Join-Path $scambio "percorso-err.txt") -Raw | Write-Host }
-    if (-not $percorso.HasExited -or $percorso.ExitCode -ne 0) { throw "percorso codice-chat fallito" }
+    if (-not $percorso.HasExited -or $percorso.ExitCode -ne 0) {
+        throw "percorso codice-chat fallito: uscito=$($percorso.HasExited) codice=$($percorso.ExitCode)"
+    }
     $completa = $true
 }
 catch {
