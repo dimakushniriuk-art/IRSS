@@ -2,7 +2,7 @@
 
 La CA TERS Industry firma i certificati delle macchine, dei tecnici e dell’amministratore della console. Ogni sessione parte solo se la chiave è presente e il certificato è valido, non revocato e firmato dalla CA attesa.
 
-In laboratorio si usa la CA di sviluppo (`ters-industry-ca-tool init --ca DIR --dev`) e chiavette simulate (`sim-usb`). La simulazione non entra nei rilasci. In produzione le chiavi vere restano dietro `HwKey` / `TechKey`; senza YubiKey `open()` rifiuta.
+In laboratorio si usa la CA di sviluppo (`ters-industry-ca-tool init --ca DIR --dev`) e chiavette simulate (`sim-usb`). La simulazione non entra nei rilasci. Cliente, tecnico, rete e centralino distinguono laboratorio e produzione: in sviluppo accettano la radice di laboratorio; in rilascio rifiutano radice, certificati e chiavi di laboratorio, con il nome TERS Industry nel messaggio. In produzione le chiavi vere restano dietro `HwKey` / `TechKey`; senza YubiKey `open()` rifiuta.
 
 Su Unix i file delle chiavi private (CA, aggiornamenti, registri, firme del registro, chiave del centralino, chiave simulata) restano leggibili solo dal proprietario (`0600`). Su Windows valgono le ACL della cartella.
 
@@ -46,7 +46,7 @@ La chiave simulata è un file copiabile; il PIN non la cifra. In sviluppo la ste
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `ce4e32f3057f41739a71f2804d56aec0ceb7b49fb89642eb0e4baab74257aba2`
+- Impronta dei sorgenti: `35ccea79a42c220e6d2582c6d90917e2c1e243fb782f42ddf41877fd08bd37a3`
 - Sorgenti: `crates/ca-tool`, `crates/hwkey-client`, `crates/hwkey-tech`, `crates/core-crypto`, `crates/proto`
 - Programmi: `ters-industry-ca-tool`
 

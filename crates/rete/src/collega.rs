@@ -80,10 +80,9 @@ impl ConfigRete {
             if pb.is_absolute() { pb } else { base.join(pb) }
         };
         let cert = std::fs::read(risolvi(get("cert-server")?)).map_err(|e| e.to_string())?;
-        let anchor = TrustAnchor::from_bytes(
+        let anchor = ters_industry_proto::radice_da_bytes(
             &std::fs::read(risolvi(get("radice")?)).map_err(|e| e.to_string())?,
-        )
-        .map_err(|e| e.to_string())?;
+        )?;
         let crl = RevocationList::from_bytes(
             &std::fs::read(risolvi(get("revoche")?)).map_err(|e| e.to_string())?,
         )
@@ -118,6 +117,7 @@ struct Macchina {
 fn apri_macchina(usb: &Path, net: &Net) -> Result<Macchina, String> {
     let key = ters_industry_hwkey_client::sim::SimUsbKey::open_without_pin(usb)
         .map_err(|e| e.to_string())?;
+    ters_industry_proto::chiave_di_prova_ammessa(key.is_simulated())?;
     let cert = Certificate::from_bytes(
         &std::fs::read(key.cert_path()).map_err(|_| "certificato macchina assente")?,
     )

@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **1.7**
-Punto in corso: **C01**
-Prossima azione precisa: verificare se laboratorio e produzione sono già distinti.
+Ultimo punto finito: **C01**
+Punto in corso: **C17, C19, T10**
+Prossima azione precisa: verificare se ogni risposta vale solo per la sua richiesta.
 
 Niente segreti in questo file.
 
@@ -25,7 +25,7 @@ Niente segreti in questo file.
 | 1.5 | parziale | c3a21e7 | `biglietto_valido_passa`, `rifiuti_del_biglietto` | Biglietto cifrato e firmato, rifiuti di altro tecnico, riuso, chiave, copia e scadenza. Riavvio Windows vero e ripresa: gruppo `servizi` e collaudo. Senza `sim-usb` il biglietto resta spento |
 | 1.6 | parziale | | `combinazione_tenuta_due_secondi_ferma`, `combinazione_iniettata_non_ferma`, `comando_rifiutato` | Gli aiuti armano la combinazione fisica e chiedono ferma. Chiave tolta già vista dal servizio. Stop su UAC, oscuramento e rete assente: gruppo `servizi` e collaudo |
 | 1.7 | parziale | | `install_fuori_program_files_rifiuta` | Install rifiuta fuori Program Files e se mancano rete o aiuti. Remove ripristina SAS e toglie il biglietto. Gruppo `servizi` da rilanciare: dispatch ancora 403 |
-| C01 | da fare | | | |
+| C01 | fatto | | `radice_di_laboratorio_ammessa_in_laboratorio`, `radice_di_laboratorio_rifiutata_in_produzione`, `certificato_di_sviluppo_rifiutato_in_produzione` | Laboratorio in sviluppo e profilo `prova`; produzione in rilascio. Radice, certificati e chiavi di laboratorio rifiutati in produzione |
 | C17, C19, T10 | da fare | | | |
 | C21, C22, C23, T13 | da fare | | | |
 | C24 | da fare | | | |

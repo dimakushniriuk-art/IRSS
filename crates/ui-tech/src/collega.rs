@@ -30,6 +30,7 @@ pub struct OpenTech {
 /// Apre la chiave simulata senza PIN e verifica il certificato.
 pub fn open_tech(usb: &Path, net: &Net) -> Result<OpenTech, String> {
     let key = SimUsbKey::open_without_pin(usb).map_err(|e| e.to_string())?;
+    ters_industry_proto::chiave_di_prova_ammessa(key.is_simulated())?;
     let cert = Certificate::from_bytes(
         &std::fs::read(key.tech_cert_path())
             .map_err(|_| "the technician certificate is missing from the key")?,

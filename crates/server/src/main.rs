@@ -10,7 +10,7 @@ mod window;
 use std::process::ExitCode;
 use ters_industry_core_crypto::Signer;
 use ters_industry_proto::{
-    Certificate, NonceStore, QrPolicy, RevocationList, SignedQr, TrustAnchor,
+    Certificate, NonceStore, QrPolicy, RevocationList, SignedQr, radice_da_bytes,
 };
 
 const HELP: &str = "ters-industry-server: centralino (fase 0)
@@ -126,8 +126,7 @@ pub(crate) fn start_with_config(cfg: &config::Config, live: &window::Live) -> Re
         .ascolta
         .parse()
         .map_err(|_| "ascolta: indirizzo non valido")?;
-    let anchor = TrustAnchor::from_bytes(&std::fs::read(&cfg.radice).map_err(|e| e.to_string())?)
-        .map_err(|e| e.to_string())?;
+    let anchor = radice_da_bytes(&std::fs::read(&cfg.radice).map_err(|e| e.to_string())?)?;
     let crl = RevocationList::from_bytes(&std::fs::read(&cfg.revoche).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
     let mut broker = ters_industry_server::Broker::with_storage(anchor, crl, &cfg.dati, now()?)?;
@@ -330,9 +329,7 @@ fn start(args: &[String]) -> Result<(), String> {
         .parse()
         .map_err(|_| "--ascolta: indirizzo non valido")?;
     let out = need("--cert-server")?;
-    let anchor =
-        TrustAnchor::from_bytes(&std::fs::read(need("--radice")?).map_err(|e| e.to_string())?)
-            .map_err(|e| e.to_string())?;
+    let anchor = radice_da_bytes(&std::fs::read(need("--radice")?).map_err(|e| e.to_string())?)?;
     let crl_path = std::path::PathBuf::from(need("--revoche")?);
     let crl = RevocationList::from_bytes(&std::fs::read(&crl_path).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
@@ -514,11 +511,10 @@ fn dati_dir(args: &[String]) -> Result<std::path::PathBuf, String> {
 
 fn open_stored(args: &[String]) -> Result<ters_industry_server::Broker, String> {
     let dati = dati_dir(args)?;
-    let anchor = TrustAnchor::from_bytes(
+    let anchor = radice_da_bytes(
         &std::fs::read(opt(args, "--radice").ok_or("manca --radice")?)
             .map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     let crl = RevocationList::from_bytes(
         &std::fs::read(opt(args, "--revoche").ok_or("manca --revoche")?)
             .map_err(|e| e.to_string())?,
@@ -625,7 +621,7 @@ fn verify_qr(args: &[String]) -> Result<(), String> {
         .last()
         .filter(|_| args.len().is_multiple_of(2))
         .ok_or(HELP)?;
-    let anchor = TrustAnchor::from_bytes(&read("--radice")?).map_err(|e| e.to_string())?;
+    let anchor = radice_da_bytes(&read("--radice")?)?;
     let cert = Certificate::from_bytes(&read("--cert")?).map_err(|e| e.to_string())?;
     let crl = RevocationList::from_bytes(&read("--revoche")?).map_err(|e| e.to_string())?;
     let qr = SignedQr::parse(code).map_err(|e| e.to_string())?;
@@ -679,8 +675,7 @@ mod demo {
 
     pub fn run(args: &[String]) -> Result<(), String> {
         let ca = PathBuf::from(req(args, "--ca")?);
-        let anchor = TrustAnchor::from_bytes(&read(&ca.join("radice.anchor"))?)
-            .map_err(|e| e.to_string())?;
+        let anchor = radice_da_bytes(&read(&ca.join("radice.anchor"))?)?;
         let crl = RevocationList::from_bytes(&read(&ca.join("revoche.crl"))?)
             .map_err(|e| e.to_string())?;
         let requested = match opt(args, "--profilo").as_deref() {

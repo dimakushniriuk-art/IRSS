@@ -164,7 +164,7 @@ async fn run(args: &[String]) -> Result<(), String> {
     use ters_industry_hwkey_client::{HwKey, presence_check};
     use ters_industry_proto::{
         ApiRequest, ApiResponse, ApiState, Certificate, DecisionBody, FORMAT_VERSION, Profile,
-        RevocationList, SignedDecision, SignedQr, TrustAnchor,
+        RevocationList, SignedDecision, SignedQr,
     };
     use ters_industry_transport::client_api::{call, login, server_now};
     use ters_industry_transport::{PeerIdentity, RelayClient, Role};
@@ -235,7 +235,7 @@ async fn run(args: &[String]) -> Result<(), String> {
             ters_industry_chat::CHAT_LANGUAGES.join(", ")
         ));
     }
-    let anchor = TrustAnchor::from_bytes(&read("--radice")?).map_err(|e| e.to_string())?;
+    let anchor = ters_industry_proto::radice_da_bytes(&read("--radice")?)?;
     let crl = RevocationList::from_bytes(&read("--revoche")?).map_err(|e| e.to_string())?;
     let client = connect()?;
     let mut api = client.api().await.map_err(|e| e.to_string())?;

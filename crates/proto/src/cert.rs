@@ -14,6 +14,58 @@ pub enum Env {
     Prod,
 }
 
+/// Laboratorio se compilato per sviluppo; produzione nel rilascio.
+/// Il profilo `prova` eredita lo sviluppo, quindi resta laboratorio.
+pub fn ambiente_del_programma() -> Env {
+    if cfg!(debug_assertions) {
+        Env::Dev
+    } else {
+        Env::Prod
+    }
+}
+
+/// Testo IT e EN quando laboratorio e produzione non coincidono.
+pub fn testo_rifiuto_laboratorio() -> &'static str {
+    "TERS Industry: in produzione si rifiutano certificati e chiavi di laboratorio. / TERS Industry: production refuses laboratory certificates and keys."
+}
+
+/// La radice deve essere dell'ambiente atteso.
+pub fn radice_per_ambiente(anchor: &TrustAnchor, expected: Env) -> Result<(), ProtoError> {
+    if anchor.env != expected {
+        return Err(ProtoError::WrongEnv {
+            found: anchor.env,
+            expected,
+        });
+    }
+    Ok(())
+}
+
+/// La radice deve essere dell'ambiente di questo programma.
+pub fn radice_del_programma(anchor: &TrustAnchor) -> Result<(), ProtoError> {
+    radice_per_ambiente(anchor, ambiente_del_programma())
+}
+
+/// Legge la radice e la accetta solo per l'ambiente di questo programma.
+pub fn radice_da_bytes(bytes: &[u8]) -> Result<TrustAnchor, String> {
+    let anchor = TrustAnchor::from_bytes(bytes).map_err(|e| e.to_string())?;
+    radice_del_programma(&anchor).map_err(|_| testo_rifiuto_laboratorio().to_string())?;
+    Ok(anchor)
+}
+
+/// Una chiave simulata vale solo in laboratorio.
+pub fn chiave_di_prova_per_ambiente(simulated: bool, env: Env) -> Result<(), &'static str> {
+    if simulated && env == Env::Prod {
+        Err(testo_rifiuto_laboratorio())
+    } else {
+        Ok(())
+    }
+}
+
+/// Una chiave simulata vale solo se questo programma è di laboratorio.
+pub fn chiave_di_prova_ammessa(simulated: bool) -> Result<(), String> {
+    chiave_di_prova_per_ambiente(simulated, ambiente_del_programma()).map_err(str::to_string)
+}
+
 /// Tipo di titolare del certificato.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CertKind {

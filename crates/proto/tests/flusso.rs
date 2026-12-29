@@ -171,6 +171,41 @@ fn elenco_di_revoca_vecchio() {
 }
 
 #[test]
+fn radice_di_laboratorio_ammessa_in_laboratorio() {
+    let m = mondo();
+    assert!(radice_per_ambiente(&m.anchor, Env::Dev).is_ok());
+    assert!(chiave_di_prova_per_ambiente(true, Env::Dev).is_ok());
+    assert!(chiave_di_prova_per_ambiente(false, Env::Prod).is_ok());
+    assert!(radice_da_bytes(&m.anchor.to_bytes().unwrap()).is_ok());
+    assert_eq!(ambiente_del_programma(), Env::Dev);
+}
+
+#[test]
+fn radice_di_laboratorio_rifiutata_in_produzione() {
+    let m = mondo();
+    assert_eq!(
+        radice_per_ambiente(&m.anchor, Env::Prod),
+        Err(ProtoError::WrongEnv {
+            found: Env::Dev,
+            expected: Env::Prod
+        })
+    );
+    let prod = TrustAnchor::new(Env::Prod, &m.ca.public_key());
+    assert_eq!(
+        radice_per_ambiente(&prod, Env::Dev),
+        Err(ProtoError::WrongEnv {
+            found: Env::Prod,
+            expected: Env::Dev
+        })
+    );
+    assert_eq!(
+        chiave_di_prova_per_ambiente(true, Env::Prod),
+        Err(testo_rifiuto_laboratorio())
+    );
+    assert!(testo_rifiuto_laboratorio().contains("TERS Industry"));
+}
+
+#[test]
 fn certificato_di_sviluppo_rifiutato_in_produzione() {
     let m = mondo();
     let prod = TrustAnchor::new(Env::Prod, &m.ca.public_key());

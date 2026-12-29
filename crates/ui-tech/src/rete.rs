@@ -66,7 +66,7 @@ impl Net {
             server: server.to_owned(),
             cert_server: read(cert_server)?,
             proxy,
-            anchor: TrustAnchor::from_bytes(&read(radice)?).map_err(|e| e.to_string())?,
+            anchor: ters_industry_proto::radice_da_bytes(&read(radice)?)?,
             crl: RevocationList::from_bytes(&read(revoche)?).map_err(|e| e.to_string())?,
         })
     }

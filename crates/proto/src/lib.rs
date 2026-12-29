@@ -20,7 +20,11 @@ mod signed;
 pub use api::{
     ApiRequest, ApiResponse, ApiState, ConnectWait, PendingConnectView, PendingView, SecretCode,
 };
-pub use cert::{CertBody, CertKind, Certificate, Env, RevocationBody, RevocationList, TrustAnchor};
+pub use cert::{
+    CertBody, CertKind, Certificate, Env, RevocationBody, RevocationList, TrustAnchor,
+    ambiente_del_programma, chiave_di_prova_ammessa, chiave_di_prova_per_ambiente, radice_da_bytes,
+    radice_del_programma, radice_per_ambiente, testo_rifiuto_laboratorio,
+};
 pub use connect::{
     CodeBook, CodePart, CodePolicy, CodeRecord, CodeState, ConnectClaim, ConnectError, ConnectRole,
     ConsentGrant, LocalCheck, SecretBytes, local_challenge_ok,

@@ -610,10 +610,9 @@ pub async fn cli(args: &[String]) -> Result<(), String> {
         server: req("--server")?,
         cert_server: std::fs::read(req("--cert-server")?).map_err(|e| e.to_string())?,
         proxy: opt("--proxy"),
-        anchor: ters_industry_proto::TrustAnchor::from_bytes(
+        anchor: ters_industry_proto::radice_da_bytes(
             &std::fs::read(req("--radice")?).map_err(|e| e.to_string())?,
-        )
-        .map_err(|e| e.to_string())?,
+        )?,
         crl: ters_industry_proto::RevocationList::from_bytes(
             &std::fs::read(req("--revoche")?).map_err(|e| e.to_string())?,
         )

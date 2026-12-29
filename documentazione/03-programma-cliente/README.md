@@ -1,6 +1,6 @@
 # Programma del cliente
 
-`ters-industry-client` senza argomenti apre la finestra completa. Serve all’operatore davanti alla macchina: chiave valida, codice breve da dare all’assistenza, consenso completo o parziale, Termina. Senza chiave valida non appare nessuna finestra. Non c’è PIN.
+`ters-industry-client` senza argomenti apre la finestra completa. Serve all’operatore davanti alla macchina: chiave valida, codice breve da dare all’assistenza, consenso completo o parziale, Termina. Senza chiave valida non appare nessuna finestra. Non c’è PIN. In produzione TERS Industry rifiuta la radice e la chiave di laboratorio.
 
 Il programma usa il servizio solo se è installato e il tubo risponde. Senza servizio resta il blocco 1. Se il servizio c’è ma non risponde, l’accesso completo si nega. Con servizio verificato il cliente chiede «Avvia» al servizio, che accende la rete se la chiave è presente. Il codice arriva sul tubo chat; dopo il consenso la finestra di sessione mostra il nome del tecnico, la chat nei due sensi e End. I messaggi sul tubo hanno lunghezza davanti. Su questo percorso Annulla, End, la combinazione e la chiusura della finestra mandano «Ferma» al servizio; se il tubo non risponde, l’errore si vede. A fine assistenza, rifiuto o stop la rete si chiude, il codice si cancella e si può chiedere un codice nuovo.
 
@@ -36,7 +36,7 @@ Togliere la chiave del cliente chiude tutto, telefono compreso. Il cliente può 
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `657192eb01689fe34a1d849cb5790c66fed1001f7477f96a9213fe43d4d8ddb0`
+- Impronta dei sorgenti: `5c073d06300822c2db6961e7a0befe59fbc6a6c7f999b8849f91c5a69f681576`
 - Sorgenti: `crates/ui-client`
 - Programmi: `ters-industry-client`
 

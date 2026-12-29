@@ -62,6 +62,8 @@ pub trait HwKey: Signer {
 /// Più forte che leggere il numero di serie, che si può falsificare.
 pub fn presence_check(key: &dyn HwKey) -> Result<(), HwKeyError> {
     use ters_industry_core_crypto::{Domain, random_nonce};
+    ters_industry_proto::chiave_di_prova_ammessa(key.is_simulated())
+        .map_err(HwKeyError::Corrupt)?;
     if !key.is_present() {
         return Err(HwKeyError::NotPresent);
     }

@@ -48,7 +48,7 @@ impl Net {
             server: c.server.clone(),
             cert_server: read(&c.cert_server)?,
             proxy: c.proxy.clone(),
-            anchor: TrustAnchor::from_bytes(&read(&c.radice)?).map_err(|e| e.to_string())?,
+            anchor: ters_industry_proto::radice_da_bytes(&read(&c.radice)?)?,
             crl: RevocationList::from_bytes(&read(&c.revoche)?).map_err(|e| e.to_string())?,
         })
     }
