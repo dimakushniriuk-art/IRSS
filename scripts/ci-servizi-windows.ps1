@@ -21,9 +21,9 @@ Copy-Item "target\debug\ters-industry-rete.exe" $dest -Force
 Copy-Item "target\debug\ters-industry-aiuto.exe" $dest -Force
 Copy-Item "target\debug\ters-industry-aiuto-winlogon.exe" $dest -Force
 
-icacls $dest /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F" "Users:(OI)(CI)RX"
+icacls $dest /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F" "Users:(OI)(CI)RX" "NT SERVICE\ters-industry-rete:(OI)(CI)RX"
 icacls (Join-Path $dest "ters-industry-servizio.exe") /inheritance:r /grant:r "SYSTEM:F" "Administrators:F" "Users:RX"
-icacls (Join-Path $dest "ters-industry-rete.exe") /inheritance:r /grant:r "SYSTEM:F" "Administrators:F" "Users:RX"
+icacls (Join-Path $dest "ters-industry-rete.exe") /inheritance:r /grant:r "SYSTEM:F" "Administrators:F" "Users:RX" "NT SERVICE\ters-industry-rete:RX"
 icacls (Join-Path $dest "ters-industry-aiuto.exe") /inheritance:r /grant:r "SYSTEM:F" "Administrators:F" "Users:RX"
 icacls (Join-Path $dest "ters-industry-aiuto-winlogon.exe") /inheritance:r /grant:r "SYSTEM:F" "Administrators:F" "Users:RX"
 
@@ -155,7 +155,12 @@ try {
     }
     $esito = (Get-Content $fine -Raw).Trim()
     $log = Get-Content $logUser -Raw
-    if ($esito -ne "0") { throw "prova utente normale fallita: $esito" }
+    if ($esito -ne "0") {
+        sc.exe queryex ters-industry-rete | Out-Host
+        Get-Process ters-industry-rete -ErrorAction SilentlyContinue | Format-List Id,StartTime | Out-Host
+        icacls (Join-Path $dest "ters-industry-rete.exe") | Out-Host
+        throw "prova utente normale fallita: $esito"
+    }
     if ($log -notmatch "\\$user\s") { throw "la prova non girava come utente normale" }
     if ($log -notmatch "test result: ok\. [0-9]+ passed; 0 failed") { throw "prova utente normale senza esito ok" }
     Attendi-Rete-Ferma
