@@ -470,18 +470,27 @@ pub fn ferma_processo(pid: u32) -> Result<(), NtError> {
 
 /// Il programma del cliente chiede «ferma» sul tubo dedicato e aspetta OK.
 pub fn manda_ferma() -> Result<(), NtError> {
+    manda_sul_ferma(b"FERMA", "ferma senza OK")
+}
+
+/// Il programma del cliente chiede di avviare la rete, con chiave presente.
+pub fn manda_avvia() -> Result<(), NtError> {
+    manda_sul_ferma(b"AVVIA", "avvia senza OK")
+}
+
+fn manda_sul_ferma(msg: &[u8], senza_ok: &str) -> Result<(), NtError> {
     let mut ultimo = NtError::Windows("tubo ferma assente".into());
     for _ in 0..5 {
         match super::connetti_tubo(super::TUBO_FERMA) {
             Ok(tubo) => {
-                if let Err(e) = tubo.scrivi(b"FERMA") {
+                if let Err(e) = tubo.scrivi(msg) {
                     ultimo = e;
                 } else {
                     let mut buf = [0u8; 8];
                     match tubo.leggi_entro(&mut buf, std::time::Duration::from_secs(1)) {
                         Ok(n) if buf[..n].starts_with(b"OK") => return Ok(()),
                         Ok(_) => {
-                            ultimo = NtError::Windows("ferma senza OK".into());
+                            ultimo = NtError::Windows(senza_ok.into());
                         }
                         Err(e) => ultimo = e,
                     }

@@ -5,7 +5,7 @@
 //! Nomi dei tubi:
 //! - comandi rete/servizio: solo SYSTEM e `NT SERVICE\ters-industry-rete`
 //! - chat: stesso, testi già decifrati verso il cliente su un tubo a parte
-//! - stop: il cliente può chiedere solo «ferma»
+//! - stop: il cliente può chiedere «avvia» e «ferma»
 
 #![cfg_attr(not(windows), forbid(unsafe_code))]
 
@@ -164,8 +164,8 @@ mod win;
 #[cfg(windows)]
 pub use consenti_win::{
     EsitoClick, Processo, attendi_processo, chiedi_consenti, ferma_processo, integrita_alta,
-    integrita_corrente_alta, lancia_consenti_alto, manda_ferma, mostra_consenti, usb_da_cfg,
-    usb_macchina_presente,
+    integrita_corrente_alta, lancia_consenti_alto, manda_avvia, manda_ferma, mostra_consenti,
+    usb_da_cfg, usb_macchina_presente,
 };
 #[cfg(windows)]
 pub use win::{

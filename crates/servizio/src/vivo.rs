@@ -5,6 +5,7 @@ use crate::stop::{MotivoStop, applica_stop};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 static STOP: AtomicBool = AtomicBool::new(false);
+static AVVIA: AtomicBool = AtomicBool::new(false);
 static CONSENTI_PID: AtomicU32 = AtomicU32::new(0);
 static FASE: AtomicU32 = AtomicU32::new(0);
 
@@ -64,8 +65,24 @@ pub fn applica_stop_vivo(motivo: MotivoStop) -> Fase {
     nuova
 }
 
+/// Il cliente ha chiesto di avviare la rete.
+pub fn chiedi_avvio() {
+    AVVIA.store(true, Ordering::SeqCst);
+}
+
+/// Vero se c'è una richiesta di avvio ancora da servire.
+pub fn avvio_chiesto() -> bool {
+    AVVIA.load(Ordering::SeqCst)
+}
+
+/// La richiesta di avvio è stata presa in carico.
+pub fn avvio_preso() {
+    AVVIA.store(false, Ordering::SeqCst);
+}
+
 /// Azzera lo stop dopo essere tornati inerti, pronti a un nuovo giro.
 pub fn riarmo() {
     STOP.store(false, Ordering::SeqCst);
+    AVVIA.store(false, Ordering::SeqCst);
     set_fase(Fase::Inerte);
 }

@@ -239,10 +239,12 @@ mod windows_run {
             }
             usb_vista = usb_ora;
             if usb_ora
+                && ters_industry_servizio::avvio_chiesto()
                 && !ters_industry_servizio::stop_chiesto()
-                && ters_industry_servizio::fase() == ters_industry_servizio::Fase::Inerte
             {
+                let _ = avvia_rete();
                 ters_industry_servizio::set_fase(ters_industry_servizio::Fase::VerificaTecnico);
+                ters_industry_servizio::avvio_preso();
             }
             if ters_industry_servizio::stop_chiesto() {
                 let _ = ters_industry_servizio::applica_stop_vivo(
@@ -250,6 +252,7 @@ mod windows_run {
                 );
                 let _ = ferma_rete();
                 ters_industry_servizio::riarmo();
+                rete_vista = false;
             }
             match stato_rete() {
                 Some(true) => rete_vista = true,
@@ -278,6 +281,23 @@ mod windows_run {
             wait_hint: Duration::default(),
             process_id: None,
         })?;
+        Ok(())
+    }
+
+    fn avvia_rete() -> Result<(), String> {
+        let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
+            .map_err(|e| e.to_string())?;
+        let svc = manager
+            .open_service(
+                ters_industry_sessione_nt::NOME_SERVIZIO_RETE,
+                ServiceAccess::START | ServiceAccess::QUERY_STATUS,
+            )
+            .map_err(|e| e.to_string())?;
+        let s = svc.query_status().map_err(|e| e.to_string())?;
+        if s.current_state == ServiceState::Running {
+            return Ok(());
+        }
+        svc.start::<&str>(&[]).map_err(|e| e.to_string())?;
         Ok(())
     }
 

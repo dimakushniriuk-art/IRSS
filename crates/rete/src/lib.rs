@@ -20,6 +20,11 @@ pub fn pubblica_codice(code: &str) {
 pub fn pubblica_nome(nome: &str) {
     collega::pubblica_nome(nome);
 }
+
+/// A fine assistenza: codice e nome non restano sul tubo.
+pub fn cancella_pubblicazioni() {
+    collega::cancella_pubblicazioni();
+}
 pub use tecnico::{AttesiTecnico, NonceUsati, RichiestaTecnico, nome_da_certificato};
 
 use ters_industry_servizio::{Fase, rete_schermo_accesa, rete_verifica_ammessa};

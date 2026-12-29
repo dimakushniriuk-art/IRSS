@@ -94,6 +94,14 @@ fn esegui_consenti(nome: &str) -> bool {
     code == 0 && crate::accetta_consenti(&c)
 }
 
+fn usb_presente() -> bool {
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    let usb = ters_industry_sessione_nt::usb_da_cfg(&exe);
+    ters_industry_sessione_nt::usb_macchina_presente(usb.as_deref())
+}
+
 fn gestisci_ferma(chi: ters_industry_sessione_nt::Identita, msg: &[u8]) -> String {
     if !crate::ferma_dal_cliente_ammesso(chi) {
         return "NO".into();
@@ -102,6 +110,13 @@ fn gestisci_ferma(chi: ters_industry_sessione_nt::Identita, msg: &[u8]) -> Strin
         crate::chiedi_stop(crate::MotivoStop::Cliente);
         crate::applica_stop_vivo(crate::MotivoStop::Cliente);
         "OK".into()
+    } else if msg.starts_with(b"AVVIA") {
+        if usb_presente() && !crate::stop_chiesto() {
+            crate::chiedi_avvio();
+            "OK".into()
+        } else {
+            "NO".into()
+        }
     } else {
         "NO".into()
     }

@@ -65,6 +65,22 @@ fn processo_rete_non_apribile() {
     if !attivo() || std::env::var("TERS_CI_UTENTE").ok().as_deref() != Some("1") {
         return;
     }
+    let _ = ters_industry_sessione_nt::manda_avvia();
+    let inizio = std::time::Instant::now();
+    loop {
+        let q = std::process::Command::new("sc")
+            .args(["query", "ters-industry-rete"])
+            .output()
+            .expect("sc query");
+        let t = String::from_utf8_lossy(&q.stdout);
+        if t.contains("RUNNING") {
+            break;
+        }
+        if inizio.elapsed() > std::time::Duration::from_secs(15) {
+            panic!("rete non avviata su richiesta: {t}");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
     let out = std::process::Command::new("sc")
         .args(["queryex", "ters-industry-rete"])
         .output()

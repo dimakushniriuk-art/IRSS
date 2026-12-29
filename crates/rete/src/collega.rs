@@ -509,6 +509,15 @@ pub fn pubblica_codice(code: &str) {
     }
 }
 
+/// Toglie codice e nome a fine assistenza.
+pub fn cancella_pubblicazioni() {
+    #[cfg(all(windows, feature = "sim-usb"))]
+    {
+        *CODICE.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *NOME.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+}
+
 /// Nome verificato del tecnico, sul tubo chat come tipo a parte.
 pub fn pubblica_nome(nome: &str) {
     #[cfg(all(windows, feature = "sim-usb"))]

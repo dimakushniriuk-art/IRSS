@@ -15,7 +15,8 @@ pub use stato::{
 };
 pub use stop::{MotivoStop, applica_stop, dopo_stop_sas_negato};
 pub use vivo::{
-    applica_stop_vivo, chiedi_stop, fase, riarmo, set_consenti_pid, set_fase, stop_chiesto,
+    applica_stop_vivo, avvio_chiesto, avvio_preso, chiedi_avvio, chiedi_stop, fase, riarmo,
+    set_consenti_pid, set_fase, stop_chiesto,
 };
 
 /// Nome del servizio Windows (senza spazi).
@@ -59,7 +60,7 @@ pub fn comando_schermo_ammesso(chi: Identita) -> bool {
     accetta_comando(chi, ComandoTubo::Altro)
 }
 
-/// «Ferma» dal programma del cliente è l'unico comando che il servizio gli prende.
+/// «Avvia» e «Ferma» dal programma del cliente sono i soli comandi che il servizio gli prende.
 pub fn ferma_dal_cliente_ammesso(chi: Identita) -> bool {
     accetta_comando(chi, ComandoTubo::Ferma)
 }

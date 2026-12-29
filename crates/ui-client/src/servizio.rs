@@ -68,6 +68,7 @@ pub fn attendi_codice_e_chat(
     use ters_industry_ui_common::ChatAction;
 
     send(WindowUpdate::Online);
+    ters_industry_sessione_nt::manda_avvia().map_err(|e| e.to_string())?;
     let mut tubo = None;
     for _ in 0..150 {
         if stop.load(Ordering::Relaxed) {

@@ -238,10 +238,20 @@ mod windows_run {
                     &|nome| ters_industry_sessione_nt::chiedi_consenti(nome).unwrap_or(false),
                 ));
             }
+            ters_industry_rete::cancella_pubblicazioni();
         });
-        let _ = rx.recv();
+        loop {
+            if rx.try_recv().is_ok() {
+                break;
+            }
+            if lavoro.is_finished() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
         stop.store(true, std::sync::atomic::Ordering::SeqCst);
         let _ = lavoro.join();
+        ters_industry_rete::cancella_pubblicazioni();
         stato.set_service_status(ServiceStatus {
             service_type: TIPO,
             current_state: ServiceState::Stopped,

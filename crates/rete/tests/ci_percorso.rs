@@ -40,6 +40,51 @@ mod percorso {
         assembla.prossimo().unwrap()
     }
 
+    async fn attendi_tubo_chat() -> Tubo {
+        let mut ultimo = None;
+        for _ in 0..80 {
+            match connetti_tubo(TUBO_CHAT) {
+                Ok(t) => {
+                    ultimo = Some(t);
+                    break;
+                }
+                Err(_) => tokio::time::sleep(Duration::from_millis(250)).await,
+            }
+        }
+        ultimo.expect("tubo chat del servizio rete")
+    }
+
+    async fn attendi_codice(tubo: &Tubo) -> String {
+        let mut assembla = AssemblaTubo::default();
+        for _ in 0..80 {
+            if let Some((tipo, payload)) = leggi_msg(tubo, &mut assembla)
+                && tipo == MSG_CODICE
+            {
+                return String::from_utf8_lossy(&payload).trim().to_string();
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+        String::new()
+    }
+
+    fn attendi_rete_ferma() {
+        let inizio = Instant::now();
+        loop {
+            let out = std::process::Command::new("sc")
+                .args(["query", "ters-industry-rete"])
+                .output()
+                .unwrap();
+            let testo = String::from_utf8_lossy(&out.stdout);
+            if testo.contains("STOPPED") {
+                return;
+            }
+            if inizio.elapsed() > Duration::from_secs(20) {
+                panic!("rete non spenta dopo Ferma: {testo}");
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+    }
+
     fn attendi_file(path: &Path, secs: u64) {
         let inizio = Instant::now();
         while !path.is_file() {
@@ -207,33 +252,22 @@ mod percorso {
         std::fs::write(scambio().join("broker-pronto"), b"1").unwrap();
         attendi_file(&scambio().join("rete-riavviata"), 60);
 
-        let tubo = {
-            let mut ultimo = None;
-            for _ in 0..80 {
-                match connetti_tubo(TUBO_CHAT) {
-                    Ok(t) => {
-                        ultimo = Some(t);
-                        break;
-                    }
-                    Err(_) => tokio::time::sleep(Duration::from_millis(250)).await,
-                }
-            }
-            ultimo.expect("tubo chat del servizio rete")
-        };
-        let mut code = String::new();
-        let mut assembla = AssemblaTubo::default();
-        for _ in 0..80 {
-            if let Some((tipo, payload)) = leggi_msg(&tubo, &mut assembla)
-                && tipo == MSG_CODICE
-            {
-                code = String::from_utf8_lossy(&payload).trim().to_string();
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(250)).await;
-        }
+        ters_industry_sessione_nt::manda_avvia().expect("avvia prima assistenza");
+        let tubo = attendi_tubo_chat().await;
+        let code1 = attendi_codice(&tubo).await;
         assert!(
-            !code.is_empty(),
+            !code1.is_empty(),
             "il codice della rete deve arrivare sul tubo chat"
+        );
+        drop(tubo);
+        ters_industry_sessione_nt::manda_ferma().expect("ferma prima assistenza");
+        attendi_rete_ferma();
+        ters_industry_sessione_nt::manda_avvia().expect("avvia seconda assistenza");
+        let tubo = attendi_tubo_chat().await;
+        let code = attendi_codice(&tubo).await;
+        assert!(
+            !code.is_empty() && code != code1,
+            "dopo lo stop deve nascere un codice nuovo: {code1} poi {code}"
         );
         std::fs::write(scambio().join("codice-visto"), code.as_bytes()).unwrap();
 
