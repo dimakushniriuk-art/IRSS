@@ -33,8 +33,8 @@ pub struct ClientShared {
     pub pending: Option<ters_industry_proto::PendingView>,
     /// Risposta all'invito, con la richiesta che il cliente aveva davanti.
     pub invite_answer: Option<(ters_industry_proto::PendingView, bool)>,
-    /// Azione dell'operatore sulla barra partecipanti.
-    pub party_click: Option<PartyClick>,
+    /// Azioni dell'operatore sulla barra, nell'ordine in cui sono state premute.
+    pub party_clicks: Vec<PartyClick>,
     /// Canali dei tecnici invitati.
     pub hub: Option<crate::session::GuestHub>,
     /// Comandi di sessione applicati (video, privacy, mouse locale, file).
@@ -105,6 +105,11 @@ pub struct SessionView {
     seen_party: Vec<String>,
     /// Avviso del tecnico appena entrato: nome, azienda, presenti.
     join_notice: Option<(String, String, usize)>,
+    /// Esiti delle rimozioni, ciascuno con il proprio numero.
+    party_notes: Vec<String>,
+    party_op: u32,
+    /// Persone già tolte su questo PC, anche se il centralino non ha ancora risposto.
+    kicked: Vec<String>,
 }
 
 /// Scelta nella scheda del cellulare.
@@ -162,6 +167,9 @@ impl SessionView {
             ferma_errore: None,
             seen_party: Vec::new(),
             join_notice: None,
+            party_notes: Vec::new(),
+            party_op: 0,
+            kicked: Vec::new(),
         }
     }
 
@@ -587,7 +595,16 @@ impl SessionView {
             });
 
         // Il lucchetto è già tenuto: un secondo `lock` sulla stessa Mutex blocca la finestra.
-        if let Some(party) = shared.party.clone() {
+        if let Some(mut party) = shared.party.clone() {
+            party
+                .participants
+                .retain(|p| !self.kicked.iter().any(|n| n == &p.name));
+            self.kicked.retain(|n| {
+                shared
+                    .party
+                    .as_ref()
+                    .is_some_and(|p| p.participants.iter().any(|x| x.name == *n))
+            });
             let names: Vec<String> = party.participants.iter().map(|p| p.name.clone()).collect();
             if self.seen_party.is_empty() {
                 self.seen_party = names.clone();
@@ -605,7 +622,14 @@ impl SessionView {
                 // potrebbe essere suo.
                 let click = ui
                     .add_enabled_ui(!locked, |ui| {
-                        ters_industry_ui_common::party::bar(ui, &party, true, &self.info.machine)
+                        ters_industry_ui_common::party::bar(
+                            ui,
+                            &party,
+                            true,
+                            &self.info.machine,
+                            &self.t,
+                            &self.info.technician,
+                        )
                     })
                     .inner;
                 if let Some(click) = click {
@@ -618,14 +642,33 @@ impl SessionView {
                             self.set_control(false);
                         }
                         PartyClick::Kick(who) => {
+                            let before = party.participants.len();
                             let guest = shared.hub.as_ref().is_some_and(|h| h.kick(who));
-                            if !guest && *who == self.info.technician {
+                            if guest {
+                                if !self.kicked.iter().any(|n| n == who) {
+                                    self.kicked.push(who.clone());
+                                    self.party_op += 1;
+                                    let left = before.saturating_sub(1);
+                                    self.party_notes.push(format!(
+                                        "{} · {}",
+                                        self.party_op,
+                                        testi::f2(self.t.rimosso_uno, who, left)
+                                    ));
+                                }
+                            } else if *who == self.info.technician {
                                 self.end();
                             }
                         }
                         _ => {}
                     }
-                    shared.party_click = Some(click);
+                    shared.party_clicks.push(click);
+                }
+            });
+        }
+        if !self.party_notes.is_empty() {
+            egui::Panel::top("esito-partecipanti").show(ui, |ui| {
+                for note in &self.party_notes {
+                    ui.label(format!("{note} · {}", self.t.attesa_locale));
                 }
             });
         }

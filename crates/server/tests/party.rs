@@ -342,6 +342,18 @@ fn due_tecnici_insieme_e_caccia() {
         m.broker.authorize_join(&child, 2, &tc, NOW + 14),
         Err(BrokerError::JoinDenied)
     );
+    let again = m
+        .broker
+        .party_action(
+            &mt,
+            &id,
+            PartyOp::Kick {
+                who: "Luca Bianchi".into(),
+            },
+            NOW + 15,
+        )
+        .unwrap();
+    assert_eq!(again.participants.len(), 1);
 }
 
 #[test]

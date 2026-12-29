@@ -638,9 +638,9 @@ async fn party_round(
     };
 
     // Prima ciò che ha premuto il cliente, poi l'elenco aggiornato.
-    let (answer, click) = shared
+    let (answer, clicks) = shared
         .lock()
-        .map(|mut s| (s.invite_answer.take(), s.party_click.take()))
+        .map(|mut s| (s.invite_answer.take(), std::mem::take(&mut s.party_clicks)))
         .unwrap_or_default();
     if let Some((view, accept)) = answer {
         ters_industry_hwkey_client::presence_check(&p.id.key).map_err(|e| e.to_string())?;
@@ -671,24 +671,30 @@ async fn party_round(
             Err(e) => say(format!("{} did not join: {e}", view.technician)),
         }
     }
-    let op = match click {
-        Some(PartyClick::Revoke) => Some(ters_industry_proto::PartyOp::RevokeCommand),
-        Some(PartyClick::Kick(who)) => Some(ters_industry_proto::PartyOp::Kick { who }),
-        Some(PartyClick::Grant(to)) => Some(ters_industry_proto::PartyOp::GrantCommand { to }),
-        _ => None,
-    };
-    if let Some(op) = op
-        && let Err(e) = call(
-            api,
-            &ApiRequest::PartyAction {
-                token,
-                session_id,
-                op,
-            },
-        )
-        .await
-    {
-        say(format!("The broker did not apply the change: {e}"));
+    #[cfg(feature = "sim-usb")]
+    if !clicks.is_empty() && std::env::var_os("TERS_INDUSTRY_PROVA_PARTY_LENTA").is_some() {
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    }
+    for click in clicks {
+        let op = match click {
+            PartyClick::Revoke => Some(ters_industry_proto::PartyOp::RevokeCommand),
+            PartyClick::Kick(who) => Some(ters_industry_proto::PartyOp::Kick { who }),
+            PartyClick::Grant(to) => Some(ters_industry_proto::PartyOp::GrantCommand { to }),
+            _ => None,
+        };
+        if let Some(op) = op
+            && let Err(e) = call(
+                api,
+                &ApiRequest::PartyAction {
+                    token,
+                    session_id,
+                    op,
+                },
+            )
+            .await
+        {
+            say(format!("The broker did not apply the change: {e}"));
+        }
     }
 
     if let ApiResponse::Party(party) =

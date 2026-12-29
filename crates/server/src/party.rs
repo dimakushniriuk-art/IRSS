@@ -397,7 +397,8 @@ impl Broker {
                 }
                 let target = target.clone();
                 let Some(session_id) = self.member_session(&room_id, &target) else {
-                    return self.fail(now, "comando", BrokerError::NotInRoom);
+                    // Già tolto su questo PC: la seconda richiesta non annulla la prima.
+                    return self.party_view(&room_id);
                 };
                 self.shut(&session_id, now);
                 self.record(now, format!("l'operatore caccia {target} dalla sessione"));

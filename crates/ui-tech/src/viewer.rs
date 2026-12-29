@@ -1007,8 +1007,14 @@ impl Viewer {
                             14.0,
                         ));
                         if let Some(party) = &party {
-                            party_click =
-                                ters_industry_ui_common::party::bar(ui, party, false, &me);
+                            party_click = ters_industry_ui_common::party::bar(
+                                ui,
+                                party,
+                                false,
+                                &me,
+                                &ters_industry_ui_common::testi::ui("en"),
+                                "",
+                            );
                         }
                         if let Some(code) = &invite {
                             ui.label(format!("Invite code: {code}"));

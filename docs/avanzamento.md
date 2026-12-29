@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **C28**
+Ultimo punto finito: **C31**
 Punto in corso: **6.2**
-Prossima azione precisa: scheda C30, rimuovere un invitato senza chiudere tutti.
+Prossima azione precisa: schede C34–C37, file concessi, trascinamento, invii falliti e cartella.
 
 Niente segreti in questo file.
 
@@ -78,7 +78,9 @@ Niente segreti in questo file.
 | C26 | fatto | | finestra su Xvfb, chat aperta | In alto e sulla barra: «Blocca comandi» e «Termina assistenza». Il blocco col mouse e da tastiera lascia lo schermo. Termina da tastiera chiude subito, senza conferma |
 | C27 | fatto | | `input_guasto_non_apre_il_dispositivo`; finestra su Xvfb | Apertura del dispositivo fallita: permesso concesso, dispositivo non disponibile, ultimo errore. Nessun indicatore di comando acceso. Schermo e Termina restano. Il tecnico vede lo stesso avviso, senza «Ask for control». Sessione normale: i comandi si accendono ancora |
 | C28 | fatto | | finestra su Xvfb, due tecnici | Con Elena collegata, l’ingresso di Bruno mostra «Bruno L di tecnico è entrato. Ci sono 2 persone collegate.» Elena resta. Il secondo tecnico entra senza un nuovo consenso, come deciso il 26/12 |
-| 6.2 | in corso | | | Restano C30, C31, C34–C37, C40, C41, C43–C46, C48–C51, C53 |
+| C30 | fatto | | finestra su Xvfb, tre persone | Elena ha «Termina per tutti (3)»; Bruno e Carla hanno «Rimuovi questa persona». Togliere Bruno lascia Elena e Carla. Togliere Carla lascia Elena. «Termina per tutti (1)» chiude la sessione |
+| C31 | fatto | | `due_tecnici_insieme_e_caccia`; finestra su Xvfb con azione ritardata | Due rimozioni rapide: note 1 e 2 distinte. L’elenco locale toglie subito la persona. Dopo il ritardo cliente ed Elena vedono solo Elena. Un secondo Kick sulla stessa persona restituisce l’elenco attuale |
+| 6.2 | in corso | | | Restano C34–C37, C40, C41, C43–C46, C48–C51, C53 |
 | 6.3 | da fare | | | T05–T09, T11, T12, T17–T24, T26, T27, T29, T30, T32, T35–T39, T41–T46 |
 | 6.4 | da fare | | | B08, B09, B11–B13, B16–B19, B23–B31, B33, B34, B39, B42–B45, B49, B50 |
 | 7.1 | da fare | | | |

@@ -4,6 +4,12 @@ Sul nuovo collegamento, dopo il primo tecnico il cliente registra subito un codi
 
 Il vecchio invito testuale è rifiutato. Il secondo tecnico entra con un codice nuovo, senza un nuovo clic del cliente.
 
+Sulla barra del cliente il primo tecnico ha «Termina per tutti» con il numero di persone collegate. Ogni altro tecnico ha «Rimuovi questa persona». Togliere un invitato lascia gli altri. Termina per tutti chiude l’assistenza, senza una conferma in più. Ogni rimozione lascia una nota numerata. La persona tolta sparisce subito da questo PC. Se due rimozioni partono vicine, ciascuna ha il proprio esito e alla fine l’elenco è lo stesso sul cliente e sul tecnico rimasto.
+
+![Barra con tre persone](rimozione-e-chiusura.png)
+
+![Due rimozioni numerate](due-rimozioni.png)
+
 ## Schermate
 
 I partecipanti del tecnico stanno nella colonna della chat (`Participants`, Release, Invite colleague).
@@ -28,7 +34,7 @@ Due tecnici insieme, con codice di invito e schermo del cliente. La schermata so
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `c8883f590875a4a09aeff0c52ee24516148ee52a82b50904f34282cfcfae52b3`
+- Impronta dei sorgenti: `c1e0938f0b86442a9e77bce52367441f180364616d78053633835fdda05bf8ed`
 - Sorgenti: `crates/server`, `crates/ui-common`, `crates/ui-tech`, `crates/ui-client`
 - Programmi: `ters-industry-technician`, `ters-industry-client`
 
