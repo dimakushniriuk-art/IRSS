@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **0.4**
-Punto in corso: **0.1 prova GitHub**
-Prossima azione precisa: push su `cursor/blocco-2`, verificare che partano solo i controlli leggeri, poi lanciare a mano `servizi` e `pacchetto`.
+Ultimo punto finito: **1.0**
+Punto in corso: **1.1**
+Prossima azione precisa: aiuto elevato dopo Consenti completo; comandi solo dalla rete, formato fisso.
 
 Niente segreti in questo file.
 
@@ -13,11 +13,11 @@ Niente segreti in questo file.
 | 2D CI servizi | parziale | 1171d4b | CI #224 servizi rossa su `feb1feed` | Consenti a integrità alta; FindWindow non vedeva la finestra. Correzione locale, gruppo `servizi` da rilanciare |
 | 2D C1E.6 clic vero | serve Dima | | | Collaudo sul PC |
 | 2D C1E.3 tocco | serve Dima | | | Se il tocco è marcato iniettato, annotare; non si indebolisce il rifiuto |
-| 0.1 | parziale | a908383 | locale: file CI scritto | Prova GitHub dopo il push: solo controlli leggeri; `servizi` a mano |
+| 0.1 | parziale | a908383 | CI #225 su `94ca7fd`: solo `leggeri` verde; check, servizi, telefono, traduzione, pacchetto saltati | `servizi` a mano: dispatch HTTP 403, da rilanciare |
 | 0.2 | parziale | f3790f2 | `senza_cartella_modelli_il_traduttore_resta_spento` | Pacchetto Windows senza modelli da creare con gruppo `pacchetto` |
 | 0.3 | fatto | 668f20a | `cmp` AGENTS/CLAUDE, controllo nome | `unsafe` solo in `sessione-nt` |
-| 0.4 | fatto | | formato, clippy e test del tecnico; controlli nome, PIN e documentazione | Questo file |
-| 1.0 | da fare | | | |
+| 0.4 | fatto | 94ca7fd | formato, clippy e test del tecnico; controlli nome, PIN e documentazione | Questo file |
+| 1.0 | parziale | | `consenti_secs_predefinito_e_modificabile`; clippy `sessione-nt`; check Windows GNU | Codice, Consenti alto, chat, stop e seconda assistenza già nel programma. Attesa Consenti 120 s, `consenti-secs` 30–600. Finestra Windows da ripassare con `servizi` |
 | 1.1 | da fare | | | |
 | 1.2 | da fare | | | |
 | 1.3 | da fare | | | |
@@ -88,4 +88,6 @@ Niente segreti in questo file.
 
 ## Punti bloccati
 
-Nessuno.
+| Punto | Errore | Tentativi | Ipotesi rimasta | Che cosa servirebbe |
+|---|---|---|---|---|
+| 0.1 dispatch `servizi` | HTTP 403 Resource not accessible by integration | 2 | il token dell'integrazione non può avviare workflow a mano | permesso di dispatch, oppure Dima lancia il gruppo |

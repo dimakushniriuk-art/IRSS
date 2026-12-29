@@ -6,7 +6,7 @@ I tubi accettano i comandi solo da SYSTEM e da `NT SERVICE\ters-industry-rete`. 
 
 `install` rifiuta se l’eseguibile non è in Program Files, o se il file o la cartella sono scrivibili da qualcuno diverso da SYSTEM, Administrators e TrustedInstaller. Vale per il servizio e per la rete.
 
-Dopo la verifica, `ters-industry-rete` chiede Consenti al servizio. Il servizio apre la finestra nella sessione dell’utente, con il token dell’utente portato a integrità alta, senza privilegi di amministratore. Senza quel token il processo resta medio e il consenso è negato. L’origine del clic o del tasto si legge con `GetCurrentInputMessageSource`. Un’origine non hardware si rifiuta. La richiesta scade dopo 60 secondi. Uno stop durante l’attesa vince.
+Dopo la verifica, `ters-industry-rete` chiede Consenti al servizio. Il servizio apre la finestra nella sessione dell’utente, con il token dell’utente portato a integrità alta, senza privilegi di amministratore. Senza quel token il processo resta medio e il consenso è negato. L’origine del clic o del tasto si legge con `GetCurrentInputMessageSource`. Un’origine non hardware si rifiuta. La richiesta scade dopo 2 minuti; `consenti-secs` in `ters-industry-servizio.cfg` la cambia, tra 30 e 600. Uno stop durante l’attesa vince.
 
 Il servizio guida le fasi Inerte, VerificaTecnico e ConsensoCompleto. Consenti vale solo in VerificaTecnico. Chiave tolta e «Ferma» del cliente chiudono rete e finestra e riportano a Inerte. Dopo uno stop si può ricominciare con una nuova richiesta «avvia» e un codice nuovo.
 
@@ -26,7 +26,7 @@ La finestra Consenti (Allow / Deny, nome dal certificato) si apre dal servizio. 
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `4698b200ae416479516e74fb5d02315d8a5f178f36193088b25926530f8ee9dc`
+- Impronta dei sorgenti: `bb9bd1c1e14888b2792eed5e3d61c45780476e68cbadb439afeb297397ae5f59`
 - Sorgenti: `crates/servizio`, `crates/rete`, `crates/sessione-nt`
 - Programmi: `ters-industry-servizio`, `ters-industry-rete`
 

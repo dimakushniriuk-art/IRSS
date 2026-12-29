@@ -274,7 +274,11 @@ pub fn mostra_consenti(nome: &str) -> Result<EsitoClick, NtError> {
         );
         let _ = ShowWindow(hwnd, SW_SHOW);
     }
-    let fine = Instant::now() + Duration::from_secs(60);
+    let secs = std::env::current_exe()
+        .ok()
+        .map(|e| super::consenti_secs_da_cfg(&e))
+        .unwrap_or(super::CONSENTI_SECS_PREDEFINITO);
+    let fine = Instant::now() + Duration::from_secs(secs);
     let mut msg = MSG::default();
     loop {
         if Instant::now() >= fine {

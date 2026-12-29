@@ -32,6 +32,47 @@ pub const TUBO_FERMA: &str = r"\\.\pipe\TERS-Industry-ferma";
 /// Tubo chat, solo testo.
 pub const TUBO_CHAT: &str = r"\\.\pipe\TERS-Industry-chat";
 
+/// Attesa predefinita della finestra Consenti, in secondi.
+pub const CONSENTI_SECS_PREDEFINITO: u64 = 120;
+/// Minimo e massimo di `consenti-secs`.
+pub const CONSENTI_SECS_MIN: u64 = 30;
+/// Massimo di `consenti-secs`.
+pub const CONSENTI_SECS_MAX: u64 = 600;
+
+/// Legge `consenti-secs` dal testo del file di configurazione.
+/// Valore assente, non numerico o fuori intervallo: 120 secondi.
+pub fn consenti_secs_da_testo(testo: &str) -> u64 {
+    for line in testo.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let Some(v) = line.strip_prefix("consenti-secs") else {
+            continue;
+        };
+        let v = v.trim().trim_start_matches('=').trim();
+        if let Ok(n) = v.parse::<u64>()
+            && (CONSENTI_SECS_MIN..=CONSENTI_SECS_MAX).contains(&n)
+        {
+            return n;
+        }
+        return CONSENTI_SECS_PREDEFINITO;
+    }
+    CONSENTI_SECS_PREDEFINITO
+}
+
+/// Secondi di attesa Consenti dal file accanto all'eseguibile.
+pub fn consenti_secs_da_cfg(exe: &std::path::Path) -> u64 {
+    let Some(dir) = exe.parent() else {
+        return CONSENTI_SECS_PREDEFINITO;
+    };
+    let cfg = dir.join("ters-industry-servizio.cfg");
+    match std::fs::read_to_string(cfg) {
+        Ok(t) => consenti_secs_da_testo(&t),
+        Err(_) => CONSENTI_SECS_PREDEFINITO,
+    }
+}
+
 /// Firma nei messaggi mouse di tocco o penna (`GetMessageExtraInfo`).
 pub const MI_WP_SIGNATURE: u32 = 0xFF51_5700;
 
@@ -251,5 +292,27 @@ mod tests {
         assert!(tocco_da_extra(0xFF51_5700));
         assert!(!tocco_da_extra(0));
         assert!(!tocco_da_extra(1));
+    }
+
+    #[test]
+    fn consenti_secs_predefinito_e_modificabile() {
+        assert_eq!(consenti_secs_da_testo(""), CONSENTI_SECS_PREDEFINITO);
+        assert_eq!(
+            consenti_secs_da_testo("usb = C:\\chiave\n"),
+            CONSENTI_SECS_PREDEFINITO
+        );
+        assert_eq!(consenti_secs_da_testo("consenti-secs = 180\n"), 180);
+        assert_eq!(
+            consenti_secs_da_testo("consenti-secs = 10\n"),
+            CONSENTI_SECS_PREDEFINITO
+        );
+        assert_eq!(
+            consenti_secs_da_testo("consenti-secs = 900\n"),
+            CONSENTI_SECS_PREDEFINITO
+        );
+        assert_eq!(
+            consenti_secs_da_testo("consenti-secs = abc\n"),
+            CONSENTI_SECS_PREDEFINITO
+        );
     }
 }
