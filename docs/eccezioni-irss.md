@@ -3,12 +3,6 @@
 IRSS è il vecchio nome. Il prodotto si chiama **TERS Industry**.
 Fuori da questo elenco la CI (`scripts/controlla-nome.py`) fallisce.
 
-## Prefissi consentiti ovunque
-
-- `IRSS1-` — vecchio codice QR di assistenza (fase 7)
-- `IRSSJ-` — vecchio invito collega (fase 7)
-- `irss1-` — stesso prefisso, minuscolo, solo nella lettura del QR
-
 ## URL di CI vecchie
 
 - `github.com/dimakushniriuk-art/IRSS`

@@ -72,7 +72,10 @@ fn qr_alterato_mai_accettato() {
     let qr = SignedQr::create("MAC-0001", NOW, 600, &cliente).unwrap();
     let text = qr.to_text().unwrap();
     assert!(SignedQr::parse(&text).is_err(), "vecchio codice accettato");
-    for (i, _) in text.char_indices().skip("IRSS1-".len()) {
+    for (i, _) in text
+        .char_indices()
+        .skip(ters_industry_proto::TEXT_PREFIX.len())
+    {
         for c in ['A', 'B', 'Z', '2', '7', 'Q'] {
             let mut t: Vec<char> = text.chars().collect();
             t[i] = c;

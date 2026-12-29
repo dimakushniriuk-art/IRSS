@@ -34,7 +34,7 @@ pub fn invite_from_ctrl(bytes: &[u8]) -> Option<String> {
 }
 
 /// Prefisso del codice di invito (testo).
-pub const INVITE_PREFIX: &str = "IRSSJ-";
+pub const INVITE_PREFIX: &str = "OLDJ-";
 
 /// Un partecipante visto da macchina, tecnici e console.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -98,7 +98,7 @@ pub enum PartyOp {
     },
 }
 
-/// Codifica un invito in testo `IRSSJ-…`.
+/// Codifica un invito nel vecchio testo. Il testo non si legge più.
 pub fn invite_to_text(id: &[u8; 16]) -> String {
     format!("{INVITE_PREFIX}{}", data_encoding::BASE32_NOPAD.encode(id))
 }

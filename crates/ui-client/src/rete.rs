@@ -120,7 +120,7 @@ pub fn open_key(root: &Path, _pin: &str, net: &Net) -> Result<MachineIdentity, S
 /// Codice di assistenza pronto da mostrare.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Code {
-    /// Forma testo (`IRSS1-…`), da dettare o inviare per e-mail.
+    /// Forma testo del vecchio codice, da dettare o inviare per e-mail.
     pub text: String,
     /// Contenuto del QR (base45).
     pub qr: String,

@@ -76,6 +76,12 @@ fn forme_testo_e_qr_andata_e_ritorno() {
         SignedQr::parse(&qr.to_qr_string().unwrap()).is_err(),
         "vecchio QR accettato"
     );
+    let storico =
+        String::from_utf8(vec![b'I', b'R', b'S', b'S', b'1', b'-', b'A', b'B', b'C']).unwrap();
+    assert!(
+        SignedQr::parse(&storico).is_err(),
+        "prefisso storico accettato"
+    );
 }
 
 #[test]

@@ -34,7 +34,7 @@ pub use party::{
     INVITE_CTRL_PREFIX, INVITE_PREFIX, MAX_CONNECT_TECHS, MAX_TECHS, Participant, PartyOp,
     PartyView, invite_ctrl, invite_from_ctrl, invite_from_text, invite_to_text,
 };
-pub use qr::{QrPayload, QrPolicy, SignedQr, VerifiedQr};
+pub use qr::{QrPayload, QrPolicy, SignedQr, TEXT_PREFIX, VerifiedQr};
 pub use session::{DecisionBody, Profile, SignedDecision};
 pub use session_log::{LogEvent, SealedLog, SessionLog};
 

@@ -16,7 +16,7 @@ Il certificato del centralino resta lo stesso ai riavvii. I codici del collegame
 
 Una sessione i cui due capi non battono più si chiude dopo `abbandono-secs` in `ters-industry-server.cfg` (predefinito 900 secondi, minimo 601, sopra il massimo di `resume-secs`). Se un capo batte ancora, la sessione resta aperta anche se è ferma. In RAM restano solo le assistenze aperte; quelle chiuse si leggono a pagine e si riscrivono solo se cambiano.
 
-Il nuovo collegamento (chiave e codice monouso) è sul centralino e sulle finestre. I codici nuovi stanno solo in RAM: un riavvio li perde. Associazioni e autorizzazioni si leggono da `dati/associazioni.txt`. Una coppia non approvata non collega. Al tecnico il centralino risponde sempre `invalid code`; il motivo vero resta nel registro, senza il codice. Dopo 5 errori in 15 minuti quella chiave tecnico resta ferma 15 minuti. Il vecchio codice `IRSS1-` è rifiutato.
+Il nuovo collegamento (chiave e codice monouso) è sul centralino e sulle finestre. I codici nuovi stanno solo in RAM: un riavvio li perde. Associazioni e autorizzazioni si leggono da `dati/associazioni.txt`. Una coppia non approvata non collega. Al tecnico il centralino risponde sempre `invalid code`; il motivo vero resta nel registro, senza il codice. Dopo 5 errori in 15 minuti quella chiave tecnico resta ferma 15 minuti. Il vecchio codice di assistenza è rifiutato.
 
 Dopo «Collegati» il centralino inoltra la richiesta al cliente. Il cliente verifica da solo certificato e firma del tecnico. Se consente, il codice si brucia e i due capi aprono lo stesso canale TLS 1.3 di oggi, con chiavi nuove. Se rifiuta, il codice sparisce. Senza risposta entro 2 minuti la richiesta cade e il codice torna disponibile, senza allungare l’ora. Una caduta di rete può riprendere con chiavi nuove, solo se le chiavi non sono state tolte. La finestra predefinita è 2 minuti (`resume-secs`). Il centralino non chiude una sessione per durata o per inattività: la chiude se un certificato scade, se è revocato, se il soggetto è bloccato, o se un capo la chiude.
 
@@ -46,7 +46,7 @@ Sessioni viste dalla console (il centralino vede i nomi, non i contenuti):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `9a5e25e56a30ee4a7cf29d60a1a16db7ff37a1f0e6beac9ef8114bd178e58239`
+- Impronta dei sorgenti: `2ff93b0c77e2724005244479c8900c971294bc38f1a423b7d8b6f5ad2f2cf69f`
 - Sorgenti: `crates/server`, `crates/transport`
 - Programmi: `ters-industry-server`
 

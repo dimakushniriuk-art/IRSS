@@ -883,7 +883,12 @@ async fn certificato_di_altra_ca_e_vecchio_codice_rifiutati() {
         .err()
         .unwrap();
     assert!(e.contains("is not valid"), "{e}");
-    let old = chiedi(&m.net, "IRSS1-ABCDEF", &m.chiave_tecnico).await;
+    let old = chiedi(
+        &m.net,
+        &format!("{}ABCDEF", ters_industry_proto::TEXT_PREFIX),
+        &m.chiave_tecnico,
+    )
+    .await;
     assert!(old.is_err(), "vecchio codice accettato");
 }
 

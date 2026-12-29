@@ -13,7 +13,6 @@ ELENCO = RADICE / "docs" / "eccezioni-irss.md"
 SALTA_DIR = {".git", "target", ".cursor", "node_modules", "__pycache__"}
 
 IRSS = re.compile(r"IRSS|irss")
-PREF = re.compile(r"IRSS[1J]-|irss1-", re.IGNORECASE)
 URL_VECCHIA = "github.com/dimakushniriuk-art/IRSS"
 TERS = re.compile(r"\bTERS\b")
 TERS_OK = re.compile(
@@ -47,9 +46,7 @@ def tracciati() -> list[str]:
 
 
 def pulisci(testo: str) -> str:
-    testo = testo.replace(URL_VECCHIA, "")
-    testo = PREF.sub("", testo)
-    return testo
+    return testo.replace(URL_VECCHIA, "")
 
 
 def ters_senza_industry(testo: str) -> list[str]:

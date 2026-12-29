@@ -1,5 +1,5 @@
 //! Codice di assistenza incollato dal tecnico: pulizia e primo controllo.
-//! Resta nel repository fino alla fase 7; la finestra usa il codice breve.
+//! La finestra usa il codice breve. Il vecchio codice è rifiutato.
 #![cfg_attr(feature = "sim-usb", allow(dead_code))]
 //!
 //! Il controllo qui è solo un aiuto (codice incompleto, scaduto, macchina):
@@ -26,7 +26,7 @@ pub enum CodeCheck {
 }
 
 /// Ripulisce un codice copiato da una e-mail o da un messaggio: per la forma
-/// testo (`IRSS1-…`) toglie a-capo, spazi e i «>» delle risposte citate.
+/// testo del vecchio codice toglie a-capo, spazi e i «>» delle risposte citate.
 /// La forma QR (base45) contiene spazi validi: si tolgono solo quelli ai bordi.
 pub fn normalize(input: &str) -> String {
     let upper = input.to_ascii_uppercase();
@@ -44,7 +44,7 @@ pub fn normalize(input: &str) -> String {
                 .chars()
                 .filter(|c| !c.is_whitespace() && *c != '>')
                 .collect();
-            // Punteggiatura finale di una frase («… IRSS1-ABC.»).
+            // Punteggiatura finale di una frase.
             let rest = rest.trim_end_matches(['.', ',', ';', ':', ')', '"', '»']);
             format!("{TEXT_PREFIX}{rest}")
         }
@@ -97,7 +97,10 @@ mod tests {
         let code = sample(1_000);
         assert_eq!(check(&code, 2_000), CodeCheck::Invalid);
         assert_eq!(check("   \n", 0), CodeCheck::Empty);
-        assert_eq!(check("IRSS1-ABC", 0), CodeCheck::Invalid);
+        assert_eq!(
+            check(&format!("{}ABC", ters_industry_proto::TEXT_PREFIX), 0),
+            CodeCheck::Invalid
+        );
         assert_eq!(check(&code[..code.len() - 9], 1_000), CodeCheck::Invalid);
         assert_eq!(check("ciao", 0), CodeCheck::Invalid);
     }

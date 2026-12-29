@@ -297,7 +297,15 @@ fn due_tecnici_insieme_e_caccia() {
     let mut m = mondo();
     let (t, mt, id) = sessione_aperta(&mut m);
     assert!(m.broker.create_invite(&t, &id, NOW + 2).is_err());
-    assert!(m.broker.join_invite(&t, "IRSSJ-ABC", NOW + 2).is_err());
+    assert!(
+        m.broker
+            .join_invite(
+                &t,
+                &format!("{}ABC", ters_industry_proto::INVITE_PREFIX),
+                NOW + 2
+            )
+            .is_err()
+    );
     let (tc, child) = invita_collega(&mut m, &mt, NOW + 3);
     let party = m.broker.list_party(&mt, &id, NOW + 6).unwrap();
     assert_eq!(party.participants.len(), 2);
@@ -477,6 +485,12 @@ fn codice_invito_andata_e_ritorno() {
     let id = [7u8; 16];
     let text = invite_to_text(&id);
     assert_eq!(invite_from_text(&text), None);
-    assert_eq!(invite_from_text("IRSS1-ABC"), None);
-    assert_eq!(invite_from_text("IRSSJ-ABC"), None);
+    assert_eq!(
+        invite_from_text(&format!("{}ABC", ters_industry_proto::TEXT_PREFIX)),
+        None
+    );
+    assert_eq!(
+        invite_from_text(&format!("{}ABC", ters_industry_proto::INVITE_PREFIX)),
+        None
+    );
 }

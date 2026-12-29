@@ -8,7 +8,7 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 
 ## Cosa resta da fare (riepilogo, 29 dicembre 2026)
 
-- [~] Lavoro completo blocchi 0–8 sul ramo `cursor/blocco-2`, richiesta #63 in bozza, da non unire. Dettaglio in [avanzamento.md](avanzamento.md). Blocco 2 chiuso salvo 2.2 loghi kit 2.0 (serve Dima) e prove Windows `servizi`. Blocco 3 in corso: vecchio flusso QR in rimozione. Restano C1E.6 (serve Dima), chiave di produzione (blocco 4), gruppi `servizi` e `pacchetto` da lanciare.
+- [~] Lavoro completo blocchi 0–8 sul ramo `cursor/blocco-2`, richiesta #63 in bozza, da non unire. Dettaglio in [avanzamento.md](avanzamento.md). Blocco 2 chiuso salvo 2.2 loghi kit 2.0 (serve Dima) e prove Windows `servizi`. Blocco 3: vecchio flusso QR rimosso; eccezioni del vecchio nome solo nei documenti storici. Restano C1E.6 (serve Dima), chiave di produzione (blocco 4), gruppi `servizi` e `pacchetto` da lanciare.
 - [~] Blocco 2D sul ramo `cursor/blocco-2`: correzione del 2C. CI #224 `servizi` rossa su FindWindow di Consenti; correzione locale. Restano clic vero (C1E.6) e il rilancio del gruppo `servizi`.
 
 ## Cosa resta da fare (riepilogo, 28 dicembre 2026)
@@ -30,7 +30,7 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 - [x] Preparazione chiavette: attesa più lunga e log se manca `server.der` (26/12).
 - [x] Collegamento con chiave hardware e codice monouso, fasi 1–5 (richiesta di Dima, 26/12). Su `main` dopo le PR #52–#56. Fase 1: tipi, stati, firme, chiavi simulate. Fase 2: verifica sul server, prenotazione, associazioni, blocchi, limiti. Fase 3: canale cifrato, consenso, chiusura, ripresa. Fase 4: finestre con codice breve, senza PIN, consenso completo o parziale, italiano e inglese. Fase 5: codici successivi, elenco, input contemporaneo, due tecnici sulla stessa macchina. Il QR del telefono resta.
 - [ ] Fase 6: PIV e FIDO2 veri. Ferma: manca la YubiKey.
-- [ ] Fase 7: pulizia del QR `IRSS1-` e dell’invito `IRSSJ-`. Fuori, per richiesta di Dima.
+- [x] Fase 7: pulizia del vecchio QR e del vecchio invito. Fatta nel blocco 3.
 
 ## Cosa resta da fare (riepilogo, 24 dicembre 2026)
 

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use ters_industry_core_crypto::{Domain, NONCE_LEN, Signer, random_nonce};
 
 /// Prefisso della forma testuale, per riconoscere un codice TERS Industry a colpo d'occhio.
-pub const TEXT_PREFIX: &str = "IRSS1-";
+pub const TEXT_PREFIX: &str = "OLD1-";
 
 /// Contenuto del QR. Serializzato come array CBOR `[v, m, n, iat, exp]`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

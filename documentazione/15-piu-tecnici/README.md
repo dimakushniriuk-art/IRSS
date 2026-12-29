@@ -2,7 +2,7 @@
 
 Sul nuovo collegamento, dopo il primo tecnico il cliente registra subito un codice nuovo. Quel codice arriva ai tecnici già collegati solo sul canale cifrato e compare come «Invite code» nella colonna della chat. Il collega lo scrive nella stessa casella del codice cliente e usa la propria chiave. Il cliente non preme nulla e vede l’avviso con il nome. Il secondo tecnico riceve al massimo i permessi già dati. Tutti vedono l’elenco. Mouse e tastiera di tutti restano attivi insieme, ciascuno solo se quel dispositivo è stato concesso. Limite: 3 tecnici. Se il codice scade, se ne crea uno nuovo. Se il primo tecnico esce o toglie la chiave, il suo collegamento si chiude e gli altri restano. Quando esce l’ultimo tecnico, l’intervento finisce.
 
-Il vecchio invito `IRSSJ-…` è rifiutato. Il secondo tecnico entra con un codice nuovo, senza un nuovo clic del cliente.
+Il vecchio invito testuale è rifiutato. Il secondo tecnico entra con un codice nuovo, senza un nuovo clic del cliente.
 
 ## Schermate
 
@@ -28,7 +28,7 @@ Due tecnici insieme, con codice di invito e schermo del cliente. La schermata so
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `beed722a76e909d87638e7e52e54e5bb605f2fdc71ab1f8b436183d81b8e5950`
+- Impronta dei sorgenti: `cc30592f2fa05184721c3bbaa761859915c42411903825e145f67491574fa541`
 - Sorgenti: `crates/server`, `crates/ui-common`, `crates/ui-tech`, `crates/ui-client`
 - Programmi: `ters-industry-technician`, `ters-industry-client`
 
