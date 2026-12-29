@@ -309,7 +309,12 @@ impl Store {
                 let body = cert
                     .peek()
                     .map_err(|e| format!("certificato macchina: {e}"))?;
-                broker.machines.insert(body.subject, cert);
+                let key = if body.person_id.is_empty() {
+                    body.subject
+                } else {
+                    body.person_id
+                };
+                broker.machines.insert(key, cert);
             }
         }
         broker.technicians.clear();
@@ -328,7 +333,12 @@ impl Store {
                 let body = cert
                     .peek()
                     .map_err(|e| format!("certificato tecnico: {e}"))?;
-                broker.technicians.insert(body.subject, cert);
+                let key = if body.person_id.is_empty() {
+                    body.subject
+                } else {
+                    body.person_id
+                };
+                broker.technicians.insert(key, cert);
             }
         }
         let mut nonces = Vec::new();

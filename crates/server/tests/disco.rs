@@ -63,5 +63,5 @@ fn disco_guasto_rifiuta_login_e_lascia_bloccare() {
         other => panic!("atteso rifiuto, trovato {other:?}"),
     }
     broker.block("Mario", "IT", NOW + 1).unwrap();
-    assert!(broker.blocks_view().iter().any(|(s, _)| s == "Mario"));
+    assert!(broker.is_blocked("Mario"));
 }

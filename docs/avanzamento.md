@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **5.7**
-Punto in corso: **5 schede**
-Prossima azione precisa: B07, B10, I12, B21, B14, B15, B20, B22, I03, I40.
+Ultimo punto finito: **I40**
+Punto in corso: **6.1**
+Prossima azione precisa: difetti noti del blocco 6, a partire dalla scelta file che blocca la finestra.
 
 Niente segreti in questo file.
 
@@ -63,11 +63,11 @@ Niente segreti in questo file.
 | 5.5 | fatto | | `settimana_a_cavallo_sta_nel_mese_del_giorno`; `riga_alterata_si_vede`; `codice_e_percorso_non_si_scrivono` | Un file al giorno sotto `TERS Industry Log`. Settimana a cavallo: ogni mese ha i propri giorni. Catena di impronte. Codici e percorsi non si scrivono |
 | 5.6 | fatto | | `disco_guasto_rifiuta_login_e_lascia_bloccare` | Disco non scrivibile: niente nuove assistenze, blocco ancora possibile, avviso in finestra |
 | 5.7 | fatto | | `copia_corrotta_non_si_ripristina`; `dopo_ripristino_il_blocco_resta`; `backup_e_ripristino_dell_archivio` | Copia controllata prima del ripristino. Dopo il ripristino i blocchi del registro restano |
-| B07, B10, I12, B21 | da fare | | | |
-| B14, B15 | da fare | | | |
-| B20, B22 | da fare | | | |
-| I03 | da fare | | | |
-| I40 | da fare | | | |
+| B07, B10, I12, B21 | fatto | | `blocco_chiude_le_sessioni_aperte`; `dopo_ripristino_il_blocco_resta`; `una_revoca_non_torna_indietro` | Blocco, revoca e chiusura confermati solo dopo il salvataggio. Un errore non dichiara riuscita |
+| B14, B15 | fatto | | `disco_guasto_rifiuta_login_e_lascia_bloccare`; `disco_guasto_non_carica_una_chiave`; `inoltro_consenso_e_relay` | Stesso rifiuto su login, collegamento e consenso se il disco non scrive. Il consenso si pubblica solo dopo il salvataggio |
+| B20, B22 | fatto | | `due_tecnici_insieme_e_caccia`; `tecnico_bloccato_esce_dalla_stanza`; `macchina_resta_dopo_il_riavvio_senza_nuovo_login` | L’uscita di un tecnico non chiude gli altri. Dopo il riavvio le stanze si ricostruiscono senza aumentare i permessi |
+| I03 | fatto | | `blocco_per_nome_rifiuta_gli_omonimi` | Due persone con lo stesso nome: il blocco per nome si rifiuta. L’identificativo stabile colpisce una sola persona |
+| I40 | fatto | | `disco_guasto_rifiuta_login_e_lascia_bloccare`; `disco_guasto_non_carica_una_chiave` | In guasto si chiude e si blocca. Non si apre e non si aggiunge una chiave |
 | 6.1 | da fare | | | |
 | 6.2 | da fare | | | C02–C04, C06–C08, C10, C11, C13, C14, C16, C18, C20, C26–C28, C30, C31, C34–C37, C40, C41, C43–C46, C48–C51, C53 |
 | 6.3 | da fare | | | T05–T09, T11, T12, T17–T24, T26, T27, T29, T30, T32, T35–T39, T41–T46 |

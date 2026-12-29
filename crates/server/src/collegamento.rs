@@ -105,6 +105,9 @@ impl Broker {
         now: u64,
     ) -> Result<Id, BrokerError> {
         self.expire_connects(now);
+        if !self.disco_ok() {
+            return self.fail(now, "collegamento", BrokerError::AuditUnavailable);
+        }
         let tech = match self.tech(offer.token, now) {
             Ok(t) => t,
             Err(e) => return self.fail(now, "collegamento", e),
@@ -293,6 +296,9 @@ impl Broker {
         now: u64,
     ) -> Result<ConnectWait, BrokerError> {
         self.expire_connects(now);
+        if offer.accept && !self.disco_ok() {
+            return self.fail(now, "consenso", BrokerError::AuditUnavailable);
+        }
         let machine = match self.who(offer.token, CertKind::Machine, now) {
             Ok(b) => b,
             Err(e) => return self.fail(now, "consenso", e),
@@ -400,6 +406,10 @@ impl Broker {
                 ),
             );
             self.on_accepted(&offer.session_id, now);
+            if self.persist().is_err() || !self.disco_ok() {
+                self.shut(&offer.session_id, now);
+                return self.fail(now, "consenso", BrokerError::AuditUnavailable);
+            }
             Ok(self.wait_of(&offer.session_id))
         } else {
             let _ = self.codes.revoke(&live.first, now);
@@ -570,7 +580,7 @@ impl Broker {
         self.codes.get(first)?;
         self.code_owners
             .get(first.as_normalized())
-            .and_then(|subject| self.machines.get(subject).and_then(|c| c.peek().ok()))
+            .and_then(|subject| self.macchina_cert(subject).and_then(|c| c.peek().ok()))
     }
 }
 

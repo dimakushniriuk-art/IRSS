@@ -431,7 +431,7 @@ impl Broker {
         self.codes.get(first)?;
         self.code_owners
             .get(first.as_normalized())
-            .and_then(|subject| self.machines.get(subject).and_then(|c| c.peek().ok()))
+            .and_then(|subject| self.macchina_cert(subject).and_then(|c| c.peek().ok()))
     }
 
     fn owns_code(&self, first: &CodePart, machine: &str) -> bool {

@@ -454,6 +454,7 @@ impl Broker {
         b.update_revocations(crl, now);
         b.assoc = assoc::AssocBook::load(&dir.join(assoc::FILE_NAME))?;
         b.load_masters(dir)?;
+        b.rebuild_rooms();
         b.persist()?;
         b.backup(now)?;
         b.record(now, "centralino avviato");
@@ -508,7 +509,15 @@ impl Broker {
     /// Blocca una macchina o un tecnico: niente login né nuove sessioni.
     /// Le sessioni già aperte di quel soggetto si chiudono.
     pub fn block(&mut self, subject: &str, reason: &str, now: u64) -> Result<(), String> {
-        self.blocks.insert(subject.to_owned(), reason.to_owned());
+        let ids = self.person_ids_named(subject);
+        if ids.len() > 1 {
+            return Err(
+                "TERS Industry: più persone hanno questo nome. Indica l'identificativo stabile. / TERS Industry: several people share this name. Use the stable identifier."
+                    .into(),
+            );
+        }
+        let key = ids.first().cloned().unwrap_or_else(|| subject.to_owned());
+        self.blocks.insert(key, reason.to_owned());
         self.record(now, format!("blocco: {subject} ({reason})"));
         for r in self.requests.values_mut() {
             if r.state == RequestState::Pending
@@ -618,7 +627,74 @@ impl Broker {
     }
 
     pub(crate) fn blocked(&self, subject: &str) -> bool {
-        self.blocks.contains_key(subject)
+        let ids = self.person_ids_named(subject);
+        if ids.len() == 1 && self.blocks.contains_key(&ids[0]) {
+            return true;
+        }
+        ids.len() <= 1 && self.blocks.contains_key(subject)
+    }
+
+    fn chiave_mappa(body: &CertBody) -> String {
+        if body.person_id.is_empty() {
+            body.subject.clone()
+        } else {
+            body.person_id.clone()
+        }
+    }
+
+    fn cert_per_nome<'a>(
+        map: &'a HashMap<String, Certificate>,
+        nome: &str,
+    ) -> Option<&'a Certificate> {
+        if let Some(c) = map.get(nome) {
+            return Some(c);
+        }
+        let mut found = map.values().filter(|c| {
+            c.peek()
+                .ok()
+                .is_some_and(|b| b.subject == nome || b.person_id == nome)
+        });
+        let first = found.next()?;
+        if found.next().is_some() {
+            return None;
+        }
+        Some(first)
+    }
+
+    fn person_ids_named(&self, subject: &str) -> Vec<String> {
+        let mut ids = Vec::new();
+        for cert in self
+            .machines
+            .values()
+            .chain(self.technicians.values())
+            .chain(self.masters.values())
+        {
+            if let Ok(b) = cert.peek()
+                && (b.subject == subject || b.person_id == subject)
+                && !b.person_id.is_empty()
+                && !ids.contains(&b.person_id)
+            {
+                ids.push(b.person_id);
+            }
+        }
+        ids
+    }
+
+    pub(crate) fn macchina_cert(&self, nome: &str) -> Option<&Certificate> {
+        Self::cert_per_nome(&self.machines, nome)
+    }
+
+    fn togli_nome(map: &mut HashMap<String, Certificate>, nome: &str) -> bool {
+        if map.remove(nome).is_some() {
+            return true;
+        }
+        let key = map.iter().find_map(|(k, c)| {
+            c.peek()
+                .ok()
+                .filter(|b| b.subject == nome || b.person_id == nome)
+                .map(|_| k.clone())
+        });
+        key.and_then(|k| map.remove(&k)).is_some()
     }
 
     /// Registro degli eventi.
@@ -699,7 +775,7 @@ impl Broker {
         match self.verify_cert(&cert, CertKind::Machine, now) {
             Ok(body) => {
                 self.record(now, format!("macchina registrata: {}", body.subject));
-                self.machines.insert(body.subject.clone(), cert);
+                self.machines.insert(Self::chiave_mappa(&body), cert);
                 self.persist_or_flag();
                 Ok(body.subject)
             }
@@ -762,7 +838,7 @@ impl Broker {
         if let Err(e) = key.verify(Domain::TechLogin, &challenge, signature) {
             return self.fail(now, &format!("login di {}", body.subject), e.into());
         }
-        if self.blocked(&body.subject) {
+        if self.blocks.contains_key(&body.person_id) || self.blocked(&body.subject) {
             return self.fail(
                 now,
                 &format!("login di {}", body.subject),
@@ -772,18 +848,20 @@ impl Broker {
         let token = random_nonce()?;
         let (who, machine_id) = match kind {
             CertKind::Technician => {
-                self.technicians.insert(body.subject.clone(), cert.clone());
+                self.technicians
+                    .insert(Self::chiave_mappa(&body), cert.clone());
                 ("tecnico", body.subject.clone())
             }
             CertKind::Machine => {
-                self.machines.insert(body.subject.clone(), cert.clone());
+                self.machines
+                    .insert(Self::chiave_mappa(&body), cert.clone());
                 ("macchina", body.subject.clone())
             }
             CertKind::Master => {
                 let Some(machine_id) = machine.filter(|m| !m.is_empty()) else {
                     return self.fail(now, "login master", BrokerError::WrongRole);
                 };
-                let Some(machine_cert) = self.machines.get(machine_id) else {
+                let Some(machine_cert) = self.macchina_cert(machine_id) else {
                     return self.fail(now, "login master", BrokerError::UnknownMachine);
                 };
                 let machine_body = match self.verify_cert(machine_cert, CertKind::Machine, now) {
@@ -1117,7 +1195,7 @@ impl Broker {
     ) -> Result<RequestState, BrokerError> {
         self.expire(now);
         let hint = decision.machine_hint()?;
-        let Some(cert) = self.machines.get(&hint).cloned() else {
+        let Some(cert) = self.macchina_cert(&hint).cloned() else {
             return self.fail(now, "risposta del cliente", BrokerError::UnknownMachine);
         };
         let body = self
@@ -1967,6 +2045,9 @@ impl Broker {
 
     /// Carica un certificato già firmato dalla CA (macchina o tecnico).
     pub fn load_signed_cert(&mut self, cert: Certificate, now: u64) -> Result<String, BrokerError> {
+        if !self.disco_ok() {
+            return self.fail(now, "carico certificato", BrokerError::AuditUnavailable);
+        }
         let kind = cert.peek()?.kind;
         match kind {
             CertKind::Machine => self.register_machine(cert, now),
@@ -1979,7 +2060,7 @@ impl Broker {
                             body.subject, body.organization
                         ),
                     );
-                    self.masters.insert(body.subject.clone(), cert);
+                    self.masters.insert(Self::chiave_mappa(&body), cert);
                     self.persist_or_flag();
                     Ok(body.subject)
                 }
@@ -1988,7 +2069,7 @@ impl Broker {
             CertKind::Technician => match self.verify_cert(&cert, CertKind::Technician, now) {
                 Ok(body) => {
                     self.record(now, format!("tecnico caricato: {}", body.subject));
-                    self.technicians.insert(body.subject.clone(), cert);
+                    self.technicians.insert(Self::chiave_mappa(&body), cert);
                     self.persist_or_flag();
                     Ok(body.subject)
                 }
@@ -2022,6 +2103,9 @@ impl Broker {
                 incoming.issued_at
             ),
         );
+        if self.persist().is_err() {
+            return self.fail(now, "carico revoche", BrokerError::AuditUnavailable);
+        }
         Ok(())
     }
 
@@ -2055,10 +2139,14 @@ impl Broker {
     pub fn machines_view(&self) -> Vec<(String, String, bool)> {
         let mut v: Vec<_> = self
             .machines
-            .iter()
-            .filter_map(|(id, cert)| {
+            .values()
+            .filter_map(|cert| {
                 let body = cert.peek().ok()?;
-                Some((id.clone(), body.organization, self.blocked(id)))
+                Some((
+                    body.subject.clone(),
+                    body.organization,
+                    self.blocks.contains_key(&body.person_id) || self.blocked(&body.subject),
+                ))
             })
             .collect();
         v.sort_by(|a, b| a.0.cmp(&b.0));
@@ -2069,10 +2157,14 @@ impl Broker {
     pub fn technicians_view(&self) -> Vec<(String, String, bool)> {
         let mut v: Vec<_> = self
             .technicians
-            .iter()
-            .filter_map(|(id, cert)| {
+            .values()
+            .filter_map(|cert| {
                 let body = cert.peek().ok()?;
-                Some((id.clone(), body.organization, self.blocked(id)))
+                Some((
+                    body.subject.clone(),
+                    body.organization,
+                    self.blocks.contains_key(&body.person_id) || self.blocked(&body.subject),
+                ))
             })
             .collect();
         v.sort_by(|a, b| a.0.cmp(&b.0));
@@ -2127,10 +2219,14 @@ impl Broker {
     pub fn masters_view(&self) -> Vec<(String, String, bool)> {
         let mut v: Vec<_> = self
             .masters
-            .iter()
-            .filter_map(|(id, cert)| {
+            .values()
+            .filter_map(|cert| {
                 let body = cert.peek().ok()?;
-                Some((id.clone(), body.organization, self.blocked(id)))
+                Some((
+                    body.subject.clone(),
+                    body.organization,
+                    self.blocks.contains_key(&body.person_id) || self.blocked(&body.subject),
+                ))
             })
             .collect();
         v.sort_by(|a, b| a.0.cmp(&b.0));
@@ -2139,9 +2235,9 @@ impl Broker {
 
     /// Toglie una chiave dal centralino e chiude le sue sessioni.
     pub fn remove_key(&mut self, subject: &str, now: u64) -> Result<(), String> {
-        let gone = self.machines.remove(subject).is_some()
-            || self.technicians.remove(subject).is_some()
-            || self.masters.remove(subject).is_some();
+        let gone = Self::togli_nome(&mut self.machines, subject)
+            || Self::togli_nome(&mut self.technicians, subject)
+            || Self::togli_nome(&mut self.masters, subject);
         if !gone {
             return Err(
                 "TERS Industry: chiave non trovata. / TERS Industry: key not found.".into(),
@@ -2218,7 +2314,12 @@ impl Broker {
                 Certificate::from_bytes(&std::fs::read(e.path()).map_err(|e| e.to_string())?)
                     .map_err(|e| e.to_string())?;
             let body = cert.peek().map_err(|e| e.to_string())?;
-            self.masters.insert(body.subject, cert);
+            let key = if body.person_id.is_empty() {
+                body.subject
+            } else {
+                body.person_id
+            };
+            self.masters.insert(key, cert);
         }
         Ok(())
     }
@@ -2234,15 +2335,20 @@ impl Broker {
                     .path()
                     .file_stem()
                     .and_then(|s| s.to_str())
-                    .is_some_and(|s| self.masters.contains_key(s));
+                    .is_some_and(|s| {
+                        self.masters
+                            .values()
+                            .any(|c| c.peek().ok().is_some_and(|b| b.subject == s))
+                    });
                 if !keep {
                     let _ = std::fs::remove_file(e.path());
                 }
             }
         }
-        for (subject, cert) in &self.masters {
+        for cert in self.masters.values() {
+            let body = cert.peek().map_err(|e| e.to_string())?;
             let bytes = cert.to_bytes().map_err(|e| e.to_string())?;
-            std::fs::write(folder.join(format!("{subject}.cert")), bytes)
+            std::fs::write(folder.join(format!("{}.cert", body.subject)), bytes)
                 .map_err(|e| e.to_string())?;
         }
         Ok(())
