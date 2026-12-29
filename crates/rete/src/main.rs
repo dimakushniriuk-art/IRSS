@@ -23,7 +23,8 @@ Commands:
 ";
 
 fn main() -> ExitCode {
-    ters_industry_proto::segui_versione_attiva();
+    // Un servizio non passa a un altro eseguibile: Windows vedrebbe chiudersi il
+    // processo avviato e un file di testo deciderebbe che cosa gira con i suoi permessi.
     ters_industry_proto::marca_in_esecuzione();
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--help" || a == "-h") {

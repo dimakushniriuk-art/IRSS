@@ -285,7 +285,8 @@ jobs:
             "pacchetto\server-setup.log",
             "pacchetto\server-setup.err",
             "pacchetto\registro-aggiornamento.log",
-            "pacchetto\pin-prova"
+            "pacchetto\pin-prova",
+            "pacchetto\in-esecuzione"
           )
           $attesi = @(
             "ters-industry-server.exe", "ters-industry-client.exe", "ters-industry-technician.exe", "ters-industry-ca-tool.exe",
