@@ -22,7 +22,7 @@ Finestra del server acceso in laboratorio:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `def965f8f4e9c21eeb10dfbe2d7ad52b3651aee1e4016b13dd482d979ecc2c9e`
+- Impronta dei sorgenti: `218ca55d3e671ed513083dc806e31ba8d6b3ce71ff40ea69c847a878fccbce8b`
 - Sorgenti: `crates/server`
 - Programmi: `ters-industry-server`
 
@@ -54,6 +54,8 @@ Comandi:
       Console (facoltativa, solo HTTPS):
         --console IP:PORTA --console-cert FILE.pem --console-chiave FILE.pem
       Firma periodica del registro: --chiave-firme FILE (se manca, DIR/firme-registro.key).
+  manutenzione --dati DIR [--fine]
+      ferma le nuove assistenze. --fine le riapre. Le sessioni aperte restano
   backup --dati DIR
       copia di sicurezza dell'archivio in DIR/backup
   ripristina --dati DIR [--da FILE]

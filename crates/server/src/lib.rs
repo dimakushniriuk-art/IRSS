@@ -270,6 +270,8 @@ pub struct Broker {
     pub(crate) attempts: HashMap<String, codici::Attempt>,
     /// Richieste del nuovo collegamento: solo RAM.
     pub(crate) connects: HashMap<Id, collegamento::LiveConnect>,
+    /// Manutenzione: niente nuove richieste. Chiusure e blocchi restano.
+    manutenzione: bool,
 }
 
 /// Sessione accettata: chi poteva consegnarne il registro (per 7 giorni).
@@ -338,7 +340,18 @@ impl Broker {
             connect_nonces: HashMap::new(),
             attempts: HashMap::new(),
             connects: collegamento::empty_connects(),
+            manutenzione: false,
         }
+    }
+
+    /// Accende o spegne la manutenzione. Le sessioni già aperte restano.
+    pub fn set_manutenzione(&mut self, on: bool) {
+        self.manutenzione = on;
+    }
+
+    /// Vero se non si accettano nuove richieste.
+    pub fn in_manutenzione(&self) -> bool {
+        self.manutenzione
     }
 
     /// Radice successiva, durante il passaggio. Quella attuale resta valida.
@@ -1457,6 +1470,20 @@ impl Broker {
     /// Risponde a una richiesta arrivata dalla rete.
     pub fn handle_api(&mut self, req: ApiRequest, now: u64) -> ApiResponse {
         let err = |e: BrokerError| ApiResponse::Error(e.to_string());
+        if self.manutenzione
+            && matches!(
+                req,
+                ApiRequest::Login { .. }
+                    | ApiRequest::RegisterCode { .. }
+                    | ApiRequest::LookupCode { .. }
+                    | ApiRequest::ConnectRequest { .. }
+            )
+        {
+            return ApiResponse::Error(
+                "TERS Industry: manutenzione. Nessuna nuova assistenza. / TERS Industry: maintenance. No new assistance."
+                    .into(),
+            );
+        }
         match req {
             ApiRequest::Challenge => match self.login_challenge(now) {
                 Ok(c) => ApiResponse::Challenge {

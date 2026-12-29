@@ -1,5 +1,5 @@
 //! Prove della fase 3 sul centralino: inoltro, consenso, chiusura, scadenza.
-#![allow(clippy::unwrap_used, missing_docs)]
+#![allow(clippy::unwrap_used, clippy::panic, missing_docs)]
 
 use ters_industry_core_crypto::{Signer, SoftKey, hex, random_bytes};
 use ters_industry_proto::*;
@@ -860,4 +860,33 @@ fn annulla_dopo_consenso_vince_se_il_tecnico_non_e_entrato() {
     m.broker
         .authorize_join(&session, 1, &tc, NOW + 4)
         .unwrap_err();
+}
+
+#[test]
+fn manutenzione_rifiuta_nuova_assistenza_e_lascia_chiudere() {
+    let mut m = mondo();
+    let tc = login(&mut m.broker, &m.cliente, &m.cert_cliente, NOW);
+    registra(&mut m, &tc, NOW);
+    m.broker.set_manutenzione(true);
+    let ch = m.broker.login_challenge(NOW + 1).unwrap();
+    let sig = m
+        .tecnico
+        .sign(ters_industry_core_crypto::Domain::TechLogin, &ch)
+        .unwrap();
+    let refused = m.broker.handle_api(
+        ApiRequest::Login {
+            cert: m.cert_tecnico.to_bytes().unwrap(),
+            challenge: ch,
+            sig,
+            machine: None,
+        },
+        NOW + 1,
+    );
+    match refused {
+        ApiResponse::Error(e) => assert!(e.contains("TERS Industry"), "{e}"),
+        other => panic!("atteso rifiuto, trovato {other:?}"),
+    }
+    m.broker.set_manutenzione(false);
+    let tt = login(&mut m.broker, &m.tecnico, &m.cert_tecnico, NOW + 2);
+    lookup(&mut m, &tt, NOW + 2);
 }

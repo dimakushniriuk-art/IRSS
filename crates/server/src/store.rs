@@ -859,7 +859,8 @@ pub fn lock_dir(dir: &Path) -> Result<std::fs::File, String> {
     match file.try_lock() {
         Ok(()) => Ok(file),
         Err(std::fs::TryLockError::WouldBlock) => Err(format!(
-            "{} è già in uso da un centralino acceso: usare la console, oppure spegnerlo prima",
+            "TERS Industry: {} è già in uso da un centralino acceso. La seconda istanza non parte e non cambia l'archivio. / TERS Industry: {} is already used by a running broker. The second instance does not start and does not change the archive.",
+            dir.display(),
             dir.display()
         )),
         Err(std::fs::TryLockError::Error(e)) => Err(format!("{}: {e}", path.display())),

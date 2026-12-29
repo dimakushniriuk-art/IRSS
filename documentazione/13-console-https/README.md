@@ -32,7 +32,7 @@ In laboratorio: `https://127.0.0.1:8443/console` con un certificato PEM di prova
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `637ec68086891ea999bb3e4fa76123d9913a513ec8c51e5fb9eea9f83e481ba5`
+- Impronta dei sorgenti: `7be4298d56e3f762ea57fb8149c625a59e32b307c006aa67563819ba8c49ccd2`
 - Sorgenti: `crates/server/src/console.rs`, `crates/server`
 - Programmi: `ters-industry-server`
 
@@ -64,6 +64,8 @@ Comandi:
       Console (facoltativa, solo HTTPS):
         --console IP:PORTA --console-cert FILE.pem --console-chiave FILE.pem
       Firma periodica del registro: --chiave-firme FILE (se manca, DIR/firme-registro.key).
+  manutenzione --dati DIR [--fine]
+      ferma le nuove assistenze. --fine le riapre. Le sessioni aperte restano
   backup --dati DIR
       copia di sicurezza dell'archivio in DIR/backup
   ripristina --dati DIR [--da FILE]

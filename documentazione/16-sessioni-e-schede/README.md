@@ -38,7 +38,7 @@ Indicatori della sessione (vedere, comando, file, schermo, chat a destra, Termin
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `755021507e65218506cc16cae0d8bcbd1694222f9e5f57207a905934b560a00b`
+- Impronta dei sorgenti: `6ed05a6ef59676ee4b4688d26626af6c333be1aa5b077383b44ebbc8dd62c156`
 - Sorgenti: `crates/server`, `crates/transport`, `crates/ui-tech`
 - Programmi: `ters-industry-server`, `ters-industry-technician`
 
@@ -70,6 +70,8 @@ Comandi:
       Console (facoltativa, solo HTTPS):
         --console IP:PORTA --console-cert FILE.pem --console-chiave FILE.pem
       Firma periodica del registro: --chiave-firme FILE (se manca, DIR/firme-registro.key).
+  manutenzione --dati DIR [--fine]
+      ferma le nuove assistenze. --fine le riapre. Le sessioni aperte restano
   backup --dati DIR
       copia di sicurezza dell'archivio in DIR/backup
   ripristina --dati DIR [--da FILE]

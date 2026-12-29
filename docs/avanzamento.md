@@ -2,7 +2,7 @@
 
 Ultimo punto finito: **5.1**
 Punto in corso: **5.2**
-Prossima azione precisa: servizio Windows del server, seconda istanza e manutenzione.
+Prossima azione precisa: servizio Windows del server e installatore; manutenzione e seconda istanza già nel centralino.
 
 Niente segreti in questo file.
 
@@ -57,7 +57,7 @@ Niente segreti in questo file.
 | I36, I37, I38 | fatto | | `revoca_confermata_solo_se_applicata_e_storico_resta`; `elenco_bloccati_si_aggiorna_e_il_vecchio_si_rifiuta` (cliente, tecnico, rete) | Revoca confermata solo se il seriale è nell’elenco firmato. Lo storico resta. Una copia più vecchia si rifiuta |
 | 4.3 | fatto | | `azienda_ruolo_e_clienti_restano_distinti`; `inventario_e_catalogo_e_incidente`; `catalogo_rifiuta_cliente_sconosciuto`; `anteprima_senza_conferma_non_firma`; `anteprima_cambiata_chiede_nuova_conferma`; `piu_certificati_non_si_scelgono_da_soli`; `rinnovo_senza_conferma_diritti_si_rifiuta`; `rinnovo_con_clienti_ridotti`; `incidente_resta_parziale_se_sede_offline`; `radice_successiva_accetta_il_certificato_nuovo`; 49 prove cliente; 31 prove tecnico; prove server | Azienda, ruolo e clienti distinti e mostrati in Consenti. Inventario, catalogo, anteprima, rinnovo con diritti confermati, incidente. Più chiavi o più certificati: si rifiuta la scelta implicita. Apertura, canale e centralino accettano la radice successiva. I17: una persona. I27: nessun PIN |
 | 5.1 | fatto | | `produzione_senza_radice_dice_cosa_manca`; `produzione_senza_certificato_non_lo_crea`; `file_assente_in_laboratorio_resta_laboratorio`; `server_non_crea_la_ca` | Senza materiale il server si ferma e dice che cosa manca. In laboratorio resta la fascia. Pronto solo dopo la prima firma del registro |
-| 5.2 | da fare | | | |
+| 5.2 | parziale | | `manutenzione_rifiuta_nuova_assistenza_e_lascia_chiudere`; `due_centralini_sulla_stessa_cartella_non_rompono_il_registro` | Manutenzione ferma le nuove assistenze. Seconda istanza rifiutata. Servizio Windows e installatore: gruppo `servizi` su GitHub |
 | 5.3 | da fare | | | |
 | 5.4 | da fare | | | |
 | 5.5 | da fare | | | |

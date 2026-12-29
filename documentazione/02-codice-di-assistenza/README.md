@@ -86,6 +86,8 @@ Comandi:
       Console (facoltativa, solo HTTPS):
         --console IP:PORTA --console-cert FILE.pem --console-chiave FILE.pem
       Firma periodica del registro: --chiave-firme FILE (se manca, DIR/firme-registro.key).
+  manutenzione --dati DIR [--fine]
+      ferma le nuove assistenze. --fine le riapre. Le sessioni aperte restano
   backup --dati DIR
       copia di sicurezza dell'archivio in DIR/backup
   ripristina --dati DIR [--da FILE]

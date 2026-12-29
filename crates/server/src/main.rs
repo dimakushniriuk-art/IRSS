@@ -36,6 +36,8 @@ Comandi:
       Console (facoltativa, solo HTTPS):
         --console IP:PORTA --console-cert FILE.pem --console-chiave FILE.pem
       Firma periodica del registro: --chiave-firme FILE (se manca, DIR/firme-registro.key).
+  manutenzione --dati DIR [--fine]
+      ferma le nuove assistenze. --fine le riapre. Le sessioni aperte restano
   backup --dati DIR
       copia di sicurezza dell'archivio in DIR/backup
   ripristina --dati DIR [--da FILE]
@@ -95,6 +97,7 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("firma-console") => {
             Err("questo comando richiede la feature di sviluppo sim-usb".into())
         }
+        Some("manutenzione") => manutenzione_cmd(args),
         Some("backup") => backup_cmd(args),
         Some("ripristina") => restore_cmd(args),
         Some("blocca") => block_cmd(args, true),
@@ -152,6 +155,7 @@ pub(crate) fn start_with_config(cfg: &config::Config, live: &window::Live) -> Re
         broker: broker.clone(),
         crl_path: cfg.revoche.clone(),
         crl_mtime: std::sync::Mutex::new(crl_mtime),
+        dati: cfg.dati.clone(),
     });
     let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     rt.block_on(async {
@@ -291,6 +295,7 @@ struct Central {
     broker: std::sync::Arc<std::sync::Mutex<ters_industry_server::Broker>>,
     crl_path: std::path::PathBuf,
     crl_mtime: std::sync::Mutex<Option<std::time::SystemTime>>,
+    dati: std::path::PathBuf,
 }
 
 impl Central {
@@ -312,6 +317,7 @@ impl Central {
             b.update_revocations(crl, now().unwrap_or(0));
             *last = mtime;
         }
+        b.set_manutenzione(self.dati.join("manutenzione").is_file());
         b
     }
 }
@@ -444,6 +450,7 @@ fn start(args: &[String]) -> Result<(), String> {
         broker: std::sync::Arc::new(std::sync::Mutex::new(broker)),
         crl_path,
         crl_mtime: std::sync::Mutex::new(crl_mtime),
+        dati: dati.clone(),
     });
     let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     rt.block_on(async {
@@ -653,6 +660,20 @@ fn carica_radice_prossima(
         let next = radice_da_bytes(&std::fs::read(&next_path).map_err(|e| e.to_string())?)?;
         broker.set_next_anchor(Some(next));
     }
+    Ok(())
+}
+
+fn manutenzione_cmd(args: &[String]) -> Result<(), String> {
+    let dati = dati_dir(args)?;
+    let path = dati.join("manutenzione");
+    if args.iter().any(|a| a == "--fine") {
+        let _ = std::fs::remove_file(&path);
+        println!("Manutenzione terminata.");
+        return Ok(());
+    }
+    std::fs::create_dir_all(&dati).map_err(|e| e.to_string())?;
+    std::fs::write(&path, b"1").map_err(|e| e.to_string())?;
+    println!("Manutenzione: nessuna nuova assistenza. Le sessioni aperte restano.");
     Ok(())
 }
 
