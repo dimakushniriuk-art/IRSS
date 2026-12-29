@@ -55,7 +55,11 @@ fn gestisci_comando(chi: ters_industry_sessione_nt::Identita, msg: &[u8]) -> Str
     if nome.is_empty() {
         return "NO".into();
     }
+    if !crate::consenti_ammesso(crate::fase()) {
+        return "NO".into();
+    }
     if esegui_consenti(nome) {
+        crate::set_fase(crate::Fase::ConsensoCompleto);
         "SI".into()
     } else {
         "NO".into()

@@ -69,6 +69,11 @@ pub fn rete_verifica_ammessa(fase: Fase) -> bool {
     matches!(fase, Fase::VerificaTecnico | Fase::ConsensoCompleto)
 }
 
+/// Consenti vale solo mentre si verifica il tecnico.
+pub fn consenti_ammesso(fase: Fase) -> bool {
+    fase == Fase::VerificaTecnico
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -98,5 +103,8 @@ mod tests {
         assert!(rete_verifica_ammessa(f));
         assert!(!rete_schermo_accesa(f));
         assert_eq!(valuta(f, Identita::Rete, Richiesta::Schermo), Esito::Negato);
+        assert!(consenti_ammesso(f));
+        assert!(!consenti_ammesso(Fase::Inerte));
+        assert!(!consenti_ammesso(Fase::ConsensoCompleto));
     }
 }

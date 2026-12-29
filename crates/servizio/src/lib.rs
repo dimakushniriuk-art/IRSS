@@ -10,7 +10,9 @@ mod stop;
 pub mod tubi;
 mod vivo;
 pub use consenso::{Consenti, accetta_consenti};
-pub use stato::{Esito, Fase, Richiesta, rete_schermo_accesa, rete_verifica_ammessa, valuta};
+pub use stato::{
+    Esito, Fase, Richiesta, consenti_ammesso, rete_schermo_accesa, rete_verifica_ammessa, valuta,
+};
 pub use stop::{MotivoStop, applica_stop, dopo_stop_sas_negato};
 pub use vivo::{
     applica_stop_vivo, chiedi_stop, fase, riarmo, set_consenti_pid, set_fase, stop_chiesto,

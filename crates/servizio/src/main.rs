@@ -220,7 +220,7 @@ mod windows_run {
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let stop_t = std::sync::Arc::clone(&stop);
         let tubi = std::thread::spawn(move || ters_industry_servizio::tubi::ciclo(stop_t));
-        ters_industry_servizio::set_fase(ters_industry_servizio::Fase::VerificaTecnico);
+        ters_industry_servizio::set_fase(ters_industry_servizio::Fase::Inerte);
         let exe = std::env::current_exe().ok();
         let usb = exe
             .as_deref()
@@ -238,6 +238,12 @@ mod windows_run {
                 );
             }
             usb_vista = usb_ora;
+            if usb_ora
+                && !ters_industry_servizio::stop_chiesto()
+                && ters_industry_servizio::fase() == ters_industry_servizio::Fase::Inerte
+            {
+                ters_industry_servizio::set_fase(ters_industry_servizio::Fase::VerificaTecnico);
+            }
             if ters_industry_servizio::stop_chiesto() {
                 let _ = ters_industry_servizio::applica_stop_vivo(
                     ters_industry_servizio::MotivoStop::Cliente,
