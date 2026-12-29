@@ -23,36 +23,7 @@ pub use record::{Recorder, save_log};
 /// Famiglia del carattere grassetto di sistema (titoli, pulsanti principali).
 pub const BOLD: &str = "grassetto";
 
-/// Se `attiva.txt` indica un'altra cartella, riavvia da lì. Il programma aperto
-/// non resta su una versione mista.
-pub fn segui_versione_attiva() {
-    let Ok(exe) = std::env::current_exe() else {
-        return;
-    };
-    let Some(dir) = exe.parent() else {
-        return;
-    };
-    let roots = [dir.to_path_buf(), dir.parent().unwrap_or(dir).to_path_buf()];
-    for root in roots {
-        let Ok(ver) = std::fs::read_to_string(root.join("attiva.txt")) else {
-            continue;
-        };
-        let ver = ver.trim();
-        if ver.is_empty() {
-            continue;
-        }
-        let Some(name) = exe.file_name() else {
-            return;
-        };
-        let target = root.join("versioni").join(ver).join(name);
-        if target.is_file() && target != exe {
-            let args: Vec<String> = std::env::args().skip(1).collect();
-            let _ = std::process::Command::new(&target).args(args).spawn();
-            std::process::exit(0);
-        }
-        return;
-    }
-}
+pub use ters_industry_proto::{marca_in_esecuzione, segui_versione_attiva};
 
 /// Caratteri normali di sistema, nell'ordine in cui si cercano.
 pub(crate) const REGULAR: &[&str] = &[

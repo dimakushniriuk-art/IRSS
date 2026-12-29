@@ -372,4 +372,5 @@ Una chiavetta USB normale si copia: la chiave privata è un file. Serve solo a s
 | 2026-12-29 | 5.6: se registro o archivio non si scrivono, login e nuove richieste si rifiutano. Blocco e chiusura restano. La finestra lo dice | I40 |
 | 2026-12-29 | 5.7: una copia non integra non si ripristina. Dopo il ripristino i blocchi si rileggono dal registro, così una chiave bloccata non torna valida | B35, B36 |
 | 2026-12-29 | Schede blocco 5: mappe chiavi per `person_id`. Blocco per nome rifiutato se ci sono omonimi. Disco guasto: niente collegamento, consenso o carico chiave. Consenso pubblicato solo dopo il salvataggio | I03, B14, B15, I40 |
+| 2026-12-29 | 6.1: la scelta file della chat sta su un altro filo. I file si leggono a blocchi da 1 MiB. Se `in-esecuzione` indica un processo ancora vivo, l’aggiornamento si rifiuta. All’avvio si segue `attiva.txt`. Il profilo `prova` usa LTO, una unità di codice e strip, restando con i controlli di sviluppo | Difetti già noti. Mescolare due versioni a programma aperto lascia codice vecchio in memoria. LTO e strip riducono la dimensione senza togliere funzioni |
 

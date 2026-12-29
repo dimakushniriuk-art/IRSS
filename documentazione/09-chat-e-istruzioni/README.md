@@ -4,7 +4,7 @@ Durante la sessione cliente e tecnico hanno una chat. I messaggi sono lo stesso 
 
 Dima ha chiesto di togliere ricerca e testi di sicurezza dal programma. Non si inviano più istruzioni critiche né testi pre-approvati. Se un messaggio vecchio di quel tipo arriva ancora, resta visibile nella cronologia.
 
-La chat mostra anche gli eventi di sessione (mouse abilitato, file, telefono). Ogni messaggio entra nel registro di sessione. Sul tecnico la colonna tiene partecipanti, invito e stato del mouse.
+La chat mostra anche gli eventi di sessione (mouse abilitato, file, telefono). Ogni messaggio entra nel registro di sessione. Sul tecnico la colonna tiene partecipanti, invito e stato del mouse. La scelta di file, cartella o destinazione non blocca la finestra: il dialogo sta su un altro filo.
 
 ## Schermate
 
@@ -34,7 +34,7 @@ Chat del tecnico con invito e stato; i testi di sicurezza non si inviano più:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `0410fdcd06d9a5fc04a781f35c66a9a7eb2a003f15e381e25173e7f1b0c2fe72`
+- Impronta dei sorgenti: `33fc321d2357b3b7d9eb9b0484420f5033366198275229c6ef29375293d887b3`
 - Sorgenti: `crates/chat`, `crates/ui-common`
 - Programmi: `ters-industry-client`, `ters-industry-technician`
 

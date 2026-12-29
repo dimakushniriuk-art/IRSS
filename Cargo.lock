@@ -5626,6 +5626,7 @@ dependencies = [
  "serde",
  "ters-industry-core-crypto",
  "ters-industry-hwkey-client",
+ "ters-industry-proto",
  "ters-industry-sessione-nt",
  "thiserror 2.0.21",
  "windows-service",

@@ -45,6 +45,7 @@ Commands:
 
 fn main() -> ExitCode {
     ters_industry_ui_common::segui_versione_attiva();
+    ters_industry_ui_common::marca_in_esecuzione();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let r = match args.first().map(String::as_str) {
         #[cfg(feature = "sim-usb")]

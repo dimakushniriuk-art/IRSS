@@ -718,6 +718,19 @@ fn impronta_diversa_si_vede_e_si_registra() {
 }
 
 #[test]
+fn invio_legge_un_blocco_alla_volta() {
+    let src = tempfile::tempdir().unwrap();
+    let p = write(src.path(), "grande.bin", CHUNK as usize * 2 + 17);
+    let mut o = OutgoingFile::open(1, &p).unwrap();
+    o.start(0).unwrap();
+    let FileMsg::Chunk { data, .. } = o.next_chunk().unwrap().unwrap() else {
+        panic!()
+    };
+    assert!(data.len() <= CHUNK as usize);
+    assert!(data.len() < (CHUNK as usize * 2 + 17));
+}
+
+#[test]
 fn un_file_salvato_durante_l_invio_non_passa_per_buono() {
     let src = tempfile::tempdir().unwrap();
     let p = write(src.path(), "progetto.zap", CHUNK as usize + 1);

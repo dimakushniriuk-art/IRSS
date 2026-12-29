@@ -25,6 +25,8 @@ Commands:
 ";
 
 fn main() -> ExitCode {
+    ters_industry_proto::segui_versione_attiva();
+    ters_industry_proto::marca_in_esecuzione();
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--help" || a == "-h") {
         println!("{HELP}");

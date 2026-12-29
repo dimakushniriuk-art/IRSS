@@ -23,6 +23,7 @@ ciborium = "0.2.2"
 serde = { version = "1.0.230", features = ["derive"] }
 ters-industry-core-crypto = { version = "0.0.0", path = "../core-crypto" }
 ters-industry-hwkey-client = { version = "0.0.0", path = "../hwkey-client" }
+ters-industry-proto = { version = "0.0.0", path = "../proto" }
 ters-industry-sessione-nt = { version = "0.0.0", path = "../sessione-nt" }
 thiserror = "2.0.21"
 

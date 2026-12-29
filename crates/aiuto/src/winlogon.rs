@@ -12,6 +12,8 @@ Commands:
 ";
 
 fn main() -> ExitCode {
+    ters_industry_proto::segui_versione_attiva();
+    ters_industry_proto::marca_in_esecuzione();
     if std::env::args().any(|a| a == "--help" || a == "-h") {
         println!("{HELP}");
         return ExitCode::SUCCESS;

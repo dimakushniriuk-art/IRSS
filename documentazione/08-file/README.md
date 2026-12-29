@@ -1,6 +1,6 @@
 # Trasferimento file
 
-Se il cliente concede i file, tecnico e cliente possono scambiarsi file e cartelle nei due sensi. Ogni file viaggia a blocchi da 1 MiB, con SHA-256 calcolato durante il passaggio e ripresa se il trasferimento si interrompe.
+Se il cliente concede i file, tecnico e cliente possono scambiarsi file e cartelle nei due sensi. Ogni file viaggia a blocchi da 1 MiB, con SHA-256 calcolato durante il passaggio e ripresa se il trasferimento si interrompe. Il mittente legge un blocco alla volta: un disco lento non tiene tutto il file in memoria. La scelta del file o della cartella avviene fuori dal filo della finestra, così la finestra continua a disegnare.
 
 Dopo una caduta di rete il file riparte da dove era arrivato. In ricezione resta libero almeno il 5% del disco.
 
@@ -38,7 +38,7 @@ In laboratorio il trascinamento e i dialoghi di Windows restano da provare sul P
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `34359a5c3f7265c272cc7bba2a472b8d08cb7779775f41a58ceb804d35b83a46`
+- Impronta dei sorgenti: `afdcf917084bbd651fe67965c5fda638e1a8280e342a57cc9360273fdff1b546`
 - Sorgenti: `crates/files`, `crates/ui-common`
 - Programmi: `ters-industry-client`, `ters-industry-technician`
 

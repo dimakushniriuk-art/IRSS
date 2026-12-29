@@ -1,6 +1,6 @@
 # Programma del tecnico
 
-`ters-industry-technician` senza argomenti apre la finestra completa. Il programma del tecnico usa il nero. Il tecnico inserisce la chiave, scrive il codice breve del cliente, vede nome e macchina, preme Collegati e attende il permesso. Senza chiave valida non appare nessuna finestra, e non si vedono cronologia né dati dei clienti. Non c’è PIN. In produzione TERS Industry rifiuta la radice e la chiave di laboratorio.
+`ters-industry-technician` senza argomenti apre la finestra completa. Il programma del tecnico usa il nero. Il tecnico inserisce la chiave, scrive il codice breve del cliente, vede nome e macchina, preme Collegati e attende il permesso. Senza chiave valida non appare nessuna finestra, e non si vedono cronologia né dati dei clienti. Non c’è PIN. In produzione TERS Industry rifiuta la radice e la chiave di laboratorio. All’avvio legge `attiva.txt` e, se un aggiornamento ha cambiato la versione attiva, riparte da quella cartella.
 
 Impostazioni in `ters-industry-tecnico.cfg` (`lingua-ui` = `it` o `en`). Il comando `assisti` rifiuta il vecchio codice. Il comando `collega` prova il collegamento da terminale.
 
@@ -63,7 +63,7 @@ Segni sullo schermo del tecnico (restano su questo PC):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `6115df336edaddb2d563dd67d07554a7ffab63818b63f0fb3ed724196bad2d0c`
+- Impronta dei sorgenti: `b6734ba3e3126a3df2830d6f98135c61bdf87886d928e5ce3c2a166f5b072b64`
 - Sorgenti: `crates/ui-tech`
 - Programmi: `ters-industry-technician`
 

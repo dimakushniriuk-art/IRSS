@@ -2,7 +2,7 @@
 
 `ters-industry-installer` copia i programmi del pilota, gli script e i modelli di traduzione se presenti. Non chiede privilegi di amministratore se la destinazione è scrivibile. Un file `.cfg` già presente non viene sostituito. Per ora l’installatore del pilota può stare senza firma Authenticode: Dima ha detto di aspettare il certificato.
 
-Gli aggiornamenti passano da un manifesto firmato offline. `ters-industry-updater` verifica firma, scadenza, versione (niente downgrade) e SHA-256 di ogni file. `scarica` prende manifesto e file dal centralino. I file vanno in `versioni/` e la nuova versione diventa attiva.
+Gli aggiornamenti passano da un manifesto firmato offline. `ters-industry-updater` verifica firma, scadenza, versione (niente downgrade) e SHA-256 di ogni file. `scarica` prende manifesto e file dal centralino. I file vanno in `versioni/` e la nuova versione diventa attiva. Se un programma è ancora aperto, l’aggiornamento si rifiuta: non si mescolano due versioni. All’avvio ogni programma legge `attiva.txt` e, se serve, riparte dalla cartella attiva.
 
 La chiave degli aggiornamenti in sviluppo è un file. In produzione deve stare offline, su hardware. Su Unix quel file resta leggibile solo dal proprietario (`0600`).
 
@@ -12,7 +12,7 @@ Comandi di `ters-industry-installer` e `ters-industry-updater`:
 
 ![Comandi installatore e aggiornamenti](comandi.png)
 
-I servizi Windows si installano solo da Program Files, con rete e aiuti nella stessa cartella. L’aggiornamento sostituisce i programmi a servizi fermi. La rimozione toglie servizi, biglietto e impostazione SAS. L’installazione sul PC Windows di Dima resta da collaudare. L’obiettivo client sotto 15 MB non è ancora raggiunto (finestra di laboratorio circa 26 MB cliente e 36 MB tecnico, dopo strip).
+I servizi Windows si installano solo da Program Files, con rete e aiuti nella stessa cartella. L’aggiornamento sostituisce i programmi a servizi fermi. La rimozione toglie servizi, biglietto e impostazione SAS. L’installazione sul PC Windows di Dima resta da collaudare. Dopo LTO e strip, la finestra di laboratorio Windows GNU misura 14,69 MB per il cliente e 22,06 MB per il tecnico. Il cliente sta sotto 15 MB. Il tecnico resta sopra: tiene il motore di traduzione, che non si toglie.
 
 <!-- inizio-auto -->
 ## Aggiornamento automatico
@@ -20,7 +20,7 @@ I servizi Windows si installano solo da Program Files, con rete e aiuti nella st
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `00940ebf1e9ff76209949a7ffeccfdac537301e46cd3e65de8d5b2408a416588`
+- Impronta dei sorgenti: `f9b1e84cf37758695595e88c6e04c8b74cf41c28d572b1df80d9d15d17d44170`
 - Sorgenti: `crates/installer`, `crates/updater`, `crates/ca-tool`
 - Programmi: `ters-industry-installer`, `ters-industry-updater`, `ters-industry-ca-tool`
 

@@ -220,3 +220,50 @@ async fn un_file_di_molti_pezzi_si_scarica() {
 async fn un_file_piu_lungo_del_manifesto_si_ferma() {
     assert!(scarica(1_000_000, 2_500).await.is_err());
 }
+
+#[test]
+fn programma_aperto_rifiuta_aggiornamento() {
+    let (d, key, bytes) = setup("1.2.0");
+    let inst = Install::new(&d.path().join("inst"));
+    std::fs::create_dir_all(d.path().join("inst")).unwrap();
+    std::fs::write(
+        d.path().join("inst").join("in-esecuzione"),
+        std::process::id().to_string(),
+    )
+    .unwrap();
+    let err = inst
+        .apply(&bytes, &d.path().join("src"), &policy(&key), NOW + 10)
+        .unwrap_err();
+    assert!(err.to_string().contains("programma aperto"), "{err}");
+}
+
+#[test]
+fn programma_chiuso_non_blocca_aggiornamento() {
+    let (d, key, bytes) = setup("1.2.0");
+    let inst = Install::new(&d.path().join("inst"));
+    std::fs::create_dir_all(d.path().join("inst").join("versioni").join("1.0.0")).unwrap();
+    std::fs::write(
+        d.path()
+            .join("inst")
+            .join("versioni")
+            .join("1.0.0")
+            .join("in-esecuzione"),
+        "999999",
+    )
+    .unwrap();
+    inst.apply(&bytes, &d.path().join("src"), &policy(&key), NOW + 10)
+        .unwrap();
+}
+
+#[test]
+fn programma_aperto_nella_cartella_versione_rifiuta() {
+    let (d, key, bytes) = setup("1.2.0");
+    let inst = Install::new(&d.path().join("inst"));
+    let ver = d.path().join("inst").join("versioni").join("1.0.0");
+    std::fs::create_dir_all(&ver).unwrap();
+    std::fs::write(ver.join("in-esecuzione"), std::process::id().to_string()).unwrap();
+    let err = inst
+        .apply(&bytes, &d.path().join("src"), &policy(&key), NOW + 10)
+        .unwrap_err();
+    assert!(err.to_string().contains("programma aperto"), "{err}");
+}

@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **I40**
-Punto in corso: **6.1**
-Prossima azione precisa: file su disco lento, versioni miste a programma aperto, misure sotto 15 MB.
+Ultimo punto finito: **6.1**
+Punto in corso: **6.2**
+Prossima azione precisa: schede C02–C04 del programma cliente.
 
 Niente segreti in questo file.
 
@@ -68,7 +68,7 @@ Niente segreti in questo file.
 | B20, B22 | fatto | | `due_tecnici_insieme_e_caccia`; `tecnico_bloccato_esce_dalla_stanza`; `macchina_resta_dopo_il_riavvio_senza_nuovo_login` | L’uscita di un tecnico non chiude gli altri. Dopo il riavvio le stanze si ricostruiscono senza aumentare i permessi |
 | I03 | fatto | | `blocco_per_nome_rifiuta_gli_omonimi` | Due persone con lo stesso nome: il blocco per nome si rifiuta. L’identificativo stabile colpisce una sola persona |
 | I40 | fatto | | `disco_guasto_rifiuta_login_e_lascia_bloccare`; `disco_guasto_non_carica_una_chiave` | In guasto si chiude e si blocca. Non si apre e non si aggiunge una chiave |
-| 6.1 | parziale | | check cliente e tecnico; clippy ui-common; clippy Windows GNU dello schermo | La scelta file non blocca più la finestra. Dopo un blocco della cattura lo schermo riprova. All’avvio si segue `attiva.txt`. Restano disco lento, aggiornamento a programma aperto e misure |
+| 6.1 | fatto | | `invio_legge_un_blocco_alla_volta`; `programma_aperto_rifiuta_aggiornamento`; `programma_aperto_nella_cartella_versione_rifiuta`; `programma_chiuso_non_blocca_aggiornamento`; test cliente 49; clippy Windows GNU | Scelta file fuori dal filo della finestra. File a blocchi da 1 MiB. Aggiornamento rifiutato se un programma è aperto. Cattura Windows riparte dopo 30 fotogrammi fermi. Avvio da `attiva.txt`. Misure prova dopo LTO e strip: Windows GNU cliente 14,69 MB, tecnico 22,06 MB; Linux cliente 16,13 MB, tecnico 24,13 MB |
 | 6.2 | da fare | | | C02–C04, C06–C08, C10, C11, C13, C14, C16, C18, C20, C26–C28, C30, C31, C34–C37, C40, C41, C43–C46, C48–C51, C53 |
 | 6.3 | da fare | | | T05–T09, T11, T12, T17–T24, T26, T27, T29, T30, T32, T35–T39, T41–T46 |
 | 6.4 | da fare | | | B08, B09, B11–B13, B16–B19, B23–B31, B33, B34, B39, B42–B45, B49, B50 |

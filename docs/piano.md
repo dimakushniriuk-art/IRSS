@@ -74,7 +74,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Traduzione: prova di tutte le 15 lingue della chat con frasi tecniche; modelli nel pacchetto con manifesto firmato; arabo ancora fuori (passo 11)
 - [x] Installatore Windows senza firma per il pilota, aggiornamenti scaricati dal centralino (passo 12)
 - [x] Build riproducibili su Windows; procedura scritta per difetti e vulnerabilità (CRA) (passo 3). Dopo la PR #28 il job `riproducibile-windows` di `main` è verde con `/Brepro`
-- [~] Misure automatiche di dimensione e memoria in CI: RAM sotto 150 MB; obiettivo client < 15 MB non ancora raggiunto (finestra di laboratorio ~26 MB / ~36 MB). Su `main` `--help` esce con 0; una prova automatica e il job `misure` lo ricontrollano
+- [~] Misure automatiche di dimensione e memoria in CI: RAM sotto 150 MB; obiettivo client < 15 MB raggiunto sulla finestra Windows GNU di prova dopo LTO e strip (14,69 MB); il tecnico resta a 22,06 MB. Su `main` `--help` esce con 0; una prova automatica e il job `misure` lo ricontrollano
 - [x] Fuzzing breve con cargo-fuzz in CI (passo 13; il giro di ore resta su macchina dedicata)
 - [x] Lettura del QR da file immagine (passo 7)
 - [x] Esame di tutto il codice con correzione dei difetti trovati → [esame-codice-2026-12-23.md](esame-codice-2026-12-23.md)
@@ -358,7 +358,7 @@ Elenco breve di tutto ciò che è aperto, diviso per chi lo deve fare. Il dettag
 - [x] Fuzzing breve guidato dalla copertura in CI (`cargo-fuzz`, 30 s per bersaglio)
 - [ ] Fuzzing prolungato (ore) su macchina dedicata e analisi statica
 - [x] Limite di connessioni sul relay (minaccia D3): indirizzo verificato, 32 aperte e 60 nuove ogni 10 s per IP, 10 000 in tutto, 20 richieste API/s
-- [~] Misure: mouse→schermo su rete buona 103 ms (obiettivo < 150 ms raggiunto); scarsa 611 ms (andata e ritorno 300 ms); pessima 1,6 s (andata e ritorno 600 ms). RAM di `ters-industry-server --help` sotto 150 MB. Client sotto 15 MB: non ancora (finestra di laboratorio dopo strip: cliente ~26 MB, tecnico ~36 MB)
+- [~] Misure: mouse→schermo su rete buona 103 ms (obiettivo < 150 ms raggiunto); scarsa 611 ms (andata e ritorno 300 ms); pessima 1,6 s (andata e ritorno 600 ms). RAM di `ters-industry-server --help` sotto 150 MB. Client sotto 15 MB sulla finestra Windows GNU di prova dopo LTO e strip (14,69 MB); il tecnico resta a 22,06 MB
 
 ### 14. Penetration test e pilota **(c)** `[ ]`
 - [ ] Penetration test esterno e correzioni

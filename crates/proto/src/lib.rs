@@ -99,3 +99,42 @@ pub enum ProtoError {
     #[error("log not writable: {0}")]
     Storage(String),
 }
+
+/// Segna che questo programma è aperto. L'aggiornamento lo legge.
+pub fn marca_in_esecuzione() {
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        let _ = std::fs::write(dir.join("in-esecuzione"), std::process::id().to_string());
+    }
+}
+
+/// Se `attiva.txt` indica un'altra cartella, riavvia da lì.
+pub fn segui_versione_attiva() {
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let Some(dir) = exe.parent() else {
+        return;
+    };
+    let roots = [dir.to_path_buf(), dir.parent().unwrap_or(dir).to_path_buf()];
+    for root in roots {
+        let Ok(ver) = std::fs::read_to_string(root.join("attiva.txt")) else {
+            continue;
+        };
+        let ver = ver.trim();
+        if ver.is_empty() {
+            continue;
+        }
+        let Some(name) = exe.file_name() else {
+            return;
+        };
+        let target = root.join("versioni").join(ver).join(name);
+        if target.is_file() && target != exe {
+            let args: Vec<String> = std::env::args().skip(1).collect();
+            let _ = std::process::Command::new(&target).args(args).spawn();
+            std::process::exit(0);
+        }
+        return;
+    }
+}
