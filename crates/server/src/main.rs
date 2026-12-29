@@ -655,6 +655,7 @@ fn parse_hex16(s: &str) -> Result<[u8; 16], String> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod madre_tests {
     use super::rifiuta_chiave_madre;
 

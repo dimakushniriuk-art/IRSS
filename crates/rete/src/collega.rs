@@ -982,6 +982,7 @@ pub async fn attendi_e_collega(
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use ters_industry_core_crypto::{Signer, SoftKey};

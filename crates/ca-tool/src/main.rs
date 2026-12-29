@@ -18,6 +18,7 @@ const EMESSI: &str = "emessi";
 const CRL: &str = "revoche.crl";
 const STORICO: &str = "storico-revoche.txt";
 const CRL_DAYS: u64 = 7;
+#[cfg(feature = "sim-usb")]
 const OVERLAP_DAYS: u64 = 7;
 const DAY: u64 = 86_400;
 
@@ -212,6 +213,7 @@ fn load_ca(dir: &Path) -> Result<SoftKey, String> {
 }
 
 /// La chiave madre serve solo per aggiungere chiavi. Nessun PIN.
+#[cfg(feature = "sim-usb")]
 fn load_madre(dir: &Path) -> Result<SoftKey, String> {
     let key_path = dir.join(MADRE_KEY);
     if !key_path.is_file() && dir.join(CA_KEY).is_file() {
@@ -335,6 +337,7 @@ fn chiudi_sostituiti(dir: &Path, ca: &SoftKey) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(feature = "sim-usb")]
 fn registra_sostituito(dir: &Path, serial: &[u8; 16]) -> Result<(), String> {
     let until = now()?
         .checked_add(OVERLAP_DAYS * DAY)
@@ -969,6 +972,7 @@ mod sim {
     }
 }
 
+#[cfg(feature = "sim-usb")]
 fn anteprima_stamp(args: &[String]) -> String {
     let mut parts: Vec<String> = args
         .iter()
@@ -1002,6 +1006,7 @@ fn catalogo(dir: &Path) -> Result<Vec<(String, String)>, String> {
     Ok(out)
 }
 
+#[cfg(feature = "sim-usb")]
 fn controlla_catalogo(dir: &Path, customers: &[String]) -> Result<(), String> {
     let cat = catalogo(dir)?;
     if cat.is_empty() {

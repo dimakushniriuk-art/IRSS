@@ -262,6 +262,7 @@ impl eframe::App for ServerApp {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
