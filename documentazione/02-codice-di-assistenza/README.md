@@ -83,9 +83,8 @@ Comandi:
         --media IP:PORTA [--media-pubblico IP:PORTA]               porta UDP per video e audio
         --web-indirizzo https://dominio   indirizzo pubblico della pagina (per il QR)
       Senza --web-cert la pagina va in HTTP solo su un indirizzo locale (prove).
-      Console (facoltativa, solo HTTPS):
-        --console IP:PORTA --console-cert FILE.pem --console-chiave FILE.pem
       Firma periodica del registro: --chiave-firme FILE (se manca, DIR/firme-registro.key).
+      Nessuna console web: il server si gestisce solo davanti al PC.
   manutenzione --dati DIR [--fine]
       ferma le nuove assistenze. --fine le riapre. Le sessioni aperte restano
   backup --dati DIR
@@ -93,15 +92,15 @@ Comandi:
   ripristina --dati DIR [--da FILE]
       ripristina l'archivio dall'ultima copia o da FILE (centralino spento)
   blocca --dati DIR --radice FILE --revoche FILE --soggetto NOME [--motivo TESTO]
-      blocca una macchina o un tecnico (centralino spento; se è acceso, dalla console)
+      blocca una macchina o un tecnico (centralino spento)
   sblocca --dati DIR --radice FILE --revoche FILE --soggetto NOME
-      toglie il blocco (centralino spento; se è acceso, dalla console)
+      toglie il blocco (centralino spento)
   verifica-registro --dati DIR
       controlla catena di hash e firme periodiche
   esporta-registro --dati DIR --uscita FILE
       copia registro e firme per un controllo; il registro non si modifica
   firma-console --usb DIR --sfida HEX
-      firma la sfida della console con la chiave dell'amministratore (feature sim-usb)
+      firma una sfida con la chiave dell'amministratore (feature sim-usb)
   prova-sessione
       rifiutato: il vecchio codice di assistenza non si usa più
 ```

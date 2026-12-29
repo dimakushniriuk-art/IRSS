@@ -10,7 +10,6 @@ pub mod assoc;
 pub mod audit;
 pub mod codici;
 pub mod collegamento;
-pub mod console;
 pub mod party;
 pub mod store;
 pub mod web;

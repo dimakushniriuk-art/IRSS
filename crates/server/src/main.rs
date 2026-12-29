@@ -33,9 +33,8 @@ Comandi:
         --media IP:PORTA [--media-pubblico IP:PORTA]               porta UDP per video e audio
         --web-indirizzo https://dominio   indirizzo pubblico della pagina (per il QR)
       Senza --web-cert la pagina va in HTTP solo su un indirizzo locale (prove).
-      Console (facoltativa, solo HTTPS):
-        --console IP:PORTA --console-cert FILE.pem --console-chiave FILE.pem
       Firma periodica del registro: --chiave-firme FILE (se manca, DIR/firme-registro.key).
+      Nessuna console web: il server si gestisce solo davanti al PC.
   manutenzione --dati DIR [--fine]
       ferma le nuove assistenze. --fine le riapre. Le sessioni aperte restano
   backup --dati DIR
@@ -43,15 +42,15 @@ Comandi:
   ripristina --dati DIR [--da FILE]
       ripristina l'archivio dall'ultima copia o da FILE (centralino spento)
   blocca --dati DIR --radice FILE --revoche FILE --soggetto NOME [--motivo TESTO]
-      blocca una macchina o un tecnico (centralino spento; se è acceso, dalla console)
+      blocca una macchina o un tecnico (centralino spento)
   sblocca --dati DIR --radice FILE --revoche FILE --soggetto NOME
-      toglie il blocco (centralino spento; se è acceso, dalla console)
+      toglie il blocco (centralino spento)
   verifica-registro --dati DIR
       controlla catena di hash e firme periodiche
   esporta-registro --dati DIR --uscita FILE
       copia registro e firme per un controllo; il registro non si modifica
   firma-console --usb DIR --sfida HEX
-      firma la sfida della console con la chiave dell'amministratore (feature sim-usb)
+      firma una sfida con la chiave dell'amministratore (feature sim-usb)
   prova-sessione
       rifiutato: il vecchio codice di assistenza non si usa più";
 
@@ -299,10 +298,6 @@ struct Central {
 }
 
 impl Central {
-    fn broker_arc(&self) -> std::sync::Arc<std::sync::Mutex<ters_industry_server::Broker>> {
-        self.broker.clone()
-    }
-
     fn broker(&self) -> std::sync::MutexGuard<'_, ters_industry_server::Broker> {
         let mut b = self.broker.lock().unwrap_or_else(|p| p.into_inner());
         // Ricarica l'elenco di revoca se il file è cambiato: una revoca vale subito.
@@ -422,6 +417,15 @@ fn rifiuta_chiave_madre(dirs: &[&std::path::Path]) -> Result<(), String> {
 }
 
 fn start(args: &[String]) -> Result<(), String> {
+    if args
+        .iter()
+        .any(|a| a == "--console" || a == "--console-cert" || a == "--console-chiave")
+    {
+        return Err(
+            "TERS Industry: la console web non c'è più. Il server si gestisce solo davanti al PC. / TERS Industry: the web console is gone. Manage the server only at the PC."
+                .into(),
+        );
+    }
     let need = |n: &str| opt(args, n).ok_or_else(|| format!("manca {n}\n\n{HELP}"));
     let addr: std::net::SocketAddr = need("--ascolta")?
         .parse()
@@ -540,32 +544,6 @@ fn start(args: &[String]) -> Result<(), String> {
                 }
             }
         });
-        if let Some(console) = opt(args, "--console") {
-            let cert = opt(args, "--console-cert")
-                .ok_or("con --console servono --console-cert e --console-chiave (solo HTTPS)")?;
-            let key = opt(args, "--console-chiave")
-                .ok_or("con --console servono --console-cert e --console-chiave (solo HTTPS)")?;
-            let tls = ters_industry_server::web::tls_da_file(&cert, &key)?;
-            let listener = tokio::net::TcpListener::bind(&console)
-                .await
-                .map_err(|e| format!("--console {console}: {e}"))?;
-            println!(
-                "Console HTTPS su https://{}/console",
-                listener.local_addr().map_err(|e| e.to_string())?
-            );
-            let stato = std::sync::Arc::new(ters_industry_server::console::Console::new(
-                central.broker_arc(),
-                dati.clone(),
-                central.crl_path.clone(),
-                server.health(),
-                server.limits(),
-            ));
-            tokio::spawn(async move {
-                if let Err(e) = ters_industry_server::console::serve(listener, tls, stato).await {
-                    eprintln!("console: {e}");
-                }
-            });
-        }
         let server = match opt(args, "--web") {
             None => server,
             Some(web) => {

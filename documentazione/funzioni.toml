@@ -77,8 +77,8 @@ programmi = ["ters-industry-ca-tool", "ters-industry-server"]
 
 [[funzione]]
 cartella = "13-console-https"
-titolo = "Console HTTPS del centralino"
-sorgenti = ["crates/server/src/console.rs", "crates/server"]
+titolo = "Nessuna console web"
+sorgenti = ["crates/server"]
 programmi = ["ters-industry-server"]
 
 [[funzione]]

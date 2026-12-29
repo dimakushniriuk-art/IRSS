@@ -38,7 +38,7 @@ Indicatori della sessione (vedere, comando, file, schermo, chat a destra, Termin
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `6ed05a6ef59676ee4b4688d26626af6c333be1aa5b077383b44ebbc8dd62c156`
+- Impronta dei sorgenti: `3a0d05f1dcad23ed524674565e2f0d3ddb646ff61d4ba2a33e3b522365e7f8e3`
 - Sorgenti: `crates/server`, `crates/transport`, `crates/ui-tech`
 - Programmi: `ters-industry-server`, `ters-industry-technician`
 
@@ -67,9 +67,8 @@ Comandi:
         --media IP:PORTA [--media-pubblico IP:PORTA]               porta UDP per video e audio
         --web-indirizzo https://dominio   indirizzo pubblico della pagina (per il QR)
       Senza --web-cert la pagina va in HTTP solo su un indirizzo locale (prove).
-      Console (facoltativa, solo HTTPS):
-        --console IP:PORTA --console-cert FILE.pem --console-chiave FILE.pem
       Firma periodica del registro: --chiave-firme FILE (se manca, DIR/firme-registro.key).
+      Nessuna console web: il server si gestisce solo davanti al PC.
   manutenzione --dati DIR [--fine]
       ferma le nuove assistenze. --fine le riapre. Le sessioni aperte restano
   backup --dati DIR
@@ -77,15 +76,15 @@ Comandi:
   ripristina --dati DIR [--da FILE]
       ripristina l'archivio dall'ultima copia o da FILE (centralino spento)
   blocca --dati DIR --radice FILE --revoche FILE --soggetto NOME [--motivo TESTO]
-      blocca una macchina o un tecnico (centralino spento; se è acceso, dalla console)
+      blocca una macchina o un tecnico (centralino spento)
   sblocca --dati DIR --radice FILE --revoche FILE --soggetto NOME
-      toglie il blocco (centralino spento; se è acceso, dalla console)
+      toglie il blocco (centralino spento)
   verifica-registro --dati DIR
       controlla catena di hash e firme periodiche
   esporta-registro --dati DIR --uscita FILE
       copia registro e firme per un controllo; il registro non si modifica
   firma-console --usb DIR --sfida HEX
-      firma la sfida della console con la chiave dell'amministratore (feature sim-usb)
+      firma una sfida con la chiave dell'amministratore (feature sim-usb)
   prova-sessione
       rifiutato: il vecchio codice di assistenza non si usa più
 ```

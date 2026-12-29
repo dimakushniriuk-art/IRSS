@@ -23,7 +23,7 @@ Le schermate vengono da una prova su Linux (Xvfb), con chiavi USB simulate (`sim
 | [10-traduzione](10-traduzione/README.md) | Traduzione della chat |
 | [11-telefono](11-telefono/README.md) | Video e audio dal telefono |
 | [12-registro-e-rapporto-pdf](12-registro-e-rapporto-pdf/README.md) | Registro di sessione e rapporto PDF |
-| [13-console-https](13-console-https/README.md) | Console HTTPS del centralino |
+| [13-console-https](13-console-https/README.md) | Nessuna console web |
 | [14-postazione-ca](14-postazione-ca/README.md) | Postazione CA |
 | [15-piu-tecnici](15-piu-tecnici/README.md) | Più tecnici sulla stessa macchina |
 | [16-sessioni-e-schede](16-sessioni-e-schede/README.md) | Fino a 100 sessioni e schede |

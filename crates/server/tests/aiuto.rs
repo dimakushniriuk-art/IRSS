@@ -31,3 +31,17 @@ fn help_esce_con_zero() {
         );
     }
 }
+
+#[test]
+fn console_web_si_rifiuta() {
+    let out = Command::new(env!("CARGO_BIN_EXE_ters-industry-server"))
+        .args(["avvia", "--console", "127.0.0.1:8443"])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success());
+    assert!(
+        stderr.contains("TERS Industry") && stderr.contains("console web"),
+        "{stderr}"
+    );
+}

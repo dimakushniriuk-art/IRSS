@@ -1,30 +1,10 @@
-# Console HTTPS
+# Nessuna console web
 
-La console del centralino è solo HTTPS. Si entra con il certificato dell’amministratore e la firma della sfida (`ters-industry-server firma-console`), non con una password.
+Il server TERS Industry si gestisce solo davanti al PC del server. Non c’è una console web, né pagine di amministrazione raggiungibili dalla rete.
 
-Pagine: salute, macchine, tecnici, sessioni, richieste, revoche, registro. Azioni: chiudere una sessione, bloccare o sbloccare, caricare certificati e revoche già firmati.
+La pagina HTTPS del telefono resta, per vedere lo schermo. Non governa macchine, tecnici, blocchi o il registro.
 
-La console governa il servizio. Non legge schermo, chat, file né i registri di sessione cifrati. Nella pagina del registro elenca le assistenze con tecnico, macchina, inizio e fine in data e ora UTC, e i registri già conservati solo per impronta. Le assistenze chiuse si scorrono a pagine. Ogni azione va nel registro eventi. La pagina sessioni si aggiorna da sola ogni 5 secondi.
-
-In laboratorio: `https://127.0.0.1:8443/console` con un certificato PEM di prova. Il dominio pubblico resta a Dima. La pagina si adatta alla larghezza: menu a capo, tabelle con scorrimento, campi a tutta larghezza.
-
-## Schermate
-
-![Accesso](01-accesso.png)
-
-![Salute](02-salute.png)
-
-![Macchine](03-macchine.png)
-
-![Tecnici](04-tecnici.png)
-
-![Sessioni](05-sessioni.png)
-
-![Richieste](06-richieste.png)
-
-![Revoche](07-revoche.png)
-
-![Registro](08-registro.png)
+`--console`, `--console-cert` e `--console-chiave` si rifiutano con un messaggio TERS Industry in italiano e in inglese.
 
 <!-- inizio-auto -->
 ## Aggiornamento automatico
@@ -32,8 +12,8 @@ In laboratorio: `https://127.0.0.1:8443/console` con un certificato PEM di prova
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `7be4298d56e3f762ea57fb8149c625a59e32b307c006aa67563819ba8c49ccd2`
-- Sorgenti: `crates/server/src/console.rs`, `crates/server`
+- Impronta dei sorgenti: `caa9589a23554e7d5a6aa9e3793d7fca26d91e8dcfd92157ce9c2e6541da14ea`
+- Sorgenti: `crates/server`
 - Programmi: `ters-industry-server`
 
 ### Comandi di `ters-industry-server`
@@ -61,9 +41,8 @@ Comandi:
         --media IP:PORTA [--media-pubblico IP:PORTA]               porta UDP per video e audio
         --web-indirizzo https://dominio   indirizzo pubblico della pagina (per il QR)
       Senza --web-cert la pagina va in HTTP solo su un indirizzo locale (prove).
-      Console (facoltativa, solo HTTPS):
-        --console IP:PORTA --console-cert FILE.pem --console-chiave FILE.pem
       Firma periodica del registro: --chiave-firme FILE (se manca, DIR/firme-registro.key).
+      Nessuna console web: il server si gestisce solo davanti al PC.
   manutenzione --dati DIR [--fine]
       ferma le nuove assistenze. --fine le riapre. Le sessioni aperte restano
   backup --dati DIR
@@ -71,15 +50,15 @@ Comandi:
   ripristina --dati DIR [--da FILE]
       ripristina l'archivio dall'ultima copia o da FILE (centralino spento)
   blocca --dati DIR --radice FILE --revoche FILE --soggetto NOME [--motivo TESTO]
-      blocca una macchina o un tecnico (centralino spento; se è acceso, dalla console)
+      blocca una macchina o un tecnico (centralino spento)
   sblocca --dati DIR --radice FILE --revoche FILE --soggetto NOME
-      toglie il blocco (centralino spento; se è acceso, dalla console)
+      toglie il blocco (centralino spento)
   verifica-registro --dati DIR
       controlla catena di hash e firme periodiche
   esporta-registro --dati DIR --uscita FILE
       copia registro e firme per un controllo; il registro non si modifica
   firma-console --usb DIR --sfida HEX
-      firma la sfida della console con la chiave dell'amministratore (feature sim-usb)
+      firma una sfida con la chiave dell'amministratore (feature sim-usb)
   prova-sessione
       rifiutato: il vecchio codice di assistenza non si usa più
 ```
