@@ -170,6 +170,7 @@ async fn challenge(
     }
 }
 
+#[cfg(feature = "sim-usb")]
 fn nonces_processo() -> &'static std::sync::Mutex<NonceUsati> {
     static N: std::sync::OnceLock<std::sync::Mutex<NonceUsati>> = std::sync::OnceLock::new();
     N.get_or_init(|| std::sync::Mutex::new(NonceUsati::default()))
