@@ -15,15 +15,12 @@ pub struct Consenti {
     pub nome_certificato: String,
 }
 
-/// Accetta il sì solo se USB, finestra alta e clic non iniettato (salvo tocco).
+/// Accetta il sì solo se USB, finestra alta e origine hardware.
 pub fn accetta_consenti(c: &Consenti) -> bool {
     if !c.usb || !c.integrita_alta || c.nome_certificato.is_empty() {
         return false;
     }
-    if c.iniettato && !c.tocco {
-        return false;
-    }
-    true
+    !c.iniettato
 }
 
 #[cfg(test)]
@@ -60,11 +57,11 @@ mod tests {
     }
 
     #[test]
-    fn tocco_anche_se_marcato_iniettato() {
+    fn origine_non_hardware_si_nega() {
         let mut c = ok();
         c.iniettato = true;
         c.tocco = true;
-        assert!(accetta_consenti(&c));
+        assert!(!accetta_consenti(&c));
     }
 
     #[test]

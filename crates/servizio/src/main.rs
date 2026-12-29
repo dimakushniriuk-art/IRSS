@@ -86,7 +86,7 @@ fn consenti(args: &[String]) -> ExitCode {
     #[cfg(windows)]
     {
         match ters_industry_sessione_nt::mostra_consenti(&nome) {
-            Ok(e) if e.allow && (!e.iniettato || e.tocco) => {
+            Ok(e) if e.allow && !e.iniettato => {
                 println!(
                     "SI iniettato={} tocco={}",
                     u8::from(e.iniettato),

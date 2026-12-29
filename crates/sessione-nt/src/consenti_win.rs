@@ -5,6 +5,7 @@ use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{
     CloseHandle, HANDLE, HLOCAL, HWND, LPARAM, LRESULT, LocalFree, WPARAM,
 };
@@ -20,12 +21,14 @@ use windows::Win32::System::Threading::{
     CREATE_UNICODE_ENVIRONMENT, CreateProcessAsUserW, GetCurrentProcess, OpenProcess,
     OpenProcessToken, PROCESS_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION, STARTUPINFOW,
 };
+use windows::Win32::UI::Input::{
+    GetCurrentInputMessageSource, IMDT_PEN, IMDT_TOUCH, IMO_HARDWARE, INPUT_MESSAGE_SOURCE,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
-    HMENU, IDC_ARROW, LLMHF_INJECTED, LLMHF_LOWER_IL_INJECTED, LoadCursorW, MSG, MSLLHOOKSTRUCT,
-    PostQuitMessage, RegisterClassW, SW_SHOW, SetWindowsHookExW, ShowWindow, TranslateMessage,
-    UnhookWindowsHookEx, WH_MOUSE_LL, WINDOW_EX_STYLE, WM_COMMAND, WM_DESTROY, WM_LBUTTONUP,
-    WNDCLASSW, WS_CAPTION, WS_CHILD, WS_OVERLAPPED, WS_SYSMENU, WS_VISIBLE,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, HMENU, IDC_ARROW,
+    LoadCursorW, MSG, PM_REMOVE, PeekMessageW, PostQuitMessage, RegisterClassW, SW_SHOW,
+    ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WM_COMMAND, WM_DESTROY, WM_QUIT, WNDCLASSW,
+    WS_CAPTION, WS_CHILD, WS_OVERLAPPED, WS_SYSMENU, WS_VISIBLE,
 };
 use windows::core::{PCWSTR, PWSTR};
 
@@ -129,24 +132,17 @@ fn ters_industry_sim_dir() -> &'static str {
     "TERS-INDUSTRY-SIM"
 }
 
-unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    if code >= 0 {
-        // SAFETY: lparam di WH_MOUSE_LL punta a MSLLHOOKSTRUCT.
-        let info = unsafe { &*(lparam.0 as *const MSLLHOOKSTRUCT) };
-        let flags = info.flags;
-        INIETTATO.store(
-            flags & (LLMHF_INJECTED | LLMHF_LOWER_IL_INJECTED) != 0,
-            Ordering::SeqCst,
-        );
-        if wparam.0 as u32 == WM_LBUTTONUP {
-            TOCCO.store(
-                super::tocco_da_extra(info.dwExtraInfo as u32),
-                Ordering::SeqCst,
-            );
-        }
+/// Origine del messaggio che ha premuto il pulsante, tastiera compresa.
+fn origine_del_messaggio() -> (bool, bool) {
+    let mut src = INPUT_MESSAGE_SOURCE::default();
+    // SAFETY: chiamata valida durante la gestione del messaggio di input.
+    let ok = unsafe { GetCurrentInputMessageSource(&mut src) };
+    if ok.is_err() {
+        return (true, false);
     }
-    // SAFETY: inoltro obbligatorio della catena di hook.
-    unsafe { CallNextHookEx(None, code, wparam, lparam) }
+    let hardware = src.originId == IMO_HARDWARE;
+    let tocco = hardware && (src.deviceType == IMDT_TOUCH || src.deviceType == IMDT_PEN);
+    (!hardware, tocco)
 }
 
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -154,7 +150,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         WM_COMMAND => {
             let id = (wparam.0 & 0xFFFF) as i32;
             if id == 1 || id == 2 {
-                SCELTA.store(id, Ordering::SeqCst);
+                let (iniettato, tocco) = origine_del_messaggio();
+                INIETTATO.store(iniettato, Ordering::SeqCst);
+                TOCCO.store(tocco, Ordering::SeqCst);
+                // Un Allow non hardware si tratta come rifiuto.
+                let scelta = if id == 1 && iniettato { 2 } else { id };
+                SCELTA.store(scelta, Ordering::SeqCst);
                 // SAFETY: hwnd della finestra Consenti.
                 unsafe {
                     let _ = DestroyWindow(hwnd);
@@ -205,9 +206,6 @@ pub fn mostra_consenti(nome: &str) -> Result<EsitoClick, NtError> {
     unsafe {
         let _ = RegisterClassW(&wc);
     }
-    // SAFETY: hook mouse a basso livello, stesso desktop.
-    let hook = unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook), None, 0) }
-        .map_err(|e| NtError::Windows(e.to_string()))?;
     // SAFETY: CreateWindowExW con stringhe NUL-terminate.
     let hwnd = unsafe {
         CreateWindowExW(
@@ -272,24 +270,33 @@ pub fn mostra_consenti(nome: &str) -> Result<EsitoClick, NtError> {
         );
         let _ = ShowWindow(hwnd, SW_SHOW);
     }
+    let fine = Instant::now() + Duration::from_secs(60);
     let mut msg = MSG::default();
     loop {
-        // SAFETY: ciclo messaggi del thread della finestra.
-        let r = unsafe { GetMessageW(&mut msg, None, 0, 0) };
-        if r.0 == 0 || r.0 == -1 {
+        if Instant::now() >= fine {
+            // SAFETY: scadenza della richiesta, si chiude la finestra.
+            unsafe {
+                let _ = DestroyWindow(hwnd);
+            }
             break;
         }
+        // SAFETY: PeekMessageW sulla coda di questo thread.
+        let letto = unsafe { PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE) };
+        if !letto.as_bool() {
+            std::thread::sleep(Duration::from_millis(20));
+            continue;
+        }
+        if msg.message == WM_QUIT {
+            break;
+        }
+        // SAFETY: messaggio tolto dalla coda di questo thread.
         unsafe {
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
     }
-    // SAFETY: hook installato sopra.
-    unsafe {
-        let _ = UnhookWindowsHookEx(hook);
-    }
     Ok(EsitoClick {
-        allow: SCELTA.load(Ordering::SeqCst) == 1,
+        allow: SCELTA.load(Ordering::SeqCst) == 1 && !INIETTATO.load(Ordering::SeqCst),
         iniettato: INIETTATO.load(Ordering::SeqCst),
         tocco: TOCCO.load(Ordering::SeqCst),
     })

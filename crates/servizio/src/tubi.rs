@@ -76,6 +76,9 @@ fn esegui_consenti(nome: &str) -> bool {
     crate::set_consenti_pid(pid);
     let alta = ters_industry_sessione_nt::integrita_alta(pid).unwrap_or(false);
     let code = ters_industry_sessione_nt::attendi_processo(handle).unwrap_or(1);
+    if crate::stop_chiesto() {
+        return false;
+    }
     let usb_dopo = ters_industry_sessione_nt::usb_macchina_presente(usb.as_deref());
     let c = crate::Consenti {
         usb: usb_dopo,
