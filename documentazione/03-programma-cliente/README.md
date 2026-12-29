@@ -2,7 +2,7 @@
 
 `ters-industry-client` senza argomenti apre la finestra completa. Serve all’operatore davanti alla macchina: chiave valida, codice breve da dare all’assistenza, consenso completo o parziale, Termina. Senza chiave valida non appare nessuna finestra. Non c’è PIN.
 
-Il programma usa il servizio solo se è installato e il tubo risponde. Senza servizio resta il blocco 1. Se il servizio c’è ma non risponde, l’accesso completo si nega. Con servizio verificato il codice arriva sul tubo chat; dopo il consenso la finestra di sessione mostra il nome del tecnico, la chat nei due sensi e End. I messaggi sul tubo hanno lunghezza davanti.
+Il programma usa il servizio solo se è installato e il tubo risponde. Senza servizio resta il blocco 1. Se il servizio c’è ma non risponde, l’accesso completo si nega. Con servizio verificato il codice arriva sul tubo chat; dopo il consenso la finestra di sessione mostra il nome del tecnico, la chat nei due sensi e End. I messaggi sul tubo hanno lunghezza davanti. Su questo percorso Annulla, End, la combinazione e la chiusura della finestra mandano «Ferma» al servizio; se il tubo non risponde, l’errore si vede.
 
 Impostazioni in `ters-industry-cliente.cfg` (centralino, certificato, radice, revoche, cartella file, `lingua-ui` = `it` o `en`). I comandi `qr` e `attendi` restano per le prove fino alla fase di pulizia. Il comando `collega` prova lo stesso collegamento da terminale.
 
@@ -36,7 +36,7 @@ Togliere la chiave del cliente chiude tutto, telefono compreso. Il cliente può 
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `456b22ec0deb41366efe58cd545b095be12c3bf79ff1dc7b3f5012d72be34b42`
+- Impronta dei sorgenti: `da32f5d2d2587811e24ca95fa531a72c1f33ee9d060219f74cb030a4d2d5b75e`
 - Sorgenti: `crates/ui-client`
 - Programmi: `ters-industry-client`
 

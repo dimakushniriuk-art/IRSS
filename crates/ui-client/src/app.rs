@@ -224,6 +224,25 @@ impl ClientApp {
         ters_industry_ui_common::session_files_dir(configured)
     }
 
+    /// Stop del cliente sul percorso servizio: Ferma, poi chiude l'attesa o la sessione.
+    fn ferma_dal_cliente(&mut self) {
+        match crate::servizio::ferma_se_pronto() {
+            Ok(()) => {}
+            Err(e) => {
+                if let Phase::Waiting(w) = &mut self.phase {
+                    w.notice = Some(format!("Ferma: {e}"));
+                } else if let Phase::Session(v) = &mut self.phase {
+                    v.mostra_ferma_errore(e);
+                }
+            }
+        }
+        if let Phase::Waiting(w) = &self.phase {
+            w.stop.store(true, Ordering::Relaxed);
+        } else if let Phase::Session(v) = &mut self.phase {
+            v.chiudi_da_fuori();
+        }
+    }
+
     /// Collegamento al centralino e codice di assistenza.
     fn start_waiting(&mut self, notice: Option<String>) {
         let (Some(net), Some(open)) = (&self.net, &self.open) else {
@@ -235,6 +254,11 @@ impl ClientApp {
         let new_code = Arc::new(AtomicBool::new(false));
         let stop = Arc::new(AtomicBool::new(false));
         ters_industry_input::watch_local_pointer();
+        if crate::servizio::percorso_servizio() {
+            ters_industry_input::arm_operator_stop(Duration::from_millis(
+                self.cfg.as_ref().map_or(2000, |c| c.stop_hold_ms),
+            ));
+        }
         let tx = self.tx.clone();
         let ctx = self.ctx.clone();
         let net = net.clone();
@@ -804,6 +828,21 @@ impl ClientApp {
                 ui.add_space(6.0);
                 ui.label(RichText::new(window_text(t, n)).color(theme::ACCENT()));
             }
+            if crate::servizio::percorso_servizio() {
+                ui.add_space(8.0);
+                let annulla = ui.add(
+                    egui::Button::new(bold(t.annulla, 16.0)).min_size(egui::vec2(140.0, 36.0)),
+                );
+                if ters_industry_input::local_activation(
+                    annulla.clicked(),
+                    annulla.clicked_by(egui::PointerButton::Primary),
+                ) {
+                    if let Err(e) = crate::servizio::ferma_se_pronto() {
+                        w.notice = Some(format!("Ferma: {e}"));
+                    }
+                    w.stop.store(true, Ordering::Relaxed);
+                }
+            }
             ui.add_space(8.0);
             art::icon(ui, Icon::Key, 18.0, theme::MUTED()).on_hover_text(t.togli_chiave);
         });
@@ -1091,10 +1130,21 @@ impl eframe::App for ClientApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.poll();
         self.scan_keys();
-        if self.ctx.input(|i| i.viewport().close_requested())
-            && let Phase::Waiting(w) = &self.phase
-        {
-            w.stop.store(true, Ordering::Relaxed);
+        if crate::servizio::percorso_servizio() {
+            ters_industry_input::poll_operator_stop();
+            if ters_industry_input::operator_stop_requested() {
+                self.ferma_dal_cliente();
+                ters_industry_input::clear_operator_stop();
+            }
+        }
+        if self.ctx.input(|i| i.viewport().close_requested()) {
+            let servizio = crate::servizio::percorso_servizio();
+            if let Phase::Waiting(w) = &mut self.phase {
+                if servizio && let Err(e) = crate::servizio::ferma_se_pronto() {
+                    w.notice = Some(format!("Ferma: {e}"));
+                }
+                w.stop.store(true, Ordering::Relaxed);
+            }
         }
         if let Phase::Session(v) = &mut self.phase {
             match v.draw(ui) {

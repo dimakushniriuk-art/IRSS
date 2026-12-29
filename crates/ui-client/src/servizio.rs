@@ -41,14 +41,13 @@ pub fn percorso_servizio() -> bool {
     matches!(uso(), UsoServizio::Pronto)
 }
 
-/// «Ferma» al servizio solo se è verificato.
-pub fn ferma_se_pronto() {
+/// «Ferma» al servizio solo se è verificato. L'errore torna al chiamante.
+pub fn ferma_se_pronto() -> Result<(), String> {
     #[cfg(windows)]
-    if matches!(uso(), UsoServizio::Pronto)
-        && let Err(e) = ters_industry_sessione_nt::manda_ferma()
-    {
-        eprintln!("ferma: {e}");
+    if matches!(uso(), UsoServizio::Pronto) {
+        return ters_industry_sessione_nt::manda_ferma().map_err(|e| e.to_string());
     }
+    Ok(())
 }
 
 /// Codice e chat dal tubo della rete. Nessun Consenti completo da questa finestra.

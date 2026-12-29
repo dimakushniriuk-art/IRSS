@@ -99,6 +99,8 @@ pub struct SessionView {
     privacy_on: bool,
     /// La barra di sessione è stata disegnata e non è coperta né ridotta a icona.
     bar_shown: bool,
+    /// Errore di «Ferma» verso il servizio, se c'è.
+    ferma_errore: Option<String>,
 }
 
 /// Scelta nella scheda del cellulare.
@@ -152,6 +154,7 @@ impl SessionView {
             phone_qr: None,
             privacy_on: false,
             bar_shown: false,
+            ferma_errore: None,
         }
     }
 
@@ -161,6 +164,16 @@ impl SessionView {
             s.log.push(ters_industry_ui_common::Line::Peer(text));
             s.repaint();
         }
+    }
+
+    /// Errore di Ferma visibile in sessione.
+    pub(crate) fn mostra_ferma_errore(&mut self, e: String) {
+        self.ferma_errore = Some(e);
+    }
+
+    /// End chiesto da combinazione o chiusura, fuori dal disegno.
+    pub(crate) fn chiudi_da_fuori(&mut self) {
+        self.end();
     }
 
     /// Fine sessione visibile nella finestra.
@@ -177,7 +190,9 @@ impl SessionView {
     fn end(&mut self) {
         // Percorso proprio: non dipende dalla coda della chat. Un secondo clic riprova.
         ters_industry_input::request_operator_stop();
-        crate::servizio::ferma_se_pronto();
+        if let Err(e) = crate::servizio::ferma_se_pronto() {
+            self.ferma_errore = Some(e);
+        }
         let _ = self.cmds.try_send(UserCmd::End);
         self.ended = true;
     }
@@ -324,6 +339,9 @@ impl SessionView {
         };
         let closed = shared.closed.clone();
         let active = closed.is_none();
+        if let Some(e) = &self.ferma_errore {
+            ui.label(RichText::new(format!("Ferma: {e}")).color(theme::DANGER_TEXT()));
+        }
         if !active && self.closed_after.is_none() {
             self.closed_after = Some(self.started.elapsed());
         }
