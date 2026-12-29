@@ -21,6 +21,19 @@ fn tubo_comandi_rifiuta_utente() {
 
 #[cfg(windows)]
 #[test]
+fn tubo_aiuto_assente_senza_consenso() {
+    if !attivo() {
+        return;
+    }
+    let aperto = ters_industry_sessione_nt::connetti_tubo(ters_industry_sessione_nt::TUBO_AIUTO);
+    assert!(
+        aperto.is_err(),
+        "senza Consenti completo l'aiuto resta spento: {aperto:?}"
+    );
+}
+
+#[cfg(windows)]
+#[test]
 fn tubo_ferma_client_muto_non_blocca() {
     if !attivo() {
         return;

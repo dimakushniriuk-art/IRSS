@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **1.0**
-Punto in corso: **1.1**
-Prossima azione precisa: aiuto elevato dopo Consenti completo; comandi solo dalla rete, formato fisso.
+Ultimo punto finito: **1.1**
+Punto in corso: **1.2**
+Prossima azione precisa: tutti i tasti dopo consenso completo; combinazione di stop mai dal tecnico; rilascio tasti.
 
 Niente segreti in questo file.
 
@@ -17,8 +17,8 @@ Niente segreti in questo file.
 | 0.2 | parziale | f3790f2 | `senza_cartella_modelli_il_traduttore_resta_spento` | Pacchetto Windows senza modelli da creare con gruppo `pacchetto` |
 | 0.3 | fatto | 668f20a | `cmp` AGENTS/CLAUDE, controllo nome | `unsafe` solo in `sessione-nt` |
 | 0.4 | fatto | 94ca7fd | formato, clippy e test del tecnico; controlli nome, PIN e documentazione | Questo file |
-| 1.0 | parziale | | `consenti_secs_predefinito_e_modificabile`; clippy `sessione-nt`; check Windows GNU | Codice, Consenti alto, chat, stop e seconda assistenza già nel programma. Attesa Consenti 120 s, `consenti-secs` 30–600. Finestra Windows da ripassare con `servizi` |
-| 1.1 | da fare | | | |
+| 1.0 | parziale | 3221709 | `consenti_secs_predefinito_e_modificabile`; clippy `sessione-nt`; check Windows GNU | Codice, Consenti alto, chat, stop e seconda assistenza già nel programma. Attesa Consenti 120 s, `consenti-secs` 30–600. Finestra Windows da ripassare con `servizi` |
+| 1.1 | parziale | | `comando_valido_passa`, `comando_rifiutato`, `tubo_aiuto_assente_senza_consenso`; clippy e check Windows GNU | Aiuto elevato dopo consenso completo; comandi solo dalla rete. Finestra di amministratore e gruppo `servizi` da provare. Clic vero: serve Dima |
 | 1.2 | da fare | | | |
 | 1.3 | da fare | | | |
 | 1.4 | da fare | | | |

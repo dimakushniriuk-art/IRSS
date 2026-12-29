@@ -1,0 +1,26 @@
+[package]
+name = "ters-industry-aiuto"
+description = "Aiuto elevato TERS Industry: schermo e comandi nella sessione utente"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+name = "ters_industry_aiuto"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ters-industry-aiuto"
+path = "src/main.rs"
+
+[dependencies]
+ters-industry-input = { version = "0.0.0", path = "../input" }
+ters-industry-proto = { version = "0.0.0", path = "../proto" }
+ters-industry-screen = { version = "0.0.0", path = "../screen" }
+ters-industry-sessione-nt = { version = "0.0.0", path = "../sessione-nt" }
+thiserror = "2.0.21"

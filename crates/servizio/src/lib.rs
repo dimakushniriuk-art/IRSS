@@ -15,8 +15,8 @@ pub use stato::{
 };
 pub use stop::{MotivoStop, applica_stop, dopo_stop_sas_negato};
 pub use vivo::{
-    applica_stop_vivo, avvio_chiesto, avvio_preso, chiedi_avvio, chiedi_stop, fase, riarmo,
-    set_consenti_pid, set_fase, stop_chiesto,
+    aiuto_pid, applica_stop_vivo, avvio_chiesto, avvio_preso, chiedi_avvio, chiedi_stop, fase,
+    riarmo, set_aiuto_pid, set_consenti_pid, set_fase, stop_chiesto,
 };
 
 /// Nome del servizio Windows (senza spazi).

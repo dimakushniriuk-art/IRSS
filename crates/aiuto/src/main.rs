@@ -1,0 +1,127 @@
+//! Binario dell'aiuto elevato. Lo avvia il servizio dopo il Consenti completo.
+#![forbid(unsafe_code)]
+
+use std::process::ExitCode;
+
+const HELP: &str = "ters-industry-aiuto: elevated helper (screen, mouse, keyboard)
+
+Commands:
+  (none)
+      run in the user session after full consent. Started by the service.
+      Accepts commands only from ters-industry-rete.
+";
+
+fn main() -> ExitCode {
+    if std::env::args().any(|a| a == "--help" || a == "-h") {
+        println!("{HELP}");
+        return ExitCode::SUCCESS;
+    }
+    #[cfg(windows)]
+    {
+        match windows_run::ciclo() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::from(1)
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        eprintln!("ters-industry-aiuto gira solo su Windows");
+        ExitCode::from(1)
+    }
+}
+
+#[cfg(windows)]
+mod windows_run {
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+    use ters_industry_aiuto::comando_da_tubo;
+    use ters_industry_input::{Injector, InputGate, WindowsInjector};
+    use ters_industry_proto::Profile;
+    use ters_industry_screen::{Encoder, FrameSource, WindowsSource};
+    use ters_industry_sessione_nt::{
+        AssemblaTubo, Identita, MSG_COMANDO, MSG_SCHERMO, TUBO_AIUTO, crea_tubo_solo,
+        incornicia_aiuto, sddl_system_e_rete,
+    };
+
+    pub fn ciclo() -> Result<(), String> {
+        let sddl = sddl_system_e_rete().map_err(|e| e.to_string())?;
+        let tubo = crea_tubo_solo(&sddl, TUBO_AIUTO).map_err(|e| e.to_string())?;
+        tubo.accetta().map_err(|e| e.to_string())?;
+        let chi = tubo.identita_cliente().map_err(|e| e.to_string())?;
+        if chi != Identita::Rete && chi != Identita::System {
+            return Err("aiuto: identita rifiutata".into());
+        }
+        let (tx, rx) = mpsc::channel::<Vec<u8>>();
+        std::thread::spawn(move || cattura(tx));
+        let mut gate = InputGate::new(Profile::FULL);
+        let mut inj = WindowsInjector::new().map_err(|e| e.to_string())?;
+        let mut asm = AssemblaTubo::aiuto();
+        loop {
+            if let Ok(n) = tubo.disponibili()
+                && n > 0
+            {
+                let mut buf = vec![0u8; 8192];
+                let letto = tubo.leggi(&mut buf).map_err(|e| e.to_string())?;
+                if letto == 0 {
+                    break;
+                }
+                asm.push(&buf[..letto]);
+                loop {
+                    match asm.prossimo() {
+                        Ok(Some((tipo, payload))) => {
+                            if tipo != MSG_COMANDO {
+                                continue;
+                            }
+                            let Ok(ev) = comando_da_tubo(tipo, &payload) else {
+                                continue;
+                            };
+                            if let Ok(ok) = gate.check(ev, Instant::now()) {
+                                let _ = inj.inject(&ok);
+                            }
+                        }
+                        Ok(None) => break,
+                        Err(_) => return Err("tubo aiuto non valido".into()),
+                    }
+                }
+            }
+            while let Ok(msg) = rx.try_recv() {
+                if tubo.scrivi(&msg).is_err() {
+                    return Ok(());
+                }
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        for ev in gate.release_all() {
+            let _ = inj.inject(&ev);
+        }
+        Ok(())
+    }
+
+    fn cattura(tx: mpsc::Sender<Vec<u8>>) {
+        let Ok(mut src) = WindowsSource::primary() else {
+            return;
+        };
+        let mut enc = Encoder::video(10, 1_500_000);
+        loop {
+            let Ok(frame) = src.capture() else {
+                std::thread::sleep(Duration::from_millis(50));
+                continue;
+            };
+            let Ok(msgs) = enc.encode(frame) else {
+                continue;
+            };
+            for m in msgs {
+                let Ok(pacchetto) = incornicia_aiuto(MSG_SCHERMO, &m) else {
+                    continue;
+                };
+                if tx.send(pacchetto).is_err() {
+                    return;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+}

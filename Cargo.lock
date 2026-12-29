@@ -5376,6 +5376,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ters-industry-aiuto"
+version = "0.0.0"
+dependencies = [
+ "ters-industry-input",
+ "ters-industry-proto",
+ "ters-industry-screen",
+ "ters-industry-sessione-nt",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ters-industry-ca-tool"
 version = "0.0.0"
 dependencies = [
@@ -5528,8 +5539,10 @@ name = "ters-industry-rete"
 version = "0.0.0"
 dependencies = [
  "tempfile",
+ "ters-industry-aiuto",
  "ters-industry-core-crypto",
  "ters-industry-hwkey-client",
+ "ters-industry-input",
  "ters-industry-proto",
  "ters-industry-server",
  "ters-industry-servizio",

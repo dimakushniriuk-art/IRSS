@@ -45,7 +45,7 @@ Chat: ciascuno sceglie la lingua nel menu Lingua. Il tecnico traduce in locale
 solo se la cartella modelli-traduzione e' presente. Senza modelli il programma
 si avvia, mostra il messaggio originale e dice che la traduzione non e' installata.
 
-Il pacchetto contiene anche ters-industry-servizio.exe e ters-industry-rete.exe.
+Il pacchetto contiene anche ters-industry-servizio.exe, ters-industry-rete.exe e ters-industry-aiuto.exe.
 Questo pacchetto di prova non installa i servizi.
 
 Telefono: in sessione, Connect phone. Il QR apre la pagina HTTPS.

@@ -279,7 +279,7 @@ function AggiornaPc([string]$sorgente, [string]$installazione) {
     Scrivi "Aggiorno i programmi in $installazione"
     foreach ($nome in @(
         "ters-industry-server.exe", "ters-industry-client.exe", "ters-industry-technician.exe", "ters-industry-ca-tool.exe",
-        "ters-industry-servizio.exe", "ters-industry-rete.exe",
+        "ters-industry-servizio.exe", "ters-industry-rete.exe", "ters-industry-aiuto.exe",
         "configura-chiavetta.ps1", "aggiorna.ps1", "pin-prova.ps1",
         "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "LEGGIMI.txt"
     )) {
@@ -301,7 +301,7 @@ function AggiornaPc([string]$sorgente, [string]$installazione) {
     }
 }
 
-foreach ($nome in "ters-industry-server.exe", "ters-industry-client.exe", "ters-industry-technician.exe", "ters-industry-ca-tool.exe", "ters-industry-servizio.exe", "ters-industry-rete.exe", "AGGIORNA.bat", "aggiorna.ps1", "pin-prova.ps1") {
+foreach ($nome in "ters-industry-server.exe", "ters-industry-client.exe", "ters-industry-technician.exe", "ters-industry-ca-tool.exe", "ters-industry-servizio.exe", "ters-industry-rete.exe", "ters-industry-aiuto.exe", "AGGIORNA.bat", "aggiorna.ps1", "pin-prova.ps1") {
     if (-not (Test-Path (Join-Path $Nuovo $nome))) { throw "manca $nome nella cartella del pacchetto nuovo: $Nuovo" }
 }
 

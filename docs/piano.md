@@ -8,7 +8,7 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 
 ## Cosa resta da fare (riepilogo, 29 dicembre 2026)
 
-- [~] Lavoro completo blocchi 0–8 sul ramo `cursor/blocco-2`, richiesta #63 in bozza, da non unire. Dettaglio in [avanzamento.md](avanzamento.md). Punto 1.0: attesa Consenti 2 minuti. Blocco 1 in corso. Restano C1E.6 (serve Dima), chiave di produzione (blocco 4), gruppi `servizi` e `pacchetto` da lanciare.
+- [~] Lavoro completo blocchi 0–8 sul ramo `cursor/blocco-2`, richiesta #63 in bozza, da non unire. Dettaglio in [avanzamento.md](avanzamento.md). Punti 1.0 e 1.1: attesa Consenti 2 minuti; aiuto elevato. Blocco 1 in corso. Restano C1E.6 (serve Dima), chiave di produzione (blocco 4), gruppi `servizi` e `pacchetto` da lanciare.
 - [~] Blocco 2D sul ramo `cursor/blocco-2`: correzione del 2C. CI #224 `servizi` rossa su FindWindow di Consenti; correzione locale. Restano clic vero (C1E.6) e il rilancio del gruppo `servizi`.
 
 ## Cosa resta da fare (riepilogo, 28 dicembre 2026)

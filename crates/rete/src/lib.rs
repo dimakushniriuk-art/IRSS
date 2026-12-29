@@ -1,5 +1,5 @@
 //! Processo di rete: account `NT SERVICE\ters-industry-rete`, sessione 0.
-//! Parte prima del consenso per verificare il tecnico. Schermo e comandi restano spenti.
+//! Parte prima del consenso per verificare il tecnico. Schermo e comandi partono solo dopo il Consenti completo, tramite l'aiuto.
 #![forbid(unsafe_code)]
 
 #[cfg(all(feature = "sim-usb", not(debug_assertions)))]

@@ -19,8 +19,10 @@ name = "ters-industry-rete"
 path = "src/main.rs"
 
 [dependencies]
+ters-industry-aiuto = { version = "0.0.0", path = "../aiuto" }
 ters-industry-core-crypto = { version = "0.0.0", path = "../core-crypto" }
 ters-industry-hwkey-client = { version = "0.0.0", path = "../hwkey-client" }
+ters-industry-input = { version = "0.0.0", path = "../input" }
 ters-industry-proto = { version = "0.0.0", path = "../proto" }
 ters-industry-servizio = { version = "0.0.0", path = "../servizio" }
 ters-industry-sessione-nt = { version = "0.0.0", path = "../sessione-nt" }

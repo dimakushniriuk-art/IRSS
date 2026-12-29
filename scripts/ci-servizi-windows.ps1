@@ -13,15 +13,17 @@ function Codice-Nativo {
 $dest = Join-Path ${env:ProgramFiles} "TERS Industry"
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
 
-cargo build --locked --features ters-industry-rete/sim-usb -p ters-industry-servizio -p ters-industry-rete
+cargo build --locked --features ters-industry-rete/sim-usb -p ters-industry-servizio -p ters-industry-rete -p ters-industry-aiuto
 if ((Codice-Nativo) -ne 0) { throw "build servizi" }
 
 Copy-Item "target\debug\ters-industry-servizio.exe" $dest -Force
 Copy-Item "target\debug\ters-industry-rete.exe" $dest -Force
+Copy-Item "target\debug\ters-industry-aiuto.exe" $dest -Force
 
 icacls $dest /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F" "Users:(OI)(CI)RX"
 icacls (Join-Path $dest "ters-industry-servizio.exe") /inheritance:r /grant:r "SYSTEM:F" "Administrators:F" "Users:RX"
 icacls (Join-Path $dest "ters-industry-rete.exe") /inheritance:r /grant:r "SYSTEM:F" "Administrators:F" "Users:RX"
+icacls (Join-Path $dest "ters-industry-aiuto.exe") /inheritance:r /grant:r "SYSTEM:F" "Administrators:F" "Users:RX"
 
 $svc = Join-Path $dest "ters-industry-servizio.exe"
 $rete = Join-Path $dest "ters-industry-rete.exe"

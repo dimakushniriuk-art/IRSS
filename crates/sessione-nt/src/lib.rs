@@ -31,6 +31,8 @@ pub const TUBO_COMANDI: &str = r"\\.\pipe\TERS-Industry-comandi";
 pub const TUBO_FERMA: &str = r"\\.\pipe\TERS-Industry-ferma";
 /// Tubo chat, solo testo.
 pub const TUBO_CHAT: &str = r"\\.\pipe\TERS-Industry-chat";
+/// Tubo dell'aiuto elevato: solo SYSTEM e rete.
+pub const TUBO_AIUTO: &str = r"\\.\pipe\TERS-Industry-aiuto";
 
 /// Attesa predefinita della finestra Consenti, in secondi.
 pub const CONSENTI_SECS_PREDEFINITO: u64 = 120;
@@ -137,12 +139,27 @@ pub const MSG_CODICE: u8 = 1;
 pub const MSG_NOME: u8 = 2;
 /// Tipo: messaggio di chat.
 pub const MSG_CHAT: u8 = 3;
+/// Tipo: aggiornamento schermo dall'aiuto.
+pub const MSG_SCHERMO: u8 = 4;
+/// Tipo: comando mouse o tastiera verso l'aiuto.
+pub const MSG_COMANDO: u8 = 5;
 /// Massimo del corpo (tipo + dati) sul tubo a byte.
 pub const TUBO_MSG_MAX: usize = 16 * 1024;
+/// Massimo di un messaggio schermo o comando sul tubo dell'aiuto.
+pub const AIUTO_MSG_MAX: usize = 512 * 1024;
 
 /// Mette lunghezza, tipo e dati. Il tubo può unire o spezzare i byte.
 pub fn incornicia_tubo(tipo: u8, payload: &[u8]) -> Result<Vec<u8>, &'static str> {
-    if payload.len() > TUBO_MSG_MAX.saturating_sub(1) {
+    incornicia_con_max(tipo, payload, TUBO_MSG_MAX)
+}
+
+/// Come [`incornicia_tubo`], con il tetto del tubo aiuto.
+pub fn incornicia_aiuto(tipo: u8, payload: &[u8]) -> Result<Vec<u8>, &'static str> {
+    incornicia_con_max(tipo, payload, AIUTO_MSG_MAX)
+}
+
+fn incornicia_con_max(tipo: u8, payload: &[u8], max: usize) -> Result<Vec<u8>, &'static str> {
+    if payload.len() > max.saturating_sub(1) {
         return Err("messaggio tubo troppo lungo");
     }
     let n = (1 + payload.len()) as u32;
@@ -154,12 +171,30 @@ pub fn incornicia_tubo(tipo: u8, payload: &[u8]) -> Result<Vec<u8>, &'static str
 }
 
 /// Ricompone i messaggi da un tubo a byte.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct AssemblaTubo {
     buf: Vec<u8>,
+    max: usize,
+}
+
+impl Default for AssemblaTubo {
+    fn default() -> Self {
+        Self {
+            buf: Vec::new(),
+            max: TUBO_MSG_MAX,
+        }
+    }
 }
 
 impl AssemblaTubo {
+    /// Assemblatore del tubo aiuto, con messaggi schermo più lunghi.
+    pub fn aiuto() -> Self {
+        Self {
+            buf: Vec::new(),
+            max: AIUTO_MSG_MAX,
+        }
+    }
+
     /// Aggiunge i byte appena letti.
     pub fn push(&mut self, bytes: &[u8]) {
         self.buf.extend_from_slice(bytes);
@@ -173,7 +208,7 @@ impl AssemblaTubo {
         let mut len = [0u8; 4];
         len.copy_from_slice(&self.buf[..4]);
         let n = u32::from_le_bytes(len) as usize;
-        if n == 0 || n > TUBO_MSG_MAX {
+        if n == 0 || n > self.max {
             return Err("messaggio tubo non valido");
         }
         if self.buf.len() < 4 + n {
@@ -184,6 +219,24 @@ impl AssemblaTubo {
         self.buf.drain(..4 + n);
         Ok(Some((tipo, payload)))
     }
+}
+
+/// Un comando verso l'aiuto: solo tipi schermo/comando, niente percorso né SAS.
+pub fn comando_aiuto_ok(tipo: u8, payload: &[u8]) -> bool {
+    if tipo != MSG_COMANDO {
+        return false;
+    }
+    if payload.is_empty() || payload.len() > 1024 {
+        return false;
+    }
+    if payload.windows(2).any(|w| w == b":\\" || w == b":/") {
+        return false;
+    }
+    let testo = String::from_utf8_lossy(payload);
+    if testo.contains("SAS") || testo.contains("esegui") || testo.contains("\\\\") {
+        return false;
+    }
+    true
 }
 
 /// Accetta il comando solo se l'identità è quella prevista. Altrimenti nega.
@@ -205,8 +258,8 @@ mod win;
 #[cfg(windows)]
 pub use consenti_win::{
     EsitoClick, Processo, attendi_processo, chiedi_consenti, ferma_processo, integrita_alta,
-    integrita_corrente_alta, lancia_consenti_alto, manda_avvia, manda_ferma, mostra_consenti,
-    usb_da_cfg, usb_macchina_presente,
+    integrita_corrente_alta, lancia_aiuto_alto, lancia_consenti_alto, manda_avvia, manda_ferma,
+    mostra_consenti, usb_da_cfg, usb_macchina_presente,
 };
 #[cfg(windows)]
 pub use win::{
@@ -314,5 +367,35 @@ mod tests {
             consenti_secs_da_testo("consenti-secs = abc\n"),
             CONSENTI_SECS_PREDEFINITO
         );
+    }
+
+    #[test]
+    fn comando_aiuto_accetta_e_rifiuta() {
+        assert!(comando_aiuto_ok(MSG_COMANDO, b"cbor-ok"));
+        assert!(!comando_aiuto_ok(MSG_CHAT, b"cbor-ok"));
+        assert!(!comando_aiuto_ok(MSG_COMANDO, b""));
+        assert!(!comando_aiuto_ok(MSG_COMANDO, b"SAS"));
+        assert!(!comando_aiuto_ok(MSG_COMANDO, br"C:\Windows\notepad.exe"));
+        assert!(!comando_aiuto_ok(MSG_COMANDO, b"esegui calc"));
+        let lungo = vec![b'a'; 1025];
+        assert!(!comando_aiuto_ok(MSG_COMANDO, &lungo));
+    }
+
+    #[test]
+    fn assembla_aiuto_tiene_un_fotogramma() {
+        let payload = vec![7u8; 20_000];
+        let Ok(frame) = incornicia_aiuto(MSG_SCHERMO, &payload) else {
+            panic!("incornicia");
+        };
+        assert!(incornicia_tubo(MSG_SCHERMO, &payload).is_err());
+        let mut asm = AssemblaTubo::aiuto();
+        asm.push(&frame);
+        match asm.prossimo() {
+            Ok(Some((t, p))) => {
+                assert_eq!(t, MSG_SCHERMO);
+                assert_eq!(p, payload);
+            }
+            other => panic!("{other:?}"),
+        }
     }
 }

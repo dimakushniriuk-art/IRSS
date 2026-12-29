@@ -397,12 +397,23 @@ impl Drop for Processo {
 
 /// Avvia `exe consenti --nome` nella sessione utente, a integrità alta se il sistema lo consente.
 pub fn lancia_consenti_alto(exe: &Path, nome: &str) -> Result<(u32, Processo), NtError> {
-    let token = token_sessione_utente()?;
-    let mut cmd = wide(&format!(
+    let cmd = format!(
         "\"{}\" consenti --nome \"{}\"",
         exe.display(),
         nome.replace('"', "")
-    ));
+    );
+    lancia_nella_sessione(&cmd)
+}
+
+/// Avvia l'aiuto elevato nella sessione utente, desktop Default.
+pub fn lancia_aiuto_alto(exe: &Path) -> Result<(u32, Processo), NtError> {
+    let cmd = format!("\"{}\"", exe.display());
+    lancia_nella_sessione(&cmd)
+}
+
+fn lancia_nella_sessione(comando: &str) -> Result<(u32, Processo), NtError> {
+    let token = token_sessione_utente()?;
+    let mut cmd = wide(comando);
     let desktop = wide("winsta0\\default");
     let mut si = STARTUPINFOW {
         cb: std::mem::size_of::<STARTUPINFOW>() as u32,

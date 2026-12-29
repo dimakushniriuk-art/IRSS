@@ -246,6 +246,12 @@ mod windows_run {
                 ters_industry_servizio::set_fase(ters_industry_servizio::Fase::VerificaTecnico);
                 ters_industry_servizio::avvio_preso();
             }
+            if ters_industry_servizio::fase() == ters_industry_servizio::Fase::ConsensoCompleto
+                && ters_industry_servizio::aiuto_pid() == 0
+                && !ters_industry_servizio::stop_chiesto()
+            {
+                let _ = avvia_aiuto();
+            }
             if ters_industry_servizio::stop_chiesto() {
                 let _ = ters_industry_servizio::applica_stop_vivo(
                     ters_industry_servizio::MotivoStop::Cliente,
@@ -281,6 +287,25 @@ mod windows_run {
             wait_hint: Duration::default(),
             process_id: None,
         })?;
+        Ok(())
+    }
+
+    fn avvia_aiuto() -> Result<(), String> {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let dir = exe
+            .parent()
+            .ok_or_else(|| "cartella servizio".to_string())?;
+        let aiuto = dir.join("ters-industry-aiuto.exe");
+        if !aiuto.is_file() {
+            return Err("aiuto assente".into());
+        }
+        let (pid, _proc) =
+            ters_industry_sessione_nt::lancia_aiuto_alto(&aiuto).map_err(|e| e.to_string())?;
+        if !ters_industry_sessione_nt::integrita_alta(pid).unwrap_or(false) {
+            let _ = ters_industry_sessione_nt::ferma_processo(pid);
+            return Err("aiuto non alto".into());
+        }
+        ters_industry_servizio::set_aiuto_pid(pid);
         Ok(())
     }
 

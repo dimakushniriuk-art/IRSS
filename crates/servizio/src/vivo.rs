@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 static STOP: AtomicBool = AtomicBool::new(false);
 static AVVIA: AtomicBool = AtomicBool::new(false);
 static CONSENTI_PID: AtomicU32 = AtomicU32::new(0);
+static AIUTO_PID: AtomicU32 = AtomicU32::new(0);
 static FASE: AtomicU32 = AtomicU32::new(0);
 
 fn fase_a_u(f: Fase) -> u32 {
@@ -40,6 +41,16 @@ pub fn set_consenti_pid(pid: u32) {
     CONSENTI_PID.store(pid, Ordering::SeqCst);
 }
 
+/// Ricorda il PID dell'aiuto elevato.
+pub fn set_aiuto_pid(pid: u32) {
+    AIUTO_PID.store(pid, Ordering::SeqCst);
+}
+
+/// PID dell'aiuto, 0 se spento.
+pub fn aiuto_pid() -> u32 {
+    AIUTO_PID.load(Ordering::SeqCst)
+}
+
 /// Stop chiesto: chiave, combinazione, End o cliente.
 pub fn chiedi_stop(_motivo: MotivoStop) {
     STOP.store(true, Ordering::SeqCst);
@@ -54,12 +65,21 @@ pub fn stop_chiesto() -> bool {
 pub fn applica_stop_vivo(motivo: MotivoStop) -> Fase {
     chiedi_stop(motivo);
     let pid = CONSENTI_PID.swap(0, Ordering::SeqCst);
+    let aiuto = AIUTO_PID.swap(0, Ordering::SeqCst);
     #[cfg(windows)]
-    if pid != 0 {
-        let _ = ters_industry_sessione_nt::ferma_processo(pid);
+    {
+        if pid != 0 {
+            let _ = ters_industry_sessione_nt::ferma_processo(pid);
+        }
+        if aiuto != 0 {
+            let _ = ters_industry_sessione_nt::ferma_processo(aiuto);
+        }
     }
     #[cfg(not(windows))]
-    let _ = pid;
+    {
+        let _ = pid;
+        let _ = aiuto;
+    }
     let nuova = applica_stop(motivo, fase());
     set_fase(nuova);
     nuova

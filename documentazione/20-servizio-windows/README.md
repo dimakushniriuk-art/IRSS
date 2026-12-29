@@ -1,6 +1,6 @@
-# Servizio Windows (passi 1–7)
+# Servizio Windows (passi 1–8)
 
-`ters-industry-servizio` è un servizio SYSTEM in sessione 0, senza rete e senza cattura. `ters-industry-rete` è un servizio dedicato con account `NT SERVICE\ters-industry-rete`. Si collega al centralino, verifica il tecnico e apre il canale cifrato da PC a PC. La chat passa dal tubo separato. Schermo, comandi e aiuti restano spenti fino al blocco 3.
+`ters-industry-servizio` è un servizio SYSTEM in sessione 0, senza rete e senza cattura. `ters-industry-rete` è un servizio dedicato con account `NT SERVICE\ters-industry-rete`. Si collega al centralino, verifica il tecnico e apre il canale cifrato da PC a PC. La chat passa dal tubo separato. Dopo il Consenti completo il servizio avvia `ters-industry-aiuto` a integrità alta: cattura lo schermo e applica mouse e tastiera. L'aiuto accetta comandi solo dalla rete, in formato chiuso. Senza consenso completo l'aiuto resta spento. Il programma del cliente non apre il tubo dell'aiuto.
 
 I tubi accettano i comandi solo da SYSTEM e da `NT SERVICE\ters-industry-rete`. Il SID della rete è quello vero (`S-1-5-80-…`). Più istanze, lettura con scadenza di un secondo, connessioni remote rifiutate. Dopo la risposta (OK, SI o NO) il servizio aspetta che il client chiuda, al massimo un secondo, poi scollega: DisconnectNamedPipe da solo scarterebbe i byte non letti. Un client muto non tiene il tubo oltre quel secondo. L’identità di chi si collega si legge dal token impersonato sul tubo. Il programma del cliente può chiedere «avvia» e «ferma». La rete parte solo con chiave presente e su quella richiesta. A fine sessione, rifiuto o stop la rete si chiude, il codice si cancella e la fase torna Inerte. La chat verso il cliente va su un tubo separato, solo testo, senza comandi. Ogni messaggio ha lunghezza e tipo davanti: il tubo è a byte e può unirli o spezzarli. Il codice è un tipo di messaggio, non un testo che la chat può imitare. Con servizio verificato il codice e il nome del tecnico arrivano alla finestra del cliente; la sessione mostra la chat nei due sensi e End. `unsafe` sta solo in `ters-industry-sessione-nt`.
 
@@ -10,9 +10,9 @@ Dopo la verifica, `ters-industry-rete` chiede Consenti al servizio. Il servizio 
 
 Il servizio guida le fasi Inerte, VerificaTecnico e ConsensoCompleto. Consenti vale solo in VerificaTecnico. Chiave tolta e «Ferma» del cliente chiudono rete e finestra e riportano a Inerte. Dopo uno stop si può ricominciare con una nuova richiesta «avvia» e un codice nuovo.
 
-Senza servizio installato il programma del cliente resta quello del blocco 1. Se il servizio è installato ma non risponde, niente accesso completo. In sviluppo `key.cbor` vale anche senza la feature `sim-usb`. In rilascio la presenza simulata non esiste. Il pacchetto di prova non installa i servizi. I passi elevate, Winlogon, Ctrl+Alt+Canc, riavvio e installatore restano fuori da questo blocco.
+Senza servizio installato il programma del cliente resta quello del blocco 1. Se il servizio è installato ma non risponde, niente accesso completo. In sviluppo `key.cbor` vale anche senza la feature `sim-usb`. In rilascio la presenza simulata non esiste. Il pacchetto di prova non installa i servizi. Winlogon, Ctrl+Alt+Canc, riavvio e installatore restano ai punti successivi.
 
-Prove automatiche: identità dal token del tubo, più istanze, client muto, nome del tecnico e codice locale, collegamento con chiavi simulate, Consenti senza USB o con origine non hardware, `install` fuori da Program Files. In CI, con servizi installati e utente normale: client muto su Ferma, due assistenze di seguito, Consenti a integrità alta, clic simulato arrivato e Allow rifiutato, chiave tolta, servizio muto con `completo_ammesso` falso. Prove sul PC di Dima: collaudo C1E.1–C1E.8.
+Prove automatiche: identità dal token del tubo, più istanze, client muto, nome del tecnico e codice locale, collegamento con chiavi simulate, Consenti senza USB o con origine non hardware, `install` fuori da Program Files, comando aiuto valido e rifiutato, tubo aiuto assente senza consenso. In CI, con servizi installati e utente normale: client muto su Ferma, due assistenze di seguito, Consenti a integrità alta, clic simulato arrivato e Allow rifiutato, chiave tolta, servizio muto con `completo_ammesso` falso. Prove sul PC di Dima: collaudo C1E.1–C1E.8, uso di una finestra di amministratore.
 
 ## Schermate
 
@@ -26,9 +26,9 @@ La finestra Consenti (Allow / Deny, nome dal certificato) si apre dal servizio. 
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `bb9bd1c1e14888b2792eed5e3d61c45780476e68cbadb439afeb297397ae5f59`
-- Sorgenti: `crates/servizio`, `crates/rete`, `crates/sessione-nt`
-- Programmi: `ters-industry-servizio`, `ters-industry-rete`
+- Impronta dei sorgenti: `1af7bccb24b520b7b4e0971117ab1e285931a62e7a101d427a188a0a9d594fa1`
+- Sorgenti: `crates/servizio`, `crates/rete`, `crates/sessione-nt`, `crates/aiuto`
+- Programmi: `ters-industry-servizio`, `ters-industry-rete`, `ters-industry-aiuto`
 
 ### Comandi di `ters-industry-servizio`
 
@@ -69,6 +69,17 @@ Commands:
   collega --config FILE
       connect to the broker, verify the technician, open the encrypted channel.
       Screen and commands stay off. Lab only.
+```
+
+### Comandi di `ters-industry-aiuto`
+
+```
+ters-industry-aiuto: elevated helper (screen, mouse, keyboard)
+
+Commands:
+  (none)
+      run in the user session after full consent. Started by the service.
+      Accepts commands only from ters-industry-rete.
 ```
 
 <!-- fine-auto -->

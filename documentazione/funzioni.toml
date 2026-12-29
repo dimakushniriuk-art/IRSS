@@ -120,5 +120,5 @@ programmi = ["ters-industry-server"]
 [[funzione]]
 cartella = "20-servizio-windows"
 titolo = "Servizio Windows (passi 1–7)"
-sorgenti = ["crates/servizio", "crates/rete", "crates/sessione-nt"]
-programmi = ["ters-industry-servizio", "ters-industry-rete"]
+sorgenti = ["crates/servizio", "crates/rete", "crates/sessione-nt", "crates/aiuto"]
+programmi = ["ters-industry-servizio", "ters-industry-rete", "ters-industry-aiuto"]

@@ -434,6 +434,8 @@ async fn tieni_chat(
         let _ = &tx;
     }
     let usb_p = usb.to_path_buf();
+    #[cfg(windows)]
+    collega_aiuto(tx.clone());
     let sessione = run_session(
         channel,
         Some(Box::new(move || {
@@ -462,7 +464,17 @@ async fn tieni_chat(
                             scrivi_chat(&b);
                         }
                     }
-                    Some(Event::Screen(_)) | Some(Event::Input(_)) => {}
+                    Some(Event::Input(b)) => {
+                        #[cfg(windows)]
+                        {
+                            let _ = inoltra_comando(&b);
+                        }
+                        #[cfg(not(windows))]
+                        {
+                            let _ = b;
+                        }
+                    }
+                    Some(Event::Screen(_)) => {}
                     Some(_) => {}
                     None => {
                         stop_chat.store(true, Ordering::SeqCst);
@@ -495,6 +507,9 @@ static NOME: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 static PONTE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 #[cfg(all(windows, feature = "sim-usb"))]
 static CHAT_IN: std::sync::Mutex<Option<mpsc::Sender<Outgoing>>> = std::sync::Mutex::new(None);
+#[cfg(all(windows, feature = "sim-usb"))]
+static AIUTO_CMD: std::sync::Mutex<Option<std::sync::mpsc::Sender<Vec<u8>>>> =
+    std::sync::Mutex::new(None);
 
 /// Codice creato dalla rete, da mostrare al cliente sul tubo chat.
 pub fn pubblica_codice(code: &str) {
@@ -640,6 +655,91 @@ fn scrivi_chat(bytes: &[u8]) {
     if let Some(tx) = g.as_ref() {
         let _ = tx.send(bytes.to_vec());
     }
+}
+
+#[cfg(all(windows, feature = "sim-usb"))]
+fn collega_aiuto(tx: mpsc::Sender<Outgoing>) {
+    std::thread::spawn(move || {
+        for _ in 0..50 {
+            match ters_industry_sessione_nt::connetti_tubo(ters_industry_sessione_nt::TUBO_AIUTO) {
+                Ok(tubo) => {
+                    let (cmd_tx, cmd_rx) = std::sync::mpsc::channel::<Vec<u8>>();
+                    {
+                        let mut g = AIUTO_CMD.lock().unwrap_or_else(|e| e.into_inner());
+                        *g = Some(cmd_tx);
+                    }
+                    ciclo_aiuto(tubo, tx, cmd_rx);
+                    let mut g = AIUTO_CMD.lock().unwrap_or_else(|e| e.into_inner());
+                    *g = None;
+                    return;
+                }
+                Err(_) => std::thread::sleep(Duration::from_millis(200)),
+            }
+        }
+    });
+}
+
+#[cfg(all(windows, feature = "sim-usb"))]
+fn ciclo_aiuto(
+    tubo: ters_industry_sessione_nt::Tubo,
+    tx: mpsc::Sender<Outgoing>,
+    cmd_rx: std::sync::mpsc::Receiver<Vec<u8>>,
+) {
+    let mut asm = ters_industry_sessione_nt::AssemblaTubo::aiuto();
+    loop {
+        while let Ok(frame) = cmd_rx.try_recv() {
+            if tubo.scrivi(&frame).is_err() {
+                return;
+            }
+        }
+        match tubo.disponibili() {
+            Ok(n) if n > 0 => {
+                let mut buf = vec![0u8; 16 * 1024];
+                let Ok(k) = tubo.leggi(&mut buf) else {
+                    return;
+                };
+                if k == 0 {
+                    return;
+                }
+                asm.push(&buf[..k]);
+                loop {
+                    match asm.prossimo() {
+                        Ok(Some((tipo, payload)))
+                            if tipo == ters_industry_sessione_nt::MSG_SCHERMO =>
+                        {
+                            if tx.blocking_send(Outgoing::Screen(payload)).is_err() {
+                                return;
+                            }
+                        }
+                        Ok(Some(_)) => {}
+                        Ok(None) => break,
+                        Err(_) => return,
+                    }
+                }
+            }
+            Ok(_) => std::thread::sleep(Duration::from_millis(20)),
+            Err(_) => return,
+        }
+    }
+}
+
+#[cfg(all(windows, feature = "sim-usb"))]
+fn inoltra_comando(payload: &[u8]) -> Result<(), ()> {
+    if ters_industry_aiuto::comando_da_tubo(ters_industry_sessione_nt::MSG_COMANDO, payload)
+        .is_err()
+    {
+        return Err(());
+    }
+    let frame = ters_industry_sessione_nt::incornicia_aiuto(
+        ters_industry_sessione_nt::MSG_COMANDO,
+        payload,
+    )
+    .map_err(|_| ())?;
+    let g = AIUTO_CMD.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(tx) = g.as_ref() else {
+        return Err(());
+    };
+    tx.send(frame).map_err(|_| ())
 }
 
 /// Senza simulazione la rete resta inerte: niente chiave di produzione ancora.
