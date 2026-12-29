@@ -174,12 +174,22 @@ struct Macchina {
     master: bool,
 }
 
+/// Il certificato della macchina sta in ProgramData: Program Files non è
+/// scrivibile dal servizio di rete.
 #[cfg(feature = "sim-usb")]
 fn machine_id_path() -> PathBuf {
+    cartella_macchina().join("ters-industry-macchina.cert")
+}
+
+#[cfg(feature = "sim-usb")]
+fn cartella_macchina() -> PathBuf {
+    if let Some(base) = std::env::var_os("ProgramData") {
+        return PathBuf::from(base).join("TERS Industry");
+    }
     std::env::current_exe()
         .ok()
-        .and_then(|e| e.parent().map(|d| d.join("ters-industry-macchina.cert")))
-        .unwrap_or_else(|| PathBuf::from("ters-industry-macchina.cert"))
+        .and_then(|e| e.parent().map(|d| d.join("TERS Industry")))
+        .unwrap_or_else(|| PathBuf::from("TERS Industry"))
 }
 
 #[cfg(feature = "sim-usb")]
@@ -215,11 +225,12 @@ fn apri_macchina(usb: &Path, net: &Net) -> Result<Macchina, String> {
         )
         .map_err(|e| e.to_string())?;
     let machine = if kind == CertKind::Machine {
-        std::fs::write(
-            machine_id_path(),
-            cert.to_bytes().map_err(|e| e.to_string())?,
-        )
-        .map_err(|e| e.to_string())?;
+        let path = machine_id_path();
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&path, cert.to_bytes().map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
         body.subject
     } else {
         let local = Certificate::from_bytes(
@@ -1015,5 +1026,26 @@ mod tests {
         std::fs::write(&path, b"not a signed list").unwrap();
         assert!(net.reload_crl(&path).is_err());
         assert_eq!(net.crl.snapshot().peek().unwrap().revoked, vec![[5; 16]]);
+    }
+
+    #[cfg(feature = "sim-usb")]
+    #[test]
+    fn certificato_macchina_sta_in_programdata() {
+        let path = machine_id_path();
+        assert_eq!(
+            path.file_name().and_then(|n| n.to_str()),
+            Some("ters-industry-macchina.cert")
+        );
+        let testo = path.to_string_lossy().to_ascii_lowercase();
+        assert!(
+            !testo.contains("program files"),
+            "Program Files non è scrivibile dal servizio: {testo}"
+        );
+        if std::env::var_os("ProgramData").is_some() {
+            assert!(
+                testo.contains("ters industry"),
+                "manca la cartella di sistema: {testo}"
+            );
+        }
     }
 }

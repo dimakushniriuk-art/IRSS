@@ -301,6 +301,29 @@ mod windows_run {
         let _svc = manager
             .create_service(&info, ServiceAccess::QUERY_STATUS)
             .map_err(|e| e.to_string())?;
+        prepara_cartella_macchina()?;
+        Ok(())
+    }
+
+    fn prepara_cartella_macchina() -> Result<(), String> {
+        let base = std::env::var_os("ProgramData")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::path::PathBuf::from(r"C:\ProgramData"));
+        let dir = base.join("TERS Industry");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let stato = std::process::Command::new("icacls")
+            .arg(&dir)
+            .args([
+                "/grant",
+                "SYSTEM:(OI)(CI)F",
+                "Administrators:(OI)(CI)F",
+                &format!("{ACCOUNT_RETE}:(OI)(CI)M"),
+            ])
+            .status()
+            .map_err(|e| e.to_string())?;
+        if !stato.success() {
+            return Err("permessi cartella macchina".into());
+        }
         Ok(())
     }
 
@@ -314,6 +337,13 @@ mod windows_run {
             )
             .map_err(|_| "non installato".to_string())?;
         let _ = svc.stop();
+        for _ in 0..40 {
+            match svc.query_status() {
+                Ok(s) if s.current_state == ServiceState::Stopped => break,
+                Ok(_) => std::thread::sleep(std::time::Duration::from_millis(250)),
+                Err(_) => break,
+            }
+        }
         svc.delete().map_err(|e| e.to_string())
     }
 }

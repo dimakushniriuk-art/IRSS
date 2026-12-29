@@ -483,6 +483,13 @@ mod windows_run {
             )
             .map_err(|_| "non installato".to_string())?;
         let _ = svc.stop();
+        for _ in 0..40 {
+            match svc.query_status() {
+                Ok(s) if s.current_state == ServiceState::Stopped => break,
+                Ok(_) => std::thread::sleep(Duration::from_millis(250)),
+                Err(_) => break,
+            }
+        }
         svc.delete().map_err(|e| e.to_string())?;
         ters_industry_sessione_nt::ripristina_sas();
         let base = std::env::var_os("ProgramData")
