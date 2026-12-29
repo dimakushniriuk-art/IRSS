@@ -51,19 +51,61 @@ fn processo_rete_non_apribile() {
         .and_then(|s| s.trim().parse::<u32>().ok())
         .expect("PID rete");
     assert!(pid > 0, "rete deve essere in esecuzione");
-    let aperto = std::process::Command::new("powershell")
-        .args([
-            "-NoProfile",
-            "-Command",
-            &format!(
-                "$p = Get-Process -Id {pid} -ErrorAction SilentlyContinue; if ($p) {{ try {{ $null = $p.Handle; 'aperto' }} catch {{ 'negato' }} }} else {{ 'assente' }}"
-            ),
-        ])
-        .output()
-        .expect("handle");
-    let s = String::from_utf8_lossy(&aperto.stdout);
-    assert!(
-        s.contains("negato") && !s.contains("aperto"),
-        "un utente normale non apre il processo di rete: {s}"
+    // Si chiede a Windows ogni permesso pericoloso: `Get-Process .Handle` non
+    // basta, perché PowerShell può nascondere l'errore di accesso.
+    let script = std::env::temp_dir().join("apri-processo.ps1");
+    std::fs::write(&script, APRI_PROCESSO).expect("scrivi script");
+    let prova = |pid: u32| {
+        let out = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+            .arg(&script)
+            .arg(pid.to_string())
+            .output()
+            .expect("OpenProcess");
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        )
+    };
+    // Controllo della prova stessa: il proprio processo si apre.
+    let mio = prova(std::process::id());
+    assert_eq!(
+        mio.matches("=aperto").count(),
+        PERMESSI,
+        "prova non valida: {mio}"
+    );
+    let rete = prova(pid);
+    println!("processo di rete: {}", rete.replace(['\r', '\n'], " "));
+    // 5 = accesso negato. Ogni altro errore non dimostra nulla.
+    assert_eq!(
+        rete.matches("=5").count(),
+        PERMESSI,
+        "un utente normale non apre il processo di rete: {rete}"
     );
 }
+
+/// Quanti permessi chiede lo script.
+#[cfg(windows)]
+const PERMESSI: usize = 8;
+
+/// Termina, crea thread, memoria (3), copia handle, cambia DACL, tutto.
+#[cfg(windows)]
+const APRI_PROCESSO: &str = r#"param([uint32]$Id)
+Add-Type -Namespace N -Name K -MemberDefinition @"
+[System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError=true)]
+public static extern System.IntPtr OpenProcess(uint a, bool b, uint c);
+[System.Runtime.InteropServices.DllImport("kernel32.dll")]
+public static extern bool CloseHandle(System.IntPtr h);
+"@
+foreach ($m in 0x1, 0x2, 0x8, 0x10, 0x20, 0x40, 0x40000, 0x1FFFFF) {
+    $h = [N.K]::OpenProcess([uint32]$m, $false, $Id)
+    $e = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
+    if ($h -ne [System.IntPtr]::Zero) {
+        [void][N.K]::CloseHandle($h)
+        "{0:X}=aperto" -f $m
+    } else {
+        "{0:X}={1}" -f $m, $e
+    }
+}
+"#;

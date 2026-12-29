@@ -102,6 +102,8 @@ try {
         "@echo off",
         "set TERS_CI_SERVIZI=1",
         "set TERS_CI_UTENTE=1",
+        "set TEMP=$scambio",
+        "set TMP=$scambio",
         "whoami > `"$logUser`"",
         "`"$prova`" --nocapture --test-threads=1 >> `"$logUser`" 2>&1",
         "echo %ERRORLEVEL%> `"$fine`""
