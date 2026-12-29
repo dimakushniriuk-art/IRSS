@@ -116,6 +116,8 @@ pub struct SessionView {
     file_notice: Option<String>,
     /// Azione non partita, da riprovare.
     unsent: Option<ChatAction>,
+    /// Dati ancora aperti quando la sessione è finita.
+    sospesi: Option<Sospesi>,
     /// Il cliente ha revocato i file.
     files_revoked: bool,
     /// Percorso appena confermato, da inviare senza una seconda domanda.
@@ -129,6 +131,14 @@ enum PhoneUi {
     Hide,
     Revoke,
     Stop,
+}
+
+/// Ciò che non era finito quando la sessione si è chiusa.
+struct Sospesi {
+    files: Vec<String>,
+    istruzioni: usize,
+    incoming: Option<String>,
+    queued: Vec<String>,
 }
 
 fn session_bar_id() -> egui::ViewportId {
@@ -186,6 +196,7 @@ impl SessionView {
             unsent: None,
             files_revoked: false,
             send_now: None,
+            sospesi: None,
         }
     }
 
@@ -435,9 +446,33 @@ impl SessionView {
             self.mark_rec_if_drawn();
             return choice;
         }
-        if ctx.input(|i| i.viewport().close_requested()) {
-            // Chiudere la finestra chiude la sessione, senza domande.
+        if ctx.input(|i| i.viewport().close_requested()) && closed.is_none() {
+            // Chiudere la finestra termina la sessione e lascia il riepilogo.
             self.end();
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        }
+        if closed.is_some() && self.sospesi.is_none() {
+            let pending = shared.log.pending_confirmations().len();
+            let (incoming, queued) = shared
+                .files
+                .lock()
+                .map(|f| {
+                    (
+                        f.incoming.clone(),
+                        f.queue.iter().map(|q| q.name.clone()).collect::<Vec<_>>(),
+                    )
+                })
+                .unwrap_or((None, Vec::new()));
+            self.sospesi = Some(Sospesi {
+                files: self
+                    .pending_files
+                    .iter()
+                    .map(|(_, name, _)| name.clone())
+                    .collect(),
+                istruzioni: pending,
+                incoming,
+                queued,
+            });
         }
         let elapsed = self.closed_after.unwrap_or_else(|| self.started.elapsed());
         if let Some(reason) = &closed {
@@ -1291,6 +1326,32 @@ impl SessionView {
                             },
                         );
                         row(ui, t.file, f2(t.file_conti, files_in, files_out));
+                        if let Some(s) = &self.sospesi {
+                            for name in &s.files {
+                                ui.label(
+                                    RichText::new(format!("{}: {name}", t.file_non_inviato))
+                                        .color(theme::DANGER_TEXT()),
+                                );
+                            }
+                            if s.istruzioni > 0 {
+                                ui.label(
+                                    RichText::new(f1(t.istruzioni_aperte, s.istruzioni))
+                                        .color(theme::DANGER_TEXT()),
+                                );
+                            }
+                            if let Some(name) = &s.incoming {
+                                ui.label(
+                                    RichText::new(format!("{}: {name}", t.file_incompleto))
+                                        .color(theme::DANGER_TEXT()),
+                                );
+                            }
+                            for name in &s.queued {
+                                ui.label(
+                                    RichText::new(format!("{}: {name}", t.file_in_coda_fine))
+                                        .color(theme::DANGER_TEXT()),
+                                );
+                            }
+                        }
                         if let Ok(files) = self.shared.lock()
                             && let Ok(files) = files.files.lock()
                         {
