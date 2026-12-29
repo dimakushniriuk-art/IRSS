@@ -46,7 +46,7 @@ Sessioni viste dalla console (il centralino vede i nomi, non i contenuti):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `ce8e44ce921f6c87afe9a518abd8fecdbb072badd672d3a4c659391238896e1e`
+- Impronta dei sorgenti: `c2e000861273c4428ad4040f8e376882535d823dd50a3a08f25ed63ccd30e121`
 - Sorgenti: `crates/server`, `crates/transport`
 - Programmi: `ters-industry-server`
 
@@ -63,7 +63,7 @@ Comandi:
       Il server non crea la CA: servono radice e revoche già firmate.
       La finestra accende anche la pagina HTTPS del telefono (porta 8443)
       e il relay media (UDP 3478), con un certificato di prova.
-  avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR
+  avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR [--profilo laboratorio|produzione]
       avvia centralino + relay (QUIC e TCP sulla stessa porta). Il certificato e la
       chiave restano gli stessi ai riavvii (chiave: FILE.key, oppure --chiave-server).
       --nome DOMINIO aggiunge il nome al certificato (solo alla prima creazione).

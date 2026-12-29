@@ -32,7 +32,7 @@ In laboratorio: `https://127.0.0.1:8443/console` con un certificato PEM di prova
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `13b37364e341c03a43ff9a16774cef2a54309e722cbbe91f1c202140ad9b3f06`
+- Impronta dei sorgenti: `637ec68086891ea999bb3e4fa76123d9913a513ec8c51e5fb9eea9f83e481ba5`
 - Sorgenti: `crates/server/src/console.rs`, `crates/server`
 - Programmi: `ters-industry-server`
 
@@ -49,7 +49,7 @@ Comandi:
       Il server non crea la CA: servono radice e revoche già firmate.
       La finestra accende anche la pagina HTTPS del telefono (porta 8443)
       e il relay media (UDP 3478), con un certificato di prova.
-  avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR
+  avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR [--profilo laboratorio|produzione]
       avvia centralino + relay (QUIC e TCP sulla stessa porta). Il certificato e la
       chiave restano gli stessi ai riavvii (chiave: FILE.key, oppure --chiave-server).
       --nome DOMINIO aggiunge il nome al certificato (solo alla prima creazione).

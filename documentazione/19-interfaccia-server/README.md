@@ -4,7 +4,7 @@
 
 Lasciare aperta la finestra: se si chiude, il server si spegne. Cliente e tecnico si collegano a questo centralino.
 
-Senza `ters-industry-server.cfg` usa la cartella del programma: `ca/`, `dati/` e `server.der`, in ascolto su `127.0.0.1:4433`. Il server non crea la CA né la chiave madre: servono radice e revoche già firmate. Se nella cartella dati o accanto al programma c’è la chiave madre o la chiave della CA, l’avvio si rifiuta. Il file di configurazione rifiuta chiavi ripetute, valori vuoti e chiavi sconosciute, come i file del cliente e del tecnico. Il comando `avvia` resta per chi lavora da terminale.
+Il profilo è `laboratorio` oppure `produzione`. In laboratorio, se manca `ters-industry-server.cfg`, si usano i valori della cartella del programma e la finestra mostra che non è l’istanza di produzione. In produzione, senza configurazione completa il server si ferma e dice che cosa manca: profilo, radice, elenco di revoca, certificato, chiave di firma del registro. Non crea certificato né chiave di firma. La finestra dice Pronto solo dopo la prima firma del registro. Il server non crea la CA né la chiave madre: servono radice e revoche già firmate. Se nella cartella dati o accanto al programma c’è la chiave madre o la chiave della CA, l’avvio si rifiuta. Il file di configurazione rifiuta chiavi ripetute, valori vuoti e chiavi sconosciute, come i file del cliente e del tecnico. Il comando `avvia` resta per chi lavora da terminale.
 
 La finestra accende anche la pagina del telefono: HTTPS sulla porta 8443 e media UDP 3478. Il certificato è di prova, nella cartella dati. Il QR usa l’indirizzo della rete locale quando il centralino ascolta su `0.0.0.0`.
 
@@ -22,7 +22,7 @@ Finestra del server acceso in laboratorio:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `7df8d86509b739c86845a232c42da91c63d831700a0b05c1df551ac6e27c629d`
+- Impronta dei sorgenti: `def965f8f4e9c21eeb10dfbe2d7ad52b3651aee1e4016b13dd482d979ecc2c9e`
 - Sorgenti: `crates/server`
 - Programmi: `ters-industry-server`
 
@@ -39,7 +39,7 @@ Comandi:
       Il server non crea la CA: servono radice e revoche già firmate.
       La finestra accende anche la pagina HTTPS del telefono (porta 8443)
       e il relay media (UDP 3478), con un certificato di prova.
-  avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR
+  avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR [--profilo laboratorio|produzione]
       avvia centralino + relay (QUIC e TCP sulla stessa porta). Il certificato e la
       chiave restano gli stessi ai riavvii (chiave: FILE.key, oppure --chiave-server).
       --nome DOMINIO aggiunge il nome al certificato (solo alla prima creazione).

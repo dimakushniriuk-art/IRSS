@@ -21,7 +21,7 @@ Comandi:
       Il server non crea la CA: servono radice e revoche già firmate.
       La finestra accende anche la pagina HTTPS del telefono (porta 8443)
       e il relay media (UDP 3478), con un certificato di prova.
-  avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR
+  avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR [--profilo laboratorio|produzione]
       avvia centralino + relay (QUIC e TCP sulla stessa porta). Il certificato e la
       chiave restano gli stessi ai riavvii (chiave: FILE.key, oppure --chiave-server).
       --nome DOMINIO aggiunge il nome al certificato (solo alla prima creazione).
@@ -123,6 +123,13 @@ pub(crate) fn start_with_config(cfg: &config::Config, live: &window::Live) -> Re
         .parse()
         .map_err(|_| "ascolta: indirizzo non valido")?;
     rifiuta_chiave_madre(&[cfg.dati.as_path(), &config::exe_dir()])?;
+    controlli_materiale(
+        &cfg.profilo,
+        &cfg.radice,
+        &cfg.revoche,
+        &cfg.cert_server,
+        &cfg.dati,
+    )?;
     let anchor = radice_da_bytes(&std::fs::read(&cfg.radice).map_err(|e| e.to_string())?)?;
     let crl = RevocationList::from_bytes(&std::fs::read(&cfg.revoche).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
@@ -163,13 +170,18 @@ pub(crate) fn start_with_config(cfg: &config::Config, live: &window::Live) -> Re
         let server = ters_industry_transport::RelayServer::bind_identity(addr, &identity)
             .map_err(|e| e.to_string())?;
         let listen = server.local_addr().map_err(|e| e.to_string())?.to_string();
-        live.listening(listen, cfg.dati.display().to_string(), broker);
+        live.listening(listen.clone(), cfg.dati.display().to_string(), broker);
         let server = accendi_telefono(&cfg.dati, addr, server).await?;
-        let (seal_key_path, _) = ters_industry_server::audit::ensure_dev_seal_key(&cfg.dati)?;
+        let seal_key_path = if cfg.profilo == "produzione" {
+            cfg.dati.join("firme-registro.key")
+        } else {
+            ters_industry_server::audit::ensure_dev_seal_key(&cfg.dati)?.0
+        };
         if let Ok(t) = now() {
             let key = ters_industry_server::audit::load_seal_key(&seal_key_path)?;
             central.broker().seal_audit(&key, t)?;
         }
+        live.ready(listen, cfg.dati.display().to_string());
         let backup_central = central.clone();
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(std::time::Duration::from_secs(3600));
@@ -329,6 +341,64 @@ impl ters_industry_transport::ServerHandler for Central {
     }
 }
 
+/// Profilo della riga di comando. In laboratorio, se manca, resta laboratorio.
+fn profilo_cli(args: &[String]) -> Result<String, String> {
+    match opt(args, "--profilo") {
+        Some(p) => {
+            let p = p.to_lowercase();
+            if p != "laboratorio" && p != "produzione" {
+                return Err("profilo: usare laboratorio oppure produzione".into());
+            }
+            if p == "laboratorio" {
+                ters_industry_proto::laboratorio_ammesso()?;
+            }
+            Ok(p)
+        }
+        None if ters_industry_proto::laboratorio_ammesso().is_ok() => Ok("laboratorio".into()),
+        None => Err(
+            "TERS Industry: manca --profilo produzione. / TERS Industry: --profilo produzione is required."
+                .into(),
+        ),
+    }
+}
+
+/// Materiale obbligatorio prima dell'ascolto. In produzione non si crea nulla.
+fn controlli_materiale(
+    profilo: &str,
+    radice: &std::path::Path,
+    revoche: &std::path::Path,
+    cert: &std::path::Path,
+    dati: &std::path::Path,
+) -> Result<(), String> {
+    if !radice.is_file() {
+        return Err(
+            "TERS Industry: manca la radice firmata. / TERS Industry: the signed root is missing."
+                .into(),
+        );
+    }
+    if !revoche.is_file() {
+        return Err(
+            "TERS Industry: manca l'elenco di revoca firmato. / TERS Industry: the signed revocation list is missing."
+                .into(),
+        );
+    }
+    if profilo == "produzione" {
+        if !cert.is_file() {
+            return Err(
+                "TERS Industry: manca il certificato del server. In produzione non si crea. / TERS Industry: the server certificate is missing. Production does not create it."
+                    .into(),
+            );
+        }
+        if !dati.join("firme-registro.key").is_file() {
+            return Err(
+                "TERS Industry: manca la chiave di firma del registro. In produzione non si crea. / TERS Industry: the log signing key is missing. Production does not create it."
+                    .into(),
+            );
+        }
+    }
+    Ok(())
+}
+
 /// Il centralino non crea e non tiene la chiave madre.
 fn rifiuta_chiave_madre(dirs: &[&std::path::Path]) -> Result<(), String> {
     for dir in dirs {
@@ -357,6 +427,14 @@ fn start(args: &[String]) -> Result<(), String> {
     let crl = RevocationList::from_bytes(&std::fs::read(&crl_path).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
     let dati = std::path::PathBuf::from(need("--dati")?);
+    let profilo = profilo_cli(args)?;
+    controlli_materiale(
+        &profilo,
+        &radice,
+        &crl_path,
+        std::path::Path::new(&out),
+        &dati,
+    )?;
     rifiuta_chiave_madre(&[dati.as_path(), std::path::Path::new(".")])?;
     let mut broker = ters_industry_server::Broker::with_storage(anchor, crl, &dati, now()?)?;
     carica_radice_prossima(&mut broker, &radice)?;
@@ -407,12 +485,24 @@ fn start(args: &[String]) -> Result<(), String> {
                 }
                 (key, pub_path)
             }
+            None if profilo == "produzione" => {
+                let key = dati.join("firme-registro.key");
+                let pub_path = dati.join("firme-registro.pub");
+                if !key.is_file() {
+                    return Err(
+                        "TERS Industry: manca la chiave di firma del registro. In produzione non si crea. / TERS Industry: the log signing key is missing. Production does not create it."
+                            .into(),
+                    );
+                }
+                (key, pub_path)
+            }
             None => ters_industry_server::audit::ensure_dev_seal_key(&dati)?,
         };
         if let Ok(t) = now() {
             let key = ters_industry_server::audit::load_seal_key(&seal_key_path)?;
             central.broker().seal_audit(&key, t)?;
         }
+        println!("Pronto");
         let backup_central = central.clone();
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(std::time::Duration::from_secs(3600));
@@ -670,6 +760,45 @@ mod madre_tests {
         let _ = std::fs::remove_file(dir.join("madre.key"));
         std::fs::write(dir.join("ca-dev.key"), b"x").unwrap();
         assert!(rifiuta_chiave_madre(&[dir.as_path()]).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn produzione_senza_radice_dice_cosa_manca() {
+        let dir = std::env::temp_dir().join(format!("ters-industry-mat-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let err = super::controlli_materiale(
+            "produzione",
+            &dir.join("manca.anchor"),
+            &dir.join("manca.crl"),
+            &dir.join("server.der"),
+            &dir,
+        )
+        .unwrap_err();
+        assert!(err.contains("TERS Industry"), "{err}");
+        assert!(err.contains("radice") || err.contains("root"), "{err}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn produzione_senza_certificato_non_lo_crea() {
+        let dir = std::env::temp_dir().join(format!("ters-industry-cert-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        std::fs::write(dir.join("radice.anchor"), b"x").unwrap();
+        std::fs::write(dir.join("revoche.crl"), b"x").unwrap();
+        let err = super::controlli_materiale(
+            "produzione",
+            &dir.join("radice.anchor"),
+            &dir.join("revoche.crl"),
+            &dir.join("server.der"),
+            &dir,
+        )
+        .unwrap_err();
+        assert!(
+            err.contains("certificato") || err.contains("certificate"),
+            "{err}"
+        );
+        assert!(!dir.join("server.der").is_file());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -20,7 +20,7 @@ I servizi Windows si installano solo da Program Files, con rete e aiuti nella st
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `41a30e3b665e3b1e714f9d4cfb9e5bccc5ebfdb9cd087079ca63a495610596c4`
+- Impronta dei sorgenti: `00940ebf1e9ff76209949a7ffeccfdac537301e46cd3e65de8d5b2408a416588`
 - Sorgenti: `crates/installer`, `crates/updater`, `crates/ca-tool`
 - Programmi: `ters-industry-installer`, `ters-industry-updater`, `ters-industry-ca-tool`
 

@@ -30,6 +30,7 @@ struct LiveInner {
 enum Phase {
     Starting,
     Listening { addr: String, dati: String },
+    Ready { addr: String, dati: String },
     Failed(String),
 }
 
@@ -54,6 +55,15 @@ impl Live {
         if let Ok(mut g) = self.inner.lock() {
             g.phase = Phase::Listening { addr, dati };
             g.broker = Some(broker);
+        }
+    }
+
+    /// Controlli finiti: il centralino è pronto.
+    pub fn ready(&self, addr: String, dati: String) {
+        if let Ok(mut g) = self.inner.lock()
+            && let Phase::Listening { .. } = g.phase
+        {
+            g.phase = Phase::Ready { addr, dati };
         }
     }
 
@@ -197,13 +207,42 @@ impl eframe::App for ServerApp {
                 ui.label(RichText::new("TERS Industry").size(14.0).color(MUTED));
                 ui.label(RichText::new("Server").size(29.0).color(TEXT).strong());
                 ui.add_space(8.0);
+                if ters_industry_proto::laboratorio_ammesso().is_ok() {
+                    ui.label(
+                        RichText::new(
+                            "TERS Industry: laboratorio. Non è l'istanza di produzione. / Laboratory. This is not the production instance.",
+                        )
+                        .size(14.0)
+                        .color(DANGER),
+                    );
+                    ui.add_space(8.0);
+                }
                 match &phase {
                     Phase::Starting => {
                         ui.label(RichText::new("Avvio del centralino…").size(18.0).color(TEXT));
                     }
                     Phase::Listening { addr, dati } => {
                         ui.label(
-                            RichText::new("Centralino acceso")
+                            RichText::new("In ascolto, controlli in corso")
+                                .size(20.0)
+                                .color(TEXT)
+                                .strong(),
+                        );
+                        ui.add_space(6.0);
+                        ui.label(
+                            RichText::new(format!("In ascolto su {addr}"))
+                                .size(16.0)
+                                .color(TEXT),
+                        );
+                        ui.label(
+                            RichText::new(format!("Dati: {dati}"))
+                                .size(14.0)
+                                .color(MUTED),
+                        );
+                    }
+                    Phase::Ready { addr, dati } => {
+                        ui.label(
+                            RichText::new("Pronto")
                                 .size(20.0)
                                 .color(OK)
                                 .strong(),
@@ -278,6 +317,7 @@ mod tests {
             revoche: dir.join("manca.crl"),
             dati: dir.join("dati"),
             abbandono_secs: 1,
+            profilo: "laboratorio".into(),
         };
         let err = rifiuta_creazione_ca(&cfg).unwrap_err();
         assert!(err.contains("TERS Industry"), "{err}");
