@@ -208,7 +208,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory pacchetto | Out-Null
-          Copy-Item target\prova\ters-industry-server.exe, target\prova\ters-industry-client.exe, target\prova\ters-industry-technician.exe, target\prova\ters-industry-ca-tool.exe, target\prova\ters-industry-servizio.exe, target\prova\ters-industry-rete.exe, target\prova\ters-industry-aiuto.exe pacchetto\
+          Copy-Item target\prova\ters-industry-server.exe, target\prova\ters-industry-client.exe, target\prova\ters-industry-technician.exe, target\prova\ters-industry-ca-tool.exe, target\prova\ters-industry-servizio.exe, target\prova\ters-industry-rete.exe, target\prova\ters-industry-aiuto.exe, target\prova\ters-industry-aiuto-winlogon.exe pacchetto\
           Copy-Item scripts\configura-chiavetta.ps1, scripts\aggiorna.ps1, scripts\pin-prova.ps1, scripts\AVVIA-SERVER.bat, scripts\PREPARA-CHIAVETTE.bat, scripts\AGGIORNA.bat pacchetto\
           Copy-Item scripts\LEGGIMI-pacchetto.txt pacchetto\LEGGIMI.txt
           if (Test-Path modelli-traduzione\PACCHETTO.sha256) {
@@ -216,15 +216,15 @@ jobs:
           }
           $attesi = @(
             "ters-industry-server.exe", "ters-industry-client.exe", "ters-industry-technician.exe", "ters-industry-ca-tool.exe",
-            "ters-industry-servizio.exe", "ters-industry-rete.exe", "ters-industry-aiuto.exe",
+            "ters-industry-servizio.exe", "ters-industry-rete.exe", "ters-industry-aiuto.exe", "ters-industry-aiuto-winlogon.exe",
             "configura-chiavetta.ps1", "aggiorna.ps1", "pin-prova.ps1", "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "LEGGIMI.txt"
           )
           $trovati = @(Get-ChildItem pacchetto -File | ForEach-Object { $_.Name } | Sort-Object)
           $manca = $attesi | Where-Object { $trovati -notcontains $_ }
           $extra = $trovati | Where-Object { $attesi -notcontains $_ }
           if ($manca -or $extra) { throw "pacchetto non allineato. manca=$manca extra=$extra trovati=$trovati" }
-          if (-not (Test-Path pacchetto\ters-industry-servizio.exe) -or -not (Test-Path pacchetto\ters-industry-rete.exe) -or -not (Test-Path pacchetto\ters-industry-aiuto.exe)) {
-            throw "il pacchetto deve contenere servizio, processo di rete e aiuto"
+          if (-not (Test-Path pacchetto\ters-industry-servizio.exe) -or -not (Test-Path pacchetto\ters-industry-rete.exe) -or -not (Test-Path pacchetto\ters-industry-aiuto.exe) -or -not (Test-Path pacchetto\ters-industry-aiuto-winlogon.exe)) {
+            throw "il pacchetto deve contenere servizio, processo di rete e aiuti"
           }
       - name: Prova delle chiavette senza formattare (elenco e cartelle al posto delle chiavette)
         shell: powershell
@@ -287,7 +287,7 @@ jobs:
           )
           $attesi = @(
             "ters-industry-server.exe", "ters-industry-client.exe", "ters-industry-technician.exe", "ters-industry-ca-tool.exe",
-            "ters-industry-servizio.exe", "ters-industry-rete.exe", "ters-industry-aiuto.exe",
+            "ters-industry-servizio.exe", "ters-industry-rete.exe", "ters-industry-aiuto.exe", "ters-industry-aiuto-winlogon.exe",
             "configura-chiavetta.ps1", "aggiorna.ps1", "pin-prova.ps1", "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "LEGGIMI.txt"
           )
           $trovati = @(Get-ChildItem pacchetto -File | ForEach-Object { $_.Name } | Sort-Object)
@@ -295,8 +295,8 @@ jobs:
           $dirs = @(Get-ChildItem pacchetto -Directory | ForEach-Object { $_.Name })
           $dirsExtra = $dirs | Where-Object { $_ -ne "modelli-traduzione" }
           if ($extra -or $dirsExtra) { throw "nel pacchetto restano file della prova: extra=$extra dirs=$dirsExtra" }
-          if (-not (Test-Path pacchetto\ters-industry-servizio.exe) -or -not (Test-Path pacchetto\ters-industry-rete.exe) -or -not (Test-Path pacchetto\ters-industry-aiuto.exe)) {
-            throw "dopo la prova mancano servizio, processo di rete o aiuto"
+          if (-not (Test-Path pacchetto\ters-industry-servizio.exe) -or -not (Test-Path pacchetto\ters-industry-rete.exe) -or -not (Test-Path pacchetto\ters-industry-aiuto.exe) -or -not (Test-Path pacchetto\ters-industry-aiuto-winlogon.exe)) {
+            throw "dopo la prova mancano servizio, processo di rete o aiuti"
           }
       - uses: actions/upload-artifact@v4
         with:

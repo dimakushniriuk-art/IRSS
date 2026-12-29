@@ -33,6 +33,38 @@ pub const TUBO_FERMA: &str = r"\\.\pipe\TERS-Industry-ferma";
 pub const TUBO_CHAT: &str = r"\\.\pipe\TERS-Industry-chat";
 /// Tubo dell'aiuto elevato: solo SYSTEM e rete.
 pub const TUBO_AIUTO: &str = r"\\.\pipe\TERS-Industry-aiuto";
+/// Tubo dell'aiuto Winlogon: solo SYSTEM e rete.
+pub const TUBO_AIUTO_WINLOGON: &str = r"\\.\pipe\TERS-Industry-aiuto-winlogon";
+
+/// Desktop di input della console.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DesktopInput {
+    /// Desktop normale dell'utente.
+    Default,
+    /// Accesso, blocco o UAC.
+    Winlogon,
+    /// Non letto: non si indovina.
+    Sconosciuto,
+}
+
+/// Quale aiuto accendere. Desktop sconosciuto: nessuno.
+pub fn quale_aiuto(desktop: DesktopInput) -> Option<DesktopInput> {
+    match desktop {
+        DesktopInput::Default | DesktopInput::Winlogon => Some(desktop),
+        DesktopInput::Sconosciuto => None,
+    }
+}
+
+/// Nome del desktop di input.
+pub fn desktop_da_nome(nome: &str) -> DesktopInput {
+    if nome.eq_ignore_ascii_case("Winlogon") {
+        DesktopInput::Winlogon
+    } else if nome.eq_ignore_ascii_case("Default") {
+        DesktopInput::Default
+    } else {
+        DesktopInput::Sconosciuto
+    }
+}
 
 /// Attesa predefinita della finestra Consenti, in secondi.
 pub const CONSENTI_SECS_PREDEFINITO: u64 = 120;
@@ -254,12 +286,17 @@ pub fn accetta_comando(chi: Identita, cmd: ComandoTubo) -> bool {
 mod consenti_win;
 #[cfg(windows)]
 mod win;
+#[cfg(windows)]
+mod winlogon_win;
+
+#[cfg(windows)]
+pub use winlogon_win::{StatoWinlogon, desktop_input, stato_winlogon};
 
 #[cfg(windows)]
 pub use consenti_win::{
     EsitoClick, Processo, attendi_processo, chiedi_consenti, ferma_processo, integrita_alta,
-    integrita_corrente_alta, lancia_aiuto_alto, lancia_consenti_alto, manda_avvia, manda_ferma,
-    mostra_consenti, usb_da_cfg, usb_macchina_presente,
+    integrita_corrente_alta, lancia_aiuto_alto, lancia_aiuto_winlogon, lancia_consenti_alto,
+    manda_avvia, manda_ferma, mostra_consenti, usb_da_cfg, usb_macchina_presente,
 };
 #[cfg(windows)]
 pub use win::{
@@ -267,6 +304,12 @@ pub use win::{
     installazione_ammessa, scrivibile_da_utenti, sddl_ferma, sddl_system_e_rete,
     servizio_installato, servizio_verificato, sid_corrente_e_system, sid_rete, tubo_presente,
 };
+
+#[cfg(not(windows))]
+/// Su Unix il desktop di input non si legge.
+pub fn desktop_input() -> DesktopInput {
+    DesktopInput::Sconosciuto
+}
 
 #[cfg(not(windows))]
 /// Su Unix il tubo NT non esiste.
@@ -290,6 +333,18 @@ pub fn installazione_ammessa(_exe: &std::path::Path) -> Result<(), NtError> {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn desktop_e_aiuto() {
+        assert_eq!(desktop_da_nome("Winlogon"), DesktopInput::Winlogon);
+        assert_eq!(desktop_da_nome("Default"), DesktopInput::Default);
+        assert_eq!(desktop_da_nome("Screen-saver"), DesktopInput::Sconosciuto);
+        assert_eq!(
+            quale_aiuto(DesktopInput::Winlogon),
+            Some(DesktopInput::Winlogon)
+        );
+        assert_eq!(quale_aiuto(DesktopInput::Sconosciuto), None);
+    }
 
     #[test]
     fn cliente_non_manda_comandi() {

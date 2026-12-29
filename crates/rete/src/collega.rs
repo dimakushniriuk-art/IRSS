@@ -660,18 +660,23 @@ fn scrivi_chat(bytes: &[u8]) {
 #[cfg(all(windows, feature = "sim-usb"))]
 fn collega_aiuto(tx: mpsc::Sender<Outgoing>) {
     std::thread::spawn(move || {
-        for _ in 0..50 {
-            match ters_industry_sessione_nt::connetti_tubo(ters_industry_sessione_nt::TUBO_AIUTO) {
+        loop {
+            let tubo = ters_industry_sessione_nt::connetti_tubo(
+                ters_industry_sessione_nt::TUBO_AIUTO_WINLOGON,
+            )
+            .or_else(|_| {
+                ters_industry_sessione_nt::connetti_tubo(ters_industry_sessione_nt::TUBO_AIUTO)
+            });
+            match tubo {
                 Ok(tubo) => {
                     let (cmd_tx, cmd_rx) = std::sync::mpsc::channel::<Vec<u8>>();
                     {
                         let mut g = AIUTO_CMD.lock().unwrap_or_else(|e| e.into_inner());
                         *g = Some(cmd_tx);
                     }
-                    ciclo_aiuto(tubo, tx, cmd_rx);
+                    ciclo_aiuto(tubo, tx.clone(), cmd_rx);
                     let mut g = AIUTO_CMD.lock().unwrap_or_else(|e| e.into_inner());
                     *g = None;
-                    return;
                 }
                 Err(_) => std::thread::sleep(Duration::from_millis(200)),
             }

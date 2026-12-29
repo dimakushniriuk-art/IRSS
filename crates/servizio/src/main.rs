@@ -247,10 +247,9 @@ mod windows_run {
                 ters_industry_servizio::avvio_preso();
             }
             if ters_industry_servizio::fase() == ters_industry_servizio::Fase::ConsensoCompleto
-                && ters_industry_servizio::aiuto_pid() == 0
                 && !ters_industry_servizio::stop_chiesto()
             {
-                let _ = avvia_aiuto();
+                let _ = allinea_aiuti();
             }
             if ters_industry_servizio::stop_chiesto() {
                 let _ = ters_industry_servizio::applica_stop_vivo(
@@ -290,6 +289,44 @@ mod windows_run {
         Ok(())
     }
 
+    fn allinea_aiuti() -> Result<(), String> {
+        match ters_industry_sessione_nt::quale_aiuto(ters_industry_sessione_nt::desktop_input()) {
+            Some(ters_industry_sessione_nt::DesktopInput::Winlogon) => {
+                let alto = ters_industry_servizio::aiuto_pid();
+                if alto != 0 {
+                    ters_industry_servizio::ferma_aiuto_pid(alto);
+                    ters_industry_servizio::set_aiuto_pid(0);
+                }
+                if ters_industry_servizio::winlogon_pid() == 0 {
+                    avvia_winlogon()?;
+                }
+            }
+            Some(ters_industry_sessione_nt::DesktopInput::Default) => {
+                let wl = ters_industry_servizio::winlogon_pid();
+                if wl != 0 {
+                    ters_industry_servizio::ferma_aiuto_pid(wl);
+                    ters_industry_servizio::set_winlogon_pid(0);
+                }
+                if ters_industry_servizio::aiuto_pid() == 0 {
+                    avvia_aiuto()?;
+                }
+            }
+            _ => {
+                let alto = ters_industry_servizio::aiuto_pid();
+                let wl = ters_industry_servizio::winlogon_pid();
+                if alto != 0 {
+                    ters_industry_servizio::ferma_aiuto_pid(alto);
+                    ters_industry_servizio::set_aiuto_pid(0);
+                }
+                if wl != 0 {
+                    ters_industry_servizio::ferma_aiuto_pid(wl);
+                    ters_industry_servizio::set_winlogon_pid(0);
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn avvia_aiuto() -> Result<(), String> {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let dir = exe
@@ -306,6 +343,21 @@ mod windows_run {
             return Err("aiuto non alto".into());
         }
         ters_industry_servizio::set_aiuto_pid(pid);
+        Ok(())
+    }
+
+    fn avvia_winlogon() -> Result<(), String> {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let dir = exe
+            .parent()
+            .ok_or_else(|| "cartella servizio".to_string())?;
+        let aiuto = dir.join("ters-industry-aiuto-winlogon.exe");
+        if !aiuto.is_file() {
+            return Err("aiuto winlogon assente".into());
+        }
+        let (pid, _proc) =
+            ters_industry_sessione_nt::lancia_aiuto_winlogon(&aiuto).map_err(|e| e.to_string())?;
+        ters_industry_servizio::set_winlogon_pid(pid);
         Ok(())
     }
 

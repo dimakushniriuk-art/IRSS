@@ -8,6 +8,7 @@ static STOP: AtomicBool = AtomicBool::new(false);
 static AVVIA: AtomicBool = AtomicBool::new(false);
 static CONSENTI_PID: AtomicU32 = AtomicU32::new(0);
 static AIUTO_PID: AtomicU32 = AtomicU32::new(0);
+static WINLOGON_PID: AtomicU32 = AtomicU32::new(0);
 static FASE: AtomicU32 = AtomicU32::new(0);
 
 fn fase_a_u(f: Fase) -> u32 {
@@ -51,6 +52,30 @@ pub fn aiuto_pid() -> u32 {
     AIUTO_PID.load(Ordering::SeqCst)
 }
 
+/// Ricorda il PID dell'aiuto Winlogon.
+pub fn set_winlogon_pid(pid: u32) {
+    WINLOGON_PID.store(pid, Ordering::SeqCst);
+}
+
+/// PID dell'aiuto Winlogon, 0 se spento.
+pub fn winlogon_pid() -> u32 {
+    WINLOGON_PID.load(Ordering::SeqCst)
+}
+
+/// Ferma un solo aiuto, senza chiudere la sessione.
+pub fn ferma_aiuto_pid(quale: u32) {
+    #[cfg(windows)]
+    {
+        if quale != 0 {
+            let _ = ters_industry_sessione_nt::ferma_processo(quale);
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = quale;
+    }
+}
+
 /// Stop chiesto: chiave, combinazione, End o cliente.
 pub fn chiedi_stop(_motivo: MotivoStop) {
     STOP.store(true, Ordering::SeqCst);
@@ -66,6 +91,7 @@ pub fn applica_stop_vivo(motivo: MotivoStop) -> Fase {
     chiedi_stop(motivo);
     let pid = CONSENTI_PID.swap(0, Ordering::SeqCst);
     let aiuto = AIUTO_PID.swap(0, Ordering::SeqCst);
+    let winlogon = WINLOGON_PID.swap(0, Ordering::SeqCst);
     #[cfg(windows)]
     {
         if pid != 0 {
@@ -74,11 +100,15 @@ pub fn applica_stop_vivo(motivo: MotivoStop) -> Fase {
         if aiuto != 0 {
             let _ = ters_industry_sessione_nt::ferma_processo(aiuto);
         }
+        if winlogon != 0 {
+            let _ = ters_industry_sessione_nt::ferma_processo(winlogon);
+        }
     }
     #[cfg(not(windows))]
     {
         let _ = pid;
         let _ = aiuto;
+        let _ = winlogon;
     }
     let nuova = applica_stop(motivo, fase());
     set_fase(nuova);

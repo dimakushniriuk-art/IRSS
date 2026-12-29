@@ -18,6 +18,10 @@ path = "src/lib.rs"
 name = "ters-industry-aiuto"
 path = "src/main.rs"
 
+[[bin]]
+name = "ters-industry-aiuto-winlogon"
+path = "src/winlogon.rs"
+
 [dependencies]
 ters-industry-input = { version = "0.0.0", path = "../input" }
 ters-industry-proto = { version = "0.0.0", path = "../proto" }

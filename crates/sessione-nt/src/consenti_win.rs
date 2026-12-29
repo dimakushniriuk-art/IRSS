@@ -14,6 +14,7 @@ use windows::Win32::Security::{
     DuplicateTokenEx, GetTokenInformation, PSID, SID_AND_ATTRIBUTES, SecurityImpersonation,
     SetTokenInformation, TOKEN_ACCESS_MASK, TOKEN_ADJUST_DEFAULT, TOKEN_ADJUST_SESSIONID,
     TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_MANDATORY_LABEL, TOKEN_QUERY, TokenIntegrityLevel,
+    TokenSessionId,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::RemoteDesktop::{WTSGetActiveConsoleSessionId, WTSQueryUserToken};
@@ -411,17 +412,94 @@ pub fn lancia_aiuto_alto(exe: &Path) -> Result<(u32, Processo), NtError> {
     lancia_nella_sessione(&cmd)
 }
 
+/// Avvia l'aiuto SYSTEM sul desktop Winlogon della sessione console.
+pub fn lancia_aiuto_winlogon(exe: &Path) -> Result<(u32, Processo), NtError> {
+    let cmd = format!("\"{}\"", exe.display());
+    let token = token_system_sessione()?;
+    let esito = lancia_con_token(token, &cmd, "winsta0\\Winlogon");
+    // SAFETY: token duplicato in token_system_sessione.
+    unsafe {
+        let _ = CloseHandle(token);
+    }
+    esito
+}
+
+fn token_system_sessione() -> Result<HANDLE, NtError> {
+    let sessione = {
+        // SAFETY: nessuna precondizione.
+        unsafe { WTSGetActiveConsoleSessionId() }
+    };
+    let mut proc_tok = HANDLE::default();
+    let accesso = TOKEN_ACCESS_MASK(
+        TOKEN_ASSIGN_PRIMARY.0
+            | TOKEN_DUPLICATE.0
+            | TOKEN_QUERY.0
+            | TOKEN_ADJUST_DEFAULT.0
+            | TOKEN_ADJUST_SESSIONID.0,
+    );
+    // SAFETY: token del servizio SYSTEM.
+    unsafe { OpenProcessToken(GetCurrentProcess(), accesso, &mut proc_tok) }
+        .map_err(|e| NtError::Windows(e.to_string()))?;
+    let mut primario = HANDLE::default();
+    // SAFETY: duplicato primario del token SYSTEM.
+    let dup = unsafe {
+        DuplicateTokenEx(
+            proc_tok,
+            accesso,
+            None,
+            SecurityImpersonation,
+            windows::Win32::Security::TokenPrimary,
+            &mut primario,
+        )
+    };
+    // SAFETY: handle aperto sopra.
+    unsafe {
+        let _ = CloseHandle(proc_tok);
+    }
+    dup.map_err(|e| NtError::Windows(e.to_string()))?;
+    // SAFETY: `sessione` è l'id della console; SYSTEM ha SeTcbPrivilege.
+    let messo = unsafe {
+        SetTokenInformation(
+            primario,
+            TokenSessionId,
+            (&raw const sessione).cast(),
+            std::mem::size_of::<u32>() as u32,
+        )
+    };
+    if messo.is_err() {
+        // SAFETY: token duplicato sopra.
+        unsafe {
+            let _ = CloseHandle(primario);
+        }
+        return Err(NtError::Windows("sessione token SYSTEM".into()));
+    }
+    Ok(primario)
+}
+
 fn lancia_nella_sessione(comando: &str) -> Result<(u32, Processo), NtError> {
     let token = token_sessione_utente()?;
+    let esito = lancia_con_token(token, comando, "winsta0\\default");
+    // SAFETY: token duplicato in token_sessione_utente.
+    unsafe {
+        let _ = CloseHandle(token);
+    }
+    esito
+}
+
+fn lancia_con_token(
+    token: HANDLE,
+    comando: &str,
+    desktop_nome: &str,
+) -> Result<(u32, Processo), NtError> {
     let mut cmd = wide(comando);
-    let desktop = wide("winsta0\\default");
+    let desktop = wide(desktop_nome);
     let mut si = STARTUPINFOW {
         cb: std::mem::size_of::<STARTUPINFOW>() as u32,
         lpDesktop: PWSTR(desktop.as_ptr() as *mut u16),
         ..Default::default()
     };
     let mut pi = PROCESS_INFORMATION::default();
-    // SAFETY: token primario della sessione; `cmd` è mutabile e NUL-terminato.
+    // SAFETY: token primario; `cmd` è mutabile e NUL-terminato; `desktop` resta vivo.
     let creato = unsafe {
         CreateProcessAsUserW(
             Some(token),
@@ -438,10 +516,6 @@ fn lancia_nella_sessione(comando: &str) -> Result<(u32, Processo), NtError> {
         )
     };
     let _ = &mut si;
-    // SAFETY: token duplicato sopra.
-    unsafe {
-        let _ = CloseHandle(token);
-    }
     creato.map_err(|e| NtError::Windows(e.to_string()))?;
     // SAFETY: thread handle del processo figlio, non serve al chiamante.
     unsafe {

@@ -22,6 +22,61 @@ pub fn aiuto_ammesso(consenso_completo: bool) -> bool {
     consenso_completo
 }
 
+/// Vista del desktop Winlogon usata dal filtro.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VistaWinlogon {
+    /// Rettangolo della tastiera a schermo, se noto.
+    pub osk: Option<(i32, i32, i32, i32)>,
+    /// Tastiera vista ma senza rettangolo.
+    pub osk_incerta: bool,
+    /// Campo password visibile.
+    pub password: bool,
+    /// Lettura delle finestre riuscita.
+    pub letto: bool,
+}
+
+fn punto_su_osk(osk: (i32, i32, i32, i32), x: u16, y: u16, w: u32, h: u32) -> bool {
+    if w == 0 || h == 0 {
+        return true;
+    }
+    let px = (u32::from(x) * w / 65535) as i32;
+    let py = (u32::from(y) * h / 65535) as i32;
+    px >= osk.0 && px < osk.2 && py >= osk.1 && py < osk.3
+}
+
+/// Su Winlogon: nessun tasto. Mouse solo se la password non si può battere col clic.
+pub fn comando_winlogon_ammesso(
+    ev: &InputEvent,
+    vista: VistaWinlogon,
+    ultimo_x: u16,
+    ultimo_y: u16,
+    schermo_w: u32,
+    schermo_h: u32,
+) -> bool {
+    if !vista.letto {
+        return false;
+    }
+    match ev {
+        InputEvent::Key { .. } | InputEvent::Text(_) => false,
+        InputEvent::MouseMove { x, y } => mouse_winlogon_ok(vista, *x, *y, schermo_w, schermo_h),
+        InputEvent::Button { .. } | InputEvent::Wheel { .. } => {
+            mouse_winlogon_ok(vista, ultimo_x, ultimo_y, schermo_w, schermo_h)
+        }
+    }
+}
+
+fn mouse_winlogon_ok(vista: VistaWinlogon, x: u16, y: u16, w: u32, h: u32) -> bool {
+    if vista.osk_incerta {
+        return false;
+    }
+    if let Some(osk) = vista.osk
+        && punto_su_osk(osk, x, y, w, h)
+    {
+        return false;
+    }
+    true
+}
+
 /// Stato dei modificatori iniettati dal tecnico.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct TastiTecnico {
@@ -110,5 +165,58 @@ mod tests {
         };
         assert!(!t.stop_dal_tecnico(&meta));
         assert!(comando_da_tubo(MSG_COMANDO, &meta.to_bytes()).is_ok());
+    }
+
+    #[test]
+    fn winlogon_niente_tasti_mouse_si() {
+        let vista = VistaWinlogon {
+            osk: None,
+            osk_incerta: false,
+            password: true,
+            letto: true,
+        };
+        let tasto = InputEvent::Key {
+            key: ters_industry_input::KeyCode::Named(ters_industry_input::NamedKey::Enter),
+            down: true,
+        };
+        assert!(!comando_winlogon_ammesso(&tasto, vista, 0, 0, 1920, 1080));
+        assert!(!comando_winlogon_ammesso(
+            &InputEvent::Text("segreto".into()),
+            vista,
+            0,
+            0,
+            1920,
+            1080
+        ));
+        let mouse = InputEvent::MouseMove { x: 100, y: 100 };
+        assert!(comando_winlogon_ammesso(&mouse, vista, 0, 0, 1920, 1080));
+    }
+
+    #[test]
+    fn winlogon_clic_su_tastiera_schermo_rifiutato() {
+        let vista = VistaWinlogon {
+            osk: Some((0, 800, 1920, 1080)),
+            osk_incerta: false,
+            password: true,
+            letto: true,
+        };
+        let sopra = InputEvent::MouseMove { x: 1000, y: 60000 };
+        assert!(!comando_winlogon_ammesso(&sopra, vista, 0, 0, 1920, 1080));
+        let fuori = InputEvent::MouseMove { x: 100, y: 100 };
+        assert!(comando_winlogon_ammesso(&fuori, vista, 0, 0, 1920, 1080));
+        let incerta = VistaWinlogon {
+            osk: None,
+            osk_incerta: true,
+            password: true,
+            letto: true,
+        };
+        assert!(!comando_winlogon_ammesso(&fuori, incerta, 0, 0, 1920, 1080));
+        let cieca = VistaWinlogon {
+            osk: None,
+            osk_incerta: false,
+            password: false,
+            letto: false,
+        };
+        assert!(!comando_winlogon_ammesso(&fuori, cieca, 0, 0, 1920, 1080));
     }
 }
