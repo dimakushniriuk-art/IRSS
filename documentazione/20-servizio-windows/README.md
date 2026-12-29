@@ -10,7 +10,7 @@ Dopo la verifica, `ters-industry-rete` chiede Consenti al servizio. Il servizio 
 
 Il servizio guida le fasi Inerte, VerificaTecnico e ConsensoCompleto. Consenti vale solo in VerificaTecnico. Chiave tolta e «Ferma» del cliente chiudono rete e finestra e riportano a Inerte. Dopo uno stop si può ricominciare con una nuova richiesta «avvia» e un codice nuovo.
 
-Senza servizio installato il programma del cliente resta quello del blocco 1. Se il servizio è installato ma non risponde, niente accesso completo. In sviluppo `key.cbor` vale anche senza la feature `sim-usb`. In rilascio la presenza simulata non esiste. Il pacchetto di prova non installa i servizi. Ctrl+Alt+Canc parte dal processo di rete ed è eseguito dal servizio, solo dopo il consenso completo. L'installazione salva SoftwareSASGeneration, la cambia solo se i servizi non possono mandare SAS, e la rimozione la ripristina. Se la politica vieta SAS, il tecnico vede un avviso. Il riavvio scrive un biglietto firmato, legato a macchina, sessione, tecnico e scadenza di 10 minuti, e lo consuma al primo uso. Altro tecnico, seconda volta, biglietto scaduto o alterato, chiave tolta: si nega e serve un nuovo consenso. L'installatore resta al punto successivo.
+Senza servizio installato il programma del cliente resta quello del blocco 1. Se il servizio è installato ma non risponde, niente accesso completo. In sviluppo `key.cbor` vale anche senza la feature `sim-usb`. In rilascio la presenza simulata non esiste. Il pacchetto di prova non installa i servizi. Ctrl+Alt+Canc parte dal processo di rete ed è eseguito dal servizio, solo dopo il consenso completo. L'installazione salva SoftwareSASGeneration, la cambia solo se i servizi non possono mandare SAS, e la rimozione la ripristina. Se la politica vieta SAS, il tecnico vede un avviso. Il riavvio scrive un biglietto firmato, legato a macchina, sessione, tecnico e scadenza di 10 minuti, e lo consuma al primo uso. Altro tecnico, seconda volta, biglietto scaduto o alterato, chiave tolta: si nega e serve un nuovo consenso. Gli aiuti ascoltano Ctrl+Maiusc+F12 sui tasti fisici e chiedono «ferma» al servizio. La chiave tolta la vede il servizio anche a schermo bloccato. L'installatore resta al punto successivo.
 
 Prove automatiche: identità dal token del tubo, più istanze, client muto, nome del tecnico e codice locale, collegamento con chiavi simulate, Consenti senza USB o con origine non hardware, `install` fuori da Program Files, comando aiuto valido e rifiutato, tubo aiuto assente senza consenso. In CI, con servizi installati e utente normale: client muto su Ferma, due assistenze di seguito, Consenti a integrità alta, clic simulato arrivato e Allow rifiutato, chiave tolta, servizio muto con `completo_ammesso` falso. Prove sul PC di Dima: collaudo C1E.1–C1E.8, uso di una finestra di amministratore.
 
@@ -26,7 +26,7 @@ La finestra Consenti (Allow / Deny, nome dal certificato) si apre dal servizio. 
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `8fb25683af609b6894540d6cf9f5e46ac40499ecd2c53ab69b509056cbb30418`
+- Impronta dei sorgenti: `e63a1c3dffa75844046e3e06db716ed76ad30f44262cbeb207c8f6fb943f5c4b`
 - Sorgenti: `crates/servizio`, `crates/rete`, `crates/sessione-nt`, `crates/aiuto`
 - Programmi: `ters-industry-servizio`, `ters-industry-rete`, `ters-industry-aiuto`, `ters-industry-aiuto-winlogon`
 

@@ -61,7 +61,13 @@ mod windows_run {
         let mut asm = AssemblaTubo::aiuto();
         let mut ultimo_x = 0u16;
         let mut ultimo_y = 0u16;
+        ters_industry_input::arm_operator_stop(ters_industry_input::DEFAULT_HOLD);
         loop {
+            ters_industry_input::poll_operator_stop();
+            if ters_industry_input::operator_stop_requested() {
+                let _ = ters_industry_sessione_nt::manda_ferma();
+                break;
+            }
             if let Ok(n) = tubo.disponibili()
                 && n > 0
             {
@@ -120,6 +126,7 @@ mod windows_run {
         for ev in gate.release_all() {
             let _ = inj.inject(&ev);
         }
+        ters_industry_input::disarm_operator_stop();
         Ok(())
     }
 

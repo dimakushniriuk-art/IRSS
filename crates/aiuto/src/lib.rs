@@ -17,6 +17,11 @@ pub fn comando_da_tubo(tipo: u8, payload: &[u8]) -> Result<InputEvent, &'static 
     InputEvent::from_bytes(payload).map_err(|_| "comando non valido")
 }
 
+/// Vero se la combinazione fisica deve fermare anche dall'aiuto.
+pub fn stop_aiuto(combinazione_fisica: bool) -> bool {
+    combinazione_fisica
+}
+
 /// Vero se l'aiuto può partire: solo consenso completo.
 pub fn aiuto_ammesso(consenso_completo: bool) -> bool {
     consenso_completo
@@ -139,6 +144,8 @@ mod tests {
         assert!(comando_da_tubo(MSG_COMANDO, b"non-cbor").is_err());
         assert!(!aiuto_ammesso(false));
         assert!(aiuto_ammesso(true));
+        assert!(stop_aiuto(true));
+        assert!(!stop_aiuto(false));
     }
 
     #[test]
