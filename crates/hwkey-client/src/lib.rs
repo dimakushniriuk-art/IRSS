@@ -15,6 +15,7 @@ use ters_industry_core_crypto::{CryptoError, Signer};
 
 pub mod hardware;
 pub mod install;
+pub mod macchina;
 pub mod piv;
 
 #[cfg(feature = "sim-usb")]
@@ -22,6 +23,7 @@ pub mod sim;
 
 pub use hardware::{HardwareKey, KeyDuty, KeyRole, duty_ok, local_startup_check};
 pub use install::InstallIdentity;
+pub use macchina::ChiaveMacchina;
 
 /// Nome della cartella della simulazione, anche senza la feature.
 pub fn sim_dir_name() -> &'static str {

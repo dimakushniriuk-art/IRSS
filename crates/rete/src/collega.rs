@@ -167,7 +167,7 @@ impl Net {
 
 #[cfg(feature = "sim-usb")]
 struct Macchina {
-    key: ters_industry_hwkey_client::sim::SimUsbKey,
+    key: ters_industry_hwkey_client::ChiaveMacchina,
     cert: Certificate,
     install: InstallIdentity,
     machine: String,
@@ -184,8 +184,8 @@ fn machine_id_path() -> PathBuf {
 
 #[cfg(feature = "sim-usb")]
 fn apri_macchina(usb: &Path, net: &Net) -> Result<Macchina, String> {
-    let key = ters_industry_hwkey_client::sim::SimUsbKey::open_without_pin(usb)
-        .map_err(|e| e.to_string())?;
+    let key =
+        ters_industry_hwkey_client::ChiaveMacchina::apri(Some(usb)).map_err(|e| e.to_string())?;
     ters_industry_proto::chiave_di_prova_ammessa(key.is_simulated())?;
     let master_path = key.master_cert_path();
     let (cert, kind) = if master_path.is_file() {
@@ -432,13 +432,13 @@ pub async fn attendi_e_collega(
         macchina.key.serial(),
     );
     let ripresa = ripresa_ammessa(&pending.key_serial, macchina.key.serial());
-    if !ripresa {
-        if !attendi_consenso(&nome) {
-            consenso(&mut api, token, &macchina, &pending, false).await?;
-            return Err("consenso rifiutato".into());
-        }
-        consenso(&mut api, token, &macchina, &pending, true).await?;
+    if !ripresa && !attendi_consenso(&nome) {
+        consenso(&mut api, token, &macchina, &pending, false).await?;
+        return Err("consenso rifiutato".into());
     }
+    // Anche in ripresa il centralino riceve la risposta firmata, dopo il biglietto
+    // e senza una nuova finestra Consenti.
+    consenso(&mut api, token, &macchina, &pending, true).await?;
     let io = client
         .open(pending.session_id, Role::Machine.code(), token)
         .await
@@ -975,10 +975,14 @@ pub async fn attendi_e_collega(
     _on_code: &(dyn Fn(&str) + Sync),
     _attendi_consenso: &(dyn Fn(&str) -> bool + Sync),
 ) -> Result<(), String> {
+    let aperta = ters_industry_hwkey_client::ChiaveMacchina::apri(None);
     while !stop.load(Ordering::Relaxed) {
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
-    Err("chiave di produzione non collegata in questo blocco".into())
+    match aperta {
+        Ok(_) => Err("chiave di produzione non collegata in questo blocco".into()),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 #[cfg(test)]

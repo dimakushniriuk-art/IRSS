@@ -396,12 +396,17 @@ impl Broker {
                 c.customer_install_id = offer.install_id.to_string();
                 c.customer_key_serial = machine.key_serial.clone();
             }
+            let cliente = if machine.organization.is_empty() {
+                machine.customers.first().cloned().unwrap_or_default()
+            } else {
+                machine.organization.clone()
+            };
             self.record(
                 now,
                 format!(
-                    "{} ha CONSENTITO {} ({})",
-                    machine.subject,
+                    "collegamento cliente={cliente} tecnico={} macchina={} inizio={now} ({})",
                     live.technician,
+                    machine.subject,
                     profile.describe()
                 ),
             );

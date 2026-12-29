@@ -637,11 +637,30 @@ fn manda_sul_ferma(msg: &[u8], senza_ok: &str) -> Result<(), NtError> {
 
 /// Attende la fine del processo Consenti.
 pub fn attendi_processo(processo: Processo) -> Result<u32, NtError> {
-    use windows::Win32::System::Threading::{INFINITE, WaitForSingleObject};
+    attendi_processo_finche(processo, || false)
+}
+
+/// Attende Consenti, ma esce se `stop` diventa vero. Lo stop del servizio non resta bloccato.
+pub fn attendi_processo_finche(
+    processo: Processo,
+    stop: impl Fn() -> bool,
+) -> Result<u32, NtError> {
+    use windows::Win32::Foundation::WAIT_OBJECT_0;
+    use windows::Win32::System::Threading::WaitForSingleObject;
     let h = processo.handle;
-    // SAFETY: handle di processo restituito da CreateProcessAsUserW.
-    unsafe {
-        WaitForSingleObject(h, INFINITE);
+    loop {
+        if stop() {
+            // SAFETY: handle di processo restituito da CreateProcessAsUserW.
+            unsafe {
+                let _ = windows::Win32::System::Threading::TerminateProcess(h, 1);
+            }
+            return Ok(1);
+        }
+        // SAFETY: handle di processo restituito da CreateProcessAsUserW.
+        let attesa = unsafe { WaitForSingleObject(h, 200) };
+        if attesa == WAIT_OBJECT_0 {
+            break;
+        }
     }
     let mut code = 1u32;
     // SAFETY: processo già terminato.

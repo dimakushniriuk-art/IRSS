@@ -314,10 +314,10 @@ pub use winlogon_win::{StatoWinlogon, desktop_input, stato_winlogon};
 
 #[cfg(windows)]
 pub use consenti_win::{
-    EsitoClick, Processo, attendi_processo, chiedi_consenti, chiedi_riavvio, chiedi_ripresa,
-    chiedi_sas, ferma_processo, integrita_alta, integrita_corrente_alta, lancia_aiuto_alto,
-    lancia_aiuto_winlogon, lancia_consenti_alto, manda_avvia, manda_ferma, mostra_consenti,
-    usb_da_cfg, usb_macchina_presente,
+    EsitoClick, Processo, attendi_processo, attendi_processo_finche, chiedi_consenti,
+    chiedi_riavvio, chiedi_ripresa, chiedi_sas, ferma_processo, integrita_alta,
+    integrita_corrente_alta, lancia_aiuto_alto, lancia_aiuto_winlogon, lancia_consenti_alto,
+    manda_avvia, manda_ferma, mostra_consenti, usb_da_cfg, usb_macchina_presente,
 };
 #[cfg(windows)]
 pub use win::{

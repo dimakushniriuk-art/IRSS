@@ -150,11 +150,16 @@ pub fn gia_usato(base: &Path, nonce: &[u8; 16]) -> bool {
         .is_some_and(|b| b == sha256(nonce))
 }
 
-/// Consuma il biglietto: cancella il file e ricorda il nonce.
-pub fn consuma(base: &Path, nonce: &[u8; 16]) {
+/// Consuma il biglietto: ricorda il nonce e cancella il file.
+/// Se il disco non scrive la marca, la ripresa si nega e il file resta.
+pub fn consuma(base: &Path, nonce: &[u8; 16]) -> Result<(), BigliettoErrore> {
+    std::fs::create_dir_all(base.join("TERS Industry")).map_err(|_| BigliettoErrore::Assente)?;
+    std::fs::write(marca_uso(base), sha256(nonce)).map_err(|_| BigliettoErrore::Assente)?;
+    if !gia_usato(base, nonce) {
+        return Err(BigliettoErrore::Assente);
+    }
     let _ = std::fs::remove_file(percorso(base));
-    let _ = std::fs::create_dir_all(base.join("TERS Industry"));
-    let _ = std::fs::write(marca_uso(base), sha256(nonce));
+    Ok(())
 }
 
 #[cfg(test)]
@@ -225,9 +230,46 @@ mod tests {
         let _ = &mut scaduto;
         let dir = std::env::temp_dir().join(format!("ters-biglietto-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        consuma(&dir, &[7; 16]);
+        consuma(&dir, &[7; 16]).unwrap();
         assert!(gia_usato(&dir, &[7; 16]));
         assert!(!gia_usato(&dir, &[8; 16]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn consuma_su_disco_non_scrivibile_fallisce() {
+        let dir = std::env::temp_dir().join(format!("ters-biglietto-ro-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let blocco = dir.join("TERS Industry");
+        std::fs::write(&blocco, b"non una cartella").unwrap();
+        assert!(consuma(&dir, &[7; 16]).is_err());
+        assert!(!gia_usato(&dir, &[7; 16]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn altro_tecnico_non_riprende() {
+        let k = chiave();
+        let blob = crea(&k, "M1", "S1", "T1", [7; 16]).unwrap();
+        assert_eq!(
+            verifica(Some(&k), &blob, "M1", "T2", false),
+            Err(BigliettoErrore::Altro)
+        );
+    }
+
+    #[test]
+    fn seconda_ripresa_e_gia_usata() {
+        let k = chiave();
+        let blob = crea(&k, "M1", "S1", "T1", [9; 16]).unwrap();
+        let b = verifica(Some(&k), &blob, "M1", "T1", false).unwrap();
+        let dir = std::env::temp_dir().join(format!("ters-biglietto-2-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        consuma(&dir, &b.nonce).unwrap();
+        assert_eq!(
+            verifica(Some(&k), &blob, "M1", "T1", gia_usato(&dir, &b.nonce)),
+            Err(BigliettoErrore::Usato)
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -89,6 +89,7 @@ fn gestisci_riavvio(chi: ters_industry_sessione_nt::Identita, resto: &str) -> St
     #[cfg(not(feature = "sim-usb"))]
     {
         let _ = resto;
+        let _ = ters_industry_hwkey_client::ChiaveMacchina::apri(None);
         "NO".into()
     }
     #[cfg(feature = "sim-usb")]
@@ -105,7 +106,7 @@ fn gestisci_riavvio(chi: ters_industry_sessione_nt::Identita, resto: &str) -> St
         let Some(usb) = ters_industry_sessione_nt::usb_da_cfg(&exe) else {
             return "NO".into();
         };
-        let Ok(key) = ters_industry_hwkey_client::sim::SimUsbKey::open_without_pin(&usb) else {
+        let Ok(key) = ters_industry_hwkey_client::ChiaveMacchina::apri(Some(&usb)) else {
             return "NO".into();
         };
         let nonce = match ters_industry_core_crypto::random_nonce() {
@@ -143,6 +144,7 @@ fn gestisci_ripresa(chi: ters_industry_sessione_nt::Identita, resto: &str) -> St
     #[cfg(not(feature = "sim-usb"))]
     {
         let _ = resto;
+        let _ = ters_industry_hwkey_client::ChiaveMacchina::apri(None);
         "NO".into()
     }
     #[cfg(feature = "sim-usb")]
@@ -161,7 +163,7 @@ fn gestisci_ripresa(chi: ters_industry_sessione_nt::Identita, resto: &str) -> St
         let Some(usb) = ters_industry_sessione_nt::usb_da_cfg(&exe) else {
             return "NO".into();
         };
-        let Ok(key) = ters_industry_hwkey_client::sim::SimUsbKey::open_without_pin(&usb) else {
+        let Ok(key) = ters_industry_hwkey_client::ChiaveMacchina::apri(Some(&usb)) else {
             return "NO".into();
         };
         let Ok(soft) = key.chiave_software() else {
@@ -177,7 +179,9 @@ fn gestisci_ripresa(chi: ters_industry_sessione_nt::Identita, resto: &str) -> St
         if crate::gia_usato(&base, &b.nonce) {
             return "NO".into();
         }
-        crate::consuma(&base, &b.nonce);
+        if crate::consuma(&base, &b.nonce).is_err() {
+            return "NO".into();
+        }
         crate::set_fase(crate::Fase::ConsensoCompleto);
         "SI".into()
     }
@@ -210,7 +214,8 @@ fn esegui_consenti(nome: &str) -> bool {
     };
     crate::set_consenti_pid(pid);
     let alta = ters_industry_sessione_nt::integrita_alta(pid).unwrap_or(false);
-    let code = ters_industry_sessione_nt::attendi_processo(processo).unwrap_or(1);
+    let code = ters_industry_sessione_nt::attendi_processo_finche(processo, crate::stop_chiesto)
+        .unwrap_or(1);
     if crate::stop_chiesto() {
         return false;
     }

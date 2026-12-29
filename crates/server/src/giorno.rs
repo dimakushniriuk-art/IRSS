@@ -29,21 +29,22 @@ pub fn radice(dati: &Path) -> PathBuf {
 /// Scrive una riga nel file del giorno. Una settimana a cavallo sta in entrambi i mesi.
 pub fn scrivi(dati: &Path, at: u64, what: &str) -> Result<(), String> {
     let testo = pulisci(what);
-    if testo.is_empty() {
-        return Ok(());
-    }
-    let (y, m, d, hh, mm, ss) = civile(at);
+    let (y, m, d, hh, mm, ss, scarto) = locale(at);
     let week = settimana_iso(y, m, d);
     let giorno = format!("{y:04}-{m:02}-{d:02}");
-    let ora = format!("{giorno} {hh:02}:{mm:02}:{ss:02} UTC");
-    let mese = MESI[(m - 1) as usize];
-    let dir = radice(dati)
-        .join(format!("{y:04}"))
-        .join(mese)
-        .join(format!("settimana-{week:02}"));
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let path = dir.join(format!("{giorno}.txt"));
-    let prev = ultima_impronta(&path)?;
+    let ora = format!(
+        "{giorno} {hh:02}:{mm:02}:{ss:02} {}",
+        formato_scarto(scarto)
+    );
+    let path = percorso_giorno(dati, y, m, d, week);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let prev = if path.is_file() && std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0) > 0 {
+        ultima_impronta(&path)?
+    } else {
+        impronta_giorno_prima(dati, y, m, d)?
+    };
     let riga_base = format!("{ora} | {testo} | {prev}");
     let impronta = hex(&sha256(riga_base.as_bytes()));
     let mut f = OpenOptions::new()
@@ -55,33 +56,82 @@ pub fn scrivi(dati: &Path, at: u64, what: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn percorso_giorno(dati: &Path, y: i32, m: u32, d: u32, week: u32) -> PathBuf {
+    let giorno = format!("{y:04}-{m:02}-{d:02}");
+    radice(dati)
+        .join(format!("{y:04}"))
+        .join(MESI[(m - 1) as usize])
+        .join(format!("settimana-{week:02}"))
+        .join(format!("{giorno}.txt"))
+}
+
+fn impronta_giorno_prima(dati: &Path, y: i32, m: u32, d: u32) -> Result<String, String> {
+    let mut days = a_giorni(y, m, d) - 1;
+    for _ in 0..4000 {
+        if days < 0 {
+            break;
+        }
+        let (py, pm, pd) = da_giorni(days);
+        let week = settimana_iso(py, pm, pd);
+        let path = percorso_giorno(dati, py, pm, pd, week);
+        if path.is_file() {
+            return ultima_impronta(&path);
+        }
+        days -= 1;
+    }
+    Ok("0".repeat(64))
+}
+
+fn formato_scarto(secondi: i32) -> String {
+    let segno = if secondi < 0 { '-' } else { '+' };
+    let abs = secondi.unsigned_abs();
+    format!("{segno}{:02}:{:02}", abs / 3600, (abs % 3600) / 60)
+}
+
+fn locale(at: u64) -> (i32, u32, u32, u32, u32, u32, i32) {
+    let scarto = time::UtcOffset::current_local_offset()
+        .map(|o| o.whole_seconds())
+        .unwrap_or(0);
+    let local = at as i64 + i64::from(scarto);
+    let days = local.div_euclid(86_400);
+    let rem = local.rem_euclid(86_400) as u32;
+    let (y, m, d) = da_giorni(days);
+    (y, m, d, rem / 3600, (rem % 3600) / 60, rem % 60, scarto)
+}
+
 /// Verifica tutti i file. Torna la prima riga alterata.
 pub fn verifica(dati: &Path) -> Result<usize, String> {
     let root = radice(dati);
     if !root.is_dir() {
         return Ok(0);
     }
+    let mut files = Vec::new();
+    raccogli(&root, &mut files)?;
+    files.sort();
     let mut n = 0;
-    verifica_dir(&root, &mut n)?;
+    let mut prev = "0".repeat(64);
+    for path in files {
+        prev = verifica_file(&path, &mut n, &prev)?;
+    }
     Ok(n)
 }
 
-fn verifica_dir(dir: &Path, n: &mut usize) -> Result<(), String> {
+fn raccogli(dir: &Path, files: &mut Vec<PathBuf>) -> Result<(), String> {
     for e in std::fs::read_dir(dir).map_err(|e| e.to_string())? {
         let e = e.map_err(|e| e.to_string())?;
         let p = e.path();
         if p.is_dir() {
-            verifica_dir(&p, n)?;
+            raccogli(&p, files)?;
         } else if p.extension().and_then(|s| s.to_str()) == Some("txt") {
-            verifica_file(&p, n)?;
+            files.push(p);
         }
     }
     Ok(())
 }
 
-fn verifica_file(path: &Path, n: &mut usize) -> Result<(), String> {
+fn verifica_file(path: &Path, n: &mut usize, inizio: &str) -> Result<String, String> {
     let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-    let mut prev = "0".repeat(64);
+    let mut prev = inizio.to_string();
     for (i, line) in text.lines().enumerate() {
         let parts: Vec<&str> = line.split(" | ").collect();
         let [ora, what, p, h] = parts[..] else {
@@ -115,7 +165,7 @@ fn verifica_file(path: &Path, n: &mut usize) -> Result<(), String> {
         prev = h.to_string();
         *n += 1;
     }
-    Ok(())
+    Ok(prev)
 }
 
 fn ultima_impronta(path: &Path) -> Result<String, String> {
@@ -133,29 +183,58 @@ fn ultima_impronta(path: &Path) -> Result<String, String> {
 }
 
 fn pulisci(what: &str) -> String {
-    let mut out = what.replace(['\n', '\r', '|'], " ");
-    let lower = out.to_lowercase();
-    if lower.contains("codice")
-        || lower.contains(".cert")
-        || lower.contains(".key")
-        || lower.contains('/')
-        || lower.contains('\\')
-        || lower.contains("schermo")
-        || lower.contains("chat")
-    {
-        return String::new();
+    let grezzo = what.replace(['\n', '\r', '|'], " ");
+    let mut out = String::new();
+    let mut salta_dopo = false;
+    for parola in grezzo.split_whitespace() {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        let low = parola.to_lowercase();
+        if salta_dopo {
+            out.push_str("[riservato]");
+            salta_dopo = false;
+            continue;
+        }
+        if low == "codice" || low == "chat" || low == "schermo" {
+            out.push_str(parola);
+            salta_dopo = true;
+            continue;
+        }
+        if low.contains('/')
+            || low.contains('\\')
+            || low.ends_with(".cert")
+            || low.ends_with(".key")
+            || low.contains(".cert")
+            || low.contains(".key")
+        {
+            out.push_str("[riservato]");
+            continue;
+        }
+        out.push_str(parola);
     }
-    if out.len() > 240 {
-        out.truncate(240);
+    if salta_dopo {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str("[riservato]");
     }
+    if out.is_empty() {
+        out.push_str("evento");
+    }
+    tronca_caratteri(&mut out, 240);
     out
 }
 
-fn civile(at: u64) -> (i32, u32, u32, u32, u32, u32) {
-    let days = (at / 86_400) as i64;
-    let rem = (at % 86_400) as u32;
-    let (y, m, d) = da_giorni(days);
-    (y, m, d, rem / 3600, (rem % 3600) / 60, rem % 60)
+fn tronca_caratteri(s: &mut String, max: usize) {
+    if s.len() <= max {
+        return;
+    }
+    let mut end = max;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    s.truncate(end);
 }
 
 fn da_giorni(days: i64) -> (i32, u32, u32) {
@@ -211,7 +290,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         // 2026-01-01 è giovedì, settimana 1, iniziata il 2025-12-29.
-        let capodanno = 1_767_225_600; // 2026-01-01 00:00:00 UTC
+        let capodanno = 1_767_268_800; // 2026-01-01 12:00:00 UTC
         scrivi(&dir, capodanno, "centralino avviato").unwrap();
         let p = radice(&dir)
             .join("2026")
@@ -220,7 +299,7 @@ mod tests {
             .join("2026-01-01.txt");
         assert!(p.is_file(), "{}", p.display());
         assert_eq!(verifica(&dir).unwrap(), 1);
-        scrivi(&dir, 1_766_966_400, "centralino avviato").unwrap();
+        scrivi(&dir, 1_767_009_600, "centralino avviato").unwrap();
         let dicembre = radice(&dir)
             .join("2025")
             .join("12-dicembre")
@@ -237,7 +316,7 @@ mod tests {
             std::env::temp_dir().join(format!("ters-industry-log-alt-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        scrivi(&dir, 1_767_225_600, "blocco: MAC-1 (IT)").unwrap();
+        scrivi(&dir, 1_767_268_800, "blocco: MAC-1 (IT)").unwrap();
         let p = radice(&dir)
             .join("2026")
             .join("01-gennaio")
@@ -256,9 +335,59 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ters-industry-log-no-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        scrivi(&dir, 1_767_225_600, "codice ABCD1234").unwrap();
-        scrivi(&dir, 1_767_225_600, "file /tmp/segreto").unwrap();
-        assert_eq!(verifica(&dir).unwrap(), 0);
+        scrivi(&dir, 1_767_268_800, "codice ABCD1234").unwrap();
+        scrivi(&dir, 1_767_268_800, "file /tmp/segreto").unwrap();
+        assert_eq!(verifica(&dir).unwrap(), 2);
+        let testo = leggi_giorno(&dir, "2026-01-01");
+        assert!(testo.contains("codice [riservato]"), "{testo}");
+        assert!(!testo.contains("ABCD1234"), "{testo}");
+        assert!(testo.contains("[riservato]"), "{testo}");
+        assert!(!testo.contains("/tmp/segreto"), "{testo}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn leggi_giorno(dir: &Path, giorno: &str) -> String {
+        let mut visto = String::new();
+        fn walk(p: &Path, giorno: &str, out: &mut String) {
+            let Ok(rd) = std::fs::read_dir(p) else {
+                return;
+            };
+            for e in rd.flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    walk(&p, giorno, out);
+                } else if p.file_name().and_then(|s| s.to_str()) == Some(&format!("{giorno}.txt")) {
+                    out.push_str(&std::fs::read_to_string(&p).unwrap_or_default());
+                }
+            }
+        }
+        walk(&radice(dir), giorno, &mut visto);
+        visto
+    }
+
+    #[test]
+    fn tronca_non_spezza_un_carattere() {
+        let mut s = "à".repeat(200);
+        tronca_caratteri(&mut s, 240);
+        assert!(s.is_char_boundary(s.len()));
+        assert!(s.len() <= 240);
+        assert!(s.chars().all(|c| c == 'à'));
+    }
+
+    #[test]
+    fn giorno_nuovo_si_collega_al_precedente() {
+        let dir =
+            std::env::temp_dir().join(format!("ters-industry-log-cat-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        scrivi(&dir, 1_767_009_600, "primo giorno").unwrap();
+        scrivi(&dir, 1_767_268_800, "secondo giorno").unwrap();
+        assert_eq!(verifica(&dir).unwrap(), 2);
+        let secondo = leggi_giorno(&dir, "2026-01-01");
+        let primo = leggi_giorno(&dir, "2025-12-29");
+        let impronta_prima = primo.lines().last().unwrap().rsplit(" | ").next().unwrap();
+        assert!(secondo.contains(impronta_prima), "{secondo}");
+        assert!(secondo.contains('+') || secondo.contains('-'), "{secondo}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -202,6 +202,14 @@ mod windows_run {
         let event_handler = move |control| -> ServiceControlHandlerResult {
             match control {
                 ServiceControl::Stop => {
+                    // Lo stop non aspetta tubi né la finestra Consenti.
+                    ters_industry_servizio::chiedi_stop(
+                        ters_industry_servizio::MotivoStop::Cliente,
+                    );
+                    let pid = ters_industry_servizio::consenti_pid();
+                    if pid != 0 {
+                        let _ = ters_industry_sessione_nt::ferma_processo(pid);
+                    }
                     let _ = tx.send(());
                     ServiceControlHandlerResult::NoError
                 }
@@ -483,6 +491,17 @@ mod windows_run {
             )
             .map_err(|_| "non installato".to_string())?;
         let _ = svc.stop();
+        let scadenza = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        loop {
+            let stato = svc.query_status().map_err(|e| e.to_string())?;
+            if stato.current_state == ServiceState::Stopped {
+                break;
+            }
+            if std::time::Instant::now() >= scadenza {
+                return Err("il servizio non si è fermato entro 30 secondi".into());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(250));
+        }
         svc.delete().map_err(|e| e.to_string())?;
         ters_industry_sessione_nt::ripristina_sas();
         let base = std::env::var_os("ProgramData")

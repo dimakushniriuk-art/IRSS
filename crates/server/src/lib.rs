@@ -1110,17 +1110,37 @@ impl Broker {
         if self.assistances.contains_key(&session) {
             return;
         }
+        let customer = self.cliente_della_macchina(machine);
         self.assistances.insert(
             session,
             Assistance {
                 technician: technician.to_owned(),
-                customer: String::new(),
+                customer: customer.clone(),
                 machine: machine.to_owned(),
                 started: now,
                 ended: None,
             },
         );
         self.assist_dirty.insert(session);
+        self.record(
+            now,
+            format!(
+                "collegamento inizio cliente={customer} tecnico={technician} macchina={machine} inizio={now}"
+            ),
+        );
+    }
+
+    fn cliente_della_macchina(&self, machine: &str) -> String {
+        Self::cert_per_nome(&self.machines, machine)
+            .and_then(|c| c.peek().ok())
+            .map(|b| {
+                if b.organization.is_empty() {
+                    b.customers.first().cloned().unwrap_or_default()
+                } else {
+                    b.organization.clone()
+                }
+            })
+            .unwrap_or_default()
     }
 
     fn note_assistance_end(&mut self, session: &Id, now: u64) {
@@ -1128,7 +1148,17 @@ impl Broker {
             && a.ended.is_none()
         {
             a.ended = Some(now);
+            let customer = a.customer.clone();
+            let technician = a.technician.clone();
+            let machine = a.machine.clone();
+            let started = a.started;
             self.assist_dirty.insert(*session);
+            self.record(
+                now,
+                format!(
+                    "collegamento fine cliente={customer} tecnico={technician} macchina={machine} inizio={started} fine={now}"
+                ),
+            );
         }
     }
 

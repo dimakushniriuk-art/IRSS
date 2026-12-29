@@ -890,3 +890,192 @@ fn manutenzione_rifiuta_nuova_assistenza_e_lascia_chiudere() {
     let tt = login(&mut m.broker, &m.tecnico, &m.cert_tecnico, NOW + 2);
     lookup(&mut m, &tt, NOW + 2);
 }
+
+fn consenso_esito(
+    m: &mut Mondo,
+    token: &Id,
+    session_id: Id,
+    tech_eph: [u8; 32],
+    now: u64,
+) -> Result<(), BrokerError> {
+    let cert = m.cert_cliente.to_bytes().unwrap();
+    let mut ephemeral = [0u8; 32];
+    random_bytes(&mut ephemeral).unwrap();
+    let nonce = m.broker.connect_challenge(token, now).unwrap();
+    let grant = ConsentGrant::COMPLETE;
+    let claim = ConnectClaim {
+        message: "ConsentResponse".into(),
+        version: 1,
+        role: ConnectRole::Customer,
+        key_serial: "SIM-1".into(),
+        install_id: "inst-c".into(),
+        session: hex(&session_id),
+        nonce,
+        fields: consent_fields(true, &tech_eph, &ephemeral, &cert, grant),
+    };
+    let (hw, inst) = firma(&m.cliente, &m.inst_cliente, &claim);
+    m.broker.consent_response(
+        ConsentOffer {
+            token,
+            session_id,
+            accept: true,
+            grant,
+            cert: &cert,
+            ephemeral,
+            install_id: "inst-c",
+            nonce: &nonce,
+            hw_sig: &hw,
+            install_sig: &inst,
+        },
+        now,
+    )?;
+    Ok(())
+}
+
+#[test]
+fn ripresa_riuscita_chiede_ancora_la_risposta_firmata() {
+    let mut m = mondo();
+    let tc = login(&mut m.broker, &m.cliente, &m.cert_cliente, NOW);
+    let tt = login(&mut m.broker, &m.tecnico, &m.cert_tecnico, NOW);
+    registra(&mut m, &tc, NOW);
+    lookup(&mut m, &tt, NOW + 1);
+    let (session, eph, _) = collega(&mut m, &tt, NOW + 2);
+    assert_eq!(
+        m.broker.authorize_join(&session, 1, &tc, NOW + 2),
+        Err(BrokerError::JoinDenied)
+    );
+    consenso_esito(&mut m, &tc, session, eph, NOW + 3).unwrap();
+    m.broker.authorize_join(&session, 1, &tc, NOW + 4).unwrap();
+    m.broker.close_session(&tt, &session, NOW + 5).unwrap();
+
+    let nonce = m.broker.connect_challenge(&tc, NOW + 6).unwrap();
+    let claim = ConnectClaim {
+        message: "RegisterCode".into(),
+        version: 1,
+        role: ConnectRole::Customer,
+        key_serial: "SIM-1".into(),
+        install_id: "inst-c".into(),
+        session: String::new(),
+        nonce,
+        fields: vec!["K7M4X9PS".into(), String::new()],
+    };
+    let (hw, inst) = firma(&m.cliente, &m.inst_cliente, &claim);
+    m.broker
+        .register_code(
+            &tc,
+            &SecretCode("K7M4X9PS".into()),
+            "inst-c",
+            &nonce,
+            &hw,
+            &inst,
+            NOW + 6,
+        )
+        .unwrap();
+    let nonce = m.broker.connect_challenge(&tt, NOW + 7).unwrap();
+    let claim = ConnectClaim {
+        message: "LookupCode".into(),
+        version: 1,
+        role: ConnectRole::Technician,
+        key_serial: "SIM-T1".into(),
+        install_id: "inst-t".into(),
+        session: String::new(),
+        nonce,
+        fields: vec!["K7M4X9PS".into(), String::new()],
+    };
+    let (hw, inst) = firma(&m.tecnico, &m.inst_tecnico, &claim);
+    m.broker
+        .lookup_code(
+            &tt,
+            &SecretCode("K7M4X9PS".into()),
+            "inst-t",
+            &nonce,
+            &hw,
+            &inst,
+            NOW + 7,
+        )
+        .unwrap();
+    let mut session2 = [0u8; 16];
+    random_bytes(&mut session2).unwrap();
+    let mut ephemeral = [0u8; 32];
+    random_bytes(&mut ephemeral).unwrap();
+    let cert = m.cert_tecnico.to_bytes().unwrap();
+    let nonce = m.broker.connect_challenge(&tt, NOW + 8).unwrap();
+    let first = SecretCode("K7M4X9PS".into());
+    let second = SecretCode("ABCDEFGJ".into());
+    let claim = ConnectClaim {
+        message: "ConnectRequest".into(),
+        version: 1,
+        role: ConnectRole::Technician,
+        key_serial: "SIM-T1".into(),
+        install_id: "inst-t".into(),
+        session: hex(&session2),
+        nonce,
+        fields: connect_fields(&first, &second, &cert, &ephemeral),
+    };
+    let (hw, inst) = firma(&m.tecnico, &m.inst_tecnico, &claim);
+    m.broker
+        .connect_request(
+            ConnectOffer {
+                token: &tt,
+                first: &first,
+                second: &second,
+                install_id: "inst-t",
+                nonce: &nonce,
+                hw_sig: &hw,
+                install_sig: &inst,
+                session_id: session2,
+                cert: &cert,
+                ephemeral,
+            },
+            NOW + 8,
+        )
+        .unwrap();
+    assert_eq!(
+        m.broker.authorize_join(&session2, 1, &tc, NOW + 8),
+        Err(BrokerError::JoinDenied)
+    );
+    consenso_esito(&mut m, &tc, session2, ephemeral, NOW + 9).unwrap();
+    m.broker
+        .authorize_join(&session2, 1, &tc, NOW + 10)
+        .unwrap();
+}
+
+#[test]
+fn ripresa_con_disco_non_scrivibile_si_rifiuta() {
+    let mut m = mondo();
+    let tc = login(&mut m.broker, &m.cliente, &m.cert_cliente, NOW);
+    let tt = login(&mut m.broker, &m.tecnico, &m.cert_tecnico, NOW);
+    registra(&mut m, &tc, NOW);
+    lookup(&mut m, &tt, NOW + 1);
+    let (session, eph, _) = collega(&mut m, &tt, NOW + 2);
+    m.broker.segna_disco_guasto();
+    let err = consenso_esito(&mut m, &tc, session, eph, NOW + 3).unwrap_err();
+    let testo = err.to_string();
+    assert!(
+        testo.contains("TERS Industry")
+            || testo.to_lowercase().contains("disco")
+            || testo.contains("audit")
+            || testo.contains("log"),
+        "{testo}"
+    );
+    assert_eq!(
+        m.broker.authorize_join(&session, 1, &tc, NOW + 4),
+        Err(BrokerError::JoinDenied)
+    );
+}
+
+#[test]
+fn altro_tecnico_non_entra_nella_ripresa() {
+    let mut m = mondo();
+    let tc = login(&mut m.broker, &m.cliente, &m.cert_cliente, NOW);
+    let tt = login(&mut m.broker, &m.tecnico, &m.cert_tecnico, NOW);
+    registra(&mut m, &tc, NOW);
+    lookup(&mut m, &tt, NOW + 1);
+    let (session, eph, _) = collega(&mut m, &tt, NOW + 2);
+    consenso_esito(&mut m, &tc, session, eph, NOW + 3).unwrap();
+    assert_eq!(
+        m.broker.authorize_join(&session, 2, &tc, NOW + 4),
+        Err(BrokerError::WrongRole)
+    );
+    assert!(m.broker.authorize_join(&session, 2, &tt, NOW + 4).is_ok());
+}

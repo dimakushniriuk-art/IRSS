@@ -42,6 +42,11 @@ pub fn set_consenti_pid(pid: u32) {
     CONSENTI_PID.store(pid, Ordering::SeqCst);
 }
 
+/// PID della finestra Consenti, 0 se spenta.
+pub fn consenti_pid() -> u32 {
+    CONSENTI_PID.load(Ordering::SeqCst)
+}
+
 /// Ricorda il PID dell'aiuto elevato.
 pub fn set_aiuto_pid(pid: u32) {
     AIUTO_PID.store(pid, Ordering::SeqCst);
