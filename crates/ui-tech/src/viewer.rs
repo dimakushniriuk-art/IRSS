@@ -60,6 +60,8 @@ pub struct Shared {
     pub session: ters_industry_screen::SessionWant,
     /// Ultimo comando di sessione inviato, finché la macchina non conferma.
     pub session_sent: ters_industry_screen::SessionWant,
+    /// Mouse e tastiera non disponibili sul PC del cliente.
+    pub input_down: bool,
     rx_since: Option<Instant>,
     rx_bps: u64,
 }
@@ -956,18 +958,23 @@ impl Viewer {
         let mut frame_ready = false;
         let mut pending_session = false;
         let mut shared_session = false;
+        let mut input_down = false;
         if let Ok(shared) = self.shared.lock() {
             party = shared.party.clone();
             me = shared.me.clone();
             invite = shared.invite.clone();
             closed = shared.closed.clone();
             reconnecting = shared.reconnecting;
+            input_down = shared.input_down;
             frame_ready = shared.frame_ready;
             pending_session = shared.session_sent != shared.session;
             shared_session = shared.party.is_some() && !control_denied(&shared, self.info.granted);
         }
         let hint = match closed.as_deref() {
             Some(r) => format!("Session closed: {r}"),
+            None if input_down => {
+                "Mouse and keyboard are not available on this PC. View only.".into()
+            }
             None if reconnecting => "Network lost: reconnecting · mouse and keyboard off".into(),
             None if !frame_ready => "Waiting for an updated image · mouse and keyboard off".into(),
             None if pending_session => "Command sent · waiting for the machine to apply it".into(),
@@ -1012,7 +1019,12 @@ impl Viewer {
                                 .color(theme::MUTED()),
                         );
                         ui.label(egui::RichText::new(&hint).small().color(theme::MUTED()));
-                        if active && may && !ctl && ui.button("Ask for control").clicked() {
+                        if active
+                            && may
+                            && !ctl
+                            && !input_down
+                            && ui.button("Ask for control").clicked()
+                        {
                             ask = true;
                         }
                     })
@@ -1514,8 +1526,10 @@ impl Viewer {
         // Il lucchetto è già tenuto: un secondo `lock` sulla stessa Mutex blocca la finestra.
         let may = may_command(&shared, g);
         let reconnecting = shared.reconnecting;
+        let input_down = shared.input_down;
         let ctl = may
             && !reconnecting
+            && !input_down
             && shared.frame_ready
             && shared.decoder.frame().is_some()
             && shared.log.control_enabled();
@@ -2191,7 +2205,12 @@ impl Viewer {
                                     self.chat.open = true;
                                     self.take_back();
                                 }
-                                if may && !self.control_on {
+                                let input_down = self
+                                    .shared
+                                    .lock()
+                                    .map(|s| s.input_down)
+                                    .unwrap_or(false);
+                                if may && !self.control_on && !input_down {
                                     if compact {
                                         if bar_tool(
                                             ui,

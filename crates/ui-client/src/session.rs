@@ -41,6 +41,55 @@ pub fn resume_secs() -> u64 {
 /// Blocco del cliente: vale anche se la coda dei comandi è piena.
 static CUSTOMER_BLOCK: AtomicBool = AtomicBool::new(false);
 
+/// Ultimo guasto di mouse o tastiera. `None`: il dispositivo ha risposto.
+static INPUT_FAULT: Mutex<Option<String>> = Mutex::new(None);
+
+/// Solo prova con `sim-usb`: fa fallire l'apertura del dispositivo.
+static INPUT_FAIL: AtomicBool = AtomicBool::new(false);
+
+/// Guasto corrente di mouse o tastiera, se c'è.
+pub fn input_fault() -> Option<String> {
+    INPUT_FAULT.lock().ok().and_then(|g| g.clone())
+}
+
+fn clear_input_fault() {
+    if let Ok(mut g) = INPUT_FAULT.lock() {
+        *g = None;
+    }
+}
+
+fn input_fail_forced() -> bool {
+    INPUT_FAIL.load(Ordering::Relaxed)
+}
+
+/// Prova di laboratorio: la prossima apertura di mouse e tastiera fallisce.
+#[cfg(feature = "sim-usb")]
+pub fn set_input_fail_for_proof(on: bool) {
+    INPUT_FAIL.store(on, Ordering::Relaxed);
+}
+
+fn note_input_fault(show: &Show, out: &mpsc::Sender<Outgoing>, link: &ChatLink, err: &str) {
+    if let Ok(mut g) = INPUT_FAULT.lock() {
+        *g = Some(err.to_string());
+    }
+    let text = format!("Mouse and keyboard are not available on this PC: {err}");
+    show(ters_industry_ui_common::Line::System(text.clone()));
+    let note = ChatWire::Message {
+        id: 0,
+        text,
+        lang: "en".into(),
+        critical: false,
+        translation: None,
+    };
+    let _ = out.try_send(Outgoing::Chat(note.to_bytes()));
+    let _ = out.try_send(Outgoing::Ctrl(
+        ters_industry_screen::ScreenCtrl::InputDown.to_bytes(),
+    ));
+    if let Some(m) = link.apply(ters_industry_ui_common::ChatAction::Control(false)) {
+        let _ = out.try_send(m);
+    }
+}
+
 /// Il cliente blocca mouse e tastiera del tecnico, senza aspettare la coda.
 pub fn request_customer_block() {
     CUSTOMER_BLOCK.store(true, Ordering::Relaxed);
@@ -612,6 +661,9 @@ fn open_source(mode: ScreenMode) -> Result<Box<dyn FrameSource>, String> {
 
 #[cfg_attr(not(windows), allow(unused_variables))]
 fn open_injector(mode: ScreenMode) -> Result<Box<dyn Injector>, String> {
+    if input_fail_forced() {
+        return Err("input device did not start".into());
+    }
     #[cfg(windows)]
     if mode == ScreenMode::Real {
         return ters_industry_input::WindowsInjector::new()
@@ -870,17 +922,14 @@ async fn machine_session_inner(
     let rec_stop = stop.clone();
     let rec_task = tokio::spawn(record_shown_loop(rec_hub, rec_stop));
     clear_customer_block();
+    clear_input_fault();
     apply_session(ters_industry_screen::SessionWant::start(profile.files));
     let (mouse_on, keyboard_on) = grant.devices();
-    if (mouse_on || keyboard_on)
-        && let Some(m) = link.apply(ters_industry_ui_common::ChatAction::Control(true))
-    {
-        let _ = out_tx.try_send(m);
-    }
+    let want_control = mouse_on || keyboard_on;
     // Solo per il primo tecnico: gli invitati hanno già avuto la loro copia.
     let host_tx = wire_tx;
     let ctl_tx = in_tx.clone();
-    let enabled = Arc::new(AtomicBool::new(grant.devices() != (false, false)));
+    let enabled = Arc::new(AtomicBool::new(false));
     // Perché chiudere, anche quando il canale è fermo o sta riconnettendo.
     let (cut_tx, cut_rx) = tokio::sync::watch::channel::<Option<CloseReason>>(None);
     let commands = {
@@ -910,7 +959,7 @@ async fn machine_session_inner(
                     // Prima il filtro sulla macchina, poi l'avviso al tecnico:
                     // bloccando, nessun evento passa dopo il clic del cliente.
                     UserCmd::Chat(ChatAction::Control(on)) => {
-                        if on && !profile.control {
+                        if on && (!profile.control || input_fault().is_some()) {
                             continue;
                         }
                         if ctl_tx.send(InputMsg::Control(on)).is_err() {
@@ -1009,69 +1058,88 @@ async fn machine_session_inner(
     let block_out = out_tx.clone();
     drop(out_tx);
 
-    let injector = std::thread::spawn(move || {
-        // Mouse e tastiera partono accesi solo se il consenso li ha concessi.
-        let (mouse, keyboard) = grant.devices();
-        let mut gate = InputGate::granted(profile, mouse, keyboard);
-        let mut inj = match open_injector(mode) {
-            Ok(i) => i,
-            Err(e) => {
-                eprintln!("Mouse and keyboard not available: {e}");
-                return;
-            }
-        };
-        let mut warned = false;
-        while let Ok(msg) = in_rx.recv() {
-            let (who, bytes) = match msg {
-                InputMsg::Event { who, bytes } => (who, bytes),
-                InputMsg::Control(on) => {
-                    for ev in gate.set_enabled(on).unwrap_or_default() {
-                        let _ = inj.inject(&ev);
-                    }
-                    warned = false;
-                    continue;
-                }
-                InputMsg::ReleaseFrom(who) => {
-                    for ev in gate.release_from(who) {
-                        let _ = inj.inject(&ev);
-                    }
-                    continue;
-                }
-                InputMsg::Monitor { x, y, w, h } => {
-                    inj.set_monitor(x, y, w, h);
-                    continue;
-                }
-                InputMsg::LocalLock(on) => {
-                    if let Err(e) = ters_industry_input::set_local_blocked(on) {
-                        eprintln!("{e}");
-                    }
-                    continue;
+    let injector = {
+        let show = front.show.clone();
+        let out = block_out.clone();
+        let link = link.clone();
+        let enabled = enabled.clone();
+        std::thread::spawn(move || {
+            // Mouse e tastiera partono accesi solo se il consenso li ha concessi.
+            let (mouse, keyboard) = grant.devices();
+            let mut gate = InputGate::granted(profile, mouse, keyboard);
+            let mut inj = match open_injector(mode) {
+                Ok(i) => i,
+                Err(e) => {
+                    eprintln!("Mouse and keyboard not available: {e}");
+                    note_input_fault(&show, &out, &link, &e);
+                    return;
                 }
             };
-            let checked = InputEvent::from_bytes(&bytes)
-                .and_then(|ev| gate.check_from(who, ev, Instant::now()));
-            match checked {
-                Ok(None) => {}
-                Ok(Some(ev)) => {
-                    // Prima dell'invio: la finestra vede subito che il
-                    // prossimo clic può venire dal tecnico.
-                    LAST_TECH_INPUT.store(now_ms(), Ordering::Relaxed);
-                    if let Err(e) = inj.inject(&ev) {
-                        eprintln!("{e}");
-                    }
+            if want_control {
+                for ev in gate.set_enabled(true).unwrap_or_default() {
+                    let _ = inj.inject(&ev);
                 }
-                Err(e) if !warned => {
-                    eprintln!("{e}");
-                    warned = true;
+                enabled.store(true, Ordering::Relaxed);
+                if let Some(m) = link.apply(ters_industry_ui_common::ChatAction::Control(true)) {
+                    let _ = out.try_send(m);
                 }
-                Err(_) => {}
             }
-        }
-        for ev in gate.release_all() {
-            let _ = inj.inject(&ev);
-        }
-        let _ = ters_industry_input::set_local_blocked(false);
-    });
+            let mut warned = false;
+            while let Ok(msg) = in_rx.recv() {
+                let (who, bytes) = match msg {
+                    InputMsg::Event { who, bytes } => (who, bytes),
+                    InputMsg::Control(on) => {
+                        for ev in gate.set_enabled(on).unwrap_or_default() {
+                            let _ = inj.inject(&ev);
+                        }
+                        warned = false;
+                        continue;
+                    }
+                    InputMsg::ReleaseFrom(who) => {
+                        for ev in gate.release_from(who) {
+                            let _ = inj.inject(&ev);
+                        }
+                        continue;
+                    }
+                    InputMsg::Monitor { x, y, w, h } => {
+                        inj.set_monitor(x, y, w, h);
+                        continue;
+                    }
+                    InputMsg::LocalLock(on) => {
+                        if let Err(e) = ters_industry_input::set_local_blocked(on) {
+                            eprintln!("{e}");
+                        }
+                        continue;
+                    }
+                };
+                let checked = InputEvent::from_bytes(&bytes)
+                    .and_then(|ev| gate.check_from(who, ev, Instant::now()));
+                match checked {
+                    Ok(None) => {}
+                    Ok(Some(ev)) => {
+                        // Prima dell'invio: la finestra vede subito che il
+                        // prossimo clic può venire dal tecnico.
+                        LAST_TECH_INPUT.store(now_ms(), Ordering::Relaxed);
+                        if let Err(e) = inj.inject(&ev) {
+                            eprintln!("{e}");
+                            if input_fault().is_none() {
+                                note_input_fault(&show, &out, &link, &e.to_string());
+                            }
+                        }
+                    }
+                    Err(e) if !warned => {
+                        eprintln!("{e}");
+                        warned = true;
+                    }
+                    Err(_) => {}
+                }
+            }
+            for ev in gate.release_all() {
+                let _ = inj.inject(&ev);
+            }
+            let _ = ters_industry_input::set_local_blocked(false);
+        })
+    };
 
     let events = {
         let link = link.clone();
@@ -1496,6 +1564,18 @@ async fn close_on_broker(r: &Rejoin) -> Result<(), String> {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod stop_tests {
     use super::{refuse_without_hooks, want_after_stop};
+
+    #[cfg(feature = "sim-usb")]
+    #[test]
+    fn input_guasto_non_apre_il_dispositivo() {
+        super::set_input_fail_for_proof(true);
+        let err = super::open_injector(super::ScreenMode::Synthetic)
+            .err()
+            .unwrap_or_default();
+        super::set_input_fail_for_proof(false);
+        assert!(err.contains("did not start"));
+        assert!(super::open_injector(super::ScreenMode::Synthetic).is_ok());
+    }
 
     #[test]
     fn dopo_lo_stop_oscuramento_e_blocco_non_tornano() {

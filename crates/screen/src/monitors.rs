@@ -93,6 +93,8 @@ pub enum ScreenCtrl {
     RiavvioOk,
     /// Riavvio negato.
     RiavvioNegato,
+    /// Mouse e tastiera non disponibili su questo PC. La sessione resta in visione.
+    InputDown,
 }
 
 /// Senza conferma di REC per questo tempo la registrazione si ferma.
@@ -182,6 +184,8 @@ mod tests {
             ScreenCtrl::from_bytes(&vietato),
             Some(ScreenCtrl::SasVietato)
         );
+        let down = ScreenCtrl::InputDown.to_bytes();
+        assert_eq!(ScreenCtrl::from_bytes(&down), Some(ScreenCtrl::InputDown));
     }
 
     #[test]

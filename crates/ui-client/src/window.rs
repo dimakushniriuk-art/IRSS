@@ -396,7 +396,9 @@ impl SessionView {
             h.clear_record_shown();
         }
         if privacy {
-            let commands_on = self.info.profile.control && shared.log.control_enabled();
+            let commands_on = self.info.profile.control
+                && shared.log.control_enabled()
+                && crate::session::input_fault().is_none();
             drop(shared);
             let choice = self.privacy_screen(ui);
             self.show_session_bar(&ctx, recording, commands_on);
@@ -417,7 +419,8 @@ impl SessionView {
             ters_industry_input::set_end_rect(0, 0, 0, 0);
             return self.summary(ui, reason, elapsed, summary, used);
         }
-        let control_on = shared.log.control_enabled();
+        let input_fault = crate::session::input_fault();
+        let control_on = shared.log.control_enabled() && input_fault.is_none();
         self.ever_enabled |= control_on;
         // Un clic arrivato mentre il tecnico usa mouse e tastiera potrebbe
         // essere suo: niente conferme e niente consensi in quel momento.
@@ -673,9 +676,9 @@ impl SessionView {
                 theme::page(ui, |ui| {
                     self.who(ui);
                     ui.add_space(12.0);
-                    self.control_card(ui, control_on, locked);
+                    self.control_card(ui, control_on, locked, input_fault.as_deref());
                     ui.add_space(12.0);
-                    self.permissions(ui, control_on);
+                    self.permissions(ui, control_on, input_fault.is_some());
                     ui.add_space(12.0);
                     phone_ui = self.phone_card(ui, &phone, locked);
                     if pending > 0 {
@@ -793,8 +796,21 @@ impl SessionView {
 
     /// Scheda grande: mouse e tastiera del tecnico, con il solo pulsante che
     /// li abilita o li blocca.
-    fn control_card(&mut self, ui: &mut egui::Ui, on: bool, locked: bool) {
+    fn control_card(&mut self, ui: &mut egui::Ui, on: bool, locked: bool, fault: Option<&str>) {
         let t = self.t;
+        if let Some(err) = fault {
+            theme::card(theme::PANEL(), theme::LINE()).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(theme::kicker(t.mouse_tastiera_tecnico, theme::MUTED()));
+                if self.info.profile.control {
+                    ui.label(RichText::new(t.permesso_concesso).color(theme::TEXT()));
+                }
+                ui.label(bold(t.dispositivo_no, 22.0));
+                ui.label(RichText::new(t.input_ko).color(theme::MUTED()));
+                ui.label(RichText::new(f1(t.input_ko_errore, err)).color(theme::DANGER()));
+            });
+            return;
+        }
         if !self.info.profile.control {
             theme::card(theme::PANEL(), theme::LINE()).show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -937,12 +953,14 @@ impl SessionView {
         out
     }
 
-    fn permissions(&self, ui: &mut egui::Ui, control_on: bool) {
+    fn permissions(&self, ui: &mut egui::Ui, control_on: bool, input_down: bool) {
         let p = self.info.profile;
         let t = self.t;
         ui.label(theme::kicker(t.permessi, theme::MUTED()));
         let control_sub = if !p.control {
             t.non_concesso
+        } else if input_down {
+            t.dispositivo_no
         } else if control_on {
             t.abilitato_ora
         } else {

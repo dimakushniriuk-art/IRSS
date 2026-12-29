@@ -640,6 +640,12 @@ pub fn start_session(
                                             "Riavvio non eseguito. / Restart not performed.".into(),
                                         );
                                     }
+                                    ters_industry_screen::ScreenCtrl::InputDown => {
+                                        s.input_down = true;
+                                        s.push_chat(
+                                            "Mouse e tastiera non disponibili su questo PC. Solo visione. / Mouse and keyboard are not available on this PC. View only.".into(),
+                                        );
+                                    }
                                     _ => {}
                                 }
                             }

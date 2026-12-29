@@ -66,6 +66,9 @@ fn main() -> ExitCode {
 /// Finestra completa: chiave valida, codice breve, consenso, sessione.
 #[cfg(feature = "sim-usb")]
 fn gui(args: &[String]) -> Result<(), String> {
+    if std::env::var("TERS_INDUSTRY_PROVA_INPUT").ok().as_deref() == Some("1") {
+        crate::session::set_input_fail_for_proof(true);
+    }
     let path = args
         .iter()
         .position(|a| a == "--config")

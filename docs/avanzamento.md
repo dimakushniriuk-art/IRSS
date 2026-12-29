@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **C26**
+Ultimo punto finito: **C27**
 Punto in corso: **6.2**
-Prossima azione precisa: scheda C27, guasti di mouse o tastiera segnalati.
+Prossima azione precisa: scheda C28, avviso per ogni nuovo tecnico.
 
 Niente segreti in questo file.
 
@@ -76,7 +76,8 @@ Niente segreti in questo file.
 | C13, C14 | fatto | | finestra e terminale su Xvfb; richiesta di laboratorio | La richiesta non porta la finestra davanti e non apre il dialogo da sola. Il testo resta nell’altra finestra. Il dialogo dice «Richiesta da … per …» e che la condivisione parte dopo consenso e controllo del canale |
 | C16, C18, C20 | fatto | | `richiesta_annullata_non_accetta_la_successiva`; `interrompere_apertura_non_apre_il_desktop`; finestra su Xvfb | Sola visione: premessa e «Condividi solo lo schermo»; con i file, «Condividi schermo e file». Annulla del tecnico: una sola «Richiesta non più disponibile». Scadenza reale di 2 minuti: «Tempo scaduto». Dopo l’invio le scelte restano ferme. Rifiuta durante l’apertura chiude la sessione e il tecnico non entra |
 | C26 | fatto | | finestra su Xvfb, chat aperta | In alto e sulla barra: «Blocca comandi» e «Termina assistenza». Il blocco col mouse e da tastiera lascia lo schermo. Termina da tastiera chiude subito, senza conferma |
-| 6.2 | in corso | | | Restano C27, C28, C30, C31, C34–C37, C40, C41, C43–C46, C48–C51, C53 |
+| C27 | fatto | | `input_guasto_non_apre_il_dispositivo`; finestra su Xvfb | Apertura del dispositivo fallita: permesso concesso, dispositivo non disponibile, ultimo errore. Nessun indicatore di comando acceso. Schermo e Termina restano. Il tecnico vede lo stesso avviso, senza «Ask for control». Sessione normale: i comandi si accendono ancora |
+| 6.2 | in corso | | | Restano C28, C30, C31, C34–C37, C40, C41, C43–C46, C48–C51, C53 |
 | 6.3 | da fare | | | T05–T09, T11, T12, T17–T24, T26, T27, T29, T30, T32, T35–T39, T41–T46 |
 | 6.4 | da fare | | | B08, B09, B11–B13, B16–B19, B23–B31, B33, B34, B39, B42–B45, B49, B50 |
 | 7.1 | da fare | | | |
