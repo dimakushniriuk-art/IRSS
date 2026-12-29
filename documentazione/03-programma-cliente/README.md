@@ -1,6 +1,6 @@
 # Programma del cliente
 
-`ters-industry-client` senza argomenti apre la finestra completa. Serve all’operatore davanti alla macchina: chiave valida, codice breve da dare all’assistenza, consenso completo o parziale, Termina. Senza chiave valida non appare nessuna finestra. Non c’è PIN. In produzione TERS Industry rifiuta la radice e la chiave di laboratorio. All’avvio legge `attiva.txt` e, se un aggiornamento ha cambiato la versione attiva, riparte da quella cartella.
+`ters-industry-client` senza argomenti apre la finestra completa. Serve all’operatore davanti alla macchina: chiave valida, codice breve da dare all’assistenza, consenso completo o parziale, Termina. Senza chiave valida non parte nessuna assistenza. Se manca la configurazione, se ci sono più chiavi o se la chiave è lenta, la finestra lo dice e resta usabile. Non c’è PIN. In produzione TERS Industry rifiuta la radice e la chiave di laboratorio. All’avvio legge `attiva.txt` e, se un aggiornamento ha cambiato la versione attiva, riparte da quella cartella.
 
 Il programma usa il servizio solo se è installato e il tubo risponde. Senza servizio resta il blocco 1. Se il servizio c’è ma non risponde, l’accesso completo si nega. Con servizio verificato il cliente chiede «Avvia» al servizio, che accende la rete se la chiave è presente. Il codice arriva sul tubo chat; dopo il consenso la finestra di sessione mostra il nome del tecnico, la chat nei due sensi e End. I messaggi sul tubo hanno lunghezza davanti. Su questo percorso Annulla, End, la combinazione e la chiusura della finestra mandano «Ferma» al servizio; se il tubo non risponde, l’errore si vede. A fine assistenza, rifiuto o stop la rete si chiude, il codice si cancella e si può chiedere un codice nuovo.
 
@@ -10,7 +10,7 @@ La finestra si può mettere in italiano o in inglese dal selettore in alto. Ogni
 
 ## Passi
 
-1. Chiave trovata da sola: chiave della macchina, oppure master dello stesso cliente dopo che il PC ha già visto la chiave macchina. Senza chiave valida il programma esce e non apre la finestra.
+1. Chiave trovata da sola: chiave della macchina, oppure master dello stesso cliente dopo che il PC ha già visto la chiave macchina. Senza chiave valida la finestra chiede di inserirla e non parte l’assistenza. Più chiavi: messaggio e nessuna apertura.
 2. Codice breve da dare al tecnico. Copia non è automatica: c’è il pulsante. Dopo un’ora, o dopo un rifiuto, nasce un codice nuovo finché la chiave resta inserita.
 3. Richiesta del tecnico: nome, ruolo verificato, macchina. **Consenti accesso completo** abilita schermo, mouse, tastiera e file. **Parziale** mostra le icone: il video resta sempre acceso; mouse, tastiera e file si accendono con un clic, ciascuno a parte. **Rifiuta** chiude la richiesta. Il clic o il tasto vale solo se arriva da chi è davanti alla macchina: un puntatore o un tasto inviato dal tecnico non consente e non rifiuta. Ogni risposta è legata a quella richiesta. Il codice è grande, a gruppi di 4, con il pulsante per copiarlo.
 4. Sessione: una piccola barra resta in primo piano, spostabile e non riducibile a icona, con il nome del tecnico, **REC** quando registra e **End**. End, combinazione e stop mandano anche «Ferma» al servizio, se il tubo risponde. Se un tecnico registra, **REC** resta per tutta la durata, anche sullo schermo oscurato. La conferma vale solo se la barra è davvero mostrata. REC compare prima del primo fotogramma registrato e sparisce solo a registrazione finita. Mouse e tastiera partono accesi solo se il consenso li ha concessi. Non c’è una seconda abilitazione. Il cliente può bloccarli dopo. Appena il tecnico entra, la chat comune (`ChatWindow`) sta in una colonna a destra, aperta. **Hide** la riduce a una striscia con il pulsante della chat. Subito dopo nasce un codice di invito nuovo, mandato solo sul canale cifrato. Un secondo tecnico entra senza un nuovo clic del cliente: compare l’avviso con il suo nome e riceve al massimo i permessi già dati. L’elenco mostra i collegati. Oscuramento e blocco del mouse locale richiedono il consenso completo.
@@ -36,7 +36,7 @@ Togliere la chiave del cliente chiude tutto, telefono e invitati compresi, entro
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `e48b1b8e4b2a2725fd83502c9647e4bbfbc96f55618cf4079da4945da2632aaf`
+- Impronta dei sorgenti: `7197b97421b9458880303214041d9fce2a08d0cfa3d1c995c7300dcd8a1e8653`
 - Sorgenti: `crates/ui-client`
 - Programmi: `ters-industry-client`
 

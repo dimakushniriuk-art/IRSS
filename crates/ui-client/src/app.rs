@@ -98,7 +98,10 @@ enum Phase {
 pub struct ClientApp {
     rt: tokio::runtime::Handle,
     cfg: Option<Config>,
+    cfg_path: PathBuf,
     net: Option<Net>,
+    /// Apertura della chiave fuori dal disegno della finestra.
+    opening: Option<Receiver<Result<OpenCustomer, String>>>,
     phase: Phase,
     tx: Sender<Msg>,
     rx: Receiver<Msg>,
@@ -133,6 +136,7 @@ impl ClientApp {
     pub fn new(
         rt: tokio::runtime::Handle,
         cfg: Result<Config, String>,
+        cfg_path: PathBuf,
         ctx: egui::Context,
         busy: Arc<()>,
     ) -> Self {
@@ -157,7 +161,9 @@ impl ClientApp {
             busy,
             rt,
             cfg,
+            cfg_path,
             net,
+            opening: None,
             phase,
             tx,
             rx,
@@ -174,37 +180,99 @@ impl ClientApp {
         app
     }
 
-    /// Apre la chiave senza PIN appena è presente.
+    /// Apre la chiave senza PIN appena è presente, fuori dal disegno.
     fn try_open(&mut self) {
         if self.open.is_some() {
+            return;
+        }
+        if let Some(rx) = &self.opening {
+            match rx.try_recv() {
+                Ok(Ok(open)) => {
+                    self.opening = None;
+                    let many = matches!(&self.phase, Phase::Key { found, .. } if found.len() > 1);
+                    if many {
+                        if let Phase::Key { error, .. } = &mut self.phase {
+                            *error = Some(
+                                "TERS Industry: ci sono più chiavi inserite. Lasciane una sola. / TERS Industry: more than one key is inserted. Leave only one."
+                                    .into(),
+                            );
+                        }
+                        return;
+                    }
+                    if open.id.key.is_simulated() {
+                        eprintln!("WARNING: simulated key, for development only.");
+                    }
+                    self.identity = Some(open.id.clone());
+                    self.open = Some(Arc::new(open));
+                    self.start_waiting(None);
+                }
+                Ok(Err(e)) => {
+                    self.opening = None;
+                    if let Phase::Key { error, .. } = &mut self.phase {
+                        *error = Some(e);
+                    }
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    if let Phase::Key { error, .. } = &mut self.phase {
+                        *error = Some(
+                            "TERS Industry: apertura della chiave in corso. / TERS Industry: opening the key."
+                                .into(),
+                        );
+                    }
+                    self.ctx.request_repaint();
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.opening = None;
+                }
+            }
             return;
         }
         let Phase::Key { found, chosen, .. } = &self.phase else {
             return;
         };
         if found.len() > 1 {
+            if let Phase::Key { error, .. } = &mut self.phase {
+                *error = Some(
+                    "TERS Industry: ci sono più chiavi inserite. Lasciane una sola. / TERS Industry: more than one key is inserted. Leave only one."
+                        .into(),
+                );
+            }
             return;
         }
         let Some(root) = found.get(*chosen).cloned() else {
             return;
         };
-        let Some(net) = &self.net else {
+        let Some(net) = self.net.clone() else {
             return;
         };
-        match collega::open_customer(&root, net) {
-            Ok(open) => {
-                if open.id.key.is_simulated() {
-                    eprintln!("WARNING: simulated key, for development only.");
-                }
-                self.identity = Some(open.id.clone());
-                self.open = Some(Arc::new(open));
-                self.start_waiting(None);
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(collega::open_customer(&root, &net));
+        });
+        self.opening = Some(rx);
+        if let Phase::Key { error, .. } = &mut self.phase {
+            *error = Some(
+                "TERS Industry: apertura della chiave in corso. / TERS Industry: opening the key."
+                    .into(),
+            );
+        }
+        self.ctx.request_repaint();
+    }
+
+    fn riprova_config(&mut self) {
+        let cfg = Config::load(&self.cfg_path);
+        match cfg.and_then(|c| Net::from_config(&c).map(|n| (c, n))) {
+            Ok((c, n)) => {
+                crate::session::set_resume_secs(c.resume_secs);
+                self.ui_lang = c.lingua_ui.clone();
+                self.t = testi::ui(&self.ui_lang);
+                self.cfg = Some(c);
+                self.net = Some(n);
+                self.phase = key_phase(None);
+                self.scan_keys();
+                self.try_open();
             }
-            Err(e) => {
-                if let Phase::Key { error, .. } = &mut self.phase {
-                    *error = Some(e);
-                }
-            }
+            Err(e) => self.phase = Phase::Setup(e),
         }
     }
 
@@ -736,24 +804,50 @@ impl ClientApp {
         self.phase = Phase::Session(Box::new(view));
     }
 
-    fn draw_setup(ui: &mut egui::Ui, error: &str) {
+    fn draw_setup(&mut self, ui: &mut egui::Ui, error: &str) {
+        let it = self.ui_lang == "it";
         ui.horizontal(|ui| {
             art::icon(ui, Icon::Alert, 28.0, theme::ACCENT());
             ui.vertical(|ui| {
-                ui.label(theme::kicker("Configuration", theme::ACCENT()));
-                ui.label(bold("Program not configured", 28.0));
+                ui.label(theme::kicker(
+                    if it {
+                        "Configurazione"
+                    } else {
+                        "Configuration"
+                    },
+                    theme::ACCENT(),
+                ));
+                ui.label(bold(
+                    if it {
+                        "Assistenza non configurata"
+                    } else {
+                        "Support is not configured"
+                    },
+                    28.0,
+                ));
             });
         });
         ui.add_space(8.0);
         ui.label(RichText::new(error).color(theme::DANGER_TEXT()));
         ui.add_space(8.0);
-        ui.label(format!(
-            "Put {} next to the program. Example:",
-            crate::config::FILE_NAME
-        ));
+        ui.label(if it {
+            format!(
+                "Mettere {} accanto al programma. Esempio:",
+                crate::config::FILE_NAME
+            )
+        } else {
+            format!(
+                "Put {} next to the program. Example:",
+                crate::config::FILE_NAME
+            )
+        });
         ui.code(
             "server = 203.0.113.10:4433\ncert-server = server.der\nradice = radice.anchor\nrevoche = revoche.crl\nchiave-registri = registri.pub\nlingua = en",
         );
+        ui.add_space(8.0);
+        if ui.button(if it { "Riprova" } else { "Retry" }).clicked() {
+            self.riprova_config();
+        }
     }
 
     fn draw_key(&mut self, ui: &mut egui::Ui) {
@@ -1280,11 +1374,21 @@ impl eframe::App for ClientApp {
                     });
                 });
                 ui.add_space(8.0);
-                theme::page(ui, |ui| match &self.phase {
-                    Phase::Setup(e) => Self::draw_setup(ui, e),
-                    Phase::Key { .. } => self.draw_key(ui),
-                    Phase::Waiting(_) => self.draw_waiting(ui),
-                    Phase::Session(_) => {}
+                let setup = match &self.phase {
+                    Phase::Setup(e) => Some(e.clone()),
+                    _ => None,
+                };
+                theme::page(ui, |ui| {
+                    if let Some(e) = setup {
+                        self.draw_setup(ui, &e);
+                        return;
+                    }
+                    match &self.phase {
+                        Phase::Setup(_) => {}
+                        Phase::Key { .. } => self.draw_key(ui),
+                        Phase::Waiting(_) => self.draw_waiting(ui),
+                        Phase::Session(_) => {}
+                    }
                 });
             });
         self.ctx.request_repaint_after(Duration::from_secs(2));

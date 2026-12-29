@@ -58,7 +58,8 @@ impl Config {
     pub fn load(path: &Path) -> Result<Self, String> {
         let text = std::fs::read_to_string(path).map_err(|e| {
             format!(
-                "Configuration {} not found ({e}). Ask whoever installed TERS Industry Industry to prepare it.",
+                "TERS Industry: manca il file di configurazione {} ({e}). Chiedere a chi ha installato il programma. / TERS Industry: configuration file {} is missing ({e}). Ask whoever installed the program.",
+                path.display(),
                 path.display()
             )
         })?;
@@ -226,5 +227,13 @@ mod tests {
         assert!(err(&format!("{BASE}schermo-finto = forse\n")).contains("si or no"));
         assert!(err(&format!("{BASE}stop-hold-ms = 100\n")).contains("stop-hold-ms"));
         assert!(err("server\n").contains("line 1"));
+    }
+
+    #[test]
+    fn configurazione_mancante_dice_ters_industry() {
+        let err = Config::load(Path::new("/nessuna/ters-industry-cliente.cfg")).unwrap_err();
+        assert!(err.contains("TERS Industry"));
+        assert!(!err.contains("TERS Industry Industry"));
+        assert!(err.contains("manca il file") || err.contains("missing"));
     }
 }

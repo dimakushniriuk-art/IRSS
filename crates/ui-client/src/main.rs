@@ -1,8 +1,8 @@
 //! TERS Industry - programma sulla macchina del cliente.
 //!
 //! Senza argomenti apre la finestra completa: chiave valida, codice breve,
-//! consenso completo o parziale, sessione. Senza chiave valida non appare
-//! nessuna schermata. Il programma si collega solo in uscita al centralino.
+//! consenso completo o parziale, sessione. Senza chiave valida non parte
+//! nessuna assistenza. Il programma si collega solo in uscita al centralino.
 #![forbid(unsafe_code)]
 
 use std::process::ExitCode;
@@ -73,24 +73,6 @@ fn gui(args: &[String]) -> Result<(), String> {
         .map(std::path::PathBuf::from)
         .unwrap_or_else(config::Config::default_path);
     let cfg = config::Config::load(&path);
-    if let Ok(c) = &cfg {
-        let net = rete::Net::from_config(c)?;
-        let roots = match &c.chiave {
-            Some(p) => vec![p.clone()],
-            None => ters_industry_ui_common::removable_roots(),
-        };
-        let found = rete::find_machine_keys(&roots);
-        if found.len() > 1 {
-            return Err(
-                "TERS Industry: ci sono più chiavi inserite. Lasciane una sola. / TERS Industry: more than one key is inserted. Leave only one."
-                    .into(),
-            );
-        }
-        let Some(root) = found.first() else {
-            return Err("Insert the TERS Industry key of this machine.".into());
-        };
-        collega::open_customer(root, &net)?;
-    }
     let fonts =
         ters_industry_ui_common::system_fonts().ok_or("no system font found for the window")?;
     let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
@@ -112,6 +94,7 @@ fn gui(args: &[String]) -> Result<(), String> {
             Ok(Box::new(app::ClientApp::new(
                 handle,
                 cfg,
+                path.clone(),
                 cc.egui_ctx.clone(),
                 app_busy,
             )))
