@@ -10,7 +10,7 @@ Niente segreti in questo file.
 
 | Punto | Stato | Commit | Prova eseguita | Note |
 |---|---|---|---|---|
-| 2D CI servizi | parziale | 343dcfa | gruppo `servizi` su `343dcfa`: tubi, utente, muto e collega ok; codice del percorso assente; remove lasciava il servizio acceso | Certificato macchina in ProgramData. Gruppo da rilanciare |
+| 2D CI servizi | parziale | 53fbb92 | gruppo `servizi` su `53fbb92`: codice e Consenti ok; clic a coordinate fisse non ha chiuso Allow | Il clic cerca il pulsante Allow. Gruppo da rilanciare |
 | 2D C1E.6 clic vero | serve Dima | | | Collaudo sul PC |
 | 2D C1E.3 tocco | serve Dima | | | Se il tocco è marcato iniettato, annotare; non si indebolisce il rifiuto |
 | 0.1 | parziale | a908383 | CI #225 su `94ca7fd`: solo `leggeri` verde; check, servizi, telefono, traduzione, pacchetto saltati | `servizi` a mano: dispatch HTTP 403, da rilanciare |
@@ -97,7 +97,8 @@ Niente segreti in questo file.
 |---|---|---|---|---|
 | 2D CI servizi | finestra Consenti non trovata | PowerShell 5.1 passa `$null` a FindWindow come stringa vuota | Cerca classe `TERSConsenti` e titolo `TERS Industry` | superato: Consenti trovato |
 | 2D CI servizi | prova utente normale senza esito ok | lo script pretendeva `4 passed`; ora le prove sono 5 | Accetta `ok` con zero fallimenti | superato |
-| 2D CI servizi | dopo remove resta il servizio | errore vero nascosto; rete non scriveva il certificato macchina in Program Files | Certificato in ProgramData; finally stampa il log del percorso | da rilanciare |
+| 2D CI servizi | dopo remove resta il servizio | errore vero nascosto; rete non scriveva il certificato macchina in Program Files | Certificato in ProgramData; finally stampa il log del percorso | superato: codice e Consenti arrivati |
+| 2D CI servizi | clic simulato non arrivato: Consenti ancora aperta | clic a `L+70,T+100` cade sopra Allow, sulla barra del titolo | Cerca il pulsante Allow e clicca al centro | da rilanciare |
 | 1.7 remove | servizio ancora presente dopo remove | delete subito dopo stop, senza attendere fermo; finally nascondeva il primo errore | Attesa fino a 30 s; stop chiude Consenti; lo script stampa primo errore e poi rimozione | codice corretto; gruppo `servizi` non rilanciato, dispatch 403 |
 | 1.7 Consenti | finestra Consenti non avviata dal servizio | il servizio non avrebbe lanciato Consenti | Letto il codice: il servizio lancia `consenti --nome`. Sul giro `343dcfa` Consenti è partito; il codice del percorso non è arrivato | ipotesi non confermata |
 

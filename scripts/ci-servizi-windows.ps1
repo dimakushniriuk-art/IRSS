@@ -265,7 +265,9 @@ using System;
 using System.Runtime.InteropServices;
 public class ClicSim {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string t);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern uint SendInput(uint n, INPUT[] i, int s);
   [DllImport("kernel32.dll", SetLastError=true)] public static extern IntPtr OpenProcess(uint a, bool b, uint c);
   [DllImport("kernel32.dll")] public static extern uint WaitForSingleObject(IntPtr h, uint ms);
@@ -286,10 +288,14 @@ public class ClicSim {
         Start-Sleep -Milliseconds 250
     }
     if ($hwnd -eq [IntPtr]::Zero) { throw "finestra Consenti non trovata" }
+    [void][ClicSim]::SetForegroundWindow($hwnd)
+    $allow = [ClicSim]::FindWindowEx($hwnd, [IntPtr]::Zero, "BUTTON", "Allow")
+    if ($allow -eq [IntPtr]::Zero) { throw "pulsante Allow non trovato" }
     $rect = New-Object ClicSim+RECT
-    [void][ClicSim]::GetWindowRect($hwnd, [ref]$rect)
-    $x = $rect.L + 70
-    $y = $rect.T + 100
+    [void][ClicSim]::GetWindowRect($allow, [ref]$rect)
+    $x = [int](($rect.L + $rect.R) / 2)
+    $y = [int](($rect.T + $rect.B) / 2)
+    Write-Host "Clic Allow: $x,$y rettangolo $($rect.L),$($rect.T),$($rect.R),$($rect.B)"
     $w = [Math]::Max([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width, 1)
     $h = [Math]::Max([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Height, 1)
     $ax = [int]($x * 65535 / $w)
