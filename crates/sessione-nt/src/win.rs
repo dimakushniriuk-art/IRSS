@@ -257,6 +257,22 @@ impl Tubo {
         Ok(())
     }
 
+    /// Attende che il client chiuda, al massimo `attesa`. Un client muto non
+    /// tiene il tubo oltre quel tempo. Non usa FlushFileBuffers: resterebbe
+    /// fermo finché il client non legge.
+    pub fn attendi_chiusura(&self, attesa: Duration) {
+        let fine = Instant::now() + attesa;
+        loop {
+            if self.disponibili().is_err() {
+                return;
+            }
+            if Instant::now() >= fine {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
     /// Scollega il client, il tubo resta del server.
     pub fn disconnetti(&self) {
         // SAFETY: handle di named pipe server.

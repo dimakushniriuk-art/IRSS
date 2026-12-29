@@ -140,6 +140,9 @@ fn ascolta(nome: &'static str, sddl: fn() -> String, stop: &AtomicBool) {
             let risposta = gestisci_ferma(chi, &buf[..n]);
             let _ = tubo.scrivi(risposta.as_bytes());
         }
+        // DisconnectNamedPipe scarta i byte non letti: si aspetta che il
+        // client chiuda, al massimo un secondo, anche per SI/NO dei comandi.
+        tubo.attendi_chiusura(Duration::from_secs(1));
         tubo.disconnetti();
     }
 }
