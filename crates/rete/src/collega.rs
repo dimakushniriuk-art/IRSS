@@ -170,18 +170,38 @@ async fn challenge(
     }
 }
 
-/// Verifica il tecnico con i campi attesi e il nonce monouso.
+fn nonces_processo() -> &'static std::sync::Mutex<NonceUsati> {
+    static N: std::sync::OnceLock<std::sync::Mutex<NonceUsati>> = std::sync::OnceLock::new();
+    N.get_or_init(|| std::sync::Mutex::new(NonceUsati::default()))
+}
+
+fn sessioni_viste() -> &'static std::sync::Mutex<std::collections::HashSet<[u8; 16]>> {
+    static S: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<[u8; 16]>>> =
+        std::sync::OnceLock::new();
+    S.get_or_init(|| std::sync::Mutex::new(std::collections::HashSet::new()))
+}
+
+/// Verifica il tecnico con il codice creato in locale, non con il solo pending.
 pub fn verifica_tecnico(
     net: &Net,
     pending: &PendingConnectView,
     offset: i64,
+    codice_locale: &str,
     nonce: &mut NonceUsati,
 ) -> Result<String, String> {
+    if pending.first.0 != codice_locale {
+        return Err("identità rifiutata".into());
+    }
+    {
+        let viste = sessioni_viste().lock().unwrap_or_else(|e| e.into_inner());
+        if viste.contains(&pending.session_id) {
+            return Err("identità rifiutata".into());
+        }
+    }
     let cert = Certificate::from_bytes(&pending.cert).map_err(|e| e.to_string())?;
-    let first = SecretCode(pending.first.0.clone());
     let second = SecretCode(pending.second.0.clone());
     let fields = vec![
-        first.0.clone(),
+        codice_locale.to_string(),
         second.0.clone(),
         hex(&sha256(&pending.cert)),
         hex(&pending.ephemeral),
@@ -208,10 +228,10 @@ pub fn verifica_tecnico(
         key_serial: pending.key_serial.clone(),
         install_id: pending.install_id.clone(),
         session: hex(&pending.session_id),
-        codice: pending.first.0.clone(),
+        codice: codice_locale.to_string(),
         nonce: pending.nonce,
     };
-    nome_da_certificato(
+    let nome = nome_da_certificato(
         &req,
         &net.anchor,
         &net.crl,
@@ -219,7 +239,12 @@ pub fn verifica_tecnico(
         &attesi,
         nonce,
     )
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    sessioni_viste()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(pending.session_id);
+    Ok(nome)
 }
 
 /// Attende il tecnico, verifica, consente e apre il canale. Schermo e comandi restano spenti.
@@ -257,8 +282,16 @@ pub async fn attendi_e_collega(
             _ => return Err("risposta del centralino inattesa".into()),
         }
     };
-    let mut nonce = NonceUsati::default();
-    let nome = verifica_tecnico(&cfg.net, &pending, offset, &mut nonce)?;
+    let nome = {
+        let mut nonce = nonces_processo().lock().unwrap_or_else(|e| e.into_inner());
+        verifica_tecnico(
+            &cfg.net,
+            &pending,
+            offset,
+            first.as_normalized(),
+            &mut nonce,
+        )?
+    };
     if !attendi_consenso(&nome) {
         consenso(&mut api, token, &macchina, &pending, false).await?;
         return Err("consenso rifiutato".into());

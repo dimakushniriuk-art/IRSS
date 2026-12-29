@@ -3,9 +3,10 @@
 //! La finestra e il comando `collega` usano lo stesso flusso.
 
 use crate::rete::{Channel, MachineIdentity, Net, Started};
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use ters_industry_core_crypto::{Signer, hex, random_bytes, sha256};
 use ters_industry_hwkey_client::sim::SimUsbKey;
@@ -172,7 +173,8 @@ pub async fn wait_and_link(
             _ => return Err("unexpected answer from the broker".into()),
         }
     };
-    let tech_cert = verify_technician(net, open, &pending, offset)?;
+    let tech_cert = verify_technician(net, open, &pending, offset, first.as_normalized())?;
+    chiudi_verifica(&pending);
     println!("{} wants to connect to this machine.", tech_cert.subject);
     if !auto {
         println!("Type yes to allow, anything else to refuse.");
@@ -343,7 +345,13 @@ pub async fn wait_for_window(
             });
             match call(&mut api, &ApiRequest::PendingConnect { token }).await {
                 Ok(ApiResponse::PendingConnect(Some(view))) => {
-                    let tech_cert = match verify_technician(&net, &open, &view, offset) {
+                    let tech_cert = match verify_technician(
+                        &net,
+                        &open,
+                        &view,
+                        offset,
+                        first.as_normalized(),
+                    ) {
                         Ok(b) => b,
                         Err(_) => {
                             send(WindowUpdate::Closed("identity rejected".into()));
@@ -351,6 +359,7 @@ pub async fn wait_for_window(
                         }
                     };
                     if refused == Some(view.session_id) {
+                        chiudi_verifica(&view);
                         let _ = consent(
                             &mut api,
                             token,
@@ -420,6 +429,7 @@ pub async fn wait_for_window(
                         }
                     };
                     let Some(answer) = answer else {
+                        chiudi_verifica(&view);
                         if !withdrawn {
                             send(WindowUpdate::Closed(
                                 "No answer within 2 minutes: the request was refused.".into(),
@@ -435,6 +445,7 @@ pub async fn wait_for_window(
                     }
                     match answer {
                         WindowAnswer::Reject { .. } => {
+                            chiudi_verifica(&view);
                             refused = Some(view.session_id);
                             let sent = consent(
                                 &mut api,
@@ -457,6 +468,7 @@ pub async fn wait_for_window(
                             continue;
                         }
                         WindowAnswer::Accept { grant, .. } => {
+                            chiudi_verifica(&view);
                             consent(&mut api, token, &open, &view, true, grant, false).await?;
                             let io = client
                                 .open(view.session_id, Role::Machine.code(), token)
@@ -737,12 +749,40 @@ async fn revoke(
     Ok(())
 }
 
+fn nonces_visti() -> &'static Mutex<HashSet<[u8; 32]>> {
+    static N: OnceLock<Mutex<HashSet<[u8; 32]>>> = OnceLock::new();
+    N.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+fn sessioni_viste() -> &'static Mutex<HashSet<[u8; 16]>> {
+    static S: OnceLock<Mutex<HashSet<[u8; 16]>>> = OnceLock::new();
+    S.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
 fn verify_technician(
     net: &Net,
     open: &OpenCustomer,
     pending: &PendingConnectView,
     offset: i64,
+    codice_locale: &str,
 ) -> Result<ters_industry_proto::CertBody, String> {
+    if pending.first.0 != codice_locale {
+        return Err("identity rejected".into());
+    }
+    if sessioni_viste()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .contains(&pending.session_id)
+    {
+        return Err("identity rejected".into());
+    }
+    if nonces_visti()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .contains(&pending.nonce)
+    {
+        return Err("identity rejected".into());
+    }
     let cert = Certificate::from_bytes(&pending.cert).map_err(|e| e.to_string())?;
     let body = cert
         .verify(
@@ -755,7 +795,7 @@ fn verify_technician(
     if body.subject != pending.technician {
         return Err("identity rejected".into());
     }
-    let first = SecretCode(pending.first.0.clone());
+    let first = SecretCode(codice_locale.to_string());
     let second = SecretCode(pending.second.0.clone());
     let fields = ters_industry_server_fields(&first, &second, &pending.cert, &pending.ephemeral);
     let claim = claim(
@@ -774,6 +814,18 @@ fn verify_technician(
         .map_err(|_| "identity rejected".to_string())?;
     let _ = open;
     Ok(body)
+}
+
+/// Segna sessione e nonce quando la richiesta è chiusa: non si riusano.
+fn chiudi_verifica(pending: &PendingConnectView) {
+    nonces_visti()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(pending.nonce);
+    sessioni_viste()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(pending.session_id);
 }
 
 async fn consent(
@@ -935,10 +987,15 @@ pub async fn watch_invites(
         .await
         {
             Ok(ApiResponse::PendingConnect(Some(view))) => {
-                if verify_technician(&p.net, &p.open, &view, p.offset).is_err() {
+                let codice = current
+                    .as_ref()
+                    .map(|(c, _)| c.as_normalized().to_string())
+                    .unwrap_or_default();
+                if verify_technician(&p.net, &p.open, &view, p.offset, &codice).is_err() {
                     api = Some(open_api);
                     continue;
                 }
+                chiudi_verifica(&view);
                 if consent(&mut open_api, p.token, &p.open, &view, true, p.grant, true)
                     .await
                     .is_ok()
