@@ -1,6 +1,6 @@
 # CA e chiavette USB
 
-La CA TERS Industry firma i certificati delle macchine, dei tecnici e dell’amministratore della console. Ogni sessione parte solo se la chiave è presente e il certificato è valido, non revocato e firmato dalla CA attesa.
+La CA TERS Industry firma i certificati delle macchine, dei tecnici e dell’amministratore della console. Ogni sessione parte solo se la chiave è presente e il certificato è valido, non revocato e firmato dalla CA attesa. Il PC del cliente fa questo controllo da solo, senza dipendere dal centralino.
 
 In laboratorio si usa la CA di sviluppo (`ters-industry-ca-tool init --ca DIR --dev`) e chiavette simulate (`sim-usb`). La simulazione non entra nei rilasci. Cliente, tecnico, rete e centralino distinguono laboratorio e produzione: in sviluppo accettano la radice di laboratorio; in rilascio rifiutano radice, certificati e chiavi di laboratorio, con il nome TERS Industry nel messaggio. In produzione le chiavi vere restano dietro `HwKey` / `TechKey`; senza YubiKey `open()` rifiuta.
 

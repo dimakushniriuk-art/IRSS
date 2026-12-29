@@ -1413,3 +1413,14 @@ async fn solo_tastiera_il_mouse_non_passa() {
     cmds.send(UserCmd::End).await.unwrap();
     let _ = tokio::time::timeout(Duration::from_secs(8), macchina).await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn pc_cliente_verifica_la_chiave_da_solo() {
+    let m = mondo().await;
+    assert!(collega::open_customer(&m.usb_c, &m.net).is_ok());
+    std::fs::remove_dir_all(&m.usb_c).unwrap();
+    assert!(
+        collega::open_customer(&m.usb_c, &m.net).is_err(),
+        "senza chiave il PC del cliente deve negare"
+    );
+}
