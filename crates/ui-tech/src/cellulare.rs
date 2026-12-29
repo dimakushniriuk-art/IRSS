@@ -48,6 +48,7 @@ pub struct PhonePanel {
     audio: Option<Audio>,
     asks: u32,
     stops: u32,
+    revokes: u32,
     /// Finestra del video aperta.
     pub open: bool,
     /// Ultimo avviso da mostrare.
@@ -163,6 +164,12 @@ impl PhonePanel {
             self.stops = st.stops;
             self.reset();
             self.note = Some("The customer disconnected the phone.".into());
+        }
+        if st.revokes > self.revokes {
+            // Chiude il tunnel: il centralino dimentica l'invito e il QR vecchio è rifiutato.
+            self.revokes = st.revokes;
+            self.reset();
+            self.note = Some("The customer revoked the phone code.".into());
         }
         if let Some(rx) = &mut self.starting {
             match rx.try_recv() {

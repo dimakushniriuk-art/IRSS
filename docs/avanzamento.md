@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **C31**
+Ultimo punto finito: **C43–C46**
 Punto in corso: **6.2**
-Prossima azione precisa: schede C34–C37, file concessi, trascinamento, invii falliti e cartella.
+Prossima azione precisa: schede C48–C51 e C53, lingue, contrasto, finestre strette, tastiera e stati.
 
 Niente segreti in questo file.
 
@@ -10,7 +10,7 @@ Niente segreti in questo file.
 
 | Punto | Stato | Commit | Prova eseguita | Note |
 |---|---|---|---|---|
-| 2D CI servizi | parziale | 00b4919 | gruppo `servizi` su `00b4919`: codice e Consenti ok; clic simulato, Consenti ancora aperta | Eventi mouse costruiti in C#. Permessi rete dopo install. Gruppo da rilanciare |
+| 2D CI servizi | parziale | 70da6bc | gruppo `servizi` su `70da6bc`: clic arrivato, Allow rifiutato, prova percorso ok; script su ExitCode vuoto | Handle del processo percorso. Gruppo da rilanciare |
 | 2D C1E.6 clic vero | serve Dima | | | Collaudo sul PC |
 | 2D C1E.3 tocco | serve Dima | | | Se il tocco è marcato iniettato, annotare; non si indebolisce il rifiuto |
 | 0.1 | parziale | a908383 | CI #225 su `94ca7fd`: solo `leggeri` verde; check, servizi, telefono, traduzione, pacchetto saltati | `servizi` a mano: dispatch HTTP 403, da rilanciare |
@@ -80,7 +80,10 @@ Niente segreti in questo file.
 | C28 | fatto | | finestra su Xvfb, due tecnici | Con Elena collegata, l’ingresso di Bruno mostra «Bruno L di tecnico è entrato. Ci sono 2 persone collegate.» Elena resta. Il secondo tecnico entra senza un nuovo consenso, come deciso il 26/12 |
 | C30 | fatto | | finestra su Xvfb, tre persone | Elena ha «Termina per tutti (3)»; Bruno e Carla hanno «Rimuovi questa persona». Togliere Bruno lascia Elena e Carla. Togliere Carla lascia Elena. «Termina per tutti (1)» chiude la sessione |
 | C31 | fatto | | `due_tecnici_insieme_e_caccia`; finestra su Xvfb con azione ritardata | Due rimozioni rapide: note 1 e 2 distinte. L’elenco locale toglie subito la persona. Dopo il ritardo cliente ed Elena vedono solo Elena. Un secondo Kick sulla stessa persona restituisce l’elenco attuale |
-| 6.2 | in corso | | | Restano C34–C37, C40, C41, C43–C46, C48–C51, C53 |
+| C34, C35, C36, C37 | fatto | 2b84ef1 | finestra su Xvfb: tessera «concessi all'inizio · scambio attivo ora», pausa del tecnico, invio di `prova.txt`, secondo invio `prova (1).txt`, trascinamento di un'immagine con conferma e Annulla, «Apri cartella» apre la cartella; `coda_piena_non_perde_il_messaggio` | Conferma prima dell'invio. Coda piena: il messaggio resta e si può riprovare. |
+| C40, C41 | fatto | 721a5dc | finestra su Xvfb e pagina su Chrome: QR mostrato, «Nascondi codice» toglie il QR, «Revoca codice» lo toglie; pagina senza codice: codice non valido; codice revocato: non vale più, usato, scaduto o revocato; `cellulare_solo_nei_sensi_previsti`, `cellulare_codice_dal_tecnico_e_stato_al_cliente`, `invito_scaduto_usato_o_revocato_si_rifiuta`, `codice_vecchio_e_spiegato` | Nascondere non revoca. Revocare chiude l’invito sul centralino. |
+| C43, C44, C45, C46 | fatto | | finestra su Xvfb: chiusura della finestra, riepilogo con tecnico, durata, mouse e file; file lasciato in conferma segnato «Non inviato»; il tecnico vede la sessione finita | La chiusura termina davvero e non salta il riepilogo. |
+| 6.2 | in corso | | | Restano C48–C51, C53 |
 | 6.3 | da fare | | | T05–T09, T11, T12, T17–T24, T26, T27, T29, T30, T32, T35–T39, T41–T46 |
 | 6.4 | da fare | | | B08, B09, B11–B13, B16–B19, B23–B31, B33, B34, B39, B42–B45, B49, B50 |
 | 7.1 | da fare | | | |

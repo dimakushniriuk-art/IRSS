@@ -98,6 +98,7 @@ video { width: 100%; height: 100%; object-fit: cover; display: block; position: 
       e_browser: "Questo browser non supporta le videochiamate. Prova con Safari, Chrome o Firefox aggiornati.",
       e_camera: "Non è stato possibile usare fotocamera e microfono. Controlla i permessi del browser.",
       e_server: "Il tecnico non risponde o il codice è scaduto. Scansiona di nuovo il QR.",
+      e_codice: "Questo codice non vale più: è stato usato, è scaduto o è stato revocato. Scansiona il QR nuovo sul PC della macchina.",
       e_falso: "Risposta non valida: il collegamento è stato bloccato per sicurezza." },
     en: { titolo: "Video support", benvenuto: "Show the machine to the technician",
       spiega: "The technician sees the camera. Video is not recorded.",
@@ -109,6 +110,7 @@ video { width: 100%; height: 100%; object-fit: cover; display: block; position: 
       e_browser: "This browser does not support video calls. Try an up-to-date Safari, Chrome or Firefox.",
       e_camera: "Camera and microphone could not be used. Check the browser permissions.",
       e_server: "The technician does not answer or the code has expired. Scan the QR again.",
+      e_codice: "This code is no longer valid: it was used, it expired, or it was revoked. Scan the new QR on the machine PC.",
       e_falso: "Invalid answer: the connection was blocked for safety." },
     de: { titolo: "Video-Support", benvenuto: "Zeigen Sie dem Techniker die Maschine",
       spiega: "Der Techniker sieht die Kamera. Das Video wird nicht aufgezeichnet.",
@@ -120,6 +122,7 @@ video { width: 100%; height: 100%; object-fit: cover; display: block; position: 
       e_browser: "Dieser Browser unterstützt keine Videoanrufe. Versuchen Sie ein aktuelles Safari, Chrome oder Firefox.",
       e_camera: "Kamera und Mikrofon konnten nicht verwendet werden. Prüfen Sie die Browser-Berechtigungen.",
       e_server: "Der Techniker antwortet nicht oder der Code ist abgelaufen. Scannen Sie den QR-Code erneut.",
+      e_codice: "Dieser Code gilt nicht mehr: Er wurde verwendet, ist abgelaufen oder wurde widerrufen. Scannen Sie den neuen QR-Code am Maschinen-PC.",
       e_falso: "Ungültige Antwort: Die Verbindung wurde aus Sicherheitsgründen blockiert." },
     fr: { titolo: "Assistance vidéo", benvenuto: "Montrez la machine au technicien",
       spiega: "Le technicien voit la caméra. La vidéo n'est pas enregistrée.",
@@ -131,6 +134,7 @@ video { width: 100%; height: 100%; object-fit: cover; display: block; position: 
       e_browser: "Ce navigateur ne prend pas en charge les appels vidéo. Essayez Safari, Chrome ou Firefox à jour.",
       e_camera: "Impossible d'utiliser la caméra et le micro. Vérifiez les autorisations du navigateur.",
       e_server: "Le technicien ne répond pas ou le code a expiré. Scannez à nouveau le QR.",
+      e_codice: "Ce code n'est plus valable : il a été utilisé, il a expiré ou il a été révoqué. Scannez le nouveau QR sur le PC de la machine.",
       e_falso: "Réponse non valide : la connexion a été bloquée par sécurité." },
     es: { titolo: "Asistencia por vídeo", benvenuto: "Muestre la máquina al técnico",
       spiega: "El técnico ve la cámara. El vídeo no se graba.",
@@ -142,6 +146,7 @@ video { width: 100%; height: 100%; object-fit: cover; display: block; position: 
       e_browser: "Este navegador no admite videollamadas. Pruebe con Safari, Chrome o Firefox actualizados.",
       e_camera: "No se pudo usar la cámara y el micrófono. Revise los permisos del navegador.",
       e_server: "El técnico no responde o el código ha caducado. Escanee de nuevo el QR.",
+      e_codice: "Este código ya no vale: se usó, caducó o se revocó. Escanee el QR nuevo en el PC de la máquina.",
       e_falso: "Respuesta no válida: la conexión se ha bloqueado por seguridad." }
   };
   var lingua = ((navigator.language || "it").slice(0, 2)).toLowerCase();
@@ -245,7 +250,7 @@ video { width: 100%; height: 100%; object-fit: cover; display: block; position: 
     aggiornaLuce();
     try { await collega(); } catch (e) {
       chiudiTutto();
-      errore(e && e.message === "falso" ? T.e_falso : T.e_server);
+      errore(e && e.message === "falso" ? T.e_falso : e && e.message === "codice" ? T.e_codice : T.e_server);
     }
   }
 
@@ -289,6 +294,7 @@ video { width: 100%; height: 100%; object-fit: cover; display: block; position: 
       method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
       body: JSON.stringify({ id: invito.id, sdp: sdp, mac: aB64(mac) })
     });
+    if (r.status === 404) throw new Error("codice");
     if (!r.ok) throw new Error("server");
     var risposta = await r.json();
     if (!risposta || typeof risposta.sdp !== "string") throw new Error("server");

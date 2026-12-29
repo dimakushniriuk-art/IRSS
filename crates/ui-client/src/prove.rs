@@ -952,6 +952,21 @@ async fn cellulare_codice_dal_tecnico_e_stato_al_cliente() {
         }
     }
     assert!(staccato);
+
+    // Il cliente revoca il QR: il tecnico riceve la revoca.
+    cmds.send(UserCmd::Chat(ChatAction::PhoneRevoke))
+        .await
+        .unwrap();
+    let fine = Instant::now() + Duration::from_secs(10);
+    let mut revocato = false;
+    while !revocato && Instant::now() < fine {
+        if let Ok(Some(Event::Chat(b))) =
+            tokio::time::timeout(Duration::from_secs(1), ev.recv()).await
+        {
+            revocato = ChatWire::from_bytes(&b) == Ok(ChatWire::PhoneRevoke);
+        }
+    }
+    assert!(revocato, "revoca del QR non arrivata al tecnico");
     cmds.send(UserCmd::End).await.unwrap();
     let _ = tokio::time::timeout(Duration::from_secs(10), macchina).await;
 }

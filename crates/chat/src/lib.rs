@@ -190,6 +190,8 @@ pub enum ChatWire {
     },
     /// Il cliente stacca il cellulare (solo macchina).
     PhoneStop,
+    /// Il cliente revoca il QR ancora non usato (solo macchina).
+    PhoneRevoke,
 }
 
 /// Lunghezza massima dell'indirizzo per il cellulare.
@@ -299,6 +301,8 @@ pub enum ChatEvent {
     },
     /// Il cliente stacca il cellulare.
     PhoneStop,
+    /// Il cliente revoca il QR ancora non usato.
+    PhoneRevoke,
 }
 
 /// Stato della chat di un capo.
@@ -544,6 +548,12 @@ impl Chat {
         Ok(ChatWire::PhoneStop)
     }
 
+    /// Revoca il QR del cellulare ancora non usato (solo cliente).
+    pub fn phone_revoke(&self) -> Result<ChatWire, ChatError> {
+        self.only(Side::Machine, "only the customer revokes the phone code")?;
+        Ok(ChatWire::PhoneRevoke)
+    }
+
     fn only(&self, side: Side, msg: &'static str) -> Result<(), ChatError> {
         if self.side == side {
             Ok(())
@@ -668,6 +678,10 @@ impl Chat {
                 self.only(Side::Technician, "phone disconnected by the technician")?;
                 Ok(ChatEvent::PhoneStop)
             }
+            ChatWire::PhoneRevoke => {
+                self.only(Side::Technician, "phone code revoked by the technician")?;
+                Ok(ChatEvent::PhoneRevoke)
+            }
             ChatWire::PhoneInvite { url } => {
                 self.only(Side::Machine, "phone code from the customer")?;
                 if !valid_phone_url(&url) {
@@ -709,6 +723,10 @@ mod tests {
             t.receive(m.phone_stop().unwrap()).unwrap(),
             ChatEvent::PhoneStop
         );
+        assert_eq!(
+            t.receive(m.phone_revoke().unwrap()).unwrap(),
+            ChatEvent::PhoneRevoke
+        );
         // Sensi sbagliati.
         assert!(m.phone_invite(url).is_err() && t.phone_ask().is_err());
         assert!(
@@ -717,6 +735,8 @@ mod tests {
         );
         assert!(m.receive(ChatWire::PhoneAsk).is_err());
         assert!(m.receive(ChatWire::PhoneStop).is_err());
+        assert!(m.receive(ChatWire::PhoneRevoke).is_err());
+        assert!(t.phone_revoke().is_err());
         assert!(t.receive(ChatWire::PhoneState { connected: true }).is_err());
         // Indirizzi non ammessi, anche se arrivano dal tecnico.
         for bad in [

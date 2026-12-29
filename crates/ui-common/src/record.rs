@@ -154,6 +154,7 @@ impl Recorder {
                     crate::PhoneLine::State(true) => "customer's phone connected",
                     crate::PhoneLine::State(false) => "customer's phone disconnected",
                     crate::PhoneLine::Stop => "the customer disconnected the phone",
+                    crate::PhoneLine::Revoke => "the customer revoked the phone code",
                 },
             ),
             Line::Lang { mine: true, code } => {
