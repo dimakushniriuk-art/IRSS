@@ -116,6 +116,7 @@ impl TechApp {
         ctx: egui::Context,
         busy: Arc<()>,
     ) -> Self {
+        theme::set_cliente(false);
         theme::apply(&ctx);
         let (tx, rx) = channel();
         let (cfg, net, phase) = match cfg.and_then(|c| Net::from_config(&c).map(|n| (c, n))) {

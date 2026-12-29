@@ -37,6 +37,8 @@ const MAX_IMAGES: usize = 60;
 
 /// Nome della cartella dei rapporti dentro i documenti.
 pub const REPORT_FOLDER: &str = "Assistenza";
+/// Nome esteso nel rapporto PDF.
+pub const NOME_ESTESO: &str = "Technical Equipment Remote Support";
 
 /// Dati di una sessione noti al programma (il resto lo scrive il tecnico).
 #[derive(Debug, Clone, Default)]
@@ -590,6 +592,8 @@ pub fn render(r: &ReportData) -> Result<Vec<u8>, String> {
     // Intestazione: titolo, data e problema.
     l.rect(0.0, 0.0, PAGE_W, 6.0, ACCENT);
     l.text(MARGIN, 11.0, true, ACCENT, "TERS Industry");
+    l.y += 14.0;
+    l.text(MARGIN, 10.0, false, MUTED, NOME_ESTESO);
     l.y += 20.0;
     l.text(MARGIN, 24.0, true, INK, lb.title);
     l.y += 34.0;
@@ -797,8 +801,8 @@ fn draw(
         );
     }
     let footer = format!(
-        "TERS Industry · Technical Equipment Remote Support · {} · {}",
-        r.ctx.customer, r.ctx.machine
+        "TERS Industry · {} · {} · {}",
+        NOME_ESTESO, r.ctx.customer, r.ctx.machine
     );
     for (n, ops) in pages.into_iter().enumerate() {
         let settings =
@@ -957,6 +961,7 @@ mod tests {
             std::fs::write(copy, &pdf).unwrap();
         }
         assert!(pdf.starts_with(b"%PDF-"));
+        assert_eq!(NOME_ESTESO, "Technical Equipment Remote Support");
         // Due immagini (quella mancante si salta), ridotte: il file resta piccolo.
         let images = count(&pdf, b"/Subtype/Image");
         assert!(images >= 2, "{images}");

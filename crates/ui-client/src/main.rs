@@ -541,6 +541,7 @@ async fn session_window(
                 if let Ok(mut s) = sh.lock() {
                     s.ctx = Some(cc.egui_ctx.clone());
                 }
+                ters_industry_ui_common::theme::set_cliente(true);
                 ters_industry_ui_common::theme::apply(&cc.egui_ctx);
                 Ok(Box::new(SessionApp::new(SessionView::new(
                     sh, tx, info, &lang_ui,

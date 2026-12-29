@@ -130,6 +130,7 @@ impl ClientApp {
         ctx: egui::Context,
         busy: Arc<()>,
     ) -> Self {
+        theme::set_cliente(true);
         theme::apply(&ctx);
         let (tx, rx) = channel();
         let (cfg, net, phase) = match cfg.and_then(|c| Net::from_config(&c).map(|n| (c, n))) {

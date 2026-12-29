@@ -4,7 +4,7 @@ Ogni capo scrive un registro di sessione firmato e cifrato e lo tiene sul propri
 
 Il registro contiene gli eventi e il testo dei messaggi, i file con dimensione, durata e SHA-256, la durata della sessione. Durante la sessione se ne salva una copia firmata ogni 10 secondi: togliere la chiave o chiudere il programma non lo fa perdere.
 
-A fine sessione «Termina» sul tecnico apre il modulo del rapporto: problema, causa, soluzione, esito. «Salva rapporto» crea il PDF in `Documenti\Assistenza` sul PC del tecnico e invia i testi al cliente, che crea il suo PDF nella sua lingua, con le immagini della chat. Se la sessione è già chiusa, il modulo resta nel riepilogo, solo sul PC del tecnico.
+Nel rapporto PDF il nome esteso è «Technical Equipment Remote Support». A fine sessione «Termina» sul tecnico apre il modulo del rapporto: problema, causa, soluzione, esito. «Salva rapporto» crea il PDF in `Documenti\Assistenza` sul PC del tecnico e invia i testi al cliente, che crea il suo PDF nella sua lingua, con le immagini della chat. Se la sessione è già chiusa, il modulo resta nel riepilogo, solo sul PC del tecnico.
 
 Il registro eventi del centralino (chi ha fatto login, Accetta, console) è distinto: catena di hash, firme periodiche, consultabile dalla console. Su Unix la chiave delle firme (`firme-registro.key`) resta leggibile solo dal proprietario (`0600`).
 
@@ -34,7 +34,7 @@ La prova a vista del PDF su Windows resta a Dima.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `66a2642c3adab3f9561eba102678bdbb20bcd8b2e0bc31cf8b4c445f666d2a34`
+- Impronta dei sorgenti: `6a3d7c6fa668668b42a630fe005d1bef00ade046a9fb53f7874e79e38c893e5d`
 - Sorgenti: `crates/ui-common/src/report.rs`, `crates/ca-tool`, `crates/server`
 - Programmi: `ters-industry-ca-tool`, `ters-industry-server`
 

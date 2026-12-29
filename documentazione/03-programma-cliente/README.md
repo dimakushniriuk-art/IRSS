@@ -6,7 +6,7 @@ Il programma usa il servizio solo se è installato e il tubo risponde. Senza ser
 
 Impostazioni in `ters-industry-cliente.cfg` (centralino, certificato, radice, revoche, cartella file, `lingua-ui` = `it` o `en`). I comandi `qr` e `attendi` restano per le prove fino alla fase di pulizia. Il comando `collega` prova lo stesso collegamento da terminale.
 
-La finestra si può mettere in italiano o in inglese dal selettore in alto. Ogni pagina resta nel riquadro: si scorre se la finestra è bassa o stretta. La pagina del codice mostra il codice a gruppi, il tempo, la macchina e le icone per copiare e per un codice nuovo. Il QR del telefono resta, un invito per ogni collegamento, e non autorizza il tecnico.
+La finestra si può mettere in italiano o in inglese dal selettore in alto. Ogni pagina resta nel riquadro: si scorre se la finestra è bassa o stretta. La pagina del codice mostra il codice grande, a gruppi di 4, il tempo, la macchina e le icone per copiare e per un codice nuovo. Il programma del cliente usa il blu `#1F78F0`. Il QR del telefono resta, un invito per ogni collegamento, e non autorizza il tecnico.
 
 ## Passi
 
@@ -16,7 +16,7 @@ La finestra si può mettere in italiano o in inglese dal selettore in alto. Ogni
 4. Sessione: una piccola barra resta in primo piano, spostabile e non riducibile a icona, con il nome del tecnico, **REC** quando registra e **End**. End, combinazione e stop mandano anche «Ferma» al servizio, se il tubo risponde. Se un tecnico registra, **REC** resta per tutta la durata, anche sullo schermo oscurato. La conferma vale solo se la barra è davvero mostrata. REC compare prima del primo fotogramma registrato e sparisce solo a registrazione finita. Mouse e tastiera partono accesi solo se il consenso li ha concessi. Non c’è una seconda abilitazione. Il cliente può bloccarli dopo. Appena il tecnico entra, la chat comune (`ChatWindow`) sta in una colonna a destra, aperta. **Hide** la riduce a una striscia con il pulsante della chat. Subito dopo nasce un codice di invito nuovo, mandato solo sul canale cifrato. Un secondo tecnico entra senza un nuovo clic del cliente: compare l’avviso con il suo nome e riceve al massimo i permessi già dati. L’elenco mostra i collegati. Oscuramento e blocco del mouse locale richiedono il consenso completo.
 5. Riepilogo a fine sessione.
 
-Togliere la chiave del cliente chiude tutto, telefono e invitati compresi, entro 1 secondo. Il PC del cliente verifica da solo chiave e certificato, senza fidarsi del centralino. Il cliente può staccare il telefono sempre, anche con il mouse locale bloccato: vale solo un clic o un tasto di chi è davanti alla macchina. **End** resta visibile anche sullo schermo nero e chiude subito, senza domande. Il blocco di mouse e tastiera del tecnico vale anche con la coda piena. Lo stop spegne insieme oscuramento, blocco, tasti, video e file. Con mouse locale bloccato conta il rettangolo di End sulla barra di sessione. `resume-secs` in `ters-industry-cliente.cfg` regola la ripresa dopo una caduta di rete (predefinito 120, da 30 a 600). La combinazione Ctrl+Maiusc+F12 tenuta per 2 secondi (`stop-hold-ms` in `ters-industry-cliente.cfg`) chiude allo stesso modo, anche con tastiera bloccata. Un clic o una combinazione inviati dal tecnico non chiudono. Con mouse locale bloccato, il mouse fisico può ancora raggiungere End.
+Togliere la chiave del cliente chiude tutto, telefono e invitati compresi, entro 1 secondo. Il PC del cliente verifica da solo chiave e certificato, senza fidarsi del centralino. Il cliente può staccare il telefono sempre, anche con il mouse locale bloccato: vale solo un clic o un tasto di chi è davanti alla macchina. **Termina** sta in alto, con testo intero e alto almeno 48 punti. Resta visibile anche sullo schermo nero, insieme al nome del tecnico e alla combinazione di stop, e chiude subito, senza domande. Il blocco di mouse e tastiera del tecnico vale anche con la coda piena. Lo stop spegne insieme oscuramento, blocco, tasti, video e file. Con mouse locale bloccato conta il rettangolo di End sulla barra di sessione. `resume-secs` in `ters-industry-cliente.cfg` regola la ripresa dopo una caduta di rete (predefinito 120, da 30 a 600). La combinazione Ctrl+Maiusc+F12 tenuta per 2 secondi (`stop-hold-ms` in `ters-industry-cliente.cfg`) chiude allo stesso modo, anche con tastiera bloccata. Un clic o una combinazione inviati dal tecnico non chiudono. Con mouse locale bloccato, il mouse fisico può ancora raggiungere End.
 
 ## Schermate
 
@@ -36,7 +36,7 @@ Togliere la chiave del cliente chiude tutto, telefono e invitati compresi, entro
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `7d5f716b8d1b4c76e40eb3683690fdffa3a5a645f31ecd91c5a5f312a41d7e4c`
+- Impronta dei sorgenti: `c16c2185df28f8662e567ae229e344e8cad899c549db877325a98ba99c03b727`
 - Sorgenti: `crates/ui-client`
 - Programmi: `ters-industry-client`
 

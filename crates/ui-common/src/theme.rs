@@ -7,6 +7,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use egui::{Color32, CornerRadius, Stroke, Visuals};
 
 static DARK: AtomicBool = AtomicBool::new(false);
+/// 0 tecnico (nero), 1 cliente (blu `#1F78F0`).
+static RUOLO: AtomicBool = AtomicBool::new(false);
 
 /// Tema scuro attivo.
 pub fn is_dark() -> bool {
@@ -72,9 +74,18 @@ pub fn text() -> Color32 {
 pub fn muted() -> Color32 {
     pair(rgb(0x67, 0x67, 0x67), rgb(0xB4, 0xB4, 0xB4))
 }
-/// Azione principale: inchiostro sul chiaro, chiaro sullo scuro.
+/// Imposta il colore del programma: tecnico nero, cliente blu.
+pub fn set_cliente(cliente: bool) {
+    RUOLO.store(cliente, Ordering::Relaxed);
+}
+
+/// Azione principale: tecnico nero, cliente blu `#1F78F0`.
 pub fn accent() -> Color32 {
-    text()
+    if RUOLO.load(Ordering::Relaxed) {
+        rgb(0x1F, 0x78, 0xF0)
+    } else {
+        text()
+    }
 }
 /// Testo sopra l'azione principale.
 pub fn on_accent() -> Color32 {
@@ -542,5 +553,10 @@ mod tests {
         assert_eq!(danger_color(), rgb(0xC5, 0x2E, 0x32));
         assert_eq!(on_fill(accent()), Color32::WHITE);
         assert_eq!(on_fill(ok()), Color32::WHITE);
+        set_cliente(false);
+        assert_eq!(accent(), text());
+        set_cliente(true);
+        assert_eq!(accent(), rgb(0x1F, 0x78, 0xF0));
+        set_cliente(false);
     }
 }

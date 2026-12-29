@@ -458,6 +458,7 @@ fn windowed(
         options,
         Box::new(move |cc| {
             cc.egui_ctx.set_fonts(fonts);
+            ters_industry_ui_common::theme::set_cliente(false);
             ters_industry_ui_common::theme::apply(&cc.egui_ctx);
             if let Ok(mut s) = shared.lock() {
                 s.ctx = Some(cc.egui_ctx.clone());
