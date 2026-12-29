@@ -714,9 +714,15 @@ impl TechApp {
             rejoin,
             Some(id.clone()),
         );
+        let release = self
+            .cfg
+            .as_ref()
+            .map(|c| c.rilascia.clone())
+            .unwrap_or_else(|| "ctrl+shift+f9".into());
         let mut viewer = Viewer::new(running.shared, running.out, info.clone(), running.link)
             .with_recorder(rec.clone())
             .with_save_dir(files_dir.clone())
+            .with_release(&release)
             .with_phone(crate::cellulare::PhoneLink {
                 rt: self.rt.clone(),
                 client: client.clone(),

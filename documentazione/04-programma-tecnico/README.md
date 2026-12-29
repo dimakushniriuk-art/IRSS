@@ -10,7 +10,7 @@ La finestra si può mettere in italiano o in inglese dal selettore in alto. Sott
 
 La barra sta sopra lo schermo e non lo copre: il riquadro del video parte sotto. Restano sempre destinazione, stato, **Release** ed **End**. Sotto i 900 px, o con Ctrl+Maiusc+B, la barra è compatta: le altre azioni stanno in **More**. Nella barra intera i gruppi sono: pausa video, occhio, lucchetto (blocco mouse locale) e cartella; poi il pulsante **REC** (fotocamera e scritta insieme); poi schermo con nome e risoluzione, zoom a passi, scala, **Reset view**, Adatta, Riempi e 1:1; poi la penna per i segni sullo schermo; poi chat, telefono e invio file; infine **End**. Ogni icona ha bordo anche da spenta. Se i file non sono concessi, la cartella resta visibile in grigio. REC registra ciò che il tecnico vede, anche a schermo fermo o in pausa, e salva da sola un file WebM (VP8) nella cartella dei file ricevuti; un secondo clic ferma e salva. Il tecnico non chiede il permesso: la registrazione parte solo dopo che il PC del cliente conferma di mostrare REC, e si ferma se quella conferma si perde. La durata del file segue il tempo vero. Non ci sono ricerca né testi di sicurezza. I segni (freccia, rettangolo, ellisse, tratto, testo, passo numerato, quattro colori, annulla, cancella) restano solo sulla finestra del tecnico: non viaggiano sul canale e non arrivano al cliente. Mentre si disegna, il mouse resta su questo PC.
 
-Con un clic sullo schermo la tastiera va alla macchina, compresi Tab, Spazio, Invio, Esc, Ctrl e il tasto Windows. La combinazione Ctrl+Maiusc+F12 non parte verso la macchina. Dopo il consenso completo il pulsante **Ctrl+Alt+Canc** chiede al servizio di inviare la sequenza. Se la politica di Windows lo vieta, compare un avviso e nient'altro. Il pulsante **Riavvio / Restart** vale solo dopo il consenso completo. La ripresa è una sola, entro 10 minuti, con la stessa chiave macchina e solo per quel tecnico. Se la finestra perde il fuoco, i tasti premuti si rilasciano.
+La barra dice sempre dove vanno i tasti: **You can control** e **Keys: this PC** se il cliente ha concesso mouse e tastiera ma si scrive ancora in locale; **You are controlling** e **Keys: customer** dopo un clic sullo schermo; **Colleague controlling** se il comando è di un collega; **View only** senza permesso. **Release** e Ctrl+Maiusc+F9 riportano mouse e tastiera a questo PC. La scorciatoia si cambia con `rilascia` in `ters-industry-tecnico.cfg`. Con un clic sullo schermo la tastiera va alla macchina, compresi Tab, Spazio, Invio, Esc, Ctrl e il tasto Windows. La combinazione Ctrl+Maiusc+F12 non parte verso la macchina. Dopo il consenso completo il pulsante **Ctrl+Alt+Canc** chiede al servizio di inviare la sequenza. Se la politica di Windows lo vieta, compare un avviso e nient'altro. Il pulsante **Riavvio / Restart** vale solo dopo il consenso completo. La ripresa è una sola, entro 10 minuti, con la stessa chiave macchina e solo per quel tecnico. Se la finestra perde il fuoco, i tasti premuti si rilasciano.
 
 Dopo il consenso, mouse e tastiera concessi partono accesi. «Ask for control» serve solo se il cliente li ha bloccati dopo. Oscuramento e blocco del mouse locale restano spenti se il consenso non è completo. Se il tecnico annulla l’attesa, la richiesta si chiude e non resta aperta per un consenso tardivo. Se Annulla e Consenti arrivano insieme, vince Annulla.
 
@@ -45,6 +45,10 @@ A 800 px la barra compatta lascia visibile il bordo alto dello schermo remoto:
 
 ![Barra compatta](barra-compatta.png)
 
+Durante il controllo la barra dice che i tasti vanno al cliente:
+
+![Stato del controllo](stato-controllo.png)
+
 Codice di invito nella colonna della chat, dopo il primo collegamento:
 
 ![Codice di invito](05-codice-invito.png)
@@ -69,7 +73,7 @@ Segni sullo schermo del tecnico (restano su questo PC):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `d78199d7074af42d10cba3b187cd5be149b47289366e812ea7151696e5b5ede2`
+- Impronta dei sorgenti: `aaf2dfef0b7f38a70f82da59b68defcedcd4393b118477fba9f9838aa83930e3`
 - Sorgenti: `crates/ui-tech`
 - Programmi: `ters-industry-technician`
 

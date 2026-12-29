@@ -39,6 +39,8 @@ pub struct Config {
     pub proxy: Option<String>,
     /// Secondi per riprendere la sessione dopo una caduta di rete.
     pub resume_secs: u64,
+    /// Scorciatoia locale che rilascia mouse e tastiera. Predefinita: ctrl+shift+f9.
+    pub rilascia: String,
 }
 
 impl Config {
@@ -77,7 +79,7 @@ impl Config {
                 .split_once('=')
                 .ok_or_else(|| format!("line {}: missing «=»", n + 1))?;
             let (k, v) = (k.trim().to_lowercase(), v.trim().to_string());
-            const KEYS: [&str; 13] = [
+            const KEYS: [&str; 14] = [
                 "server",
                 "cert-server",
                 "radice",
@@ -91,6 +93,7 @@ impl Config {
                 "chiave",
                 "proxy",
                 "resume-secs",
+                "rilascia",
             ];
             if !KEYS.contains(&k.as_str()) {
                 return Err(format!("line {}: unknown key «{k}»", n + 1));
@@ -141,6 +144,13 @@ impl Config {
                     .filter(|n| (30..=600).contains(n))
                     .ok_or_else(|| "«resume-secs»: write 30 to 600".to_string())?,
             },
+            rilascia: match get.get("rilascia") {
+                None => "ctrl+shift+f9".into(),
+                Some(v) => {
+                    scorciatoia(v)?;
+                    v.to_ascii_lowercase()
+                }
+            },
         })
     }
 
@@ -156,6 +166,50 @@ impl Config {
             .clone()
             .unwrap_or_else(ters_industry_ui_common::report::documents_folder)
     }
+}
+
+/// Scorciatoia `ctrl+shift+f9`: ctrl, shift, alt e nome del tasto.
+pub fn scorciatoia(text: &str) -> Result<(bool, bool, bool, String), String> {
+    let mut ctrl = false;
+    let mut shift = false;
+    let mut alt = false;
+    let mut key = None;
+    for part in text.split('+') {
+        let p = part.trim().to_ascii_lowercase();
+        if p.is_empty() {
+            return Err("«rilascia»: write a shortcut such as ctrl+shift+f9".into());
+        }
+        match p.as_str() {
+            "ctrl" | "control" => ctrl = true,
+            "shift" => shift = true,
+            "alt" => alt = true,
+            other => {
+                if key.is_some() {
+                    return Err("«rilascia»: one key only".into());
+                }
+                if !tasto_noto(other) {
+                    return Err(format!("«rilascia»: unknown key «{other}»"));
+                }
+                key = Some(if other == "esc" {
+                    "escape".into()
+                } else {
+                    other.to_string()
+                });
+            }
+        }
+    }
+    let key = key.ok_or_else(|| "«rilascia»: missing key".to_string())?;
+    if !ctrl && !alt && !shift {
+        return Err("«rilascia»: add ctrl, shift or alt".into());
+    }
+    Ok((ctrl, shift, alt, key))
+}
+
+fn tasto_noto(name: &str) -> bool {
+    matches!(
+        name,
+        "escape" | "esc" | "backspace" | "pause" | "f8" | "f9" | "f10"
+    ) || (name.len() == 1 && name.chars().all(|c| c.is_ascii_alphabetic()))
 }
 
 /// `TERS-Industry-ricevuti` nella cartella dell'utente.
@@ -183,6 +237,11 @@ mod tests {
         assert_eq!(c.lingua_ui, "en");
         assert_eq!(c.chiave, None);
         assert_eq!(c.resume_secs, 120);
+        assert_eq!(c.rilascia, "ctrl+shift+f9");
+        let custom =
+            Config::parse(&format!("{BASE}rilascia = Ctrl+Alt+F10\n"), Path::new("/b")).unwrap();
+        assert_eq!(custom.rilascia, "ctrl+alt+f10");
+        assert!(scorciatoia("escape").is_err());
     }
 
     #[test]

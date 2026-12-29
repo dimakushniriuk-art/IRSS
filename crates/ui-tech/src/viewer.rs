@@ -186,6 +186,8 @@ pub struct Viewer {
     bar_manual: bool,
     /// In barra compatta, Altro mostra le azioni rare.
     bar_more: bool,
+    /// Scorciatoia locale che rilascia il controllo.
+    release_shortcut: (bool, bool, bool, egui::Key),
     /// Alto del riquadro centrale, dove parte la barra.
     page_top: f32,
     /// Annotazione locale sullo schermo del tecnico.
@@ -319,6 +321,7 @@ impl Viewer {
             bar_compact: false,
             bar_manual: false,
             bar_more: false,
+            release_shortcut: (true, true, false, egui::Key::F9),
             page_top: 0.0,
             annotate: false,
             marks: Vec::new(),
@@ -387,6 +390,28 @@ impl Viewer {
     /// funzionare anche mentre si comanda.
     pub fn take_keys(&mut self, raw: &mut egui::RawInput) {
         self.captured = None;
+        let (ctrl, shift, alt, key) = self.release_shortcut;
+        let release = raw.events.iter().any(|ev| {
+            matches!(
+                ev,
+                egui::Event::Key {
+                    key: k,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } if *k == key && modifiers.ctrl == ctrl && modifiers.shift == shift && modifiers.alt == alt
+            )
+        });
+        if release {
+            self.take_back();
+            raw.events.retain(|ev| {
+                !matches!(
+                    ev,
+                    egui::Event::Key { key: k, .. } if *k == key
+                ) && !matches!(ev, egui::Event::Text(_))
+            });
+            return;
+        }
         if !self.remote_focus || self.confirm_end {
             return;
         }
@@ -439,6 +464,16 @@ impl Viewer {
     /// Cartella di salvataggio automatico di screenshot e registrazioni.
     pub fn with_save_dir(mut self, dir: std::path::PathBuf) -> Self {
         self.save_dir = dir;
+        self
+    }
+
+    /// Scorciatoia locale per rilasciare mouse e tastiera.
+    pub fn with_release(mut self, text: &str) -> Self {
+        if let Ok((ctrl, shift, alt, name)) = crate::config::scorciatoia(text)
+            && let Some(key) = tasto_rilascio(&name)
+        {
+            self.release_shortcut = (ctrl, shift, alt, key);
+        }
         self
     }
 
@@ -2018,16 +2053,29 @@ impl Viewer {
                                     resp
                                 }
                             };
-                            let command = self.shared.lock().ok().is_some_and(|s| {
-                                s.party
-                                    .as_ref()
-                                    .map(|p| p.commander.as_deref() == Some(s.me.as_str()))
-                                    .unwrap_or(self.control_on)
+                            let colleague = self.shared.lock().ok().is_some_and(|s| {
+                                s.party.as_ref().is_some_and(|p| {
+                                    p.commander.as_deref().is_some_and(|c| c != s.me.as_str())
+                                })
                             });
+                            let (state, keys_to) = stato_tasti(
+                                self.control_on || may,
+                                colleague,
+                                self.remote_focus,
+                            );
                             ui.label(
-                                egui::RichText::new(if command { "Command" } else { "View only" })
+                                egui::RichText::new(state)
                                     .small()
-                                    .color(if command { theme::ACCENT() } else { theme::MUTED() }),
+                                    .color(if self.remote_focus {
+                                        theme::ACCENT()
+                                    } else {
+                                        theme::MUTED()
+                                    }),
+                            );
+                            ui.label(
+                                egui::RichText::new(keys_to)
+                                    .small()
+                                    .color(theme::MUTED()),
                             );
                             let release = egui::Button::new(
                                 ters_industry_ui_common::bold("Release", 13.0),
@@ -2038,7 +2086,7 @@ impl Viewer {
                             .min_size(egui::vec2(0.0, 40.0));
                             if ui
                                 .add_enabled(self.remote_focus || self.control_on, release)
-                                .on_hover_text("Returns mouse and keyboard to this PC")
+                                .on_hover_text("Returns mouse and keyboard to this PC. Ctrl+Shift+F9 does the same")
                                 .clicked()
                             {
                                 self.take_back();
@@ -2890,6 +2938,32 @@ fn schermo_dopo_distacco(
         .or_else(|| monitors.first())
 }
 
+fn tasto_rilascio(name: &str) -> Option<egui::Key> {
+    Some(match name {
+        "escape" => egui::Key::Escape,
+        "backspace" => egui::Key::Backspace,
+        "pause" => egui::Key::Pause,
+        "f8" => egui::Key::F8,
+        "f9" => egui::Key::F9,
+        "f10" => egui::Key::F10,
+        other if other.len() == 1 => egui::Key::from_name(&other.to_ascii_uppercase())?,
+        _ => return None,
+    })
+}
+
+/// Stato del controllo e destinazione dei tasti.
+fn stato_tasti(may: bool, colleague: bool, remote_focus: bool) -> (&'static str, &'static str) {
+    if remote_focus && may {
+        ("You are controlling", "Keys: customer")
+    } else if colleague && !may {
+        ("Colleague controlling", "Keys: this PC")
+    } else if may {
+        ("You can control", "Keys: this PC")
+    } else {
+        ("View only", "Keys: this PC")
+    }
+}
+
 /// Punto sull'immagine, oppure niente se cade nella banda.
 #[cfg(test)]
 fn punto_immagine(p: egui::Pos2, image: egui::Rect) -> Option<[f32; 2]> {
@@ -3142,6 +3216,61 @@ mod tests {
                 }
             ]
         );
+    }
+
+    #[test]
+    fn stato_distingue_fuoco_e_permesso() {
+        assert_eq!(
+            stato_tasti(true, false, false),
+            ("You can control", "Keys: this PC")
+        );
+        assert_eq!(
+            stato_tasti(true, false, true),
+            ("You are controlling", "Keys: customer")
+        );
+        assert_eq!(
+            stato_tasti(false, true, false),
+            ("Colleague controlling", "Keys: this PC")
+        );
+        assert_eq!(
+            stato_tasti(false, false, false),
+            ("View only", "Keys: this PC")
+        );
+        // Il permesso da solo non dice che si sta controllando.
+        assert_ne!(stato_tasti(true, false, false).0, "You are controlling");
+    }
+
+    #[test]
+    fn la_scorciatoia_rilascia_e_non_arriva_alla_macchina() {
+        let (mut v, mut rx) = viewer();
+        v.remote_focus = true;
+        let mut r = egui::RawInput {
+            events: vec![key(
+                egui::Key::F9,
+                egui::Modifiers {
+                    shift: true,
+                    ctrl: true,
+                    command: true,
+                    ..Default::default()
+                },
+            )],
+            ..Default::default()
+        };
+        v.take_keys(&mut r);
+        assert!(!v.remote_focus);
+        assert!(r.events.is_empty());
+        assert!(v.captured.is_none());
+        assert!(inputs(&mut rx).is_empty());
+        // Senza i modificatori F9 resta un tasto della macchina.
+        v.remote_focus = true;
+        let mut other = egui::RawInput {
+            events: vec![key(egui::Key::F9, egui::Modifiers::NONE)],
+            ..Default::default()
+        };
+        v.take_keys(&mut other);
+        assert!(v.remote_focus);
+        assert!(other.events.is_empty());
+        assert_eq!(v.captured.as_ref().map(Vec::len), Some(1));
     }
 
     #[test]
