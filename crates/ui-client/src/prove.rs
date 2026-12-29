@@ -1423,8 +1423,12 @@ async fn rete_assente_trenta_secondi_riprende_senza_comandi_vecchi() {
     attendi_schermo(&mut ev).await;
     muovi_e_passa(&out, 120).await;
     // La rete manca 30 secondi: il comando di quel momento non deve tornare.
+    // abort() taglia il canale senza saluto. drop(out) farebbe vedere al
+    // tecnico la coda chiusa e manderebbe Close «terminata dall'utente»:
+    // la macchina chiuderebbe la sessione (closed) e il rientro sarebbe
+    // JoinDenied, anche se first e joined sono ancora veri.
     tecnico.abort();
-    drop(out);
+    let _ = tecnico.await;
     tokio::time::sleep(Duration::from_secs(30)).await;
     tokio::time::sleep(Duration::from_millis(1200)).await;
     assert!(
