@@ -12,26 +12,24 @@ use windows::Win32::Security::Authorization::{
 };
 use windows::Win32::Security::{
     ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, ACL_SIZE_INFORMATION, AclSizeInformation,
-    CreateWellKnownSid, DACL_SECURITY_INFORMATION, EqualSid, GetAce, GetAclInformation,
-    GetSecurityDescriptorDacl, GetTokenInformation, LookupAccountNameW, PSECURITY_DESCRIPTOR, PSID,
-    SECURITY_ATTRIBUTES, SidTypeUnknown, TOKEN_QUERY, TOKEN_USER, TokenUser, WELL_KNOWN_SID_TYPE,
-    WinAuthenticatedUserSid, WinBuiltinUsersSid, WinWorldSid,
+    DACL_SECURITY_INFORMATION, GetAce, GetAclInformation, GetSecurityDescriptorDacl,
+    GetTokenInformation, LookupAccountNameW, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES,
+    SidTypeUnknown, TOKEN_QUERY, TOKEN_USER, TokenUser,
 };
+use windows::Win32::Security::{RevertToSelf, TOKEN_QUERY as TOKEN_QUERY_SEC, TokenSessionId};
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAGS_AND_ATTRIBUTES, FILE_GENERIC_READ,
     FILE_GENERIC_WRITE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING, PIPE_ACCESS_DUPLEX,
-    ReadFile, SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT, WriteFile,
+    ReadFile, SECURITY_IMPERSONATION, SECURITY_SQOS_PRESENT, WriteFile,
 };
 use windows::Win32::System::Pipes::{
-    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeClientProcessId,
+    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, ImpersonateNamedPipeClient,
     PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT, PeekNamedPipe,
     WaitNamedPipeW,
 };
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
-use windows::Win32::System::Threading::{
-    GetCurrentProcess, GetCurrentProcessId, OpenProcess, OpenProcessToken,
-    PROCESS_QUERY_LIMITED_INFORMATION,
-};
+use windows::Win32::System::Threading::{GetCurrentProcess, GetCurrentProcessId, OpenProcessToken};
+use windows::Win32::System::Threading::{GetCurrentThread, OpenThreadToken};
 use windows::core::{PCWSTR, PWSTR};
 
 fn wide(s: &str) -> Vec<u16> {
@@ -198,15 +196,15 @@ impl Tubo {
         }
     }
 
-    /// Identità del client, letta dal token Windows. Mai dal messaggio.
+    /// Identità del client dal token impersonato sul tubo. Mai dal PID né dal messaggio.
     pub fn identita_cliente(&self) -> Result<super::Identita, NtError> {
-        let mut pid = 0u32;
-        // SAFETY: pipe server già connesso.
-        unsafe {
-            GetNamedPipeClientProcessId(self.handle, &mut pid)
-                .map_err(|e| NtError::Windows(e.to_string()))?;
-        }
-        identita_da_pid(pid)
+        // SAFETY: tubo server già connesso; l'impersonazione si chiude con RevertToSelf.
+        unsafe { ImpersonateNamedPipeClient(self.handle) }
+            .map_err(|e| NtError::Windows(e.to_string()))?;
+        let esito = identita_da_token_impersonato();
+        // SAFETY: ripristina il token del thread dopo l'impersonazione.
+        let _ = unsafe { RevertToSelf() };
+        esito
     }
 
     /// Byte già nel tubo, senza leggere. Serve a non bloccare in lettura.
@@ -323,7 +321,7 @@ pub fn tubo_presente(nome: &str) -> bool {
 /// Apre il tubo limitando l'impersonazione a Identification.
 pub fn connetti_tubo(nome: &str) -> Result<Tubo, NtError> {
     let w = wide(nome);
-    let flags = FILE_FLAGS_AND_ATTRIBUTES(SECURITY_SQOS_PRESENT.0 | SECURITY_IDENTIFICATION.0);
+    let flags = FILE_FLAGS_AND_ATTRIBUTES(SECURITY_SQOS_PRESENT.0 | SECURITY_IMPERSONATION.0);
     // SAFETY: `w` NUL-terminato; CreateFileW su un named pipe esistente. L'handle passa a `Tubo`.
     let h = unsafe {
         CreateFileW(
@@ -343,6 +341,11 @@ pub fn connetti_tubo(nome: &str) -> Result<Tubo, NtError> {
     Ok(Tubo { handle: h })
 }
 
+fn buffer_token(n: u32) -> Vec<u64> {
+    let parole = (n as usize).div_ceil(std::mem::size_of::<u64>()).max(1);
+    vec![0u64; parole]
+}
+
 fn sid_da_token(token: HANDLE) -> Result<String, NtError> {
     let mut n = 0u32;
     // SAFETY: prima chiamata per la lunghezza di TokenUser.
@@ -350,31 +353,42 @@ fn sid_da_token(token: HANDLE) -> Result<String, NtError> {
     if n == 0 {
         return Err(NtError::Windows("TokenUser assente".into()));
     }
-    let mut buf = vec![0u8; n as usize];
-    // SAFETY: `buf` ha la lunghezza dichiarata da GetTokenInformation.
+    let mut buf = buffer_token(n);
+    // SAFETY: `buf` è allineato e ha almeno la lunghezza dichiarata da GetTokenInformation.
     unsafe {
         GetTokenInformation(token, TokenUser, Some(buf.as_mut_ptr().cast()), n, &mut n)
             .map_err(|e| NtError::Windows(e.to_string()))?;
     }
-    // SAFETY: `buf` contiene TOKEN_USER scritto dal kernel.
-    let user = unsafe { &*(buf.as_ptr() as *const TOKEN_USER) };
+    // SAFETY: `buf` allineato contiene TOKEN_USER scritto dal kernel.
+    let user = unsafe { &*buf.as_ptr().cast::<TOKEN_USER>() };
     sid_a_stringa(user.User.Sid)
 }
 
-fn identita_da_pid(pid: u32) -> Result<super::Identita, NtError> {
-    // SAFETY: OpenProcess su un PID ottenuto dal tubo; handle chiuso sotto.
-    let proc = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }
-        .map_err(|e| NtError::Windows(e.to_string()))?;
-    let mut token = HANDLE::default();
-    // SAFETY: `proc` è un processo aperto; `token` riceve l'handle del token.
-    let aperto = unsafe { OpenProcessToken(proc, TOKEN_QUERY, &mut token) };
-    // SAFETY: `proc` è stato aperto da OpenProcess.
+fn sessione_da_token(token: HANDLE) -> Result<u32, NtError> {
+    let mut sessione = 0u32;
+    let mut n = 0u32;
+    // SAFETY: TokenSessionId è un u32; il buffer è allineato.
     unsafe {
-        let _ = CloseHandle(proc);
+        GetTokenInformation(
+            token,
+            TokenSessionId,
+            Some((&mut sessione as *mut u32).cast()),
+            std::mem::size_of::<u32>() as u32,
+            &mut n,
+        )
+        .map_err(|e| NtError::Windows(e.to_string()))?;
     }
+    Ok(sessione)
+}
+
+fn identita_da_token_impersonato() -> Result<super::Identita, NtError> {
+    let mut token = HANDLE::default();
+    // SAFETY: GetCurrentThread è uno pseudo-handle; il thread è impersonato.
+    let aperto = unsafe { OpenThreadToken(GetCurrentThread(), TOKEN_QUERY_SEC, true, &mut token) };
     aperto.map_err(|e| NtError::Windows(e.to_string()))?;
     let sid = sid_da_token(token);
-    // SAFETY: `token` è stato aperto da OpenProcessToken.
+    let sessione = sessione_da_token(token);
+    // SAFETY: token aperto da OpenThreadToken.
     unsafe {
         let _ = CloseHandle(token);
     }
@@ -385,12 +399,7 @@ fn identita_da_pid(pid: u32) -> Result<super::Identita, NtError> {
     if sid_rete().ok().as_deref() == Some(sid.as_str()) {
         return Ok(super::Identita::Rete);
     }
-    let mut sessione = 0u32;
-    // SAFETY: ProcessIdToSessionId sul PID del client.
-    unsafe {
-        ProcessIdToSessionId(pid, &mut sessione).map_err(|e| NtError::Windows(e.to_string()))?;
-    }
-    if sessione != 0 {
+    if sessione? != 0 {
         Ok(super::Identita::Cliente)
     } else {
         Ok(super::Identita::Sconosciuto)
@@ -474,28 +483,7 @@ pub fn in_program_files(path: &Path) -> bool {
     false
 }
 
-fn sid_noto(tipo: WELL_KNOWN_SID_TYPE) -> Result<Vec<u8>, NtError> {
-    let mut n = 0u32;
-    // SAFETY: prima chiamata con SID nullo per ottenere la lunghezza.
-    let _ = unsafe { CreateWellKnownSid(tipo, None, None, &mut n) };
-    if n == 0 {
-        return Err(NtError::Windows("SID noto assente".into()));
-    }
-    let mut buf = vec![0u8; n as usize];
-    // SAFETY: `buf` ha la lunghezza dichiarata da CreateWellKnownSid.
-    unsafe {
-        CreateWellKnownSid(tipo, None, Some(PSID(buf.as_mut_ptr().cast())), &mut n)
-            .map_err(|e| NtError::Windows(e.to_string()))?;
-    }
-    Ok(buf)
-}
-
-fn sid_uguale(a: PSID, noto: &[u8]) -> bool {
-    // SAFETY: `a` viene da un ACE valido; `noto` è un SID creato da CreateWellKnownSid.
-    unsafe { EqualSid(a, PSID(noto.as_ptr() as *mut _)).is_ok() }
-}
-
-/// Vero se Everyone, Users o Authenticated Users possono scrivere il percorso.
+/// Vero se qualcuno oltre SYSTEM, Administrators e TrustedInstaller può scrivere.
 pub fn scrivibile_da_utenti(path: &Path) -> Result<bool, NtError> {
     let w = wide(&path.to_string_lossy());
     let mut psd = PSECURITY_DESCRIPTOR::default();
@@ -538,9 +526,6 @@ pub fn scrivibile_da_utenti(path: &Path) -> Result<bool, NtError> {
         )
         .map_err(|e| NtError::Windows(e.to_string()))?;
     }
-    let everyone = sid_noto(WinWorldSid)?;
-    let users = sid_noto(WinBuiltinUsersSid)?;
-    let auth = sid_noto(WinAuthenticatedUserSid)?;
     for i in 0..info.AceCount {
         let mut ace: *mut core::ffi::c_void = std::ptr::null_mut();
         // SAFETY: indice nell'intervallo AceCount della DACL viva.
@@ -564,7 +549,11 @@ pub fn scrivibile_da_utenti(path: &Path) -> Result<bool, NtError> {
             continue;
         }
         let sid = PSID(std::ptr::addr_of!(allowed.SidStart) as *mut _);
-        if sid_uguale(sid, &everyone) || sid_uguale(sid, &users) || sid_uguale(sid, &auth) {
+        let testo = sid_a_stringa(sid)?;
+        if testo != "S-1-5-18"
+            && testo != "S-1-5-32-544"
+            && testo != "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"
+        {
             return Ok(true);
         }
     }

@@ -74,12 +74,12 @@ fn esegui_consenti(nome: &str) -> bool {
     if !ters_industry_sessione_nt::usb_macchina_presente(usb.as_deref()) {
         return false;
     }
-    let Ok((pid, handle)) = ters_industry_sessione_nt::lancia_consenti_alto(&exe, nome) else {
+    let Ok((pid, processo)) = ters_industry_sessione_nt::lancia_consenti_alto(&exe, nome) else {
         return false;
     };
     crate::set_consenti_pid(pid);
     let alta = ters_industry_sessione_nt::integrita_alta(pid).unwrap_or(false);
-    let code = ters_industry_sessione_nt::attendi_processo(handle).unwrap_or(1);
+    let code = ters_industry_sessione_nt::attendi_processo(processo).unwrap_or(1);
     if crate::stop_chiesto() {
         return false;
     }

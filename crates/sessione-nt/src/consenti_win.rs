@@ -77,8 +77,9 @@ pub fn integrita_alta(pid: u32) -> Result<bool, NtError> {
         }
         return Err(NtError::Windows("TokenIntegrityLevel assente".into()));
     }
-    let mut buf = vec![0u8; n as usize];
-    // SAFETY: `buf` ha la lunghezza dichiarata.
+    let parole = (n as usize).div_ceil(std::mem::size_of::<u64>()).max(1);
+    let mut buf = vec![0u64; parole];
+    // SAFETY: `buf` è allineato e ha almeno la lunghezza dichiarata.
     let letto = unsafe {
         GetTokenInformation(
             token,
@@ -93,8 +94,8 @@ pub fn integrita_alta(pid: u32) -> Result<bool, NtError> {
         let _ = CloseHandle(token);
     }
     letto.map_err(|e| NtError::Windows(e.to_string()))?;
-    // SAFETY: `buf` contiene TOKEN_MANDATORY_LABEL scritto da GetTokenInformation.
-    let label = unsafe { &*(buf.as_ptr() as *const TOKEN_MANDATORY_LABEL) };
+    // SAFETY: `buf` allineato contiene TOKEN_MANDATORY_LABEL scritto da GetTokenInformation.
+    let label = unsafe { &*buf.as_ptr().cast::<TOKEN_MANDATORY_LABEL>() };
     let sid = label.Label.Sid;
     if sid.is_invalid() {
         return Ok(false);
@@ -372,8 +373,26 @@ fn imposta_integrita_alta(token: HANDLE) -> Result<(), NtError> {
     esito.map_err(|e| NtError::Windows(e.to_string()))
 }
 
+/// Processo Consenti. L'handle resta nel crate: le funzioni pubbliche non espongono HANDLE.
+#[derive(Debug)]
+pub struct Processo {
+    handle: HANDLE,
+}
+
+impl Drop for Processo {
+    fn drop(&mut self) {
+        if !self.handle.is_invalid() {
+            // SAFETY: handle di processo aperto da CreateProcessAsUserW e non ancora chiuso.
+            unsafe {
+                let _ = CloseHandle(self.handle);
+            }
+            self.handle = HANDLE::default();
+        }
+    }
+}
+
 /// Avvia `exe consenti --nome` nella sessione utente, a integrità alta se il sistema lo consente.
-pub fn lancia_consenti_alto(exe: &Path, nome: &str) -> Result<(u32, HANDLE), NtError> {
+pub fn lancia_consenti_alto(exe: &Path, nome: &str) -> Result<(u32, Processo), NtError> {
     let token = token_sessione_utente()?;
     let mut cmd = wide(&format!(
         "\"{}\" consenti --nome \"{}\"",
@@ -413,7 +432,12 @@ pub fn lancia_consenti_alto(exe: &Path, nome: &str) -> Result<(u32, HANDLE), NtE
     unsafe {
         let _ = CloseHandle(pi.hThread);
     }
-    Ok((pi.dwProcessId, pi.hProcess))
+    Ok((
+        pi.dwProcessId,
+        Processo {
+            handle: pi.hProcess,
+        },
+    ))
 }
 
 /// Il processo di rete chiede Consenti al servizio sul tubo comandi.
@@ -471,8 +495,9 @@ pub fn manda_ferma() -> Result<(), NtError> {
 }
 
 /// Attende la fine del processo Consenti.
-pub fn attendi_processo(h: HANDLE) -> Result<u32, NtError> {
+pub fn attendi_processo(processo: Processo) -> Result<u32, NtError> {
     use windows::Win32::System::Threading::{INFINITE, WaitForSingleObject};
+    let h = processo.handle;
     // SAFETY: handle di processo restituito da CreateProcessAsUserW.
     unsafe {
         WaitForSingleObject(h, INFINITE);
@@ -482,7 +507,6 @@ pub fn attendi_processo(h: HANDLE) -> Result<u32, NtError> {
     unsafe {
         windows::Win32::System::Threading::GetExitCodeProcess(h, &mut code)
             .map_err(|e| NtError::Windows(e.to_string()))?;
-        let _ = CloseHandle(h);
     }
     Ok(code)
 }
