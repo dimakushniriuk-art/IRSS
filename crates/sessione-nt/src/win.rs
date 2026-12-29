@@ -4,6 +4,7 @@ use super::NtError;
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL, LocalFree};
 use windows::Win32::Security::Authorization::{
     ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
@@ -24,6 +25,7 @@ use windows::Win32::Storage::FileSystem::{
 use windows::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeClientProcessId,
     PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT, PeekNamedPipe,
+    WaitNamedPipeW,
 };
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::{
@@ -218,6 +220,20 @@ impl Tubo {
         Ok(n)
     }
 
+    /// Attende dati al massimo un secondo. Un client muto non tiene il tubo.
+    pub fn leggi_entro(&self, buf: &mut [u8], attesa: Duration) -> Result<usize, NtError> {
+        let fine = Instant::now() + attesa;
+        loop {
+            if self.disponibili()? > 0 {
+                return self.leggi(buf);
+            }
+            if Instant::now() >= fine {
+                return Err(NtError::Windows("lettura tubo scaduta".into()));
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
     /// Legge un frame. Zero byte = capo chiuso.
     pub fn leggi(&self, buf: &mut [u8]) -> Result<usize, NtError> {
         let mut n = 0u32;
@@ -252,8 +268,18 @@ impl Tubo {
     }
 }
 
-/// Crea un named pipe esclusivo, locale, con la DACL `sddl`.
+/// Istanze contemporanee di ogni tubo. Un client muto ne occupa una sola.
+const ISTANZE_TUBO: u32 = 8;
+
+/// Crea un'istanza locale con la DACL `sddl`. La prima è esclusiva sul nome.
 pub fn crea_tubo_solo(sddl: &str, nome: &str) -> Result<Tubo, NtError> {
+    match crea_istanza(sddl, nome, true) {
+        Ok(t) => Ok(t),
+        Err(_) => crea_istanza(sddl, nome, false),
+    }
+}
+
+fn crea_istanza(sddl: &str, nome: &str, prima: bool) -> Result<Tubo, NtError> {
     let sd = sddl_a_sd(sddl)?;
     let sa = SECURITY_ATTRIBUTES {
         nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
@@ -261,7 +287,11 @@ pub fn crea_tubo_solo(sddl: &str, nome: &str) -> Result<Tubo, NtError> {
         bInheritHandle: false.into(),
     };
     let w = wide(nome);
-    let accesso = FILE_FLAGS_AND_ATTRIBUTES(PIPE_ACCESS_DUPLEX.0 | FILE_FLAG_FIRST_PIPE_INSTANCE.0);
+    let accesso = if prima {
+        FILE_FLAGS_AND_ATTRIBUTES(PIPE_ACCESS_DUPLEX.0 | FILE_FLAG_FIRST_PIPE_INSTANCE.0)
+    } else {
+        PIPE_ACCESS_DUPLEX
+    };
     let modo = PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS;
     // SAFETY: `sa` è valido per tutta CreateNamedPipeW; `sd` vive fino alla fine della funzione
     // e il kernel copia il descrittore. `w` è NUL-terminato. L'handle passa a `Tubo`.
@@ -270,7 +300,7 @@ pub fn crea_tubo_solo(sddl: &str, nome: &str) -> Result<Tubo, NtError> {
             PCWSTR(w.as_ptr()),
             accesso,
             modo,
-            1,
+            ISTANZE_TUBO,
             4096,
             4096,
             0,
@@ -281,6 +311,13 @@ pub fn crea_tubo_solo(sddl: &str, nome: &str) -> Result<Tubo, NtError> {
         return Err(NtError::Windows("CreateNamedPipeW".into()));
     }
     Ok(Tubo { handle: h })
+}
+
+/// Vero se il tubo esiste e ha un'istanza libera, senza collegarsi.
+pub fn tubo_presente(nome: &str) -> bool {
+    let w = wide(nome);
+    // SAFETY: `w` è NUL-terminato. WaitNamedPipeW non apre né consuma l'istanza.
+    unsafe { WaitNamedPipeW(PCWSTR(w.as_ptr()), 200).as_bool() }
 }
 
 /// Apre il tubo limitando l'impersonazione a Identification.
@@ -563,9 +600,9 @@ pub fn servizio_installato() -> bool {
     }
 }
 
-/// Servizio installato e tubo «ferma» raggiungibile.
+/// Servizio installato e tubo «ferma» raggiungibile, senza consumare l'istanza.
 pub fn servizio_verificato() -> bool {
-    servizio_installato() && connetti_tubo(super::TUBO_FERMA).is_ok()
+    servizio_installato() && tubo_presente(super::TUBO_FERMA)
 }
 
 /// `install` accetta solo un eseguibile in Program Files, file e cartella non scrivibili da utenti.
@@ -627,11 +664,25 @@ mod tests {
     }
 
     #[test]
-    fn prima_istanza_esclusiva() {
+    fn piu_istanze_e_presenza_senza_collegarsi() {
         let nome = format!("{PREFISSO_TUBO}prova-first-{}", std::process::id());
         let _a = crea_tubo_solo("D:(A;;GA;;;AU)", &nome).expect("prima");
-        let b = crea_tubo_solo("D:(A;;GA;;;AU)", &nome);
-        assert!(b.is_err(), "la seconda istanza deve fallire");
+        let _b = crea_tubo_solo("D:(A;;GA;;;AU)", &nome).expect("seconda istanza");
+        assert!(
+            tubo_presente(&nome),
+            "la presenza si vede senza aprire il tubo"
+        );
+    }
+
+    #[test]
+    fn client_muto_non_blocca_la_lettura() {
+        let nome = format!("{PREFISSO_TUBO}prova-muto-{}", std::process::id());
+        let server = crea_tubo_solo("D:(A;;GA;;;AU)", &nome).expect("crea");
+        let _client = connetti_tubo(&nome).expect("client");
+        server.accetta().expect("accetta");
+        let mut buf = [0u8; 8];
+        let esito = server.leggi_entro(&mut buf, Duration::from_millis(200));
+        assert!(esito.is_err(), "il muto deve scadere: {esito:?}");
     }
 
     #[test]

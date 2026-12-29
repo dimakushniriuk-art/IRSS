@@ -413,10 +413,30 @@ pub fn ferma_processo(pid: u32) -> Result<(), NtError> {
     esito.map_err(|e| NtError::Windows(e.to_string()))
 }
 
-/// Il programma del cliente chiede «ferma» sul tubo dedicato.
+/// Il programma del cliente chiede «ferma» sul tubo dedicato e aspetta OK.
 pub fn manda_ferma() -> Result<(), NtError> {
-    let tubo = super::connetti_tubo(super::TUBO_FERMA)?;
-    tubo.scrivi(b"FERMA")
+    let mut ultimo = NtError::Windows("tubo ferma assente".into());
+    for _ in 0..5 {
+        match super::connetti_tubo(super::TUBO_FERMA) {
+            Ok(tubo) => {
+                if let Err(e) = tubo.scrivi(b"FERMA") {
+                    ultimo = e;
+                } else {
+                    let mut buf = [0u8; 8];
+                    match tubo.leggi_entro(&mut buf, std::time::Duration::from_secs(1)) {
+                        Ok(n) if buf[..n].starts_with(b"OK") => return Ok(()),
+                        Ok(_) => {
+                            ultimo = NtError::Windows("ferma senza OK".into());
+                        }
+                        Err(e) => ultimo = e,
+                    }
+                }
+            }
+            Err(e) => ultimo = e,
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    Err(ultimo)
 }
 
 /// Attende la fine del processo Consenti.

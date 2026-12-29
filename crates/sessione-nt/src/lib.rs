@@ -116,7 +116,7 @@ pub use consenti_win::{
 pub use win::{
     Tubo, connetti_tubo, crea_tubo_solo, identita_corrente, in_program_files,
     installazione_ammessa, scrivibile_da_utenti, sddl_ferma, sddl_system_e_rete,
-    servizio_installato, servizio_verificato, sid_corrente_e_system, sid_rete,
+    servizio_installato, servizio_verificato, sid_corrente_e_system, sid_rete, tubo_presente,
 };
 
 #[cfg(not(windows))]

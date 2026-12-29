@@ -10,17 +10,27 @@ use ters_industry_sessione_nt::{
 
 /// Apre i tubi e legge l'identità dal token. Si ferma quando `stop` è vero.
 pub fn ciclo(stop: Arc<AtomicBool>) {
-    let stop_c = Arc::clone(&stop);
-    let comandi = thread::spawn(move || ascolta(TUBO_COMANDI, sddl_comandi, &stop_c));
-    let stop_f = Arc::clone(&stop);
-    let ferma = thread::spawn(move || ascolta(TUBO_FERMA, sddl_stop, &stop_f));
+    let mut ascoltatori = Vec::new();
+    for _ in 0..4 {
+        let stop_c = Arc::clone(&stop);
+        ascoltatori.push(thread::spawn(move || {
+            ascolta(TUBO_COMANDI, sddl_comandi, &stop_c)
+        }));
+        let stop_f = Arc::clone(&stop);
+        ascoltatori.push(thread::spawn(move || {
+            ascolta(TUBO_FERMA, sddl_stop, &stop_f)
+        }));
+    }
     while !stop.load(Ordering::SeqCst) {
         thread::sleep(Duration::from_millis(100));
     }
-    let _ = connetti_tubo(TUBO_COMANDI);
-    let _ = connetti_tubo(TUBO_FERMA);
-    let _ = comandi.join();
-    let _ = ferma.join();
+    for _ in 0..4 {
+        let _ = connetti_tubo(TUBO_COMANDI);
+        let _ = connetti_tubo(TUBO_FERMA);
+    }
+    for t in ascoltatori {
+        let _ = t.join();
+    }
 }
 
 fn sddl_comandi() -> String {
@@ -90,7 +100,7 @@ fn gestisci_ferma(chi: ters_industry_sessione_nt::Identita, msg: &[u8]) -> Strin
     }
 }
 
-fn ascolta(nome: &str, sddl: fn() -> String, stop: &AtomicBool) {
+fn ascolta(nome: &'static str, sddl: fn() -> String, stop: &AtomicBool) {
     let mut falliti = 0u32;
     while !stop.load(Ordering::SeqCst) {
         let Ok(tubo) = crea_tubo_solo(&sddl(), nome) else {
@@ -113,7 +123,9 @@ fn ascolta(nome: &str, sddl: fn() -> String, stop: &AtomicBool) {
             .identita_cliente()
             .unwrap_or(ters_industry_sessione_nt::Identita::Sconosciuto);
         let mut buf = [0u8; 256];
-        let n = tubo.leggi(&mut buf).unwrap_or(0);
+        let n = tubo
+            .leggi_entro(&mut buf, Duration::from_secs(1))
+            .unwrap_or(0);
         if nome == TUBO_COMANDI {
             let risposta = gestisci_comando(chi, &buf[..n]);
             let _ = tubo.scrivi(risposta.as_bytes());

@@ -44,8 +44,10 @@ pub fn percorso_servizio() -> bool {
 /// «Ferma» al servizio solo se è verificato.
 pub fn ferma_se_pronto() {
     #[cfg(windows)]
-    if matches!(uso(), UsoServizio::Pronto) {
-        let _ = ters_industry_sessione_nt::manda_ferma();
+    if matches!(uso(), UsoServizio::Pronto)
+        && let Err(e) = ters_industry_sessione_nt::manda_ferma()
+    {
+        eprintln!("ferma: {e}");
     }
 }
 
