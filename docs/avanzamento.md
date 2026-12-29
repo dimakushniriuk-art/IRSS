@@ -1,0 +1,91 @@
+# TERS Industry: avanzamento dei punti
+
+Ultimo punto finito: **0.4**
+Punto in corso: **0.1 prova GitHub**
+Prossima azione precisa: push su `cursor/blocco-2`, verificare che partano solo i controlli leggeri, poi lanciare a mano `servizi` e `pacchetto`.
+
+Niente segreti in questo file.
+
+## Tabella principale
+
+| Punto | Stato | Commit | Prova eseguita | Note |
+|---|---|---|---|---|
+| 2D CI servizi | parziale | 1171d4b | CI #224 servizi rossa su `feb1feed` | Consenti a integrità alta; FindWindow non vedeva la finestra. Correzione locale, gruppo `servizi` da rilanciare |
+| 2D C1E.6 clic vero | serve Dima | | | Collaudo sul PC |
+| 2D C1E.3 tocco | serve Dima | | | Se il tocco è marcato iniettato, annotare; non si indebolisce il rifiuto |
+| 0.1 | parziale | a908383 | locale: file CI scritto | Prova GitHub dopo il push: solo controlli leggeri; `servizi` a mano |
+| 0.2 | parziale | f3790f2 | `senza_cartella_modelli_il_traduttore_resta_spento` | Pacchetto Windows senza modelli da creare con gruppo `pacchetto` |
+| 0.3 | fatto | 668f20a | `cmp` AGENTS/CLAUDE, controllo nome | `unsafe` solo in `sessione-nt` |
+| 0.4 | fatto | | formato, clippy e test del tecnico; controlli nome, PIN e documentazione | Questo file |
+| 1.0 | da fare | | | |
+| 1.1 | da fare | | | |
+| 1.2 | da fare | | | |
+| 1.3 | da fare | | | |
+| 1.4 | da fare | | | |
+| 1.5 | da fare | | | |
+| 1.6 | da fare | | | |
+| 1.7 | da fare | | | |
+| C01 | da fare | | | |
+| C17, C19, T10 | da fare | | | |
+| C21, C22, C23, T13 | da fare | | | |
+| C24 | da fare | | | |
+| C32, T33 | da fare | | | |
+| C33 | da fare | | | |
+| C39, B32 | da fare | | | |
+| C42, T28 | da fare | | | |
+| T01, T02, I24 | da fare | | | |
+| T14, T15, T16 | da fare | | | |
+| B41, D53 | da fare | | | |
+| I25 | da fare | | | |
+| 2.1 | da fare | | | |
+| 2.2 | da fare | | | Kit logo 2.0: serve Dima se manca |
+| 2.3 | da fare | | | |
+| 3.1 | da fare | | | |
+| 3.2 | da fare | | | |
+| 3.3 | da fare | | | |
+| 4.1 | da fare | | | |
+| 4.2 | da fare | | | Chiave vera: serve Dima |
+| C05, T04 | da fare | | | |
+| T03, I21 | da fare | | | |
+| I01, I29 | da fare | | | |
+| I14, I15, I26 | da fare | | | |
+| I18 | da fare | | | |
+| I22, I23 | da fare | | | |
+| I31 | da fare | | | |
+| I33, I34 | da fare | | | |
+| I35 | da fare | | | |
+| I36, I37, I38 | da fare | | | |
+| 4.3 | da fare | | | I02, I04, I05, I06, I16, I19, I20, I27, I28, I30, I32, I39, I41 |
+| 5.1 | da fare | | | |
+| 5.2 | da fare | | | |
+| 5.3 | da fare | | | |
+| 5.4 | da fare | | | |
+| 5.5 | da fare | | | |
+| 5.6 | da fare | | | |
+| 5.7 | da fare | | | |
+| B07, B10, I12, B21 | da fare | | | |
+| B14, B15 | da fare | | | |
+| B20, B22 | da fare | | | |
+| I03 | da fare | | | |
+| I40 | da fare | | | |
+| 6.1 | da fare | | | |
+| 6.2 | da fare | | | C02–C04, C06–C08, C10, C11, C13, C14, C16, C18, C20, C26–C28, C30, C31, C34–C37, C40, C41, C43–C46, C48–C51, C53 |
+| 6.3 | da fare | | | T05–T09, T11, T12, T17–T24, T26, T27, T29, T30, T32, T35–T39, T41–T46 |
+| 6.4 | da fare | | | B08, B09, B11–B13, B16–B19, B23–B31, B33, B34, B39, B42–B45, B49, B50 |
+| 7.1 | da fare | | | |
+| 7.2 | da fare | | | |
+| 7.3 | da fare | | | Prova 24 ore: serve Dima |
+| 7.4 | da fare | | | |
+| 7.5 | da fare | | | |
+| 7.6 | da fare | | | Elenco collaudo; esecuzione serve Dima |
+| 8 | da fare | | | Solo dopo i blocchi 0–7 |
+
+## Tentativi
+
+| Punto | Errore, prima riga | Causa ipotizzata | Modifica provata | Esito |
+|---|---|---|---|---|
+| 2D CI servizi | finestra Consenti non trovata | PowerShell 5.1 passa `$null` a FindWindow come stringa vuota | Cerca classe `TERSConsenti` e titolo `TERS Industry` | in attesa del gruppo `servizi` |
+
+## Punti bloccati
+
+Nessuno.

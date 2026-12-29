@@ -6,6 +6,11 @@ Lista unica dei lavori, da aggiornare a ogni passo chiuso. Le scelte e il loro p
 
 Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per la sicurezza
 
+## Cosa resta da fare (riepilogo, 29 dicembre 2026)
+
+- [~] Lavoro completo blocchi 0–8 sul ramo `cursor/blocco-2`, richiesta #63 in bozza, da non unire. Dettaglio in [avanzamento.md](avanzamento.md). Blocco 0 in corso. Restano C1E.6 (serve Dima), chiave di produzione (blocco 4), uso completo del PC (blocco 1).
+- [~] Blocco 2D sul ramo `cursor/blocco-2`: correzione del 2C. CI #224 `servizi` rossa su FindWindow di Consenti; correzione locale. Restano clic vero (C1E.6) e il rilancio del gruppo `servizi`.
+
 ## Cosa resta da fare (riepilogo, 28 dicembre 2026)
 
 - [~] Blocco 2D sul ramo `cursor/blocco-2`: correzione del 2C (tubi, ripresa, chat, stop, nuova assistenza, script CI, Linux). Richiesta #63 in bozza. Restano clic vero (C1E.6), chiave di produzione, schermo/comandi al blocco 3. Non toccare `main`, #61, #62.
