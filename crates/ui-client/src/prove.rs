@@ -875,7 +875,7 @@ async fn chiave_tolta_in_attesa_rende_il_programma_inerte() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn pin_sbagliato_e_certificato_di_altra_ca_rifiutati() {
+async fn certificato_di_altra_ca_e_vecchio_codice_rifiutati() {
     let m = mondo().await;
     let mut altra = m.net.clone();
     altra.anchor = TrustAnchor::new(Env::Dev, &SoftKey::generate().unwrap().public_key());

@@ -46,7 +46,7 @@ Nel pacchetto ci sono `programma-chiavetta-cliente.bat` e `programma-chiavetta-t
 2. Lo script mostra **solo** le chiavette USB (mai i dischi interni né quello di Windows; salta quelle oltre 256 GB). Scegliere il numero.
 3. Per conferma riscrivere la lettera dell'unità: **tutti i dati della chiavetta vengono cancellati** (formattazione rapida exFAT).
 4. Rispondere `C` (cliente) o `T` (tecnico); Invio accetta la risposta proposta dal `.bat`.
-5. Lo script crea la chiave e il certificato con la CA di sviluppo in `%USERPROFILE%\TERS-Industry-prova\ca` e controlla il risultato (per il cliente genera un codice di assistenza di prova). I comandi vecchi chiedono ancora `--pin`: lo script genera il PIN al momento e lo salva solo in `%USERPROFILE%\TERS-Industry-prova\pin-prova\`, fuori da Git. Non stamparlo.
+5. Lo script crea la chiave e il certificato con la CA di sviluppo in `%USERPROFILE%\TERS-Industry-prova\ca` e controlla che il certificato sia presente. Nessun PIN.
 6. Alla domanda «Programmare un'altra chiavetta?» si può continuare con la seconda (con nuova scelta e nuova conferma) oppure lanciare l'altro `.bat`.
 7. Poi la prova: `powershell -ExecutionPolicy Bypass -File .\prova-windows.ps1 -ChiaveCliente E:\ -ChiaveTecnico F:\` (con le proprie lettere).
 

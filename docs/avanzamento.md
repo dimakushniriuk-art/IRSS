@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **3.1**
-Punto in corso: **3.2**
-Prossima azione precisa: togliere testi, script e prove del vecchio flusso.
+Ultimo punto finito: **3.2**
+Punto in corso: **3.3**
+Prossima azione precisa: ridurre le eccezioni IRSS ai documenti storici.
 
 Niente segreti in questo file.
 
@@ -41,7 +41,7 @@ Niente segreti in questo file.
 | 2.2 | parziale | | `pdf_con_testi_e_immagini`, `token_chiari_ters` | Nome esteso nel PDF. Tecnico nero, cliente blu. Loghi kit 2.0: serve Dima |
 | 2.3 | fatto | | `rec_vale_solo_se_la_barra_e_mostrata` | Termina in alto, testo intero, 48 punti. A schermo oscurato: nome, Termina, combinazione. Codice grande a gruppi di 4 con copia |
 | 3.1 | fatto | | `forme_testo_e_qr_andata_e_ritorno`, `due_tecnici_insieme_e_caccia`, `tutti_i_tecnici_comandano_insieme`, `rinnovo_e_riserva_di_un_certificato_buono`; 46 prove cliente; prove server | Vecchio codice e invito rifiutati. Due tecnici insieme. Comandi senza PIN. Script e testi restano al 3.2 |
-| 3.2 | da fare | | | |
+| 3.2 | fatto | | `certificato_di_altra_ca_e_vecchio_codice_rifiutati`; `documentazione.py --controlla`; `controlla-pin.py` | Script sul flusso `collega`, senza PIN. Testi e aiuti aggiornati. Prove di rifiuto del vecchio codice tenute |
 | 3.3 | da fare | | | |
 | 4.1 | da fare | | | |
 | 4.2 | da fare | | | Chiave vera: serve Dima |

@@ -8,11 +8,10 @@
 #   powershell -ExecutionPolicy Bypass -File .\prova-windows.ps1 -Telefono
 #
 # -FinestraTecnico: apre la finestra completa del tecnico (chiave, codice
-# incollato con Ctrl+V, permessi, attesa) invece del comando «assisti».
+# incollato con Ctrl+V, permessi, attesa) invece del comando «collega».
 # -FinestraCliente: apre le finestre complete di cliente e tecnico: il cliente
-# mostra il codice, «Copia codice», «Accetta» e il consenso a mouse e tastiera.
-# Le finestre attuali non chiedono PIN. I comandi vecchi lo chiedono ancora:
-# lo script lo genera al momento e lo tiene solo in pin-prova, fuori da Git.
+# mostra il codice, «Copia codice» e «Consenti».
+# Le finestre e i comandi attuali non chiedono PIN.
 #
 # -Telefono: come -FinestraCliente, più il video dal cellulare vero senza
 # dominio: la pagina del telefono passa da un tunnel HTTPS temporaneo di
@@ -43,9 +42,6 @@ if (-not $ChiaveTecnico) { $ChiaveTecnico = Join-Path $D "chiave-tecnico" }
 $Modelli = Join-Path $D "modelli-traduzione"
 $RigaModelli = @()
 if (Test-Path $Modelli) { $RigaModelli = @("modelli = $Modelli") }
-$pinScript = Join-Path $B "pin-prova.ps1"
-if (-not (Test-Path -LiteralPath $pinScript)) { throw "manca pin-prova.ps1 nella cartella dello script" }
-. $pinScript
 $Server = "127.0.0.1:4433"
 
 function ScriviUtf8SenzaBom([string]$percorso, [string[]]$righe) {
@@ -73,21 +69,13 @@ Esegui "ters-industry-ca-tool.exe" @("revoca", "--ca", "ca")
 
 $chiaveClienteCera = Test-Path (Join-Path $ChiaveCliente "TERS-INDUSTRY-SIM\machine.cert")
 $chiaveTecnicoCera = Test-Path (Join-Path $ChiaveTecnico "TERS-INDUSTRY-SIM\technician.cert")
-$PinCliente = $null
-$PinTecnico = $null
 if (-not $chiaveClienteCera) {
-    $PinCliente = Get-PinProva -Cartella $D -Ruolo cliente
-    Esegui "ters-industry-ca-tool.exe" @("prepara-chiavetta", "--usb", $ChiaveCliente, "--seriale", "SIM-0001", "--pin", $PinCliente)
-    Esegui "ters-industry-ca-tool.exe" @("emetti-macchina", "--ca", "ca", "--usb", $ChiaveCliente, "--pin", $PinCliente, "--macchina", "MAC-0001", "--cliente", "Cliente Prova")
-} elseif (-not $FinestraCliente) {
-    $PinCliente = Get-PinProva -Cartella $D -Ruolo cliente -ChiaveEsiste
+    Esegui "ters-industry-ca-tool.exe" @("prepara-chiavetta", "--usb", $ChiaveCliente, "--seriale", "SIM-0001")
+    Esegui "ters-industry-ca-tool.exe" @("emetti-macchina", "--ca", "ca", "--usb", $ChiaveCliente, "--macchina", "MAC-0001", "--cliente", "Cliente Prova")
 }
 if (-not $chiaveTecnicoCera) {
-    $PinTecnico = Get-PinProva -Cartella $D -Ruolo tecnico
-    Esegui "ters-industry-ca-tool.exe" @("prepara-chiavetta", "--usb", $ChiaveTecnico, "--seriale", "SIM-T1", "--pin", $PinTecnico)
-    Esegui "ters-industry-ca-tool.exe" @("emetti-tecnico", "--ca", "ca", "--usb", $ChiaveTecnico, "--pin", $PinTecnico, "--nome", "Mario Rossi", "--ruolo", "Tecnico TERS Industry", "--clienti", "Cliente Prova")
-} elseif (-not ($FinestraCliente -or $FinestraTecnico)) {
-    $PinTecnico = Get-PinProva -Cartella $D -Ruolo tecnico -ChiaveEsiste
+    Esegui "ters-industry-ca-tool.exe" @("prepara-chiavetta", "--usb", $ChiaveTecnico, "--seriale", "SIM-T1")
+    Esegui "ters-industry-ca-tool.exe" @("emetti-tecnico", "--ca", "ca", "--usb", $ChiaveTecnico, "--nome", "Mario Rossi", "--ruolo", "Tecnico TERS Industry", "--clienti", "Cliente Prova")
 }
 
 $ExtraServer = @()
@@ -167,7 +155,7 @@ if ($FinestraCliente) {
     Start-Process -FilePath (Join-Path $B "ters-industry-technician.exe") -WorkingDirectory $D -ArgumentList @(
         "finestra", "--config", (Q (Join-Path $D "ters-industry-tecnico.cfg")))
     Write-Host ""
-    Write-Host "Cliente: copia il codice. Le finestre attuali non chiedono PIN."
+    Write-Host "Cliente: copia il codice. Nessun PIN."
     Write-Host "Tecnico: Ctrl+V nel campo del codice, poi «COLLEGATI»."
     Write-Host "Cliente: «ACCETTA», poi «ABILITA MOUSE E TASTIERA» quando vuoi (e «BLOCCA» per toglierli)."
     if ($Telefono) {
@@ -182,18 +170,23 @@ if ($FinestraCliente) {
 }
 
 Write-Host "== Avvio del programma del cliente (finestra 2)"
-Start-Process -FilePath (Join-Path $B "ters-industry-client.exe") -WorkingDirectory $D -ArgumentList @(
-    "attendi", "--server", $Server, "--cert-server", "server.der",
-    "--usb", (Q $ChiaveCliente), "--pin", $PinCliente,
-    "--radice", (Q "ca\radice.anchor"), "--revoche", (Q "ca\revoche.crl"))
-Start-Sleep -Seconds 3
-
-$ErrorActionPreference = "Continue"
-$qr = & (Join-Path $B "ters-industry-client.exe") qr --usb $ChiaveCliente --pin $PinCliente --server $Server --cert-server server.der 2>&1 | Out-String
-$m = [regex]::Match($qr, "IRSS1-[A-Z0-9]+")
-$ErrorActionPreference = "Stop"
-if (-not $m.Success) { throw "codice di assistenza non generato:`n$qr" }
-Write-Host "== Codice di assistenza: $($m.Value.Substring(0, 20))..."
+$ClienteOut = Join-Path $D "cliente-collega.log"
+Remove-Item -ErrorAction SilentlyContinue $ClienteOut
+Start-Process -FilePath (Join-Path $B "ters-industry-client.exe") -WorkingDirectory $D -RedirectStandardOutput $ClienteOut -ArgumentList @(
+    "collega", "--server", $Server, "--cert-server", "server.der",
+    "--usb", (Q $ChiaveCliente),
+    "--radice", (Q "ca\radice.anchor"), "--revoche", (Q "ca\revoche.crl"),
+    "--consenti", "completo", "--si")
+$codice = $null
+for ($i = 0; $i -lt 50 -and -not $codice; $i++) {
+    Start-Sleep -Milliseconds 200
+    if (Test-Path $ClienteOut) {
+        $t = [regex]::Match((Get-Content -Raw $ClienteOut), "Support code:\s*([A-Z0-9 -]+)")
+        if ($t.Success) { $codice = ($t.Groups[1].Value -replace "[^A-Z0-9]", "") }
+    }
+}
+if (-not $codice) { throw "codice di assistenza non generato" }
+Write-Host "== Codice di assistenza pronto"
 
 if ($FinestraTecnico) {
     $cfg = Join-Path $D "ters-industry-tecnico.cfg"
@@ -205,23 +198,21 @@ if ($FinestraTecnico) {
         "revoche = ca\revoche.crl",
         "chiave = $ChiaveTecnico"
     ) + $RigaModelli)
-    Set-Clipboard -Value $m.Value
+    Set-Clipboard -Value $codice
     Write-Host "== Avvio della finestra del tecnico (il codice è negli appunti: Ctrl+V)"
     Start-Process -FilePath (Join-Path $B "ters-industry-technician.exe") -WorkingDirectory $D -ArgumentList @(
         "finestra", "--config", (Q $cfg))
     Write-Host ""
-    Write-Host "Nella finestra del tecnico: Ctrl+V nel campo del codice, poi «Invia richiesta». Le finestre attuali non chiedono PIN."
-    Write-Host "Poi nella finestra del CLIENTE rispondi: v (solo visualizzazione) oppure a (accetta tutto), poi Invio."
-    Write-Host "Nella finestra della sessione del cliente premi «ABILITA MOUSE E TASTIERA» per dare il comando al tecnico."
+    Write-Host "Nella finestra del tecnico: Ctrl+V nel campo del codice, poi «COLLEGATI». Nessun PIN."
+    Write-Host "Il cliente ha già acconsentito in automatico con --si."
     exit 0
 }
 
-Write-Host "== Avvio del programma del tecnico (finestra 3 e finestra con lo schermo)"
+Write-Host "== Avvio del programma del tecnico"
 Start-Process -FilePath (Join-Path $B "ters-industry-technician.exe") -WorkingDirectory $D -ArgumentList @(
-    "assisti", "--server", $Server, "--cert-server", "server.der",
-    "--usb", (Q $ChiaveTecnico), "--pin", $PinTecnico,
-    "--radice", (Q "ca\radice.anchor"), "--revoche", (Q "ca\revoche.crl"), "--codice", $m.Value)
+    "collega", "--server", $Server, "--cert-server", "server.der",
+    "--usb", (Q $ChiaveTecnico),
+    "--radice", (Q "ca\radice.anchor"), "--revoche", (Q "ca\revoche.crl"), "--codice", $codice)
 
 Write-Host ""
-Write-Host "Ora vai nella finestra del CLIENTE e rispondi: v (solo visualizzazione) oppure a (accetta tutto), poi Invio."
-Write-Host "Mouse e tastiera del tecnico partono bloccati: nella finestra del cliente premi «ABILITA MOUSE E TASTIERA»."
+Write-Host "Il cliente ha acconsentito in automatico. Mouse e tastiera seguono il consenso completo."

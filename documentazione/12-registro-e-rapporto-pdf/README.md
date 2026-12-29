@@ -34,7 +34,7 @@ La prova a vista del PDF su Windows resta a Dima.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `6a3d7c6fa668668b42a630fe005d1bef00ade046a9fb53f7874e79e38c893e5d`
+- Impronta dei sorgenti: `3731c3b492ba1c9d71f3762d13d5eb8f2eec97c2f52afbe52da4e658f42d99ca`
 - Sorgenti: `crates/ui-common/src/report.rs`, `crates/ca-tool`, `crates/server`
 - Programmi: `ters-industry-ca-tool`, `ters-industry-server`
 
@@ -45,17 +45,17 @@ ters-industry-ca-tool: CA TERS Industry di sviluppo
 
 Comandi:
   init --ca DIR --dev                     crea la CA di sviluppo
-  prepara-chiavetta --usb DIR --seriale S --pin P
+  prepara-chiavetta --usb DIR --seriale S
                                           crea una chiave simulata sulla chiavetta (feature sim-usb)
-  emetti-macchina --ca DIR --usb DIR --pin P --macchina ID --cliente NOME [--giorni N]
+  emetti-macchina --ca DIR --usb DIR --macchina ID --cliente NOME [--giorni N]
                                           firma il certificato della macchina e lo scrive sulla chiavetta
-  emetti-tecnico --ca DIR --usb DIR --pin P --nome NOME --ruolo RUOLO --clienti "A,B" [--giorni N]
+  emetti-tecnico --ca DIR --usb DIR --nome NOME --ruolo RUOLO --clienti "A,B" [--giorni N]
                                           firma il certificato del tecnico (chiave simulata al posto di FIDO2)
-  emetti-amministratore --ca DIR --usb DIR --pin P --nome NOME [--giorni N]
+  emetti-amministratore --ca DIR --usb DIR --nome NOME [--giorni N]
                                           firma il certificato dell'amministratore della console
-  rinnova --ca DIR --usb DIR --pin P [--giorni N]
+  rinnova --ca DIR --usb DIR [--giorni N]
                                           riemette il certificato della stessa chiave
-  riserva --ca DIR --usb DIR --pin P --usb-riserva DIR --pin-riserva P [--giorni N]
+  riserva --ca DIR --usb DIR --usb-riserva DIR [--giorni N]
                                           emette un secondo certificato per lo stesso soggetto, su un'altra chiave
   postazione --ca DIR --dev [--elenco]    menu della postazione CA (separata dal centralino)
   revoca --ca DIR [--seriale HEX]         aggiunge un seriale revocato (opzionale) e riemette l'elenco di revoca
@@ -85,8 +85,6 @@ Comandi:
       Se manca la CA e c'e' ters-industry-ca-tool, crea la CA di sviluppo.
       La finestra accende anche la pagina HTTPS del telefono (porta 8443)
       e il relay media (UDP 3478), con un certificato di prova.
-  verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
-      verifica un codice di assistenza (testo IRSS1-... o base45)
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR
       avvia centralino + relay (QUIC e TCP sulla stessa porta). Il certificato e la
       chiave restano gli stessi ai riavvii (chiave: FILE.key, oppure --chiave-server).
@@ -114,10 +112,10 @@ Comandi:
       controlla catena di hash e firme periodiche
   esporta-registro --dati DIR --uscita FILE
       copia registro e firme per un controllo; il registro non si modifica
-  firma-console --usb DIR --pin P --sfida HEX
+  firma-console --usb DIR --sfida HEX
       firma la sfida della console con la chiave dell'amministratore (feature sim-usb)
-  prova-sessione --ca DIR --usb-cliente DIR --pin-cliente P --usb-tecnico DIR --pin-tecnico P [--profilo vista|controllo|completo]
-      simula in un solo processo login del tecnico, richiesta e finestra «Accetta» (feature sim-usb)
+  prova-sessione
+      rifiutato: il vecchio codice di assistenza non si usa più
 ```
 
 <!-- fine-auto -->

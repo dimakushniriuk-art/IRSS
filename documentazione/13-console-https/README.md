@@ -32,7 +32,7 @@ In laboratorio: `https://127.0.0.1:8443/console` con un certificato PEM di prova
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `e4f7a98b871bfe07f092e13e9f2b9f6622ea649239f6bcab9242229a4d2333fb`
+- Impronta dei sorgenti: `fd17b258d2edc958c81f3f8a201f851324167432ca5b585689a8247175eb1a36`
 - Sorgenti: `crates/server/src/console.rs`, `crates/server`
 - Programmi: `ters-industry-server`
 
@@ -49,8 +49,6 @@ Comandi:
       Se manca la CA e c'e' ters-industry-ca-tool, crea la CA di sviluppo.
       La finestra accende anche la pagina HTTPS del telefono (porta 8443)
       e il relay media (UDP 3478), con un certificato di prova.
-  verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
-      verifica un codice di assistenza (testo IRSS1-... o base45)
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR
       avvia centralino + relay (QUIC e TCP sulla stessa porta). Il certificato e la
       chiave restano gli stessi ai riavvii (chiave: FILE.key, oppure --chiave-server).
@@ -78,10 +76,10 @@ Comandi:
       controlla catena di hash e firme periodiche
   esporta-registro --dati DIR --uscita FILE
       copia registro e firme per un controllo; il registro non si modifica
-  firma-console --usb DIR --pin P --sfida HEX
+  firma-console --usb DIR --sfida HEX
       firma la sfida della console con la chiave dell'amministratore (feature sim-usb)
-  prova-sessione --ca DIR --usb-cliente DIR --pin-cliente P --usb-tecnico DIR --pin-tecnico P [--profilo vista|controllo|completo]
-      simula in un solo processo login del tecnico, richiesta e finestra «Accetta» (feature sim-usb)
+  prova-sessione
+      rifiutato: il vecchio codice di assistenza non si usa più
 ```
 
 <!-- fine-auto -->

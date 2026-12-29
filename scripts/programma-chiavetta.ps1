@@ -27,9 +27,6 @@ $B = $PSScriptRoot
 $D = Join-Path $env:USERPROFILE "TERS-Industry-prova"
 New-Item -ItemType Directory -Force $D | Out-Null
 $Registro = Join-Path $D "registro-chiavette.log"
-$pinScript = Join-Path $PSScriptRoot "pin-prova.ps1"
-if (-not (Test-Path -LiteralPath $pinScript)) { throw "manca pin-prova.ps1 nella cartella dello script" }
-. $pinScript
 # Dimensione massima accettata: evita di toccare dischi esterni grandi (backup).
 $MaxGB = 256
 
@@ -98,21 +95,15 @@ function Programma([string]$radice, [string]$ruolo) {
     }
     $ca = Join-Path $D "ca"
     if ($ruolo -eq "cliente") {
-        $pin = Get-PinProva -Cartella $D -Ruolo cliente
-        Esegui "ters-industry-ca-tool.exe" @("prepara-chiavetta", "--usb", $radice, "--seriale", "SIM-0001", "--pin", $pin) | Out-Null
-        Esegui "ters-industry-ca-tool.exe" @("emetti-macchina", "--ca", $ca, "--usb", $radice, "--pin", $pin, "--macchina", "MAC-0001", "--cliente", "Cliente Prova") | Out-Null
-        # Controllo: la chiavetta genera un codice di assistenza firmato.
-        $qr = Esegui "ters-industry-client.exe" @("qr", "--usb", $radice, "--pin", $pin)
-        if ($qr -notmatch "IRSS1-") { throw "controllo non riuscito: nessun codice generato" }
-        Scrivi "Chiave del CLIENTE pronta (macchina MAC-0001). Controllo: codice di assistenza generato."
-        Write-Host "PIN di prova del cliente generato e salvato solo in locale."
+        Esegui "ters-industry-ca-tool.exe" @("prepara-chiavetta", "--usb", $radice, "--seriale", "SIM-0001") | Out-Null
+        Esegui "ters-industry-ca-tool.exe" @("emetti-macchina", "--ca", $ca, "--usb", $radice, "--macchina", "MAC-0001", "--cliente", "Cliente Prova") | Out-Null
+        if (-not (Test-Path (Join-Path $radice "TERS-INDUSTRY-SIM\machine.cert"))) { throw "controllo non riuscito: certificato della macchina mancante" }
+        Scrivi "Chiave del CLIENTE pronta (macchina MAC-0001). Controllo: certificato presente."
     } else {
-        $pin = Get-PinProva -Cartella $D -Ruolo tecnico
-        Esegui "ters-industry-ca-tool.exe" @("prepara-chiavetta", "--usb", $radice, "--seriale", "SIM-T1", "--pin", $pin) | Out-Null
-        Esegui "ters-industry-ca-tool.exe" @("emetti-tecnico", "--ca", $ca, "--usb", $radice, "--pin", $pin, "--nome", "Mario Rossi", "--ruolo", "Tecnico TERS Industry", "--clienti", "Cliente Prova") | Out-Null
+        Esegui "ters-industry-ca-tool.exe" @("prepara-chiavetta", "--usb", $radice, "--seriale", "SIM-T1") | Out-Null
+        Esegui "ters-industry-ca-tool.exe" @("emetti-tecnico", "--ca", $ca, "--usb", $radice, "--nome", "Mario Rossi", "--ruolo", "Tecnico TERS Industry", "--clienti", "Cliente Prova") | Out-Null
         if (-not (Test-Path (Join-Path $radice "TERS-INDUSTRY-SIM\technician.cert"))) { throw "controllo non riuscito: certificato del tecnico mancante" }
         Scrivi "Chiave del TECNICO pronta (Mario Rossi). Controllo: certificato presente."
-        Write-Host "PIN di prova del tecnico generato e salvato solo in locale."
     }
     # Elenco di revoca aggiornato per le prove.
     Esegui "ters-industry-ca-tool.exe" @("revoca", "--ca", $ca) | Out-Null

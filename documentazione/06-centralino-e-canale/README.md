@@ -12,11 +12,11 @@ Dopo una caduta la stessa sessione riprende: chat e file continuano, i comandi d
 
 Un elenco di revoca più vecchio di quello in uso si rifiuta. Una cartella dei dati può essere usata da un solo centralino alla volta.
 
-Il certificato del centralino resta lo stesso ai riavvii. I codici usati del QR `IRSS1-` e l’archivio stanno in SQLite (`dati/centralino.sqlite`). Il registro eventi è a catena di hash.
+Il certificato del centralino resta lo stesso ai riavvii. I codici del collegamento nuovo stanno solo in RAM. L’archivio sta in SQLite (`dati/centralino.sqlite`). Il registro eventi è a catena di hash.
 
 Una sessione i cui due capi non battono più si chiude dopo `abbandono-secs` in `ters-industry-server.cfg` (predefinito 900 secondi, minimo 601, sopra il massimo di `resume-secs`). Se un capo batte ancora, la sessione resta aperta anche se è ferma. In RAM restano solo le assistenze aperte; quelle chiuse si leggono a pagine e si riscrivono solo se cambiano.
 
-Il nuovo collegamento (chiave e codice monouso) è sul centralino e sulle finestre. I codici nuovi stanno solo in RAM: un riavvio li perde. Associazioni e autorizzazioni si leggono da `dati/associazioni.txt`. Una coppia non approvata non collega. Al tecnico il centralino risponde sempre `invalid code`; il motivo vero resta nel registro, senza il codice. Dopo 5 errori in 15 minuti quella chiave tecnico resta ferma 15 minuti. I comandi del QR `IRSS1-` restano fino alla fase di pulizia.
+Il nuovo collegamento (chiave e codice monouso) è sul centralino e sulle finestre. I codici nuovi stanno solo in RAM: un riavvio li perde. Associazioni e autorizzazioni si leggono da `dati/associazioni.txt`. Una coppia non approvata non collega. Al tecnico il centralino risponde sempre `invalid code`; il motivo vero resta nel registro, senza il codice. Dopo 5 errori in 15 minuti quella chiave tecnico resta ferma 15 minuti. Il vecchio codice `IRSS1-` è rifiutato.
 
 Dopo «Collegati» il centralino inoltra la richiesta al cliente. Il cliente verifica da solo certificato e firma del tecnico. Se consente, il codice si brucia e i due capi aprono lo stesso canale TLS 1.3 di oggi, con chiavi nuove. Se rifiuta, il codice sparisce. Senza risposta entro 2 minuti la richiesta cade e il codice torna disponibile, senza allungare l’ora. Una caduta di rete può riprendere con chiavi nuove, solo se le chiavi non sono state tolte. La finestra predefinita è 2 minuti (`resume-secs`). Il centralino non chiude una sessione per durata o per inattività: la chiude se un certificato scade, se è revocato, se il soggetto è bloccato, o se un capo la chiude.
 
@@ -46,7 +46,7 @@ Sessioni viste dalla console (il centralino vede i nomi, non i contenuti):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `c581c717ca8cd9a9db712b45066d65bd87c65e58cff6faff4f8337a660dae122`
+- Impronta dei sorgenti: `9a5e25e56a30ee4a7cf29d60a1a16db7ff37a1f0e6beac9ef8114bd178e58239`
 - Sorgenti: `crates/server`, `crates/transport`
 - Programmi: `ters-industry-server`
 
@@ -63,8 +63,6 @@ Comandi:
       Se manca la CA e c'e' ters-industry-ca-tool, crea la CA di sviluppo.
       La finestra accende anche la pagina HTTPS del telefono (porta 8443)
       e il relay media (UDP 3478), con un certificato di prova.
-  verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
-      verifica un codice di assistenza (testo IRSS1-... o base45)
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR
       avvia centralino + relay (QUIC e TCP sulla stessa porta). Il certificato e la
       chiave restano gli stessi ai riavvii (chiave: FILE.key, oppure --chiave-server).
@@ -92,10 +90,10 @@ Comandi:
       controlla catena di hash e firme periodiche
   esporta-registro --dati DIR --uscita FILE
       copia registro e firme per un controllo; il registro non si modifica
-  firma-console --usb DIR --pin P --sfida HEX
+  firma-console --usb DIR --sfida HEX
       firma la sfida della console con la chiave dell'amministratore (feature sim-usb)
-  prova-sessione --ca DIR --usb-cliente DIR --pin-cliente P --usb-tecnico DIR --pin-tecnico P [--profilo vista|controllo|completo]
-      simula in un solo processo login del tecnico, richiesta e finestra «Accetta» (feature sim-usb)
+  prova-sessione
+      rifiutato: il vecchio codice di assistenza non si usa più
 ```
 
 <!-- fine-auto -->

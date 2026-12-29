@@ -28,7 +28,7 @@ Comandi di `ters-industry-ca-tool`, compreso `postazione`:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `5e333b13ca2c8ca9bbd9427b4dd4883614707257f52fd0861f02b059b53c738e`
+- Impronta dei sorgenti: `523f53e3fdbd57401600a25c08145f66d5c4976c7da5c955c00ba936ad1d7efa`
 - Sorgenti: `crates/ca-tool`
 - Programmi: `ters-industry-ca-tool`
 
@@ -39,17 +39,17 @@ ters-industry-ca-tool: CA TERS Industry di sviluppo
 
 Comandi:
   init --ca DIR --dev                     crea la CA di sviluppo
-  prepara-chiavetta --usb DIR --seriale S --pin P
+  prepara-chiavetta --usb DIR --seriale S
                                           crea una chiave simulata sulla chiavetta (feature sim-usb)
-  emetti-macchina --ca DIR --usb DIR --pin P --macchina ID --cliente NOME [--giorni N]
+  emetti-macchina --ca DIR --usb DIR --macchina ID --cliente NOME [--giorni N]
                                           firma il certificato della macchina e lo scrive sulla chiavetta
-  emetti-tecnico --ca DIR --usb DIR --pin P --nome NOME --ruolo RUOLO --clienti "A,B" [--giorni N]
+  emetti-tecnico --ca DIR --usb DIR --nome NOME --ruolo RUOLO --clienti "A,B" [--giorni N]
                                           firma il certificato del tecnico (chiave simulata al posto di FIDO2)
-  emetti-amministratore --ca DIR --usb DIR --pin P --nome NOME [--giorni N]
+  emetti-amministratore --ca DIR --usb DIR --nome NOME [--giorni N]
                                           firma il certificato dell'amministratore della console
-  rinnova --ca DIR --usb DIR --pin P [--giorni N]
+  rinnova --ca DIR --usb DIR [--giorni N]
                                           riemette il certificato della stessa chiave
-  riserva --ca DIR --usb DIR --pin P --usb-riserva DIR --pin-riserva P [--giorni N]
+  riserva --ca DIR --usb DIR --usb-riserva DIR [--giorni N]
                                           emette un secondo certificato per lo stesso soggetto, su un'altra chiave
   postazione --ca DIR --dev [--elenco]    menu della postazione CA (separata dal centralino)
   revoca --ca DIR [--seriale HEX]         aggiunge un seriale revocato (opzionale) e riemette l'elenco di revoca

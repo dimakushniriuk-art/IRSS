@@ -50,14 +50,6 @@ Commands:
       full window: insert the key, enter the customer's short code, connect
       after the customer allows access. Without a valid key no window appears.
       Settings in ters-industry-tecnico.cfg next to the program (see docs/interfaccia-tecnico.md).
-  assisti --server IP:PORT --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE --codice CODE [--profilo vista|controllo|completo] [--senza-finestra] [--cartella-file DIR] [--lingua CODE] [--modelli DIR] [--chiave-registri FILE]
-      like the window, but all from the command line (automatic tests).
-      --senza-finestra: chat and files only in the terminal. Received files and file
-      log in --cartella-file (default: TERS-Industry-ricevuti in the user's folder).
-      --lingua: technician's chat language (default it). --modelli: folder of the OPUS-MT
-      translation models (default: modelli-traduzione next to the program).
-      --chiave-registri: public log key; at the end of the session the log is signed,
-      encrypted and delivered to the broker (without it: readable copy only on this PC)
   collega --server IP:PORT --cert-server FILE --usb DIR --radice FILE --revoche FILE --codice CODE
       new connection with the customer's one-time code and simulated keys, no PIN.
       Looks up the code, sends the signed request, waits for consent and opens

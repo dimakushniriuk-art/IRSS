@@ -20,7 +20,7 @@ I servizi Windows si installano solo da Program Files, con rete e aiuti nella st
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `844cecc880c61d7e894ff4902a1dc298dd15d9aa7c5c1267efe6e01307d9a66c`
+- Impronta dei sorgenti: `7fd275791552a4068e5cd8e889d281a8fbd7c9186579a1eadb9214f6288e03ed`
 - Sorgenti: `crates/installer`, `crates/updater`, `crates/ca-tool`
 - Programmi: `ters-industry-installer`, `ters-industry-updater`, `ters-industry-ca-tool`
 
@@ -60,17 +60,17 @@ ters-industry-ca-tool: CA TERS Industry di sviluppo
 
 Comandi:
   init --ca DIR --dev                     crea la CA di sviluppo
-  prepara-chiavetta --usb DIR --seriale S --pin P
+  prepara-chiavetta --usb DIR --seriale S
                                           crea una chiave simulata sulla chiavetta (feature sim-usb)
-  emetti-macchina --ca DIR --usb DIR --pin P --macchina ID --cliente NOME [--giorni N]
+  emetti-macchina --ca DIR --usb DIR --macchina ID --cliente NOME [--giorni N]
                                           firma il certificato della macchina e lo scrive sulla chiavetta
-  emetti-tecnico --ca DIR --usb DIR --pin P --nome NOME --ruolo RUOLO --clienti "A,B" [--giorni N]
+  emetti-tecnico --ca DIR --usb DIR --nome NOME --ruolo RUOLO --clienti "A,B" [--giorni N]
                                           firma il certificato del tecnico (chiave simulata al posto di FIDO2)
-  emetti-amministratore --ca DIR --usb DIR --pin P --nome NOME [--giorni N]
+  emetti-amministratore --ca DIR --usb DIR --nome NOME [--giorni N]
                                           firma il certificato dell'amministratore della console
-  rinnova --ca DIR --usb DIR --pin P [--giorni N]
+  rinnova --ca DIR --usb DIR [--giorni N]
                                           riemette il certificato della stessa chiave
-  riserva --ca DIR --usb DIR --pin P --usb-riserva DIR --pin-riserva P [--giorni N]
+  riserva --ca DIR --usb DIR --usb-riserva DIR [--giorni N]
                                           emette un secondo certificato per lo stesso soggetto, su un'altra chiave
   postazione --ca DIR --dev [--elenco]    menu della postazione CA (separata dal centralino)
   revoca --ca DIR [--seriale HEX]         aggiunge un seriale revocato (opzionale) e riemette l'elenco di revoca

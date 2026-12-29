@@ -32,9 +32,6 @@ $B = $PSScriptRoot
 $D = $B
 New-Item -ItemType Directory -Force $D | Out-Null
 $Registro = Join-Path $D "registro-chiavette.log"
-$pinScript = Join-Path $PSScriptRoot "pin-prova.ps1"
-if (-not (Test-Path -LiteralPath $pinScript)) { throw "manca pin-prova.ps1 nella cartella del pacchetto" }
-. $pinScript
 $MaxGB = 256
 $Porta = 4433
 
@@ -197,18 +194,15 @@ function Assicura-CaELicenzaServer {
 function ProgrammaChiave([string]$radice, [string]$ruolo) {
     $ca = Join-Path $D "ca"
     if ($ruolo -eq "cliente") {
-        $pin = Get-PinProva -Cartella $D -Ruolo cliente
-        EseguiDa $B "ters-industry-ca-tool.exe" @("prepara-chiavetta", "--usb", $radice, "--seriale", "SIM-0001", "--pin", $pin) | Out-Null
-        EseguiDa $B "ters-industry-ca-tool.exe" @("emetti-macchina", "--ca", $ca, "--usb", $radice, "--pin", $pin, "--macchina", "MAC-0001", "--cliente", "Cliente Prova") | Out-Null
-        $qr = EseguiDa $B "ters-industry-client.exe" @("qr", "--usb", $radice, "--pin", $pin)
-        if ($qr -notmatch "IRSS1-") { throw "controllo non riuscito: nessun codice generato" }
-        Scrivi "Licenza CLIENTE pronta (MAC-0001). PIN di prova generato e salvato solo in locale."
+        EseguiDa $B "ters-industry-ca-tool.exe" @("prepara-chiavetta", "--usb", $radice, "--seriale", "SIM-0001") | Out-Null
+        EseguiDa $B "ters-industry-ca-tool.exe" @("emetti-macchina", "--ca", $ca, "--usb", $radice, "--macchina", "MAC-0001", "--cliente", "Cliente Prova") | Out-Null
+        if (-not (Test-Path (Join-Path $radice "TERS-INDUSTRY-SIM\machine.cert"))) { throw "controllo non riuscito: certificato della macchina mancante" }
+        Scrivi "Licenza CLIENTE pronta (MAC-0001)."
     } else {
-        $pin = Get-PinProva -Cartella $D -Ruolo tecnico
-        EseguiDa $B "ters-industry-ca-tool.exe" @("prepara-chiavetta", "--usb", $radice, "--seriale", "SIM-T1", "--pin", $pin) | Out-Null
-        EseguiDa $B "ters-industry-ca-tool.exe" @("emetti-tecnico", "--ca", $ca, "--usb", $radice, "--pin", $pin, "--nome", "Mario Rossi", "--ruolo", "Tecnico TERS Industry", "--clienti", "Cliente Prova") | Out-Null
+        EseguiDa $B "ters-industry-ca-tool.exe" @("prepara-chiavetta", "--usb", $radice, "--seriale", "SIM-T1") | Out-Null
+        EseguiDa $B "ters-industry-ca-tool.exe" @("emetti-tecnico", "--ca", $ca, "--usb", $radice, "--nome", "Mario Rossi", "--ruolo", "Tecnico TERS Industry", "--clienti", "Cliente Prova") | Out-Null
         if (-not (Test-Path (Join-Path $radice "TERS-INDUSTRY-SIM\technician.cert"))) { throw "certificato del tecnico mancante" }
-        Scrivi "Licenza TECNICO pronta (Mario Rossi). PIN di prova generato e salvato solo in locale."
+        Scrivi "Licenza TECNICO pronta (Mario Rossi)."
     }
 }
 

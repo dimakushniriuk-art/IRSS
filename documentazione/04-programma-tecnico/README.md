@@ -2,7 +2,7 @@
 
 `ters-industry-technician` senza argomenti apre la finestra completa. Il programma del tecnico usa il nero. Il tecnico inserisce la chiave, scrive il codice breve del cliente, vede nome e macchina, preme Collegati e attende il permesso. Senza chiave valida non appare nessuna finestra, e non si vedono cronologia né dati dei clienti. Non c’è PIN. In produzione TERS Industry rifiuta la radice e la chiave di laboratorio.
 
-Impostazioni in `ters-industry-tecnico.cfg` (`lingua-ui` = `it` o `en`). Il comando `assisti` resta per le prove fino alla fase di pulizia. Il comando `collega` prova lo stesso collegamento da terminale.
+Impostazioni in `ters-industry-tecnico.cfg` (`lingua-ui` = `it` o `en`). Il comando `assisti` rifiuta il vecchio codice. Il comando `collega` prova il collegamento da terminale.
 
 La finestra si può mettere in italiano o in inglese dal selettore in alto. Sotto i 640 px la colonna di sinistra sparisce; sotto i 1100 px sparisce la colonna di destra. Ogni pagina si scorre. In sessione lo schermo del cliente riempie lo spazio a sinistra; la barra sta sopra, a tutta larghezza. La chat sta in una colonna a destra, aperta all’avvio. Nella colonna stanno i partecipanti, l’invito, lo stato del mouse e «Ask for control». **Hide** riduce la chat a una striscia; il pulsante la riapre e mostra i messaggi non letti. Il telefono resta una finestra spostabile, a sinistra della chat.
 
@@ -63,7 +63,7 @@ Segni sullo schermo del tecnico (restano su questo PC):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `ad1bc6e4c2636b71ff6f65c51c48320ada48ab9796955c9605928770c64b73a0`
+- Impronta dei sorgenti: `7d725638c25b43f75283ac6007195f157511501491d485bbef55c868d8dc15f3`
 - Sorgenti: `crates/ui-tech`
 - Programmi: `ters-industry-technician`
 
@@ -77,14 +77,6 @@ Commands:
       full window: insert the key, enter the customer's short code, connect
       after the customer allows access. Without a valid key no window appears.
       Settings in ters-industry-tecnico.cfg next to the program (see docs/interfaccia-tecnico.md).
-  assisti --server IP:PORT --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE --codice CODE [--profilo vista|controllo|completo] [--senza-finestra] [--cartella-file DIR] [--lingua CODE] [--modelli DIR] [--chiave-registri FILE]
-      like the window, but all from the command line (automatic tests).
-      --senza-finestra: chat and files only in the terminal. Received files and file
-      log in --cartella-file (default: TERS-Industry-ricevuti in the user's folder).
-      --lingua: technician's chat language (default it). --modelli: folder of the OPUS-MT
-      translation models (default: modelli-traduzione next to the program).
-      --chiave-registri: public log key; at the end of the session the log is signed,
-      encrypted and delivered to the broker (without it: readable copy only on this PC)
   collega --server IP:PORT --cert-server FILE --usb DIR --radice FILE --revoche FILE --codice CODE
       new connection with the customer's one-time code and simulated keys, no PIN.
       Looks up the code, sends the signed request, waits for consent and opens

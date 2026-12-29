@@ -2,7 +2,7 @@
 
 # Interfaccia del tecnico
 
-Programma `ters-industry-technician`: senza argomenti apre la finestra completa. Il comando `assisti` resta per le prove automatiche e gli script.
+Programma `ters-industry-technician`: senza argomenti apre la finestra completa. Il comando `collega` resta per le prove automatiche e gli script. Il comando `assisti` rifiuta il vecchio codice.
 
 ## Da chi e per cosa
 
@@ -10,7 +10,7 @@ Il tecnico lavora spesso al telefono con un operatore in reparto, sotto pression
 
 1. **Dire sempre con chi è collegato e cosa può fare.** Cliente e macchina vengono dal certificato verificato, non da un nome scritto a mano. I permessi concessi dal cliente sono sempre visibili.
 2. **Evitare gli errori costosi.** Il codice del cliente vale una sola volta: un clic sbagliato su «Termina» obbliga il cliente a crearne un altro. Per questo «Termina» e la chiusura della finestra chiedono conferma.
-3. **Pochi passi, niente impostazioni.** Il tecnico inserisce la chiave, scrive il PIN, incolla il codice. Indirizzi e file di fiducia sono nel file di configurazione preparato da chi installa.
+3. **Pochi passi, niente impostazioni.** Il tecnico inserisce la chiave e incolla il codice. Nessun PIN. Indirizzi e file di fiducia sono nel file di configurazione preparato da chi installa.
 4. **Errori in italiano semplice, con cosa fare.** Esempio: «Il cliente ha rifiutato. Chiedi al cliente un codice nuovo.»
 5. **Mai più di quanto serve.** Si chiede solo il controllo predefinito (vedere + mouse e tastiera); i file solo se spuntati.
 
@@ -65,7 +65,7 @@ Voci sconosciute, ripetute o vuote sono un errore con il numero di riga: un erro
 
 **Stile scuro (21/12):** provato di nuovo con finestre vere su Linux: PIN, codice con controllo immediato, permessi, attesa, sessione con chat a fumetti, istruzione critica confermata dal cliente, testo di sicurezza da Ctrl+K, conferma di Termina, riepilogo, cronologia aggiornata.
 
-Provato su Linux con finestre vere (Xvfb + xdotool), centralino e cliente veri: chiave trovata in `/mnt`, PIN sbagliato, codice da e-mail su due righe con «>», attesa, sessione con controllo, conferma di «Termina», riepilogo con registro salvato, «Nuova assistenza», rifiuto del cliente (campo svuotato), permessi ridotti a «solo visualizzazione» (nessun clic inviato), chiave tolta sulla schermata del codice. Il comando `assisti` funziona come prima. Su Windows: `prova-windows.ps1 -FinestraTecnico` (vedi [prova-windows.md](prova-windows.md)).
+Provato su Linux con finestre vere (Xvfb + xdotool), centralino e cliente veri: chiave trovata in `/mnt`, PIN sbagliato, codice da e-mail su due righe con «>», attesa, sessione con controllo, conferma di «Termina», riepilogo con registro salvato, «Nuova assistenza», rifiuto del cliente (campo svuotato), permessi ridotti a «solo visualizzazione» (nessun clic inviato), chiave tolta sulla schermata del codice. Il comando `collega` usa lo stesso flusso. Su Windows: `prova-windows.ps1 -FinestraTecnico` (vedi [prova-windows.md](prova-windows.md)).
 
 ## Da fare
 

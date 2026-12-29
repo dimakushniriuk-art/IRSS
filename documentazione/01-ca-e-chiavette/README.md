@@ -38,7 +38,7 @@ Il programma del cliente, nella schermata storica, chiedeva il PIN della chiave 
 
 ## Limiti di laboratorio
 
-La chiave simulata è un file copiabile; il PIN non la cifra. In sviluppo la stessa chiave si può aprire anche senza PIN (`open_without_pin`); le finestre attuali non chiedono PIN. I comandi vecchi (`qr`, `attendi`, `assisti`, `prepara-chiavetta`) chiedono ancora `--pin`: gli script di prova lo generano al momento e lo tengono solo in locale. C’è l’interfaccia `HardwareKey` (certificato, firma di presenza, firma di approvazione) per il nuovo collegamento. Sulla simulazione la firma di approvazione non ha un tocco hardware. La CA di sviluppo ha la chiave in un file. Le YubiKey vere restano da provare con Dima.
+La chiave simulata è un file copiabile. Le finestre e i comandi attuali non chiedono PIN. I comandi `qr`, `attendi` e `assisti` rifiutano il vecchio codice. C’è l’interfaccia `HardwareKey` (certificato, firma di presenza, firma di approvazione) per il nuovo collegamento. Sulla simulazione la firma di approvazione non ha un tocco hardware. La CA di sviluppo ha la chiave in un file. Le YubiKey vere restano da provare con Dima.
 
 <!-- inizio-auto -->
 ## Aggiornamento automatico
@@ -46,7 +46,7 @@ La chiave simulata è un file copiabile; il PIN non la cifra. In sviluppo la ste
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `35ccea79a42c220e6d2582c6d90917e2c1e243fb782f42ddf41877fd08bd37a3`
+- Impronta dei sorgenti: `caded0eef6ffe13eeacf416cc05b5d1608100bd540a2493799fd6cd8a6ed9a37`
 - Sorgenti: `crates/ca-tool`, `crates/hwkey-client`, `crates/hwkey-tech`, `crates/core-crypto`, `crates/proto`
 - Programmi: `ters-industry-ca-tool`
 
@@ -57,17 +57,17 @@ ters-industry-ca-tool: CA TERS Industry di sviluppo
 
 Comandi:
   init --ca DIR --dev                     crea la CA di sviluppo
-  prepara-chiavetta --usb DIR --seriale S --pin P
+  prepara-chiavetta --usb DIR --seriale S
                                           crea una chiave simulata sulla chiavetta (feature sim-usb)
-  emetti-macchina --ca DIR --usb DIR --pin P --macchina ID --cliente NOME [--giorni N]
+  emetti-macchina --ca DIR --usb DIR --macchina ID --cliente NOME [--giorni N]
                                           firma il certificato della macchina e lo scrive sulla chiavetta
-  emetti-tecnico --ca DIR --usb DIR --pin P --nome NOME --ruolo RUOLO --clienti "A,B" [--giorni N]
+  emetti-tecnico --ca DIR --usb DIR --nome NOME --ruolo RUOLO --clienti "A,B" [--giorni N]
                                           firma il certificato del tecnico (chiave simulata al posto di FIDO2)
-  emetti-amministratore --ca DIR --usb DIR --pin P --nome NOME [--giorni N]
+  emetti-amministratore --ca DIR --usb DIR --nome NOME [--giorni N]
                                           firma il certificato dell'amministratore della console
-  rinnova --ca DIR --usb DIR --pin P [--giorni N]
+  rinnova --ca DIR --usb DIR [--giorni N]
                                           riemette il certificato della stessa chiave
-  riserva --ca DIR --usb DIR --pin P --usb-riserva DIR --pin-riserva P [--giorni N]
+  riserva --ca DIR --usb DIR --usb-riserva DIR [--giorni N]
                                           emette un secondo certificato per lo stesso soggetto, su un'altra chiave
   postazione --ca DIR --dev [--elenco]    menu della postazione CA (separata dal centralino)
   revoca --ca DIR [--seriale HEX]         aggiunge un seriale revocato (opzionale) e riemette l'elenco di revoca

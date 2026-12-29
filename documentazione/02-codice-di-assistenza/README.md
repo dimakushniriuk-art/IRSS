@@ -12,7 +12,7 @@ Il codice è firmato dalla chiave della macchina, vale pochi minuti e una sola v
 
 La lettura del QR dalla fotocamera non è ancora fatta.
 
-Nel crate `proto` c’è la logica del codice monouso del nuovo collegamento (6 o 8 caratteri, stati in memoria). Il centralino lo verifica, lo prenota e lo consuma. La prima parte è quella mostrata al cliente; la seconda la genera il tecnico e il cliente la ritrova solo sul canale cifrato. Una seconda parte diversa, o la firma di un’altra installazione, non collega. Le finestre di cliente e tecnico usano quel codice breve. I comandi `qr`, `attendi` e `assisti` restano per le prove fino alla fase di pulizia. Il QR del telefono resta, e non autorizza il tecnico.
+Nel crate `proto` c’è la logica del codice monouso del nuovo collegamento (6 o 8 caratteri, stati in memoria). Il centralino lo verifica, lo prenota e lo consuma. La prima parte è quella mostrata al cliente; la seconda la genera il tecnico e il cliente la ritrova solo sul canale cifrato. Una seconda parte diversa, o la firma di un’altra installazione, non collega. Le finestre di cliente e tecnico usano quel codice breve. I comandi `qr`, `attendi` e `assisti` rifiutano il vecchio codice. Il QR del telefono resta, e non autorizza il tecnico.
 
 ## Schermate
 
@@ -38,7 +38,7 @@ Stesso codice con anche il permesso file:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `c35495edd614fcc0a4d307dc0387384931b3ff4eeba87c4d77cf99d6603cbe8c`
+- Impronta dei sorgenti: `39a2c659f9c3f764d4161ea843ec96698cb9b266c7370c9a2a35bae0fc0b7920`
 - Sorgenti: `crates/proto`, `crates/ui-client/src/qr.rs`, `crates/ui-tech/src/codice.rs`
 - Programmi: `ters-industry-client`, `ters-industry-server`
 
@@ -52,23 +52,8 @@ Commands:
       full window: insert the key, give support the short code, allow full or
       partial access. Without a valid key no window appears.
       Settings in ters-industry-cliente.cfg next to the program (or --config FILE).
-  qr --usb DIR --pin P [--server IP:PORT --cert-server FILE]
-      creates the support code signed by the key (with --server it uses the broker clock)
-  attendi --server IP:PORT --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE [--schermo-finto] [--senza-perdita] [--cartella-file DIR] [--senza-finestra] [--lingua CODE] [--chiave-registri FILE]
-      waits for requests, shows the «Accept» window and opens the encrypted session;
-      sends the screen and receives mouse and keyboard (only if the customer grants control);
-      removing the key closes everything at once. --schermo-finto: test image and input
-      only printed (automatic outside Windows). Screen: VP8 video while moving, sharp
-      as soon as it stops; --senza-perdita: always sharp (more bandwidth). Received files and file
-      log in --cartella-file (default: TERS-Industry-ricevuti in the user's folder).
-      During the session a window opens with chat and «End»
-      (--senza-finestra: everything in the terminal). --lingua: customer's chat language
-      (default en): the technician translates their messages into it; safety texts arrive
-      in it when approved, otherwise in English.
-      --chiave-registri: public log key; the session log is signed, encrypted and
-      delivered to the broker (without it: readable copy only on this PC)
   collega --server IP:PORT --cert-server FILE --usb DIR --radice FILE --revoche FILE [--consenti completo|parziale] [--mouse] [--tastiera] [--file] [--si]
-      new connection with a one-time code and simulated keys, no PIN. Prints the
+      connection with a one-time code and simulated keys, no PIN. Prints the
       first part, waits for the technician, verifies the certificate alone, then
       opens the encrypted channel.
 ```
@@ -86,8 +71,6 @@ Comandi:
       Se manca la CA e c'e' ters-industry-ca-tool, crea la CA di sviluppo.
       La finestra accende anche la pagina HTTPS del telefono (porta 8443)
       e il relay media (UDP 3478), con un certificato di prova.
-  verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
-      verifica un codice di assistenza (testo IRSS1-... o base45)
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR
       avvia centralino + relay (QUIC e TCP sulla stessa porta). Il certificato e la
       chiave restano gli stessi ai riavvii (chiave: FILE.key, oppure --chiave-server).
@@ -115,10 +98,10 @@ Comandi:
       controlla catena di hash e firme periodiche
   esporta-registro --dati DIR --uscita FILE
       copia registro e firme per un controllo; il registro non si modifica
-  firma-console --usb DIR --pin P --sfida HEX
+  firma-console --usb DIR --sfida HEX
       firma la sfida della console con la chiave dell'amministratore (feature sim-usb)
-  prova-sessione --ca DIR --usb-cliente DIR --pin-cliente P --usb-tecnico DIR --pin-tecnico P [--profilo vista|controllo|completo]
-      simula in un solo processo login del tecnico, richiesta e finestra «Accetta» (feature sim-usb)
+  prova-sessione
+      rifiutato: il vecchio codice di assistenza non si usa più
 ```
 
 <!-- fine-auto -->

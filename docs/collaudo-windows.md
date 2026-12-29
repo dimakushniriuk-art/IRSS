@@ -69,7 +69,7 @@ Tutti si avviano con **doppio clic** nella cartella estratta. Ognuno richiama gl
 
 Gli script da 5 a 8 chiedono all'inizio la **lettera della chiavetta del cliente e del tecnico**: con **Invio** senza scrivere nulla si usano le chiavi simulate in cartelle (`%USERPROFILE%\TERS-Industry-prova\chiave-cliente` e `chiave-tecnico`). Ogni script lancia comunque prima la chiusura dei programmi TERS Industry ancora aperti.
 
-Le finestre attuali non chiedono PIN. I comandi vecchi lo chiedono ancora: gli script lo generano al momento e lo tengono solo in locale, fuori da Git. Cliente di prova «Cliente Prova», macchina `MAC-0001`, tecnico «Mario Rossi».
+Le finestre e i comandi attuali non chiedono PIN. Cliente di prova «Cliente Prova», macchina `MAC-0001`, tecnico «Mario Rossi».
 
 Avvisi di Windows che possono comparire (i programmi di sviluppo non sono firmati):
 - **SmartScreen** «Windows ha protetto il PC»: **Ulteriori informazioni** → **Esegui comunque**.

@@ -4,7 +4,7 @@
 
 Il programma usa il servizio solo se è installato e il tubo risponde. Senza servizio resta il blocco 1. Se il servizio c’è ma non risponde, l’accesso completo si nega. Con servizio verificato il cliente chiede «Avvia» al servizio, che accende la rete se la chiave è presente. Il codice arriva sul tubo chat; dopo il consenso la finestra di sessione mostra il nome del tecnico, la chat nei due sensi e End. I messaggi sul tubo hanno lunghezza davanti. Su questo percorso Annulla, End, la combinazione e la chiusura della finestra mandano «Ferma» al servizio; se il tubo non risponde, l’errore si vede. A fine assistenza, rifiuto o stop la rete si chiude, il codice si cancella e si può chiedere un codice nuovo.
 
-Impostazioni in `ters-industry-cliente.cfg` (centralino, certificato, radice, revoche, cartella file, `lingua-ui` = `it` o `en`). I comandi `qr` e `attendi` restano per le prove fino alla fase di pulizia. Il comando `collega` prova lo stesso collegamento da terminale.
+Impostazioni in `ters-industry-cliente.cfg` (centralino, certificato, radice, revoche, cartella file, `lingua-ui` = `it` o `en`). I comandi `qr` e `attendi` rifiutano il vecchio codice. Il comando `collega` prova il collegamento da terminale.
 
 La finestra si può mettere in italiano o in inglese dal selettore in alto. Ogni pagina resta nel riquadro: si scorre se la finestra è bassa o stretta. La pagina del codice mostra il codice grande, a gruppi di 4, il tempo, la macchina e le icone per copiare e per un codice nuovo. Il programma del cliente usa il blu `#1F78F0`. Il QR del telefono resta, un invito per ogni collegamento, e non autorizza il tecnico.
 
@@ -36,7 +36,7 @@ Togliere la chiave del cliente chiude tutto, telefono e invitati compresi, entro
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `c16c2185df28f8662e567ae229e344e8cad899c549db877325a98ba99c03b727`
+- Impronta dei sorgenti: `94f160306afbb6b2605b572f5a042bb424a95ea17d441dd35816b8de836d263d`
 - Sorgenti: `crates/ui-client`
 - Programmi: `ters-industry-client`
 
@@ -50,23 +50,8 @@ Commands:
       full window: insert the key, give support the short code, allow full or
       partial access. Without a valid key no window appears.
       Settings in ters-industry-cliente.cfg next to the program (or --config FILE).
-  qr --usb DIR --pin P [--server IP:PORT --cert-server FILE]
-      creates the support code signed by the key (with --server it uses the broker clock)
-  attendi --server IP:PORT --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE [--schermo-finto] [--senza-perdita] [--cartella-file DIR] [--senza-finestra] [--lingua CODE] [--chiave-registri FILE]
-      waits for requests, shows the «Accept» window and opens the encrypted session;
-      sends the screen and receives mouse and keyboard (only if the customer grants control);
-      removing the key closes everything at once. --schermo-finto: test image and input
-      only printed (automatic outside Windows). Screen: VP8 video while moving, sharp
-      as soon as it stops; --senza-perdita: always sharp (more bandwidth). Received files and file
-      log in --cartella-file (default: TERS-Industry-ricevuti in the user's folder).
-      During the session a window opens with chat and «End»
-      (--senza-finestra: everything in the terminal). --lingua: customer's chat language
-      (default en): the technician translates their messages into it; safety texts arrive
-      in it when approved, otherwise in English.
-      --chiave-registri: public log key; the session log is signed, encrypted and
-      delivered to the broker (without it: readable copy only on this PC)
   collega --server IP:PORT --cert-server FILE --usb DIR --radice FILE --revoche FILE [--consenti completo|parziale] [--mouse] [--tastiera] [--file] [--si]
-      new connection with a one-time code and simulated keys, no PIN. Prints the
+      connection with a one-time code and simulated keys, no PIN. Prints the
       first part, waits for the technician, verifies the certificate alone, then
       opens the encrypted channel.
 ```
