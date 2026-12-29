@@ -369,4 +369,6 @@ Una chiavetta USB normale si copia: la chiave privata è un file. Serve solo a s
 | 2026-12-29 | 5.2: il server può girare come servizio Windows `ters-industry-server`. La finestra resta per le dimostrazioni. L’installatore non cancella i dati. Se la pagina del telefono non parte, il centralino resta acceso | B02, B04, B06. La prova con servizio installato resta su GitHub |
 | 2026-12-29 | 5.4: la finestra del server cerca, aggiunge, blocca, sostituisce e rimuove chiavi e mostra il registro. Aggiungere chiede la chiave madre inserita, senza copiarla. Bloccare basta l’accesso al PC e chiude le sessioni di quella chiave. I13: in laboratorio basta una persona | D52, D58. Il secondo amministratore resta un incarico, non una console web |
 | 2026-12-29 | 5.5: ogni evento del centralino va anche nel log giornaliero `TERS Industry Log`. Una settimana a cavallo compare nei due mesi, ciascuno con i propri giorni. Righe con codice, chiave o percorso non si scrivono | D53, D56, D57 |
+| 2026-12-29 | 5.6: se registro o archivio non si scrivono, login e nuove richieste si rifiutano. Blocco e chiusura restano. La finestra lo dice | I40 |
+| 2026-12-29 | 5.7: una copia non integra non si ripristina. Dopo il ripristino i blocchi si rileggono dal registro, così una chiave bloccata non torna valida | B35, B36 |
 

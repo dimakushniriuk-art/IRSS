@@ -874,7 +874,7 @@ pub fn restore_if_missing(dir: &Path) -> Result<Option<PathBuf>, String> {
     if db.exists() && sqlite_ok(&db) {
         return Ok(None);
     }
-    if let Some(src) = latest_backup(dir)? {
+    if let Some(src) = latest_valid_backup(dir)? {
         if db.exists() {
             let broken = dir.join("centralino.sqlite.corrotto");
             let _ = std::fs::rename(&db, &broken);
@@ -906,6 +906,12 @@ pub fn restore_from(dir: &Path, from: Option<&Path>) -> Result<PathBuf, String> 
     if !src.exists() {
         return Err(format!("{}: file assente", src.display()));
     }
+    if !sqlite_ok(&src) {
+        return Err(
+            "TERS Industry: la copia non è integra. Non si ripristina. / TERS Industry: the backup is not intact. Restore refused."
+                .into(),
+        );
+    }
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let _lock = lock_dir(dir)?;
     let db = dir.join("centralino.sqlite");
@@ -917,6 +923,27 @@ pub fn restore_from(dir: &Path, from: Option<&Path>) -> Result<PathBuf, String> 
     }
     std::fs::copy(&src, &db).map_err(|e| format!("ripristino: {e}"))?;
     Ok(src)
+}
+
+/// Ultima copia integra in `DIR/backup`.
+pub fn latest_valid_backup(dir: &Path) -> Result<Option<PathBuf>, String> {
+    let backup = dir.join("backup");
+    if !backup.is_dir() {
+        return Ok(None);
+    }
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&backup)
+        .map_err(|e| format!("{}: {e}", backup.display()))?
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("centralino-") && n.ends_with(".sqlite"))
+                && sqlite_ok(p)
+        })
+        .collect();
+    files.sort();
+    Ok(files.pop())
 }
 
 /// Ultima copia in `DIR/backup`.

@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **5.5**
-Punto in corso: **5.6**
-Prossima azione precisa: con log o archivio non scrivibile, niente nuove sessioni e avviso visibile.
+Ultimo punto finito: **5.7**
+Punto in corso: **5 schede**
+Prossima azione precisa: B07, B10, I12, B21, B14, B15, B20, B22, I03, I40.
 
 Niente segreti in questo file.
 
@@ -61,8 +61,8 @@ Niente segreti in questo file.
 | 5.3 | fatto | | `console_web_si_rifiuta`; `help_esce_con_zero`; prove login amministratore e blocco | Console web tolta. `--console` si rifiuta. Resta la pagina del telefono |
 | 5.4 | fatto | | `aggiunta_senza_madre_si_rifiuta`; `aggiunta_con_madre_e_blocco_senza_madre`; `blocco_chiude_la_sessione_aperta` | Finestra locale: cerca, aggiunge con chiave madre, blocca e rimuove senza madre, legge il registro. I13: una persona in laboratorio |
 | 5.5 | fatto | | `settimana_a_cavallo_sta_nel_mese_del_giorno`; `riga_alterata_si_vede`; `codice_e_percorso_non_si_scrivono` | Un file al giorno sotto `TERS Industry Log`. Settimana a cavallo: ogni mese ha i propri giorni. Catena di impronte. Codici e percorsi non si scrivono |
-| 5.6 | da fare | | | |
-| 5.7 | da fare | | | |
+| 5.6 | fatto | | `disco_guasto_rifiuta_login_e_lascia_bloccare` | Disco non scrivibile: niente nuove assistenze, blocco ancora possibile, avviso in finestra |
+| 5.7 | fatto | | `copia_corrotta_non_si_ripristina`; `dopo_ripristino_il_blocco_resta`; `backup_e_ripristino_dell_archivio` | Copia controllata prima del ripristino. Dopo il ripristino i blocchi del registro restano |
 | B07, B10, I12, B21 | da fare | | | |
 | B14, B15 | da fare | | | |
 | B20, B22 | da fare | | | |

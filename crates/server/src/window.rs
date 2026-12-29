@@ -394,6 +394,16 @@ impl eframe::App for ServerApp {
                         );
                     }
                 }
+                if rows.iter().any(|(_, v)| v.contains("non scrivibile")) {
+                    ui.add_space(8.0);
+                    ui.label(
+                        RichText::new(
+                            "TERS Industry: disco non scrivibile. Nessuna nuova assistenza. Chiusure e blocchi restano. / Disk not writable. No new assistance. Close and block still work.",
+                        )
+                        .size(14.0)
+                        .color(DANGER),
+                    );
+                }
                 if !rows.is_empty() {
                     ui.add_space(16.0);
                     egui::Frame::NONE

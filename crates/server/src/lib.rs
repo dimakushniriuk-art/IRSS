@@ -358,6 +358,16 @@ impl Broker {
         self.manutenzione
     }
 
+    /// Vero se registro e archivio si possono scrivere.
+    pub fn disco_ok(&self) -> bool {
+        self.audit_ok && self.store_ok
+    }
+
+    /// Segna il disco come non scrivibile. Solo per le prove.
+    pub fn segna_disco_guasto(&mut self) {
+        self.audit_ok = false;
+    }
+
     /// Radice successiva, durante il passaggio. Quella attuale resta valida.
     pub fn set_next_anchor(&mut self, next: Option<TrustAnchor>) {
         self.next_anchor = next;
@@ -418,6 +428,7 @@ impl Broker {
         b.logs_dir = Some(dir.join("registri-sessione"));
         b.updates_dir = Some(dir.join("aggiornamenti"));
         store.load_into(&mut b, now)?;
+        let restored_flag = dir.join("ripristinato").is_file();
         // L'elenco nell'archivio può essere più nuovo del file (caricato dalla
         // console): una revoca non torna indietro a un riavvio.
         let kept = store.revocations()?;
@@ -427,6 +438,9 @@ impl Broker {
                 now,
                 format!("riga incompleta scartata dal registro all'avvio: {torn}"),
             );
+        }
+        if restored.is_some() || restored_flag {
+            b.riallinea_blocchi(dir)?;
         }
         if let Some(src) = restored {
             b.record(
@@ -1494,6 +1508,20 @@ impl Broker {
                     .into(),
             );
         }
+        if (!self.audit_ok || !self.store_ok)
+            && matches!(
+                req,
+                ApiRequest::Login { .. }
+                    | ApiRequest::RegisterCode { .. }
+                    | ApiRequest::LookupCode { .. }
+                    | ApiRequest::ConnectRequest { .. }
+            )
+        {
+            return ApiResponse::Error(
+                "TERS Industry: disco non scrivibile. Nessuna nuova assistenza. Chiusure e blocchi restano. / TERS Industry: disk not writable. No new assistance. Close and block still work."
+                    .into(),
+            );
+        }
         match req {
             ApiRequest::Challenge => match self.login_challenge(now) {
                 Ok(c) => ApiResponse::Challenge {
@@ -1848,7 +1876,27 @@ impl Broker {
 
     /// Ripristina l'archivio da una copia. Il centralino deve essere spento.
     pub fn restore_storage(dir: &Path, from: Option<&Path>) -> Result<std::path::PathBuf, String> {
-        store::restore_from(dir, from)
+        let src = store::restore_from(dir, from)?;
+        std::fs::write(dir.join("ripristinato"), b"1").map_err(|e| e.to_string())?;
+        Ok(src)
+    }
+
+    fn riallinea_blocchi(&mut self, dir: &Path) -> Result<(), String> {
+        let entries = audit::entries(&dir.join("registro.log"))?;
+        for e in entries {
+            if let Some(rest) = e.what.strip_prefix("blocco: ") {
+                let subject = rest.split(" (").next().unwrap_or("").trim();
+                if !subject.is_empty() {
+                    self.blocks
+                        .insert(subject.to_string(), "riallineato dal registro".into());
+                }
+            } else if let Some(subject) = e.what.strip_prefix("sblocco: ") {
+                self.blocks.remove(subject.trim());
+            }
+        }
+        let _ = std::fs::remove_file(dir.join("ripristinato"));
+        self.persist_or_flag();
+        Ok(())
     }
 
     /// Stato di una richiesta, per il tecnico che l'ha fatta.
