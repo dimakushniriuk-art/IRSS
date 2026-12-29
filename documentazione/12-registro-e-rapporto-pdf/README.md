@@ -34,7 +34,7 @@ La prova a vista del PDF su Windows resta a Dima.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `f88f97379f08cd7023c4b88fec686b8d4f7d29d2b3bb705483c578dcffad6177`
+- Impronta dei sorgenti: `4980ea5070191e92e86dd797558cf52decc7b5b8ecdd3c6edb5c5ce1fb6729e6`
 - Sorgenti: `crates/ui-common/src/report.rs`, `crates/ca-tool`, `crates/server`
 - Programmi: `ters-industry-ca-tool`, `ters-industry-server`
 
@@ -84,7 +84,7 @@ Comandi:
       apre la finestra del centralino e lo accende. Senza --config legge
       ters-industry-server.cfg accanto al programma; se manca, usa ca/, dati/ e
       server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
-      Se manca la CA e c'e' ters-industry-ca-tool, crea la CA di sviluppo.
+      Il server non crea la CA: servono radice e revoche già firmate.
       La finestra accende anche la pagina HTTPS del telefono (porta 8443)
       e il relay media (UDP 3478), con un certificato di prova.
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR

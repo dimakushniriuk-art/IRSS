@@ -2,7 +2,7 @@
 
 La CA TERS Industry firma i certificati delle macchine, della chiave master del cliente, dei tecnici e dell’amministratore della console. Ogni sessione parte solo se la chiave è presente e il certificato è valido, non revocato e firmato dalla CA attesa. Il PC del cliente fa questo controllo da solo, senza dipendere dal centralino. Ogni macchina accetta la propria chiave oppure la master dello stesso cliente. La master di un altro cliente è rifiutata.
 
-In laboratorio si usa la CA di sviluppo (`ters-industry-ca-tool init --ca DIR --dev`) e chiavette simulate (`sim-usb`). La simulazione non entra nei rilasci. Cliente, tecnico, rete e centralino distinguono laboratorio e produzione: in sviluppo accettano la radice di laboratorio; in rilascio rifiutano radice, certificati e chiavi di laboratorio, con il nome TERS Industry nel messaggio. In produzione le chiavi vere restano dietro `HwKey` / `TechKey`. L’interfaccia PIV chiede ECDSA P-256, senza PIN: presenza senza tocco, approvazione con tocco, senza dipendere da una marca. Senza chiave vera `open()` rifiuta e il programma di rilascio non parte, con il nome TERS Industry nel messaggio.
+In laboratorio si usa la CA di sviluppo (`ters-industry-ca-tool init --ca DIR --dev`) e chiavette simulate (`sim-usb`). Per aggiungere una chiave serve la chiave madre sulla postazione CA. Il server non crea la CA e non tiene la chiave madre. Un eventuale PIN vale solo su quella postazione; oggi i comandi non chiedono PIN. La revoca non chiede la chiave madre. La simulazione non entra nei rilasci. Cliente, tecnico, rete e centralino distinguono laboratorio e produzione: in sviluppo accettano la radice di laboratorio; in rilascio rifiutano radice, certificati e chiavi di laboratorio, con il nome TERS Industry nel messaggio. In produzione le chiavi vere restano dietro `HwKey` / `TechKey`. L’interfaccia PIV chiede ECDSA P-256, senza PIN: presenza senza tocco, approvazione con tocco, senza dipendere da una marca. Senza chiave vera `open()` rifiuta e il programma di rilascio non parte, con il nome TERS Industry nel messaggio.
 
 Su Unix i file delle chiavi private (CA, aggiornamenti, registri, firme del registro, chiave del centralino, chiave simulata) restano leggibili solo dal proprietario (`0600`). Su Windows valgono le ACL della cartella.
 
@@ -46,7 +46,7 @@ La chiave simulata è un file copiabile. Le finestre e i comandi attuali non chi
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `95746ad809686bd94adaad544b67522dab4200b14a21262cb7254c83dcfa6f5a`
+- Impronta dei sorgenti: `298c3c63f03eb08b248c275b36900e61c0c629ace554232d4a51f2fdf1bd3444`
 - Sorgenti: `crates/ca-tool`, `crates/hwkey-client`, `crates/hwkey-tech`, `crates/core-crypto`, `crates/proto`
 - Programmi: `ters-industry-ca-tool`
 

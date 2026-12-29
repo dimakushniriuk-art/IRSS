@@ -10,6 +10,7 @@ use ters_industry_core_crypto::{Domain, Signer, SoftKey, hex};
 use ters_industry_proto::{Env, RevocationList, TrustAnchor, laboratorio_ammesso, radice_da_bytes};
 
 const CA_KEY: &str = "ca-dev.key";
+const MADRE_KEY: &str = "madre.key";
 const ANCHOR: &str = "radice.anchor";
 const REVOKED: &str = "revocati.txt";
 const CRL: &str = "revoche.crl";
@@ -78,6 +79,12 @@ fn now() -> Result<u64, String> {
 }
 
 fn run(args: &[String]) -> Result<(), String> {
+    if args.iter().any(|a| a == "--pin") {
+        return Err(
+            "TERS Industry: nessun PIN su questo comando. Un eventuale PIN vale solo sulla postazione della chiave madre. / TERS Industry: this command takes no PIN. Any PIN applies only on the mother-key station."
+                .into(),
+        );
+    }
     if args.iter().any(|a| a == "--dev") {
         laboratorio_ammesso()?;
     }
@@ -135,6 +142,8 @@ fn init(args: &[String]) -> Result<(), String> {
     let key = SoftKey::generate().map_err(|e| e.to_string())?;
     ters_industry_core_crypto::write_secret_file(&dir.join(CA_KEY), &key.secret())
         .map_err(|e| e.to_string())?;
+    ters_industry_core_crypto::write_secret_file(&dir.join(MADRE_KEY), &key.secret())
+        .map_err(|e| e.to_string())?;
     let anchor = TrustAnchor::new(Env::Dev, &key.public_key());
     std::fs::write(
         dir.join(ANCHOR),
@@ -167,6 +176,33 @@ fn load_ca(dir: &Path) -> Result<SoftKey, String> {
     let anchor = radice_da_bytes(&std::fs::read(dir.join(ANCHOR)).map_err(|e| e.to_string())?)?;
     if anchor.key().map_err(|e| e.to_string())? != key.public_key() {
         return Err("la radice non corrisponde alla CA".into());
+    }
+    Ok(key)
+}
+
+/// La chiave madre serve solo per aggiungere chiavi. Nessun PIN.
+fn load_madre(dir: &Path) -> Result<SoftKey, String> {
+    let key_path = dir.join(MADRE_KEY);
+    if !key_path.is_file() && dir.join(CA_KEY).is_file() {
+        // CA di laboratorio già creata: la chiave madre è la stessa chiave, in un file a parte.
+        let ca = load_ca(dir)?;
+        ters_industry_core_crypto::write_secret_file(&key_path, &ca.secret())
+            .map_err(|e| e.to_string())?;
+    }
+    if !key_path.is_file() {
+        return Err(
+            "TERS Industry: per aggiungere una chiave serve la chiave madre. / TERS Industry: adding a key requires the mother key."
+                .into(),
+        );
+    }
+    ters_industry_core_crypto::restrict_secret_file(&key_path).map_err(|e| e.to_string())?;
+    let secret = zeroize::Zeroizing::new(
+        std::fs::read(&key_path).map_err(|e| format!("chiave madre non leggibile: {e}"))?,
+    );
+    let key = SoftKey::from_secret(&secret).map_err(|e| e.to_string())?;
+    let ca = load_ca(dir)?;
+    if key.public_key() != ca.public_key() {
+        return Err("la chiave madre non corrisponde alla CA".into());
     }
     Ok(key)
 }
@@ -327,7 +363,7 @@ mod sim {
         default_days: u64,
     ) -> Result<(), String> {
         let dir = PathBuf::from(req(args, "--ca")?);
-        let ca = load_ca(&dir)?;
+        let ca = load_madre(&dir)?;
         let usb = PathBuf::from(req(args, "--usb")?);
         let key = SimUsbKey::open_without_pin(&usb).map_err(|e| e.to_string())?;
         let days: u64 = opt(args, "--giorni")
@@ -421,7 +457,7 @@ mod sim {
         let usb = PathBuf::from(req(args, "--usb")?);
         let key = SimUsbKey::open_without_pin(&usb).map_err(|e| e.to_string())?;
         let dir = PathBuf::from(req(args, "--ca")?);
-        let (kind, body) = read_any_cert(&dir, &load_ca(&dir)?, &key)?;
+        let (kind, body) = read_any_cert(&dir, &load_madre(&dir)?, &key)?;
         let days = opt(args, "--giorni").unwrap_or_else(|| {
             if kind == CertKind::Machine || kind == CertKind::Master {
                 "365".into()
@@ -472,7 +508,7 @@ mod sim {
         let usb = PathBuf::from(req(args, "--usb")?);
         let key = SimUsbKey::open_without_pin(&usb).map_err(|e| e.to_string())?;
         let dir = PathBuf::from(req(args, "--ca")?);
-        let (kind, body) = read_any_cert(&dir, &load_ca(&dir)?, &key)?;
+        let (kind, body) = read_any_cert(&dir, &load_madre(&dir)?, &key)?;
         let spare_usb = req(args, "--usb-riserva")?;
         let mut forwarded = vec![
             "riserva".into(),
@@ -1017,5 +1053,61 @@ mod prove {
         assert_eq!(second.subject, first.subject);
         assert_ne!(second.serial, first.serial);
         assert_eq!(second.key_serial, first.key_serial);
+    }
+
+    #[test]
+    fn senza_chiave_madre_non_si_aggiunge() {
+        let b = Banco::new("madre");
+        b.chiavetta("USB");
+        std::fs::remove_file(b.dir.join("CA").join("madre.key")).unwrap();
+        std::fs::remove_file(b.dir.join("CA").join("ca-dev.key")).unwrap();
+        let err = b.run(&b.emetti()).unwrap_err();
+        assert!(err.contains("TERS Industry"), "{err}");
+        assert!(
+            err.contains("chiave madre") || err.contains("mother key"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn chiave_madre_diversa_non_aggiunge() {
+        let b = Banco::new("madre-altra");
+        b.chiavetta("USB");
+        let altra = SoftKey::generate().unwrap();
+        ters_industry_core_crypto::write_secret_file(
+            &b.dir.join("CA").join("madre.key"),
+            &altra.secret(),
+        )
+        .unwrap();
+        let err = b.run(&b.emetti()).unwrap_err();
+        assert!(err.contains("chiave madre"), "{err}");
+    }
+
+    #[test]
+    fn con_chiave_madre_si_aggiunge() {
+        let b = Banco::new("madre-ok");
+        b.chiavetta("USB");
+        b.run(&b.emetti()).unwrap();
+        assert!(!b.tecnico().person_id.is_empty());
+    }
+
+    #[test]
+    fn revoca_non_chiede_la_chiave_madre() {
+        let b = Banco::new("madre-revoca");
+        b.chiavetta("USB");
+        b.run(&b.emetti()).unwrap();
+        std::fs::remove_file(b.dir.join("CA").join("madre.key")).unwrap();
+        b.run("revoca --ca CA").unwrap();
+        assert!(b.dir.join("CA").join("revoche.crl").is_file());
+    }
+
+    #[test]
+    fn pin_rifiutato_fuori_dalla_postazione_madre() {
+        let b = Banco::new("madre-pin");
+        let err = b
+            .run("emetti-tecnico --ca CA --usb USB --nome Mario --ruolo t --clienti Alfa --pin x")
+            .unwrap_err();
+        assert!(err.contains("TERS Industry"), "{err}");
+        assert!(err.contains("PIN"), "{err}");
     }
 }

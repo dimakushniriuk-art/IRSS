@@ -2,7 +2,7 @@
 //! Mostra se il server è acceso, l'indirizzo e i conteggi. Chiudere la
 //! finestra ferma il centralino.
 
-use crate::config::{self, Config};
+use crate::config::Config;
 use eframe::egui::{self, Color32, RichText};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -158,80 +158,24 @@ fn boot(cfg_path: &Path, live: &Live) -> Result<(), String> {
     crate::start_with_config(&cfg, live)
 }
 
-/// Prepara CA di sviluppo, elenco di revoca e cartella dati se mancano.
-/// In produzione non crea nulla di laboratorio.
+/// Prepara solo la cartella dati. Il server non crea la CA né la chiave madre.
 fn prepare_lab(cfg: &Config) -> Result<(), String> {
-    let dir = config::exe_dir();
     if let Some(parent) = cfg.dati.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     std::fs::create_dir_all(&cfg.dati).map_err(|e| format!("{}: {e}", cfg.dati.display()))?;
+    rifiuta_creazione_ca(cfg)
+}
 
-    if !crea_ca_laboratorio_ammessa(ters_industry_proto::laboratorio_ammesso().is_ok(), cfg)? {
+/// Il server non crea la CA. Servono radice e revoche già firmate.
+fn rifiuta_creazione_ca(cfg: &Config) -> Result<(), String> {
+    if cfg.radice.is_file() && cfg.revoche.is_file() {
         return Ok(());
     }
-
-    let ca_dir = cfg
-        .radice
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| dir.join("ca"));
-    if !cfg.radice.is_file() {
-        let tool = config::find_ca_tool(&dir).ok_or_else(|| {
-            format!(
-                "Manca {}. Metti ters-industry-ca-tool.exe nella stessa cartella, oppure crea la CA e riapri.",
-                cfg.radice.display()
-            )
-        })?;
-        run_tool(&tool, &["init", "--ca", &ca_dir.to_string_lossy(), "--dev"])?;
-    }
-    if !cfg.revoche.is_file() {
-        let tool = config::find_ca_tool(&dir).ok_or_else(|| {
-            format!(
-                "Manca {}. Metti ters-industry-ca-tool.exe nella stessa cartella e riapri.",
-                cfg.revoche.display()
-            )
-        })?;
-        run_tool(&tool, &["revoca", "--ca", &ca_dir.to_string_lossy()])?;
-    }
-    Ok(())
-}
-
-/// In produzione non si crea una CA di laboratorio. `true` = si può creare.
-fn crea_ca_laboratorio_ammessa(laboratorio: bool, cfg: &Config) -> Result<bool, String> {
-    if laboratorio {
-        return Ok(true);
-    }
-    if !cfg.radice.is_file() || !cfg.revoche.is_file() {
-        return Err(
-            "TERS Industry: in produzione la CA di laboratorio non si crea. Servono radice e revoche già firmate. / TERS Industry: production does not create a laboratory CA. Signed root and revocation list are required."
-                .into(),
-        );
-    }
-    Ok(false)
-}
-
-fn run_tool(tool: &Path, args: &[&str]) -> Result<(), String> {
-    let out = std::process::Command::new(tool)
-        .args(args)
-        .output()
-        .map_err(|e| format!("{}: {e}", tool.display()))?;
-    if out.status.success() {
-        Ok(())
-    } else {
-        let err = String::from_utf8_lossy(&out.stderr);
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        Err(format!(
-            "{} {}: {}",
-            tool.display(),
-            args.first().copied().unwrap_or(""),
-            if err.trim().is_empty() {
-                stdout.trim()
-            } else {
-                err.trim()
-            }
-        ))
-    }
+    Err(
+        "TERS Industry: il server non può creare la chiave madre né la CA. Servono radice e revoche già firmate. / TERS Industry: the server cannot create the mother key or the CA. Signed root and revocation list are required."
+            .into(),
+    )
 }
 
 struct ServerApp {
@@ -322,7 +266,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn produzione_non_crea_ca_di_laboratorio() {
+    fn server_non_crea_la_ca() {
         let dir =
             std::env::temp_dir().join(format!("ters-industry-server-lab-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
@@ -334,14 +278,17 @@ mod tests {
             dati: dir.join("dati"),
             abbandono_secs: 1,
         };
-        assert!(crea_ca_laboratorio_ammessa(true, &cfg).unwrap());
-        let err = crea_ca_laboratorio_ammessa(false, &cfg).unwrap_err();
+        let err = rifiuta_creazione_ca(&cfg).unwrap_err();
         assert!(err.contains("TERS Industry"), "{err}");
+        assert!(
+            err.contains("chiave madre") || err.contains("mother key"),
+            "{err}"
+        );
         std::fs::write(&cfg.radice, b"x").unwrap();
         std::fs::write(&cfg.revoche, b"x").unwrap();
-        assert!(!crea_ca_laboratorio_ammessa(false, &cfg).unwrap());
+        assert!(rifiuta_creazione_ca(&cfg).is_ok());
         cfg.radice = dir.join("ancora-manca.anchor");
-        assert!(crea_ca_laboratorio_ammessa(false, &cfg).is_err());
+        assert!(rifiuta_creazione_ca(&cfg).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

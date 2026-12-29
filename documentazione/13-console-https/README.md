@@ -32,7 +32,7 @@ In laboratorio: `https://127.0.0.1:8443/console` con un certificato PEM di prova
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `f3b81a797b1395c4b71fd4b53999fc91c6e75f958a4aff12d820694524d19475`
+- Impronta dei sorgenti: `d4b4ad3ac544bb08df55bffe6c7155fcf3d72aefec6ac21efc98e4ebefd604b4`
 - Sorgenti: `crates/server/src/console.rs`, `crates/server`
 - Programmi: `ters-industry-server`
 
@@ -46,7 +46,7 @@ Comandi:
       apre la finestra del centralino e lo accende. Senza --config legge
       ters-industry-server.cfg accanto al programma; se manca, usa ca/, dati/ e
       server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
-      Se manca la CA e c'e' ters-industry-ca-tool, crea la CA di sviluppo.
+      Il server non crea la CA: servono radice e revoche già firmate.
       La finestra accende anche la pagina HTTPS del telefono (porta 8443)
       e il relay media (UDP 3478), con un certificato di prova.
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR

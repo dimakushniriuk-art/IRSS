@@ -18,7 +18,7 @@ Comandi:
       apre la finestra del centralino e lo accende. Senza --config legge
       ters-industry-server.cfg accanto al programma; se manca, usa ca/, dati/ e
       server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
-      Se manca la CA e c'e' ters-industry-ca-tool, crea la CA di sviluppo.
+      Il server non crea la CA: servono radice e revoche già firmate.
       La finestra accende anche la pagina HTTPS del telefono (porta 8443)
       e il relay media (UDP 3478), con un certificato di prova.
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR
@@ -122,6 +122,7 @@ pub(crate) fn start_with_config(cfg: &config::Config, live: &window::Live) -> Re
         .ascolta
         .parse()
         .map_err(|_| "ascolta: indirizzo non valido")?;
+    rifiuta_chiave_madre(&[cfg.dati.as_path(), &config::exe_dir()])?;
     let anchor = radice_da_bytes(&std::fs::read(&cfg.radice).map_err(|e| e.to_string())?)?;
     let crl = RevocationList::from_bytes(&std::fs::read(&cfg.revoche).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
@@ -319,17 +320,35 @@ impl ters_industry_transport::ServerHandler for Central {
     }
 }
 
+/// Il centralino non crea e non tiene la chiave madre.
+fn rifiuta_chiave_madre(dirs: &[&std::path::Path]) -> Result<(), String> {
+    for dir in dirs {
+        for name in ["madre.key", "ca-dev.key"] {
+            let path = dir.join(name);
+            if path.is_file() {
+                return Err(
+                    "TERS Industry: il server non può creare né tenere la chiave madre. / TERS Industry: the server cannot create or keep the mother key."
+                        .into(),
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 fn start(args: &[String]) -> Result<(), String> {
     let need = |n: &str| opt(args, n).ok_or_else(|| format!("manca {n}\n\n{HELP}"));
     let addr: std::net::SocketAddr = need("--ascolta")?
         .parse()
         .map_err(|_| "--ascolta: indirizzo non valido")?;
     let out = need("--cert-server")?;
-    let anchor = radice_da_bytes(&std::fs::read(need("--radice")?).map_err(|e| e.to_string())?)?;
+    let radice = std::path::PathBuf::from(need("--radice")?);
+    let anchor = radice_da_bytes(&std::fs::read(&radice).map_err(|e| e.to_string())?)?;
     let crl_path = std::path::PathBuf::from(need("--revoche")?);
     let crl = RevocationList::from_bytes(&std::fs::read(&crl_path).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
     let dati = std::path::PathBuf::from(need("--dati")?);
+    rifiuta_chiave_madre(&[dati.as_path(), std::path::Path::new(".")])?;
     let broker = ters_industry_server::Broker::with_storage(anchor, crl, &dati, now()?)?;
     println!("Codici già usati ricordati: {}", broker.used_codes());
     let crl_mtime = std::fs::metadata(&crl_path).and_then(|m| m.modified()).ok();
@@ -605,4 +624,23 @@ fn parse_hex16(s: &str) -> Result<[u8; 16], String> {
             .map_err(|_| "sfida non esadecimale")?;
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod madre_tests {
+    use super::rifiuta_chiave_madre;
+
+    #[test]
+    fn server_non_tiene_la_chiave_madre() {
+        let dir = std::env::temp_dir().join(format!("ters-industry-madre-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        assert!(rifiuta_chiave_madre(&[dir.as_path()]).is_ok());
+        std::fs::write(dir.join("madre.key"), b"x").unwrap();
+        let err = rifiuta_chiave_madre(&[dir.as_path()]).unwrap_err();
+        assert!(err.contains("TERS Industry"), "{err}");
+        let _ = std::fs::remove_file(dir.join("madre.key"));
+        std::fs::write(dir.join("ca-dev.key"), b"x").unwrap();
+        assert!(rifiuta_chiave_madre(&[dir.as_path()]).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

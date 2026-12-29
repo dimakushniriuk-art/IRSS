@@ -4,7 +4,7 @@
 
 Lasciare aperta la finestra: se si chiude, il server si spegne. Cliente e tecnico si collegano a questo centralino.
 
-Senza `ters-industry-server.cfg` usa la cartella del programma: `ca/`, `dati/` e `server.der`, in ascolto su `127.0.0.1:4433`. Se manca la CA di sviluppo e nella stessa cartella c’è `ters-industry-ca-tool`, la crea. Il file di configurazione rifiuta chiavi ripetute, valori vuoti e chiavi sconosciute, come i file del cliente e del tecnico. Il comando `avvia` resta per chi lavora da terminale.
+Senza `ters-industry-server.cfg` usa la cartella del programma: `ca/`, `dati/` e `server.der`, in ascolto su `127.0.0.1:4433`. Il server non crea la CA né la chiave madre: servono radice e revoche già firmate. Se nella cartella dati o accanto al programma c’è la chiave madre o la chiave della CA, l’avvio si rifiuta. Il file di configurazione rifiuta chiavi ripetute, valori vuoti e chiavi sconosciute, come i file del cliente e del tecnico. Il comando `avvia` resta per chi lavora da terminale.
 
 La finestra accende anche la pagina del telefono: HTTPS sulla porta 8443 e media UDP 3478. Il certificato è di prova, nella cartella dati. Il QR usa l’indirizzo della rete locale quando il centralino ascolta su `0.0.0.0`.
 
@@ -22,7 +22,7 @@ Finestra del server acceso in laboratorio:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `e8ce519b877cffe435aa374dd7b94cd6a230c04bfc2b8f1bdce2a6834b28849b`
+- Impronta dei sorgenti: `3bd09dcc0ecf6cfeb3f6881c9310af828f3c85d8787248846998d2d1fe6b5a94`
 - Sorgenti: `crates/server`
 - Programmi: `ters-industry-server`
 
@@ -36,7 +36,7 @@ Comandi:
       apre la finestra del centralino e lo accende. Senza --config legge
       ters-industry-server.cfg accanto al programma; se manca, usa ca/, dati/ e
       server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
-      Se manca la CA e c'e' ters-industry-ca-tool, crea la CA di sviluppo.
+      Il server non crea la CA: servono radice e revoche già firmate.
       La finestra accende anche la pagina HTTPS del telefono (porta 8443)
       e il relay media (UDP 3478), con un certificato di prova.
   avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR

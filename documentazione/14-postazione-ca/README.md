@@ -1,6 +1,6 @@
 # Postazione CA
 
-La postazione CA è separata dal centralino. Qui si firmano certificati e revoche; sul centralino si caricano solo file già firmati. La chiave della CA non deve stare sul server.
+La postazione CA è separata dal centralino. Qui si firmano certificati e revoche; sul centralino si caricano solo file già firmati. La chiave della CA non deve stare sul server. Per aggiungere una chiave serve la chiave madre. La revoca non la chiede. Un eventuale PIN vale solo su questa postazione; oggi i comandi non chiedono PIN.
 
 Comando: `ters-industry-ca-tool postazione --ca DIR --dev`.
 
@@ -28,7 +28,7 @@ Comandi di `ters-industry-ca-tool`, compreso `postazione`:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `b0d854fb98956b3774333c1ca448e436fefa573cac7568ea131f1b3f6e9ed3b4`
+- Impronta dei sorgenti: `f6d4f626340245523ecf5bb876e7f493e42b96ff833a7285dd45876edfdfe317`
 - Sorgenti: `crates/ca-tool`
 - Programmi: `ters-industry-ca-tool`
 

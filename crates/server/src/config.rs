@@ -132,17 +132,6 @@ pub fn exe_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-/// Programma `ters-industry-ca-tool` accanto al centralino, se c'è.
-pub fn find_ca_tool(dir: &Path) -> Option<PathBuf> {
-    for name in ["ters-industry-ca-tool.exe", "ters-industry-ca-tool"] {
-        let p = dir.join(name);
-        if p.is_file() {
-            return Some(p);
-        }
-    }
-    None
-}
-
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod tests {
