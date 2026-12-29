@@ -453,14 +453,12 @@ impl SessionView {
                             .color(theme::MUTED()),
                     )
                     .on_hover_text(t.durata_aiuto);
-                    let together = shared.party.as_ref().is_some_and(|p| p.together);
                     let command_label = if ui.ctx().content_rect().width() < 560.0 {
                         self.commander.clone()
-                    } else if together {
-                        format!("Connected: {}", self.commander)
                     } else {
-                        format!("Command: {}", self.commander)
+                        ters_industry_ui_common::testi::f1(t.con, &self.commander)
                     };
+                    ui.label(RichText::new(t.termina_aiuto).small().color(theme::MUTED()));
                     ui.label(RichText::new(command_label).small().color(theme::ACCENT()));
                     if let Some((who, _, _)) = shared.actor.clone()
                         && !who.is_empty()

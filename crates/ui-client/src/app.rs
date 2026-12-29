@@ -31,6 +31,20 @@ fn window_text(t: &Testi, s: &str) -> String {
         "This computer is not authorized yet. Contact support." => t.non_autorizzato.into(),
         "Server not reachable. Check the network or contact IT." => t.server_ko_aiuto.into(),
         "identity rejected" => t.identita_rifiutata.into(),
+        "code revoked" => {
+            if t.lang == "it" {
+                "Codice revocato. Il precedente non vale più.".into()
+            } else {
+                "Code revoked. The previous one no longer works.".into()
+            }
+        }
+        "email draft opened" => {
+            if t.lang == "it" {
+                "Bozza email aperta. Controllare destinatario e invio.".into()
+            } else {
+                "E-mail draft opened. Check the recipient and send it yourself.".into()
+            }
+        }
         other => other.into(),
     }
 }
@@ -72,6 +86,8 @@ struct Waiting {
     request: Option<Request>,
     notice: Option<String>,
     copied: Option<Instant>,
+    /// Codice visibile solo dopo «Mostra codice».
+    reveal: bool,
     answers: mpsc::Sender<WindowAnswer>,
     refuse: Arc<Mutex<Option<[u8; 16]>>>,
     new_code: Arc<AtomicBool>,
@@ -281,12 +297,14 @@ impl ClientApp {
             && let Ok(body) = net.crl.peek()
         {
             let when = utc_quando(body.next_update);
-            ui.label(
-                RichText::new(format!(
-                    "TERS Industry: elenco bloccati valido fino a {when} / blocked-key list valid until {when}"
-                ))
-                .color(theme::MUTED()),
-            );
+            egui::Panel::top("crl-valid").show(ui, |ui| {
+                ui.label(
+                    RichText::new(format!(
+                        "TERS Industry: elenco bloccati valido fino a {when} / blocked-key list valid until {when}"
+                    ))
+                    .color(theme::MUTED()),
+                );
+            });
         }
         let Some(since) = self.crl_stale_since else {
             return;
@@ -468,6 +486,7 @@ impl ClientApp {
             request: None,
             notice,
             copied: None,
+            reveal: false,
             answers,
             refuse,
             new_code,
@@ -595,12 +614,7 @@ impl ClientApp {
                 files: false,
             },
         };
-        let mut view = SessionView::new(
-            shared,
-            cmds,
-            info,
-            &self.cfg.as_ref().map_or("it".into(), |c| c.lingua.clone()),
-        );
+        let mut view = SessionView::new(shared, cmds, info, &self.ui_lang);
         view.offer_new = true;
         self.phase = Phase::Session(Box::new(view));
     }
@@ -794,12 +808,7 @@ impl ClientApp {
             let _ = tx.send(Msg::Notes(notes));
             ctx.request_repaint();
         });
-        let mut view = SessionView::new(
-            session_shared,
-            cmd_tx,
-            info,
-            &self.cfg.as_ref().map_or("it".into(), |c| c.lingua.clone()),
-        );
+        let mut view = SessionView::new(session_shared, cmd_tx, info, &self.ui_lang);
         view.offer_new = true;
         self.phase = Phase::Session(Box::new(view));
     }
@@ -926,6 +935,13 @@ impl ClientApp {
                 (Some(_), _) if w.request.is_some() => {
                     art::icon(ui, Icon::Lock, 56.0, theme::MUTED()).on_hover_text(t.codice_usato);
                 }
+                (Some(_), _) if !w.reveal => {
+                    ui.label(bold(t.macchina_pronta, 18.0));
+                    ui.add_space(8.0);
+                    if ui.button(t.mostra_codice).clicked() {
+                        w.reveal = true;
+                    }
+                }
                 (Some(code), _) => {
                     ui.label(theme::kicker(t.tuo_codice, theme::ACCENT()));
                     ui.label(
@@ -942,9 +958,10 @@ impl ClientApp {
                             .color(theme::MUTED()),
                     );
                 }
-                (None, Some(Err(_))) => {
-                    art::icon(ui, Icon::Alert, 48.0, theme::DANGER())
-                        .on_hover_text(t.centralino_ko);
+                (None, Some(Err(e))) => {
+                    art::icon(ui, Icon::Alert, 48.0, theme::DANGER());
+                    ui.label(RichText::new(window_text(t, e)).color(theme::DANGER_TEXT()));
+                    ui.label(RichText::new(t.riprovo.replace(" ({})", "")).color(theme::MUTED()));
                 }
                 (None, _) => {
                     ui.spinner();
@@ -958,6 +975,7 @@ impl ClientApp {
             });
             if let Some(code) = w.shown.clone()
                 && w.request.is_none()
+                && w.reveal
             {
                 ui.add_space(8.0);
                 center_row(ui, 136.0, 44.0, |ui| {
@@ -973,7 +991,7 @@ impl ClientApp {
                     )
                     .clicked()
                     {
-                        ui.ctx().copy_text(code);
+                        ui.ctx().copy_text(code.clone());
                         w.copied = Some(Instant::now());
                     }
                     if art::icon_button(
@@ -989,6 +1007,35 @@ impl ClientApp {
                         w.new_code.store(true, Ordering::Relaxed);
                     }
                 });
+                ui.add_space(6.0);
+                center_row(ui, 220.0, 36.0, |ui| {
+                    if ui.button(t.nascondi_codice).clicked() {
+                        w.reveal = false;
+                    }
+                    if ui.button(t.revoca_codice).clicked() {
+                        w.new_code.store(true, Ordering::Relaxed);
+                        w.reveal = false;
+                        w.shown = None;
+                        w.notice = Some("code revoked".into());
+                    }
+                    if ui
+                        .button(t.bozza_email)
+                        .on_hover_text(t.invia_email_aiuto)
+                        .clicked()
+                    {
+                        match open_mail(t, &code, &machine.0) {
+                            Ok(()) => {
+                                w.notice = Some("email draft opened".into());
+                            }
+                            Err(e) => w.notice = Some(f1(t.posta_ko, e)),
+                        }
+                    }
+                });
+                ui.label(
+                    RichText::new(t.nascondi_non_revoca)
+                        .small()
+                        .color(theme::MUTED()),
+                );
             }
             if let Some(n) = &w.notice {
                 ui.add_space(6.0);

@@ -1493,3 +1493,102 @@ async fn master_stesso_cliente_apre_altra_no() {
         "{e}"
     );
 }
+
+async fn lookup_passa(net: &Net, usb_t: &std::path::Path, code: &str) -> bool {
+    let key = SimUsbKey::open_without_pin(usb_t).unwrap();
+    let cert = Certificate::from_bytes(&std::fs::read(key.tech_cert_path()).unwrap()).unwrap();
+    let inst = InstallIdentity::load_or_create(&InstallIdentity::sim_dir(usb_t)).unwrap();
+    let client = net.client().unwrap();
+    let mut api = client.api().await.unwrap();
+    let (token, _, _) = login(&mut api, &cert, &key, server_now(0)).await.unwrap();
+    let first = CodePart::parse(code, CodePolicy::default()).unwrap();
+    let nonce = match call(&mut api, &ApiRequest::ConnectChallenge { token })
+        .await
+        .unwrap()
+    {
+        ApiResponse::ConnectChallenge { nonce, .. } => nonce,
+        other => panic!("{other:?}"),
+    };
+    let c = claim(
+        "LookupCode",
+        ConnectRole::Technician,
+        key.serial(),
+        &inst.id,
+        "",
+        nonce,
+        vec![first.as_normalized().into(), String::new()],
+    );
+    let hw = key.sign_approval(&c.encode()).unwrap();
+    let ins = c.sign(&inst).unwrap();
+    matches!(
+        call(
+            &mut api,
+            &ApiRequest::LookupCode {
+                token,
+                code: SecretCode(first.as_normalized().into()),
+                install_id: inst.id.clone(),
+                nonce,
+                hw_sig: hw,
+                install_sig: ins,
+            },
+        )
+        .await,
+        Ok(ApiResponse::LookupResult { .. })
+    )
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn revoca_codice_ne_emette_uno_nuovo_e_il_vecchio_non_vale() {
+    let m = mondo().await;
+    let open = Arc::new(collega::open_customer(&m.usb_c, &m.net).unwrap());
+    let (_answers_tx, answers_rx) = tokio::sync::mpsc::channel(4);
+    let new_code = Arc::new(AtomicBool::new(false));
+    let stop = Arc::new(AtomicBool::new(false));
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let net = m.net.clone();
+    let flag = new_code.clone();
+    let stop_task = stop.clone();
+    let cliente = tokio::spawn(async move {
+        collega::wait_for_window(
+            net,
+            open,
+            collega::WindowControl {
+                answers: answers_rx,
+                refuse: Arc::new(Mutex::new(None)),
+                new_code: flag,
+                stop: stop_task,
+            },
+            Box::new(move |u| {
+                let _ = tx.send(u);
+            }),
+        )
+        .await
+    });
+    let old = loop {
+        let update = tokio::time::timeout(Duration::from_secs(10), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        if let collega::WindowUpdate::Code { shown, .. } = update {
+            break shown;
+        }
+    };
+    assert!(lookup_passa(&m.net, &m.usb_t, &old).await);
+    new_code.store(true, Ordering::Relaxed);
+    let fresh = loop {
+        let update = tokio::time::timeout(Duration::from_secs(10), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        if let collega::WindowUpdate::Code { shown, .. } = update
+            && shown != old
+        {
+            break shown;
+        }
+    };
+    assert_ne!(fresh, old);
+    assert!(!lookup_passa(&m.net, &m.usb_t, &old).await);
+    assert!(lookup_passa(&m.net, &m.usb_t, &fresh).await);
+    stop.store(true, Ordering::Relaxed);
+    let _ = tokio::time::timeout(Duration::from_secs(5), cliente).await;
+}
