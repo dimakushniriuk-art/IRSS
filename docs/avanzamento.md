@@ -109,7 +109,11 @@ Niente segreti in questo file.
 | T22 | fatto | | `chiusura_nascosta_da_un_solo_avviso`; finestra su Xvfb: A in REC, B visibile; A terminata dal cliente; un avviso «closed. Recording saved.»; file WebM 18 s; timer di A fermo a 0:20; B resta selezionata e il suo tempo continua; Blocca console nasconde i dati | La chiusura arriva tra due fotogrammi: l’avviso parte la prima volta che la scheda risulta chiusa. Laboratorio: due macchine |
 | T23 | fatto | | `passa_solo_il_responsabile_e_nessuno_esce`, `se_il_responsabile_esce_resta_un_responsabile`, `passa_solo_il_responsabile_e_solo_se_c_e_un_collega`; 55 prove cliente, 51 tecnico, prove server | Un solo responsabile; passa la responsabilità senza cambiare permessi e senza far uscire nessuno. Se esce, la prende chi è entrato prima. Tolto il vecchio gettone. «Colleague controlling» viene dal PC del cliente. Finestra con due tecnici da ripassare |
 | T24 | fatto | | `omonimi_si_distinguono`, `omonimi_e_responsabile_si_vedono` | Azioni sulla sessione, non sul nome. Omonimi con azienda, poi numero. Il centralino riconosce la persona dalla chiave |
-| 6.3 | in corso | | | Restano T26, T27, T29, T30, T32, T35–T39, T41–T46 |
+| T26 | già risolto | | prove di `link.rs` sull’originale | Sotto ogni messaggio tradotto resta il testo originale; traduzione incerta segnalata; senza modelli il testo resta originale con avviso. Modelli veri: gruppo `traduzione` |
+| T27 | fatto | | `stato_audio_dice_chi_sente_e_tutti_i_guasti` | La finestra del telefono dice se il cliente sente e mostra tutti i guasti, non solo il primo |
+| T36 | fatto | | `l_esito_lo_sceglie_il_tecnico` | Nessun esito già scelto: senza scelta il rapporto non si salva |
+| T37 | fatto | | clippy, prove tecnico | Se il file non si salva la sessione resta aperta e i testi restano. Il riepilogo dice se è partito anche verso il cliente, senza dire «consegnato» |
+| 6.3 | in corso | | | Restano T29, T30, T32, T35, T38, T39, T41–T46 |
 | 6.4 | da fare | | | B08, B09, B11–B13, B16–B19, B23–B31, B33, B34, B39, B42–B45, B49, B50 |
 | 7.1 | da fare | | | |
 | 7.2 | da fare | | | |

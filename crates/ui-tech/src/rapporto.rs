@@ -8,27 +8,18 @@ use ters_industry_chat::ReportText;
 use ters_industry_ui_common::theme;
 
 /// Testi del rapporto mentre il tecnico li scrive.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct ReportForm {
-    /// Testi e esito.
+    /// Testi del rapporto.
     pub text: ReportText,
+    /// Risolto o no: lo sceglie il tecnico, niente è già scelto.
+    pub outcome: Option<bool>,
+    /// Il rapporto è partito verso il PC del cliente.
+    pub sent: bool,
     /// Il problema è già stato proposto dal primo messaggio del cliente.
     pub prefilled: bool,
     /// Esito del salvataggio sul PC del tecnico.
     pub saved: Option<Result<PathBuf, String>>,
-}
-
-impl Default for ReportForm {
-    fn default() -> Self {
-        ReportForm {
-            text: ReportText {
-                solved: true,
-                ..ReportText::default()
-            },
-            prefilled: false,
-            saved: None,
-        }
-    }
 }
 
 impl ReportForm {
@@ -47,6 +38,15 @@ impl ReportForm {
                 .take(ters_industry_chat::MAX_REPORT_FIELD)
                 .collect();
         }
+    }
+
+    /// Il rapporto completo, oppure niente finché manca l'esito.
+    pub fn ready(&self) -> Option<ReportText> {
+        let solved = self.outcome?;
+        Some(ReportText {
+            solved,
+            ..self.text.clone()
+        })
     }
 
     /// Disegna i campi del modulo.
@@ -94,13 +94,25 @@ impl ReportForm {
                 )
                 .clicked()
             };
-            if pill(ui, self.text.solved, "Solved", theme::OK()) {
-                self.text.solved = true;
+            if pill(ui, self.outcome == Some(true), "Solved", theme::OK()) {
+                self.outcome = Some(true);
             }
-            if pill(ui, !self.text.solved, "Not solved", theme::ACCENT()) {
-                self.text.solved = false;
+            if pill(
+                ui,
+                self.outcome == Some(false),
+                "Not solved",
+                theme::ACCENT(),
+            ) {
+                self.outcome = Some(false);
             }
         });
+        if self.outcome.is_none() {
+            ui.label(
+                egui::RichText::new("Choose the outcome to save the report.")
+                    .small()
+                    .color(theme::MUTED()),
+            );
+        }
     }
 }
 
@@ -115,4 +127,19 @@ pub fn open_folder(path: &Path) {
         "xdg-open"
     };
     let _ = std::process::Command::new(program).arg(dir).spawn();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn l_esito_lo_sceglie_il_tecnico() {
+        let mut f = ReportForm::default();
+        f.prefill(Some("Il mandrino non parte".into()));
+        assert!(f.ready().is_none(), "nessun esito già scelto");
+        f.outcome = Some(false);
+        let r = f.ready();
+        assert!(r.is_some_and(|r| !r.solved && r.problem == "Il mandrino non parte"));
+    }
 }

@@ -212,9 +212,6 @@ impl PhonePanel {
                             self.open = true;
                             self.url = None;
                             let a = Audio::apri(c.microfono.clone());
-                            if let Some(w) = a.avvisi.first() {
-                                self.note = Some(w.clone());
-                            }
                             self.audio = Some(a);
                             out.push(ChatAction::PhoneState(true));
                         }
@@ -355,6 +352,14 @@ impl PhonePanel {
                     }
                 });
             });
+            if let Some(a) = &self.audio {
+                let (testo, colore) = stato_audio(a.microfono, a.muto(), &a.avvisi);
+                ui.label(egui::RichText::new(testo).small().color(if colore {
+                    theme::DANGER_TEXT()
+                } else {
+                    theme::MUTED()
+                }));
+            }
             if let Some(n) = &self.note {
                 ui.label(egui::RichText::new(n).small().color(theme::MUTED()));
             }
@@ -380,5 +385,44 @@ impl PhonePanel {
             self.open = false;
         }
         out
+    }
+}
+
+/// Che cosa sente il cliente e che cosa manca, in parole. Vero se c'è un guasto.
+fn stato_audio(microfono: bool, muto: bool, avvisi: &[String]) -> (String, bool) {
+    let voce = match (microfono, muto) {
+        (true, false) => "Microphone on: the customer hears you",
+        (true, true) => "Microphone off: the customer does not hear you",
+        (false, _) => "The customer cannot hear you",
+    };
+    if avvisi.is_empty() {
+        (voce.into(), false)
+    } else {
+        (format!("{voce} · {}", avvisi.join(" · ")), true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn stato_audio_dice_chi_sente_e_tutti_i_guasti() {
+        assert_eq!(
+            super::stato_audio(true, false, &[]),
+            ("Microphone on: the customer hears you".into(), false)
+        );
+        assert!(
+            super::stato_audio(true, true, &[])
+                .0
+                .contains("does not hear")
+        );
+        let guasti = [
+            "No microphone on this PC.".to_string(),
+            "No speaker on this PC.".to_string(),
+        ];
+        let (t, guasto) = super::stato_audio(false, false, &guasti);
+        assert!(
+            guasto && t.contains("cannot hear") && t.contains("No speaker"),
+            "{t}"
+        );
     }
 }

@@ -697,18 +697,29 @@ impl Viewer {
         let _ = self.out.try_send(Outgoing::Input(ev.to_bytes()));
     }
 
-    /// Salva il rapporto su questo PC, lo invia al cliente e chiude.
-    fn end_with_report(&mut self) {
+    /// Salva il rapporto su questo PC, lo invia al cliente e chiude. Se il file
+    /// non si salva la sessione resta aperta: i testi non si perdono e si può
+    /// riprovare o chiudere senza rapporto. Vero se la sessione si chiude.
+    fn end_with_report(&mut self) -> bool {
         if self.ended {
-            return;
+            return true;
+        }
+        let Some(text) = self.report.ready() else {
+            return false;
+        };
+        let saved = self.link.save_report(&text);
+        let ok = saved.is_ok();
+        self.report.saved = Some(saved);
+        if !ok {
+            return false;
         }
         self.ended = true;
-        self.report.saved = Some(self.link.save_report(&self.report.text));
-        let msgs = self.link.send_report_and_end(&self.report.text);
-        if msgs.is_empty() {
-            return;
+        let msgs = self.link.send_report_and_end(&text);
+        self.report.sent = true;
+        if !msgs.is_empty() {
+            self.send_all(msgs);
         }
-        self.send_all(msgs);
+        true
     }
 
     /// In ordine e senza perdere «fine» se la coda è piena.
@@ -1909,6 +1920,15 @@ impl Viewer {
                         });
                         ui.add_space(12.0);
                         self.report.fields(ui);
+                        if let Some(Err(e)) = &self.report.saved {
+                            ui.add_space(6.0);
+                            ui.label(
+                                egui::RichText::new(format!(
+                                    "Report not saved: {e}. The session is still open: try again or end without report."
+                                ))
+                                .color(theme::DANGER_TEXT()),
+                            );
+                        }
                         ui.add_space(14.0);
                         let mut close = false;
                         ui.horizontal_wrapped(|ui| {
@@ -1947,7 +1967,8 @@ impl Viewer {
                             self.end();
                         }
                             if ui
-                                .add(
+                                .add_enabled(
+                                    self.report.outcome.is_some(),
                                     egui::Button::new(
                                         ters_industry_ui_common::bold("Save report and end", 14.0)
                                             .color(egui::Color32::WHITE),
@@ -1959,9 +1980,8 @@ impl Viewer {
                                 )
                                 .clicked()
                             {
-                                close = true;
                                 self.release_all();
-                                self.end_with_report();
+                                close = self.end_with_report();
                             }
                         });
                         if close {
@@ -2552,6 +2572,15 @@ impl Viewer {
                                         .small()
                                         .color(theme::MUTED()),
                                 );
+                                ui.label(
+                                    egui::RichText::new(if self.report.sent {
+                                        "Also sent to the customer. Delivery is not confirmed."
+                                    } else {
+                                        "On this PC only: not sent to the customer."
+                                    })
+                                    .small()
+                                    .color(theme::MUTED()),
+                                );
                             });
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 if ui.button("Open folder").clicked() {
@@ -2586,10 +2615,15 @@ impl Viewer {
                         self.report.fields(ui);
                         ui.add_space(8.0);
                         if ui
-                            .add(theme::primary("Save report", 15.0).min_size(egui::vec2(180.0, 40.0)))
+                            .add_enabled(
+                                self.report.outcome.is_some(),
+                                theme::primary("Save report", 15.0)
+                                    .min_size(egui::vec2(180.0, 40.0)),
+                            )
                             .clicked()
+                            && let Some(text) = self.report.ready()
                         {
-                            self.report.saved = Some(self.link.save_report(&self.report.text));
+                            self.report.saved = Some(self.link.save_report(&text));
                         }
                     }
                 }
