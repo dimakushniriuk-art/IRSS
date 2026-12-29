@@ -47,6 +47,23 @@ function Avvia-Servizi {
     if ($q2 -notmatch "Running") { throw "rete non avviata: $q2" }
 }
 
+# "Ferma" deve spegnere davvero la rete. Solo dopo si puo' riavviare: prima
+# Windows risponde 1056 (gia' in esecuzione) e poi la rete si ferma lo stesso.
+function Attendi-Rete-Ferma {
+    for ($i = 0; $i -lt 40; $i++) {
+        $q = & $rete query | Out-String
+        if ($q -match "Stopped") {
+            Write-Host "Ferma: rete spenta."
+            Start-Sleep -Seconds 1
+            return
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    throw "Ferma non ha spento la rete: $q"
+}
+
+$scambio = Join-Path $env:PUBLIC "ters-ci"
+
 try {
     Rimuovi
     & $svc install
@@ -65,31 +82,48 @@ try {
     $env:TERS_CI_SERVIZI = "1"
     cargo test --locked -p ters-industry-servizio --test ci_servizi -- --nocapture
     if ((Codice-Nativo) -ne 0) { throw "prove admin/tubi" }
+    Attendi-Rete-Ferma
     Avvia-Servizi
 
-    $testExe = Get-ChildItem "target\debug\deps\ci_servizi-*.exe" | Select-Object -First 1
+    $testExe = Get-ChildItem "target\debug\deps\ci_servizi-*.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if (-not $testExe) { throw "manca ci_servizi.exe" }
     $prova = Join-Path $dest "ci_servizi.exe"
     Copy-Item $testExe.FullName $prova -Force
     icacls $prova /grant "Users:RX" | Out-Null
-    $logUser = Join-Path $env:TEMP "ters-ci-user.txt"
-    $taskCmd = "cmd /c set TERS_CI_SERVIZI=1&& set TERS_CI_UTENTE=1&& `"$prova`" --nocapture > `"$logUser`" 2>&1"
-    schtasks /Create /TN tersci /TR $taskCmd /SC ONCE /ST 00:00 /RU $user /RP $pass /F | Out-Host
+    # L'utente di prova non puo' scrivere nella cartella temporanea
+    # dell'amministratore: serve una cartella comune.
+    New-Item -ItemType Directory -Force -Path $scambio | Out-Null
+    icacls $scambio /grant "Users:(OI)(CI)M" | Out-Null
+    $logUser = Join-Path $scambio "esito.txt"
+    $fine = Join-Path $scambio "fine.txt"
+    $cmdUser = Join-Path $scambio "prova.cmd"
+    # Una prova alla volta: "Ferma" spegne la rete che serve alle altre.
+    @(
+        "@echo off",
+        "set TERS_CI_SERVIZI=1",
+        "set TERS_CI_UTENTE=1",
+        "whoami > `"$logUser`"",
+        "`"$prova`" --nocapture --test-threads=1 >> `"$logUser`" 2>&1",
+        "echo %ERRORLEVEL%> `"$fine`""
+    ) | Set-Content -Path $cmdUser -Encoding ASCII
+    schtasks /Create /TN tersci /TR $cmdUser /SC ONCE /ST 00:00 /RU $user /RP $pass /F | Out-Host
     if ((Codice-Nativo) -ne 0) { throw "schtasks create" }
     schtasks /Run /TN tersci | Out-Host
-    $ok = $false
-    for ($i = 0; $i -lt 30; $i++) {
-        Start-Sleep -Seconds 2
-        if (Test-Path $logUser) { $ok = $true; break }
+    for ($i = 0; $i -lt 60; $i++) {
+        if (Test-Path $fine) { break }
+        Start-Sleep -Seconds 1
     }
-    $log = ""
-    if (Test-Path $logUser) {
-        $log = Get-Content $logUser -Raw
-        Write-Host $log
+    if (Test-Path $logUser) { Get-Content $logUser -Raw | Write-Host }
+    if (-not (Test-Path $fine)) {
+        schtasks /Query /TN tersci /V /FO LIST | Out-Host
+        throw "prova utente normale non finita"
     }
-    if (-not $ok) { throw "prova utente normale non finita" }
-    if ($log -match "FAILED" -or $log -match "failed") { throw "prova utente normale fallita" }
-    if ($log -notmatch "test result: ok") { throw "prova utente normale senza esito ok" }
+    $esito = (Get-Content $fine -Raw).Trim()
+    $log = Get-Content $logUser -Raw
+    if ($esito -ne "0") { throw "prova utente normale fallita: $esito" }
+    if ($log -notmatch "\\$user\s") { throw "la prova non girava come utente normale" }
+    if ($log -notmatch "test result: ok\. 3 passed") { throw "prova utente normale senza esito ok" }
+    Attendi-Rete-Ferma
 
     cargo test --locked -p ters-industry-rete --features sim-usb --test collega -- --nocapture
     if ((Codice-Nativo) -ne 0) { throw "percorso chiavi simulate" }
@@ -115,5 +149,6 @@ try {
 finally {
     cmd /c "schtasks /Delete /TN tersci /F >nul 2>&1"
     cmd /c "net user tersci /delete >nul 2>&1"
+    Remove-Item -Recurse -Force $scambio -ErrorAction SilentlyContinue
     Rimuovi
 }

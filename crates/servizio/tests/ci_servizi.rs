@@ -63,7 +63,7 @@ fn processo_rete_non_apribile() {
         .expect("handle");
     let s = String::from_utf8_lossy(&aperto.stdout);
     assert!(
-        !s.contains("aperto"),
+        s.contains("negato") && !s.contains("aperto"),
         "un utente normale non apre il processo di rete: {s}"
     );
 }

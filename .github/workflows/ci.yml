@@ -86,6 +86,15 @@ jobs:
           if cargo build --release --locked -p ters-industry-rete --features sim-usb 2>/dev/null; then
             echo "ERRORE: sim-usb della rete compila in modalità rilascio"; exit 1
           fi
+  servizi:
+    # Servizi Windows veri, in parallelo a check: l'esito arriva in pochi minuti.
+    needs: cambiamenti
+    if: needs.cambiamenti.outputs.codice == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
       - name: Servizi in Program Files
         shell: powershell
         run: powershell -File scripts/ci-servizi-windows.ps1
@@ -141,7 +150,7 @@ jobs:
   pacchetto-prova-windows:
     # Programmi di prova per Windows (simulazione delle chiavi, solo sviluppo).
     # Sulle pull request non parte: usa circa metà del tempo Windows.
-    needs: [check, traduzione]
+    needs: [check, servizi, traduzione]
     if: github.event_name != 'pull_request'
     runs-on: windows-latest
     steps:
