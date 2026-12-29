@@ -607,7 +607,8 @@ fn registro_di_sessione_conservato_solo_dai_due_capi() {
         .find(|a| a.machine == "MAC-0001")
         .unwrap();
     assert_eq!(a.technician, "Mario Rossi");
-    assert_eq!(a.customer, "Cliente Srl");
+    assert!(a.customer.is_empty());
+    assert_eq!(a.machine, "MAC-0001");
     assert_eq!(a.started, NOW + 2);
     assert_eq!(a.ended, Some(NOW + 20));
 }
@@ -762,7 +763,7 @@ fn registro_nuovo_non_finisce_sul_disco_e_quello_vecchio_resta() {
     assert!(!visto.contains("rapporto-unico-1d.bin"));
     let a = broker.assistance_lookup(&id).unwrap();
     assert_eq!(a.technician, "Mario Rossi");
-    assert_eq!(a.customer, "Cliente Srl");
+    assert!(a.customer.is_empty());
     assert_eq!(a.machine, "MAC-0001");
     assert_eq!(a.started, NOW + 2);
     assert_eq!(a.ended, Some(NOW + 20));

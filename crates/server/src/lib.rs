@@ -1019,17 +1019,11 @@ impl Broker {
         if self.assistances.contains_key(&session) {
             return;
         }
-        let customer = self
-            .machines
-            .get(machine)
-            .and_then(|c| c.peek().ok())
-            .map(|b| b.organization)
-            .unwrap_or_default();
         self.assistances.insert(
             session,
             Assistance {
                 technician: technician.to_owned(),
-                customer,
+                customer: String::new(),
                 machine: machine.to_owned(),
                 started: now,
                 ended: None,

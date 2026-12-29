@@ -4,7 +4,7 @@ La console del centralino è solo HTTPS. Si entra con il certificato dell’ammi
 
 Pagine: salute, macchine, tecnici, sessioni, richieste, revoche, registro. Azioni: chiudere una sessione, bloccare o sbloccare, caricare certificati e revoche già firmati.
 
-La console governa il servizio. Non legge schermo, chat, file né i registri di sessione cifrati. Nella pagina del registro elenca le assistenze con tecnico, cliente, macchina, inizio e fine in data e ora UTC, e i registri già conservati solo per impronta. Le assistenze chiuse si scorrono a pagine. Ogni azione va nel registro eventi. La pagina sessioni si aggiorna da sola ogni 5 secondi.
+La console governa il servizio. Non legge schermo, chat, file né i registri di sessione cifrati. Nella pagina del registro elenca le assistenze con tecnico, macchina, inizio e fine in data e ora UTC, e i registri già conservati solo per impronta. Le assistenze chiuse si scorrono a pagine. Ogni azione va nel registro eventi. La pagina sessioni si aggiorna da sola ogni 5 secondi.
 
 In laboratorio: `https://127.0.0.1:8443/console` con un certificato PEM di prova. Il dominio pubblico resta a Dima. La pagina si adatta alla larghezza: menu a capo, tabelle con scorrimento, campi a tutta larghezza.
 
@@ -32,7 +32,7 @@ In laboratorio: `https://127.0.0.1:8443/console` con un certificato PEM di prova
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `1d01e86f2f9900767e984a73fea9192de302baf9cd60e9c715c27d2a92e19354`
+- Impronta dei sorgenti: `62f53d46a81c3d4d630d1b4cc9679ce1471b1eda532b3012459c53e4a032c520`
 - Sorgenti: `crates/server/src/console.rs`, `crates/server`
 - Programmi: `ters-industry-server`
 

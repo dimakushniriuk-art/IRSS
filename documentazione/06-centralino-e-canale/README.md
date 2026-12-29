@@ -1,6 +1,6 @@
 # Centralino e canale cifrato
 
-`ters-industry-server` senza argomenti apre la finestra e accende centralino e relay sulla stessa porta. Se Windows rifiuta quella porta (errore 10013), il bind riprova. `ters-industry-server avvia` fa lo stesso da terminale. Il centralino fa incontrare tecnico e macchina. Il relay inoltra i pacchetti e non legge schermo, chat, file né registri di sessione. Dei registri nuovi il centralino non tiene il contenuto: restano tecnico, cliente, macchina, inizio e fine. I registri già conservati restano. In produzione TERS Industry rifiuta la radice di laboratorio.
+`ters-industry-server` senza argomenti apre la finestra e accende centralino e relay sulla stessa porta. Se Windows rifiuta quella porta (errore 10013), il bind riprova. `ters-industry-server avvia` fa lo stesso da terminale. Il centralino fa incontrare tecnico e macchina. Il relay inoltra i pacchetti e non legge schermo, chat, file né registri di sessione. Di ogni assistenza restano solo tecnico, macchina, inizio e fine. Il nome del cliente non si conserva. Dei registri nuovi il centralino non tiene il contenuto. I registri già conservati restano. In produzione TERS Industry rifiuta la radice di laboratorio.
 
 Dopo «Accetta» i due capi aprono un canale TLS 1.3 da capo a capo, legato alle chiavi hardware (firma dell’exporter TLS). Il relay resta cieco.
 
@@ -46,7 +46,7 @@ Sessioni viste dalla console (il centralino vede i nomi, non i contenuti):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `5cc8fe6c9d432bae58b743537abe8f4d92a9db8e1eb2ec9c88026445eddaae9f`
+- Impronta dei sorgenti: `068c9e5686f9cf0431b2edc2ad8a9638595baadf1e2b5217a7347d603844758a`
 - Sorgenti: `crates/server`, `crates/transport`
 - Programmi: `ters-industry-server`
 
