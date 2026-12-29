@@ -1,4 +1,4 @@
-# Prove CI: installa i servizi in Program Files, prova, rimuove.
+﻿# Prove CI: installa i servizi in Program Files, prova, rimuove.
 # Solo sul runner GitHub. Non eseguire sul PC di Dima.
 $ErrorActionPreference = "Continue"
 if (-not $env:GITHUB_ACTIONS) {
@@ -35,16 +35,44 @@ function Rimuovi {
     cmd /c "sc.exe delete ters-industry-rete >nul 2>&1"
 }
 
+function Stato-Servizio([string]$Nome) {
+    return (sc.exe query $Nome | Out-String)
+}
+
+function Attendi-Stato([string]$Nome, [string]$Atteso, [int]$Secondi) {
+    for ($i = 0; $i -lt $Secondi; $i++) {
+        $q = Stato-Servizio $Nome
+        if ($q -match $Atteso) { return $q }
+        Start-Sleep -Seconds 1
+    }
+    return (Stato-Servizio $Nome)
+}
+
+function Avvia-Uno([string]$Nome) {
+    sc.exe start $Nome | Out-Host
+    $q = Attendi-Stato $Nome "RUNNING" 20
+    if ($q -notmatch "RUNNING") {
+        sc.exe start $Nome | Out-Host
+        $q = Attendi-Stato $Nome "RUNNING" 20
+    }
+    if ($q -notmatch "RUNNING") { throw "$Nome non avviato: $q" }
+}
+
 function Avvia-Servizi {
-    sc.exe start ters-industry-servizio | Out-Host
-    sc.exe start ters-industry-rete | Out-Host
-    Start-Sleep -Seconds 3
+    Avvia-Uno "ters-industry-servizio"
+    Avvia-Uno "ters-industry-rete"
     $q1 = & $svc query | Out-String
     $q2 = & $rete query | Out-String
     Write-Host "query servizio: $q1"
     Write-Host "query rete: $q2"
     if ($q1 -notmatch "Running") { throw "servizio non avviato: $q1" }
     if ($q2 -notmatch "Running") { throw "rete non avviata: $q2" }
+}
+
+function Riavvia-Dopo-Ferma {
+    # «Ferma» ferma la rete. Si aspetta lo stop e si riavvia.
+    $null = Attendi-Stato "ters-industry-rete" "STOPPED" 15
+    Avvia-Servizi
 }
 
 try {
@@ -65,7 +93,7 @@ try {
     $env:TERS_CI_SERVIZI = "1"
     cargo test --locked -p ters-industry-servizio --test ci_servizi -- --nocapture
     if ((Codice-Nativo) -ne 0) { throw "prove admin/tubi" }
-    Avvia-Servizi
+    Riavvia-Dopo-Ferma
 
     $testExe = Get-ChildItem "target\debug\deps\ci_servizi-*.exe" | Select-Object -First 1
     if (-not $testExe) { throw "manca ci_servizi.exe" }
