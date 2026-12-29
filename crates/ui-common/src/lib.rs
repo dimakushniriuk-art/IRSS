@@ -17,7 +17,7 @@ pub mod testi;
 pub mod theme;
 pub use capture::{MAX_FPS, ScreenCtl, send_screen};
 pub use files_panel::FilesPanel;
-pub use link::{ChatLink, FilesUi, LinkConfig, Show, parse_console, session_files_dir};
+pub use link::{ChatLink, FileEsito, FilesUi, LinkConfig, Show, parse_console, session_files_dir};
 pub use record::{Recorder, save_log};
 
 /// Famiglia del carattere grassetto di sistema (titoli, pulsanti principali).
@@ -177,6 +177,8 @@ pub enum ChatAction {
     PhoneStop,
     /// Chi usa questo capo sceglie la propria lingua (anche a sessione aperta).
     Lang(String),
+    /// Il cliente revoca i file per il resto della sessione.
+    RevokeFiles,
 }
 
 /// Eventi del cellulare del cliente nella chat.
@@ -400,6 +402,14 @@ fn load_image_max(path: &Path, max_w: u32, max_h: u32) -> Option<egui::ColorImag
         [img.width() as usize, img.height() as usize],
         img.as_raw(),
     ))
+}
+
+fn open_receive_folder(path: &Path) {
+    #[cfg(windows)]
+    let cmd = "explorer";
+    #[cfg(not(windows))]
+    let cmd = "xdg-open";
+    let _ = std::process::Command::new(cmd).arg(path).spawn();
 }
 
 /// Codifica un'immagine incollata (Ctrl+V) in PNG in una cartella temporanea.
@@ -689,6 +699,22 @@ impl ChatWindow {
     /// Aggiorna coda, cartella e permesso file.
     pub fn set_files(&mut self, files: FilesUi) {
         self.files = files;
+    }
+
+    /// Svuota la casella se contiene ancora il testo appena partito.
+    pub fn clear_sent(&mut self, text: &str) {
+        if self.input.trim() == text.trim() {
+            self.input.clear();
+        }
+    }
+
+    /// Rimette nella casella un testo che non è partito.
+    pub fn restore_text(&mut self, text: String) {
+        if self.input.trim().is_empty() {
+            self.input = text;
+        } else {
+            self.input = format!("{text} {}", self.input);
+        }
     }
 
     /// Lingua iniziale della chat. I testi della finestra restano in inglese
@@ -1135,6 +1161,9 @@ impl ChatWindow {
                             .small()
                             .weak(),
                     );
+                    if ui.button(self.tx.apri_cartella).clicked() {
+                        open_receive_folder(&self.files.dest);
+                    }
                 }
                 self.queue_ui(ui, actions);
             });
@@ -1150,6 +1179,11 @@ impl ChatWindow {
         if let Some(name) = &self.files.incoming {
             ui.label(format!("Receiving {name}: {}%", self.files.incoming_pct));
         }
+        if let Some(last) = self.files.esiti.last()
+            && last.stato == "completato"
+        {
+            ui.label(format!("{}: {}", self.tx.file_completato, last.name));
+        }
         if self.files.queue.is_empty() {
             return;
         }
@@ -1157,8 +1191,13 @@ impl ChatWindow {
         let done_pct: u64 = self.files.queue.iter().map(|q| q.percent).sum::<u64>() / total as u64;
         ui.label(format!("Sending {total} file(s), {done_pct}%"));
         for q in &self.files.queue {
+            let stato = if q.active {
+                self.tx.in_invio
+            } else {
+                self.tx.in_coda
+            };
             let mark = if q.active { "▸" } else { "·" };
-            ui.label(format!("{mark} {}  {}%", q.name, q.percent));
+            ui.label(format!("{mark} {}  {}% · {stato}", q.name, q.percent));
         }
         ui.horizontal(|ui| {
             if ui.button("Cancel current").clicked() {

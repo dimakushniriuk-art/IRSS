@@ -52,15 +52,27 @@ impl FilesPanel {
             .resizable(true)
             .show(ctx, |ui| {
                 crate::theme::modal_body(ui, |ui| {
-                    if !files.allowed {
-                        ui.label("File transfer was not granted for this session.");
-                        return;
-                    }
                     ui.label(
                         RichText::new(format!("Receive folder: {}", files.dest.display()))
                             .small()
                             .weak(),
                     );
+                    if ui.button("Open folder").clicked() && !files.dest.as_os_str().is_empty() {
+                        open_folder(&files.dest);
+                    }
+                    for e in &files.esiti {
+                        let verso = if e.outgoing { "out" } else { "in" };
+                        ui.label(format!(
+                            "{} · {verso} · {} · {}",
+                            e.name,
+                            e.stato,
+                            e.path.display()
+                        ));
+                    }
+                    if !files.allowed {
+                        ui.label("File transfer was not granted for this session.");
+                        return;
+                    }
                     if crate::theme::stacked(ui, 560.0) {
                         local_col(ui, &mut self.local, &mut self.local_sel, &mut actions);
                         ui.separator();
@@ -239,6 +251,14 @@ fn size_short(b: u64) -> String {
     } else {
         format!("{b} B")
     }
+}
+
+fn open_folder(path: &std::path::Path) {
+    #[cfg(windows)]
+    let cmd = "explorer";
+    #[cfg(not(windows))]
+    let cmd = "xdg-open";
+    let _ = std::process::Command::new(cmd).arg(path).spawn();
 }
 
 fn home_dir() -> PathBuf {

@@ -110,6 +110,16 @@ pub struct SessionView {
     party_op: u32,
     /// Persone già tolte su questo PC, anche se il centralino non ha ancora risposto.
     kicked: Vec<String>,
+    /// File in attesa di conferma: percorso, nome, dimensione.
+    pending_files: Vec<(std::path::PathBuf, String, u64)>,
+    /// Avviso se un file è arrivato senza permesso.
+    file_notice: Option<String>,
+    /// Azione non partita, da riprovare.
+    unsent: Option<ChatAction>,
+    /// Il cliente ha revocato i file.
+    files_revoked: bool,
+    /// Percorso appena confermato, da inviare senza una seconda domanda.
+    send_now: Option<std::path::PathBuf>,
 }
 
 /// Scelta nella scheda del cellulare.
@@ -170,6 +180,11 @@ impl SessionView {
             party_notes: Vec::new(),
             party_op: 0,
             kicked: Vec::new(),
+            pending_files: Vec::new(),
+            file_notice: None,
+            unsent: None,
+            files_revoked: false,
+            send_now: None,
         }
     }
 
@@ -459,6 +474,7 @@ impl SessionView {
         let pending = shared.log.pending_confirmations().len();
         let unread = self.chat.unread(&shared.log);
         let phone = shared.log.phone().clone();
+        let files_allowed = shared.files.lock().map(|f| f.allowed).unwrap_or(false);
         if let Ok(files) = shared.files.lock() {
             self.chat.set_files(files.clone());
         }
@@ -781,7 +797,15 @@ impl SessionView {
                     ui.add_space(12.0);
                     self.control_card(ui, control_on, locked, input_fault.as_deref());
                     ui.add_space(12.0);
-                    self.permissions(ui, control_on, input_fault.is_some());
+                    self.permissions(ui, control_on, input_fault.is_some(), session.files);
+                    if self.info.profile.files
+                        && !self.files_revoked
+                        && ui.button(t.revoca_file).clicked()
+                    {
+                        self.files_revoked = true;
+                        actions.push(ChatAction::RevokeFiles);
+                    }
+                    self.file_confirm(ui, &mut actions);
                     ui.add_space(12.0);
                     phone_ui = self.phone_card(ui, &phone, locked);
                     if pending > 0 {
@@ -830,9 +854,43 @@ impl SessionView {
             }
         }
         actions.extend(self.chat.file_actions(&ctx));
-        // File trascinati nella finestra (la chat li raccoglie anche chiusa).
+        // File trascinati o incollati: prima la conferma, poi l'invio.
+        let files_ok = self.info.profile.files && !self.files_revoked && files_allowed;
+        let mut kept = Vec::new();
         for a in actions {
-            let _ = self.cmds.try_send(UserCmd::Chat(a));
+            match a {
+                ChatAction::File(p) if !files_ok => {
+                    let _ = std::fs::remove_file(&p);
+                    self.file_notice = Some(self.t.file_senza_permesso.to_string());
+                }
+                ChatAction::File(p) if self.send_now.as_ref() == Some(&p) => {
+                    self.send_now = None;
+                    kept.push(ChatAction::File(p));
+                }
+                ChatAction::File(p) => {
+                    let name = p
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("file")
+                        .to_string();
+                    let size = std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
+                    self.pending_files.push((p, name, size));
+                    self.file_notice = None;
+                }
+                other => kept.push(other),
+            }
+        }
+        for a in kept {
+            if let Some(held) = invia_o_tieni(&self.cmds, a.clone()) {
+                if let ChatAction::Text { text, .. } = &held {
+                    self.chat.restore_text(text.clone());
+                }
+                self.unsent = Some(held);
+                break;
+            }
+            if let ChatAction::Text { text, .. } = &a {
+                self.chat.clear_sent(text);
+            }
         }
         ctx.request_repaint_after(Duration::from_millis(200));
         if active {
@@ -1056,7 +1114,7 @@ impl SessionView {
         out
     }
 
-    fn permissions(&self, ui: &mut egui::Ui, control_on: bool, input_down: bool) {
+    fn permissions(&self, ui: &mut egui::Ui, control_on: bool, input_down: bool, files_now: bool) {
         let p = self.info.profile;
         let t = self.t;
         ui.label(theme::kicker(t.permessi, theme::MUTED()));
@@ -1083,8 +1141,8 @@ impl SessionView {
                 ui,
                 Icon::Folder,
                 t.file,
-                if p.files { t.concessi } else { t.non_concessi },
-                p.files,
+                &self.file_sub(files_now),
+                p.files && files_now && !self.files_revoked,
                 theme::INFO(),
             );
         } else {
@@ -1109,12 +1167,63 @@ impl SessionView {
                     &mut cols[2],
                     Icon::Folder,
                     t.file,
-                    if p.files { t.concessi } else { t.non_concessi },
-                    p.files,
+                    &self.file_sub(files_now),
+                    p.files && files_now && !self.files_revoked,
                     theme::INFO(),
                 );
             });
         }
+    }
+
+    fn file_sub(&self, files_now: bool) -> String {
+        let t = self.t;
+        if !self.info.profile.files {
+            return t.non_concessi.to_string();
+        }
+        let now = if self.files_revoked {
+            t.file_revocati
+        } else if files_now {
+            t.file_attivo
+        } else {
+            t.file_pausa
+        };
+        format!("{} · {now}", t.file_inizio)
+    }
+
+    fn file_confirm(&mut self, ui: &mut egui::Ui, actions: &mut Vec<ChatAction>) {
+        let t = self.t;
+        if let Some(note) = &self.file_notice {
+            ui.label(RichText::new(note).color(theme::DANGER_TEXT()));
+        }
+        if let Some(action) = self.unsent.clone() {
+            ui.horizontal(|ui| {
+                ui.label(t.non_inviato);
+                if ui.button(t.riprova).clicked() {
+                    self.unsent = None;
+                    if let ChatAction::File(p) = &action {
+                        self.send_now = Some(p.clone());
+                    }
+                    actions.push(action);
+                }
+            });
+        }
+        let Some((path, name, size)) = self.pending_files.first().cloned() else {
+            return;
+        };
+        let cancel_path = path.clone();
+        let who = self.info.technician.clone();
+        ui.label(testi::f3(t.conferma_file, &name, &size_label(size), &who));
+        ui.horizontal(|ui| {
+            if ui.button(t.invia_ok).clicked() {
+                self.pending_files.remove(0);
+                self.send_now = Some(path.clone());
+                actions.push(ChatAction::File(path));
+            }
+            if ui.button(t.annulla_invio).clicked() {
+                self.pending_files.remove(0);
+                let _ = std::fs::remove_file(&cancel_path);
+            }
+        });
     }
 
     /// Riepilogo a fine sessione.
@@ -1172,6 +1281,26 @@ impl SessionView {
                             },
                         );
                         row(ui, t.file, f2(t.file_conti, files_in, files_out));
+                        if let Ok(files) = self.shared.lock()
+                            && let Ok(files) = files.files.lock()
+                        {
+                            ui.label(
+                                RichText::new(files.dest.display().to_string())
+                                    .small()
+                                    .color(theme::MUTED()),
+                            );
+                            if ui.button(t.apri_cartella).clicked() {
+                                open_receive_folder(&files.dest);
+                            }
+                            for e in &files.esiti {
+                                ui.label(format!(
+                                    "{} · {} · {}",
+                                    e.name,
+                                    e.stato,
+                                    e.path.display()
+                                ));
+                            }
+                        }
                     });
                     ui.add_space(8.0);
                     match &self.notes {
@@ -1239,6 +1368,33 @@ fn tile(ui: &mut egui::Ui, icon: Icon, title: &str, sub: &str, on: bool, color: 
     });
 }
 
+fn size_label(size: u64) -> String {
+    if size >= 1 << 20 {
+        format!("{:.1} MB", size as f64 / f64::from(1 << 20))
+    } else if size >= 1 << 10 {
+        format!("{:.0} KB", size as f64 / 1024.0)
+    } else {
+        format!("{size} B")
+    }
+}
+
+/// Se la coda è piena, l'azione resta da riprovare.
+fn invia_o_tieni(cmds: &mpsc::Sender<UserCmd>, action: ChatAction) -> Option<ChatAction> {
+    match cmds.try_send(UserCmd::Chat(action)) {
+        Ok(()) => None,
+        Err(mpsc::error::TrySendError::Full(UserCmd::Chat(a))) => Some(a),
+        Err(_) => None,
+    }
+}
+
+fn open_receive_folder(path: &std::path::Path) {
+    #[cfg(windows)]
+    let cmd = "explorer";
+    #[cfg(not(windows))]
+    let cmd = "xdg-open";
+    let _ = std::process::Command::new(cmd).arg(path).spawn();
+}
+
 #[cfg(test)]
 mod bar_tests {
     use super::rec_bar_shown;
@@ -1250,5 +1406,37 @@ mod bar_tests {
         assert!(!rec_bar_shown(false, Some(false), Some(false)));
         assert!(!rec_bar_shown(true, Some(true), Some(false)));
         assert!(!rec_bar_shown(true, Some(false), Some(true)));
+    }
+
+    #[test]
+    fn coda_piena_non_perde_il_messaggio() {
+        let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+        let first = ters_industry_ui_common::ChatAction::Text {
+            text: "uno".into(),
+            critical: false,
+        };
+        let second = ters_industry_ui_common::ChatAction::Text {
+            text: "due".into(),
+            critical: false,
+        };
+        assert!(super::invia_o_tieni(&tx, first).is_none());
+        let tenuto = super::invia_o_tieni(&tx, second).expect("coda piena");
+        assert_eq!(
+            tenuto,
+            ters_industry_ui_common::ChatAction::Text {
+                text: "due".into(),
+                critical: false,
+            }
+        );
+        assert!(rx.try_recv().is_ok());
+        assert!(super::invia_o_tieni(&tx, tenuto).is_none());
+        let again = rx.try_recv().expect("riprova");
+        match again {
+            crate::session::UserCmd::Chat(ters_industry_ui_common::ChatAction::Text {
+                text,
+                ..
+            }) => assert_eq!(text, "due"),
+            other => panic!("{other:?}"),
+        }
     }
 }

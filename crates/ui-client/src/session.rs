@@ -845,6 +845,7 @@ async fn machine_session_inner(
     let session_now = Arc::new(Mutex::new(ters_industry_screen::SessionWant::start(
         profile.files,
     )));
+    let files_revoked = Arc::new(AtomicBool::new(false));
     let apply_session = {
         let video_on = video_on.clone();
         let reset_enc = reset_enc.clone();
@@ -855,13 +856,14 @@ async fn machine_session_inner(
         let session_ui = front.session_ui.clone();
         let session_now = session_now.clone();
         let files_granted = profile.files;
+        let files_revoked_apply = files_revoked.clone();
         Arc::new(move |want: ters_industry_screen::SessionWant| {
             let mut applied = ters_industry_screen::SessionWant {
                 video: want.video,
                 // Oscuramento e blocco locale solo con consenso completo.
                 privacy: want.privacy && grant.complete,
                 local_lock: want.local_lock && grant.complete,
-                files: want.files && files_granted,
+                files: want.files && files_granted && !files_revoked_apply.load(Ordering::Relaxed),
             };
             applied = want_after_stop(applied, ters_industry_input::operator_stop_requested());
             let hooks = if applied.local_lock {
@@ -937,6 +939,9 @@ async fn machine_session_inner(
         let mut cmds = front.cmds;
         let enabled = enabled.clone();
         let cut = cut_tx.clone();
+        let files_revoked = files_revoked.clone();
+        let session_now = session_now.clone();
+        let apply_session = apply_session.clone();
         // Coda propria verso la rete: con la rete ferma un clic su «Blocca»
         // non deve aspettare che parta il messaggio di prima.
         let (net_tx, mut net_rx) = mpsc::unbounded_channel();
@@ -967,6 +972,16 @@ async fn machine_session_inner(
                         }
                         enabled.store(on, Ordering::Relaxed);
                         link.apply(ChatAction::Control(on))
+                    }
+                    UserCmd::Chat(ChatAction::RevokeFiles) => {
+                        files_revoked.store(true, Ordering::Relaxed);
+                        let mut want = session_now
+                            .lock()
+                            .map(|s| *s)
+                            .unwrap_or_else(|_| ters_industry_screen::SessionWant::start(false));
+                        want.files = false;
+                        apply_session(want);
+                        link.apply(ChatAction::RevokeFiles)
                     }
                     UserCmd::Chat(a) => link.apply(a),
                 };

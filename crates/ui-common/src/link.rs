@@ -45,6 +45,19 @@ pub struct LinkConfig {
     pub files_ui: Option<Arc<Mutex<FilesUi>>>,
 }
 
+/// Esito di un file, per ritrovarlo dopo l'intervento.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileEsito {
+    /// Nome.
+    pub name: String,
+    /// Dove sta, se il file è arrivato o partito da un percorso noto.
+    pub path: PathBuf,
+    /// Vero se partito da questo PC.
+    pub outgoing: bool,
+    /// completato, parziale o rifiutato.
+    pub stato: &'static str,
+}
+
 /// Stato dei file mostrato nella finestra.
 #[derive(Debug, Clone)]
 pub struct FilesUi {
@@ -66,6 +79,8 @@ pub struct FilesUi {
     pub listed: Vec<DirEntry>,
     /// Errore dell'ultimo elenco.
     pub list_error: Option<String>,
+    /// File completati, parziali e rifiutati.
+    pub esiti: Vec<FileEsito>,
 }
 
 impl Default for FilesUi {
@@ -80,6 +95,7 @@ impl Default for FilesUi {
             listed_path: String::new(),
             listed: Vec::new(),
             list_error: None,
+            esiti: Vec::new(),
         }
     }
 }
@@ -536,6 +552,11 @@ impl ChatLink {
                     w,
                 )
             }),
+            ChatAction::RevokeFiles => {
+                self.set_files_allowed(false);
+                (self.show)(Line::System("File transfer revoked on this PC.".into()));
+                return None;
+            }
         };
         drop(chat);
         match r {
@@ -1072,13 +1093,38 @@ fn apply_notice(ui: &Mutex<FilesUi>, n: &Notice) {
                 u.incoming_pct = *percent;
             }
         }
-        Notice::Received { .. } => {
+        Notice::Received { path, record } => {
             u.incoming = None;
             u.incoming_pct = 0;
+            u.esiti.push(FileEsito {
+                name: record.name.clone(),
+                path: path.clone(),
+                outgoing: false,
+                stato: "completato",
+            });
         }
-        Notice::Sent(_) => {}
-        Notice::Failed { .. } => {
+        Notice::Sent(record) => {
+            u.esiti.push(FileEsito {
+                name: record.name.clone(),
+                path: PathBuf::from(&record.name),
+                outgoing: true,
+                stato: "completato",
+            });
+        }
+        Notice::Failed { name, reason } => {
             u.incoming = None;
+            let stato = if reason.contains("paused") || reason.contains("cancel") {
+                "parziale"
+            } else {
+                "rifiutato"
+            };
+            let path = u.dest.join(name);
+            u.esiti.push(FileEsito {
+                name: name.clone(),
+                path,
+                outgoing: false,
+                stato,
+            });
         }
         Notice::Queue(q) => u.queue = q.clone(),
         Notice::Listed { path, entries } => {

@@ -12,6 +12,8 @@ Nella finestra: scelta del file o della cartella, coda, avanzamento, annulla, ge
 
 Il permesso file si chiede all’inizio e il cliente lo conferma nella finestra «Accetta». Senza quel permesso i file non passano. Durante la sessione il tecnico può fermare i file nei due sensi dalla barra; il cliente vede «Files paused by the technician».
 
+Sulla tessera File il cliente legge se i file erano concessi all’inizio e se lo scambio è attivo, in pausa o revocato su questo PC. «Revoca i file» ferma i trasferimenti e il tecnico non può riaccenderli. Un file trascinato o un’immagine incollata parte solo dopo «Invia»; «Annulla» non manda nulla. Se la coda è piena, il testo resta e si può riprovare. La cartella di arrivo ha «Apri cartella». Un nome già presente arriva come «nome (1)».
+
 ## Schermate
 
 Il tecnico chiede anche i file:
@@ -38,7 +40,7 @@ In laboratorio il trascinamento e i dialoghi di Windows restano da provare sul P
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `19eb737df9e9bd99600648e84a0f5c7f22805b783ba4e39ce2208f0e00dfcb59`
+- Impronta dei sorgenti: `e61cb61ed525595c60f78e14e5bc8216c98c4ad1fdbbe63d7ae7cf0e57f40bbc`
 - Sorgenti: `crates/files`, `crates/ui-common`
 - Programmi: `ters-industry-client`, `ters-industry-technician`
 
