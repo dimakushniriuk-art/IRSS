@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **5.3**
-Punto in corso: **5.4**
-Prossima azione precisa: finestra locale IT per chiavi e log.
+Ultimo punto finito: **5.4**
+Punto in corso: **5.5**
+Prossima azione precisa: log giornaliero ad albero con catena di impronte.
 
 Niente segreti in questo file.
 
@@ -59,7 +59,7 @@ Niente segreti in questo file.
 | 5.1 | fatto | | `produzione_senza_radice_dice_cosa_manca`; `produzione_senza_certificato_non_lo_crea`; `file_assente_in_laboratorio_resta_laboratorio`; `server_non_crea_la_ca` | Senza materiale il server si ferma e dice che cosa manca. In laboratorio resta la fascia. Pronto solo dopo la prima firma del registro |
 | 5.2 | parziale | | `manutenzione_rifiuta_nuova_assistenza_e_lascia_chiudere`; `due_centralini_sulla_stessa_cartella_non_rompono_il_registro`; `servizio_server_solo_windows`; clippy Windows GNU | Servizio, manutenzione, seconda istanza, installatore che non cancella i dati. Pagina telefono in errore: il centralino resta acceso. Prova installata solo su GitHub, gruppo `servizi` |
 | 5.3 | fatto | | `console_web_si_rifiuta`; `help_esce_con_zero`; prove login amministratore e blocco | Console web tolta. `--console` si rifiuta. Resta la pagina del telefono |
-| 5.4 | da fare | | | |
+| 5.4 | fatto | | `aggiunta_senza_madre_si_rifiuta`; `aggiunta_con_madre_e_blocco_senza_madre`; `blocco_chiude_la_sessione_aperta` | Finestra locale: cerca, aggiunge con chiave madre, blocca e rimuove senza madre, legge il registro. I13: una persona in laboratorio |
 | 5.5 | da fare | | | |
 | 5.6 | da fare | | | |
 | 5.7 | da fare | | | |

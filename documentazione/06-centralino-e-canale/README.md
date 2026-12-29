@@ -46,7 +46,7 @@ Sessioni viste dalla console (il centralino vede i nomi, non i contenuti):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `8c28bd42d07e29df717f3a5c0d9e722ea764083c5ce77df83b3f1ee2f955e258`
+- Impronta dei sorgenti: `b5197b1e0934d21fd74d6e944ed09462384a53abb676834fc1cc660d41f9f17e`
 - Sorgenti: `crates/server`, `crates/transport`, `scripts/installa-server.ps1`
 - Programmi: `ters-industry-server`
 

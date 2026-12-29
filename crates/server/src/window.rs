@@ -96,6 +96,91 @@ impl Live {
             .collect();
         (g.phase.clone(), rows)
     }
+
+    fn broker(&self) -> Option<Arc<Mutex<ters_industry_server::Broker>>> {
+        self.inner.lock().ok().and_then(|g| g.broker.clone())
+    }
+
+    fn elenco(&self, q: &str) -> Vec<(String, String, String, bool)> {
+        self.broker()
+            .and_then(|b| {
+                b.lock()
+                    .ok()
+                    .map(|g| ters_industry_server::it::cerca(&g, q))
+            })
+            .unwrap_or_default()
+    }
+
+    fn registro(&self) -> Vec<String> {
+        self.broker()
+            .and_then(|b| {
+                b.lock().ok().map(|g| {
+                    g.log()
+                        .iter()
+                        .rev()
+                        .take(12)
+                        .map(|e| format!("{} {}", e.at, e.what))
+                        .collect()
+                })
+            })
+            .unwrap_or_default()
+    }
+
+    fn aggiungi(&self, cert: ters_industry_proto::Certificate, madre: &Path, now: u64) -> String {
+        let Some(b) = self.broker() else {
+            return "TERS Industry: centralino non pronto. / TERS Industry: server not ready."
+                .into();
+        };
+        let Ok(mut g) = b.lock() else {
+            return "TERS Industry: centralino occupato. / TERS Industry: server busy.".into();
+        };
+        match ters_industry_server::it::aggiungi(&mut g, cert, madre, now) {
+            Ok(id) => format!("Chiave aggiunta: {id}"),
+            Err(e) => e,
+        }
+    }
+
+    fn blocca(&self, subject: &str, now: u64) -> String {
+        let Some(b) = self.broker() else {
+            return "TERS Industry: centralino non pronto. / TERS Industry: server not ready."
+                .into();
+        };
+        let Ok(mut g) = b.lock() else {
+            return "TERS Industry: centralino occupato. / TERS Industry: server busy.".into();
+        };
+        match ters_industry_server::it::blocca(&mut g, subject, now) {
+            Ok(()) => format!("Bloccata: {subject}"),
+            Err(e) => e,
+        }
+    }
+
+    fn sblocca(&self, subject: &str, now: u64) -> String {
+        let Some(b) = self.broker() else {
+            return "TERS Industry: centralino non pronto. / TERS Industry: server not ready."
+                .into();
+        };
+        let Ok(mut g) = b.lock() else {
+            return "TERS Industry: centralino occupato. / TERS Industry: server busy.".into();
+        };
+        match g.unblock(subject, now) {
+            Ok(()) => format!("Sbloccata: {subject}"),
+            Err(e) => e,
+        }
+    }
+
+    fn rimuovi(&self, subject: &str, now: u64) -> String {
+        let Some(b) = self.broker() else {
+            return "TERS Industry: centralino non pronto. / TERS Industry: server not ready."
+                .into();
+        };
+        let Ok(mut g) = b.lock() else {
+            return "TERS Industry: centralino occupato. / TERS Industry: server busy.".into();
+        };
+        match g.remove_key(subject, now) {
+            Ok(()) => format!("Rimossa: {subject}"),
+            Err(e) => e,
+        }
+    }
 }
 
 /// Apre la finestra e avvia il centralino.
@@ -115,8 +200,8 @@ pub fn run(cfg_path: PathBuf) -> Result<(), String> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("TERS Industry Server")
-            .with_inner_size([640.0, 560.0])
-            .with_min_inner_size([480.0, 400.0]),
+            .with_inner_size([720.0, 760.0])
+            .with_min_inner_size([520.0, 480.0]),
         ..Default::default()
     };
     let fonts = system_fonts().ok_or("nessun carattere di sistema per la finestra")?;
@@ -133,7 +218,13 @@ pub fn run(cfg_path: PathBuf) -> Result<(), String> {
             visuals.widgets.hovered.corner_radius = egui::CornerRadius::same(16);
             visuals.widgets.active.corner_radius = egui::CornerRadius::same(16);
             cc.egui_ctx.set_visuals(visuals);
-            Ok(Box::new(ServerApp { live }))
+            Ok(Box::new(ServerApp {
+                live,
+                cerca: String::new(),
+                cert_path: String::new(),
+                madre_path: String::new(),
+                messaggio: String::new(),
+            }))
         }),
     )
     .map_err(|e| format!("finestra: {e}"))
@@ -190,6 +281,10 @@ fn rifiuta_creazione_ca(cfg: &Config) -> Result<(), String> {
 
 struct ServerApp {
     live: Live,
+    cerca: String,
+    cert_path: String,
+    madre_path: String,
+    messaggio: String,
 }
 
 impl eframe::App for ServerApp {
@@ -317,7 +412,91 @@ impl eframe::App for ServerApp {
                             }
                         });
                 }
+                if matches!(phase, Phase::Ready { .. } | Phase::Listening { .. }) {
+                    ui.add_space(16.0);
+                    self.disegna_it(ui);
+                }
             });
+    }
+}
+
+impl ServerApp {
+    fn disegna_it(&mut self, ui: &mut egui::Ui) {
+        ui.label(RichText::new("Chiavi").size(16.0).color(TEXT).strong());
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Cerca").color(MUTED));
+            ui.text_edit_singleline(&mut self.cerca);
+        });
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Certificato").color(MUTED));
+            ui.text_edit_singleline(&mut self.cert_path);
+        });
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Chiave madre").color(MUTED));
+            ui.text_edit_singleline(&mut self.madre_path);
+        });
+        ui.horizontal(|ui| {
+            if ui.button("Aggiungi").clicked() {
+                self.messaggio = self.aggiungi();
+            }
+            if ui.button("Sostituisci").clicked() {
+                self.messaggio = self.aggiungi();
+            }
+        });
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let rows = self.live.elenco(&self.cerca);
+        for (ruolo, id, org, blocked) in rows {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(format!("{ruolo} {id} · {org}")).color(TEXT));
+                if blocked {
+                    ui.label(RichText::new("bloccata").color(DANGER));
+                    if ui.button("Sblocca").clicked() {
+                        self.messaggio = self.live.sblocca(&id, now);
+                    }
+                } else if ui.button("Blocca").clicked() {
+                    self.messaggio = self.live.blocca(&id, now);
+                }
+                if ui.button("Rimuovi").clicked() {
+                    self.messaggio = self.live.rimuovi(&id, now);
+                }
+            });
+        }
+        if !self.messaggio.is_empty() {
+            ui.add_space(6.0);
+            ui.label(RichText::new(&self.messaggio).size(14.0).color(TEXT));
+        }
+        ui.add_space(8.0);
+        ui.label(RichText::new("Registro").size(16.0).color(TEXT).strong());
+        for line in self.live.registro() {
+            ui.label(RichText::new(line).size(13.0).color(MUTED));
+        }
+    }
+
+    fn aggiungi(&self) -> String {
+        let bytes = match std::fs::read(&self.cert_path) {
+            Ok(b) => b,
+            Err(_) => {
+                return "TERS Industry: certificato non letto. / TERS Industry: certificate not read."
+                    .into();
+            }
+        };
+        let cert = match ters_industry_proto::Certificate::from_bytes(&bytes) {
+            Ok(c) => c,
+            Err(_) => {
+                return "TERS Industry: certificato non valido. / TERS Industry: invalid certificate."
+                    .into();
+            }
+        };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        self.live
+            .aggiungi(cert, std::path::Path::new(&self.madre_path), now)
     }
 }
 

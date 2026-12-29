@@ -6,6 +6,8 @@ Lasciare aperta la finestra: se si chiude, il server si spegne. Cliente e tecnic
 
 Il profilo è `laboratorio` oppure `produzione`. In laboratorio, se manca `ters-industry-server.cfg`, si usano i valori della cartella del programma e la finestra mostra che non è l’istanza di produzione. In produzione, senza configurazione completa il server si ferma e dice che cosa manca: profilo, radice, elenco di revoca, certificato, chiave di firma del registro. Non crea certificato né chiave di firma. La finestra dice Pronto solo dopo la prima firma del registro. Il server non crea la CA né la chiave madre: servono radice e revoche già firmate. Se nella cartella dati o accanto al programma c’è la chiave madre o la chiave della CA, l’avvio si rifiuta. Il file di configurazione rifiuta chiavi ripetute, valori vuoti e chiavi sconosciute, come i file del cliente e del tecnico. Il comando `avvia` resta per chi lavora da terminale.
 
+La finestra mostra le chiavi di macchine, master e tecnici. Si cerca, si aggiunge o si sostituisce solo con la chiave madre inserita, si blocca o si rimuove con il solo accesso al PC. Bloccare chiude subito le sessioni di quella chiave. Il registro recente si legge nella stessa finestra.
+
 La finestra accende anche la pagina del telefono: HTTPS sulla porta 8443 e media UDP 3478. Il certificato è di prova, nella cartella dati. Il QR usa l’indirizzo della rete locale quando il centralino ascolta su `0.0.0.0`.
 
 I testi della finestra del server sono in italiano, come gli altri comandi di `ters-industry-server`.
@@ -22,7 +24,7 @@ Finestra del server acceso in laboratorio:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `a7911832a5d7789668b9012a04b920711601d95f8c52d777a8fd8b605c612991`
+- Impronta dei sorgenti: `a3138b88f2d2a53f0002f6ecc89353d4ef9a9c4c78b73853c1bfdb00784de195`
 - Sorgenti: `crates/server`
 - Programmi: `ters-industry-server`
 

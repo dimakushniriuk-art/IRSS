@@ -12,7 +12,7 @@ La pagina HTTPS del telefono resta, per vedere lo schermo. Non governa macchine,
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `a7911832a5d7789668b9012a04b920711601d95f8c52d777a8fd8b605c612991`
+- Impronta dei sorgenti: `a3138b88f2d2a53f0002f6ecc89353d4ef9a9c4c78b73853c1bfdb00784de195`
 - Sorgenti: `crates/server`
 - Programmi: `ters-industry-server`
 

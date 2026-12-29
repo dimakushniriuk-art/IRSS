@@ -10,6 +10,7 @@ pub mod assoc;
 pub mod audit;
 pub mod codici;
 pub mod collegamento;
+pub mod it;
 pub mod party;
 pub mod store;
 pub mod web;
@@ -246,6 +247,8 @@ pub struct Broker {
     pub(crate) updates_dir: Option<std::path::PathBuf>,
     /// Ultimi certificati dei tecnici visti al login.
     pub(crate) technicians: HashMap<String, Certificate>,
+    /// Certificati master caricati dall'IT.
+    pub(crate) masters: HashMap<String, Certificate>,
     store_ok: bool,
     /// Ultimo elenco di revoca rifiutato: si registra una volta sola.
     crl_refused: Option<Vec<u8>>,
@@ -329,6 +332,7 @@ impl Broker {
             rooms: HashMap::new(),
             updates_dir: None,
             technicians: HashMap::new(),
+            masters: HashMap::new(),
             store_ok: true,
             crl_refused: None,
             _lock: None,
@@ -434,6 +438,7 @@ impl Broker {
         }
         b.update_revocations(crl, now);
         b.assoc = assoc::AssocBook::load(&dir.join(assoc::FILE_NAME))?;
+        b.load_masters(dir)?;
         b.persist()?;
         b.backup(now)?;
         b.record(now, "centralino avviato");
@@ -445,7 +450,7 @@ impl Broker {
         let Some(mut store) = self.store.take() else {
             return Ok(());
         };
-        let result = store.save(self);
+        let result = store.save(self).and_then(|()| self.save_masters());
         self.store = Some(store);
         if let Err(e) = result {
             self.store_ok = false;
@@ -1920,6 +1925,7 @@ impl Broker {
                             body.subject, body.organization
                         ),
                     );
+                    self.masters.insert(body.subject.clone(), cert);
                     self.persist_or_flag();
                     Ok(body.subject)
                 }
@@ -2063,6 +2069,35 @@ impl Broker {
         v
     }
 
+    /// Master caricati.
+    pub fn masters_view(&self) -> Vec<(String, String, bool)> {
+        let mut v: Vec<_> = self
+            .masters
+            .iter()
+            .filter_map(|(id, cert)| {
+                let body = cert.peek().ok()?;
+                Some((id.clone(), body.organization, self.blocked(id)))
+            })
+            .collect();
+        v.sort_by(|a, b| a.0.cmp(&b.0));
+        v
+    }
+
+    /// Toglie una chiave dal centralino e chiude le sue sessioni.
+    pub fn remove_key(&mut self, subject: &str, now: u64) -> Result<(), String> {
+        let gone = self.machines.remove(subject).is_some()
+            || self.technicians.remove(subject).is_some()
+            || self.masters.remove(subject).is_some();
+        if !gone {
+            return Err(
+                "TERS Industry: chiave non trovata. / TERS Industry: key not found.".into(),
+            );
+        }
+        self.record(now, format!("chiave rimossa: {subject}"));
+        self.close_sessions_of(subject, now, "chiave rimossa");
+        self.persist()
+    }
+
     /// Soggetti bloccati.
     pub fn blocks_view(&self) -> Vec<(String, String)> {
         let mut v: Vec<_> = self
@@ -2107,6 +2142,56 @@ impl Broker {
         }
         v.sort();
         v
+    }
+
+    fn master_dir(&self) -> Option<std::path::PathBuf> {
+        self.logs_dir
+            .as_ref()
+            .and_then(|p| p.parent().map(|d| d.join("master")))
+    }
+
+    fn load_masters(&mut self, dir: &Path) -> Result<(), String> {
+        let folder = dir.join("master");
+        if !folder.is_dir() {
+            return Ok(());
+        }
+        for e in std::fs::read_dir(&folder).map_err(|e| e.to_string())? {
+            let e = e.map_err(|e| e.to_string())?;
+            if e.path().extension().and_then(|s| s.to_str()) != Some("cert") {
+                continue;
+            }
+            let cert =
+                Certificate::from_bytes(&std::fs::read(e.path()).map_err(|e| e.to_string())?)
+                    .map_err(|e| e.to_string())?;
+            let body = cert.peek().map_err(|e| e.to_string())?;
+            self.masters.insert(body.subject, cert);
+        }
+        Ok(())
+    }
+
+    fn save_masters(&self) -> Result<(), String> {
+        let Some(folder) = self.master_dir() else {
+            return Ok(());
+        };
+        std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        if let Ok(rd) = std::fs::read_dir(&folder) {
+            for e in rd.flatten() {
+                let keep = e
+                    .path()
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .is_some_and(|s| self.masters.contains_key(s));
+                if !keep {
+                    let _ = std::fs::remove_file(e.path());
+                }
+            }
+        }
+        for (subject, cert) in &self.masters {
+            let bytes = cert.to_bytes().map_err(|e| e.to_string())?;
+            std::fs::write(folder.join(format!("{subject}.cert")), bytes)
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
     }
 
     /// Salute interna del centralino (il relay si aggiunge fuori).
