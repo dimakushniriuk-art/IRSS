@@ -20,6 +20,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 static BLOCKED: AtomicBool = AtomicBool::new(false);
 static GUARD: Mutex<Option<Guard>> = Mutex::new(None);
+
+/// Le prove che accendono o spengono gli hook condividono lo stato del processo:
+/// si eseguono una alla volta.
+#[cfg(test)]
+pub(crate) static PROVE_HOOK: Mutex<()> = Mutex::new(());
 static FILTER: Mutex<Option<HoldFilter>> = Mutex::new(None);
 
 #[cfg(test)]
@@ -276,6 +281,7 @@ mod tests {
 
     #[test]
     fn fuori_da_windows_il_blocco_locale_riesce() {
+        let _una = PROVE_HOOK.lock().unwrap_or_else(|e| e.into_inner());
         FAIL_HOOK.store(false, Ordering::SeqCst);
         set_local_blocked(true).unwrap();
         assert!(local_blocked());
@@ -286,6 +292,7 @@ mod tests {
 
     #[test]
     fn se_gli_hook_non_partono_il_blocco_non_si_accende() {
+        let _una = PROVE_HOOK.lock().unwrap_or_else(|e| e.into_inner());
         stop_guard();
         FAIL_HOOK.store(true, Ordering::SeqCst);
         let err = set_local_blocked(true).unwrap_err();

@@ -29,7 +29,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, HMENU, IDC_ARROW,
     LoadCursorW, MSG, PM_REMOVE, PeekMessageW, PostQuitMessage, RegisterClassW, SW_SHOW,
     ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WM_COMMAND, WM_DESTROY, WM_QUIT, WNDCLASSW,
-    WS_CAPTION, WS_CHILD, WS_OVERLAPPED, WS_SYSMENU, WS_VISIBLE,
+    WS_CAPTION, WS_CHILD, WS_EX_TOPMOST, WS_OVERLAPPED, WS_SYSMENU, WS_VISIBLE,
 };
 use windows::core::{PCWSTR, PWSTR};
 
@@ -214,7 +214,9 @@ pub fn mostra_consenti(nome: &str) -> Result<EsitoClick, NtError> {
     // SAFETY: CreateWindowExW con stringhe NUL-terminate.
     let hwnd = unsafe {
         CreateWindowExW(
-            WINDOW_EX_STYLE::default(),
+            // Sempre in primo piano: chi è alla macchina deve vederla anche se
+            // un altro programma occupa lo schermo.
+            WS_EX_TOPMOST,
             PCWSTR(class.as_ptr()),
             PCWSTR(title.as_ptr()),
             WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
