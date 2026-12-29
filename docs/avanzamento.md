@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **C31**
+Ultimo punto finito: **C34–C37**
 Punto in corso: **6.2**
-Prossima azione precisa: schede C34–C37, file concessi, trascinamento, invii falliti e cartella.
+Prossima azione precisa: schede C40 e C41, QR del telefono vecchio, nascosto e revocabile.
 
 Niente segreti in questo file.
 
@@ -80,7 +80,8 @@ Niente segreti in questo file.
 | C28 | fatto | | finestra su Xvfb, due tecnici | Con Elena collegata, l’ingresso di Bruno mostra «Bruno L di tecnico è entrato. Ci sono 2 persone collegate.» Elena resta. Il secondo tecnico entra senza un nuovo consenso, come deciso il 26/12 |
 | C30 | fatto | | finestra su Xvfb, tre persone | Elena ha «Termina per tutti (3)»; Bruno e Carla hanno «Rimuovi questa persona». Togliere Bruno lascia Elena e Carla. Togliere Carla lascia Elena. «Termina per tutti (1)» chiude la sessione |
 | C31 | fatto | | `due_tecnici_insieme_e_caccia`; finestra su Xvfb con azione ritardata | Due rimozioni rapide: note 1 e 2 distinte. L’elenco locale toglie subito la persona. Dopo il ritardo cliente ed Elena vedono solo Elena. Un secondo Kick sulla stessa persona restituisce l’elenco attuale |
-| 6.2 | in corso | | | Restano C34–C37, C40, C41, C43–C46, C48–C51, C53 |
+| C34, C35, C36, C37 | fatto | 2b84ef1 | finestra su Xvfb: tessera «concessi all'inizio · scambio attivo ora», pausa del tecnico, invio di `prova.txt`, secondo invio `prova (1).txt`, trascinamento di un'immagine con conferma e Annulla, «Apri cartella» apre la cartella; `coda_piena_non_perde_il_messaggio` | Conferma prima dell'invio. Coda piena: il messaggio resta e si può riprovare. |
+| 6.2 | in corso | | | Restano C40, C41, C43–C46, C48–C51, C53 |
 | 6.3 | da fare | | | T05–T09, T11, T12, T17–T24, T26, T27, T29, T30, T32, T35–T39, T41–T46 |
 | 6.4 | da fare | | | B08, B09, B11–B13, B16–B19, B23–B31, B33, B34, B39, B42–B45, B49, B50 |
 | 7.1 | da fare | | | |
