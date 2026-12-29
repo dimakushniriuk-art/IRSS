@@ -56,6 +56,8 @@ Comandi:
       toglie il blocco (centralino spento)
   verifica-registro --dati DIR
       controlla catena di hash e firme periodiche
+  verifica-log-giornaliero --dati DIR
+      controlla il log giornaliero e dice la prima riga alterata
   esporta-registro --dati DIR --uscita FILE
       copia registro e firme per un controllo; il registro non si modifica
   firma-console --usb DIR --sfida HEX
@@ -98,6 +100,7 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("verifica-qr") => Err("old code refused".into()),
         Some("avvia") => start(args),
         Some("verifica-registro") => verify_log(args),
+        Some("verifica-log-giornaliero") => verify_giorno(args),
         Some("esporta-registro") => export_log(args),
         #[cfg(feature = "sim-usb")]
         Some("firma-console") => sign_console(args),
@@ -733,6 +736,13 @@ fn verify_log(args: &[String]) -> Result<(), String> {
         public.as_ref(),
     )?;
     println!("Registro integro: {n} eventi, catena di hash valida, {f} firme.");
+    Ok(())
+}
+
+fn verify_giorno(args: &[String]) -> Result<(), String> {
+    let dati = dati_dir(args)?;
+    let n = ters_industry_server::giorno::verifica(&dati)?;
+    println!("Log giornaliero integro: {n} righe.");
     Ok(())
 }
 

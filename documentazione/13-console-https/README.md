@@ -12,7 +12,7 @@ La pagina HTTPS del telefono resta, per vedere lo schermo. Non governa macchine,
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `a3138b88f2d2a53f0002f6ecc89353d4ef9a9c4c78b73853c1bfdb00784de195`
+- Impronta dei sorgenti: `d2758b8a6140c327f8fa0fdeaceea53657290db1995f0a30171d8023a0437b5c`
 - Sorgenti: `crates/server`
 - Programmi: `ters-industry-server`
 
@@ -63,6 +63,8 @@ Comandi:
       toglie il blocco (centralino spento)
   verifica-registro --dati DIR
       controlla catena di hash e firme periodiche
+  verifica-log-giornaliero --dati DIR
+      controlla il log giornaliero e dice la prima riga alterata
   esporta-registro --dati DIR --uscita FILE
       copia registro e firme per un controllo; il registro non si modifica
   firma-console --usb DIR --sfida HEX

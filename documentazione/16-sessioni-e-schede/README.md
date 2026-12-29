@@ -38,7 +38,7 @@ Indicatori della sessione (vedere, comando, file, schermo, chat a destra, Termin
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `89f8181dafd1d0eff7a0aa9579a0480db0578555c584e53134b5753c9ad457bc`
+- Impronta dei sorgenti: `0989b1a64f74b5126f33033bd4bb5c0aee821c20d3855c9857fff565967c3be5`
 - Sorgenti: `crates/server`, `crates/transport`, `crates/ui-tech`
 - Programmi: `ters-industry-server`, `ters-industry-technician`
 
@@ -89,6 +89,8 @@ Comandi:
       toglie il blocco (centralino spento)
   verifica-registro --dati DIR
       controlla catena di hash e firme periodiche
+  verifica-log-giornaliero --dati DIR
+      controlla il log giornaliero e dice la prima riga alterata
   esporta-registro --dati DIR --uscita FILE
       copia registro e firme per un controllo; il registro non si modifica
   firma-console --usb DIR --sfida HEX

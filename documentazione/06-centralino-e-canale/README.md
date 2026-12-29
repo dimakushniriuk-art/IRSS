@@ -46,7 +46,7 @@ Sessioni viste dalla console (il centralino vede i nomi, non i contenuti):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `b5197b1e0934d21fd74d6e944ed09462384a53abb676834fc1cc660d41f9f17e`
+- Impronta dei sorgenti: `96735fd4d33e2bd5966183f191de45d0008fa7d6d50fd40c8a143c1616854410`
 - Sorgenti: `crates/server`, `crates/transport`, `scripts/installa-server.ps1`
 - Programmi: `ters-industry-server`
 
@@ -97,6 +97,8 @@ Comandi:
       toglie il blocco (centralino spento)
   verifica-registro --dati DIR
       controlla catena di hash e firme periodiche
+  verifica-log-giornaliero --dati DIR
+      controlla il log giornaliero e dice la prima riga alterata
   esporta-registro --dati DIR --uscita FILE
       copia registro e firme per un controllo; il registro non si modifica
   firma-console --usb DIR --sfida HEX

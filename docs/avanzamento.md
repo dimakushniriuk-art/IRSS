@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **5.4**
-Punto in corso: **5.5**
-Prossima azione precisa: log giornaliero ad albero con catena di impronte.
+Ultimo punto finito: **5.5**
+Punto in corso: **5.6**
+Prossima azione precisa: con log o archivio non scrivibile, niente nuove sessioni e avviso visibile.
 
 Niente segreti in questo file.
 
@@ -60,7 +60,7 @@ Niente segreti in questo file.
 | 5.2 | parziale | | `manutenzione_rifiuta_nuova_assistenza_e_lascia_chiudere`; `due_centralini_sulla_stessa_cartella_non_rompono_il_registro`; `servizio_server_solo_windows`; clippy Windows GNU | Servizio, manutenzione, seconda istanza, installatore che non cancella i dati. Pagina telefono in errore: il centralino resta acceso. Prova installata solo su GitHub, gruppo `servizi` |
 | 5.3 | fatto | | `console_web_si_rifiuta`; `help_esce_con_zero`; prove login amministratore e blocco | Console web tolta. `--console` si rifiuta. Resta la pagina del telefono |
 | 5.4 | fatto | | `aggiunta_senza_madre_si_rifiuta`; `aggiunta_con_madre_e_blocco_senza_madre`; `blocco_chiude_la_sessione_aperta` | Finestra locale: cerca, aggiunge con chiave madre, blocca e rimuove senza madre, legge il registro. I13: una persona in laboratorio |
-| 5.5 | da fare | | | |
+| 5.5 | fatto | | `settimana_a_cavallo_sta_nel_mese_del_giorno`; `riga_alterata_si_vede`; `codice_e_percorso_non_si_scrivono` | Un file al giorno sotto `TERS Industry Log`. Settimana a cavallo: ogni mese ha i propri giorni. Catena di impronte. Codici e percorsi non si scrivono |
 | 5.6 | da fare | | | |
 | 5.7 | da fare | | | |
 | B07, B10, I12, B21 | da fare | | | |

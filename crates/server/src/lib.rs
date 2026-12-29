@@ -10,6 +10,7 @@ pub mod assoc;
 pub mod audit;
 pub mod codici;
 pub mod collegamento;
+pub mod giorno;
 pub mod it;
 pub mod party;
 pub mod store;
@@ -619,6 +620,11 @@ impl Broker {
         }
         if self.log.len() >= MAX_EVENTS {
             self.log.drain(..MAX_EVENTS / 2);
+        }
+        if let Some(dir) = self.logs_dir.as_ref().and_then(|p| p.parent())
+            && giorno::scrivi(dir, at, &what).is_err()
+        {
+            self.audit_ok = false;
         }
         self.log.push(Event { at, what });
     }
