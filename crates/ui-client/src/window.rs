@@ -270,9 +270,9 @@ impl SessionView {
         self.paint_rec(ui, rect);
         let end = egui::Rect::from_center_size(
             rect.center_bottom() - egui::vec2(0.0, 56.0),
-            egui::vec2(180.0, 48.0),
+            egui::vec2(200.0, 48.0),
         );
-        let hit = ui.put(end, theme::danger(self.t.termina));
+        let hit = ui.put(end, theme::danger(self.t.termina_assistenza));
         if Self::local_end(&hit) {
             self.end();
         }
@@ -281,7 +281,7 @@ impl SessionView {
     }
 
     /// Barra di sessione: sempre sopra, spostabile, non riducibile a icona.
-    fn show_session_bar(&mut self, ctx: &egui::Context, recording: bool) {
+    fn show_session_bar(&mut self, ctx: &egui::Context, recording: bool, commands_on: bool) {
         let id = session_bar_id();
         let tech = self.info.technician.clone();
         let mut drawn = false;
@@ -290,8 +290,8 @@ impl SessionView {
             id,
             egui::ViewportBuilder::default()
                 .with_title("TERS Industry Client")
-                .with_inner_size([520.0, 72.0])
-                .with_min_inner_size([400.0, 64.0])
+                .with_inner_size([760.0, 72.0])
+                .with_min_inner_size([640.0, 64.0])
                 .with_resizable(false)
                 .with_minimize_button(false)
                 .with_maximize_button(false)
@@ -324,12 +324,21 @@ impl SessionView {
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
                                     let end = ui.add(
-                                        theme::danger(self.t.termina)
-                                            .min_size(egui::vec2(120.0, 48.0)),
+                                        theme::danger(self.t.termina_assistenza)
+                                            .min_size(egui::vec2(168.0, 48.0)),
                                     );
                                     Self::publish_end(ui, end.rect);
                                     if Self::local_end(&end) {
                                         end_hit = true;
+                                    }
+                                    if commands_on {
+                                        let block = ui.add(
+                                            egui::Button::new(self.t.blocca_comandi)
+                                                .min_size(egui::vec2(148.0, 48.0)),
+                                        );
+                                        if block.clicked() {
+                                            self.set_control(false);
+                                        }
                                     }
                                 },
                             );
@@ -387,9 +396,10 @@ impl SessionView {
             h.clear_record_shown();
         }
         if privacy {
+            let commands_on = self.info.profile.control && shared.log.control_enabled();
             drop(shared);
             let choice = self.privacy_screen(ui);
-            self.show_session_bar(&ctx, recording);
+            self.show_session_bar(&ctx, recording, commands_on);
             self.mark_rec_if_drawn();
             return choice;
         }
@@ -520,10 +530,24 @@ impl SessionView {
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let end = ui
-                            .add(theme::danger(t.termina).min_size(egui::vec2(120.0, 48.0)))
+                            .add(
+                                theme::danger(t.termina_assistenza)
+                                    .min_size(egui::vec2(168.0, 48.0)),
+                            )
                             .on_hover_text(t.termina_aiuto);
                         if Self::local_end(&end) {
                             self.end();
+                        }
+                        if self.info.profile.control && control_on {
+                            let block = ui
+                                .add(
+                                    egui::Button::new(t.blocca_comandi)
+                                        .min_size(egui::vec2(148.0, 48.0)),
+                                )
+                                .on_hover_text(t.blocca_aiuto);
+                            if block.clicked() {
+                                self.set_control(false);
+                            }
                         }
                         let chat_tip = if unread > 0 && !self.chat.open {
                             format!("{} ({unread})", t.chat)
@@ -706,7 +730,7 @@ impl SessionView {
         }
         ctx.request_repaint_after(Duration::from_millis(200));
         if active {
-            self.show_session_bar(&ctx, recording);
+            self.show_session_bar(&ctx, recording, self.info.profile.control && control_on);
         } else {
             self.bar_shown = false;
             ters_industry_input::set_end_rect(0, 0, 0, 0);
