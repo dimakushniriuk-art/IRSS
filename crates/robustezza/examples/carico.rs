@@ -148,7 +148,7 @@ fn main() {
             install_id: "inst-t".into(),
             session: hex(&session_id),
             nonce,
-            fields: connect_fields(&first, &second, &cert_b, &ephemeral),
+            fields: connect_fields(&first, &second, &cert_b, &ephemeral, ters_industry_proto::Profile::FULL),
         };
         broker
             .connect_request(
@@ -163,6 +163,7 @@ fn main() {
                     session_id,
                     cert: &cert_b,
                     ephemeral,
+                    requested: ters_industry_proto::Profile::FULL,
                 },
                 NOW,
             )

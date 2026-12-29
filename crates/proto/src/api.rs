@@ -212,6 +212,8 @@ pub enum ApiRequest {
         cert: Vec<u8>,
         /// Dati effimeri del tecnico per il nuovo canale.
         ephemeral: [u8; 32],
+        /// Permessi chiesti per questo cliente. Il valore predefinito è solo visione.
+        requested: crate::Profile,
     },
     /// La macchina chiede se c'è una richiesta del nuovo collegamento.
     PendingConnect {
@@ -475,6 +477,8 @@ pub struct PendingConnectView {
     pub technician_org: String,
     /// Entro quando rispondere.
     pub answer_by: u64,
+    /// Permessi chiesti dal tecnico, firmati nella richiesta.
+    pub requested: crate::Profile,
 }
 
 /// Stato della richiesta di collegamento, visto dal tecnico.

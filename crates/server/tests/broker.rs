@@ -190,7 +190,13 @@ fn collega_tech(m: &mut Mondo, token: &Id, now: u64) -> (Id, [u8; 32]) {
         install_id: "inst-t".into(),
         session: hex(&session_id),
         nonce,
-        fields: connect_fields(&first, &second, &cert, &ephemeral),
+        fields: connect_fields(
+            &first,
+            &second,
+            &cert,
+            &ephemeral,
+            ters_industry_proto::Profile::FULL,
+        ),
     };
     let (hw, inst) = firma(&m.tecnico, &m.inst_tecnico, &claim);
     m.broker
@@ -206,6 +212,7 @@ fn collega_tech(m: &mut Mondo, token: &Id, now: u64) -> (Id, [u8; 32]) {
                 session_id,
                 cert: &cert,
                 ephemeral,
+                requested: ters_industry_proto::Profile::FULL,
             },
             now,
         )
@@ -981,7 +988,13 @@ fn registro_nuovo_non_finisce_sul_disco_e_quello_vecchio_resta() {
         install_id: "inst-t".into(),
         session: hex(&id),
         nonce,
-        fields: connect_fields(&first, &second, &cert_b, &eph),
+        fields: connect_fields(
+            &first,
+            &second,
+            &cert_b,
+            &eph,
+            ters_industry_proto::Profile::FULL,
+        ),
     };
     let (hw, inst) = firma(&m.tecnico, &m.inst_tecnico, &claim);
     broker
@@ -997,6 +1010,7 @@ fn registro_nuovo_non_finisce_sul_disco_e_quello_vecchio_resta() {
                 session_id: id,
                 cert: &cert_b,
                 ephemeral: eph,
+                requested: ters_industry_proto::Profile::FULL,
             },
             NOW + 1,
         )
@@ -1427,7 +1441,13 @@ fn cento_sessioni_e_la_centunesima_rifiutata() {
             install_id: "inst-t".into(),
             session: hex(&session_id),
             nonce,
-            fields: connect_fields(&first, &second, &cert_b, &ephemeral),
+            fields: connect_fields(
+                &first,
+                &second,
+                &cert_b,
+                &ephemeral,
+                ters_industry_proto::Profile::FULL,
+            ),
         };
         let (hw, inst) = firma(&tecnico, &inst_t, &claim);
         broker
@@ -1443,6 +1463,7 @@ fn cento_sessioni_e_la_centunesima_rifiutata() {
                     session_id,
                     cert: &cert_b,
                     ephemeral,
+                    requested: ters_industry_proto::Profile::FULL,
                 },
                 NOW,
             )

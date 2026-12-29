@@ -221,7 +221,13 @@ fn entra(m: &mut Mondo, token: &Id, who: &str, first: &str, now: u64) -> (Id, [u
         install_id: install.into(),
         session: hex(&session_id),
         nonce,
-        fields: connect_fields(&first_c, &second_c, &cert_b, &ephemeral),
+        fields: connect_fields(
+            &first_c,
+            &second_c,
+            &cert_b,
+            &ephemeral,
+            ters_industry_proto::Profile::FULL,
+        ),
     };
     let (hw, inst_sig) = if who == "tecnico" {
         firma(&m.tecnico, &m.inst_tecnico, &claim)
@@ -241,6 +247,7 @@ fn entra(m: &mut Mondo, token: &Id, who: &str, first: &str, now: u64) -> (Id, [u
                 session_id,
                 cert: &cert_b,
                 ephemeral,
+                requested: ters_industry_proto::Profile::FULL,
             },
             now,
         )
@@ -456,7 +463,13 @@ fn entra_altro(m: &mut Mondo, altro: Altro<'_>) -> Result<Id, BrokerError> {
         install_id: install.into(),
         session: hex(&session_id),
         nonce,
-        fields: connect_fields(&first_c, &second_c, &cert_b, &ephemeral),
+        fields: connect_fields(
+            &first_c,
+            &second_c,
+            &cert_b,
+            &ephemeral,
+            ters_industry_proto::Profile::FULL,
+        ),
     };
     let (hw, inst_sig) = firma(&key, &inst, &claim);
     m.broker.connect_request(
@@ -471,6 +484,7 @@ fn entra_altro(m: &mut Mondo, altro: Altro<'_>) -> Result<Id, BrokerError> {
             session_id,
             cert: &cert_b,
             ephemeral,
+            requested: ters_industry_proto::Profile::FULL,
         },
         now + 1,
     )?;

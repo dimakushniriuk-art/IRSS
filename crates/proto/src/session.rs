@@ -37,6 +37,16 @@ impl Profile {
             && (!self.files || other.files)
     }
 
+    /// Campo firmato della richiesta: vista, comandi, file.
+    pub fn claim_field(self) -> String {
+        format!(
+            "{}{}{}",
+            u8::from(self.view),
+            u8::from(self.control),
+            u8::from(self.files)
+        )
+    }
+
     /// Descrizione per l'utente.
     pub fn describe(&self) -> String {
         let mut parts = vec![];

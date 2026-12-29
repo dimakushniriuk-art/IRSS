@@ -111,6 +111,7 @@ pub async fn connect_for_window(
     open: &OpenTech,
     found: &Found,
     cancel: &std::sync::atomic::AtomicBool,
+    requested: ters_industry_proto::Profile,
 ) -> Result<Accepted, String> {
     let client = net.client()?;
     let mut api = client
@@ -133,6 +134,7 @@ pub async fn connect_for_window(
         &second,
         session_id,
         ephemeral,
+        requested,
     )
     .await
     .map_err(|_| "Invalid code. Check it or ask for a new one.".to_string())?;
@@ -266,7 +268,14 @@ pub async fn connect_with_code(net: &Net, open: &OpenTech, code: &str) -> Result
     let mut ephemeral = [0u8; 32];
     random_bytes(&mut ephemeral).map_err(|e| e.to_string())?;
     offer(
-        &mut api, token, open, &first, &second, session_id, ephemeral,
+        &mut api,
+        token,
+        open,
+        &first,
+        &second,
+        session_id,
+        ephemeral,
+        ters_industry_proto::Profile::FULL,
     )
     .await?;
     println!("Waiting for the customer's permission...");
@@ -521,6 +530,7 @@ async fn lookup_info(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn offer(
     api: &mut ters_industry_transport::ApiClient,
     token: [u8; 16],
@@ -529,6 +539,7 @@ async fn offer(
     second: &CodePart,
     session_id: [u8; 16],
     ephemeral: [u8; 32],
+    requested: ters_industry_proto::Profile,
 ) -> Result<(), String> {
     let nonce = challenge(api, token).await?;
     let cert = open.id.cert.to_bytes().map_err(|e| e.to_string())?;
@@ -539,6 +550,7 @@ async fn offer(
         second_s.0.clone(),
         hex(&ters_industry_core_crypto::sha256(&cert)),
         hex(&ephemeral),
+        requested.claim_field(),
     ];
     let claim = claim(
         "ConnectRequest",
@@ -563,6 +575,7 @@ async fn offer(
             session_id,
             cert,
             ephemeral,
+            requested,
         },
     )
     .await

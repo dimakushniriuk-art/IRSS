@@ -372,6 +372,7 @@ async fn chiedi(
         second_s.0.clone(),
         hex(&sha256(&cert_bytes)),
         hex(&ephemeral),
+        ters_industry_proto::Profile::FULL.claim_field(),
     ];
     let c = claim(
         "ConnectRequest",
@@ -397,6 +398,7 @@ async fn chiedi(
             session_id,
             cert: cert_bytes,
             ephemeral,
+            requested: ters_industry_proto::Profile::FULL,
         },
     )
     .await

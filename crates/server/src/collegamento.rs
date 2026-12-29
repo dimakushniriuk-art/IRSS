@@ -29,6 +29,7 @@ pub(crate) struct LiveConnect {
     tech_hw_sig: Vec<u8>,
     tech_install_id: String,
     tech_key_serial: String,
+    requested: Profile,
     answer_by: u64,
     state: WaitState,
     grant: Option<ConsentGrant>,
@@ -71,6 +72,8 @@ pub struct ConnectOffer<'a> {
     pub cert: &'a [u8],
     /// Dati effimeri.
     pub ephemeral: [u8; 32],
+    /// Permessi chiesti per questo cliente.
+    pub requested: Profile,
 }
 
 /// Dati firmati di `ConsentResponse`.
@@ -137,7 +140,13 @@ impl Broker {
             return Err(self.tech_fail(now, &tech, "certificato"));
         }
         let session = hex(&offer.session_id);
-        let fields = connect_fields(offer.first, offer.second, offer.cert, &offer.ephemeral);
+        let fields = connect_fields(
+            offer.first,
+            offer.second,
+            offer.cert,
+            &offer.ephemeral,
+            offer.requested,
+        );
         if self
             .verify_connect_fields(
                 offer.token,
@@ -201,7 +210,7 @@ impl Broker {
                     id: offer.session_id,
                     technician: tech.subject.clone(),
                     technician_org: tech.organization.clone(),
-                    requested: Profile::FULL,
+                    requested: offer.requested,
                     answer_by,
                 },
                 machine: machine.subject.clone(),
@@ -235,6 +244,7 @@ impl Broker {
                 tech_hw_sig: offer.hw_sig.to_vec(),
                 tech_install_id: offer.install_id.to_string(),
                 tech_key_serial: tech.key_serial.clone(),
+                requested: offer.requested,
                 answer_by,
                 state: WaitState::Pending,
                 grant: None,
@@ -285,6 +295,7 @@ impl Broker {
                 technician: c.technician.clone(),
                 technician_org: c.technician_org.clone(),
                 answer_by: c.answer_by,
+                requested: c.requested,
             }))
     }
 
@@ -367,6 +378,9 @@ impl Broker {
             }
             self.code_owners.remove(live.first.as_normalized());
             let profile = offer.grant.profile();
+            if !profile.is_within(&live.requested) {
+                return self.fail(now, "consenso", BrokerError::DecisionMismatch);
+            }
             if let Some(r) = self.requests.get_mut(&offer.session_id) {
                 r.state = RequestState::Accepted {
                     profile,
@@ -604,12 +618,14 @@ pub fn connect_fields(
     second: &SecretCode,
     cert: &[u8],
     ephemeral: &[u8; 32],
+    requested: Profile,
 ) -> Vec<String> {
     vec![
         first.0.clone(),
         second.0.clone(),
         hex(&sha256(cert)),
         hex(ephemeral),
+        requested.claim_field(),
     ]
 }
 

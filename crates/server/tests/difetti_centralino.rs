@@ -211,7 +211,13 @@ fn collega_nome(m: &mut Mondo, nome: &str, token: &Id, code: &str, now: u64) -> 
         install_id: install.clone(),
         session: hex(&session_id),
         nonce,
-        fields: connect_fields(&first, &second, &cert_b, &ephemeral),
+        fields: connect_fields(
+            &first,
+            &second,
+            &cert_b,
+            &ephemeral,
+            ters_industry_proto::Profile::FULL,
+        ),
     };
     let (hw, inst_sig) = firma(&tech.key, &tech.inst, &claim);
     m.broker
@@ -227,6 +233,7 @@ fn collega_nome(m: &mut Mondo, nome: &str, token: &Id, code: &str, now: u64) -> 
                 session_id,
                 cert: &cert_b,
                 ephemeral,
+                requested: ters_industry_proto::Profile::FULL,
             },
             now,
         )

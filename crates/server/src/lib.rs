@@ -1840,6 +1840,7 @@ impl Broker {
                 session_id,
                 cert,
                 ephemeral,
+                requested,
             } => match self.connect_request(
                 collegamento::ConnectOffer {
                     token: &token,
@@ -1852,6 +1853,7 @@ impl Broker {
                     session_id,
                     cert: &cert,
                     ephemeral,
+                    requested,
                 },
                 now,
             ) {

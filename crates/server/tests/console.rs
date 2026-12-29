@@ -241,7 +241,11 @@ fn blocco_chiude_la_sessione_aperta() {
         session: ters_industry_core_crypto::hex(&id),
         nonce,
         fields: ters_industry_server::collegamento::connect_fields(
-            &first, &second, &cert_b, &ephemeral,
+            &first,
+            &second,
+            &cert_b,
+            &ephemeral,
+            ters_industry_proto::Profile::FULL,
         ),
     };
     broker
@@ -257,6 +261,7 @@ fn blocco_chiude_la_sessione_aperta() {
                 session_id: id,
                 cert: &cert_b,
                 ephemeral,
+                requested: ters_industry_proto::Profile::FULL,
             },
             NOW,
         )

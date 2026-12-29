@@ -151,6 +151,8 @@ pub enum WindowUpdate {
         offset: i64,
         /// Richiesta a cui rispondere.
         request: [u8; 16],
+        /// Permessi chiesti dal tecnico per questo cliente.
+        requested: ters_industry_proto::Profile,
     },
     /// Richiesta chiusa senza sessione.
     Closed(String),
@@ -486,6 +488,7 @@ pub async fn wait_for_window(
                         answer_by: view.answer_by,
                         offset,
                         request: view.session_id,
+                        requested: view.requested,
                     });
                     let mut withdrawn = false;
                     let mut timed_out = false;
@@ -581,6 +584,7 @@ pub async fn wait_for_window(
                             continue;
                         }
                         WindowAnswer::Accept { grant, .. } => {
+                            let grant = riduci_al_chiesto(grant, view.requested);
                             chiudi_verifica(&view);
                             if refuse_of(&ctl, view.session_id) {
                                 refused = Some(view.session_id);
@@ -1009,7 +1013,13 @@ fn verify_technician(
     }
     let first = SecretCode(codice_locale.to_string());
     let second = SecretCode(pending.second.0.clone());
-    let fields = ters_industry_server_fields(&first, &second, &pending.cert, &pending.ephemeral);
+    let fields = ters_industry_server_fields(
+        &first,
+        &second,
+        &pending.cert,
+        &pending.ephemeral,
+        pending.requested,
+    );
     let claim = claim(
         "ConnectRequest",
         ConnectRole::Technician,
@@ -1260,16 +1270,41 @@ fn claim(
     }
 }
 
+/// Il cliente non concede più di quanto il tecnico ha chiesto.
+pub(crate) fn riduci_al_chiesto(
+    grant: ConsentGrant,
+    requested: ters_industry_proto::Profile,
+) -> ConsentGrant {
+    let mouse = grant.complete || grant.mouse;
+    let keyboard = grant.complete || grant.keyboard;
+    let files = grant.complete || grant.files;
+    let mouse = mouse && requested.control;
+    let keyboard = keyboard && requested.control;
+    let files = files && requested.files;
+    if mouse && keyboard && files {
+        ConsentGrant::COMPLETE
+    } else {
+        ConsentGrant {
+            complete: false,
+            mouse,
+            keyboard,
+            files,
+        }
+    }
+}
+
 fn ters_industry_server_fields(
     first: &SecretCode,
     second: &SecretCode,
     cert: &[u8],
     ephemeral: &[u8; 32],
+    requested: ters_industry_proto::Profile,
 ) -> Vec<String> {
     vec![
         first.0.clone(),
         second.0.clone(),
         hex(&sha256(cert)),
         hex(ephemeral),
+        requested.claim_field(),
     ]
 }

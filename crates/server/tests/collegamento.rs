@@ -181,7 +181,13 @@ fn collega(m: &mut Mondo, token: &Id, now: u64) -> (Id, [u8; 32], Vec<u8>) {
         install_id: "inst-t".into(),
         session: hex(&session_id),
         nonce,
-        fields: connect_fields(&first, &second, &cert, &ephemeral),
+        fields: connect_fields(
+            &first,
+            &second,
+            &cert,
+            &ephemeral,
+            ters_industry_proto::Profile::FULL,
+        ),
     };
     let (hw, inst) = firma(&m.tecnico, &m.inst_tecnico, &claim);
     m.broker
@@ -197,6 +203,7 @@ fn collega(m: &mut Mondo, token: &Id, now: u64) -> (Id, [u8; 32], Vec<u8>) {
                 session_id,
                 cert: &cert,
                 ephemeral,
+                requested: ters_industry_proto::Profile::FULL,
             },
             now,
         )
@@ -350,7 +357,13 @@ fn consenso_parziale_e_campo_cambiato() {
         install_id: "inst-t".into(),
         session: hex(&session_id),
         nonce,
-        fields: connect_fields(&first, &second, &cert, &ephemeral),
+        fields: connect_fields(
+            &first,
+            &second,
+            &cert,
+            &ephemeral,
+            ters_industry_proto::Profile::FULL,
+        ),
     };
     let (hw, inst) = firma(&m.tecnico, &m.inst_tecnico, &claim);
     ephemeral[0] ^= 1;
@@ -368,6 +381,7 @@ fn consenso_parziale_e_campo_cambiato() {
                 session_id,
                 cert: &cert,
                 ephemeral,
+                requested: ters_industry_proto::Profile::FULL,
             },
             NOW + 2,
         )
@@ -431,7 +445,13 @@ fn certificato_falso_non_passa() {
         install_id: "inst-t".into(),
         session: hex(&session_id),
         nonce,
-        fields: connect_fields(&first, &second, &cert, &ephemeral),
+        fields: connect_fields(
+            &first,
+            &second,
+            &cert,
+            &ephemeral,
+            ters_industry_proto::Profile::FULL,
+        ),
     };
     let (hw, inst) = firma(&m.tecnico, &m.inst_tecnico, &claim);
     let err = m.broker.handle_api(
@@ -446,6 +466,7 @@ fn certificato_falso_non_passa() {
             session_id,
             cert,
             ephemeral,
+            requested: ters_industry_proto::Profile::FULL,
         },
         NOW + 2,
     );
@@ -474,7 +495,13 @@ fn richiesta_ripetuta_rifiutata() {
         install_id: "inst-t".into(),
         session: hex(&session_id),
         nonce,
-        fields: connect_fields(&first, &second, &cert, &ephemeral),
+        fields: connect_fields(
+            &first,
+            &second,
+            &cert,
+            &ephemeral,
+            ters_industry_proto::Profile::FULL,
+        ),
     };
     let (hw, inst) = firma(&m.tecnico, &m.inst_tecnico, &claim);
     let offer = || ConnectOffer {
@@ -488,6 +515,7 @@ fn richiesta_ripetuta_rifiutata() {
         session_id,
         cert: &cert,
         ephemeral,
+        requested: ters_industry_proto::Profile::FULL,
     };
     assert!(m.broker.connect_request(offer(), NOW + 3).is_err());
     assert!(m.broker.connect_request(offer(), NOW + 3).is_err());
@@ -642,7 +670,13 @@ fn due_tecnici_sulla_stessa_macchina() {
             install_id: install.into(),
             session: hex(&session_id),
             nonce,
-            fields: connect_fields(&first_c, &second_c, &cert_b, &ephemeral),
+            fields: connect_fields(
+                &first_c,
+                &second_c,
+                &cert_b,
+                &ephemeral,
+                ters_industry_proto::Profile::FULL,
+            ),
         };
         let (hw, inst_sig) = firma(key, inst, &claim);
         broker
@@ -658,6 +692,7 @@ fn due_tecnici_sulla_stessa_macchina() {
                     session_id,
                     cert: &cert_b,
                     ephemeral,
+                    requested: ters_industry_proto::Profile::FULL,
                 },
                 now,
             )
@@ -1010,7 +1045,13 @@ fn ripresa_riuscita_chiede_ancora_la_risposta_firmata() {
         install_id: "inst-t".into(),
         session: hex(&session2),
         nonce,
-        fields: connect_fields(&first, &second, &cert, &ephemeral),
+        fields: connect_fields(
+            &first,
+            &second,
+            &cert,
+            &ephemeral,
+            ters_industry_proto::Profile::FULL,
+        ),
     };
     let (hw, inst) = firma(&m.tecnico, &m.inst_tecnico, &claim);
     m.broker
@@ -1026,6 +1067,7 @@ fn ripresa_riuscita_chiede_ancora_la_risposta_firmata() {
                 session_id: session2,
                 cert: &cert,
                 ephemeral,
+                requested: ters_industry_proto::Profile::FULL,
             },
             NOW + 8,
         )
@@ -1062,6 +1104,90 @@ fn ripresa_con_disco_non_scrivibile_si_rifiuta() {
         m.broker.authorize_join(&session, 1, &tc, NOW + 4),
         Err(BrokerError::JoinDenied)
     );
+}
+
+#[test]
+fn consenso_oltre_il_chiesto_si_rifiuta() {
+    let mut m = mondo();
+    let tc = login(&mut m.broker, &m.cliente, &m.cert_cliente, NOW);
+    let tt = login(&mut m.broker, &m.tecnico, &m.cert_tecnico, NOW);
+    registra(&mut m, &tc, NOW);
+    lookup(&mut m, &tt, NOW + 1);
+    let mut session_id = [0u8; 16];
+    random_bytes(&mut session_id).unwrap();
+    let mut ephemeral = [0u8; 32];
+    random_bytes(&mut ephemeral).unwrap();
+    let cert = m.cert_tecnico.to_bytes().unwrap();
+    let nonce = m.broker.connect_challenge(&tt, NOW + 2).unwrap();
+    let first = SecretCode(FIRST.into());
+    let second = SecretCode(SECOND.into());
+    let asked = Profile::VIEW_ONLY;
+    let claim = ConnectClaim {
+        message: "ConnectRequest".into(),
+        version: 1,
+        role: ConnectRole::Technician,
+        key_serial: "SIM-T1".into(),
+        install_id: "inst-t".into(),
+        session: hex(&session_id),
+        nonce,
+        fields: connect_fields(&first, &second, &cert, &ephemeral, asked),
+    };
+    let (hw, inst) = firma(&m.tecnico, &m.inst_tecnico, &claim);
+    m.broker
+        .connect_request(
+            ConnectOffer {
+                token: &tt,
+                first: &first,
+                second: &second,
+                install_id: "inst-t",
+                nonce: &nonce,
+                hw_sig: &hw,
+                install_sig: &inst,
+                session_id,
+                cert: &cert,
+                ephemeral,
+                requested: asked,
+            },
+            NOW + 2,
+        )
+        .unwrap();
+    let pending = m.broker.pending_connect(&tc, NOW + 2).unwrap().unwrap();
+    assert_eq!(pending.requested, asked);
+    let cert_c = m.cert_cliente.to_bytes().unwrap();
+    let mut customer_eph = [0u8; 32];
+    random_bytes(&mut customer_eph).unwrap();
+    let nonce = m.broker.connect_challenge(&tc, NOW + 3).unwrap();
+    let grant = ConsentGrant::COMPLETE;
+    let claim = ConnectClaim {
+        message: "ConsentResponse".into(),
+        version: 1,
+        role: ConnectRole::Customer,
+        key_serial: "SIM-1".into(),
+        install_id: "inst-c".into(),
+        session: hex(&session_id),
+        nonce,
+        fields: consent_fields(true, &ephemeral, &customer_eph, &cert_c, grant),
+    };
+    let (hw, inst) = firma(&m.cliente, &m.inst_cliente, &claim);
+    let err = m
+        .broker
+        .consent_response(
+            ConsentOffer {
+                token: &tc,
+                session_id,
+                accept: true,
+                grant,
+                cert: &cert_c,
+                ephemeral: customer_eph,
+                install_id: "inst-c",
+                nonce: &nonce,
+                hw_sig: &hw,
+                install_sig: &inst,
+            },
+            NOW + 3,
+        )
+        .unwrap_err();
+    assert_eq!(err, BrokerError::DecisionMismatch);
 }
 
 #[test]

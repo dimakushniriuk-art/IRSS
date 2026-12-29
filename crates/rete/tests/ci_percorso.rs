@@ -337,6 +337,7 @@ mod percorso {
             second_s.0.clone(),
             hex(&sha256(&cert_bytes)),
             hex(&ephemeral),
+            ters_industry_proto::Profile::FULL.claim_field(),
         ];
         let c = claim(
             "ConnectRequest",
@@ -362,6 +363,7 @@ mod percorso {
                 session_id,
                 cert: cert_bytes,
                 ephemeral,
+                requested: ters_industry_proto::Profile::FULL,
             },
         )
         .await

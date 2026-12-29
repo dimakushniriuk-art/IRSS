@@ -22,6 +22,28 @@ use ters_industry_ui_common::testi::{self, Testi, f1};
 use ters_industry_ui_common::{Recorder, bold, theme};
 use tokio::sync::mpsc;
 
+fn testo_chiesto(lang: &str, p: ters_industry_proto::Profile) -> String {
+    let mut parts = Vec::new();
+    if lang == "it" {
+        parts.push("schermo");
+        if p.control {
+            parts.push("mouse e tastiera");
+        }
+        if p.files {
+            parts.push("file");
+        }
+    } else {
+        parts.push("screen");
+        if p.control {
+            parts.push("mouse and keyboard");
+        }
+        if p.files {
+            parts.push("files");
+        }
+    }
+    parts.join(", ")
+}
+
 /// Traduce gli avvisi della finestra, che arrivano in inglese dal collegamento.
 fn window_text(t: &Testi, s: &str) -> String {
     match s {
@@ -74,6 +96,8 @@ struct Request {
     answer_by: u64,
     offset: i64,
     request: [u8; 16],
+    /// Permessi chiesti dal tecnico. Il cliente può solo ridurli.
+    requested: ters_industry_proto::Profile,
     /// Consenso parziale: mouse, tastiera e file si accendono con un clic.
     partial: bool,
     mouse: bool,
@@ -587,6 +611,7 @@ impl ClientApp {
                             answer_by,
                             offset,
                             request,
+                            requested,
                         } => {
                             w.request = Some(Request {
                                 technician,
@@ -596,7 +621,8 @@ impl ClientApp {
                                 answer_by,
                                 offset,
                                 request,
-                                partial: false,
+                                requested,
+                                partial: !requested.control || !requested.files,
                                 mouse: false,
                                 keyboard: false,
                                 files: false,
@@ -1183,6 +1209,18 @@ impl ClientApp {
                                 .on_hover_text(t.verificato);
                         });
                         ui.label(RichText::new(t.identita_presentata).color(theme::MUTED()));
+                        ui.label(
+                            RichText::new(format!(
+                                "{}: {}",
+                                if t.lang == "it" {
+                                    "Il tecnico chiede"
+                                } else {
+                                    "The technician asks for"
+                                },
+                                testo_chiesto(t.lang, r.requested)
+                            ))
+                            .color(theme::MUTED()),
+                        );
                         ui.label(RichText::new(t.non_riconosci).color(theme::MUTED()));
                     });
                     ui.add_space(12.0);
@@ -1238,34 +1276,40 @@ impl ClientApp {
                                     t.vedere,
                                     t.vedere_schermo,
                                 );
-                                if perm_tile(
-                                    ui,
-                                    Icon::Cursor,
-                                    theme::ACCENT(),
-                                    r.mouse,
-                                    t.mouse,
-                                    t.mouse,
-                                ) {
+                                if r.requested.control
+                                    && perm_tile(
+                                        ui,
+                                        Icon::Cursor,
+                                        theme::ACCENT(),
+                                        r.mouse,
+                                        t.mouse,
+                                        t.mouse,
+                                    )
+                                {
                                     r.mouse = !r.mouse;
                                 }
-                                if perm_tile(
-                                    ui,
-                                    Icon::Cursor,
-                                    theme::ACCENT(),
-                                    r.keyboard,
-                                    t.tastiera,
-                                    t.tastiera,
-                                ) {
+                                if r.requested.control
+                                    && perm_tile(
+                                        ui,
+                                        Icon::Cursor,
+                                        theme::ACCENT(),
+                                        r.keyboard,
+                                        t.tastiera,
+                                        t.tastiera,
+                                    )
+                                {
                                     r.keyboard = !r.keyboard;
                                 }
-                                if perm_tile(
-                                    ui,
-                                    Icon::Folder,
-                                    theme::INFO(),
-                                    r.files,
-                                    t.file,
-                                    t.trasferimento_file,
-                                ) {
+                                if r.requested.files
+                                    && perm_tile(
+                                        ui,
+                                        Icon::Folder,
+                                        theme::INFO(),
+                                        r.files,
+                                        t.file,
+                                        t.trasferimento_file,
+                                    )
+                                {
                                     r.files = !r.files;
                                 }
                             });
@@ -1311,33 +1355,38 @@ impl ClientApp {
                             consenti.clicked_by(egui::PointerButton::Primary),
                         )
                     {
-                        let grant = if r.partial || !crate::servizio::completo_ammesso() {
-                            ConsentGrant {
-                                complete: false,
-                                mouse: r.mouse,
-                                keyboard: r.keyboard,
-                                files: r.files,
-                            }
-                        } else {
-                            ConsentGrant::COMPLETE
-                        };
+                        let grant = crate::collega::riduci_al_chiesto(
+                            if r.partial || !crate::servizio::completo_ammesso() {
+                                ConsentGrant {
+                                    complete: false,
+                                    mouse: r.mouse,
+                                    keyboard: r.keyboard,
+                                    files: r.files,
+                                }
+                            } else {
+                                ConsentGrant::COMPLETE
+                            },
+                            r.requested,
+                        );
                         answer = Some(WindowAnswer::Accept {
                             request: r.request,
                             grant,
                         });
                     }
                     ui.add_space(6.0);
-                    let parziale = ui.add(
-                        egui::Button::new(bold(t.parziale, 16.0))
-                            .min_size(egui::vec2(ui.available_width(), 44.0)),
-                    );
-                    if w.request_armed
-                        && ters_industry_input::local_activation(
-                            parziale.clicked(),
-                            parziale.clicked_by(egui::PointerButton::Primary),
-                        )
-                    {
-                        r.partial = !r.partial;
+                    if r.requested.control || r.requested.files {
+                        let parziale = ui.add(
+                            egui::Button::new(bold(t.parziale, 16.0))
+                                .min_size(egui::vec2(ui.available_width(), 44.0)),
+                        );
+                        if w.request_armed
+                            && ters_industry_input::local_activation(
+                                parziale.clicked(),
+                                parziale.clicked_by(egui::PointerButton::Primary),
+                            )
+                        {
+                            r.partial = !r.partial;
+                        }
                     }
                     ui.add_space(6.0);
                     let rifiuta = ui.add(
@@ -1592,6 +1641,7 @@ fn utc_quando(secs: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::grouped;
+    use ters_industry_proto::ConsentGrant;
 
     #[test]
     fn codice_a_righe_senza_perdere_caratteri() {
@@ -1605,5 +1655,20 @@ mod tests {
     fn avviso_elenco_mostra_da_quando() {
         assert_eq!(super::utc_quando(0), "1970-01-01 00:00 UTC");
         assert_eq!(super::utc_quando(1_767_000_000), "2025-12-29 09:20 UTC");
+    }
+
+    #[test]
+    fn consenso_non_supera_quanto_chiesto() {
+        let asked = ters_industry_proto::Profile::VIEW_ONLY;
+        let grant = crate::collega::riduci_al_chiesto(ConsentGrant::COMPLETE, asked);
+        assert!(!grant.complete && !grant.mouse && !grant.keyboard && !grant.files);
+        let asked = ters_industry_proto::Profile {
+            view: true,
+            control: true,
+            files: false,
+        };
+        let grant = crate::collega::riduci_al_chiesto(ConsentGrant::COMPLETE, asked);
+        assert!(!grant.files);
+        assert!(grant.mouse && grant.keyboard);
     }
 }

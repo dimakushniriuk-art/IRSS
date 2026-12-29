@@ -113,6 +113,11 @@ pub(crate) fn blocco_chiude_sessione() -> bool {
     false
 }
 
+/// Ogni nuovo cliente riparte dalla sola visione.
+pub(crate) fn permessi_nuova_richiesta() -> (bool, bool) {
+    (false, false)
+}
+
 /// Il programma.
 pub struct TechApp {
     rt: tokio::runtime::Handle,
@@ -142,6 +147,12 @@ pub struct TechApp {
     confirm_exit: bool,
     /// Blocco manuale: la finestra nasconde i dati, le sessioni restano aperte.
     console_locked: bool,
+    /// Mouse e tastiera chiesti per il cliente attuale. Si spengono al cliente successivo.
+    ask_control: bool,
+    /// File chiesti per il cliente attuale. Si spengono al cliente successivo.
+    ask_files: bool,
+    /// Permessi dell'ultima richiesta, per confrontarli con quelli concessi.
+    last_requested: Profile,
 }
 
 impl TechApp {
@@ -188,6 +199,9 @@ impl TechApp {
             busy,
             confirm_exit: false,
             console_locked: false,
+            ask_control: false,
+            ask_files: false,
+            last_requested: Profile::VIEW_ONLY,
         };
         app.scan_keys();
         app.try_open();
@@ -386,7 +400,10 @@ impl TechApp {
         }
     }
 
-    fn ready_phase(&self, error: Option<String>, code: String) -> Phase {
+    fn ready_phase(&mut self, error: Option<String>, code: String) -> Phase {
+        let (control, files) = permessi_nuova_richiesta();
+        self.ask_control = control;
+        self.ask_files = files;
         Phase::Ready {
             code,
             error,
@@ -553,7 +570,7 @@ impl TechApp {
             customer: acc.channel.peer.organization.clone(),
             granted: acc.granted,
             complete: acc.complete,
-            requested: acc.granted,
+            requested: self.last_requested,
             language: acc.language.clone(),
         };
         let files_dir = ters_industry_ui_common::session_files_dir(cfg.files_dir());
@@ -805,11 +822,17 @@ impl TechApp {
             *machine = found.machine.clone();
             *customer = found.customer.clone();
         }
+        let requested = Profile {
+            view: true,
+            control: self.ask_control,
+            files: self.ask_files,
+        };
+        self.last_requested = requested;
         let tx = self.tx.clone();
         let ctx = self.ctx.clone();
         let busy = self.busy.clone();
         self.rt.spawn(async move {
-            let r = collega::connect_for_window(&net, &open, &found, &cancel).await;
+            let r = collega::connect_for_window(&net, &open, &found, &cancel, requested).await;
             drop(busy);
             let _ = tx.send(Msg::Requested(r.map(Box::new)));
             ctx.request_repaint();
@@ -1473,6 +1496,19 @@ impl TechApp {
                 );
             }
         });
+        ui.add_space(12.0);
+        ui.label(
+            RichText::new(self.tx_ui(
+                "View only is the starting point. Ask for mouse and keyboard, or files, only for this customer.",
+                "Si parte dalla sola visione. Mouse e tastiera, o i file, si chiedono solo per questo cliente.",
+            ))
+            .small()
+            .color(theme::MUTED()),
+        );
+        let ask_control = self.tx_ui("Ask for mouse and keyboard", "Chiedi mouse e tastiera");
+        let ask_files = self.tx_ui("Ask for file transfer", "Chiedi il trasferimento file");
+        ui.checkbox(&mut self.ask_control, ask_control);
+        ui.checkbox(&mut self.ask_files, ask_files);
         ui.add_space(18.0);
         let connect = ui
             .add(
@@ -1898,7 +1934,8 @@ impl eframe::App for TechApp {
                         if let Some(tab) = self.tabs.pop() {
                             self.show_session(tab.viewer, tab.session);
                         } else {
-                            self.phase = if self.identity.as_ref().is_some_and(|i| i.present()) {
+                            let present = self.identity.as_ref().is_some_and(|i| i.present());
+                            self.phase = if present {
                                 self.ready_phase(None, String::new())
                             } else {
                                 self.identity = None;
@@ -2055,6 +2092,15 @@ mod tests {
     fn inattivita_non_chiude_la_sessione() {
         assert!(!super::inattivita_chiude(0));
         assert!(!super::inattivita_chiude(86_400));
+    }
+
+    #[test]
+    fn permessi_del_cliente_successivo_ripartono_spenti() {
+        let (control, files) = super::permessi_nuova_richiesta();
+        assert!(!control && !files);
+        let asked = ters_industry_proto::Profile::VIEW_ONLY;
+        assert!(ters_industry_proto::Profile::VIEW_ONLY.is_within(&asked));
+        assert!(!ters_industry_proto::Profile::FULL.is_within(&asked));
     }
 
     #[test]

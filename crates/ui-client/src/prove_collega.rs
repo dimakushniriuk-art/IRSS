@@ -268,6 +268,7 @@ async fn tecnico_collega_on(
                 second_s.0.clone(),
                 hex(&sha256(&cert_bytes)),
                 hex(&ephemeral),
+                ters_industry_proto::Profile::FULL.claim_field(),
             ];
             let c = claim(
                 "ConnectRequest",
@@ -293,6 +294,7 @@ async fn tecnico_collega_on(
                     session_id,
                     cert: cert_bytes,
                     ephemeral,
+                    requested: ters_industry_proto::Profile::FULL,
                 },
             )
             .await
@@ -436,6 +438,7 @@ async fn tecnico_falso_scoperto_dal_cliente() {
         technician: "Falso".into(),
         technician_org: "X".into(),
         answer_by: server_now(0) + 60,
+        requested: ters_industry_proto::Profile::FULL,
     };
     // Il cliente verifica da solo: un certificato di un'altra CA non passa.
     let cert = Certificate::from_bytes(&pending.cert).unwrap();
@@ -955,6 +958,7 @@ async fn tecnico_offre(
         second_s.0.clone(),
         hex(&sha256(&cert_bytes)),
         hex(&ephemeral),
+        ters_industry_proto::Profile::FULL.claim_field(),
     ];
     let c = claim(
         "ConnectRequest",
@@ -980,6 +984,7 @@ async fn tecnico_offre(
             session_id,
             cert: cert_bytes,
             ephemeral,
+            requested: ters_industry_proto::Profile::FULL,
         },
     )
     .await

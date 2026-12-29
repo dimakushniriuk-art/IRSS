@@ -339,6 +339,7 @@ pub fn verifica_tecnico(
         second.0.clone(),
         hex(&sha256(&pending.cert)),
         hex(&pending.ephemeral),
+        pending.requested.claim_field(),
     ];
     let claim = claim(
         "ConnectRequest",
