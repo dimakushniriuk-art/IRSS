@@ -147,10 +147,8 @@ pub fn refuse_without_hooks(
 
 /// Tecnici di **questa** sessione oltre al primo, e chi ha il comando.
 ///
-/// Il centralino dice chi c'è e chi ha il gettone, ma non decide da solo: entra
-/// solo chi il cliente ha accettato su questo PC, e ogni cambio di comando
-/// blocca mouse e tastiera finché il cliente non li abilita di nuovo per la
-/// persona nuova.
+/// Il centralino dice chi c'è, ma non decide da solo: entra e comanda solo chi
+/// il cliente ha accettato su questo PC.
 #[derive(Clone, Default)]
 pub struct GuestHub {
     inner: Arc<Mutex<HubState>>,
@@ -183,9 +181,6 @@ struct HubState {
     busy: HashSet<[u8; 16]>,
     guests: HashMap<[u8; 16], Guest>,
     host: [u8; 16],
-    /// Chi manda mouse e tastiera (il primo tecnico finché l'elenco non dice altro).
-    commander: Option<[u8; 16]>,
-    started: bool,
     input: Option<std::sync::mpsc::Sender<InputMsg>>,
     /// Verso il primo tecnico (senza ripassare dagli invitati).
     host_out: Option<mpsc::Sender<Outgoing>>,
@@ -197,8 +192,8 @@ struct HubState {
     last_reset: Option<Instant>,
     /// Comandi di sessione del tecnico (video, privacy, mouse locale, file).
     session: Option<Arc<dyn Fn(ters_industry_screen::SessionWant) + Send + Sync>>,
-    /// Tutti i tecnici mandano mouse e tastiera.
-    shared_input: bool,
+    /// Chi ha usato mouse o tastiera per ultimo, e quando.
+    mosso: Option<([u8; 16], Instant)>,
     /// Ultimo tecnico che ha mosso il puntatore, con la posizione.
     actor: Option<(String, u16, u16)>,
     /// Nome del primo tecnico, per il puntatore.
@@ -219,36 +214,13 @@ fn record_now_ms() -> u64 {
 }
 
 impl HubState {
-    fn commander(&self) -> Option<[u8; 16]> {
-        if self.started {
-            self.commander
-        } else {
-            Some(self.host)
-        }
-    }
-
-    fn set_commander(&mut self, who: Option<[u8; 16]>) -> bool {
-        let who = who.filter(|w| *w == self.host || self.accepted.contains_key(w));
-        if self.commander() == who {
-            return false;
-        }
-        self.started = true;
-        self.commander = who;
-        if !self.shared_input
-            && let Some(tx) = &self.input
-        {
-            let _ = tx.send(InputMsg::Control(false));
-        }
-        true
-    }
-
     fn remove(&mut self, session: [u8; 16]) {
         self.accepted.remove(&session);
         if let Some(g) = self.guests.remove(&session) {
             g.dismiss();
         }
-        if self.commander() == Some(session) {
-            self.set_commander(None);
+        if self.mosso.is_some_and(|(who, _)| who == session) {
+            self.mosso = None;
         }
     }
 
@@ -270,15 +242,16 @@ impl HubState {
 /// Un invitato non può far ripartire il video di tutti più spesso di così.
 const GUEST_RESET_GAP: std::time::Duration = std::time::Duration::from_secs(1);
 
+/// Dopo questo tempo senza movimenti nessuno risulta al comando.
+const MOSSO_ADESSO: std::time::Duration = std::time::Duration::from_millis(1500);
+
 /// Attesa massima di un messaggio degli invitati verso il primo tecnico.
 const HOST_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 
 impl GuestHub {
     /// Hub vuoto per una sessione.
     pub fn new() -> Self {
-        let hub = Self::default();
-        hub.set_shared_input(true);
-        hub
+        Self::default()
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, HubState> {
@@ -300,9 +273,24 @@ impl GuestHub {
         self.state().host_name = name.into();
     }
 
-    /// Input contemporaneo del nuovo collegamento.
-    pub fn set_shared_input(&self, on: bool) {
-        self.state().shared_input = on;
+    /// Chi sta usando mouse o tastiera adesso.
+    pub fn chi_muove(&self) -> Option<[u8; 16]> {
+        self.state()
+            .mosso
+            .filter(|(_, at)| at.elapsed() < MOSSO_ADESSO)
+            .map(|(who, _)| who)
+    }
+
+    /// Dice a tutti i tecnici chi sta usando mouse e tastiera.
+    pub fn annuncia_chi_muove(&self, who: Option<[u8; 16]>) {
+        let msg = Outgoing::Ctrl(ters_industry_screen::ScreenCtrl::Actor(who).to_bytes());
+        let s = self.state();
+        if let Some(tx) = &s.host_out {
+            let _ = tx.try_send(msg.clone());
+        }
+        for g in s.guests.values() {
+            let _ = g.out.try_send(msg.clone());
+        }
     }
 
     /// Vero se resta almeno un collega con il canale aperto o in apertura.
@@ -441,10 +429,9 @@ impl GuestHub {
         self.state().accepted.insert(session, name.into());
     }
 
-    /// Allinea all'elenco del centralino. Restituisce vero se il comando è
-    /// passato di mano (mouse e tastiera sono già bloccati) e gli invitati con
-    /// il canale da aprire.
-    pub fn sync(&self, party: &ters_industry_proto::PartyView) -> (bool, Vec<([u8; 16], String)>) {
+    /// Allinea all'elenco del centralino. Restituisce gli invitati con il canale
+    /// da aprire.
+    pub fn sync(&self, party: &ters_industry_proto::PartyView) -> Vec<([u8; 16], String)> {
         let mut s = self.state();
         let listed: HashSet<[u8; 16]> = party.participants.iter().map(|p| p.session_id).collect();
         let gone: Vec<[u8; 16]> = s
@@ -456,12 +443,6 @@ impl GuestHub {
         for g in gone {
             s.remove(g);
         }
-        let commander = party
-            .participants
-            .iter()
-            .find(|p| p.command && party.commander.as_deref() == Some(p.name.as_str()))
-            .map(|p| p.session_id);
-        let changed = s.set_commander(commander);
         let open: Vec<_> = s
             .accepted
             .iter()
@@ -469,7 +450,7 @@ impl GuestHub {
             .map(|(k, n)| (*k, n.clone()))
             .collect();
         s.busy.extend(open.iter().map(|(k, _)| *k));
-        (changed, open)
+        open
     }
 
     /// Il canale di questo invitato non c'è (più): si potrà riaprire.
@@ -477,25 +458,15 @@ impl GuestHub {
         self.state().busy.remove(&session);
     }
 
-    /// Il cliente toglie il comando: vale subito, prima del centralino.
-    pub fn take_command(&self) {
-        self.state().set_commander(None);
-    }
-
     /// Il cliente caccia un invitato: vale subito. Falso se è il primo tecnico
     /// (o nessuno): in quel caso si chiude tutta la sessione.
-    pub fn kick(&self, name: &str) -> bool {
+    pub fn kick(&self, session: [u8; 16]) -> bool {
         let mut s = self.state();
-        let who: Vec<[u8; 16]> = s
-            .accepted
-            .iter()
-            .filter(|(_, n)| *n == name)
-            .map(|(k, _)| *k)
-            .collect();
-        for w in &who {
-            s.remove(*w);
+        let known = s.accepted.contains_key(&session);
+        if known {
+            s.remove(session);
         }
-        !who.is_empty()
+        known
     }
 
     /// Copia verso gli invitati di ciò che va a tutti: schermo, elenco dei
@@ -541,17 +512,14 @@ impl GuestHub {
         }
     }
 
-    /// Mouse o tastiera da questa sessione: nel nuovo collegamento passano
-    /// da tutti; nel vecchio invito solo da chi ha il comando.
+    /// Mouse o tastiera da questa sessione: passano solo da chi il cliente ha
+    /// accettato su questo PC.
     fn input_event(&self, session: Option<[u8; 16]>, bytes: Vec<u8>) {
         let mut s = self.state();
         let who = session.unwrap_or(s.host);
-        let allowed = if s.shared_input {
-            session.is_none() || s.accepted.contains_key(&who) || who == s.host
-        } else {
-            s.commander() == Some(who)
-        };
+        let allowed = session.is_none() || s.accepted.contains_key(&who) || who == s.host;
         if allowed && s.frame_ready.load(Ordering::Relaxed) {
+            s.mosso = Some((who, Instant::now()));
             if let Ok(ters_industry_input::InputEvent::MouseMove { x, y }) =
                 ters_industry_input::InputEvent::from_bytes(&bytes)
             {

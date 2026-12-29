@@ -1166,8 +1166,8 @@ pub async fn watch_invites(
     p: InviteLink,
     shared: Arc<std::sync::Mutex<crate::window::ClientShared>>,
 ) {
-    p.hub.set_shared_input(true);
     let mut api = None;
+    let mut muove = None;
     let mut current: Option<(CodePart, std::time::Instant)> = None;
     loop {
         tokio::time::sleep(Duration::from_millis(250)).await;
@@ -1181,6 +1181,11 @@ pub async fn watch_invites(
             && let Ok(mut s) = shared.lock()
         {
             s.actor = Some(actor);
+        }
+        let ora = p.hub.chi_muove();
+        if ora != muove {
+            muove = ora;
+            p.hub.annuncia_chi_muove(ora);
         }
         if api.is_none() {
             api = p.client.api().await.ok();

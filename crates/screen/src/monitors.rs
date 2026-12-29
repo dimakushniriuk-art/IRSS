@@ -93,6 +93,9 @@ pub enum ScreenCtrl {
     RiavvioOk,
     /// Riavvio negato.
     RiavvioNegato,
+    /// Sessione del tecnico che sta usando mouse o tastiera, se qualcuno
+    /// (macchina → tecnici).
+    Actor(Option<[u8; 16]>),
     /// Mouse e tastiera non disponibili su questo PC. La sessione resta in visione.
     InputDown,
 }

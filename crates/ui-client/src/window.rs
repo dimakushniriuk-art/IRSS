@@ -109,7 +109,7 @@ pub struct SessionView {
     party_notes: Vec<String>,
     party_op: u32,
     /// Persone già tolte su questo PC, anche se il centralino non ha ancora risposto.
-    kicked: Vec<String>,
+    kicked: Vec<[u8; 16]>,
     /// File in attesa di conferma: percorso, nome, dimensione.
     pending_files: Vec<(std::path::PathBuf, String, u64)>,
     /// Avviso se un file è arrivato senza permesso.
@@ -499,15 +499,11 @@ impl SessionView {
         self.commander = shared.party.as_ref().map_or_else(
             || self.info.technician.clone(),
             |p| {
-                if p.together {
-                    p.participants
-                        .iter()
-                        .map(|x| x.name.clone())
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                } else {
-                    p.commander.clone().unwrap_or_else(|| self.t.nessuno.into())
-                }
+                p.participants
+                    .iter()
+                    .map(|x| p.label(&x.session_id))
+                    .collect::<Vec<_>>()
+                    .join(", ")
             },
         );
         let t = self.t;
@@ -673,12 +669,12 @@ impl SessionView {
         if let Some(mut party) = shared.party.clone() {
             party
                 .participants
-                .retain(|p| !self.kicked.iter().any(|n| n == &p.name));
+                .retain(|p| !self.kicked.contains(&p.session_id));
             self.kicked.retain(|n| {
                 shared
                     .party
                     .as_ref()
-                    .is_some_and(|p| p.participants.iter().any(|x| x.name == *n))
+                    .is_some_and(|p| p.participants.iter().any(|x| x.session_id == *n))
             });
             let names: Vec<String> = party.participants.iter().map(|p| p.name.clone()).collect();
             if self.seen_party.is_empty() {
@@ -692,6 +688,7 @@ impl SessionView {
                 }
                 self.seen_party = names;
             }
+            let first = shared.hub.as_ref().map_or(party.room, |h| h.host());
             egui::Panel::top("partecipanti-cliente").show(ui, |ui| {
                 // Come le conferme: mentre il tecnico usa il mouse il clic
                 // potrebbe essere suo.
@@ -700,41 +697,30 @@ impl SessionView {
                         ters_industry_ui_common::party::bar(
                             ui,
                             &party,
-                            true,
-                            &self.info.machine,
+                            ters_industry_ui_common::party::Viewer::Customer { first },
                             self.t,
-                            &self.info.technician,
                         )
                     })
                     .inner;
                 if let Some(click) = click {
                     // Togliere vale subito su questo PC, senza aspettare il centralino.
-                    match &click {
-                        PartyClick::Revoke => {
-                            if let Some(h) = &shared.hub {
-                                h.take_command();
+                    if let PartyClick::Kick(who) = &click {
+                        let before = party.participants.len();
+                        let guest = shared.hub.as_ref().is_some_and(|h| h.kick(*who));
+                        if guest {
+                            if !self.kicked.contains(who) {
+                                self.kicked.push(*who);
+                                self.party_op += 1;
+                                let left = before.saturating_sub(1);
+                                self.party_notes.push(format!(
+                                    "{} · {}",
+                                    self.party_op,
+                                    testi::f2(self.t.rimosso_uno, party.label(who), left)
+                                ));
                             }
-                            self.set_control(false);
+                        } else if *who == first {
+                            self.end();
                         }
-                        PartyClick::Kick(who) => {
-                            let before = party.participants.len();
-                            let guest = shared.hub.as_ref().is_some_and(|h| h.kick(who));
-                            if guest {
-                                if !self.kicked.iter().any(|n| n == who) {
-                                    self.kicked.push(who.clone());
-                                    self.party_op += 1;
-                                    let left = before.saturating_sub(1);
-                                    self.party_notes.push(format!(
-                                        "{} · {}",
-                                        self.party_op,
-                                        testi::f2(self.t.rimosso_uno, who, left)
-                                    ));
-                                }
-                            } else if *who == self.info.technician {
-                                self.end();
-                            }
-                        }
-                        _ => {}
                     }
                     shared.party_clicks.push(click);
                 }

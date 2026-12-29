@@ -42,6 +42,13 @@ pub(crate) struct LiveConnect {
     customer_key_serial: String,
 }
 
+impl LiveConnect {
+    /// Seriale della chiave con cui il tecnico è entrato.
+    pub(crate) fn chiave_tecnico(&self) -> &str {
+        &self.tech_key_serial
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum WaitState {
     Pending,

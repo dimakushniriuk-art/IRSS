@@ -466,23 +466,20 @@ pub fn start_session(
                 if let Ok(ters_industry_proto::ApiResponse::Party(p)) = party
                     && let Ok(mut s) = sh_pulse.lock()
                 {
-                    let names: Vec<String> =
-                        p.participants.iter().map(|x| x.name.clone()).collect();
+                    let names: Vec<String> = p
+                        .participants
+                        .iter()
+                        .map(|x| p.label(&x.session_id))
+                        .collect();
                     let line = format!(
-                        "participants: {}; command: {}",
+                        "participants: {}; in charge: {}",
                         names.join(", "),
-                        p.commander.as_deref().unwrap_or("nobody")
+                        p.responsible
+                            .map(|r| p.label(&r))
+                            .filter(|n| !n.is_empty())
+                            .unwrap_or_else(|| "nobody".into())
                     );
-                    let changed = s.party.as_ref().is_none_or(|old| {
-                        old.commander != p.commander
-                            || old.participants.len() != p.participants.len()
-                            || old
-                                .participants
-                                .iter()
-                                .zip(p.participants.iter())
-                                .any(|(a, b)| a.name != b.name)
-                    });
-                    if changed {
+                    if s.party.as_ref() != Some(&p) {
                         s.push_chat(line.clone());
                         rec_pulse.event(&line);
                     }
@@ -498,65 +495,30 @@ pub fn start_session(
         helpers.push(rt.spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_millis(500)).await;
-                let invite = sh_party.lock().ok().is_some_and(|s| s.invite_wanted);
                 let click = sh_party.lock().ok().and_then(|mut s| s.party_click.take());
-                if !invite && click.is_none() {
-                    continue;
-                }
-                let Ok(mut api) = client.api().await else {
+                let Some(ters_industry_ui_common::party::PartyClick::Handover(to)) = click else {
                     continue;
                 };
-                if invite {
-                    let together = sh_party
-                        .lock()
-                        .ok()
-                        .and_then(|s| s.party.as_ref().map(|p| p.together))
-                        .unwrap_or(false);
-                    if let Ok(mut s) = sh_party.lock() {
-                        s.invite_wanted = false;
+                let esito = match client.api().await {
+                    Ok(mut api) => ters_industry_transport::client_api::call(
+                        &mut api,
+                        &ters_industry_proto::ApiRequest::PartyAction {
+                            token,
+                            session_id,
+                            op: ters_industry_proto::PartyOp::Handover { to },
+                        },
+                    )
+                    .await
+                    .map_err(|e| e.to_string()),
+                    Err(e) => Err(e.to_string()),
+                };
+                if let Ok(mut s) = sh_party.lock() {
+                    match esito {
+                        // L'elenco nuovo arriva con la risposta del centralino.
+                        Ok(ters_industry_proto::ApiResponse::Party(p)) => s.party = Some(p),
+                        _ => s.push_chat("The colleague was not put in charge. Try again.".into()),
                     }
-                    // Nel nuovo collegamento il codice arriva già sul canale cifrato.
-                    if !together
-                        && let Ok(ters_industry_proto::ApiResponse::InviteCreated {
-                            invite, ..
-                        }) = ters_industry_transport::client_api::call(
-                            &mut api,
-                            &ters_industry_proto::ApiRequest::CreateInvite { token, session_id },
-                        )
-                        .await
-                        && let Ok(mut s) = sh_party.lock()
-                    {
-                        s.invite = Some(invite);
-                        s.repaint();
-                    }
-                }
-                if let Some(click) = click {
-                    let op = match click {
-                        ters_industry_ui_common::party::PartyClick::RequestCommand => {
-                            Some(ters_industry_proto::PartyOp::RequestCommand)
-                        }
-                        ters_industry_ui_common::party::PartyClick::ReleaseCommand => {
-                            Some(ters_industry_proto::PartyOp::ReleaseCommand)
-                        }
-                        ters_industry_ui_common::party::PartyClick::Pass(to) => {
-                            Some(ters_industry_proto::PartyOp::PassCommand { to })
-                        }
-                        ters_industry_ui_common::party::PartyClick::Handover(to) => {
-                            Some(ters_industry_proto::PartyOp::Handover { to })
-                        }
-                        _ => None,
-                    };
-                    if let Some(op) = op {
-                        let _ = ters_industry_transport::client_api::call(
-                            &mut api,
-                            &ters_industry_proto::ApiRequest::PartyAction {
-                                token,
-                                session_id,
-                                op,
-                            },
-                        )
-                        .await;
-                    }
+                    s.repaint();
                 }
             }
         }));
@@ -613,6 +575,9 @@ pub fn start_session(
                                     }
                                     ters_industry_screen::ScreenCtrl::RecordShown => {
                                         s.record_acks = s.record_acks.saturating_add(1);
+                                    }
+                                    ters_industry_screen::ScreenCtrl::Actor(who) => {
+                                        s.actor = who;
                                     }
                                     ters_industry_screen::ScreenCtrl::SasOk => {
                                         s.push_chat(

@@ -781,9 +781,8 @@ impl TechApp {
             started: rete_now().try_into().unwrap_or_default(),
         });
         let mut sh = Shared::default();
-        if let Some(id) = &self.identity {
-            sh.me = id.body.subject.clone();
-        }
+        sh.me = acc.session_id;
+        sh.me_name = acc.me.clone();
         sh.ctx = Some(self.ctx.clone());
         let shared = Arc::new(Mutex::new(sh));
         let customer = acc.channel.peer.organization.clone();

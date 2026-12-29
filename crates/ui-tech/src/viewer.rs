@@ -42,12 +42,14 @@ pub struct Shared {
     pub party: Option<ters_industry_proto::PartyView>,
     /// Ultimo invito creato.
     pub invite: Option<String>,
-    /// Il tecnico ha chiesto un invito.
-    pub invite_wanted: bool,
-    /// Azione sul gettone da mandare al centralino.
+    /// Passaggio di responsabilità da mandare al centralino.
     pub party_click: Option<ters_industry_ui_common::party::PartyClick>,
-    /// Nome di questo tecnico.
-    pub me: String,
+    /// Sessione di questo tecnico.
+    pub me: [u8; 16],
+    /// Nome verificato di questo tecnico, accanto al puntatore.
+    pub me_name: String,
+    /// Chi sta usando mouse e tastiera, secondo il PC del cliente.
+    pub actor: Option<[u8; 16]>,
     /// Rete caduta, riconnessione in corso: mouse e tastiera non partono.
     pub reconnecting: bool,
     /// Vero dopo la prima immagine aggiornata di questo collegamento.
@@ -1060,7 +1062,7 @@ impl Viewer {
         let mut party_click = None;
         let mut invite = None;
         let mut party = None;
-        let mut me = String::new();
+        let mut me = [0; 16];
         let mut closed = None;
         let mut reconnecting = false;
         let mut frame_ready = false;
@@ -1069,7 +1071,7 @@ impl Viewer {
         let mut input_down = false;
         if let Ok(shared) = self.shared.lock() {
             party = shared.party.clone();
-            me = shared.me.clone();
+            me = shared.me;
             invite = shared.invite.clone();
             closed = shared.closed.clone();
             reconnecting = shared.reconnecting;
@@ -1118,14 +1120,12 @@ impl Viewer {
                             party_click = ters_industry_ui_common::party::bar(
                                 ui,
                                 party,
-                                false,
-                                &me,
+                                ters_industry_ui_common::party::Viewer::Technician { me },
                                 ters_industry_ui_common::testi::ui("en"),
-                                "",
                             );
                         }
                         if let Some(code) = &invite {
-                            ui.label(format!("Invite code: {code}"));
+                            ui.label(format!("Code for a colleague: {code}"));
                         }
                         ui.label(
                             egui::RichText::new(format!("Customer speaks {}", self.info.language))
@@ -1154,14 +1154,7 @@ impl Viewer {
         if let Some(click) = party_click
             && let Ok(mut s) = self.shared.lock()
         {
-            match click {
-                ters_industry_ui_common::party::PartyClick::Invite => {
-                    s.invite_wanted = true;
-                }
-                other => {
-                    s.party_click = Some(other);
-                }
-            }
+            s.party_click = Some(click);
             s.repaint();
         }
         actions
@@ -1663,8 +1656,7 @@ impl Viewer {
         }
         let elapsed = self.closed_after.unwrap_or_else(|| self.started.elapsed());
         let g = self.info.granted;
-        // Mouse e tastiera: gettone della sessione condivisa, altrimenti il
-        // profilo accettato. Il cliente deve comunque averli abilitati.
+        // Mouse e tastiera: solo se il cliente li ha concessi e abilitati.
         // Il lucchetto è già tenuto: un secondo `lock` sulla stessa Mutex blocca la finestra.
         let may = may_command(&shared, g);
         let reconnecting = shared.reconnecting;
@@ -1700,7 +1692,7 @@ impl Viewer {
         // Partecipanti e stato del mouse stanno sopra i messaggi.
         let unread = self.chat.unread(&shared.log);
         let video_on = shared.session.video;
-        let me = shared.me.clone();
+        let me_name = shared.me_name.clone();
         drop(shared);
         self.chat.set_files(self.link.files_ui());
         // Barra a tutta larghezza, poi chat a destra, poi lo schermo.
@@ -1817,12 +1809,12 @@ impl Viewer {
                 }
                 if self.remote_focus
                     && let Some(p) = self.pointer
-                    && !me.is_empty()
+                    && !me_name.is_empty()
                 {
                     ui.painter().text(
                         p + egui::vec2(12.0, 14.0),
                         egui::Align2::LEFT_TOP,
-                        &me,
+                        &me_name,
                         egui::FontId::proportional(12.0),
                         theme::ACCENT(),
                     );
@@ -2103,9 +2095,7 @@ impl Viewer {
                                 }
                             };
                             let colleague = self.shared.lock().ok().is_some_and(|s| {
-                                s.party.as_ref().is_some_and(|p| {
-                                    p.commander.as_deref().is_some_and(|c| c != s.me.as_str())
-                                })
+                                s.actor.is_some_and(|a| a != s.me)
                             });
                             let (state, keys_to) = stato_tasti(
                                 self.control_on || may,
@@ -3004,7 +2994,7 @@ fn tasto_rilascio(name: &str) -> Option<egui::Key> {
 fn stato_tasti(may: bool, colleague: bool, remote_focus: bool) -> (&'static str, &'static str) {
     if remote_focus && may {
         ("You are controlling", "Keys: customer")
-    } else if colleague && !may {
+    } else if colleague {
         ("Colleague controlling", "Keys: this PC")
     } else if may {
         ("You can control", "Keys: this PC")
@@ -3428,28 +3418,25 @@ mod tests {
     #[test]
     fn tutti_i_tecnici_comandano_insieme() {
         let mut s = Shared {
-            me: "Bruno".into(),
+            me: [2; 16],
             ..Default::default()
         };
         assert!(!may_command(&s, Profile::VIEW_ONLY));
-        let party = |together| ters_industry_proto::PartyView {
+        let party = || ters_industry_proto::PartyView {
             room: [0; 16],
             machine: "MAC-1".into(),
-            commander: None,
+            responsible: None,
             participants: vec![ters_industry_proto::Participant {
                 name: "Anna".into(),
                 org: String::new(),
                 session_id: [0; 16],
-                command: false,
-                view_only: false,
             }],
-            together,
         };
-        s.party = Some(party(true));
+        s.party = Some(party());
         assert!(!may_command(&s, Profile::VIEW_ONLY));
         assert!(may_command(&s, Profile::FULL));
-        s.me = "Anna".into();
-        s.party = Some(party(true));
+        s.me = [0; 16];
+        s.party = Some(party());
         assert!(!may_command(&s, Profile::VIEW_ONLY));
         assert!(may_command(&s, Profile::FULL));
     }

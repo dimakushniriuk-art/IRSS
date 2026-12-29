@@ -628,7 +628,6 @@ async fn party_round(
     last_party: &mut String,
     orgs: &mut std::collections::HashMap<[u8; 16], String>,
 ) -> Result<(), String> {
-    use crate::session::UserCmd;
     use ters_industry_ui_common::party::PartyClick;
     let (token, session_id) = (p.token, p.session_id);
     let say = |text: String| {
@@ -679,10 +678,9 @@ async fn party_round(
     }
     for click in clicks {
         let op = match click {
-            PartyClick::Revoke => Some(ters_industry_proto::PartyOp::RevokeCommand),
-            PartyClick::Kick(who) => Some(ters_industry_proto::PartyOp::Kick { who }),
-            PartyClick::Grant(to) => Some(ters_industry_proto::PartyOp::GrantCommand { to }),
-            _ => None,
+            PartyClick::Kick(session) => Some(ters_industry_proto::PartyOp::Kick { session }),
+            // Il passaggio lo fa solo il tecnico responsabile.
+            PartyClick::Handover(_) => None,
         };
         if let Some(op) = op
             && let Err(e) = call(
@@ -702,23 +700,22 @@ async fn party_round(
     if let ApiResponse::Party(party) =
         call(api, &ApiRequest::ListParty { token, session_id }).await?
     {
-        let names: Vec<String> = party.participants.iter().map(|x| x.name.clone()).collect();
+        let names: Vec<String> = party
+            .participants
+            .iter()
+            .map(|x| party.label(&x.session_id))
+            .collect();
         let tx = ters_industry_ui_common::testi::ui(&p.ui_lang);
         let line = ters_industry_ui_common::testi::f2(
             tx.partecipanti_comando,
             names.join(", "),
-            party.commander.as_deref().unwrap_or(tx.nessuno),
+            party
+                .responsible
+                .map(|r| party.label(&r))
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| tx.nessuno.into()),
         );
-        let (changed, open) = p.hub.sync(&party);
-        if changed && !party.together {
-            // La chat e la finestra dicono «bloccato»: il filtro lo è già.
-            let _ = p
-                .cmds
-                .send(UserCmd::Chat(ters_industry_ui_common::ChatAction::Control(
-                    false,
-                )))
-                .await;
-        }
+        let open = p.hub.sync(&party);
         let listed_orgs: std::collections::HashMap<[u8; 16], String> = party
             .participants
             .iter()

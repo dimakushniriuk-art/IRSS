@@ -75,7 +75,7 @@ Segni sullo schermo del tecnico (restano su questo PC):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `1826564b5e90b608108e7deef4fa5e6281cf8d7a9600ac745aabd69eb64e5467`
+- Impronta dei sorgenti: `c0db0e227f8d6c57e817853ebd43bdf1afd56cb61f15d11aa290a5c527d551ce`
 - Sorgenti: `crates/ui-tech`
 - Programmi: `ters-industry-technician`
 

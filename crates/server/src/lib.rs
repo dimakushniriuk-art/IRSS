@@ -563,15 +563,12 @@ impl Broker {
             return;
         };
         r.closed = true;
-        let technician = r.view.technician.clone();
         let room = r.room;
         self.note_assistance_end(session, now);
         if let Some(room_id) = room {
             let empty = if let Some(room) = self.rooms.get_mut(&room_id) {
                 room.members.retain(|m| m.session_id != *session);
-                if room.commander.as_deref() == Some(technician.as_str()) {
-                    room.commander = None;
-                }
+                room.eredita(session);
                 room.connect && room.members.is_empty()
             } else {
                 false
@@ -587,9 +584,7 @@ impl Broker {
         if keep {
             if let Some(room) = self.rooms.get_mut(session) {
                 room.members.retain(|m| m.session_id != *session);
-                if room.commander.as_deref() == Some(technician.as_str()) {
-                    room.commander = room.members.first().map(|m| m.name.clone());
-                }
+                room.eredita(session);
             }
             return;
         }

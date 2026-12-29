@@ -1,8 +1,7 @@
-//! Sessione condivisa: fino a 10 tecnici sulla stessa macchina.
+//! Sessione condivisa: fino a 3 tecnici sulla stessa macchina.
 //!
-//! Il primo tecnico apre la sessione con il QR e l'«Accetta». Gli altri
-//! entrano con un invito, un nuovo «Accetta» e sola visione. Un solo
-//! gettone di comando: richiesta, passaggio, rilascio.
+//! Ogni tecnico entra con un codice nuovo dato dal cliente. Lavorano tutti
+//! insieme; uno è il responsabile dell'assistenza e può passarla a un collega.
 
 use serde::{Deserialize, Serialize};
 
@@ -36,65 +35,80 @@ pub fn invite_from_ctrl(bytes: &[u8]) -> Option<String> {
 /// Prefisso del codice di invito (testo).
 pub const INVITE_PREFIX: &str = "OLDJ-";
 
-/// Un partecipante visto da macchina, tecnici e console.
+/// Un partecipante visto da macchina e tecnici.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Participant {
-    /// Nome del tecnico, dal certificato.
+    /// Nome del tecnico, dal certificato. Due persone possono averlo uguale.
     pub name: String,
-    /// Ruolo o azienda.
+    /// Azienda o ruolo.
     pub org: String,
-    /// ID della sua sessione sul relay (il primo coincide con la stanza).
+    /// ID della sua sessione sul relay: distingue due persone omonime.
     pub session_id: [u8; 16],
-    /// Ha il gettone di comando.
-    pub command: bool,
-    /// Solo visione (sempre vero all'ingresso di un invitato).
-    pub view_only: bool,
 }
 
-/// Elenco della stanza.
+/// Elenco della stanza. Tutti i tecnici lavorano insieme: il comando dipende
+/// solo dal consenso del cliente, non da chi è il responsabile.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PartyView {
     /// ID della stanza (sessione del primo tecnico).
     pub room: [u8; 16],
     /// Macchina.
     pub machine: String,
-    /// Chi ha il gettone, se qualcuno.
-    pub commander: Option<String>,
-    /// Tecnici presenti o invitati e già accettati.
+    /// Sessione del tecnico responsabile dell'assistenza.
+    pub responsible: Option<[u8; 16]>,
+    /// Tecnici presenti.
     pub participants: Vec<Participant>,
-    /// Nuovo collegamento: tutti lavorano insieme, senza gettone.
-    #[serde(default)]
-    pub together: bool,
 }
 
-/// Azione sul gettone o sui partecipanti.
+impl PartyView {
+    /// Il tecnico responsabile, se presente.
+    pub fn responsible(&self) -> Option<&Participant> {
+        let id = self.responsible?;
+        self.participants.iter().find(|p| p.session_id == id)
+    }
+
+    /// Nome da mostrare: con due omonimi si aggiunge l'azienda, e se anche
+    /// quella è uguale un numero.
+    pub fn label(&self, session: &[u8; 16]) -> String {
+        let Some(p) = self.participants.iter().find(|p| p.session_id == *session) else {
+            return String::new();
+        };
+        let same: Vec<_> = self
+            .participants
+            .iter()
+            .filter(|x| x.name == p.name)
+            .collect();
+        if same.len() < 2 {
+            return p.name.clone();
+        }
+        let twins: Vec<_> = same.iter().filter(|x| x.org == p.org).collect();
+        let n = twins
+            .iter()
+            .position(|x| x.session_id == p.session_id)
+            .unwrap_or(0)
+            + 1;
+        match (p.org.is_empty(), twins.len() > 1) {
+            (true, _) => format!("{} ({n})", p.name),
+            (false, true) => format!("{} · {} ({n})", p.name, p.org),
+            (false, false) => format!("{} · {}", p.name, p.org),
+        }
+    }
+}
+
+/// Azione sui partecipanti. Le persone si indicano con la sessione, non con il
+/// nome: due omonimi restano distinti.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PartyOp {
-    /// Chiede il gettone (resta in sola visione finché non viene dato).
-    RequestCommand,
-    /// Il detentore passa il gettone a un collega.
-    PassCommand {
-        /// Nome del collega.
-        to: String,
-    },
-    /// Il detentore rilascia il gettone: nessuno comanda.
-    ReleaseCommand,
-    /// L'operatore toglie il comando a chi lo ha.
-    RevokeCommand,
-    /// L'operatore dà il gettone a un tecnico che l'ha chiesto.
-    GrantCommand {
-        /// Nome del tecnico.
-        to: String,
-    },
-    /// L'operatore caccia un tecnico (non chiude gli altri).
+    /// Il cliente toglie un tecnico (non chiude gli altri).
     Kick {
-        /// Nome del tecnico da cacciare.
-        who: String,
+        /// Sessione del tecnico da togliere.
+        session: [u8; 16],
     },
-    /// Passaggio della sessione: il collega riceve il gettone.
+    /// Il responsabile passa la responsabilità a un collega già presente.
+    /// Non cambia permessi e non fa uscire nessuno.
     Handover {
-        /// Nome del collega.
-        to: String,
+        /// Sessione del collega.
+        to: [u8; 16],
     },
 }
 
@@ -106,4 +120,37 @@ pub fn invite_to_text(id: &[u8; 16]) -> String {
 /// Il vecchio invito non si legge più.
 pub fn invite_from_text(_code: &str) -> Option<[u8; 16]> {
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn p(name: &str, org: &str, id: u8) -> Participant {
+        Participant {
+            name: name.into(),
+            org: org.into(),
+            session_id: [id; 16],
+        }
+    }
+
+    #[test]
+    fn omonimi_si_distinguono() {
+        let v = PartyView {
+            room: [1; 16],
+            machine: "MAC-1".into(),
+            responsible: Some([2; 16]),
+            participants: vec![
+                p("Luca Bianchi", "Alfa", 1),
+                p("Luca Bianchi", "Beta", 2),
+                p("Anna Verdi", "Alfa", 3),
+                p("Luca Bianchi", "Beta", 4),
+            ],
+        };
+        assert_eq!(v.label(&[1; 16]), "Luca Bianchi · Alfa");
+        assert_eq!(v.label(&[2; 16]), "Luca Bianchi · Beta (1)");
+        assert_eq!(v.label(&[4; 16]), "Luca Bianchi · Beta (2)");
+        assert_eq!(v.label(&[3; 16]), "Anna Verdi");
+        assert_eq!(v.responsible().map(|x| x.org.as_str()), Some("Beta"));
+    }
 }

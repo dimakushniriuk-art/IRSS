@@ -873,7 +873,7 @@ async fn due_tecnici_sulla_stessa_macchina() {
     .unwrap()
     {
         ApiResponse::Party(p) => {
-            assert!(p.together);
+            assert_eq!(p.responsible, Some(sid1));
             assert_eq!(p.participants.len(), 2);
         }
         other => panic!("{other:?}"),

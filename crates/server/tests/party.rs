@@ -325,23 +325,19 @@ fn due_tecnici_insieme_e_caccia() {
     let (tc, child) = invita_collega(&mut m, &mt, NOW + 3);
     let party = m.broker.list_party(&mt, &id, NOW + 6).unwrap();
     assert_eq!(party.participants.len(), 2);
-    assert!(party.together);
-    assert!(party.commander.is_none());
-    assert!(party.participants.iter().all(|p| p.command && !p.view_only));
+    assert_eq!(
+        party.responsible,
+        Some(id),
+        "il primo tecnico è responsabile"
+    );
+    // Un tecnico non toglie un collega.
     assert!(
         m.broker
-            .party_action(&tc, &id, PartyOp::RequestCommand, NOW + 7)
+            .party_action(&tc, &id, PartyOp::Kick { session: id }, NOW + 7)
             .is_err()
     );
     m.broker
-        .party_action(
-            &mt,
-            &id,
-            PartyOp::Kick {
-                who: "Luca Bianchi".into(),
-            },
-            NOW + 12,
-        )
+        .party_action(&mt, &id, PartyOp::Kick { session: child }, NOW + 12)
         .unwrap();
     let party = m.broker.list_party(&mt, &id, NOW + 13).unwrap();
     assert_eq!(party.participants.len(), 1);
@@ -351,38 +347,53 @@ fn due_tecnici_insieme_e_caccia() {
     );
     let again = m
         .broker
-        .party_action(
-            &mt,
-            &id,
-            PartyOp::Kick {
-                who: "Luca Bianchi".into(),
-            },
-            NOW + 15,
-        )
+        .party_action(&mt, &id, PartyOp::Kick { session: child }, NOW + 15)
         .unwrap();
     assert_eq!(again.participants.len(), 1);
 }
 
 #[test]
-fn passaggio_del_gettone_rifiutato() {
+fn passa_solo_il_responsabile_e_nessuno_esce() {
+    let mut m = mondo();
+    let (t, mt, id) = sessione_aperta(&mut m);
+    let (tc, child) = invita_collega(&mut m, &mt, NOW + 3);
+    let passa = |m: &mut Mondo, chi: &Id, to: Id, now: u64| {
+        m.broker
+            .party_action(chi, &id, PartyOp::Handover { to }, now)
+    };
+    // Il collega non se la prende, il cliente non la assegna, un estraneo non la riceve.
+    assert!(passa(&mut m, &tc, child, NOW + 6).is_err());
+    assert!(passa(&mut m, &mt, child, NOW + 6).is_err());
+    assert!(passa(&mut m, &t, [9; 16], NOW + 6).is_err());
+    assert!(passa(&mut m, &t, id, NOW + 6).is_err(), "a sé stesso no");
+    let v = passa(&mut m, &t, child, NOW + 7).unwrap();
+    assert_eq!(v.responsible, Some(child));
+    assert_eq!(v.participants.len(), 2, "nessuno esce");
+    assert!(m.broker.authorize_join(&id, 2, &t, NOW + 8).is_ok());
+    assert!(m.broker.authorize_join(&child, 2, &tc, NOW + 8).is_ok());
+    // Chi l'ha ceduta non la passa più.
+    assert!(passa(&mut m, &t, child, NOW + 9).is_err());
+    assert!(m.broker.log().iter().any(|e| {
+        e.what
+            .contains("Mario Rossi passa la responsabilità a Luca Bianchi")
+    }));
+}
+
+#[test]
+fn se_il_responsabile_esce_resta_un_responsabile() {
     let mut m = mondo();
     let (t, mt, id) = sessione_aperta(&mut m);
     let (_tc, child) = invita_collega(&mut m, &mt, NOW + 3);
-    assert!(
-        m.broker
-            .party_action(
-                &t,
-                &id,
-                PartyOp::Handover {
-                    to: "Luca Bianchi".into(),
-                },
-                NOW + 6,
-            )
-            .is_err()
-    );
-    assert!(m.broker.authorize_join(&id, 2, &t, NOW + 7).is_ok());
-    let tc = login(&mut m.broker, &m.collega, &m.cert_c);
-    assert!(m.broker.authorize_join(&child, 2, &tc, NOW + 7).is_ok());
+    m.broker
+        .party_action(&t, &id, PartyOp::Handover { to: child }, NOW + 6)
+        .unwrap();
+    // Il cliente toglie il collega diventato responsabile.
+    let v = m
+        .broker
+        .party_action(&mt, &id, PartyOp::Kick { session: child }, NOW + 7)
+        .unwrap();
+    assert_eq!(v.responsible, Some(id));
+    assert_eq!(v.participants.len(), 1);
 }
 
 struct Altro<'a> {

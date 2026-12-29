@@ -808,12 +808,11 @@ fn due_tecnici_sulla_stessa_macchina() {
         )
         .unwrap();
     let party = broker.list_party(&tc, &sid1, NOW + 8).unwrap();
-    assert!(party.together);
     assert_eq!(party.participants.len(), 2);
     let names: Vec<_> = party.participants.iter().map(|p| p.name.as_str()).collect();
     assert!(names.contains(&"Mario Rossi"));
     assert!(names.contains(&"Anna Bianchi"));
-    assert!(party.participants.iter().all(|p| !p.view_only));
+    assert_eq!(party.responsible, Some(sid1));
 }
 
 #[test]

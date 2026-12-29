@@ -776,7 +776,6 @@ impl ClientApp {
         let hub = crate::session::GuestHub::new();
         hub.set_host(session_id);
         hub.set_host_name(&technician);
-        hub.set_shared_input(true);
         if let Ok(mut s) = shared.lock() {
             s.hub = Some(hub.clone());
         }

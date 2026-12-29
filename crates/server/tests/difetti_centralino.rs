@@ -429,14 +429,9 @@ fn passaggio_non_chiude_la_sessione_di_un_altro() {
     let (t, _, id) = aperta(&mut m);
     let (tc, figlio) = ospite(&mut m, &t, &id, "Luca Bianchi", 3);
     // Il primo tecnico indica la sessione dell'ospite al posto della propria.
-    let _ = m.broker.party_action(
-        &t,
-        &figlio,
-        PartyOp::Handover {
-            to: "Luca Bianchi".into(),
-        },
-        NOW + 5,
-    );
+    let _ = m
+        .broker
+        .party_action(&t, &figlio, PartyOp::Handover { to: figlio }, NOW + 5);
     assert!(
         m.broker.authorize_join(&figlio, 2, &tc, NOW + 6).is_ok(),
         "la sessione di Luca è stata chiusa da Mario"
@@ -450,14 +445,7 @@ fn tecnico_bloccato_esce_dalla_stanza() {
     let (tc, _) = ospite(&mut m, &t, &id, "Luca Bianchi", 3);
     assert!(
         m.broker
-            .party_action(
-                &t,
-                &id,
-                PartyOp::PassCommand {
-                    to: "Luca Bianchi".into(),
-                },
-                NOW + 5,
-            )
+            .party_action(&t, &id, PartyOp::Kick { session: id }, NOW + 5,)
             .is_err()
     );
     m.broker.block("Luca Bianchi", "prova", NOW + 6).unwrap();

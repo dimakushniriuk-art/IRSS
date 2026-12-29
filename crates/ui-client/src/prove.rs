@@ -1226,7 +1226,17 @@ async fn invitato_vede_lo_schermo_ma_il_comando_vuole_un_nuovo_consenso() {
     muovi_e_passa(&out2, 120).await;
 
     // Cacciato: niente più schermo, anche se il suo programma non saluta.
-    assert!(st.hub.kick("Luca Bianchi"));
+    let ospite = st.hub.accepted_ids()[0];
+    finche("il PC sa chi muove", 5, || {
+        st.hub.chi_muove() == Some(ospite)
+    })
+    .await;
+    assert!(
+        !st.hub.kick([0xee; 16]),
+        "una sessione sconosciuta non si toglie"
+    );
+    assert!(st.hub.kick(ospite));
+    assert_eq!(st.hub.chi_muove(), None, "chi esce non risulta al comando");
     let r = tokio::time::timeout(Duration::from_secs(5), t2)
         .await
         .expect("invitato cacciato ancora collegato")
