@@ -346,3 +346,30 @@ async fn traffico_nei_due_sensi_insieme() {
         .unwrap();
     assert_eq!(&buf[..n], b"ancora");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn invito_scaduto_usato_o_revocato_si_rifiuta() {
+    let (hub, client, _) = centralino(Arc::new(OpenRelay)).await;
+    hub.imposta_pagina("https://ters-industry.example/");
+    assert_eq!(
+        ters_industry_transport::telefono::DURATA_INVITO,
+        Duration::from_secs(120)
+    );
+
+    let scaduto = [8u8; 16];
+    let _t2 = client.phone([1; 16], [3; 16], scaduto).await.unwrap();
+    hub.scadi_invito_per_prova(scaduto);
+    assert_eq!(
+        hub.offerta(scaduto, "v=0".into(), vec![1; 32]).await,
+        Err(ErroreTelefono::Invito)
+    );
+
+    let revocato = [9u8; 16];
+    let t3 = client.phone([1; 16], [4; 16], revocato).await.unwrap();
+    t3.uscita.chiudi();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(
+        hub.offerta(revocato, "v=0".into(), vec![1; 32]).await,
+        Err(ErroreTelefono::Invito)
+    );
+}

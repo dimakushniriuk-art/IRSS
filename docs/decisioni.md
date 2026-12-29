@@ -344,4 +344,6 @@ Una chiavetta USB normale si copia: la chiave privata è un file. Serve solo a s
 | 2026-12-29 | C32, T33: oltre `resume-secs` la sessione si chiude. La prova usa 30 secondi, il minimo ammesso, perché il codice è lo stesso del valore 120 | Oltre 2 minuti la sessione deve finire. Il minimo di `resume-secs` è 30 |
 | 2026-12-29 | B41, D53: di ogni assistenza nuova il centralino tiene tecnico, macchina, inizio e fine. Il campo cliente resta vuoto | D53: solo chi, quale macchina, inizio e fine |
 | 2026-12-29 | T15: il tecnico vede il comando di sessione come inviato finché la macchina non manda lo stato applicato | Distinguere inviato e applicato evita di credere che oscuramento o blocco siano già attivi |
+| 2026-12-29 | 2.1: il QR del telefono vale 2 minuti, una volta. D64 è una proposta: si tiene quel valore iniziale | Un invito lungo aumenta la finestra di riuso |
+| 2026-12-29 | 2.2: nel PDF il nome esteso è Technical Equipment Remote Support. Tecnico nero, cliente blu `#1F78F0`. I loghi del kit 2.0 non sono nel repository: serve Dima | Il kit non è arrivato; si usano i colori chiesti e il nome esteso |
 

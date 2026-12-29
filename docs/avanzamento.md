@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **I25**
-Punto in corso: **2.1**
-Prossima azione precisa: portare il QR del telefono a 2 minuti, monouso.
+Ultimo punto finito: **2.3**
+Punto in corso: **3.1**
+Prossima azione precisa: togliere i codici `IRSS1-` e gli inviti `IRSSJ-`.
 
 Niente segreti in questo file.
 
@@ -37,9 +37,9 @@ Niente segreti in questo file.
 | T14, T15, T16 | fatto | | `a_fine_sessione_si_rilascia_tutto`, `comando_di_sessione_resta_inviato_finche_la_macchina_non_conferma`, `senza_immagine_i_comandi_non_partono` | Tasti rilasciati. Comando inviato distinto da applicato. Senza immagine i comandi si fermano, con avviso |
 | B41, D53 | fatto | | `registro_di_sessione_conservato_solo_dai_due_capi`, `registro_nuovo_non_finisce_sul_disco_e_quello_vecchio_resta` | Assistenza nuova: tecnico, macchina, inizio e fine. Cliente vuoto |
 | I25 | fatto | | `pc_cliente_verifica_la_chiave_da_solo`, `chiave_rimossa` | Il PC del cliente apre e verifica la chiave da solo |
-| 2.1 | da fare | | | |
-| 2.2 | da fare | | | Kit logo 2.0: serve Dima se manca |
-| 2.3 | da fare | | | |
+| 2.1 | fatto | | `invito_vale_due_minuti`, `invito_monouso_e_pacchetti_solo_verso_il_telefono`, `invito_scaduto_usato_o_revocato_si_rifiuta` | QR su richiesta, una volta, 2 minuti. Usato, scaduto o revocato: rifiutato |
+| 2.2 | parziale | | `pdf_con_testi_e_immagini`, `token_chiari_ters` | Nome esteso nel PDF. Tecnico nero, cliente blu. Loghi kit 2.0: serve Dima |
+| 2.3 | fatto | | `rec_vale_solo_se_la_barra_e_mostrata` | Termina in alto, testo intero, 48 punti. A schermo oscurato: nome, Termina, combinazione. Codice grande a gruppi di 4 con copia |
 | 3.1 | da fare | | | |
 | 3.2 | da fare | | | |
 | 3.3 | da fare | | | |

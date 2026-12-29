@@ -4,7 +4,7 @@ Durante la sessione il cliente può mostrare la macchina con la fotocamera del t
 
 Il QR compare sul PC del cliente («Connect phone»). Il tecnico chiede il telefono dalla barra. A fine sessione il telefono si chiude. Il cliente può staccarlo sempre: con mouse locale bloccato, il clic fisico sul pulsante di distacco passa. La finestra del telefono si apre a sinistra della colonna della chat. Il video va solo al tecnico collegato e non viene registrato. L’audio è nei due sensi.
 
-Il centralino inoltra la pagina e i pacchetti media; non legge il video. L’invito nel QR contiene id, segreto e impronta: telefono e tecnico si verificano a vicenda. Una riga `a=fingerprint` scritta in modo anomalo fa rifiutare l’offerta, come sul tecnico. L’invito dura 5 minuti; se è scaduto, una nuova richiesta ne crea un altro. Se il telefono nega il microfono, anche la fotocamera si spegne. La pagina accetta al massimo 32 connessioni aperte dallo stesso indirizzo, e 512 in tutto.
+Il centralino inoltra la pagina e i pacchetti media; non legge il video. L’invito nel QR contiene id, segreto e impronta: telefono e tecnico si verificano a vicenda. Una riga `a=fingerprint` scritta in modo anomalo fa rifiutare l’offerta, come sul tecnico. Il QR si crea su richiesta, vale una volta e dura 2 minuti. Un QR usato, scaduto o revocato è rifiutato. Il telefono invia solo video e voce. Se il telefono nega il microfono, anche la fotocamera si spegne. La pagina accetta al massimo 32 connessioni aperte dallo stesso indirizzo, e 512 in tutto.
 
 La finestra del server e `AVVIA-SERVER.bat` accendono la pagina HTTPS sulla porta 8443 e il media UDP 3478, con un certificato di prova. Sul telefono va accettato l’avviso del certificato. In produzione resta il dominio HTTPS di Dima. I telefoni veri restano da provare. La pagina si scorre e, sotto i 420 px, i pulsanti della sessione vanno su due colonne.
 
@@ -32,7 +32,7 @@ Porte web e media del centralino di laboratorio:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `facd4e095123aa001adb81d4a5db6069bccb3739ef4a9e1dafce59c7ce0dcc78`
+- Impronta dei sorgenti: `c066309e94653325a25ac97ffcd605cb55b6764084756c17c99856d5575671cb`
 - Sorgenti: `crates/phone`, `crates/server/src/web.rs`
 - Programmi: `ters-industry-server`, `ters-industry-client`, `ters-industry-technician`
 

@@ -24,7 +24,7 @@ pub const VERSIONE: &str = "1";
 /// Prefisso del messaggio firmato dal telefono (separazione dei domini).
 pub const DOMINIO_MAC: &[u8] = b"TERS-INDUSTRY-telefono-offerta-1";
 /// Durata di un invito non usato (secondi).
-pub const DURATA_SECONDI: u64 = 300;
+pub const DURATA_SECONDI: u64 = 120;
 
 /// Invito al collegamento del cellulare.
 #[derive(Clone, PartialEq, Eq)]
@@ -211,6 +211,11 @@ fn fisso<const N: usize>(s: &str) -> Result<[u8; N], PhoneError> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invito_vale_due_minuti() {
+        assert_eq!(DURATA_SECONDI, 120);
+    }
 
     #[test]
     fn frammento_andata_e_ritorno() {
