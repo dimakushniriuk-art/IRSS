@@ -14,6 +14,7 @@ const MADRE_KEY: &str = "madre.key";
 const ANCHOR: &str = "radice.anchor";
 const REVOKED: &str = "revocati.txt";
 const SOSTITUITI: &str = "sostituiti.txt";
+const EMESSI: &str = "emessi";
 const CRL: &str = "revoche.crl";
 const CRL_DAYS: u64 = 7;
 const OVERLAP_DAYS: u64 = 7;
@@ -37,6 +38,8 @@ Comandi:
                                           riemette il certificato della stessa chiave
   riserva --ca DIR --usb DIR --usb-riserva DIR [--giorni N]
                                           emette un secondo certificato per lo stesso soggetto, su un'altra chiave
+  smarrita --ca DIR --seriale HEX --usb DIR [--giorni N]
+                                          revoca la chiave persa e ne emette una nuova senza la chiave originale
   postazione --ca DIR --dev [--elenco]    menu della postazione CA (separata dal centralino)
   revoca --ca DIR [--seriale HEX]         aggiunge un seriale revocato (opzionale) e riemette l'elenco di revoca
   chiave-firme-registro --dir DIR --dev   crea la chiave (di sviluppo) che firma la catena del registro
@@ -106,6 +109,8 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("rinnova") => sim::renew(args),
         #[cfg(feature = "sim-usb")]
         Some("riserva") => sim::spare(args),
+        #[cfg(feature = "sim-usb")]
+        Some("smarrita") => sim::lost(args),
         #[cfg(not(feature = "sim-usb"))]
         Some(
             "prepara-chiavetta"
@@ -114,7 +119,8 @@ fn run(args: &[String]) -> Result<(), String> {
             | "emetti-tecnico"
             | "emetti-amministratore"
             | "rinnova"
-            | "riserva",
+            | "riserva"
+            | "smarrita",
         ) => Err("questo comando richiede la feature di sviluppo sim-usb".into()),
         Some("postazione") => station(args),
         Some("chiave-firme-registro") => seal_key(args),
@@ -476,6 +482,13 @@ mod sim {
             let _ = std::fs::remove_file(&path);
             return Err(e);
         }
+        let emessi = dir.join(EMESSI);
+        std::fs::create_dir_all(&emessi).map_err(|e| e.to_string())?;
+        std::fs::write(
+            emessi.join(format!("{}.cert", hex(&serial))),
+            cert.to_bytes().map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
         println!(
             "Certificato {what} scritto in {} (seriale {}, valido {days} giorni). Prova della chiave riuscita.",
             path.display(),
@@ -662,6 +675,78 @@ mod sim {
         forwarded.push("--persona".into());
         forwarded.push(body.person_id.clone());
         match kind {
+            CertKind::Machine => {
+                forwarded.push("--macchina".into());
+                forwarded.push(body.subject);
+                forwarded.push("--cliente".into());
+                forwarded.push(body.organization);
+                issue_machine(&forwarded)
+            }
+            CertKind::Master => {
+                forwarded.push("--nome".into());
+                forwarded.push(body.subject);
+                forwarded.push("--cliente".into());
+                forwarded.push(body.organization);
+                issue_master(&forwarded)
+            }
+            CertKind::Technician => {
+                forwarded.push("--nome".into());
+                forwarded.push(body.subject);
+                forwarded.push("--ruolo".into());
+                forwarded.push(body.organization);
+                forwarded.push("--clienti".into());
+                forwarded.push(body.customers.join(","));
+                issue_technician(&forwarded)
+            }
+            CertKind::Administrator => {
+                forwarded.push("--nome".into());
+                forwarded.push(body.subject);
+                issue_admin(&forwarded)
+            }
+        }
+    }
+
+    /// Smarrimento: la chiave originale non serve. Si revoca il seriale e si emette su una chiave nuova.
+    pub fn lost(args: &[String]) -> Result<(), String> {
+        let dir = PathBuf::from(req(args, "--ca")?);
+        let madre = load_madre(&dir)?;
+        let serial = parse_serial(&req(args, "--seriale")?)?;
+        let path = dir.join(EMESSI).join(format!("{}.cert", hex(&serial)));
+        let cert = Certificate::from_bytes(
+            &std::fs::read(&path).map_err(|_| {
+                "TERS Industry: certificato della chiave persa non trovato. / TERS Industry: lost key certificate not found."
+                    .to_string()
+            })?,
+        )
+        .map_err(|e| e.to_string())?;
+        let body = cert
+            .verify_issued(&TrustAnchor::new(Env::Dev, &madre.public_key()))
+            .map_err(|e| format!("il certificato salvato non è di questa CA: {e}"))?;
+        if body.serial != serial {
+            return Err("il certificato salvato non corrisponde al seriale".into());
+        }
+        revoke(&[
+            "revoca".into(),
+            "--ca".into(),
+            req(args, "--ca")?,
+            "--seriale".into(),
+            hex(&serial),
+        ])?;
+        let spare_usb = req(args, "--usb")?;
+        let mut forwarded = vec![
+            "smarrita".into(),
+            "--ca".into(),
+            req(args, "--ca")?,
+            "--usb".into(),
+            spare_usb,
+            "--persona".into(),
+            body.person_id.clone(),
+        ];
+        if let Some(d) = opt(args, "--giorni") {
+            forwarded.push("--giorni".into());
+            forwarded.push(d);
+        }
+        match body.kind {
             CertKind::Machine => {
                 forwarded.push("--macchina".into());
                 forwarded.push(body.subject);
@@ -1146,6 +1231,94 @@ mod prove {
             ters_industry_proto::CertKind::Technician,
             &crl,
             now,
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn smarrita_senza_chiave_originale() {
+        let b = Banco::new("smarrita");
+        b.chiavetta("USB");
+        b.chiavetta("USB2");
+        b.run("emetti-macchina --ca CA --usb USB --macchina MAC-1 --cliente Alfa")
+            .unwrap();
+        let old = Certificate::from_bytes(&std::fs::read(b.chiave("USB").cert_path()).unwrap())
+            .unwrap()
+            .peek()
+            .unwrap();
+        std::fs::remove_dir_all(b.dir.join("USB")).unwrap();
+        b.run(&format!(
+            "smarrita --ca CA --seriale {} --usb USB2",
+            hex(&old.serial)
+        ))
+        .unwrap();
+        let new = Certificate::from_bytes(&std::fs::read(b.chiave("USB2").cert_path()).unwrap())
+            .unwrap()
+            .peek()
+            .unwrap();
+        assert_eq!(new.person_id, old.person_id);
+        assert_eq!(new.subject, old.subject);
+        assert_ne!(new.serial, old.serial);
+        let ca = super::load_ca(&b.dir.join("CA")).unwrap();
+        let anchor = TrustAnchor::new(Env::Dev, &ca.public_key());
+        let crl = RevocationList::from_bytes(
+            &std::fs::read(b.dir.join("CA").join("revoche.crl")).unwrap(),
+        )
+        .unwrap();
+        let now = super::now().unwrap();
+        let old_cert = Certificate::from_bytes(
+            &std::fs::read(
+                b.dir
+                    .join("CA")
+                    .join("emessi")
+                    .join(format!("{}.cert", hex(&old.serial))),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert!(
+            old_cert
+                .verify(&anchor, ters_industry_proto::CertKind::Machine, &crl, now)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn smarrita_seriale_sconosciuto_si_rifiuta() {
+        let b = Banco::new("smarrita-no");
+        b.chiavetta("USB2");
+        let err = b
+            .run("smarrita --ca CA --seriale 00000000000000000000000000000001 --usb USB2")
+            .unwrap_err();
+        assert!(err.contains("TERS Industry"), "{err}");
+    }
+
+    #[test]
+    fn riserva_macchina_provata() {
+        let b = Banco::new("riserva-mac");
+        b.chiavetta("USB");
+        b.chiavetta("USB2");
+        b.run("emetti-macchina --ca CA --usb USB --macchina MAC-1 --cliente Alfa")
+            .unwrap();
+        b.run(&b.riserva()).unwrap();
+        let a = Certificate::from_bytes(&std::fs::read(b.chiave("USB").cert_path()).unwrap())
+            .unwrap()
+            .peek()
+            .unwrap();
+        let spare = Certificate::from_bytes(&std::fs::read(b.chiave("USB2").cert_path()).unwrap())
+            .unwrap()
+            .peek()
+            .unwrap();
+        assert_eq!(a.person_id, spare.person_id);
+        assert_eq!(a.subject, spare.subject);
+        assert_ne!(a.key_serial, spare.key_serial);
+        let ca = super::load_ca(&b.dir.join("CA")).unwrap();
+        super::sim::prova_chiave_consegnata(
+            &b.dir.join("CA"),
+            &ca,
+            &b.dir.join("USB2"),
+            ters_industry_proto::CertKind::Machine,
+            &b.chiave("USB2").cert_path(),
         )
         .unwrap();
     }

@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **I31**
-Punto in corso: **I33, I34**
-Prossima azione precisa: smarrimento senza la chiave originale; chiave di riserva della macchina.
+Ultimo punto finito: **I33, I34**
+Punto in corso: **I35**
+Prossima azione precisa: a fine incarico si ritirano tutte le chiavi e i certificati della persona.
 
 Niente segreti in questo file.
 
@@ -52,7 +52,7 @@ Niente segreti in questo file.
 | I18 | fatto | | `emissione_completa_solo_dopo_prova`; `prova_rifiuta_certificato_di_un_altra_chiave` | Dopo la scrittura si verifica il certificato e si chiede una firma di presenza. Se la prova fallisce, il certificato si toglie |
 | I22, I23 | fatto | | `compiti_macchina_e_tecnico_separati`; `controllo_avvio_con_certificato` | Macchina e master: presenza, apertura cliente, Consenti. Tecnico: presenza, apertura, Collegati. Il compito dell’altra chiave si rifiuta |
 | I31 | fatto | | `rinnovo_tiene_il_vecchio_poi_vale_solo_il_nuovo` | Dopo il rinnovo il vecchio resta 7 giorni. Poi entra in revoca e vale solo il nuovo |
-| I33, I34 | da fare | | | |
+| I33, I34 | fatto | | `smarrita_senza_chiave_originale`; `smarrita_seriale_sconosciuto_si_rifiuta`; `riserva_macchina_provata` | Smarrimento senza la chiave originale. Riserva macchina emessa e provata |
 | I35 | da fare | | | |
 | I36, I37, I38 | da fare | | | |
 | 4.3 | da fare | | | I02, I04, I05, I06, I16, I19, I20, I27, I28, I30, I32, I39, I41 |

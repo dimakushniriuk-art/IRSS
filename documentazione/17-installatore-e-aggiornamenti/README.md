@@ -20,7 +20,7 @@ I servizi Windows si installano solo da Program Files, con rete e aiuti nella st
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `f8d49a09ddfd111620e177e4f18e8b5235b504cfa805c3db17ca666f61e360c8`
+- Impronta dei sorgenti: `f4e40815722e72761f54c7ea22b8e1c71f6484fb4465f3ab66ad3ff93fc8384b`
 - Sorgenti: `crates/installer`, `crates/updater`, `crates/ca-tool`
 - Programmi: `ters-industry-installer`, `ters-industry-updater`, `ters-industry-ca-tool`
 
@@ -74,6 +74,8 @@ Comandi:
                                           riemette il certificato della stessa chiave
   riserva --ca DIR --usb DIR --usb-riserva DIR [--giorni N]
                                           emette un secondo certificato per lo stesso soggetto, su un'altra chiave
+  smarrita --ca DIR --seriale HEX --usb DIR [--giorni N]
+                                          revoca la chiave persa e ne emette una nuova senza la chiave originale
   postazione --ca DIR --dev [--elenco]    menu della postazione CA (separata dal centralino)
   revoca --ca DIR [--seriale HEX]         aggiunge un seriale revocato (opzionale) e riemette l'elenco di revoca
   chiave-firme-registro --dir DIR --dev   crea la chiave (di sviluppo) che firma la catena del registro

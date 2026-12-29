@@ -28,7 +28,7 @@ Comandi di `ters-industry-ca-tool`, compreso `postazione`:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `f6d4f626340245523ecf5bb876e7f493e42b96ff833a7285dd45876edfdfe317`
+- Impronta dei sorgenti: `ddf383dbe4832c2bf1b0cde02831080ffc5fdf9dd2b1def2b9f418287c29af4a`
 - Sorgenti: `crates/ca-tool`
 - Programmi: `ters-industry-ca-tool`
 
@@ -53,6 +53,8 @@ Comandi:
                                           riemette il certificato della stessa chiave
   riserva --ca DIR --usb DIR --usb-riserva DIR [--giorni N]
                                           emette un secondo certificato per lo stesso soggetto, su un'altra chiave
+  smarrita --ca DIR --seriale HEX --usb DIR [--giorni N]
+                                          revoca la chiave persa e ne emette una nuova senza la chiave originale
   postazione --ca DIR --dev [--elenco]    menu della postazione CA (separata dal centralino)
   revoca --ca DIR [--seriale HEX]         aggiunge un seriale revocato (opzionale) e riemette l'elenco di revoca
   chiave-firme-registro --dir DIR --dev   crea la chiave (di sviluppo) che firma la catena del registro
