@@ -418,7 +418,7 @@ impl Broker {
             self.record(
                 now,
                 format!(
-                    "collegamento cliente={cliente} tecnico={} macchina={} inizio={now} ({})",
+                    "consenso dato cliente={cliente} tecnico={} macchina={} ({})",
                     live.technician,
                     machine.subject,
                     profile.describe()

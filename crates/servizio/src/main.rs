@@ -381,9 +381,7 @@ mod windows_run {
     }
 
     fn biglietto_presente() -> bool {
-        let base = std::env::var_os("ProgramData")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| std::path::PathBuf::from(r"C:\ProgramData"));
+        let base = ters_industry_sessione_nt::base_programdata();
         ters_industry_servizio::percorso(&base).is_file()
     }
 
@@ -475,9 +473,14 @@ mod windows_run {
             account_name: None,
             account_password: None,
         };
-        let _svc = manager
-            .create_service(&info, ServiceAccess::QUERY_STATUS)
+        let svc = manager
+            .create_service(&info, ServiceAccess::QUERY_STATUS | ServiceAccess::DELETE)
             .map_err(|e| e.to_string())?;
+        // I biglietti di ripresa stanno solo in una cartella chiusa alla rete.
+        if let Err(e) = ters_industry_sessione_nt::prepara_dati_servizio() {
+            let _ = svc.delete();
+            return Err(e.to_string());
+        }
         let _ = ters_industry_sessione_nt::prepara_sas_installazione();
         Ok(())
     }
@@ -505,11 +508,7 @@ mod windows_run {
         }
         svc.delete().map_err(|e| e.to_string())?;
         ters_industry_sessione_nt::ripristina_sas();
-        let base = std::env::var_os("ProgramData")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| std::path::PathBuf::from(r"C:\ProgramData"));
-        let _ = std::fs::remove_file(ters_industry_servizio::percorso(&base));
-        let _ = std::fs::remove_file(base.join("TERS Industry").join("biglietto-usato.bin"));
+        ters_industry_sessione_nt::togli_dati_servizio().map_err(|e| e.to_string())?;
         Ok(())
     }
 }

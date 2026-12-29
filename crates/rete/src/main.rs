@@ -299,31 +299,13 @@ mod windows_run {
             account_name: Some(OsString::from(ACCOUNT_RETE)),
             account_password: None,
         };
-        let _svc = manager
-            .create_service(&info, ServiceAccess::QUERY_STATUS)
+        let svc = manager
+            .create_service(&info, ServiceAccess::QUERY_STATUS | ServiceAccess::DELETE)
             .map_err(|e| e.to_string())?;
-        prepara_cartella_macchina()?;
-        Ok(())
-    }
-
-    fn prepara_cartella_macchina() -> Result<(), String> {
-        let base = std::env::var_os("ProgramData")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| std::path::PathBuf::from(r"C:\ProgramData"));
-        let dir = base.join("TERS Industry");
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let stato = std::process::Command::new("icacls")
-            .arg(&dir)
-            .args([
-                "/grant",
-                "SYSTEM:(OI)(CI)F",
-                "Administrators:(OI)(CI)F",
-                &format!("{ACCOUNT_RETE}:(OI)(CI)M"),
-            ])
-            .status()
-            .map_err(|e| e.to_string())?;
-        if !stato.success() {
-            return Err("permessi cartella macchina".into());
+        // L'account esiste solo ora. Senza cartella protetta il servizio non resta.
+        if let Err(e) = ters_industry_sessione_nt::prepara_dati_rete() {
+            let _ = svc.delete();
+            return Err(e.to_string());
         }
         Ok(())
     }
@@ -349,6 +331,7 @@ mod windows_run {
             }
             std::thread::sleep(std::time::Duration::from_millis(250));
         }
-        svc.delete().map_err(|e| e.to_string())
+        svc.delete().map_err(|e| e.to_string())?;
+        ters_industry_sessione_nt::togli_dati_rete().map_err(|e| e.to_string())
     }
 }

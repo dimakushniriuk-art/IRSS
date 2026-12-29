@@ -296,6 +296,8 @@ pub fn accetta_comando(chi: Identita, cmd: ComandoTubo) -> bool {
     )
 }
 
+mod cartelle;
+pub use cartelle::*;
 #[cfg(windows)]
 mod consenti_win;
 #[cfg(windows)]

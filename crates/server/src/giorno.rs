@@ -182,48 +182,58 @@ fn ultima_impronta(path: &Path) -> Result<String, String> {
         .ok_or_else(|| "log giornaliero: riga senza impronta".into())
 }
 
+/// Toglie solo il dato riservato: il codice di assistenza e i percorsi.
+/// Le altre parole restano, perché dicono che cosa è successo e perché.
 fn pulisci(what: &str) -> String {
     let grezzo = what.replace(['\n', '\r', '|'], " ");
-    let mut out = String::new();
-    let mut salta_dopo = false;
+    let mut parole: Vec<String> = Vec::new();
+    let mut dopo_codice = false;
     for parola in grezzo.split_whitespace() {
-        if !out.is_empty() {
-            out.push(' ');
-        }
-        let low = parola.to_lowercase();
-        if salta_dopo {
-            out.push_str("[riservato]");
-            salta_dopo = false;
-            continue;
-        }
-        if low == "codice" || low == "chat" || low == "schermo" {
-            out.push_str(parola);
-            salta_dopo = true;
-            continue;
-        }
-        if low.contains('/')
-            || low.contains('\\')
-            || low.ends_with(".cert")
-            || low.ends_with(".key")
-            || low.contains(".cert")
-            || low.contains(".key")
+        // Forme «codice=ABCD1234» e «codice:ABCD1234».
+        if let Some((nome, valore)) = parola.split_once(['=', ':'])
+            && nome.eq_ignore_ascii_case("codice")
+            && sembra_codice(valore)
         {
-            out.push_str("[riservato]");
-            continue;
+            parole.push(format!("{nome} [riservato]"));
+            dopo_codice = true;
+        } else if dopo_codice && sembra_codice(parola) {
+            // Il codice può essere scritto a gruppi: si toglie ogni gruppo.
+            if parole.last().is_none_or(|p| !p.ends_with("[riservato]")) {
+                parole.push("[riservato]".into());
+            }
+        } else if sembra_percorso(parola) {
+            parole.push("[riservato]".into());
+            dopo_codice = false;
+        } else {
+            dopo_codice = parola
+                .trim_end_matches([':', '='])
+                .eq_ignore_ascii_case("codice");
+            parole.push(parola.to_string());
         }
-        out.push_str(parola);
     }
-    if salta_dopo {
-        if !out.is_empty() {
-            out.push(' ');
-        }
-        out.push_str("[riservato]");
-    }
+    let mut out = parole.join(" ");
     if out.is_empty() {
         out.push_str("evento");
     }
     tronca_caratteri(&mut out, 240);
     out
+}
+
+/// Un gruppo di codice: solo maiuscole e cifre, almeno quattro.
+fn sembra_codice(parola: &str) -> bool {
+    let p = parola.trim_matches([',', '.', ';', '(', ')', '«', '»']);
+    p.len() >= 4
+        && p.chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '-')
+}
+
+fn sembra_percorso(parola: &str) -> bool {
+    let low = parola.to_lowercase();
+    low.contains('\\')
+        || low.starts_with('/')
+        || low.matches('/').count() > 1
+        || low.contains(".cert")
+        || low.contains(".key")
 }
 
 fn tronca_caratteri(s: &mut String, max: usize) {
@@ -344,6 +354,33 @@ mod tests {
         assert!(testo.contains("[riservato]"), "{testo}");
         assert!(!testo.contains("/tmp/segreto"), "{testo}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn il_motivo_resta_e_il_codice_no() {
+        assert_eq!(
+            pulisci("RIFIUTO registrazione codice: codice non valido"),
+            "RIFIUTO registrazione codice: codice non valido"
+        );
+        assert_eq!(
+            pulisci("codice registrato: MAC-0001"),
+            "codice registrato: MAC-0001"
+        );
+        assert_eq!(
+            pulisci("lettura codice K7P4 M2QX"),
+            "lettura codice [riservato]"
+        );
+        assert_eq!(
+            pulisci("codice: K7P4M2QX scaduto"),
+            "codice: [riservato] scaduto"
+        );
+        assert_eq!(pulisci("codice=K7P4 M2QX"), "codice [riservato]");
+        assert_eq!(
+            pulisci("blocco: Rossi S/N (IT)"),
+            "blocco: Rossi S/N (IT)",
+            "una barra in un nome non è un percorso"
+        );
+        assert_eq!(pulisci(r"copia C:\\Dati\\copia.db"), "copia [riservato]");
     }
 
     fn leggi_giorno(dir: &Path, giorno: &str) -> String {

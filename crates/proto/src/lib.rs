@@ -109,6 +109,34 @@ pub fn marca_in_esecuzione() {
     }
 }
 
+/// Una versione è un nome semplice: niente percorsi, niente cartelle superiori.
+fn nome_versione_valido(ver: &str) -> bool {
+    !ver.is_empty()
+        && ver.len() <= 64
+        && !ver.starts_with('.')
+        && !ver.contains("..")
+        && ver
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+'))
+}
+
+#[cfg(test)]
+mod prove_versione {
+    use super::nome_versione_valido;
+
+    #[test]
+    fn versione_con_percorso_si_rifiuta() {
+        for buona in ["1.2.3", "0.0.0-prova_1", "2026.12+a"] {
+            assert!(nome_versione_valido(buona), "{buona}");
+        }
+        for cattiva in [
+            "", "..", "../x", r"..\x", "a/b", r"C:\x", "1..2", ".x", "a b",
+        ] {
+            assert!(!nome_versione_valido(cattiva), "{cattiva}");
+        }
+    }
+}
+
 /// Se `attiva.txt` indica un'altra cartella, riavvia da lì.
 pub fn segui_versione_attiva() {
     let Ok(exe) = std::env::current_exe() else {
@@ -123,7 +151,7 @@ pub fn segui_versione_attiva() {
             continue;
         };
         let ver = ver.trim();
-        if ver.is_empty() {
+        if !nome_versione_valido(ver) {
             continue;
         }
         let Some(name) = exe.file_name() else {

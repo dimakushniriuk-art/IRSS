@@ -24,7 +24,7 @@ Finestra del server acceso in laboratorio:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `6b72501a2e37dfce3aa34d27538705b5510272ba30e0d4602a8f466ffa9c969f`
+- Impronta dei sorgenti: `21074de1b0dc402627e8930514b99ab98ee89645ff31f1692e926212ddf280ec`
 - Sorgenti: `crates/server`
 - Programmi: `ters-industry-server`
 

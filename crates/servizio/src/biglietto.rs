@@ -135,25 +135,28 @@ pub fn decifra(
 
 /// Percorso del biglietto nella cartella di sistema.
 pub fn percorso(base: &Path) -> PathBuf {
-    base.join("TERS Industry").join("biglietto-ripresa.bin")
+    ters_industry_sessione_nt::dati_servizio(base).join("biglietto-ripresa.bin")
 }
 
 /// Marca d'uso: impronta del nonce già consumato.
 pub fn marca_uso(base: &Path) -> PathBuf {
-    base.join("TERS Industry").join("biglietto-usato.bin")
+    ters_industry_sessione_nt::dati_servizio(base).join("biglietto-usato.bin")
 }
 
-/// Vero se questo nonce è già stato consumato.
+/// Vero se questo nonce è già stato consumato. Una marca che c'è ma non si
+/// legge vale come usata: nel dubbio la ripresa si nega.
 pub fn gia_usato(base: &Path, nonce: &[u8; 16]) -> bool {
-    std::fs::read(marca_uso(base))
-        .ok()
-        .is_some_and(|b| b == sha256(nonce))
+    match std::fs::read(marca_uso(base)) {
+        Ok(b) => b == sha256(nonce),
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+    }
 }
 
 /// Consuma il biglietto: ricorda il nonce e cancella il file.
 /// Se il disco non scrive la marca, la ripresa si nega e il file resta.
 pub fn consuma(base: &Path, nonce: &[u8; 16]) -> Result<(), BigliettoErrore> {
-    std::fs::create_dir_all(base.join("TERS Industry")).map_err(|_| BigliettoErrore::Assente)?;
+    std::fs::create_dir_all(ters_industry_sessione_nt::dati_servizio(base))
+        .map_err(|_| BigliettoErrore::Assente)?;
     std::fs::write(marca_uso(base), sha256(nonce)).map_err(|_| BigliettoErrore::Assente)?;
     if !gia_usato(base, nonce) {
         return Err(BigliettoErrore::Assente);
@@ -244,7 +247,17 @@ mod tests {
         let blocco = dir.join("TERS Industry");
         std::fs::write(&blocco, b"non una cartella").unwrap();
         assert!(consuma(&dir, &[7; 16]).is_err());
-        assert!(!gia_usato(&dir, &[7; 16]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn marca_illeggibile_vale_come_usata() {
+        let dir = std::env::temp_dir().join(format!("ters-biglietto-ill-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!gia_usato(&dir, &[7; 16]), "nessuna marca: mai usato");
+        // Una cartella al posto del file: c'è, ma non si legge.
+        std::fs::create_dir_all(marca_uso(&dir)).unwrap();
+        assert!(gia_usato(&dir, &[7; 16]));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

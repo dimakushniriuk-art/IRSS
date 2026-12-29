@@ -28,8 +28,8 @@ use windows::Win32::UI::Input::{
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, HMENU, IDC_ARROW,
     LoadCursorW, MSG, PM_REMOVE, PeekMessageW, PostQuitMessage, RegisterClassW, SW_SHOW,
-    ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WM_COMMAND, WM_DESTROY, WM_QUIT, WNDCLASSW,
-    WS_CAPTION, WS_CHILD, WS_EX_TOPMOST, WS_OVERLAPPED, WS_SYSMENU, WS_VISIBLE,
+    ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_COMMAND, WM_DESTROY, WM_QUIT,
+    WNDCLASSW, WS_CAPTION, WS_CHILD, WS_EX_TOPMOST, WS_OVERLAPPED, WS_SYSMENU, WS_VISIBLE,
 };
 use windows::core::{PCWSTR, PWSTR};
 
@@ -194,9 +194,13 @@ pub fn mostra_consenti(nome: &str) -> Result<EsitoClick, NtError> {
     SCELTA.store(0, Ordering::SeqCst);
     let class = wide("TERSConsenti");
     let title = wide("TERS Industry");
-    let testo = wide(&format!("Allow complete access for {nome}?"));
-    let allow = wide("Allow");
-    let deny = wide("Deny");
+    // Un nome molto lungo non deve spingere i pulsanti fuori vista.
+    let chi: String = nome.chars().filter(|c| !c.is_control()).take(120).collect();
+    let testo = wide(&format!(
+        "Consentire l'accesso completo a questo PC?\r\nAllow complete access to this PC?\r\n\r\n{chi}"
+    ));
+    let allow = wide("Consenti / Allow");
+    let deny = wide("Rifiuta / Deny");
     // SAFETY: GetModuleHandleW(None) restituisce il modulo corrente.
     let inst = unsafe { GetModuleHandleW(None) }.map_err(|e| NtError::Windows(e.to_string()))?;
     let wc = WNDCLASSW {
@@ -222,8 +226,8 @@ pub fn mostra_consenti(nome: &str) -> Result<EsitoClick, NtError> {
             WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
             200,
             200,
-            420,
-            180,
+            560,
+            260,
             None,
             None,
             Some(inst.into()),
@@ -237,11 +241,12 @@ pub fn mostra_consenti(nome: &str) -> Result<EsitoClick, NtError> {
             WINDOW_EX_STYLE::default(),
             PCWSTR(wide("STATIC").as_ptr()),
             PCWSTR(testo.as_ptr()),
-            WS_CHILD | WS_VISIBLE,
+            // SS_NOPREFIX: una «&» nel nome si vede com'è.
+            WS_CHILD | WS_VISIBLE | WINDOW_STYLE(0x80),
             16,
             16,
-            380,
-            48,
+            512,
+            120,
             Some(hwnd),
             None,
             Some(inst.into()),
@@ -253,9 +258,9 @@ pub fn mostra_consenti(nome: &str) -> Result<EsitoClick, NtError> {
             PCWSTR(allow.as_ptr()),
             WS_CHILD | WS_VISIBLE,
             16,
-            80,
-            120,
-            32,
+            156,
+            248,
+            48,
             Some(hwnd),
             Some(HMENU(std::ptr::without_provenance_mut(1))),
             Some(inst.into()),
@@ -266,10 +271,10 @@ pub fn mostra_consenti(nome: &str) -> Result<EsitoClick, NtError> {
             PCWSTR(wide("BUTTON").as_ptr()),
             PCWSTR(deny.as_ptr()),
             WS_CHILD | WS_VISIBLE,
-            152,
-            80,
-            120,
-            32,
+            280,
+            156,
+            248,
+            48,
             Some(hwnd),
             Some(HMENU(std::ptr::without_provenance_mut(2))),
             Some(inst.into()),

@@ -77,9 +77,7 @@ fn gestisci_comando(chi: ters_industry_sessione_nt::Identita, msg: &[u8]) -> Str
 
 #[cfg(feature = "sim-usb")]
 fn base_biglietto() -> std::path::PathBuf {
-    std::env::var_os("ProgramData")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::PathBuf::from(r"C:\ProgramData"))
+    ters_industry_sessione_nt::base_programdata()
 }
 
 fn gestisci_riavvio(chi: ters_industry_sessione_nt::Identita, resto: &str) -> String {
@@ -123,7 +121,7 @@ fn gestisci_riavvio(chi: ters_industry_sessione_nt::Identita, resto: &str) -> St
             return "NO".into();
         };
         let base = base_biglietto();
-        let _ = std::fs::create_dir_all(base.join("TERS Industry"));
+        let _ = std::fs::create_dir_all(ters_industry_sessione_nt::dati_servizio(&base));
         if std::fs::write(crate::percorso(&base), chiuso).is_err() {
             return "NO".into();
         }

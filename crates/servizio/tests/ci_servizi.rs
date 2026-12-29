@@ -72,6 +72,37 @@ fn tubo_ferma_accetta_cliente() {
     assert!(buf[..n].starts_with(b"OK"), "risposta {:?}", &buf[..n]);
 }
 
+/// Un utente normale non legge, non scrive e non toglie i dati dei servizi.
+#[cfg(windows)]
+#[test]
+fn cartelle_dati_chiuse_all_utente() {
+    if !attivo() || std::env::var("TERS_CI_UTENTE").ok().as_deref() != Some("1") {
+        return;
+    }
+    let base = ters_industry_sessione_nt::base_programdata();
+    for dir in [
+        ters_industry_sessione_nt::radice_dati(&base),
+        ters_industry_sessione_nt::dati_servizio(&base),
+        ters_industry_sessione_nt::dati_rete(&base),
+    ] {
+        let negato = |esito: std::io::Result<()>, che: &str| {
+            let e = esito.expect_err(&format!("{che} riuscito su {}", dir.display()));
+            assert_eq!(
+                e.kind(),
+                std::io::ErrorKind::PermissionDenied,
+                "{che} su {}: {e}",
+                dir.display()
+            );
+        };
+        negato(std::fs::write(dir.join("intruso.bin"), b"x"), "scrittura");
+        negato(std::fs::read_dir(&dir).map(|_| ()), "lettura");
+        negato(
+            std::fs::rename(&dir, dir.with_extension("tolta")),
+            "sostituzione",
+        );
+    }
+}
+
 #[cfg(windows)]
 #[test]
 fn processo_rete_non_apribile() {

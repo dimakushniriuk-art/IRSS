@@ -184,7 +184,7 @@ fn machine_id_path() -> PathBuf {
 #[cfg(feature = "sim-usb")]
 fn cartella_macchina() -> PathBuf {
     if let Some(base) = std::env::var_os("ProgramData") {
-        return PathBuf::from(base).join("TERS Industry");
+        return ters_industry_sessione_nt::dati_rete(Path::new(&base));
     }
     std::env::current_exe()
         .ok()
@@ -383,6 +383,17 @@ pub fn verifica_tecnico(
     Ok(nome)
 }
 
+/// Testo mostrato in Consenti: chi entra e per quale azienda.
+#[cfg(feature = "sim-usb")]
+fn nome_e_azienda(nome: &str, azienda: &str) -> String {
+    let azienda = azienda.trim();
+    if azienda.is_empty() {
+        nome.to_string()
+    } else {
+        format!("{nome} · {azienda}")
+    }
+}
+
 /// Attende il tecnico, verifica, consente e apre il canale. Schermo e comandi restano spenti.
 #[cfg(feature = "sim-usb")]
 pub async fn attendi_e_collega(
@@ -437,6 +448,22 @@ pub async fn attendi_e_collega(
             &mut nonce,
         )?
     };
+    // Nome e azienda vengono dal certificato già verificato, non dal centralino.
+    let corpo = Certificate::from_bytes(&pending.cert)
+        .map_err(|e| e.to_string())?
+        .verify_con_prossima(
+            &cfg.net.anchor,
+            cfg.net.next_anchor.as_ref(),
+            CertKind::Technician,
+            &cfg.net.crl.snapshot(),
+            server_now(offset),
+        )
+        .map_err(|e| e.to_string())?;
+    let azienda = if corpo.company.trim().is_empty() {
+        corpo.organization
+    } else {
+        corpo.company
+    };
     pubblica_nome(&nome);
     ricorda_ripresa(
         &hex(&pending.session_id),
@@ -444,7 +471,7 @@ pub async fn attendi_e_collega(
         macchina.key.serial(),
     );
     let ripresa = ripresa_ammessa(&pending.key_serial, macchina.key.serial());
-    if !ripresa && !attendi_consenso(&nome) {
+    if !ripresa && !attendi_consenso(&nome_e_azienda(&nome, &azienda)) {
         consenso(&mut api, token, &macchina, &pending, false).await?;
         return Err("consenso rifiutato".into());
     }

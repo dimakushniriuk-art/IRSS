@@ -66,9 +66,13 @@ Comandi:
       rifiutato: il vecchio codice di assistenza non si usa più";
 
 fn main() -> ExitCode {
-    ters_industry_proto::segui_versione_attiva();
-    ters_industry_proto::marca_in_esecuzione();
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // Il servizio punta già alla versione installata: Windows vedrebbe chiudersi
+    // il processo avviato e un file di testo sceglierebbe che cosa eseguire.
+    if args.first().map(String::as_str) != Some("servizio") {
+        ters_industry_proto::segui_versione_attiva();
+    }
+    ters_industry_proto::marca_in_esecuzione();
     match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

@@ -97,9 +97,22 @@ try {
     icacls (Join-Path $dest "ters-industry-rete.exe") /grant "NT SERVICE\ters-industry-rete:RX" | Out-Null
     if ((Codice-Nativo) -ne 0) { throw "permessi eseguibile rete" }
 
+    # Le cartelle dati le chiude l'installazione: qui si controlla, non si aggiusta.
     $dati = Join-Path $env:ProgramData "TERS Industry"
-    New-Item -ItemType Directory -Force -Path $dati | Out-Null
-    icacls $dati /grant "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F" "NT SERVICE\ters-industry-rete:(OI)(CI)M" | Out-Null
+    $attesi = @{
+        "$dati"          = @("S-1-5-18", "S-1-5-32-544")
+        "$dati\servizio" = @("S-1-5-18", "S-1-5-32-544")
+        "$dati\rete"     = @("S-1-5-18", "S-1-5-32-544", "RETE")
+    }
+    $sidRete = (New-Object Security.Principal.NTAccount "NT SERVICE\ters-industry-rete").Translate([Security.Principal.SecurityIdentifier]).Value
+    foreach ($cartella in $attesi.Keys) {
+        $acl = Get-Acl $cartella
+        if (-not $acl.AreAccessRulesProtected) { throw "$cartella eredita permessi" }
+        $trovati = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | ForEach-Object { $_.IdentityReference.Value } | ForEach-Object { if ($_ -eq $sidRete) { "RETE" } else { $_ } } | Sort-Object -Unique)
+        $voluti = @($attesi[$cartella] | Sort-Object -Unique)
+        Write-Host "Permessi di ${cartella}: $($trovati -join ', ')"
+        if (($trovati -join ",") -ne ($voluti -join ",")) { throw "permessi inattesi su $cartella" }
+    }
 
     New-Item -ItemType Directory -Force -Path $scambio | Out-Null
     icacls $scambio /grant "Users:(OI)(CI)M" | Out-Null
@@ -323,7 +336,7 @@ public class ClicSim {
     }
     if ($hwnd -eq [IntPtr]::Zero) { throw "finestra Consenti non trovata" }
     [void][ClicSim]::SetForegroundWindow($hwnd)
-    $allow = [ClicSim]::FindWindowEx($hwnd, [IntPtr]::Zero, "BUTTON", "Allow")
+    $allow = [ClicSim]::FindWindowEx($hwnd, [IntPtr]::Zero, "BUTTON", "Consenti / Allow")
     if ($allow -eq [IntPtr]::Zero) { throw "pulsante Allow non trovato" }
     $rect = New-Object ClicSim+RECT
     [void][ClicSim]::GetWindowRect($allow, [ref]$rect)
@@ -398,9 +411,7 @@ finally {
         $qRete = sc.exe query ters-industry-rete 2>&1 | Out-String
         if ($qSvc -match "RUNNING|STOPPED|START_PENDING|STOP_PENDING") { throw "dopo remove resta il servizio: $qSvc" }
         if ($qRete -match "RUNNING|STOPPED|START_PENDING|STOP_PENDING") { throw "dopo remove resta la rete: $qRete" }
-        $biglietto = Join-Path ${env:ProgramData} "TERS Industry\biglietto-ripresa.bin"
-        if (Test-Path $biglietto) { throw "dopo remove resta il biglietto" }
-        Remove-Item (Join-Path ${env:ProgramData} "TERS Industry\ters-industry-macchina.cert") -Force -ErrorAction SilentlyContinue
+        if (Test-Path (Join-Path ${env:ProgramData} "TERS Industry")) { throw "dopo remove resta la cartella dati" }
     }
     catch {
         $erroreRimozione = $_

@@ -18,6 +18,10 @@ Niente segreti in questo file.
 | 0.2 | parziale | f3790f2 | `senza_cartella_modelli_il_traduttore_resta_spento` | Pacchetto Windows senza modelli da creare con gruppo `pacchetto` |
 | 0.3 | fatto | 668f20a | `cmp` AGENTS/CLAUDE, controllo nome | `unsafe` solo in `sessione-nt` |
 | 0.4 | fatto | 94ca7fd | formato, clippy e test del tecnico; controlli nome, PIN e documentazione | Questo file |
+| SIC1 cartelle dati | in corso | | `marca_illeggibile_vale_come_usata`, `servizio_e_rete_hanno_cartelle_distinte`, `cartelle_dati_chiuse_all_utente` | Biglietti in `servizio`, chiusa anche alla rete. Certificato in `rete`. Permessi per identificativo, senza ereditarietà. Conferma: gruppo `servizi` |
+| SIC2 versione attiva | fatto | | `versione_con_percorso_si_rifiuta` | Servizi, aiuti e server avviato come servizio non passano a un altro eseguibile. In `attiva.txt` niente percorsi |
+| SIC3 log | fatto | | `il_motivo_resta_e_il_codice_no` | Resta il motivo, si toglie solo il codice. Una riga di inizio per collegamento |
+| SIC4 Consenti | in corso | | clippy Windows GNU | Italiano e inglese, nome e azienda dal certificato, sempre in primo piano. Conferma: gruppo `servizi` |
 | 1.0 | parziale | 3221709 | `consenti_secs_predefinito_e_modificabile`; clippy `sessione-nt`; check Windows GNU | Codice, Consenti alto, chat, stop e seconda assistenza già nel programma. Attesa Consenti 120 s, `consenti-secs` 30–600. Finestra Windows da ripassare con `servizi` |
 | 1.1 | parziale | ebfde7a | `comando_valido_passa`, `comando_rifiutato`, `tubo_aiuto_assente_senza_consenso`; clippy e check Windows GNU | Aiuto elevato dopo consenso completo; comandi solo dalla rete. Finestra di amministratore e gruppo `servizi` da provare. Clic vero: serve Dima |
 | 1.2 | parziale | ee0e42b | `tasto_windows_passa`, `combinazione_stop_del_tecnico_si_scarta`, `combinazione_iniettata_non_ferma` | Tasto Windows nel filtro e nel tecnico. Stop del tecnico scartato. Rilascio a fine aiuto. Prova Windows con `servizi` |

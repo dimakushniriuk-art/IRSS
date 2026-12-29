@@ -22,10 +22,7 @@ fn wide(s: &str) -> Vec<u16> {
 }
 
 fn file_precedente() -> PathBuf {
-    let base = std::env::var_os("ProgramData").unwrap_or_else(|| r"C:\ProgramData".into());
-    PathBuf::from(base)
-        .join("TERS Industry")
-        .join("sas-precedente.txt")
+    super::dati_servizio(&super::base_programdata()).join("sas-precedente.txt")
 }
 
 /// Legge SoftwareSASGeneration. Assente: `None`.
