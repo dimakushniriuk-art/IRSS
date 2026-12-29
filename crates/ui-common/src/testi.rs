@@ -171,6 +171,8 @@ pub struct Testi {
     pub troppi_tentativi: &'static str,
     pub cliente_non_autorizza: &'static str,
     pub attesa_cliente_scaduta: &'static str,
+    pub privacy_titolo: &'static str,
+    pub stop_combinazione: &'static str,
 }
 
 /// Testi della lingua scelta (`it` o `en`). Predefinito: inglese.
@@ -341,6 +343,8 @@ pub static EN: Testi = Testi {
     troppi_tentativi: "Too many attempts. Try again in 15 minutes.",
     cliente_non_autorizza: "The customer did not authorize the connection.",
     attesa_cliente_scaduta: "No answer from the customer: request expired.",
+    privacy_titolo: "Remote support is connected and working",
+    stop_combinazione: "Stop: Ctrl+Shift+F12 for 2 seconds",
 };
 
 /// Testi in `it`.
@@ -506,6 +510,8 @@ pub static IT: Testi = Testi {
     troppi_tentativi: "Troppi tentativi. Riprova tra 15 minuti.",
     cliente_non_autorizza: "Il cliente non ha autorizzato il collegamento.",
     attesa_cliente_scaduta: "Nessuna risposta dal cliente: richiesta scaduta.",
+    privacy_titolo: "Supporto remoto collegato e sta lavorando",
+    stop_combinazione: "Stop: Ctrl+Maiusc+F12 per 2 secondi",
 };
 
 /// Sostituisce il primo `{}` con `a`.

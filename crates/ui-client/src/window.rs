@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use ters_industry_proto::Profile;
 use ters_industry_ui_common::art::{self, Icon};
 use ters_industry_ui_common::party::PartyClick;
-use ters_industry_ui_common::testi::{EN, Testi, f1, f2};
+use ters_industry_ui_common::testi::{self, Testi, f1, f2};
 use ters_industry_ui_common::{
     ChatAction, ChatLog, ChatWindow, PhoneStatus, Role, bold, save_pasted_image, theme,
 };
@@ -138,6 +138,7 @@ impl SessionView {
         lang: &str,
     ) -> Self {
         let chat = ChatWindow::new(Role::Customer, &info.technician).with_lang(lang);
+        theme::set_cliente(true);
         SessionView {
             shared,
             cmds,
@@ -150,7 +151,7 @@ impl SessionView {
             ever_enabled: false,
             notes: None,
             offer_new: false,
-            t: &EN,
+            t: testi::ui(lang),
             phone_qr: None,
             privacy_on: false,
             bar_shown: false,
@@ -246,18 +247,32 @@ impl SessionView {
         let rect = ui.max_rect();
         ui.painter().rect_filled(rect, 0.0, egui::Color32::BLACK);
         ui.painter().text(
+            rect.center_top() + egui::vec2(0.0, 36.0),
+            egui::Align2::CENTER_TOP,
+            &self.info.technician,
+            egui::FontId::proportional(22.0),
+            egui::Color32::WHITE,
+        );
+        ui.painter().text(
             rect.center(),
             egui::Align2::CENTER_CENTER,
-            "Supporto remoto collegato e sta lavorando",
+            self.t.privacy_titolo,
             egui::FontId::proportional(28.0),
+            egui::Color32::WHITE,
+        );
+        ui.painter().text(
+            rect.center_bottom() - egui::vec2(0.0, 112.0),
+            egui::Align2::CENTER_BOTTOM,
+            self.t.stop_combinazione,
+            egui::FontId::proportional(16.0),
             egui::Color32::WHITE,
         );
         self.paint_rec(ui, rect);
         let end = egui::Rect::from_center_size(
-            rect.center_bottom() - egui::vec2(0.0, 48.0),
-            egui::vec2(120.0, 36.0),
+            rect.center_bottom() - egui::vec2(0.0, 56.0),
+            egui::vec2(180.0, 48.0),
         );
-        let hit = ui.put(end, theme::danger("End"));
+        let hit = ui.put(end, theme::danger(self.t.termina));
         if Self::local_end(&hit) {
             self.end();
         }
@@ -275,8 +290,8 @@ impl SessionView {
             id,
             egui::ViewportBuilder::default()
                 .with_title("TERS Industry Client")
-                .with_inner_size([460.0, 56.0])
-                .with_min_inner_size([360.0, 48.0])
+                .with_inner_size([520.0, 72.0])
+                .with_min_inner_size([400.0, 64.0])
                 .with_resizable(false)
                 .with_minimize_button(false)
                 .with_maximize_button(false)
@@ -308,8 +323,10 @@ impl SessionView {
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
-                                    let end = ui
-                                        .add(theme::danger("End").min_size(egui::vec2(90.0, 32.0)));
+                                    let end = ui.add(
+                                        theme::danger(self.t.termina)
+                                            .min_size(egui::vec2(120.0, 48.0)),
+                                    );
                                     Self::publish_end(ui, end.rect);
                                     if Self::local_end(&end) {
                                         end_hit = true;
@@ -505,7 +522,7 @@ impl SessionView {
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let end = ui
-                            .add(theme::danger(t.termina).min_size(egui::vec2(90.0, 34.0)))
+                            .add(theme::danger(t.termina).min_size(egui::vec2(120.0, 48.0)))
                             .on_hover_text(t.termina_aiuto);
                         if Self::local_end(&end) {
                             self.end();
