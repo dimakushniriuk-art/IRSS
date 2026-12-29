@@ -143,6 +143,8 @@ pub struct Viewer {
     started: Instant,
     closed_after: Option<Duration>,
     real_size: bool,
+    /// Riempie il riquadro e taglia i bordi. Spento: Adatta mostra tutto.
+    fill: bool,
     confirm_end: bool,
     show_summary: bool,
     /// Cartella dove salvare screenshot e registrazioni, senza chiedere il percorso.
@@ -285,6 +287,7 @@ impl Viewer {
             started: Instant::now(),
             closed_after: None,
             real_size: false,
+            fill: false,
             confirm_end: false,
             show_summary: true,
             save_dir: std::env::temp_dir().join("TERS-Industry-ricevuti"),
@@ -1629,10 +1632,14 @@ impl Viewer {
                     let image_rect = resp.rect;
                     (resp, image_rect)
                 } else {
-                    // Riempie il riquadro: stessa proporzione, bordi tagliati se serve.
+                    // Adatta: tutta l'immagine, bande se serve. Riempi: bordi tagliati.
                     let avail = ui.available_size();
                     let (rect, resp) = ui.allocate_exact_size(avail, sense);
-                    let image_rect = cover_rect(rect, img);
+                    let image_rect = if self.fill {
+                        cover_rect(rect, img)
+                    } else {
+                        contain_rect(rect, img)
+                    };
                     ui.painter().with_clip_rect(rect).image(
                         tex_id,
                         image_rect,
@@ -1731,7 +1738,9 @@ impl Viewer {
             && !modal_open
             && !self.annotate
         {
-            let over = |p: egui::Pos2| visible.contains(p) && ctx.layer_id_at(p) == Some(layer);
+            let over = |p: egui::Pos2| {
+                visible.contains(p) && rect.contains(p) && ctx.layer_id_at(p) == Some(layer)
+            };
             // Clic fuori dallo schermo: mouse e tastiera tornano al tecnico.
             if self.remote_focus
                 && ctx.input(|i| i.pointer.any_pressed())
@@ -2125,13 +2134,30 @@ impl Viewer {
                                     theme::TEXT(),
                                     if self.real_size {
                                         "Fit to window"
-                                    } else {
+                                    } else if self.fill {
                                         "Actual size (1:1)"
+                                    } else {
+                                        "Fill window"
                                     },
                                 )
                                 .clicked()
                             {
-                                self.real_size = !self.real_size;
+                                if self.real_size {
+                                    self.real_size = false;
+                                    self.fill = false;
+                                } else if self.fill {
+                                    self.fill = false;
+                                    self.real_size = true;
+                                } else {
+                                    self.fill = true;
+                                }
+                            }
+                            if self.fill && !self.real_size {
+                                ui.label(
+                                    egui::RichText::new("Fill crops the edges")
+                                        .small()
+                                        .color(theme::MUTED()),
+                                );
                             }
                             if bar_tool(
                                 ui,
@@ -2673,6 +2699,27 @@ fn cover_rect(view: egui::Rect, img: egui::Vec2) -> egui::Rect {
     egui::Rect::from_center_size(view.center(), img * scale)
 }
 
+/// Riquadro che mostra tutta l'immagine, centrata, con bande se serve.
+fn contain_rect(view: egui::Rect, img: egui::Vec2) -> egui::Rect {
+    if img.x <= 0.0 || img.y <= 0.0 || view.width() <= 0.0 || view.height() <= 0.0 {
+        return view;
+    }
+    let scale = (view.width() / img.x).min(view.height() / img.y);
+    egui::Rect::from_center_size(view.center(), img * scale)
+}
+
+/// Punto sull'immagine, oppure niente se cade nella banda.
+#[cfg(test)]
+fn punto_immagine(p: egui::Pos2, image: egui::Rect) -> Option<[f32; 2]> {
+    if !image.contains(p) || image.width() <= 0.0 || image.height() <= 0.0 {
+        return None;
+    }
+    Some([
+        (p.x - image.left()) / image.width(),
+        (p.y - image.top()) / image.height(),
+    ])
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -2913,6 +2960,31 @@ mod tests {
                 }
             ]
         );
+    }
+
+    #[test]
+    fn adatta_mostra_tutti_i_bordi() {
+        let view = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1024.0, 768.0));
+        let image = contain_rect(view, egui::vec2(1920.0, 1080.0));
+        assert!((image.width() - 1024.0).abs() < 0.01);
+        assert!((image.height() - 576.0).abs() < 0.01);
+        assert!((image.top() - 96.0).abs() < 0.01);
+        assert!((view.bottom() - image.bottom() - 96.0).abs() < 0.01);
+        let corners = [
+            image.left_top(),
+            image.right_top(),
+            image.left_bottom(),
+            image.right_bottom(),
+            image.center(),
+        ];
+        let expect = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0], [0.5, 0.5]];
+        for (p, e) in corners.iter().zip(expect) {
+            let got = punto_immagine(*p, image).expect("angolo");
+            assert!((got[0] - e[0]).abs() < 0.001);
+            assert!((got[1] - e[1]).abs() < 0.001);
+        }
+        assert!(punto_immagine(egui::pos2(512.0, 20.0), image).is_none());
+        assert!(punto_immagine(egui::pos2(512.0, 740.0), image).is_none());
     }
 
     #[test]
