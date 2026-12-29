@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use ters_industry_core_crypto::{Domain, Signer, SoftKey, hex};
-use ters_industry_proto::{Env, RevocationList, TrustAnchor};
+use ters_industry_proto::{Env, RevocationList, TrustAnchor, laboratorio_ammesso, radice_da_bytes};
 
 const CA_KEY: &str = "ca-dev.key";
 const ANCHOR: &str = "radice.anchor";
@@ -78,6 +78,9 @@ fn now() -> Result<u64, String> {
 }
 
 fn run(args: &[String]) -> Result<(), String> {
+    if args.iter().any(|a| a == "--dev") {
+        laboratorio_ammesso()?;
+    }
     match args.first().map(String::as_str) {
         Some("init") => init(args),
         #[cfg(feature = "sim-usb")]
@@ -160,7 +163,12 @@ fn load_ca(dir: &Path) -> Result<SoftKey, String> {
     let secret = zeroize::Zeroizing::new(
         std::fs::read(&key_path).map_err(|e| format!("CA non trovata: {e}"))?,
     );
-    SoftKey::from_secret(&secret).map_err(|e| e.to_string())
+    let key = SoftKey::from_secret(&secret).map_err(|e| e.to_string())?;
+    let anchor = radice_da_bytes(&std::fs::read(dir.join(ANCHOR)).map_err(|e| e.to_string())?)?;
+    if anchor.key().map_err(|e| e.to_string())? != key.public_key() {
+        return Err("la radice non corrisponde alla CA".into());
+    }
+    Ok(key)
 }
 
 /// Solo un file che non c'è vale «nessun revocato». Un errore di lettura
@@ -793,8 +801,7 @@ fn read_log(args: &[String]) -> Result<(), String> {
     let key = SoftKey::from_secret(&std::fs::read(&key_path).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
     let anchor =
-        TrustAnchor::from_bytes(&std::fs::read(req(args, "--radice")?).map_err(|e| e.to_string())?)
-            .map_err(|e| e.to_string())?;
+        radice_da_bytes(&std::fs::read(req(args, "--radice")?).map_err(|e| e.to_string())?)?;
     let sealed = ters_industry_proto::SealedLog::from_bytes(
         &std::fs::read(req(args, "--file")?).map_err(|e| e.to_string())?,
     )
@@ -820,6 +827,7 @@ fn read_log(args: &[String]) -> Result<(), String> {
 #[allow(clippy::unwrap_used)]
 mod prove {
     use super::*;
+    use ters_industry_core_crypto::Signer;
     use ters_industry_hwkey_client::sim::SimUsbKey;
     use ters_industry_proto::Certificate;
 
@@ -968,5 +976,18 @@ mod prove {
             "a\u{fffd}b\u{fffd}[2Jc\u{fffd}d"
         );
         assert_eq!(plain("perché 中文 è"), "perché 中文 è");
+    }
+
+    #[test]
+    fn laboratorio_accetta_dev_e_produzione_lo_rifiuta() {
+        let b = Banco::new("lab-prod");
+        assert!(b.dir.join("CA").join("radice.anchor").is_file());
+        assert!(ters_industry_proto::laboratorio_ammesso().is_ok());
+        assert_eq!(
+            ters_industry_proto::laboratorio_per_ambiente(ters_industry_proto::Env::Prod),
+            Err(ters_industry_proto::testo_rifiuto_laboratorio())
+        );
+        let prod = TrustAnchor::new(Env::Prod, &SoftKey::generate().unwrap().public_key());
+        assert!(radice_da_bytes(&prod.to_bytes().unwrap()).is_err());
     }
 }

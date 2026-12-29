@@ -66,6 +66,20 @@ pub fn chiave_di_prova_ammessa(simulated: bool) -> Result<(), String> {
     chiave_di_prova_per_ambiente(simulated, ambiente_del_programma()).map_err(str::to_string)
 }
 
+/// Laboratorio e programmi di prova valgono solo fuori dalla produzione.
+pub fn laboratorio_per_ambiente(env: Env) -> Result<(), &'static str> {
+    if env == Env::Prod {
+        Err(testo_rifiuto_laboratorio())
+    } else {
+        Ok(())
+    }
+}
+
+/// Questo programma può usare strumenti e file di laboratorio.
+pub fn laboratorio_ammesso() -> Result<(), String> {
+    laboratorio_per_ambiente(ambiente_del_programma()).map_err(str::to_string)
+}
+
 /// Tipo di titolare del certificato.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CertKind {

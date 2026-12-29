@@ -159,12 +159,17 @@ fn boot(cfg_path: &Path, live: &Live) -> Result<(), String> {
 }
 
 /// Prepara CA di sviluppo, elenco di revoca e cartella dati se mancano.
+/// In produzione non crea nulla di laboratorio.
 fn prepare_lab(cfg: &Config) -> Result<(), String> {
     let dir = config::exe_dir();
     if let Some(parent) = cfg.dati.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     std::fs::create_dir_all(&cfg.dati).map_err(|e| format!("{}: {e}", cfg.dati.display()))?;
+
+    if !crea_ca_laboratorio_ammessa(ters_industry_proto::laboratorio_ammesso().is_ok(), cfg)? {
+        return Ok(());
+    }
 
     let ca_dir = cfg
         .radice
@@ -190,6 +195,20 @@ fn prepare_lab(cfg: &Config) -> Result<(), String> {
         run_tool(&tool, &["revoca", "--ca", &ca_dir.to_string_lossy()])?;
     }
     Ok(())
+}
+
+/// In produzione non si crea una CA di laboratorio. `true` = si può creare.
+fn crea_ca_laboratorio_ammessa(laboratorio: bool, cfg: &Config) -> Result<bool, String> {
+    if laboratorio {
+        return Ok(true);
+    }
+    if !cfg.radice.is_file() || !cfg.revoche.is_file() {
+        return Err(
+            "TERS Industry: in produzione la CA di laboratorio non si crea. Servono radice e revoche già firmate. / TERS Industry: production does not create a laboratory CA. Signed root and revocation list are required."
+                .into(),
+        );
+    }
+    Ok(false)
 }
 
 fn run_tool(tool: &Path, args: &[&str]) -> Result<(), String> {
@@ -295,5 +314,34 @@ impl eframe::App for ServerApp {
                         });
                 }
             });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn produzione_non_crea_ca_di_laboratorio() {
+        let dir =
+            std::env::temp_dir().join(format!("ters-industry-server-lab-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let mut cfg = Config {
+            ascolta: "127.0.0.1:1".into(),
+            cert_server: dir.join("server.der"),
+            radice: dir.join("manca.anchor"),
+            revoche: dir.join("manca.crl"),
+            dati: dir.join("dati"),
+            abbandono_secs: 1,
+        };
+        assert!(crea_ca_laboratorio_ammessa(true, &cfg).unwrap());
+        let err = crea_ca_laboratorio_ammessa(false, &cfg).unwrap_err();
+        assert!(err.contains("TERS Industry"), "{err}");
+        std::fs::write(&cfg.radice, b"x").unwrap();
+        std::fs::write(&cfg.revoche, b"x").unwrap();
+        assert!(!crea_ca_laboratorio_ammessa(false, &cfg).unwrap());
+        cfg.radice = dir.join("ancora-manca.anchor");
+        assert!(crea_ca_laboratorio_ammessa(false, &cfg).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

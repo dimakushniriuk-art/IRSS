@@ -179,6 +179,8 @@ fn radice_di_laboratorio_ammessa_in_laboratorio() {
     assert!(radice_per_ambiente(&m.anchor, Env::Dev).is_ok());
     assert!(chiave_di_prova_per_ambiente(true, Env::Dev).is_ok());
     assert!(chiave_di_prova_per_ambiente(false, Env::Prod).is_ok());
+    assert!(laboratorio_per_ambiente(Env::Dev).is_ok());
+    assert!(laboratorio_ammesso().is_ok());
     assert!(radice_da_bytes(&m.anchor.to_bytes().unwrap()).is_ok());
     assert_eq!(ambiente_del_programma(), Env::Dev);
 }
@@ -203,6 +205,10 @@ fn radice_di_laboratorio_rifiutata_in_produzione() {
     );
     assert_eq!(
         chiave_di_prova_per_ambiente(true, Env::Prod),
+        Err(testo_rifiuto_laboratorio())
+    );
+    assert_eq!(
+        laboratorio_per_ambiente(Env::Prod),
         Err(testo_rifiuto_laboratorio())
     );
     assert!(testo_rifiuto_laboratorio().contains("TERS Industry"));
