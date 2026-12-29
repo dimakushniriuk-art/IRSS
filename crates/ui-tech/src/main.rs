@@ -94,16 +94,13 @@ fn gui(args: &[String]) -> Result<(), String> {
             None => rete::candidate_roots(),
         };
         let found = rete::find_tech_keys(&roots);
-        if found.len() > 1 {
-            return Err(
-                "TERS Industry: ci sono più chiavi inserite. Lasciane una sola. / TERS Industry: more than one key is inserted. Leave only one."
-                    .into(),
-            );
-        }
-        let Some(root) = found.first() else {
+        if found.is_empty() {
             return Err("Insert your TERS Industry key.".into());
-        };
-        collega::open_tech(root, &net)?;
+        }
+        // Una sola chiave si apre subito. Con più chiavi la finestra chiede quale usare.
+        if found.len() == 1 {
+            collega::open_tech(&found[0], &net)?;
+        }
     }
     let fonts =
         ters_industry_ui_common::system_fonts().ok_or("no system font found for the window")?;

@@ -26,6 +26,7 @@ const PING_EVERY: Duration = Duration::from_secs(30);
 
 /// Messaggi dalle attività di rete alla finestra.
 enum Msg {
+    KeyOpened(Result<collega::OpenTech, String>),
     LookedUp(Result<Found, String>),
     Requested(Result<Box<Accepted>, String>),
     Notes([u8; 16], Vec<String>),
@@ -58,6 +59,10 @@ enum Phase {
         found: Vec<PathBuf>,
         chosen: usize,
         error: Option<String>,
+        /// Più chiavi: la persona ha già indicato quale aprire.
+        picked: bool,
+        /// Percorso congelato mentre l'apertura è in corso.
+        opening: Option<PathBuf>,
     },
     /// Chiave aperta: scrivere il codice del cliente.
     Ready {
@@ -81,6 +86,16 @@ enum Phase {
 /// Senza chiave il tecnico non vede cronologia né dati dei clienti.
 pub(crate) fn dati_con_chiave(ha_chiave: bool) -> bool {
     ha_chiave
+}
+
+/// Una sola chiave si apre da sola. Con più chiavi serve la scelta.
+pub(crate) fn apertura_automatica(quante: usize, scelta: bool) -> bool {
+    quante == 1 || (quante > 1 && scelta)
+}
+
+/// Indice della chiave già scelta, anche se l'ordine cambia.
+pub(crate) fn indice_chiave(found: &[PathBuf], path: &std::path::Path) -> Option<usize> {
+    found.iter().position(|p| p == path)
 }
 
 /// Il programma.
@@ -248,19 +263,69 @@ impl TechApp {
         if self.open.is_some() {
             return;
         }
-        let Phase::Key { found, chosen, .. } = &self.phase else {
+        let Phase::Key {
+            found,
+            chosen,
+            picked,
+            opening,
+            ..
+        } = &self.phase
+        else {
             return;
         };
-        if found.len() > 1 {
+        if opening.is_some() {
+            return;
+        }
+        if !apertura_automatica(found.len(), *picked) {
             return;
         }
         let Some(root) = found.get(*chosen).cloned() else {
             return;
         };
-        let Some(net) = &self.net else {
+        let Some(net) = self.net.clone() else {
             return;
         };
-        match collega::open_tech(&root, net) {
+        if let Phase::Key { opening, error, .. } = &mut self.phase {
+            *opening = Some(root.clone());
+            *error = None;
+        }
+        let tx = self.tx.clone();
+        let ctx = self.ctx.clone();
+        std::thread::spawn(move || {
+            let result = collega::open_tech(&root, &net);
+            let _ = tx.send(Msg::KeyOpened(result));
+            ctx.request_repaint();
+        });
+    }
+
+    fn finish_open(&mut self, result: Result<collega::OpenTech, String>) {
+        let Phase::Key { opening, found, .. } = &self.phase else {
+            return;
+        };
+        let Some(path) = opening.clone() else {
+            return;
+        };
+        if !found.iter().any(|p| p == &path) {
+            let msg = self
+                .tx_ui(
+                    "The chosen key is no longer inserted.",
+                    "La chiave scelta non è più inserita.",
+                )
+                .to_string();
+            if let Phase::Key {
+                opening,
+                error,
+                picked,
+                ..
+            } = &mut self.phase
+            {
+                *opening = None;
+                *picked = false;
+                *error = Some(msg);
+            }
+            return;
+        }
+        match result {
             Ok(open) => {
                 if open.id.key.is_simulated() {
                     eprintln!("WARNING: simulated technician key, for development only.");
@@ -271,8 +336,16 @@ impl TechApp {
                 self.phase = self.ready_phase(None, String::new());
             }
             Err(e) => {
-                if let Phase::Key { error, .. } = &mut self.phase {
+                if let Phase::Key {
+                    error,
+                    opening,
+                    picked,
+                    ..
+                } = &mut self.phase
+                {
                     *error = Some(e);
+                    *opening = None;
+                    *picked = false;
                 }
             }
         }
@@ -283,6 +356,8 @@ impl TechApp {
             found: Vec::new(),
             chosen: 0,
             error,
+            picked: false,
+            opening: None,
         }
     }
 
@@ -359,22 +434,38 @@ impl TechApp {
                 self.ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         }
-        if let Phase::Key { found, chosen, .. } = &mut self.phase {
+        if let Phase::Key {
+            found,
+            chosen,
+            opening,
+            picked,
+            ..
+        } = &mut self.phase
+        {
             let roots = match self.cfg.as_ref().and_then(|c| c.chiave.clone()) {
                 Some(p) => vec![p],
                 None => rete::candidate_roots(),
             };
-            let previous = found.get(*chosen).cloned();
+            let frozen = opening.clone();
+            let previous = frozen.clone().or_else(|| found.get(*chosen).cloned());
             *found = rete::find_tech_keys(&roots);
-            *chosen = previous
-                .and_then(|p| found.iter().position(|x| x == &p))
-                .unwrap_or(0);
+            if let Some(path) = previous {
+                if let Some(i) = indice_chiave(found, &path) {
+                    *chosen = i;
+                } else if frozen.is_none() {
+                    *chosen = 0;
+                    *picked = false;
+                }
+            } else {
+                *chosen = 0;
+            }
         }
     }
 
     fn poll(&mut self) {
         while let Ok(msg) = self.rx.try_recv() {
             match msg {
+                Msg::KeyOpened(result) => self.finish_open(result),
                 Msg::LookedUp(r) => match r {
                     Ok(found) => {
                         self.phase = Phase::Found { found, error: None };
@@ -1088,10 +1179,19 @@ impl TechApp {
 
     fn draw_key(&mut self, ui: &mut egui::Ui) {
         self.try_open();
-        let Phase::Key { found, error, .. } = &self.phase else {
+        let Phase::Key {
+            found,
+            error,
+            opening,
+            ..
+        } = &self.phase
+        else {
             return;
         };
         let found_empty = found.is_empty();
+        let many = found.len() > 1;
+        let opening_now = opening.is_some();
+        let keys = found.clone();
         let err = error.clone();
         ui.vertical_centered(|ui| {
             // Disegno: chiavetta con la chiave.
@@ -1155,17 +1255,47 @@ impl TechApp {
                 ui.label(RichText::new(e).color(theme::DANGER_TEXT()));
             }
             ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                ui.spinner();
+            if many && !opening_now {
                 ui.label(
                     RichText::new(self.tx_ui(
-                        "Insert the key: it is found automatically.",
-                        "Inserisci la chiave: si trova da sola.",
+                        "More than one key is inserted. Choose which one to use.",
+                        "Ci sono più chiavi inserite. Scegli quale usare.",
                     ))
                     .color(theme::MUTED()),
                 );
-            });
+            } else {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(
+                        RichText::new(if opening_now {
+                            self.tx_ui("Opening the key…", "Apertura della chiave…")
+                        } else {
+                            self.tx_ui(
+                                "Insert the key: it is found automatically.",
+                                "Inserisci la chiave: si trova da sola.",
+                            )
+                        })
+                        .color(theme::MUTED()),
+                    );
+                });
+            }
         });
+        if many && !opening_now {
+            ui.add_space(12.0);
+            ui.vertical_centered(|ui| {
+                for (i, path) in keys.iter().enumerate() {
+                    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("key");
+                    let label = format!("{} {}", self.tx_ui("Use key", "Usa la chiave"), name);
+                    if ui.button(label).clicked()
+                        && let Phase::Key { chosen, picked, .. } = &mut self.phase
+                    {
+                        *chosen = i;
+                        *picked = true;
+                    }
+                }
+            });
+            self.try_open();
+        }
         self.ctx.request_repaint_after(Duration::from_millis(500));
     }
 
@@ -1779,5 +1909,26 @@ mod tests {
     fn avviso_elenco_mostra_da_quando() {
         assert_eq!(super::utc_quando(0), "1970-01-01 00:00 UTC");
         assert_eq!(super::utc_quando(1_767_000_000), "2025-12-29 09:20 UTC");
+    }
+
+    #[test]
+    fn piu_chiavi_chiedono_una_scelta() {
+        assert!(!super::apertura_automatica(0, false));
+        assert!(super::apertura_automatica(1, false));
+        assert!(!super::apertura_automatica(2, false));
+        assert!(super::apertura_automatica(2, true));
+    }
+
+    #[test]
+    fn scelta_resta_sulla_stessa_chiave_se_cambia_ordine() {
+        let a = std::path::PathBuf::from("/chiavi/a");
+        let b = std::path::PathBuf::from("/chiavi/b");
+        let found = vec![b.clone(), a.clone()];
+        assert_eq!(super::indice_chiave(&found, &a), Some(1));
+        assert_eq!(super::indice_chiave(&found, &b), Some(0));
+        assert_eq!(
+            super::indice_chiave(&found, std::path::Path::new("/chiavi/c")),
+            None
+        );
     }
 }

@@ -20,7 +20,7 @@ Un codice sbagliato, scaduto, già usato o di un cliente non autorizzato mostra 
 
 ## Passi
 
-1. Chiave trovata da sola. Senza chiave valida il programma esce e non apre la finestra.
+1. Chiave trovata da sola se ce n’è una. Con più chiavi la finestra chiede quale usare e non ne apre una in silenzio. Senza chiave valida il programma esce e non apre la finestra.
 2. Codice del cliente e Continua.
 3. Cliente trovato: nome, macchina, Collegati o Annulla.
 4. Attesa del permesso del cliente (2 minuti, Annulla).
@@ -63,7 +63,7 @@ Segni sullo schermo del tecnico (restano su questo PC):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `31ddfe8403c6e6f26a6d1a15036264a9c19a0aedc0b580e2d3fc683af6105958`
+- Impronta dei sorgenti: `c813ac2b88d5fd710da0d54df1f870b3ac23e63d7b46e2c5e4bb9378569d416e`
 - Sorgenti: `crates/ui-tech`
 - Programmi: `ters-industry-technician`
 

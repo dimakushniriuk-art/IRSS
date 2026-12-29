@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **C48, C51, C53**
+Ultimo punto finito: **T05**
 Punto in corso: **6.3**
-Prossima azione precisa: T05 e T06, poi il resto del programma del tecnico.
+Prossima azione precisa: T06, poi T07.
 
 Niente segreti in questo file.
 
@@ -90,7 +90,8 @@ Niente segreti in questo file.
 | C51 | fatto | | finestra su Xvfb: Tab arriva al campo chat e alle icone file; contorno verde visibile; Spazio o Invio restano sui pulsanti | Campo chat, percorso file, icone e pulsanti di sessione mostrano il fuoco |
 | C53 | fatto | | finestra su Xvfb: blocco, pausa file, pausa video, rete assente e ripresa; `chiave_tolta_chiude_anche_gli_invitati_e_con_la_rete_ferma` | Ogni passaggio scrive una riga di stato. Pausa del centralino breve: ripresa. Riavvio del centralino: la sessione non torna, perché lo stato sta in memoria |
 | 6.2 | fatto | | | C02–C53 del programma cliente chiusi in laboratorio |
-| 6.3 | in corso | | | T05–T09, T11, T12, T17–T24, T26, T27, T29, T30, T32, T35–T39, T41–T46 |
+| T05 | fatto | | finestra su Xvfb con due chiavi: la finestra chiede quale usare; scelta di `ters-key-a` apre la sessione nuova; `piu_chiavi_chiedono_una_scelta`, `scelta_resta_sulla_stessa_chiave_se_cambia_ordine` | Con più chiavi non si apre da sola. L’apertura non sta nel disegno. L’ordine nuovo non cambia la chiave già scelta |
+| 6.3 | in corso | | | Restano T06–T09, T11, T12, T17–T24, T26, T27, T29, T30, T32, T35–T39, T41–T46 |
 | 6.4 | da fare | | | B08, B09, B11–B13, B16–B19, B23–B31, B33, B34, B39, B42–B45, B49, B50 |
 | 7.1 | da fare | | | |
 | 7.2 | da fare | | | |
