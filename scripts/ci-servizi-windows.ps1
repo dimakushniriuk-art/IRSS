@@ -39,7 +39,9 @@ function Rimuovi {
     cmd /c "sc.exe stop ters-industry-rete >nul 2>&1"
     cmd /c "sc.exe delete ters-industry-servizio >nul 2>&1"
     cmd /c "sc.exe delete ters-industry-rete >nul 2>&1"
-    if ($codiceSvc -ne 0 -or $codiceRete -ne 0) {
+    $svcAssente = $uscitaSvc -match "non installato"
+    $reteAssente = $uscitaRete -match "non installato"
+    if (($codiceSvc -ne 0 -and -not $svcAssente) -or ($codiceRete -ne 0 -and -not $reteAssente)) {
         throw "rimozione servizio=$codiceSvc rete=$codiceRete $uscitaSvc $uscitaRete"
     }
 }

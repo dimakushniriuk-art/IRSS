@@ -98,7 +98,8 @@ Niente segreti in questo file.
 | 2D CI servizi | finestra Consenti non trovata | PowerShell 5.1 passa `$null` a FindWindow come stringa vuota | Cerca classe `TERSConsenti` e titolo `TERS Industry` | superato: Consenti trovato |
 | 2D CI servizi | prova utente normale senza esito ok | lo script pretendeva `4 passed`; ora le prove sono 5 | Accetta `ok` con zero fallimenti | superato |
 | 2D CI servizi | dopo remove resta il servizio | errore vero nascosto; rete non scriveva il certificato macchina in Program Files | Certificato in ProgramData; finally stampa il log del percorso | superato: codice e Consenti arrivati |
-| 2D CI servizi | clic simulato non arrivato: Consenti ancora aperta | clic a `L+70,T+100` cade sopra Allow, sulla barra del titolo | Cerca il pulsante Allow e clicca al centro | da rilanciare |
+| 2D CI servizi | clic simulato non arrivato: Consenti ancora aperta | clic a `L+70,T+100` cade sopra Allow, sulla barra del titolo | Cerca il pulsante Allow e clicca al centro | da rilanciare: il giro `b8d93fb` si è fermato prima, alla pulizia iniziale |
+| 2D CI servizi | `rimozione servizio=1 rete=1` e `non installato` | `Rimuovi` all'avvio pretendeva uscita 0 anche se i servizi non c'erano ancora | Se l'uscita dice `non installato`, la pulizia iniziale non è un errore; gli altri errori restano | script corretto; gruppo `servizi` non rilanciato, dispatch 403 |
 | 1.7 remove | servizio ancora presente dopo remove | delete subito dopo stop, senza attendere fermo; finally nascondeva il primo errore | Attesa fino a 30 s; stop chiude Consenti; lo script stampa primo errore e poi rimozione | codice corretto; gruppo `servizi` non rilanciato, dispatch 403 |
 | 1.7 Consenti | finestra Consenti non avviata dal servizio | il servizio non avrebbe lanciato Consenti | Letto il codice: il servizio lancia `consenti --nome`. Sul giro `343dcfa` Consenti è partito; il codice del percorso non è arrivato | ipotesi non confermata |
 
