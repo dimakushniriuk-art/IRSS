@@ -12,7 +12,7 @@ La pagina HTTPS del telefono resta, per vedere lo schermo. Non governa macchine,
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `caa9589a23554e7d5a6aa9e3793d7fca26d91e8dcfd92157ce9c2e6541da14ea`
+- Impronta dei sorgenti: `a7911832a5d7789668b9012a04b920711601d95f8c52d777a8fd8b605c612991`
 - Sorgenti: `crates/server`
 - Programmi: `ters-industry-server`
 
@@ -45,6 +45,14 @@ Comandi:
       Nessuna console web: il server si gestisce solo davanti al PC.
   manutenzione --dati DIR [--fine]
       ferma le nuove assistenze. --fine le riapre. Le sessioni aperte restano
+  servizio
+      parte come servizio Windows. La finestra resta per le dimostrazioni
+  query-servizio
+      dice se il servizio del server è installato
+  install-servizio
+      installa il servizio ad avvio automatico. I dati restano nella cartella
+  remove-servizio
+      toglie il servizio. Non cancella archivio, registro né certificati
   backup --dati DIR
       copia di sicurezza dell'archivio in DIR/backup
   ripristina --dati DIR [--da FILE]

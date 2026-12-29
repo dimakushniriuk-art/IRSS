@@ -45,3 +45,27 @@ fn console_web_si_rifiuta() {
         "{stderr}"
     );
 }
+
+#[test]
+fn servizio_server_solo_windows() {
+    let query = esegui("query-servizio");
+    let testo = String::from_utf8_lossy(&query.stdout);
+    assert!(query.status.success(), "{testo}");
+    assert!(
+        testo.contains("non installato") || testo.contains("Stopped") || testo.contains("Running"),
+        "{testo}"
+    );
+    if !cfg!(windows) {
+        let install = esegui("install-servizio");
+        let err = String::from_utf8_lossy(&install.stderr);
+        assert!(!install.status.success());
+        assert!(
+            err.contains("TERS Industry") && err.contains("Windows"),
+            "{err}"
+        );
+        let run = esegui("servizio");
+        let err = String::from_utf8_lossy(&run.stderr);
+        assert!(!run.status.success());
+        assert!(err.contains("TERS Industry"), "{err}");
+    }
+}

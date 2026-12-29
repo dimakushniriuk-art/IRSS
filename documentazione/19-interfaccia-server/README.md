@@ -2,7 +2,7 @@
 
 `ters-industry-server` senza argomenti apre la finestra del centralino e lo accende. Non serve la riga di comando. La finestra dice se il centralino è acceso, su quale indirizzo ascolta e lo stato di registro, archivio ed elenco di revoca.
 
-Lasciare aperta la finestra: se si chiude, il server si spegne. Cliente e tecnico si collegano a questo centralino.
+Lasciare aperta la finestra: se si chiude, il server si spegne. Cliente e tecnico si collegano a questo centralino. Per l’installazione stabile il server gira come servizio Windows (`install-servizio`): chiudere la finestra di dimostrazione non ferma il servizio. `remove-servizio` toglie il servizio e lascia i dati. Lo script `scripts/installa-server.ps1` copre prima installazione, aggiornamento e rimozione senza cancellare archivio e registro. Se la pagina del telefono non parte, il centralino resta acceso e la finestra lo dice.
 
 Il profilo è `laboratorio` oppure `produzione`. In laboratorio, se manca `ters-industry-server.cfg`, si usano i valori della cartella del programma e la finestra mostra che non è l’istanza di produzione. In produzione, senza configurazione completa il server si ferma e dice che cosa manca: profilo, radice, elenco di revoca, certificato, chiave di firma del registro. Non crea certificato né chiave di firma. La finestra dice Pronto solo dopo la prima firma del registro. Il server non crea la CA né la chiave madre: servono radice e revoche già firmate. Se nella cartella dati o accanto al programma c’è la chiave madre o la chiave della CA, l’avvio si rifiuta. Il file di configurazione rifiuta chiavi ripetute, valori vuoti e chiavi sconosciute, come i file del cliente e del tecnico. Il comando `avvia` resta per chi lavora da terminale.
 
@@ -22,7 +22,7 @@ Finestra del server acceso in laboratorio:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `caa9589a23554e7d5a6aa9e3793d7fca26d91e8dcfd92157ce9c2e6541da14ea`
+- Impronta dei sorgenti: `a7911832a5d7789668b9012a04b920711601d95f8c52d777a8fd8b605c612991`
 - Sorgenti: `crates/server`
 - Programmi: `ters-industry-server`
 
@@ -55,6 +55,14 @@ Comandi:
       Nessuna console web: il server si gestisce solo davanti al PC.
   manutenzione --dati DIR [--fine]
       ferma le nuove assistenze. --fine le riapre. Le sessioni aperte restano
+  servizio
+      parte come servizio Windows. La finestra resta per le dimostrazioni
+  query-servizio
+      dice se il servizio del server è installato
+  install-servizio
+      installa il servizio ad avvio automatico. I dati restano nella cartella
+  remove-servizio
+      toglie il servizio. Non cancella archivio, registro né certificati
   backup --dati DIR
       copia di sicurezza dell'archivio in DIR/backup
   ripristina --dati DIR [--da FILE]

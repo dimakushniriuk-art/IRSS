@@ -38,7 +38,7 @@ Indicatori della sessione (vedere, comando, file, schermo, chat a destra, Termin
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `3a0d05f1dcad23ed524674565e2f0d3ddb646ff61d4ba2a33e3b522365e7f8e3`
+- Impronta dei sorgenti: `371792e3dbbacabbd2eecc4abd1c319610b99baadc2f4a66d709a8c42d64c425`
 - Sorgenti: `crates/server`, `crates/transport`, `crates/ui-tech`
 - Programmi: `ters-industry-server`, `ters-industry-technician`
 
@@ -71,6 +71,14 @@ Comandi:
       Nessuna console web: il server si gestisce solo davanti al PC.
   manutenzione --dati DIR [--fine]
       ferma le nuove assistenze. --fine le riapre. Le sessioni aperte restano
+  servizio
+      parte come servizio Windows. La finestra resta per le dimostrazioni
+  query-servizio
+      dice se il servizio del server è installato
+  install-servizio
+      installa il servizio ad avvio automatico. I dati restano nella cartella
+  remove-servizio
+      toglie il servizio. Non cancella archivio, registro né certificati
   backup --dati DIR
       copia di sicurezza dell'archivio in DIR/backup
   ripristina --dati DIR [--da FILE]

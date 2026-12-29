@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 mod config;
+mod servizio;
 mod window;
 
 use std::process::ExitCode;
@@ -37,6 +38,14 @@ Comandi:
       Nessuna console web: il server si gestisce solo davanti al PC.
   manutenzione --dati DIR [--fine]
       ferma le nuove assistenze. --fine le riapre. Le sessioni aperte restano
+  servizio
+      parte come servizio Windows. La finestra resta per le dimostrazioni
+  query-servizio
+      dice se il servizio del server è installato
+  install-servizio
+      installa il servizio ad avvio automatico. I dati restano nella cartella
+  remove-servizio
+      toglie il servizio. Non cancella archivio, registro né certificati
   backup --dati DIR
       copia di sicurezza dell'archivio in DIR/backup
   ripristina --dati DIR [--da FILE]
@@ -97,6 +106,10 @@ fn run(args: &[String]) -> Result<(), String> {
             Err("questo comando richiede la feature di sviluppo sim-usb".into())
         }
         Some("manutenzione") => manutenzione_cmd(args),
+        Some("servizio") => servizio::avvia(),
+        Some("query-servizio") => servizio::query().map(|s| println!("{s}")),
+        Some("install-servizio") => servizio::installa(),
+        Some("remove-servizio") => servizio::rimuovi(),
         Some("backup") => backup_cmd(args),
         Some("ripristina") => restore_cmd(args),
         Some("blocca") => block_cmd(args, true),
@@ -174,7 +187,7 @@ pub(crate) fn start_with_config(cfg: &config::Config, live: &window::Live) -> Re
             .map_err(|e| e.to_string())?;
         let listen = server.local_addr().map_err(|e| e.to_string())?.to_string();
         live.listening(listen.clone(), cfg.dati.display().to_string(), broker);
-        let server = accendi_telefono(&cfg.dati, addr, server).await?;
+        let server = accendi_telefono(&cfg.dati, addr, server).await;
         let seal_key_path = if cfg.profilo == "produzione" {
             cfg.dati.join("firme-registro.key")
         } else {
@@ -225,7 +238,29 @@ async fn accendi_telefono(
     dati: &std::path::Path,
     ascolta: std::net::SocketAddr,
     server: ters_industry_transport::RelayServer,
-) -> Result<ters_industry_transport::RelayServer, String> {
+) -> ters_industry_transport::RelayServer {
+    match prova_telefono(dati, ascolta).await {
+        Ok(hub) => {
+            scrivi_accessorio(dati, "telefono=attivo");
+            server.with_phone(hub)
+        }
+        Err(e) => {
+            eprintln!("pagina del cellulare: {e}");
+            scrivi_accessorio(dati, &format!("telefono=errore {e}"));
+            server
+        }
+    }
+}
+
+fn scrivi_accessorio(dati: &std::path::Path, riga: &str) {
+    let _ = std::fs::create_dir_all(dati);
+    let _ = std::fs::write(dati.join("accessori.txt"), format!("{riga}\n"));
+}
+
+async fn prova_telefono(
+    dati: &std::path::Path,
+    ascolta: std::net::SocketAddr,
+) -> Result<std::sync::Arc<ters_industry_transport::PhoneHub>, String> {
     let lan = indirizzo_lan();
     let host = if ascolta.ip().is_loopback() {
         "127.0.0.1".to_string()
@@ -275,7 +310,7 @@ async fn accendi_telefono(
             eprintln!("pagina del cellulare: {e}");
         }
     });
-    Ok(server.with_phone(hub))
+    Ok(hub)
 }
 
 /// IPv4 della scheda usata per uscire in rete, se c'è.

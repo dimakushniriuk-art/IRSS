@@ -278,6 +278,27 @@ impl eframe::App for ServerApp {
                         ui.label(RichText::new(msg).size(14.0).color(TEXT));
                     }
                 }
+                if let Phase::Ready { dati, .. } | Phase::Listening { dati, .. } = &phase {
+                    let accessori = std::fs::read_to_string(std::path::Path::new(dati).join("accessori.txt"))
+                        .unwrap_or_default();
+                    if accessori.contains("telefono=errore") {
+                        ui.add_space(8.0);
+                        ui.label(
+                            RichText::new(
+                                "TERS Industry: la pagina del telefono non è partita. Il centralino resta acceso. / The phone page did not start. The server stays on.",
+                            )
+                            .size(14.0)
+                            .color(DANGER),
+                        );
+                    } else if accessori.contains("telefono=attivo") {
+                        ui.add_space(8.0);
+                        ui.label(
+                            RichText::new("Pagina del telefono: attiva")
+                                .size(14.0)
+                                .color(MUTED),
+                        );
+                    }
+                }
                 if !rows.is_empty() {
                     ui.add_space(16.0);
                     egui::Frame::NONE

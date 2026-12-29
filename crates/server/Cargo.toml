@@ -32,3 +32,6 @@ tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring
 
 [features]
 sim-usb = ["dep:ters-industry-hwkey-client", "ters-industry-hwkey-client/sim-usb"]
+
+[target.'cfg(windows)'.dependencies]
+windows-service = "0.8.1"
