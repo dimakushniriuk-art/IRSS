@@ -285,6 +285,7 @@ fn revoke(args: &[String]) -> Result<(), String> {
 mod sim {
     use super::*;
     use ters_industry_core_crypto::Signer;
+    use ters_industry_hwkey_client::HardwareKey;
     use ters_industry_hwkey_client::HwKey;
     use ters_industry_hwkey_client::sim::SimUsbKey;
     use ters_industry_proto::{CertBody, CertKind, Certificate, FORMAT_VERSION};
@@ -403,11 +404,63 @@ mod sim {
         };
         std::fs::write(&path, cert.to_bytes().map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
+        if let Err(e) = prova_chiave_consegnata(&dir, &ca, &usb, kind, &path) {
+            let _ = std::fs::remove_file(&path);
+            return Err(e);
+        }
         println!(
-            "Certificato {what} scritto in {} (seriale {}, valido {days} giorni)",
+            "Certificato {what} scritto in {} (seriale {}, valido {days} giorni). Prova della chiave riuscita.",
             path.display(),
             hex(&serial)
         );
+        Ok(())
+    }
+
+    /// L'emissione è completa solo se la chiave consegnata firma una prova.
+    pub(crate) fn prova_chiave_consegnata(
+        dir: &Path,
+        ca: &SoftKey,
+        usb: &Path,
+        kind: CertKind,
+        cert_path: &Path,
+    ) -> Result<(), String> {
+        let key = SimUsbKey::open_without_pin(usb).map_err(|e| e.to_string())?;
+        if !key.is_present() {
+            return Err(
+                "TERS Industry: la chiave consegnata non è presente. / TERS Industry: the delivered key is not present."
+                    .into(),
+            );
+        }
+        let cert = Certificate::from_bytes(&std::fs::read(cert_path).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
+        let anchor = TrustAnchor::new(Env::Dev, &ca.public_key());
+        let crl =
+            RevocationList::from_bytes(&std::fs::read(dir.join(CRL)).map_err(|e| e.to_string())?)
+                .map_err(|e| e.to_string())?;
+        let body = cert.verify(&anchor, kind, &crl, now()?).map_err(|e| {
+            format!(
+                "TERS Industry: la prova della chiave consegnata è fallita. / TERS Industry: the delivered key proof failed. {e}"
+            )
+        })?;
+        if body.public_key != key.public_key().to_sec1() {
+            return Err(
+                "TERS Industry: il certificato non appartiene alla chiave consegnata. / TERS Industry: the certificate does not belong to the delivered key."
+                    .into(),
+            );
+        }
+        let mut challenge = [0u8; 32];
+        ters_industry_core_crypto::random_bytes(&mut challenge).map_err(|e| e.to_string())?;
+        let sig = key.sign_presence(&challenge).map_err(|e| e.to_string())?;
+        key.public_key()
+            .verify(
+                ters_industry_core_crypto::Domain::PresenceChallenge,
+                &challenge,
+                &sig,
+            )
+            .map_err(|_| {
+                "TERS Industry: la chiave consegnata non ha firmato la prova. / TERS Industry: the delivered key did not sign the proof."
+                    .to_string()
+            })?;
         Ok(())
     }
 
@@ -1099,6 +1152,45 @@ mod prove {
         std::fs::remove_file(b.dir.join("CA").join("madre.key")).unwrap();
         b.run("revoca --ca CA").unwrap();
         assert!(b.dir.join("CA").join("revoche.crl").is_file());
+    }
+
+    #[test]
+    fn emissione_completa_solo_dopo_prova() {
+        let b = Banco::new("prova-ok");
+        b.chiavetta("USB");
+        b.run(&b.emetti()).unwrap();
+        let ca = super::load_ca(&b.dir.join("CA")).unwrap();
+        let path = b.chiave("USB").tech_cert_path();
+        super::sim::prova_chiave_consegnata(
+            &b.dir.join("CA"),
+            &ca,
+            &b.dir.join("USB"),
+            ters_industry_proto::CertKind::Technician,
+            &path,
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn prova_rifiuta_certificato_di_un_altra_chiave() {
+        let b = Banco::new("prova-altra");
+        b.chiavetta("USB");
+        b.chiavetta("USB2");
+        b.run(&b.emetti()).unwrap();
+        b.run("emetti-tecnico --ca CA --usb USB2 --nome Luca --ruolo t --clienti Alfa")
+            .unwrap();
+        let other = std::fs::read(b.chiave("USB2").tech_cert_path()).unwrap();
+        std::fs::write(b.chiave("USB").tech_cert_path(), other).unwrap();
+        let ca = super::load_ca(&b.dir.join("CA")).unwrap();
+        let err = super::sim::prova_chiave_consegnata(
+            &b.dir.join("CA"),
+            &ca,
+            &b.dir.join("USB"),
+            ters_industry_proto::CertKind::Technician,
+            &b.chiave("USB").tech_cert_path(),
+        )
+        .unwrap_err();
+        assert!(err.contains("TERS Industry"), "{err}");
     }
 
     #[test]

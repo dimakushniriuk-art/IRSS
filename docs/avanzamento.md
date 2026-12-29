@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **I14, I15, I26**
-Punto in corso: **I18**
-Prossima azione precisa: l'emissione è completa solo dopo una prova riuscita della chiave consegnata.
+Ultimo punto finito: **I18**
+Punto in corso: **I22, I23**
+Prossima azione precisa: chiave della macchina e del tecnico con compiti scritti e provati nella simulazione.
 
 Niente segreti in questo file.
 
@@ -49,7 +49,7 @@ Niente segreti in questo file.
 | T03, I21 | fatto | | `radice_di_laboratorio_rifiutata_in_produzione`; `laboratorio_accetta_dev_e_produzione_lo_rifiuta`; `produzione_non_crea_ca_di_laboratorio`; rilascio `ca-tool init --dev` esce con messaggio TERS Industry | Laboratorio e produzione separati. In produzione: radice, certificati, chiavi e programmi di prova rifiutati. Il centralino di rilascio non crea la CA di laboratorio |
 | I01, I29 | fatto | | `persona_dispositivo_e_certificato_sono_distinti`; `rinnovo_tiene_la_persona_e_cambia_il_certificato`; 19 prove proto; 9 prove ca-tool | `person_id` stabile, diverso dal nome visibile. Persona, seriale chiave e seriale certificato sono distinti. Il rinnovo tiene la persona e cambia il certificato |
 | I14, I15, I26 | fatto | | `senza_chiave_madre_non_si_aggiunge`; `con_chiave_madre_si_aggiunge`; `chiave_madre_diversa_non_aggiunge`; `revoca_non_chiede_la_chiave_madre`; `pin_rifiutato_fuori_dalla_postazione_madre`; `server_non_crea_la_ca`; `server_non_tiene_la_chiave_madre` | Aggiungere una chiave richiede la chiave madre. La revoca no. Il server non crea la CA e non tiene la chiave madre. Nessun PIN sui comandi |
-| I18 | da fare | | | |
+| I18 | fatto | | `emissione_completa_solo_dopo_prova`; `prova_rifiuta_certificato_di_un_altra_chiave` | Dopo la scrittura si verifica il certificato e si chiede una firma di presenza. Se la prova fallisce, il certificato si toglie |
 | I22, I23 | da fare | | | |
 | I31 | da fare | | | |
 | I33, I34 | da fare | | | |
