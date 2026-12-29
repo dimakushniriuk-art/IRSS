@@ -246,6 +246,14 @@ mod windows_run {
                 ters_industry_servizio::set_fase(ters_industry_servizio::Fase::VerificaTecnico);
                 ters_industry_servizio::avvio_preso();
             }
+            if usb_ora
+                && !ters_industry_servizio::stop_chiesto()
+                && ters_industry_servizio::fase() == ters_industry_servizio::Fase::Inerte
+                && biglietto_presente()
+            {
+                let _ = avvia_rete();
+                ters_industry_servizio::set_fase(ters_industry_servizio::Fase::VerificaTecnico);
+            }
             if ters_industry_servizio::fase() == ters_industry_servizio::Fase::ConsensoCompleto
                 && !ters_industry_servizio::stop_chiesto()
             {
@@ -359,6 +367,13 @@ mod windows_run {
             ters_industry_sessione_nt::lancia_aiuto_winlogon(&aiuto).map_err(|e| e.to_string())?;
         ters_industry_servizio::set_winlogon_pid(pid);
         Ok(())
+    }
+
+    fn biglietto_presente() -> bool {
+        let base = std::env::var_os("ProgramData")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::path::PathBuf::from(r"C:\ProgramData"));
+        ters_industry_servizio::percorso(&base).is_file()
     }
 
     fn avvia_rete() -> Result<(), String> {

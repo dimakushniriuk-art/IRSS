@@ -690,6 +690,16 @@ pub fn start_session(
                                                 .into(),
                                         );
                                     }
+                                    ters_industry_screen::ScreenCtrl::RiavvioOk => {
+                                        s.push_chat(
+                                            "Riavvio chiesto. Ripresa una volta, entro 10 minuti. / Restart requested. Resume once, within 10 minutes.".into(),
+                                        );
+                                    }
+                                    ters_industry_screen::ScreenCtrl::RiavvioNegato => {
+                                        s.push_chat(
+                                            "Riavvio non eseguito. / Restart not performed.".into(),
+                                        );
+                                    }
                                     _ => {}
                                 }
                             }

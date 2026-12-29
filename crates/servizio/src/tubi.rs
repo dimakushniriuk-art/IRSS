@@ -51,6 +51,12 @@ fn gestisci_comando(chi: ters_industry_sessione_nt::Identita, msg: &[u8]) -> Str
     if testo.trim() == "SAS" {
         return gestisci_sas(chi);
     }
+    if let Some(resto) = testo.strip_prefix("RIAVVIO ") {
+        return gestisci_riavvio(chi, resto.trim());
+    }
+    if let Some(resto) = testo.strip_prefix("RIPRESA ") {
+        return gestisci_ripresa(chi, resto.trim());
+    }
     let Some(nome) = testo.strip_prefix("CONSENTI ") else {
         return "NO".into();
     };
@@ -66,6 +72,110 @@ fn gestisci_comando(chi: ters_industry_sessione_nt::Identita, msg: &[u8]) -> Str
         "SI".into()
     } else {
         "NO".into()
+    }
+}
+
+#[cfg(feature = "sim-usb")]
+fn base_biglietto() -> std::path::PathBuf {
+    std::env::var_os("ProgramData")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from(r"C:\ProgramData"))
+}
+
+fn gestisci_riavvio(chi: ters_industry_sessione_nt::Identita, resto: &str) -> String {
+    if crate::valuta(crate::fase(), chi, crate::Richiesta::Comando) != crate::Esito::Ok {
+        return "NO".into();
+    }
+    #[cfg(not(feature = "sim-usb"))]
+    {
+        let _ = resto;
+        "NO".into()
+    }
+    #[cfg(feature = "sim-usb")]
+    {
+        let mut parti = resto.split_whitespace();
+        let (Some(sessione), Some(tecnico), Some(macchina)) =
+            (parti.next(), parti.next(), parti.next())
+        else {
+            return "NO".into();
+        };
+        let Ok(exe) = std::env::current_exe() else {
+            return "NO".into();
+        };
+        let Some(usb) = ters_industry_sessione_nt::usb_da_cfg(&exe) else {
+            return "NO".into();
+        };
+        let Ok(key) = ters_industry_hwkey_client::sim::SimUsbKey::open_without_pin(&usb) else {
+            return "NO".into();
+        };
+        let nonce = match ters_industry_core_crypto::random_nonce() {
+            Ok(n) => n,
+            Err(_) => return "NO".into(),
+        };
+        let Ok(blob) = crate::crea(&key, macchina, sessione, tecnico, nonce) else {
+            return "NO".into();
+        };
+        let Ok(soft) = key.chiave_software() else {
+            return "NO".into();
+        };
+        let Ok(chiuso) = crate::cifra(&soft, &blob) else {
+            return "NO".into();
+        };
+        let base = base_biglietto();
+        let _ = std::fs::create_dir_all(base.join("TERS Industry"));
+        if std::fs::write(crate::percorso(&base), chiuso).is_err() {
+            return "NO".into();
+        }
+        "SI".into()
+    }
+}
+
+fn gestisci_ripresa(chi: ters_industry_sessione_nt::Identita, resto: &str) -> String {
+    if chi != ters_industry_sessione_nt::Identita::Rete
+        && chi != ters_industry_sessione_nt::Identita::System
+    {
+        return "NO".into();
+    }
+    #[cfg(not(feature = "sim-usb"))]
+    {
+        let _ = resto;
+        "NO".into()
+    }
+    #[cfg(feature = "sim-usb")]
+    {
+        let mut parti = resto.split_whitespace();
+        let (Some(tecnico), Some(macchina)) = (parti.next(), parti.next()) else {
+            return "NO".into();
+        };
+        let base = base_biglietto();
+        let Ok(chiuso) = std::fs::read(crate::percorso(&base)) else {
+            return "NO".into();
+        };
+        let Ok(exe) = std::env::current_exe() else {
+            return "NO".into();
+        };
+        let Some(usb) = ters_industry_sessione_nt::usb_da_cfg(&exe) else {
+            return "NO".into();
+        };
+        let Ok(key) = ters_industry_hwkey_client::sim::SimUsbKey::open_without_pin(&usb) else {
+            return "NO".into();
+        };
+        let Ok(soft) = key.chiave_software() else {
+            return "NO".into();
+        };
+        let Ok(blob) = crate::decifra(&soft, &chiuso) else {
+            return "NO".into();
+        };
+        let aperto = crate::verifica(Some(&key), &blob, macchina, tecnico, false);
+        let Ok(b) = aperto else {
+            return "NO".into();
+        };
+        if crate::gia_usato(&base, &b.nonce) {
+            return "NO".into();
+        }
+        crate::consuma(&base, &b.nonce);
+        crate::set_fase(crate::Fase::ConsensoCompleto);
+        "SI".into()
     }
 }
 

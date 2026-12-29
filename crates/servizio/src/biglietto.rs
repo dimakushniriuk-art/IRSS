@@ -1,0 +1,233 @@
+//! Biglietto di ripresa dopo riavvio: firmato, legato, monouso, 10 minuti.
+
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+use ters_industry_core_crypto::{Domain, Signer, sha256};
+
+/// Durata del biglietto, in secondi.
+pub const RIPRESA_SECS: u64 = 600;
+
+/// Contenuto firmato del biglietto.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Biglietto {
+    /// Seriale della chiave macchina.
+    pub macchina: String,
+    /// Sessione del tecnico che ha riavviato.
+    pub sessione: String,
+    /// Seriale della chiave del tecnico.
+    pub tecnico: String,
+    /// Scadenza Unix.
+    pub scadenza: u64,
+    /// Numero usa-e-getta.
+    pub nonce: [u8; 16],
+}
+
+/// Errori del biglietto. Ogni rifiuto chiede un nuovo consenso.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BigliettoErrore {
+    /// File assente o illeggibile.
+    Assente,
+    /// Firma o formato non validi.
+    Alterato,
+    /// Scaduto.
+    Scaduto,
+    /// Già usato.
+    Usato,
+    /// Altro tecnico o altra macchina.
+    Altro,
+    /// Chiave macchina assente.
+    Chiave,
+}
+
+fn ora() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn corpo(b: &Biglietto) -> Result<Vec<u8>, BigliettoErrore> {
+    let mut out = Vec::new();
+    ciborium::into_writer(b, &mut out).map_err(|_| BigliettoErrore::Alterato)?;
+    Ok(out)
+}
+
+/// Crea e firma un biglietto. Senza chiave non si scrive.
+pub fn crea(
+    key: &dyn Signer,
+    macchina: &str,
+    sessione: &str,
+    tecnico: &str,
+    nonce: [u8; 16],
+) -> Result<Vec<u8>, BigliettoErrore> {
+    if macchina.is_empty() || sessione.is_empty() || tecnico.is_empty() {
+        return Err(BigliettoErrore::Alterato);
+    }
+    let b = Biglietto {
+        macchina: macchina.into(),
+        sessione: sessione.into(),
+        tecnico: tecnico.into(),
+        scadenza: ora().saturating_add(RIPRESA_SECS),
+        nonce,
+    };
+    let body = corpo(&b)?;
+    let firma = key
+        .sign(Domain::ResumeTicket, &body)
+        .map_err(|_| BigliettoErrore::Chiave)?;
+    let mut out = body;
+    out.extend_from_slice(&firma);
+    Ok(out)
+}
+
+fn apri(key: &dyn Signer, blob: &[u8]) -> Result<Biglietto, BigliettoErrore> {
+    if blob.len() < 65 {
+        return Err(BigliettoErrore::Alterato);
+    }
+    let (body, firma) = blob.split_at(blob.len() - 64);
+    key.public_key()
+        .verify(Domain::ResumeTicket, body, firma)
+        .map_err(|_| BigliettoErrore::Alterato)?;
+    ciborium::from_reader(body).map_err(|_| BigliettoErrore::Alterato)
+}
+
+/// Verifica senza consumare. Chiave assente, scaduto, altro tecnico: si nega.
+pub fn verifica(
+    key: Option<&dyn Signer>,
+    blob: &[u8],
+    macchina: &str,
+    tecnico: &str,
+    usato: bool,
+) -> Result<Biglietto, BigliettoErrore> {
+    let Some(key) = key else {
+        return Err(BigliettoErrore::Chiave);
+    };
+    if usato {
+        return Err(BigliettoErrore::Usato);
+    }
+    let b = apri(key, blob)?;
+    if ora() > b.scadenza {
+        return Err(BigliettoErrore::Scaduto);
+    }
+    if b.macchina != macchina || b.tecnico != tecnico {
+        return Err(BigliettoErrore::Altro);
+    }
+    Ok(b)
+}
+
+/// Cifra il biglietto firmato per la chiave macchina.
+pub fn cifra(
+    key: &ters_industry_core_crypto::SoftKey,
+    blob: &[u8],
+) -> Result<Vec<u8>, BigliettoErrore> {
+    ters_industry_core_crypto::seal_to(&key.public_key(), b"TERS-biglietto", blob)
+        .map_err(|_| BigliettoErrore::Alterato)
+}
+
+/// Apre il biglietto cifrato. Chiave sbagliata: alterato.
+pub fn decifra(
+    key: &ters_industry_core_crypto::SoftKey,
+    blob: &[u8],
+) -> Result<Vec<u8>, BigliettoErrore> {
+    ters_industry_core_crypto::open_sealed(key, b"TERS-biglietto", blob)
+        .map_err(|_| BigliettoErrore::Alterato)
+}
+
+/// Percorso del biglietto nella cartella di sistema.
+pub fn percorso(base: &Path) -> PathBuf {
+    base.join("TERS Industry").join("biglietto-ripresa.bin")
+}
+
+/// Marca d'uso: impronta del nonce già consumato.
+pub fn marca_uso(base: &Path) -> PathBuf {
+    base.join("TERS Industry").join("biglietto-usato.bin")
+}
+
+/// Vero se questo nonce è già stato consumato.
+pub fn gia_usato(base: &Path, nonce: &[u8; 16]) -> bool {
+    std::fs::read(marca_uso(base))
+        .ok()
+        .is_some_and(|b| b == sha256(nonce))
+}
+
+/// Consuma il biglietto: cancella il file e ricorda il nonce.
+pub fn consuma(base: &Path, nonce: &[u8; 16]) {
+    let _ = std::fs::remove_file(percorso(base));
+    let _ = std::fs::create_dir_all(base.join("TERS Industry"));
+    let _ = std::fs::write(marca_uso(base), sha256(nonce));
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use ters_industry_core_crypto::SoftKey;
+
+    fn chiave() -> SoftKey {
+        SoftKey::generate().unwrap()
+    }
+
+    #[test]
+    fn biglietto_valido_passa() {
+        let k = chiave();
+        let blob = crea(&k, "M1", "S1", "T1", [7; 16]).unwrap();
+        let b = verifica(Some(&k), &blob, "M1", "T1", false).unwrap();
+        assert_eq!(b.sessione, "S1");
+        let chiuso = cifra(&k, &blob).unwrap();
+        assert_ne!(chiuso, blob);
+        assert_eq!(decifra(&k, &chiuso).unwrap(), blob);
+        let altra = chiave();
+        assert!(decifra(&altra, &chiuso).is_err());
+    }
+
+    #[test]
+    fn rifiuti_del_biglietto() {
+        let k = chiave();
+        let altra = chiave();
+        let blob = crea(&k, "M1", "S1", "T1", [7; 16]).unwrap();
+        assert_eq!(
+            verifica(Some(&k), &blob, "M1", "T2", false),
+            Err(BigliettoErrore::Altro)
+        );
+        assert_eq!(
+            verifica(Some(&k), &blob, "M1", "T1", true),
+            Err(BigliettoErrore::Usato)
+        );
+        assert_eq!(
+            verifica(None, &blob, "M1", "T1", false),
+            Err(BigliettoErrore::Chiave)
+        );
+        assert_eq!(
+            verifica(Some(&altra), &blob, "M1", "T1", false),
+            Err(BigliettoErrore::Alterato)
+        );
+        let mut copia = blob.clone();
+        copia[0] ^= 1;
+        assert_eq!(
+            verifica(Some(&k), &copia, "M1", "T1", false),
+            Err(BigliettoErrore::Alterato)
+        );
+        let mut scaduto = Biglietto {
+            macchina: "M1".into(),
+            sessione: "S1".into(),
+            tecnico: "T1".into(),
+            scadenza: 1,
+            nonce: [1; 16],
+        };
+        let body = corpo(&scaduto).unwrap();
+        let firma = k.sign(Domain::ResumeTicket, &body).unwrap();
+        let mut blob_scaduto = body;
+        blob_scaduto.extend_from_slice(&firma);
+        assert_eq!(
+            verifica(Some(&k), &blob_scaduto, "M1", "T1", false),
+            Err(BigliettoErrore::Scaduto)
+        );
+        let _ = &mut scaduto;
+        let dir = std::env::temp_dir().join(format!("ters-biglietto-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        consuma(&dir, &[7; 16]);
+        assert!(gia_usato(&dir, &[7; 16]));
+        assert!(!gia_usato(&dir, &[8; 16]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

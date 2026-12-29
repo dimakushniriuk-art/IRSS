@@ -44,7 +44,7 @@ Fine sul tecnico, con il modulo del rapporto:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `85279d68e22ade0fb0e800b42695eef317998d5fe49928bc00e2ba0e6b0cdd60`
+- Impronta dei sorgenti: `65f50ca8a77857ee521a35a8193fa438a545dd994afee66c3d525e3e9f6d4cbe`
 - Sorgenti: `crates/ui-client/src/window.rs`, `crates/ui-tech/src/viewer.rs`, `crates/server`, `crates/input`
 - Programmi: `ters-industry-client`, `ters-industry-technician`
 

@@ -70,6 +70,8 @@ pub enum Domain {
     ModelPackage,
     /// Firma di presenza o di approvazione sul nuovo collegamento.
     Connect,
+    /// Biglietto di ripresa dopo un riavvio.
+    ResumeTicket,
 }
 
 impl Domain {
@@ -88,6 +90,7 @@ impl Domain {
             Domain::AdminLogin => b"TERS-INDUSTRY/v2/admin-login",
             Domain::AuditSeal => b"TERS-INDUSTRY/v2/audit-seal",
             Domain::Connect => b"TERS-INDUSTRY/v2/connect",
+            Domain::ResumeTicket => b"TERS-INDUSTRY/v2/resume-ticket",
         }
     }
 }

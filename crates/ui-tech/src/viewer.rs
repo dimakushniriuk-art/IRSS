@@ -883,6 +883,16 @@ impl Viewer {
         }
     }
 
+    /// Chiede il riavvio. Senza consenso completo non parte.
+    fn chiedi_riavvio(&self) {
+        if !self.info.complete {
+            return;
+        }
+        let _ = self.out.try_send(ters_industry_transport::Outgoing::Ctrl(
+            ters_industry_screen::ScreenCtrl::Riavvio.to_bytes(),
+        ));
+    }
+
     /// Chiede Ctrl+Alt+Canc. Senza consenso completo non parte.
     fn chiedi_sas(&self) {
         if !self.info.complete {
@@ -2018,6 +2028,18 @@ impl Viewer {
                                 .clicked()
                             {
                                 self.chiedi_sas();
+                            }
+                            if ui
+                                .add_enabled(
+                                    active && self.info.complete,
+                                    egui::Button::new("Riavvio / Restart"),
+                                )
+                                .on_hover_text(
+                                    "Riavvia il PC del cliente. Una sola ripresa, entro 10 minuti.",
+                                )
+                                .clicked()
+                            {
+                                self.chiedi_riavvio();
                             }
                             ui.separator();
                             // Registrazione: un solo pulsante con la scritta REC, sempre visibile.

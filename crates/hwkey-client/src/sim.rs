@@ -97,6 +97,11 @@ impl SimUsbKey {
         Self::open_inner(usb_root, None)
     }
 
+    /// Copia della chiave software, solo simulazione. Serve a cifrare il biglietto.
+    pub fn chiave_software(&self) -> Result<SoftKey, HwKeyError> {
+        SoftKey::from_secret(&self.key.secret()).map_err(HwKeyError::from)
+    }
+
     /// Apre la chiave con il PIN. Resta per il flusso attuale, fino alla fase interfaccia.
     pub fn open(usb_root: &Path, pin: &str) -> Result<Self, HwKeyError> {
         Self::open_inner(usb_root, Some(pin))

@@ -19,8 +19,15 @@ name = "ters-industry-servizio"
 path = "src/main.rs"
 
 [dependencies]
+ciborium = "0.2.2"
+serde = { version = "1.0.230", features = ["derive"] }
+ters-industry-core-crypto = { version = "0.0.0", path = "../core-crypto" }
+ters-industry-hwkey-client = { version = "0.0.0", path = "../hwkey-client" }
 ters-industry-sessione-nt = { version = "0.0.0", path = "../sessione-nt" }
 thiserror = "2.0.21"
+
+[features]
+sim-usb = ["ters-industry-hwkey-client/sim-usb"]
 
 [target.'cfg(windows)'.dependencies]
 windows-service = "0.8.1"

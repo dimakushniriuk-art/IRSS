@@ -312,10 +312,10 @@ pub use winlogon_win::{StatoWinlogon, desktop_input, stato_winlogon};
 
 #[cfg(windows)]
 pub use consenti_win::{
-    EsitoClick, Processo, attendi_processo, chiedi_consenti, chiedi_sas, ferma_processo,
-    integrita_alta, integrita_corrente_alta, lancia_aiuto_alto, lancia_aiuto_winlogon,
-    lancia_consenti_alto, manda_avvia, manda_ferma, mostra_consenti, usb_da_cfg,
-    usb_macchina_presente,
+    EsitoClick, Processo, attendi_processo, chiedi_consenti, chiedi_riavvio, chiedi_ripresa,
+    chiedi_sas, ferma_processo, integrita_alta, integrita_corrente_alta, lancia_aiuto_alto,
+    lancia_aiuto_winlogon, lancia_consenti_alto, manda_avvia, manda_ferma, mostra_consenti,
+    usb_da_cfg, usb_macchina_presente,
 };
 #[cfg(windows)]
 pub use win::{
@@ -333,6 +333,22 @@ pub fn desktop_input() -> DesktopInput {
 #[cfg(not(windows))]
 /// Su Unix Ctrl+Alt+Canc remoto non esiste.
 pub fn chiedi_sas() -> Result<&'static str, NtError> {
+    Err(NtError::SoloWindows)
+}
+
+#[cfg(not(windows))]
+/// Su Unix il riavvio assistito non esiste.
+pub fn chiedi_riavvio(
+    _sessione: &str,
+    _tecnico: &str,
+    _macchina: &str,
+) -> Result<&'static str, NtError> {
+    Err(NtError::SoloWindows)
+}
+
+#[cfg(not(windows))]
+/// Su Unix la ripresa non esiste.
+pub fn chiedi_ripresa(_tecnico: &str, _macchina: &str) -> Result<&'static str, NtError> {
     Err(NtError::SoloWindows)
 }
 

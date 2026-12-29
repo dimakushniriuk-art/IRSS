@@ -539,6 +539,34 @@ pub fn chiedi_consenti(nome: &str) -> Result<bool, NtError> {
     Ok(buf[..n].starts_with(b"SI"))
 }
 
+fn chiedi_comando(msg: &str) -> Result<&'static str, NtError> {
+    let tubo = super::connetti_tubo(super::TUBO_COMANDI)?;
+    tubo.scrivi(msg.as_bytes())?;
+    let mut buf = [0u8; 16];
+    let n = tubo.leggi(&mut buf)?;
+    if buf[..n].starts_with(b"SI") {
+        Ok("ok")
+    } else if buf[..n].starts_with(b"VIETATO") {
+        Ok("vietato")
+    } else {
+        Ok("negato")
+    }
+}
+
+/// Il processo di rete chiede il riavvio e il biglietto.
+pub fn chiedi_riavvio(
+    sessione: &str,
+    tecnico: &str,
+    macchina: &str,
+) -> Result<&'static str, NtError> {
+    chiedi_comando(&format!("RIAVVIO {sessione} {tecnico} {macchina}"))
+}
+
+/// Il processo di rete chiede se il biglietto vale per questo tecnico.
+pub fn chiedi_ripresa(tecnico: &str, macchina: &str) -> Result<&'static str, NtError> {
+    chiedi_comando(&format!("RIPRESA {tecnico} {macchina}"))
+}
+
 /// Il processo di rete chiede Ctrl+Alt+Canc al servizio.
 pub fn chiedi_sas() -> Result<&'static str, NtError> {
     let tubo = super::connetti_tubo(super::TUBO_COMANDI)?;

@@ -13,7 +13,7 @@ function Codice-Nativo {
 $dest = Join-Path ${env:ProgramFiles} "TERS Industry"
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
 
-cargo build --locked --features ters-industry-rete/sim-usb -p ters-industry-servizio -p ters-industry-rete -p ters-industry-aiuto
+cargo build --locked --features ters-industry-servizio/sim-usb,ters-industry-rete/sim-usb -p ters-industry-servizio -p ters-industry-rete -p ters-industry-aiuto
 if ((Codice-Nativo) -ne 0) { throw "build servizi" }
 
 Copy-Item "target\debug\ters-industry-servizio.exe" $dest -Force

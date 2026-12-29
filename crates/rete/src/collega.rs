@@ -294,11 +294,19 @@ pub async fn attendi_e_collega(
         )?
     };
     pubblica_nome(&nome);
-    if !attendi_consenso(&nome) {
-        consenso(&mut api, token, &macchina, &pending, false).await?;
-        return Err("consenso rifiutato".into());
+    ricorda_ripresa(
+        &hex(&pending.session_id),
+        &pending.key_serial,
+        macchina.key.serial(),
+    );
+    let ripresa = ripresa_ammessa(&pending.key_serial, macchina.key.serial());
+    if !ripresa {
+        if !attendi_consenso(&nome) {
+            consenso(&mut api, token, &macchina, &pending, false).await?;
+            return Err("consenso rifiutato".into());
+        }
+        consenso(&mut api, token, &macchina, &pending, true).await?;
     }
-    consenso(&mut api, token, &macchina, &pending, true).await?;
     let io = client
         .open(pending.session_id, Role::Machine.code(), token)
         .await
@@ -476,6 +484,11 @@ async fn tieni_chat(
                     }
                     Some(Event::Ctrl(b)) => {
                         if ters_industry_screen::ScreenCtrl::from_bytes(&b)
+                            == Some(ters_industry_screen::ScreenCtrl::Riavvio)
+                        {
+                            let risposta = chiedi_riavvio_ora();
+                            let _ = tx.blocking_send(Outgoing::Ctrl(risposta.to_bytes()));
+                        } else if ters_industry_screen::ScreenCtrl::from_bytes(&b)
                             == Some(ters_industry_screen::ScreenCtrl::Sas)
                         {
                             #[cfg(windows)]
@@ -768,6 +781,55 @@ fn inoltra_comando(payload: &[u8]) -> Result<(), ()> {
         return Err(());
     };
     tx.send(frame).map_err(|_| ())
+}
+
+#[cfg(feature = "sim-usb")]
+fn ripresa_stato() -> &'static std::sync::Mutex<Option<(String, String, String)>> {
+    static S: std::sync::OnceLock<std::sync::Mutex<Option<(String, String, String)>>> =
+        std::sync::OnceLock::new();
+    S.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+#[cfg(feature = "sim-usb")]
+fn ricorda_ripresa(sessione: &str, tecnico: &str, macchina: &str) {
+    let mut g = ripresa_stato().lock().unwrap_or_else(|e| e.into_inner());
+    *g = Some((sessione.into(), tecnico.into(), macchina.into()));
+}
+
+#[cfg(feature = "sim-usb")]
+fn ripresa_ammessa(tecnico: &str, macchina: &str) -> bool {
+    #[cfg(windows)]
+    {
+        matches!(
+            ters_industry_sessione_nt::chiedi_ripresa(tecnico, macchina),
+            Ok("ok")
+        )
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (tecnico, macchina);
+        false
+    }
+}
+
+#[cfg(feature = "sim-usb")]
+fn chiedi_riavvio_ora() -> ters_industry_screen::ScreenCtrl {
+    let g = ripresa_stato().lock().unwrap_or_else(|e| e.into_inner());
+    let Some((sessione, tecnico, macchina)) = g.as_ref() else {
+        return ters_industry_screen::ScreenCtrl::RiavvioNegato;
+    };
+    #[cfg(windows)]
+    {
+        match ters_industry_sessione_nt::chiedi_riavvio(sessione, tecnico, macchina) {
+            Ok("ok") => ters_industry_screen::ScreenCtrl::RiavvioOk,
+            _ => ters_industry_screen::ScreenCtrl::RiavvioNegato,
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (sessione, tecnico, macchina);
+        ters_industry_screen::ScreenCtrl::RiavvioNegato
+    }
 }
 
 /// Senza simulazione la rete resta inerte: niente chiave di produzione ancora.

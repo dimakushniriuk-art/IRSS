@@ -3,12 +3,17 @@
 //! Senza servizio installato il programma del cliente resta quello del blocco 1.
 #![forbid(unsafe_code)]
 
+mod biglietto;
 mod consenso;
 mod stato;
 mod stop;
 #[cfg(windows)]
 pub mod tubi;
 mod vivo;
+pub use biglietto::{
+    Biglietto, BigliettoErrore, RIPRESA_SECS, cifra, consuma, crea, decifra, gia_usato, percorso,
+    verifica,
+};
 pub use consenso::{Consenti, accetta_consenti};
 pub use stato::{
     Esito, Fase, Richiesta, consenti_ammesso, rete_schermo_accesa, rete_verifica_ammessa, valuta,

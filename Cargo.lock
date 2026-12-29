@@ -5621,6 +5621,10 @@ dependencies = [
 name = "ters-industry-servizio"
 version = "0.0.0"
 dependencies = [
+ "ciborium",
+ "serde",
+ "ters-industry-core-crypto",
+ "ters-industry-hwkey-client",
  "ters-industry-sessione-nt",
  "thiserror 2.0.21",
  "windows-service",

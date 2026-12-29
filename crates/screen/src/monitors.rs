@@ -87,6 +87,12 @@ pub enum ScreenCtrl {
     SasNegato,
     /// La politica di Windows vieta Ctrl+Alt+Canc da un servizio.
     SasVietato,
+    /// Il tecnico chiede il riavvio. Solo dopo consenso completo.
+    Riavvio,
+    /// Riavvio accettato: biglietto scritto.
+    RiavvioOk,
+    /// Riavvio negato.
+    RiavvioNegato,
 }
 
 /// Senza conferma di REC per questo tempo la registrazione si ferma.

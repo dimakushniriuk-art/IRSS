@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **1.4**
-Punto in corso: **1.5**
-Prossima azione precisa: biglietto di ripresa dopo riavvio, una volta, 10 minuti.
+Ultimo punto finito: **1.5**
+Punto in corso: **1.6**
+Prossima azione precisa: stop ovunque, chiave combinazione e Termina, entro 1 secondo.
 
 Niente segreti in questo file.
 
@@ -21,8 +21,8 @@ Niente segreti in questo file.
 | 1.1 | parziale | ebfde7a | `comando_valido_passa`, `comando_rifiutato`, `tubo_aiuto_assente_senza_consenso`; clippy e check Windows GNU | Aiuto elevato dopo consenso completo; comandi solo dalla rete. Finestra di amministratore e gruppo `servizi` da provare. Clic vero: serve Dima |
 | 1.2 | parziale | ee0e42b | `tasto_windows_passa`, `combinazione_stop_del_tecnico_si_scarta`, `combinazione_iniettata_non_ferma` | Tasto Windows nel filtro e nel tecnico. Stop del tecnico scartato. Rilascio a fine aiuto. Prova Windows con `servizi` |
 | 1.3 | parziale | 43a200b | `winlogon_niente_tasti_mouse_si`, `winlogon_clic_su_tastiera_schermo_rifiutato`, `desktop_e_aiuto`; clippy e check Windows GNU | Aiuto SYSTEM su Winlogon, solo mouse. Tasti e testo del tecnico scartati. Clic sulla tastiera a schermo scartati. Accesso/UAC veri: gruppo `servizi` e collaudo |
-| 1.4 | parziale | | `sas_politica`, `sas_parte_solo_con_consenso_completo`, `inerte_rifiuta_schermo_comandi_sas`; clippy e check Windows GNU | SAS dal tecnico alla rete al servizio. Politica salvata in installazione. SendSAS vero: gruppo `servizi` |
-| 1.5 | da fare | | | |
+| 1.4 | parziale | 4afe406 | `sas_politica`, `sas_parte_solo_con_consenso_completo`, `inerte_rifiuta_schermo_comandi_sas`; clippy e check Windows GNU | SAS dal tecnico alla rete al servizio. Politica salvata in installazione. SendSAS vero: gruppo `servizi` |
+| 1.5 | parziale | | `biglietto_valido_passa`, `rifiuti_del_biglietto` | Biglietto cifrato e firmato, rifiuti di altro tecnico, riuso, chiave, copia e scadenza. Riavvio Windows vero e ripresa: gruppo `servizi` e collaudo. Senza `sim-usb` il biglietto resta spento |
 | 1.6 | da fare | | | |
 | 1.7 | da fare | | | |
 | C01 | da fare | | | |
