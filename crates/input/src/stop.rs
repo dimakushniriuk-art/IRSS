@@ -366,6 +366,10 @@ mod tests {
 
     #[test]
     fn rettangolo_end_e_origine_del_puntatore() {
+        let _una = crate::local::PROVE_HOOK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        crate::local::stop_guard();
         set_end_rect(10, 20, 40, 50);
         assert!(end_contains(10, 20));
         assert!(!end_contains(40, 50));

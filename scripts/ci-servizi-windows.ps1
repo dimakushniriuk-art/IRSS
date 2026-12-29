@@ -30,6 +30,13 @@ icacls (Join-Path $dest "ters-industry-aiuto-winlogon.exe") /inheritance:r /gran
 $svc = Join-Path $dest "ters-industry-servizio.exe"
 $rete = Join-Path $dest "ters-industry-rete.exe"
 
+# Prima dell'installazione il runner e' pulito: "non installato" non e' un errore.
+function Pulisci-Prima {
+    cmd /c "`"$svc`" remove >nul 2>&1"
+    cmd /c "`"$rete`" remove >nul 2>&1"
+    $global:LASTEXITCODE = 0
+}
+
 function Rimuovi {
     $uscitaSvc = & $svc remove 2>&1 | Out-String
     $codiceSvc = Codice-Nativo
@@ -76,7 +83,7 @@ $errore = $null
 $completa = $false
 
 try {
-    Rimuovi
+    Pulisci-Prima
     & $svc install
     if ((Codice-Nativo) -ne 0) { throw "install servizio" }
     & $rete install
@@ -268,7 +275,11 @@ public class ClicSim {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string t);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
-  [DllImport("user32.dll")] public static extern uint SendInput(uint n, INPUT[] i, int s);
+  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
+  [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint f);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X; public int Y; }
+  [DllImport("user32.dll", SetLastError=true)] public static extern uint SendInput(uint n, INPUT[] i, int s);
   [DllImport("kernel32.dll", SetLastError=true)] public static extern IntPtr OpenProcess(uint a, bool b, uint c);
   [DllImport("kernel32.dll")] public static extern uint WaitForSingleObject(IntPtr h, uint ms);
   [DllImport("kernel32.dll")] public static extern bool GetExitCodeProcess(IntPtr h, out uint code);
@@ -313,7 +324,17 @@ public class ClicSim {
     $up = New-Object ClicSim+INPUT
     $up.type = 0
     $up.mi.dwFlags = 0x0004
-    [void][ClicSim]::SendInput(3, @($mv, $dn, $up), [Runtime.InteropServices.Marshal]::SizeOf([type][ClicSim+INPUT]))
+    $punto = New-Object ClicSim+POINT
+    $punto.X = $x
+    $punto.Y = $y
+    $sopra = [ClicSim]::GetAncestor([ClicSim]::WindowFromPoint($punto), 2)
+    $classe = New-Object System.Text.StringBuilder 256
+    [void][ClicSim]::GetClassName($sopra, $classe, 256)
+    Write-Host "Punto $x,$y schermo ${w}x${h} rettangolo $($rect.L),$($rect.T),$($rect.R),$($rect.B) finestra sopra: $classe"
+    if ($sopra -ne $hwnd) { throw "Consenti e coperta da un'altra finestra: $classe" }
+    $inviati = [ClicSim]::SendInput(3, @($mv, $dn, $up), [Runtime.InteropServices.Marshal]::SizeOf([type][ClicSim+INPUT]))
+    Write-Host "Eventi inviati: $inviati"
+    if ($inviati -ne 3) { throw "SendInput: inviati $inviati eventi su 3" }
     $attesa = [ClicSim]::WaitForSingleObject($hpClick, 15000)
     $codiceUscita = [uint32]259
     [void][ClicSim]::GetExitCodeProcess($hpClick, [ref]$codiceUscita)
