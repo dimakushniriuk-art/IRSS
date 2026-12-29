@@ -4,49 +4,65 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      gruppo:
+        description: Gruppo di prove
+        required: true
+        default: check
+        type: choice
+        options:
+          - check
+          - servizi
+          - telefono
+          - traduzione
+          - pacchetto
+          - completo
 permissions:
   contents: read
 # Un nuovo invio alla stessa pull request ferma il controllo precedente.
 # Su main ogni controllo arriva in fondo.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   DEV_FEATURES: ters-industry-ca-tool/sim-usb,ters-industry-client/sim-usb,ters-industry-server/sim-usb,ters-industry-technician/sim-usb,ters-industry-rete/sim-usb
 jobs:
-  cambiamenti:
-    # Con soli documenti non servono le prove del codice. Nel dubbio partono.
+  # Push su una richiesta: solo formato, PIN, nome e documentazione.
+  leggeri:
+    if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    outputs:
-      codice: ${{ steps.confronto.outputs.codice }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - id: confronto
-        shell: bash
-        env:
-          EVENTO: ${{ github.event_name }}
-          BASE_PR: ${{ github.event.pull_request.base.sha }}
-          PRIMA: ${{ github.event.before }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Formato
         run: |
-          codice=true
-          case "$EVENTO" in
-            pull_request) da="$BASE_PR...HEAD" ;;
-            push) da="$PRIMA..HEAD" ;;
-            *) da="" ;;
-          esac
-          if [ -n "$da" ] && elenco=$(git diff --no-renames --name-only "$da") && [ -n "$elenco" ]; then
-            if ! grep -qvE '^(docs/|documentazione/|[^/]+\.md$|LICENSE$)' <<< "$elenco"; then
-              codice=false
-            fi
+          rustup toolchain install 1.97.0 --profile minimal --component rustfmt
+          rustup default 1.97.0
+          cargo fmt --all --check
+      - name: Controlla che non torni un PIN fisso
+        run: |
+          python scripts/controlla-pin.py --prova
+          python scripts/controlla-pin.py
+      - name: Controlla il nome TERS Industry
+        run: python scripts/controlla-nome.py
+      - name: Controlla la documentazione delle funzioni
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git fetch origin "${{ github.base_ref }}"
+            python scripts/documentazione.py --controlla --base "origin/${{ github.base_ref }}"
+          else
+            python scripts/documentazione.py --controlla
           fi
-          echo "codice=$codice" | tee -a "$GITHUB_OUTPUT"
   check:
-    needs: cambiamenti
-    if: needs.cambiamenti.outputs.codice == 'true'
-    # Per ora: solo Windows, per poter provare il pacchetto.
+    if: >
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.gruppo == 'check' || inputs.gruppo == 'completo'))
     runs-on: windows-latest
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
@@ -95,9 +111,10 @@ jobs:
             fi
           done
   servizi:
-    # Servizi Windows veri, in parallelo a check: l'esito arriva in pochi minuti.
-    needs: cambiamenti
-    if: needs.cambiamenti.outputs.codice == 'true'
+    # Un gruppo fallito non ferma gli altri: nessun needs verso check.
+    if: >
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.gruppo == 'servizi' || inputs.gruppo == 'completo'))
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -107,8 +124,10 @@ jobs:
         shell: powershell
         run: powershell -File scripts/ci-servizi-windows.ps1
   traduzione:
-    # Modelli OPUS-MT veri: servono al pacchetto Windows e alla prova di traduzione.
-    needs: check
+    # Solo a mano, gruppo traduzione. Non entra in completo.
+    if: >
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.gruppo == 'traduzione')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -135,13 +154,15 @@ jobs:
           path: modelli-traduzione
           retention-days: 14
   telefono:
-    # Video e audio dal cellulare: browser veri attraverso il centralino.
-    needs: check
+    if: >
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.gruppo == 'telefono' || inputs.gruppo == 'completo'))
     strategy:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]
     runs-on: ubuntu-latest
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -156,11 +177,12 @@ jobs:
           BROWSER: ${{ matrix.browser }}
         run: scripts/prova-telefono.sh
   pacchetto-prova-windows:
-    # Programmi di prova per Windows (simulazione delle chiavi, solo sviluppo).
-    # Sulle pull request non parte: usa circa metà del tempo Windows.
-    needs: [check, servizi, traduzione]
-    if: github.event_name != 'pull_request'
+    # Programmi di prova per Windows. Senza traduzione: i modelli restano facoltativi.
+    if: >
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.gruppo == 'pacchetto' || inputs.gruppo == 'completo'))
     runs-on: windows-latest
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - name: Compila solo i programmi del pacchetto
@@ -181,10 +203,6 @@ jobs:
           $err = $null
           [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\pin-prova.ps1", [ref]$null, [ref]$err) | Out-Null
           if ($err) { $err | Out-String | Write-Host; exit 1 }
-      - uses: actions/download-artifact@v4
-        with:
-          name: modelli-traduzione
-          path: modelli-traduzione
       - name: Prepara il pacchetto
         shell: pwsh
         run: |
@@ -192,8 +210,9 @@ jobs:
           Copy-Item target\prova\ters-industry-server.exe, target\prova\ters-industry-client.exe, target\prova\ters-industry-technician.exe, target\prova\ters-industry-ca-tool.exe pacchetto\
           Copy-Item scripts\configura-chiavetta.ps1, scripts\aggiorna.ps1, scripts\pin-prova.ps1, scripts\AVVIA-SERVER.bat, scripts\PREPARA-CHIAVETTE.bat, scripts\AGGIORNA.bat pacchetto\
           Copy-Item scripts\LEGGIMI-pacchetto.txt pacchetto\LEGGIMI.txt
-          Copy-Item modelli-traduzione pacchetto\modelli-traduzione -Recurse
-          if (-not (Test-Path pacchetto\modelli-traduzione\PACCHETTO.sha256)) { throw "manca PACCHETTO.sha256 dei modelli" }
+          if (Test-Path modelli-traduzione\PACCHETTO.sha256) {
+            Copy-Item modelli-traduzione pacchetto\modelli-traduzione -Recurse
+          }
           $attesi = @(
             "ters-industry-server.exe", "ters-industry-client.exe", "ters-industry-technician.exe", "ters-industry-ca-tool.exe",
             "configura-chiavetta.ps1", "aggiorna.ps1", "pin-prova.ps1", "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "LEGGIMI.txt"
@@ -216,7 +235,7 @@ jobs:
           foreach ($f in "TERS-INDUSTRY-SIM\machine.cert", "TERS Industry\ters-industry-client.exe", "TERS Industry\AVVIA-CLIENTE.bat", "TERS Industry\licenza\server.der", "TERS Industry\licenza\radice.anchor") {
             if (-not (Test-Path "$env:RUNNER_TEMP\completa-cliente\$f")) { throw "manca $f sulla chiavetta cliente completa" }
           }
-          foreach ($f in "TERS-INDUSTRY-SIM\technician.cert", "TERS Industry\ters-industry-technician.exe", "TERS Industry\AVVIA-TECNICO.bat", "TERS Industry\licenza\server.der", "TERS Industry\licenza\radice.anchor", "TERS Industry\modelli-traduzione\PACCHETTO.sha256") {
+          foreach ($f in "TERS-INDUSTRY-SIM\technician.cert", "TERS Industry\ters-industry-technician.exe", "TERS Industry\AVVIA-TECNICO.bat", "TERS Industry\licenza\server.der", "TERS Industry\licenza\radice.anchor") {
             if (-not (Test-Path "$env:RUNNER_TEMP\completa-tecnico\$f")) { throw "manca $f sulla chiavetta tecnico completa" }
           }
           if (Test-Path "$env:RUNNER_TEMP\completa-tecnico\TERS Industry\ters-industry-server.exe") { throw "il centralino non deve stare sulla chiavetta del tecnico" }
@@ -270,33 +289,8 @@ jobs:
           $dirs = @(Get-ChildItem pacchetto -Directory | ForEach-Object { $_.Name })
           $dirsExtra = $dirs | Where-Object { $_ -ne "modelli-traduzione" }
           if ($extra -or $dirsExtra) { throw "nel pacchetto restano file della prova: extra=$extra dirs=$dirsExtra" }
-          if ($dirs -notcontains "modelli-traduzione") { throw "manca modelli-traduzione nel pacchetto" }
       - uses: actions/upload-artifact@v4
         with:
           name: ters-industry-prova-windows
           path: pacchetto
           retention-days: 14
-  documentazione:
-    # Cartelle, schermate e impronte dei sorgenti devono restare allineate.
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Controlla che non torni un PIN fisso
-        run: |
-          python scripts/controlla-pin.py --prova
-          python scripts/controlla-pin.py
-      - name: Controlla il nome TERS Industry
-        run: python scripts/controlla-nome.py
-      - name: Controlla la documentazione delle funzioni
-        run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            git fetch origin "${{ github.base_ref }}"
-            python scripts/documentazione.py --controlla --base "origin/${{ github.base_ref }}"
-          else
-            python scripts/documentazione.py --controlla
-          fi
