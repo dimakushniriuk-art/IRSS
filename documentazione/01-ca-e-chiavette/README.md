@@ -24,6 +24,8 @@ Togliere la chiavetta del cliente chiude la sessione in circa un secondo.
 
 La chiave della macchina prova la presenza, apre il programma del cliente e firma Consenti. La master dello stesso cliente può fare gli stessi compiti sulla macchina. La chiave del tecnico prova la presenza, apre il programma del tecnico e firma Collegati. Una chiave non fa il compito dell’altra: il certificato del tecnico non apre il cliente, e il certificato della macchina non apre il tecnico.
 
+Dopo un rinnovo il certificato vecchio resta valido per 7 giorni. Poi la postazione lo mette nell’elenco di revoca e vale solo il nuovo.
+
 ## Schermate
 
 Comandi di `ters-industry-ca-tool`:

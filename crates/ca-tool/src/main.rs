@@ -13,8 +13,10 @@ const CA_KEY: &str = "ca-dev.key";
 const MADRE_KEY: &str = "madre.key";
 const ANCHOR: &str = "radice.anchor";
 const REVOKED: &str = "revocati.txt";
+const SOSTITUITI: &str = "sostituiti.txt";
 const CRL: &str = "revoche.crl";
 const CRL_DAYS: u64 = 7;
+const OVERLAP_DAYS: u64 = 7;
 const DAY: u64 = 86_400;
 
 const HELP: &str = "ters-industry-ca-tool: CA TERS Industry di sviluppo
@@ -259,9 +261,74 @@ fn write_crl(dir: &Path, ca: &SoftKey) -> Result<(), String> {
     write_whole(&dir.join(CRL), &crl.to_bytes().map_err(|e| e.to_string())?)
 }
 
+/// Dopo il periodo di sovrapposizione il certificato vecchio entra nell'elenco di revoca.
+fn chiudi_sostituiti(dir: &Path, ca: &SoftKey) -> Result<(), String> {
+    let now = now()?;
+    let text = match std::fs::read_to_string(dir.join(SOSTITUITI)) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(format!("{SOSTITUITI} non leggibile: {e}")),
+    };
+    let mut keep = String::new();
+    let mut closed = false;
+    let mut revoked = revoked_text(dir)?;
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let Some((serial, until)) = line.split_once(' ') else {
+            return Err(format!("{SOSTITUITI}: riga non valida"));
+        };
+        parse_serial(serial)?;
+        let until: u64 = until
+            .parse()
+            .map_err(|_| format!("{SOSTITUITI}: scadenza non valida"))?;
+        if now > until {
+            if !revoked.is_empty() && !revoked.ends_with('\n') {
+                revoked.push('\n');
+            }
+            revoked.push_str(serial);
+            revoked.push('\n');
+            closed = true;
+        } else {
+            keep.push_str(serial);
+            keep.push(' ');
+            keep.push_str(&until.to_string());
+            keep.push('\n');
+        }
+    }
+    write_whole(&dir.join(SOSTITUITI), keep.as_bytes())?;
+    if closed {
+        write_whole(&dir.join(REVOKED), revoked.as_bytes())?;
+        write_crl(dir, ca)?;
+    }
+    Ok(())
+}
+
+fn registra_sostituito(dir: &Path, serial: &[u8; 16]) -> Result<(), String> {
+    let until = now()?
+        .checked_add(OVERLAP_DAYS * DAY)
+        .ok_or("sovrapposizione non valida")?;
+    let mut text = match std::fs::read_to_string(dir.join(SOSTITUITI)) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(format!("{SOSTITUITI} non leggibile: {e}")),
+    };
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text.push_str(&hex(serial));
+    text.push(' ');
+    text.push_str(&until.to_string());
+    text.push('\n');
+    write_whole(&dir.join(SOSTITUITI), text.as_bytes())
+}
+
 fn revoke(args: &[String]) -> Result<(), String> {
     let dir = PathBuf::from(req(args, "--ca")?);
     let ca = load_ca(&dir)?;
+    chiudi_sostituiti(&dir, &ca)?;
     if let Some(s) = opt(args, "--seriale") {
         parse_serial(&s)?;
         let mut text = revoked_text(&dir)?;
@@ -395,6 +462,7 @@ mod sim {
             issuer: [0; 8],
         };
         let serial = body.serial;
+        chiudi_sostituiti(&dir, &ca)?;
         let cert = Certificate::issue(body, &ca).map_err(|e| e.to_string())?;
         let (path, what) = match kind {
             CertKind::Machine => (key.cert_path(), "macchina"),
@@ -510,7 +578,16 @@ mod sim {
         let usb = PathBuf::from(req(args, "--usb")?);
         let key = SimUsbKey::open_without_pin(&usb).map_err(|e| e.to_string())?;
         let dir = PathBuf::from(req(args, "--ca")?);
-        let (kind, body) = read_any_cert(&dir, &load_madre(&dir)?, &key)?;
+        let madre = load_madre(&dir)?;
+        let (kind, body) = read_any_cert(&dir, &madre, &key)?;
+        let old_serial = body.serial;
+        let old_path = match kind {
+            CertKind::Machine => key.cert_path(),
+            CertKind::Master => key.master_cert_path(),
+            CertKind::Technician => key.tech_cert_path(),
+            CertKind::Administrator => key.admin_cert_path(),
+        };
+        let old_bytes = std::fs::read(&old_path).map_err(|e| e.to_string())?;
         let days = opt(args, "--giorni").unwrap_or_else(|| {
             if kind == CertKind::Machine || kind == CertKind::Master {
                 "365".into()
@@ -525,7 +602,7 @@ mod sim {
         }
         forwarded.push("--persona".into());
         forwarded.push(body.person_id.clone());
-        match kind {
+        let issued = match kind {
             CertKind::Machine => {
                 forwarded.push("--macchina".into());
                 forwarded.push(body.subject);
@@ -554,7 +631,15 @@ mod sim {
                 forwarded.push(body.subject);
                 issue_admin(&forwarded)
             }
-        }
+        };
+        issued?;
+        let prev = old_path.with_extension("prev.cert");
+        std::fs::write(&prev, old_bytes).map_err(|e| e.to_string())?;
+        registra_sostituito(&dir, &old_serial)?;
+        println!(
+            "Certificato precedente tenuto per {OVERLAP_DAYS} giorni, poi vale solo il nuovo."
+        );
+        Ok(())
     }
 
     pub fn spare(args: &[String]) -> Result<(), String> {
@@ -1007,6 +1092,62 @@ mod prove {
         assert_eq!(prima.customers, dopo.customers);
         b.run(&b.riserva()).unwrap();
         assert!(b.chiave("USB2").tech_cert_path().exists());
+    }
+
+    #[test]
+    fn rinnovo_tiene_il_vecchio_poi_vale_solo_il_nuovo() {
+        let b = Banco::new("overlap");
+        b.chiavetta("USB");
+        b.run(&b.emetti()).unwrap();
+        let old_bytes = std::fs::read(b.chiave("USB").tech_cert_path()).unwrap();
+        let old = Certificate::from_bytes(&old_bytes).unwrap();
+        b.run(&b.rinnova()).unwrap();
+        let prev = b.chiave("USB").tech_cert_path().with_extension("prev.cert");
+        assert!(prev.is_file());
+        let ca = super::load_ca(&b.dir.join("CA")).unwrap();
+        let anchor = TrustAnchor::new(Env::Dev, &ca.public_key());
+        let crl = RevocationList::from_bytes(
+            &std::fs::read(b.dir.join("CA").join("revoche.crl")).unwrap(),
+        )
+        .unwrap();
+        let now = super::now().unwrap();
+        old.verify(
+            &anchor,
+            ters_industry_proto::CertKind::Technician,
+            &crl,
+            now,
+        )
+        .unwrap();
+        let serial = hex(&old.peek().unwrap().serial);
+        std::fs::write(
+            b.dir.join("CA").join("sostituiti.txt"),
+            format!("{serial} 1\n"),
+        )
+        .unwrap();
+        b.run("revoca --ca CA").unwrap();
+        let crl = RevocationList::from_bytes(
+            &std::fs::read(b.dir.join("CA").join("revoche.crl")).unwrap(),
+        )
+        .unwrap();
+        assert!(
+            old.verify(
+                &anchor,
+                ters_industry_proto::CertKind::Technician,
+                &crl,
+                now
+            )
+            .is_err()
+        );
+        let new =
+            Certificate::from_bytes(&std::fs::read(b.chiave("USB").tech_cert_path()).unwrap())
+                .unwrap();
+        new.verify(
+            &anchor,
+            ters_industry_proto::CertKind::Technician,
+            &crl,
+            now,
+        )
+        .unwrap();
     }
 
     /// Il titolare scrive sulla chiavetta un certificato con più clienti, firmato

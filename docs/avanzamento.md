@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **I22, I23**
-Punto in corso: **I31**
-Prossima azione precisa: regola chiara quando certificato vecchio e nuovo esistono insieme.
+Ultimo punto finito: **I31**
+Punto in corso: **I33, I34**
+Prossima azione precisa: smarrimento senza la chiave originale; chiave di riserva della macchina.
 
 Niente segreti in questo file.
 
@@ -51,7 +51,7 @@ Niente segreti in questo file.
 | I14, I15, I26 | fatto | | `senza_chiave_madre_non_si_aggiunge`; `con_chiave_madre_si_aggiunge`; `chiave_madre_diversa_non_aggiunge`; `revoca_non_chiede_la_chiave_madre`; `pin_rifiutato_fuori_dalla_postazione_madre`; `server_non_crea_la_ca`; `server_non_tiene_la_chiave_madre` | Aggiungere una chiave richiede la chiave madre. La revoca no. Il server non crea la CA e non tiene la chiave madre. Nessun PIN sui comandi |
 | I18 | fatto | | `emissione_completa_solo_dopo_prova`; `prova_rifiuta_certificato_di_un_altra_chiave` | Dopo la scrittura si verifica il certificato e si chiede una firma di presenza. Se la prova fallisce, il certificato si toglie |
 | I22, I23 | fatto | | `compiti_macchina_e_tecnico_separati`; `controllo_avvio_con_certificato` | Macchina e master: presenza, apertura cliente, Consenti. Tecnico: presenza, apertura, Collegati. Il compito dell’altra chiave si rifiuta |
-| I31 | da fare | | | |
+| I31 | fatto | | `rinnovo_tiene_il_vecchio_poi_vale_solo_il_nuovo` | Dopo il rinnovo il vecchio resta 7 giorni. Poi entra in revoca e vale solo il nuovo |
 | I33, I34 | da fare | | | |
 | I35 | da fare | | | |
 | I36, I37, I38 | da fare | | | |
