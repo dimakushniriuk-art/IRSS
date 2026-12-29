@@ -2,21 +2,21 @@
 
 `ters-industry-servizio` è un servizio SYSTEM in sessione 0, senza rete e senza cattura. `ters-industry-rete` è un servizio dedicato con account `NT SERVICE\ters-industry-rete`. Si collega al centralino, verifica il tecnico e apre il canale cifrato da PC a PC. La chat passa dal tubo separato. Schermo, comandi e aiuti restano spenti fino al blocco 3.
 
-I tubi accettano i comandi solo da SYSTEM e da `NT SERVICE\ters-industry-rete`. Il SID della rete è quello vero (`S-1-5-80-…`). Prima istanza esclusiva, connessioni remote rifiutate. L’identità di chi si collega si legge dal token Windows. Il client limita l’impersonazione. Il programma del cliente può chiedere solo «ferma». La chat verso il cliente va su un tubo separato, solo testo, senza comandi. `unsafe` sta solo in `ters-industry-sessione-nt`.
+I tubi accettano i comandi solo da SYSTEM e da `NT SERVICE\ters-industry-rete`. Il SID della rete è quello vero (`S-1-5-80-…`). Più istanze, lettura con scadenza di un secondo, connessioni remote rifiutate. L’identità di chi si collega si legge dal token impersonato sul tubo. Il programma del cliente può chiedere solo «ferma». La chat verso il cliente va su un tubo separato, solo testo, senza comandi. Con servizio verificato il codice creato dalla rete arriva alla finestra del cliente su quel tubo. `unsafe` sta solo in `ters-industry-sessione-nt`.
 
-`install` rifiuta se l’eseguibile non è in Program Files, o se il file o la cartella sono scrivibili da utenti normali. Vale per il servizio e per la rete.
+`install` rifiuta se l’eseguibile non è in Program Files, o se il file o la cartella sono scrivibili da qualcuno diverso da SYSTEM, Administrators e TrustedInstaller. Vale per il servizio e per la rete.
 
-Dopo la verifica, `ters-industry-rete` chiede Consenti al servizio. Il servizio apre una finestra vera nella sessione dell’utente, con token alto se Windows lo dà. Chiave, integrità e origine del clic le legge il sistema: USB sul disco, token del processo, hook mouse e extra del messaggio. Il tocco si riconosce dalla firma `0xFF515700`. Un clic iniettato si rifiuta, salvo tocco.
+Dopo la verifica, `ters-industry-rete` chiede Consenti al servizio. Il servizio apre la finestra nella sessione dell’utente, con il token dell’utente portato a integrità alta, senza privilegi di amministratore. Senza quel token il processo resta medio e il consenso è negato. L’origine del clic o del tasto si legge con `GetCurrentInputMessageSource`. Un’origine non hardware si rifiuta. La richiesta scade dopo 60 secondi. Uno stop durante l’attesa vince.
 
-Chiave tolta, combinazione, End e «Ferma» del cliente chiudono rete e finestra Consenti. Il servizio torna inerte. Se un tubo non si crea più, o se la rete cade dopo essere partita, si torna inerti.
+Il servizio guida le fasi Inerte, VerificaTecnico e ConsensoCompleto. Consenti vale solo in VerificaTecnico. Chiave tolta e «Ferma» del cliente chiudono rete e finestra e riportano a Inerte. Dopo uno stop si può ricominciare.
 
-Senza servizio installato il programma del cliente resta quello del blocco 1. Se il servizio è installato ma non risponde, niente accesso completo. Il pacchetto di prova non installa i servizi. I passi elevate, Winlogon, Ctrl+Alt+Canc, riavvio e installatore restano fuori da questo blocco.
+Senza servizio installato il programma del cliente resta quello del blocco 1. Se il servizio è installato ma non risponde, niente accesso completo. In sviluppo `key.cbor` vale anche senza la feature `sim-usb`. In rilascio la presenza simulata non esiste. Il pacchetto di prova non installa i servizi. I passi elevate, Winlogon, Ctrl+Alt+Canc, riavvio e installatore restano fuori da questo blocco.
 
-Prove automatiche: identità rifiutata, token del client, prima istanza esclusiva, inerte, nome del tecnico sostituito dal server, firma di altra sessione/codice/ruolo e firma ripetuta rifiutate, collegamento con chiavi simulate (verifica, canale, chat sul tubo, stop), Consenti senza USB o con clic iniettato, `install` fuori da Program Files. Prove sul PC di Dima: collaudo C1E.1–C1E.8.
+Prove automatiche: identità dal token del tubo, più istanze, client muto, nome del tecnico e codice locale, collegamento con chiavi simulate, Consenti senza USB o con origine non hardware, `install` fuori da Program Files. In CI, con servizi installati e utente normale: client muto su Ferma, Consenti a integrità alta, clic simulato rifiutato, chiave tolta, servizio muto. Prove sul PC di Dima: collaudo C1E.1–C1E.8.
 
 ## Schermate
 
-La finestra Consenti (Allow / Deny, nome dal certificato) si apre dal servizio. In CI il desktop può non permettere il clic vero: resta il collaudo C1E.6. L’installazione reale dei servizi resta da collaudare.
+La finestra Consenti (Allow / Deny, nome dal certificato) si apre dal servizio. Il clic vero resta il collaudo C1E.6.
 
 ![Nessuna finestra nuova](nessuna-finestra.png)
 
@@ -26,7 +26,7 @@ La finestra Consenti (Allow / Deny, nome dal certificato) si apre dal servizio. 
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `1c3f60b3117c24eba209d49aeae6b5f626d1ab2e9c6434454ba281ddd7a7b1fb`
+- Impronta dei sorgenti: `82a338ec077a26e9df442d9b145cd35afd2c3ddcd1db187213e7e519ced841e8`
 - Sorgenti: `crates/servizio`, `crates/rete`, `crates/sessione-nt`
 - Programmi: `ters-industry-servizio`, `ters-industry-rete`
 
