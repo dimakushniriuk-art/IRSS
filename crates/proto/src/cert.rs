@@ -146,8 +146,11 @@ pub struct CertBody {
     pub kind: CertKind,
     /// Numero di serie casuale, usato per la revoca.
     pub serial: [u8; 16],
-    /// ID macchina, oppure nome del tecnico.
+    /// ID macchina, oppure nome visibile del tecnico.
     pub subject: String,
+    /// Identificativo stabile della persona, diverso dal nome visibile.
+    #[serde(default)]
+    pub person_id: String,
     /// Cliente proprietario della macchina, oppure ruolo del tecnico.
     pub organization: String,
     /// Clienti che il tecnico può assistere (vuoto per le macchine).
@@ -165,6 +168,23 @@ pub struct CertBody {
     pub issuer: [u8; 8],
 }
 
+impl CertBody {
+    /// Persona, dispositivo e certificato devono essere tre cose distinte.
+    /// Il nome visibile non è l'identificativo.
+    pub fn check_identity(&self) -> Result<(), ProtoError> {
+        if self.person_id.is_empty()
+            || self.key_serial.is_empty()
+            || self.subject.is_empty()
+            || self.person_id == self.subject
+            || self.person_id == self.key_serial
+            || self.serial == [0; 16]
+        {
+            return Err(ProtoError::BadIdentity);
+        }
+        Ok(())
+    }
+}
+
 /// Certificato firmato dalla CA.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Certificate(Signed);
@@ -173,6 +193,7 @@ impl Certificate {
     /// La CA firma il certificato. Il campo `issuer` viene impostato qui.
     pub fn issue(mut body: CertBody, ca: &dyn Signer) -> Result<Self, ProtoError> {
         body.issuer = ca.public_key().key_id();
+        body.check_identity()?;
         Ok(Certificate(Signed::seal(&body, Domain::Certificate, ca)?))
     }
 
@@ -202,6 +223,7 @@ impl Certificate {
         if body.kind != kind {
             return Err(ProtoError::WrongKind);
         }
+        body.check_identity()?;
         if now < body.not_before || now > body.not_after {
             return Err(ProtoError::CertExpired);
         }

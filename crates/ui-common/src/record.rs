@@ -340,6 +340,7 @@ mod tests {
                 kind: CertKind::Technician,
                 serial: [1; 16],
                 subject: "Mario Rossi".into(),
+                person_id: "prs-mario-rossi".into(),
                 organization: "TERS Industry".into(),
                 customers: vec![],
                 key_serial: "SIM".into(),

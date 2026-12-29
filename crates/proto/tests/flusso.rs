@@ -22,6 +22,7 @@ fn corpo(env: Env, kind: CertKind, key: &SoftKey) -> CertBody {
         kind,
         serial: [7; 16],
         subject: "MAC-0001".into(),
+        person_id: "prs-mac-0001".into(),
         organization: "Cliente Srl".into(),
         customers: vec![],
         key_serial: "SIM-1".into(),
@@ -226,6 +227,27 @@ fn certificato_di_sviluppo_rifiutato_in_produzione() {
             found: Env::Dev,
             expected: Env::Prod
         })
+    );
+}
+
+#[test]
+fn persona_dispositivo_e_certificato_sono_distinti() {
+    let m = mondo();
+    let body = m.cert.peek().unwrap();
+    assert_ne!(body.person_id, body.subject);
+    assert_ne!(body.person_id, body.key_serial);
+    assert_ne!(body.serial, [0; 16]);
+    let mut same_name = corpo(Env::Dev, CertKind::Machine, &m.cliente);
+    same_name.person_id = same_name.subject.clone();
+    assert_eq!(
+        Certificate::issue(same_name, &m.ca),
+        Err(ProtoError::BadIdentity)
+    );
+    let mut no_person = corpo(Env::Dev, CertKind::Machine, &m.cliente);
+    no_person.person_id.clear();
+    assert_eq!(
+        Certificate::issue(no_person, &m.ca),
+        Err(ProtoError::BadIdentity)
     );
 }
 

@@ -335,12 +335,20 @@ mod sim {
             .transpose()?
             .unwrap_or(default_days);
         let now = now()?;
+        let person_id = if let Some(p) = opt(args, "--persona") {
+            p
+        } else {
+            let mut raw = [0u8; 16];
+            ters_industry_core_crypto::random_bytes(&mut raw).map_err(|e| e.to_string())?;
+            format!("prs-{}", hex(&raw))
+        };
         let body = CertBody {
             v: FORMAT_VERSION,
             env: Env::Dev,
             kind,
             serial: ters_industry_core_crypto::random_nonce().map_err(|e| e.to_string())?,
             subject,
+            person_id,
             organization,
             customers,
             key_serial: key.serial().to_owned(),
@@ -426,6 +434,8 @@ mod sim {
             forwarded.push("--giorni".into());
             forwarded.push(days);
         }
+        forwarded.push("--persona".into());
+        forwarded.push(body.person_id.clone());
         match kind {
             CertKind::Machine => {
                 forwarded.push("--macchina".into());
@@ -475,6 +485,8 @@ mod sim {
             forwarded.push("--giorni".into());
             forwarded.push(d);
         }
+        forwarded.push("--persona".into());
+        forwarded.push(body.person_id.clone());
         match kind {
             CertKind::Machine => {
                 forwarded.push("--macchina".into());
@@ -989,5 +1001,21 @@ mod prove {
         );
         let prod = TrustAnchor::new(Env::Prod, &SoftKey::generate().unwrap().public_key());
         assert!(radice_da_bytes(&prod.to_bytes().unwrap()).is_err());
+    }
+
+    #[test]
+    fn rinnovo_tiene_la_persona_e_cambia_il_certificato() {
+        let b = Banco::new("persona");
+        b.chiavetta("USB");
+        b.run(&b.emetti()).unwrap();
+        let first = b.tecnico();
+        assert_ne!(first.person_id, first.subject);
+        assert_ne!(first.person_id, first.key_serial);
+        b.run(&b.rinnova()).unwrap();
+        let second = b.tecnico();
+        assert_eq!(second.person_id, first.person_id);
+        assert_eq!(second.subject, first.subject);
+        assert_ne!(second.serial, first.serial);
+        assert_eq!(second.key_serial, first.key_serial);
     }
 }

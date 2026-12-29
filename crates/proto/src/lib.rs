@@ -77,6 +77,9 @@ pub enum ProtoError {
     /// Certificato revocato.
     #[error("certificate revoked")]
     Revoked,
+    /// Persona, dispositivo e certificato non sono distinti, o manca l'identificativo.
+    #[error("person, device and certificate must be distinct")]
+    BadIdentity,
     /// Elenco di revoca troppo vecchio.
     #[error("revocation list expired: an updated list is required")]
     StaleRevocationList,

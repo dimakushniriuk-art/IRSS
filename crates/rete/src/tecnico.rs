@@ -115,6 +115,7 @@ mod tests {
             kind,
             serial: [3; 16],
             subject: nome.into(),
+            person_id: "prs-stabile".into(),
             organization: "Lab".into(),
             customers: vec!["Cliente".into()],
             key_serial: "SIM-T".into(),

@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **T03, I21**
-Punto in corso: **I01, I29**
-Prossima azione precisa: identificativo stabile diverso dal nome visibile; persona, dispositivo e certificato restano tre cose distinte.
+Ultimo punto finito: **I01, I29**
+Punto in corso: **I14, I15, I26**
+Prossima azione precisa: la chiave madre si usa solo per aggiungere chiavi; il server non può crearne una.
 
 Niente segreti in questo file.
 
@@ -47,7 +47,7 @@ Niente segreti in questo file.
 | 4.2 | pronto, da provare con chiave vera | | `piv_senza_hardware_rifiuta`; `piv_presenza_e_approvazione_rifiutano_senza_chiave`; rilascio cliente senza `sim-usb` esce con messaggio TERS Industry | Interfaccia PIV P-256 senza PIN e senza marca. Presenza senza tocco, approvazione con tocco. Chiave vera: serve Dima |
 | C05, T04 | fatto | | `elenco_bloccati_si_aggiorna_e_il_vecchio_si_rifiuta`; `avviso_elenco_mostra_da_quando`; 49 prove cliente; 31 prove tecnico | Elenco riletto a programma aperto. Copia più vecchia, non firmata o di altra CA rifiutata. Se non si aggiorna, la finestra dice da quando |
 | T03, I21 | fatto | | `radice_di_laboratorio_rifiutata_in_produzione`; `laboratorio_accetta_dev_e_produzione_lo_rifiuta`; `produzione_non_crea_ca_di_laboratorio`; rilascio `ca-tool init --dev` esce con messaggio TERS Industry | Laboratorio e produzione separati. In produzione: radice, certificati, chiavi e programmi di prova rifiutati. Il centralino di rilascio non crea la CA di laboratorio |
-| I01, I29 | da fare | | | |
+| I01, I29 | fatto | | `persona_dispositivo_e_certificato_sono_distinti`; `rinnovo_tiene_la_persona_e_cambia_il_certificato`; 19 prove proto; 9 prove ca-tool | `person_id` stabile, diverso dal nome visibile. Persona, seriale chiave e seriale certificato sono distinti. Il rinnovo tiene la persona e cambia il certificato |
 | I14, I15, I26 | da fare | | | |
 | I18 | da fare | | | |
 | I22, I23 | da fare | | | |

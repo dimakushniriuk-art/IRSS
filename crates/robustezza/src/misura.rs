@@ -41,6 +41,7 @@ pub(crate) fn cert(
             kind,
             serial: [serial; 16],
             subject: subject.into(),
+            person_id: "prs-stabile".into(),
             organization: "Cliente Srl".into(),
             customers: vec!["Cliente Srl".into()],
             key_serial: "SIM".into(),

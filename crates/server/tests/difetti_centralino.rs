@@ -43,6 +43,7 @@ fn cert(ca: &SoftKey, kind: CertKind, key: &SoftKey, subject: &str, serial: u8) 
             kind,
             serial: [serial; 16],
             subject: subject.into(),
+            person_id: "prs-stabile".into(),
             organization: if tecnico { "Tecnico" } else { "Cliente Srl" }.into(),
             customers: if tecnico {
                 vec!["Cliente Srl".into()]

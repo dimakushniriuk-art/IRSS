@@ -31,6 +31,7 @@ fn cert(ca: &SoftKey, spec: CertSpec<'_>) -> Certificate {
             kind: spec.kind,
             serial: [spec.serial; 16],
             subject: spec.subject.into(),
+            person_id: "prs-stabile".into(),
             organization: spec.org.into(),
             customers: spec.customers.iter().map(|s| s.to_string()).collect(),
             key_serial: spec.key_serial.into(),

@@ -101,6 +101,7 @@ fn emetti(
             kind,
             serial: [n; 16],
             subject: nome.into(),
+            person_id: "prs-stabile".into(),
             organization: org.into(),
             customers: if kind == CertKind::Technician {
                 vec!["Cliente Prova".into()]

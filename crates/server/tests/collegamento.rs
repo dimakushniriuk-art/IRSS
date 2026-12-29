@@ -39,6 +39,7 @@ fn cert(
             kind,
             serial: [serial; 16],
             subject: subject.into(),
+            person_id: "prs-stabile".into(),
             organization: org.into(),
             customers: vec![],
             key_serial: key_serial.into(),

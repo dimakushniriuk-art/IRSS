@@ -83,6 +83,7 @@ fn emetti(
             kind,
             serial: [n; 16],
             subject: nome.into(),
+            person_id: "prs-stabile".into(),
             organization: org.into(),
             customers: vec![],
             key_serial: key_serial.into(),
