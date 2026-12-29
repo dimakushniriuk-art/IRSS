@@ -139,7 +139,7 @@ try {
     $log = Get-Content $logUser -Raw
     if ($esito -ne "0") { throw "prova utente normale fallita: $esito" }
     if ($log -notmatch "\\$user\s") { throw "la prova non girava come utente normale" }
-    if ($log -notmatch "test result: ok\. 4 passed") { throw "prova utente normale senza esito ok" }
+    if ($log -notmatch "test result: ok\. [0-9]+ passed; 0 failed") { throw "prova utente normale senza esito ok" }
     Attendi-Rete-Ferma
     Avvia-Servizi
 

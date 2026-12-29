@@ -10,7 +10,7 @@ Niente segreti in questo file.
 
 | Punto | Stato | Commit | Prova eseguita | Note |
 |---|---|---|---|---|
-| 2D CI servizi | parziale | 1171d4b | CI #224 servizi rossa su `feb1feed` | Consenti a integrità alta; FindWindow non vedeva la finestra. Correzione locale, gruppo `servizi` da rilanciare |
+| 2D CI servizi | parziale | 1171d4b | gruppo `servizi` su `1e6a8c4`: 5 prove utente ok, script cercava ancora `4 passed` | Lo script ora accetta qualsiasi esito `ok` senza fallimenti. Gruppo da rilanciare |
 | 2D C1E.6 clic vero | serve Dima | | | Collaudo sul PC |
 | 2D C1E.3 tocco | serve Dima | | | Se il tocco è marcato iniettato, annotare; non si indebolisce il rifiuto |
 | 0.1 | parziale | a908383 | CI #225 su `94ca7fd`: solo `leggeri` verde; check, servizi, telefono, traduzione, pacchetto saltati | `servizi` a mano: dispatch HTTP 403, da rilanciare |
@@ -84,7 +84,8 @@ Niente segreti in questo file.
 
 | Punto | Errore, prima riga | Causa ipotizzata | Modifica provata | Esito |
 |---|---|---|---|---|
-| 2D CI servizi | finestra Consenti non trovata | PowerShell 5.1 passa `$null` a FindWindow come stringa vuota | Cerca classe `TERSConsenti` e titolo `TERS Industry` | in attesa del gruppo `servizi` |
+| 2D CI servizi | finestra Consenti non trovata | PowerShell 5.1 passa `$null` a FindWindow come stringa vuota | Cerca classe `TERSConsenti` e titolo `TERS Industry` | superato: Consenti trovato |
+| 2D CI servizi | prova utente normale senza esito ok | lo script pretendeva `4 passed`; ora le prove sono 5 | Accetta `ok` con zero fallimenti | da rilanciare |
 
 ## Punti bloccati
 
