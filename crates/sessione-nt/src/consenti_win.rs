@@ -5,11 +5,14 @@ use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{
+    CloseHandle, HANDLE, HLOCAL, HWND, LPARAM, LRESULT, LocalFree, WPARAM,
+};
+use windows::Win32::Security::Authorization::ConvertStringSidToSidW;
 use windows::Win32::Security::{
-    DuplicateTokenEx, GetTokenInformation, SecurityImpersonation, TOKEN_ACCESS_MASK,
-    TOKEN_ADJUST_DEFAULT, TOKEN_ADJUST_SESSIONID, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE,
-    TOKEN_MANDATORY_LABEL, TOKEN_QUERY, TokenIntegrityLevel, TokenLinkedToken,
+    DuplicateTokenEx, GetTokenInformation, PSID, SID_AND_ATTRIBUTES, SecurityImpersonation,
+    SetTokenInformation, TOKEN_ACCESS_MASK, TOKEN_ADJUST_DEFAULT, TOKEN_ADJUST_SESSIONID,
+    TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_MANDATORY_LABEL, TOKEN_QUERY, TokenIntegrityLevel,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::RemoteDesktop::{WTSGetActiveConsoleSessionId, WTSQueryUserToken};
@@ -173,6 +176,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
 
 /// Mostra Consenti nella sessione corrente. Il nome è quello del certificato.
 pub fn mostra_consenti(nome: &str) -> Result<EsitoClick, NtError> {
+    if !integrita_corrente_alta()? {
+        return Ok(EsitoClick {
+            allow: false,
+            iniettato: false,
+            tocco: false,
+        });
+    }
     INIETTATO.store(false, Ordering::SeqCst);
     TOCCO.store(false, Ordering::SeqCst);
     SCELTA.store(0, Ordering::SeqCst);
@@ -285,7 +295,7 @@ pub fn mostra_consenti(nome: &str) -> Result<EsitoClick, NtError> {
     })
 }
 
-fn token_sessione_alta() -> Result<HANDLE, NtError> {
+fn token_sessione_utente() -> Result<HANDLE, NtError> {
     let sessione = {
         // SAFETY: nessuna precondizione.
         unsafe { WTSGetActiveConsoleSessionId() }
@@ -294,23 +304,6 @@ fn token_sessione_alta() -> Result<HANDLE, NtError> {
     // SAFETY: token dell'utente della console; serve SYSTEM.
     unsafe { WTSQueryUserToken(sessione, &mut user) }
         .map_err(|e| NtError::Windows(e.to_string()))?;
-    let mut n = 0u32;
-    let mut linked = HANDLE::default();
-    // SAFETY: TokenLinkedToken, buffer HANDLE.
-    let linked_ok = unsafe {
-        GetTokenInformation(
-            user,
-            TokenLinkedToken,
-            Some((&mut linked as *mut HANDLE).cast()),
-            std::mem::size_of::<HANDLE>() as u32,
-            &mut n,
-        )
-    };
-    let sorgente = if linked_ok.is_ok() && !linked.is_invalid() {
-        linked
-    } else {
-        user
-    };
     let mut primario = HANDLE::default();
     let accesso = TOKEN_ACCESS_MASK(
         TOKEN_ASSIGN_PRIMARY.0
@@ -319,10 +312,10 @@ fn token_sessione_alta() -> Result<HANDLE, NtError> {
             | TOKEN_ADJUST_DEFAULT.0
             | TOKEN_ADJUST_SESSIONID.0,
     );
-    // SAFETY: DuplicateTokenEx sul token utente o collegato.
+    // SAFETY: DuplicateTokenEx sul token dell'utente, senza token collegato di amministratore.
     let dup = unsafe {
         DuplicateTokenEx(
-            sorgente,
+            user,
             accesso,
             None,
             SecurityImpersonation,
@@ -330,20 +323,48 @@ fn token_sessione_alta() -> Result<HANDLE, NtError> {
             &mut primario,
         )
     };
-    // SAFETY: handle aperti sopra.
+    // SAFETY: handle aperto sopra.
     unsafe {
         let _ = CloseHandle(user);
-        if !linked.is_invalid() {
-            let _ = CloseHandle(linked);
-        }
     }
     dup.map_err(|e| NtError::Windows(e.to_string()))?;
+    // Se l'integrità non sale, il processo resta medio e Consenti nega.
+    let _ = imposta_integrita_alta(primario);
     Ok(primario)
 }
 
-/// Avvia `exe consenti --nome` nella sessione utente, con token alto se c'è.
+/// Alza l'integrità a High senza aggiungere privilegi di amministratore.
+fn imposta_integrita_alta(token: HANDLE) -> Result<(), NtError> {
+    let w = wide("S-1-16-12288");
+    let mut sid = PSID::default();
+    // SAFETY: `w` è NUL-terminato; il SID allocato si libera con LocalFree.
+    unsafe { ConvertStringSidToSidW(PCWSTR(w.as_ptr()), &mut sid) }
+        .map_err(|e| NtError::Windows(e.to_string()))?;
+    let label = TOKEN_MANDATORY_LABEL {
+        Label: SID_AND_ATTRIBUTES {
+            Sid: sid,
+            Attributes: 0x20,
+        },
+    };
+    // SAFETY: `label` resta valido per tutta SetTokenInformation; il SID è quello appena allocato.
+    let esito = unsafe {
+        SetTokenInformation(
+            token,
+            TokenIntegrityLevel,
+            (&raw const label).cast(),
+            std::mem::size_of::<TOKEN_MANDATORY_LABEL>() as u32,
+        )
+    };
+    // SAFETY: SID allocato da ConvertStringSidToSidW.
+    unsafe {
+        let _ = LocalFree(Some(HLOCAL(sid.0)));
+    }
+    esito.map_err(|e| NtError::Windows(e.to_string()))
+}
+
+/// Avvia `exe consenti --nome` nella sessione utente, a integrità alta se il sistema lo consente.
 pub fn lancia_consenti_alto(exe: &Path, nome: &str) -> Result<(u32, HANDLE), NtError> {
-    let token = token_sessione_alta()?;
+    let token = token_sessione_utente()?;
     let mut cmd = wide(&format!(
         "\"{}\" consenti --nome \"{}\"",
         exe.display(),
