@@ -91,9 +91,11 @@ try {
     if ((Codice-Nativo) -ne 0) { throw "install servizio" }
     & $rete install
     if ((Codice-Nativo) -ne 0) { throw "install rete" }
-    # L'account della rete esiste solo dopo l'installazione.
+    # L'account virtuale esiste solo dopo l'installazione del servizio.
     icacls $dest /grant "NT SERVICE\ters-industry-rete:(OI)(CI)RX" | Out-Null
     if ((Codice-Nativo) -ne 0) { throw "permessi account rete" }
+    icacls (Join-Path $dest "ters-industry-rete.exe") /grant "NT SERVICE\ters-industry-rete:RX" | Out-Null
+    if ((Codice-Nativo) -ne 0) { throw "permessi eseguibile rete" }
 
     $dati = Join-Path $env:ProgramData "TERS Industry"
     New-Item -ItemType Directory -Force -Path $dati | Out-Null
@@ -202,6 +204,9 @@ try {
     $env:TERS_CI_PERCORSO = "1"
     $percorsoLog = Join-Path $scambio "percorso.txt"
     $percorso = Start-Process -FilePath "cargo" -ArgumentList @("test", "--locked", "-p", "ters-industry-rete", "--features", "sim-usb", "--test", "ci_percorso", "--", "--nocapture") -PassThru -NoNewWindow -RedirectStandardOutput $percorsoLog -RedirectStandardError (Join-Path $scambio "percorso-err.txt")
+    # Senza leggere subito Handle, PowerShell 5.1 perde il codice d'uscita:
+    # ExitCode resta vuoto e una prova riuscita risulta fallita.
+    $null = $percorso.Handle
     for ($i = 0; $i -lt 90; $i++) {
         if (Test-Path (Join-Path $scambio "broker-pronto")) { break }
         if ($percorso.HasExited) { break }
@@ -366,7 +371,7 @@ public class ClicSim {
     $percorso.WaitForExit(60000) | Out-Null
     if (Test-Path $percorsoLog) { Get-Content $percorsoLog -Raw | Write-Host }
     if (Test-Path (Join-Path $scambio "percorso-err.txt")) { Get-Content (Join-Path $scambio "percorso-err.txt") -Raw | Write-Host }
-    if (-not $percorso.HasExited -or $percorso.ExitCode -ne 0) { throw "percorso codice-chat fallito" }
+    if (-not $percorso.HasExited -or $percorso.ExitCode -ne 0) { throw "percorso codice-chat fallito: uscita $($percorso.ExitCode)" }
     $completa = $true
 }
 catch {
