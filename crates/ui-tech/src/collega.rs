@@ -31,6 +31,7 @@ pub struct OpenTech {
 pub fn open_tech(usb: &Path, net: &Net) -> Result<OpenTech, String> {
     let key = SimUsbKey::open_without_pin(usb).map_err(|e| e.to_string())?;
     ters_industry_proto::chiave_di_prova_ammessa(key.is_simulated())?;
+    ters_industry_hwkey_client::presence_check(&key).map_err(|e| e.to_string())?;
     let cert = Certificate::from_bytes(
         &std::fs::read(key.tech_cert_path())
             .map_err(|_| "the technician certificate is missing from the key")?,
@@ -44,6 +45,7 @@ pub fn open_tech(usb: &Path, net: &Net) -> Result<OpenTech, String> {
             server_now(0),
         )
         .map_err(|e| format!("your certificate is not valid: {e}"))?;
+    ters_industry_hwkey_client::duty_ok(body.kind, ters_industry_hwkey_client::KeyDuty::TechOpen)?;
     if body.public_key != Signer::public_key(&key).to_sec1() {
         return Err("the certificate on the key does not match the key".into());
     }
@@ -602,6 +604,10 @@ async fn challenge(
 }
 
 fn sign_claim(open: &OpenTech, claim: &ConnectClaim) -> Result<(Vec<u8>, Vec<u8>), String> {
+    ters_industry_hwkey_client::duty_ok(
+        open.id.body.kind,
+        ters_industry_hwkey_client::KeyDuty::TechConnect,
+    )?;
     let bytes = claim.encode();
     let hw = open
         .id

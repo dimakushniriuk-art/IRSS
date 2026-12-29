@@ -20,7 +20,7 @@ pub mod piv;
 #[cfg(feature = "sim-usb")]
 pub mod sim;
 
-pub use hardware::{HardwareKey, KeyRole, local_startup_check};
+pub use hardware::{HardwareKey, KeyDuty, KeyRole, duty_ok, local_startup_check};
 pub use install::InstallIdentity;
 
 /// Nome della cartella della simulazione, anche senza la feature.

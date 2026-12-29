@@ -68,6 +68,10 @@ pub fn open_identity(usb: &Path, net: &Net) -> Result<MachineIdentity, String> {
     let body = cert
         .verify(&net.anchor, kind, &net.crl.snapshot(), server_now(0))
         .map_err(|e| format!("the certificate is not valid: {e}"))?;
+    ters_industry_hwkey_client::duty_ok(
+        body.kind,
+        ters_industry_hwkey_client::KeyDuty::MachineOpen,
+    )?;
     if body.public_key != Signer::public_key(&key).to_sec1() {
         return Err("the certificate on the key does not match the key".into());
     }
@@ -972,6 +976,10 @@ async fn challenge(
 }
 
 fn sign_claim(open: &OpenCustomer, claim: &ConnectClaim) -> Result<(Vec<u8>, Vec<u8>), String> {
+    ters_industry_hwkey_client::duty_ok(
+        open.id.body.kind,
+        ters_industry_hwkey_client::KeyDuty::MachineConsent,
+    )?;
     let bytes = claim.encode();
     let hw = open
         .id
