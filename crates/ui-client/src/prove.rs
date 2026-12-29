@@ -1095,6 +1095,7 @@ fn avvia_stanza(m: &Mondo, started: rete::Started) -> Stanza {
             session_id,
             offset,
             lang: "it".into(),
+            ui_lang: "it".into(),
             hub: hub.clone(),
             cmds: cmds.clone(),
         },
@@ -1816,7 +1817,8 @@ async fn rec_prima_del_fotogramma_e_chat_file_non_sul_server() {
     let viste = m.centralino.broker.lock().unwrap().assistances_view();
     let a = viste.iter().find(|a| a.machine == "MAC-0001").unwrap();
     assert_eq!(a.technician, "Mario Rossi");
-    assert!(a.customer.is_empty());
+    assert_eq!(a.customer, "Cliente Prova");
+    assert_eq!(a.machine, "MAC-0001");
     assert!(a.started > 0);
     let dump = format!("{viste:?}");
     assert!(!dump.contains("testo-chat-unico-1d"));

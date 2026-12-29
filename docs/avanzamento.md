@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **C43–C46**
+Ultimo punto finito: **C49, C50**
 Punto in corso: **6.2**
-Prossima azione precisa: schede C48–C51 e C53, lingue, contrasto, finestre strette, tastiera e stati.
+Prossima azione precisa: chiudere C48, C51 e C53, poi 6.3.
 
 Niente segreti in questo file.
 
@@ -35,7 +35,7 @@ Niente segreti in questo file.
 | C42, T28 | già risolto | | `rec_prima_del_fotogramma_e_chat_file_non_sul_server`, `rec_vale_solo_se_la_barra_e_mostrata`, `registrazione_parte_solo_dopo_rec_e_si_ferma_se_manca` | REC sulla barra e sullo schermo oscurato. Senza conferma la registrazione non parte |
 | T01, T02, I24 | fatto | | `senza_chiave_niente_cronologia_ne_schede` | Senza chiave niente cronologia né colonna con i dati |
 | T14, T15, T16 | fatto | | `a_fine_sessione_si_rilascia_tutto`, `comando_di_sessione_resta_inviato_finche_la_macchina_non_conferma`, `senza_immagine_i_comandi_non_partono` | Tasti rilasciati. Comando inviato distinto da applicato. Senza immagine i comandi si fermano, con avviso |
-| B41, D53 | fatto | | `registro_di_sessione_conservato_solo_dai_due_capi`, `registro_nuovo_non_finisce_sul_disco_e_quello_vecchio_resta` | Assistenza nuova: tecnico, macchina, inizio e fine. Cliente vuoto |
+| B41, D53 | fatto | | `registro_di_sessione_conservato_solo_dai_due_capi`, `registro_nuovo_non_finisce_sul_disco_e_quello_vecchio_resta` | Assistenza nuova: tecnico, cliente, macchina, inizio e fine. Chat e file non restano sul centralino |
 | I25 | fatto | | `pc_cliente_verifica_la_chiave_da_solo`, `chiave_rimossa` | Il PC del cliente apre e verifica la chiave da solo |
 | 2.1 | fatto | | `invito_vale_due_minuti`, `invito_monouso_e_pacchetti_solo_verso_il_telefono`, `invito_scaduto_usato_o_revocato_si_rifiuta` | QR su richiesta, una volta, 2 minuti. Usato, scaduto o revocato: rifiutato |
 | 2.2 | parziale | | `pdf_con_testi_e_immagini`, `token_chiari_ters` | Nome esteso nel PDF. Tecnico nero, cliente blu. Loghi kit 2.0: serve Dima |
@@ -83,7 +83,12 @@ Niente segreti in questo file.
 | C34, C35, C36, C37 | fatto | 2b84ef1 | finestra su Xvfb: tessera «concessi all'inizio · scambio attivo ora», pausa del tecnico, invio di `prova.txt`, secondo invio `prova (1).txt`, trascinamento di un'immagine con conferma e Annulla, «Apri cartella» apre la cartella; `coda_piena_non_perde_il_messaggio` | Conferma prima dell'invio. Coda piena: il messaggio resta e si può riprovare. |
 | C40, C41 | fatto | 721a5dc | finestra su Xvfb e pagina su Chrome: QR mostrato, «Nascondi codice» toglie il QR, «Revoca codice» lo toglie; pagina senza codice: codice non valido; codice revocato: non vale più, usato, scaduto o revocato; `cellulare_solo_nei_sensi_previsti`, `cellulare_codice_dal_tecnico_e_stato_al_cliente`, `invito_scaduto_usato_o_revocato_si_rifiuta`, `codice_vecchio_e_spiegato` | Nascondere non revoca. Revocare chiude l’invito sul centralino. |
 | C43, C44, C45, C46 | fatto | | finestra su Xvfb: chiusura della finestra, riepilogo con tecnico, durata, mouse e file; file lasciato in conferma segnato «Non inviato»; il tecnico vede la sessione finita | La chiusura termina davvero e non salta il riepilogo. |
-| 6.2 | in corso | | | Restano C48–C51, C53 |
+| C48 | parziale | | finestra su Xvfb, `lingua-ui = it`: barra, chat, blocco e cartella ricevuti in italiano; avviso elenco bloccati in una sola lingua | Restano il gestore file a due colonne e gli avvisi di rete ancora in inglese. La finestra inglese non è stata riaperta in questo giro |
+| C49 | fatto | | `contrasto_testo_cliente` | Testo piccolo del cliente almeno 4,5:1 su chiaro e scuro. Il blu di riempimento resta `#1F78F0`; il testo sul pulsante è inchiostro |
+| C50 | fatto | | finestra su Xvfb a 640 px, larghezza minima | Barra: sessione, chat, Blocca e Termina interi. Sotto 760 px la barra nasconde la frase di aiuto e le icone di stato |
+| C51 | parziale | | finestra su Xvfb: Tab arriva a Blocca comandi, Spazio blocca, la chat scrive il blocco una volta | Alcuni passaggi, campo chat e icone, non mostrano un contorno di fuoco chiaro |
+| C53 | parziale | | finestra su Xvfb: da ABILITATI a BLOCCATI con una sola riga in chat; `blocco_del_cliente_passa_anche_senza_coda` | Il blocco dalla finestra e quello del tasto non raddoppiano la riga. Altri passaggi di rete e file non riprovati in questa scheda |
+| 6.2 | in corso | | | Restano C48, C51, C53 |
 | 6.3 | da fare | | | T05–T09, T11, T12, T17–T24, T26, T27, T29, T30, T32, T35–T39, T41–T46 |
 | 6.4 | da fare | | | B08, B09, B11–B13, B16–B19, B23–B31, B33, B34, B39, B42–B45, B49, B50 |
 | 7.1 | da fare | | | |

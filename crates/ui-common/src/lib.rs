@@ -737,10 +737,13 @@ impl ChatWindow {
         }
     }
 
-    /// Lingua iniziale della chat. I testi della finestra restano in inglese
-    /// (scelta di Dima): la lingua vale solo per i messaggi della chat.
+    /// Lingua iniziale della chat. Se la finestra è in italiano o inglese,
+    /// anche i comandi della chat seguono quella lingua.
     pub fn with_lang(mut self, lang: &str) -> Self {
         self.lang = lang.into();
+        if self.role == Role::Customer && (lang == "it" || lang == "en") {
+            self.tx = testi::ui(lang);
+        }
         self
     }
 
@@ -780,17 +783,17 @@ impl ChatWindow {
         let mut actions = self.common(ui.ctx(), enabled);
         self.seen = log.unread;
         ui.horizontal(|ui| {
-            ui.label(crate::bold("Chat", 16.0));
+            ui.label(crate::bold(self.tx.chat, 16.0));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
                     .add(
-                        egui::Button::new(crate::bold("Hide", 13.0))
+                        egui::Button::new(crate::bold(self.tx.nascondi_chat, 13.0))
                             .fill(theme::PANEL())
                             .stroke(egui::Stroke::new(1.0, theme::LINE()))
                             .corner_radius(egui::CornerRadius::same(255))
                             .min_size(egui::vec2(64.0, 32.0)),
                     )
-                    .on_hover_text("Hide chat")
+                    .on_hover_text(self.tx.nascondi_chat_aiuto)
                     .clicked()
                 {
                     self.open = false;
@@ -829,7 +832,7 @@ impl ChatWindow {
                 ui.label(
                     egui::RichText::new(unread.min(99).to_string())
                         .small()
-                        .color(theme::ACCENT()),
+                        .color(theme::ACCENT_TEXT()),
                 );
             }
         });
@@ -1157,7 +1160,7 @@ impl ChatWindow {
                         art::Icon::Upload,
                         theme::BG_DEEP(),
                         theme::TEXT(),
-                        "Receive folder",
+                        self.tx.cartella_ricevuti,
                     )
                     .clicked()
                     {
@@ -1168,7 +1171,7 @@ impl ChatWindow {
                         art::Icon::Clip,
                         theme::BG_DEEP(),
                         theme::TEXT(),
-                        "Files",
+                        self.tx.file_gestore,
                     )
                     .clicked()
                     {
@@ -1177,9 +1180,13 @@ impl ChatWindow {
                 });
                 if !self.files.dest.as_os_str().is_empty() {
                     ui.label(
-                        RichText::new(format!("Receive folder: {}", self.files.dest.display()))
-                            .small()
-                            .weak(),
+                        RichText::new(format!(
+                            "{}: {}",
+                            self.tx.cartella_ricevuti,
+                            self.files.dest.display()
+                        ))
+                        .small()
+                        .weak(),
                     );
                     if ui.button(self.tx.apri_cartella).clicked() {
                         open_receive_folder(&self.files.dest);
@@ -1329,7 +1336,7 @@ fn entry_ui(
             ui.label(t);
         }),
         Line::Guest { name, text } => bubble(ui, false, |ui| {
-            ui.label(RichText::new(name).small().color(theme::ACCENT()));
+            ui.label(RichText::new(name).small().color(theme::ACCENT_TEXT()));
             ui.label(text);
         }),
         Line::System(t) => {
@@ -1397,7 +1404,7 @@ fn entry_ui(
                         ui.label(theme::kicker(
                             &format!("{kind} no. {id}"),
                             if e.confirmed {
-                                theme::OK()
+                                theme::OK_TEXT()
                             } else {
                                 theme::DANGER_TEXT()
                             },
@@ -1405,14 +1412,14 @@ fn entry_ui(
                     });
                     ui.label(bold(text.clone(), 14.5));
                     if e.confirmed {
-                        ui.label(RichText::new(tx.confermata).color(theme::OK()));
+                        ui.label(RichText::new(tx.confermata).color(theme::OK_TEXT()));
                     } else if *mine {
                         ui.horizontal(|ui| {
                             theme::dot(ui, theme::ACCENT(), 4.0);
                             ui.label(
                                 RichText::new("Waiting for the customer's confirmation")
                                     .small()
-                                    .color(theme::ACCENT()),
+                                    .color(theme::ACCENT_TEXT()),
                             );
                         });
                     } else if role == Role::Customer
@@ -1426,15 +1433,17 @@ fn entry_ui(
                 });
         }
         Line::Confirmed(id) => {
-            ui.label(RichText::new(testi::f1(tx.istruzione_confermata, id)).color(theme::OK()));
+            ui.label(
+                RichText::new(testi::f1(tx.istruzione_confermata, id)).color(theme::OK_TEXT()),
+            );
         }
         Line::Control(on) => {
             let (t, c) = match (role, *on) {
-                (Role::Customer, true) => (tx.ctl_on, theme::ACCENT()),
+                (Role::Customer, true) => (tx.ctl_on, theme::ACCENT_TEXT()),
                 (Role::Customer, false) => (tx.ctl_off, theme::MUTED()),
                 (Role::Technician, true) => (
                     "Technician's mouse and keyboard enabled by the customer",
-                    theme::ACCENT(),
+                    theme::ACCENT_TEXT(),
                 ),
                 (Role::Technician, false) => (
                     "Technician's mouse and keyboard blocked by the customer",
@@ -1451,7 +1460,12 @@ fn entry_ui(
                 Role::Technician => "You asked the customer for mouse and keyboard".into(),
             };
             ui.vertical_centered(|ui| {
-                ui.label(RichText::new(t).small().strong().color(theme::ACCENT()));
+                ui.label(
+                    RichText::new(t)
+                        .small()
+                        .strong()
+                        .color(theme::ACCENT_TEXT()),
+                );
             });
         }
         Line::Phone(p) => {

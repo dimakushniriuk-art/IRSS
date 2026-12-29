@@ -579,8 +579,10 @@ pub struct PartyLink {
     pub session_id: [u8; 16],
     /// Differenza tra l'ora del centralino e quella di questo PC.
     pub offset: i64,
-    /// Lingua del cliente.
+    /// Lingua della chat.
     pub lang: String,
+    /// Lingua della finestra.
+    pub ui_lang: String,
     /// Tecnici di questa sessione.
     pub hub: crate::session::GuestHub,
     /// Comandi verso la sessione.
@@ -701,10 +703,11 @@ async fn party_round(
         call(api, &ApiRequest::ListParty { token, session_id }).await?
     {
         let names: Vec<String> = party.participants.iter().map(|x| x.name.clone()).collect();
-        let line = format!(
-            "participants: {}; command: {}",
+        let tx = ters_industry_ui_common::testi::ui(&p.ui_lang);
+        let line = ters_industry_ui_common::testi::f2(
+            tx.partecipanti_comando,
             names.join(", "),
-            party.commander.as_deref().unwrap_or("nobody")
+            party.commander.as_deref().unwrap_or(tx.nessuno),
         );
         let (changed, open) = p.hub.sync(&party);
         if changed && !party.together {

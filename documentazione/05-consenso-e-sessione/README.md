@@ -8,6 +8,8 @@ Dopo «Consenti» mouse e tastiera partono accesi solo se il consenso li compren
 
 Chiudere la finestra del cliente termina la sessione e lascia il riepilogo: tecnico, durata, mouse e tastiera, file ricevuti e inviati. Un file rimasto in conferma, un trasferimento non finito, un file ancora in coda o un’istruzione non confermata restano scritti nel riepilogo.
 
+Con la finestra in italiano la sessione mostra i comandi in italiano: chat, blocco, cartella dei ricevuti e avviso dell’elenco bloccati. A 640 px di larghezza restano visibili sessione, chat, **Blocca comandi** e **Termina assistenza**. Tab e Spazio possono bloccare mouse e tastiera; la chat scrive il blocco una sola volta.
+
 Il consenso firmato è completo oppure parziale. Nel parziale mouse, tastiera e file sono tre permessi separati: la macchina lascia passare solo il dispositivo concesso. La risposta è legata alla richiesta; una risposta tardiva non apre la richiesta successiva. Il rifiuto arriva anche con la coda piena. Se Annulla del tecnico e Consenti arrivano insieme, vince Annulla: TERS Industry chiude la richiesta. Un tecnico non può approvare al posto di chi è davanti alla macchina. Consenti, Rifiuta e End valgono solo con clic o tasto fisico. Se TERS Industry non può leggere l’origine, si nega. I tecnici successivi dello stesso intervento usano lo stesso consenso: il cliente non preme di nuovo. I comandi `attendi` e `assisti` rifiutano il vecchio codice. Le finestre di amministratore e il riavvio passano dal servizio Windows.
 
 ## Schermate
@@ -46,7 +48,7 @@ Fine sul tecnico, con il modulo del rapporto:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `f1e2a43557604ffff6d908af7ec3103f29334cf4a54a5a7623aaa70d5e2a8cb7`
+- Impronta dei sorgenti: `7814edfb26daa073b5e74f09905919b9ab3a895c93f47da9ea212af2f4bcd8c3`
 - Sorgenti: `crates/ui-client/src/window.rs`, `crates/ui-tech/src/viewer.rs`, `crates/server`, `crates/input`
 - Programmi: `ters-industry-client`, `ters-industry-technician`
 

@@ -33,6 +33,7 @@ fn window_text(t: &Testi, s: &str) -> String {
         "This computer is not authorized yet. Contact support." => t.non_autorizzato.into(),
         "Server not reachable. Check the network or contact IT." => t.server_ko_aiuto.into(),
         "identity rejected" => t.identita_rifiutata.into(),
+        "Session ended." => t.sessione_finita.into(),
         "code revoked" => {
             if t.lang == "it" {
                 "Codice revocato. Il precedente non vale più.".into()
@@ -307,13 +308,13 @@ impl ClientApp {
             && let Ok(body) = net.crl.peek()
         {
             let when = utc_quando(body.next_update);
+            let testo = if self.ui_lang == "it" {
+                format!("TERS Industry: elenco bloccati valido fino a {when}")
+            } else {
+                format!("TERS Industry: blocked-key list valid until {when}")
+            };
             egui::Panel::top("crl-valid").show(ui, |ui| {
-                ui.label(
-                    RichText::new(format!(
-                        "TERS Industry: elenco bloccati valido fino a {when} / blocked-key list valid until {when}"
-                    ))
-                    .color(theme::MUTED()),
-                );
+                ui.label(RichText::new(testo).color(theme::MUTED()));
             });
         }
         let Some(since) = self.crl_stale_since else {
@@ -549,9 +550,9 @@ impl ClientApp {
                         w.request_open = false;
                         w.request_opened = None;
                         w.request_armed = false;
-                        w.notice = Some(m);
+                        w.notice = Some(window_text(self.t, &m));
                     } else if let Phase::Session(v) = &mut self.phase {
-                        v.mostra_chiusura(m);
+                        v.mostra_chiusura(window_text(self.t, &m));
                     }
                 }
                 Msg::Win(u) => {
@@ -774,6 +775,7 @@ impl ClientApp {
                     session_id,
                     offset,
                     lang: lang.clone(),
+                    ui_lang: self.ui_lang.clone(),
                     hub: hub.clone(),
                     cmds: cmd_tx.clone(),
                 },
@@ -866,7 +868,7 @@ impl ClientApp {
                     } else {
                         "Configuration"
                     },
-                    theme::ACCENT(),
+                    theme::ACCENT_TEXT(),
                 ));
                 ui.label(bold(
                     if it {
@@ -932,7 +934,7 @@ impl ClientApp {
                     theme::ACCENT()
                 },
             );
-            ui.label(theme::kicker(t.assistenza_remota, theme::ACCENT()));
+            ui.label(theme::kicker(t.assistenza_remota, theme::ACCENT_TEXT()));
             ui.label(bold(t.inserisci_chiave, if narrow { 26.0 } else { 34.0 }));
             art::icon(ui, Icon::Lock, 16.0, theme::MUTED()).on_hover_text(t.senza_chiave);
         });
@@ -985,7 +987,7 @@ impl ClientApp {
                     }
                 }
                 (Some(code), _) => {
-                    ui.label(theme::kicker(t.tuo_codice, theme::ACCENT()));
+                    ui.label(theme::kicker(t.tuo_codice, theme::ACCENT_TEXT()));
                     ui.label(
                         RichText::new(code)
                             .font(egui::FontId::new(48.0, egui::FontFamily::Monospace))
@@ -1081,7 +1083,7 @@ impl ClientApp {
             }
             if let Some(n) = &w.notice {
                 ui.add_space(6.0);
-                ui.label(RichText::new(window_text(t, n)).color(theme::ACCENT()));
+                ui.label(RichText::new(window_text(t, n)).color(theme::ACCENT_TEXT()));
             }
             if crate::servizio::percorso_servizio() {
                 ui.add_space(8.0);
@@ -1104,7 +1106,7 @@ impl ClientApp {
         if w.request.is_some() && !w.request_open {
             ui.add_space(10.0);
             ui.vertical_centered(|ui| {
-                ui.label(RichText::new(t.richiesta).color(theme::ACCENT()));
+                ui.label(RichText::new(t.richiesta).color(theme::ACCENT_TEXT()));
                 if ui.button(t.apri_richiesta).clicked() {
                     w.request_open = true;
                     w.request_opened = Some(Instant::now());
@@ -1160,8 +1162,7 @@ impl ClientApp {
                             ui.label(RichText::new(&r.org).color(theme::MUTED()));
                             if r.company.is_empty() {
                                 ui.label(
-                                    RichText::new("Azienda non verificata / Company not verified")
-                                        .color(theme::MUTED()),
+                                    RichText::new(t.azienda_non_verificata).color(theme::MUTED()),
                                 );
                             } else {
                                 ui.label(RichText::new(&r.company).color(theme::MUTED()));
@@ -1376,7 +1377,7 @@ pub(crate) fn close_text(t: &Testi, reason: &ters_industry_transport::CloseReaso
         R::KeyRemoved => t.fine_chiave.into(),
         R::Timeout => t.fine_silenzio.into(),
         R::Error(e) => f1(t.fine_errore, e),
-        R::BrokerClosed(r) => format!("Closed by the broker: {r}"),
+        R::BrokerClosed(r) => f1(t.fine_centralino, r),
     }
 }
 

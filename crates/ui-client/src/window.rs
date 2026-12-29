@@ -359,7 +359,7 @@ impl SessionView {
                             ui.label(bold(tech.clone(), 15.0));
                             if recording {
                                 ui.label(RichText::new("REC").strong().color(theme::DANGER()))
-                                    .on_hover_text("The technician is recording this session");
+                                    .on_hover_text(self.t.rec_aiuto);
                             }
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
@@ -501,7 +501,7 @@ impl SessionView {
                         .collect::<Vec<_>>()
                         .join(", ")
                 } else {
-                    p.commander.clone().unwrap_or_else(|| "nobody".into())
+                    p.commander.clone().unwrap_or_else(|| self.t.nessuno.into())
                 }
             },
         );
@@ -525,7 +525,7 @@ impl SessionView {
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     theme::dot(ui, theme::OK(), 5.0);
-                    ui.label(bold(t.sessione_attiva, 15.0).color(theme::OK()));
+                    ui.label(bold(t.sessione_attiva, 15.0).color(theme::OK_TEXT()));
                     ui.label(
                         RichText::new(clock(elapsed))
                             .monospace()
@@ -537,65 +537,81 @@ impl SessionView {
                     } else {
                         ters_industry_ui_common::testi::f1(t.con, &self.commander)
                     };
-                    ui.label(RichText::new(t.termina_aiuto).small().color(theme::MUTED()));
-                    ui.label(RichText::new(command_label).small().color(theme::ACCENT()));
+                    if ui.ctx().content_rect().width() >= 760.0 {
+                        ui.label(RichText::new(t.termina_aiuto).small().color(theme::MUTED()));
+                        ui.label(
+                            RichText::new(command_label)
+                                .small()
+                                .color(theme::ACCENT_TEXT()),
+                        );
+                    }
                     if let Some((who, _, _)) = shared.actor.clone()
                         && !who.is_empty()
                     {
                         ui.label(
-                            RichText::new(format!("Pointer: {who}"))
-                                .small()
-                                .color(theme::MUTED()),
+                            RichText::new(ters_industry_ui_common::testi::f1(
+                                self.t.puntatore,
+                                &who,
+                            ))
+                            .small()
+                            .color(theme::MUTED()),
                         );
                     }
-                    art::icon(
-                        ui,
-                        Icon::Cursor,
-                        16.0,
-                        if control_on {
-                            theme::ACCENT()
-                        } else {
-                            theme::MUTED()
-                        },
-                    )
-                    .on_hover_text(if control_on {
-                        "Mouse on"
-                    } else {
-                        "View only"
-                    });
-                    if self.info.profile.files {
+                    if ui.ctx().content_rect().width() >= 760.0 {
                         art::icon(
                             ui,
-                            Icon::Folder,
+                            Icon::Cursor,
                             16.0,
-                            if session.files {
-                                theme::FILES()
+                            if control_on {
+                                theme::ACCENT()
                             } else {
                                 theme::MUTED()
                             },
                         )
-                        .on_hover_text(if session.files {
-                            "Files"
+                        .on_hover_text(if control_on {
+                            self.t.mouse_acceso
                         } else {
-                            "Files paused by the technician"
+                            self.t.sola_visione
                         });
+                        if self.info.profile.files {
+                            art::icon(
+                                ui,
+                                Icon::Folder,
+                                16.0,
+                                if session.files {
+                                    theme::FILES()
+                                } else {
+                                    theme::MUTED()
+                                },
+                            )
+                            .on_hover_text(if session.files {
+                                self.t.file_si
+                            } else {
+                                self.t.file_pausa_tecnico
+                            });
+                        }
                     }
                     if !session.video {
-                        ui.label(RichText::new("Video paused").small().color(theme::MUTED()));
+                        ui.label(
+                            RichText::new(self.t.video_pausa)
+                                .small()
+                                .color(theme::MUTED()),
+                        );
                     }
                     if session.local_lock {
                         ui.label(
-                            RichText::new("Local mouse locked")
+                            RichText::new(self.t.mouse_locale_bloccato)
                                 .small()
-                                .color(theme::ACCENT()),
+                                .color(theme::ACCENT_TEXT()),
                         );
                     }
                     if phone.connected {
-                        art::icon(ui, Icon::Phone, 16.0, theme::OK()).on_hover_text("Phone");
+                        art::icon(ui, Icon::Phone, 16.0, theme::OK())
+                            .on_hover_text(self.t.telefono);
                     }
                     if recording {
                         ui.label(RichText::new("REC").strong().color(theme::DANGER()))
-                            .on_hover_text("The technician is recording this session");
+                            .on_hover_text(self.t.rec_aiuto);
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let end = ui
@@ -802,7 +818,11 @@ impl SessionView {
                 .show(ui, |ui| {
                     self.chat.show_dock(ui, &mut shared.log, true, |ui| {
                         ui.label(bold(self.info.technician.clone(), 14.0));
-                        ui.label(RichText::new("Session chat").small().color(theme::MUTED()));
+                        ui.label(
+                            RichText::new(self.t.chat_sessione)
+                                .small()
+                                .color(theme::MUTED()),
+                        );
                     })
                 })
                 .inner
@@ -982,14 +1002,14 @@ impl SessionView {
         ui.horizontal(|ui| {
             art::icon(ui, Icon::Shield, 22.0, theme::ACCENT());
             ui.vertical(|ui| {
-                ui.label(theme::kicker(t.assistenza_remota, theme::ACCENT()));
+                ui.label(theme::kicker(t.assistenza_remota, theme::ACCENT_TEXT()));
                 ui.label(bold(self.info.technician.clone(), 26.0));
             });
         });
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(&self.info.technician_org).color(theme::MUTED()));
             art::icon(ui, Icon::Check, 14.0, theme::OK());
-            ui.label(RichText::new(t.identita).color(theme::OK()))
+            ui.label(RichText::new(t.identita).color(theme::OK_TEXT()))
                 .on_hover_text(t.identita_aiuto);
         });
         ui.label(RichText::new(f1(t.sta_assistendo, &self.info.machine)).color(theme::TEXT()));
@@ -1022,7 +1042,7 @@ impl SessionView {
             return;
         }
         let (fill, stroke, title) = if on {
-            (theme::ACCENT_SOFT(), theme::ACCENT(), theme::ACCENT())
+            (theme::ACCENT_SOFT(), theme::ACCENT(), theme::ACCENT_TEXT())
         } else {
             (theme::PANEL(), theme::LINE(), theme::MUTED())
         };
@@ -1035,14 +1055,14 @@ impl SessionView {
                 ui.set_width(ui.available_width());
                 ui.label(theme::kicker(t.mouse_tastiera_tecnico, title));
                 if on {
-                    ui.label(bold(t.abilitati, 30.0).color(theme::ACCENT()));
+                    ui.label(bold(t.abilitati, 30.0).color(theme::ACCENT_TEXT()));
                     ui.label(f1(t.puo_muovere, &self.commander));
                     ui.add_space(8.0);
                     let r = ui
                         .add(
                             egui::Button::new((
                                 egui::Atom::grow(),
-                                bold(t.blocca, 16.0).color(egui::Color32::WHITE),
+                                bold(t.blocca, 16.0).color(theme::on_fill(theme::DANGER())),
                                 egui::Atom::grow(),
                             ))
                             .fill(theme::DANGER())
@@ -1055,7 +1075,11 @@ impl SessionView {
                         self.set_control(false);
                     }
                     if locked {
-                        ui.label(RichText::new(t.sta_usando).small().color(theme::ACCENT()));
+                        ui.label(
+                            RichText::new(t.sta_usando)
+                                .small()
+                                .color(theme::ACCENT_TEXT()),
+                        );
                     }
                 } else {
                     ui.label(bold(t.bloccati, 30.0));
@@ -1093,7 +1117,7 @@ impl SessionView {
             if st.connected {
                 ui.horizontal(|ui| {
                     theme::dot(ui, theme::OK(), 5.0);
-                    ui.label(bold(t.tel_collegato, 17.0).color(theme::OK()));
+                    ui.label(bold(t.tel_collegato, 17.0).color(theme::OK_TEXT()));
                 });
                 ui.add_space(6.0);
                 let detach = ui.add(theme::danger(t.tel_stacca));

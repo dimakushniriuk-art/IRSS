@@ -970,8 +970,13 @@ async fn machine_session_inner(
                         if ctl_tx.send(InputMsg::Control(on)).is_err() {
                             continue;
                         }
-                        enabled.store(on, Ordering::Relaxed);
-                        link.apply(ChatAction::Control(on))
+                        // Il blocco dalla finestra e quello del tasto possono arrivare insieme:
+                        // la riga in chat si scrive una sola volta.
+                        if enabled.swap(on, Ordering::Relaxed) == on {
+                            None
+                        } else {
+                            link.apply(ChatAction::Control(on))
+                        }
                     }
                     UserCmd::Chat(ChatAction::RevokeFiles) => {
                         files_revoked.store(true, Ordering::Relaxed);
@@ -1231,8 +1236,9 @@ async fn machine_session_inner(
                 tokio::time::sleep(std::time::Duration::from_millis(50)).await;
                 if take_customer_block() {
                     let _ = input.send(InputMsg::Control(false));
-                    enabled.store(false, Ordering::Relaxed);
-                    if let Some(m) = link.apply(ters_industry_ui_common::ChatAction::Control(false))
+                    if enabled.swap(false, Ordering::Relaxed)
+                        && let Some(m) =
+                            link.apply(ters_industry_ui_common::ChatAction::Control(false))
                     {
                         let _ = out.try_send(m);
                     }
