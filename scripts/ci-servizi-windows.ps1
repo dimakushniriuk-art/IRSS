@@ -287,6 +287,13 @@ public class ClicSim {
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L; public int T; public int R; public int B; }
   [StructLayout(LayoutKind.Sequential)] public struct INPUT { public uint type; public MOUSEINPUT mi; }
   [StructLayout(LayoutKind.Sequential)] public struct MOUSEINPUT { public int dx; public int dy; public uint mouseData; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+  static INPUT Evento(int x, int y, uint f) {
+    INPUT i = new INPUT(); i.type = 0; i.mi.dx = x; i.mi.dy = y; i.mi.dwFlags = f; return i;
+  }
+  public static uint Clic(int x, int y) {
+    INPUT[] ev = new INPUT[] { Evento(x, y, 0x8001), Evento(0, 0, 0x0002), Evento(0, 0, 0x0004) };
+    return SendInput(3, ev, Marshal.SizeOf(typeof(INPUT)));
+  }
 }
 "@
     Add-Type -TypeDefinition $click
@@ -313,17 +320,6 @@ public class ClicSim {
     $ay = [int]($y * 65535 / $h)
     $hpClick = [ClicSim]::OpenProcess(0x101000, $false, [uint32]$procConsenti.ProcessId)
     if ($hpClick -eq [IntPtr]::Zero) { throw "processo Consenti non sincronizzabile" }
-    $mv = New-Object ClicSim+INPUT
-    $mv.type = 0
-    $mv.mi.dx = $ax
-    $mv.mi.dy = $ay
-    $mv.mi.dwFlags = 0x8001
-    $dn = New-Object ClicSim+INPUT
-    $dn.type = 0
-    $dn.mi.dwFlags = 0x0002
-    $up = New-Object ClicSim+INPUT
-    $up.type = 0
-    $up.mi.dwFlags = 0x0004
     $punto = New-Object ClicSim+POINT
     $punto.X = $x
     $punto.Y = $y
@@ -332,7 +328,9 @@ public class ClicSim {
     [void][ClicSim]::GetClassName($sopra, $classe, 256)
     Write-Host "Punto $x,$y schermo ${w}x${h} rettangolo $($rect.L),$($rect.T),$($rect.R),$($rect.B) finestra sopra: $classe"
     if ($sopra -ne $hwnd) { throw "Consenti e coperta da un'altra finestra: $classe" }
-    $inviati = [ClicSim]::SendInput(3, @($mv, $dn, $up), [Runtime.InteropServices.Marshal]::SizeOf([type][ClicSim+INPUT]))
+    # I campi si riempiono in C#: in PowerShell "$ev.mi.dx = 1" cambia solo una
+    # copia della struttura e partono eventi vuoti.
+    $inviati = [ClicSim]::Clic($ax, $ay)
     Write-Host "Eventi inviati: $inviati"
     if ($inviati -ne 3) { throw "SendInput: inviati $inviati eventi su 3" }
     $attesa = [ClicSim]::WaitForSingleObject($hpClick, 15000)
