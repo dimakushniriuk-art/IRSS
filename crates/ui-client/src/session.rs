@@ -39,6 +39,24 @@ pub fn resume_secs() -> u64 {
     RESUME_SECS.load(Ordering::Relaxed)
 }
 
+/// Blocco del cliente: vale anche se la coda dei comandi è piena.
+static CUSTOMER_BLOCK: AtomicBool = AtomicBool::new(false);
+
+/// Il cliente blocca mouse e tastiera del tecnico, senza aspettare la coda.
+pub fn request_customer_block() {
+    CUSTOMER_BLOCK.store(true, Ordering::Relaxed);
+}
+
+/// Il cliente riabilita: il blocco in sospeso non vale più.
+pub fn clear_customer_block() {
+    CUSTOMER_BLOCK.store(false, Ordering::Relaxed);
+}
+
+/// Prende il blocco chiesto dal cliente, se c'è.
+pub fn take_customer_block() -> bool {
+    CUSTOMER_BLOCK.swap(false, Ordering::Relaxed)
+}
+
 /// Manda la conferma REC finché la sessione è aperta.
 async fn record_shown_loop(hub: GuestHub, stop: Arc<AtomicBool>) {
     loop {
@@ -62,8 +80,10 @@ pub fn want_after_stop(
     stopped: bool,
 ) -> ters_industry_screen::SessionWant {
     if stopped {
+        want.video = false;
         want.privacy = false;
         want.local_lock = false;
+        want.files = false;
     }
     want
 }
@@ -881,6 +901,7 @@ async fn machine_session_inner(
     let rec_hub = hub.clone();
     let rec_stop = stop.clone();
     let rec_task = tokio::spawn(record_shown_loop(rec_hub, rec_stop));
+    clear_customer_block();
     apply_session(ters_industry_screen::SessionWant::start(profile.files));
     let (mouse_on, keyboard_on) = grant.devices();
     if (mouse_on || keyboard_on)
@@ -1017,6 +1038,7 @@ async fn machine_session_inner(
             }
         })
     });
+    let block_out = out_tx.clone();
     drop(out_tx);
 
     let injector = std::thread::spawn(move || {
@@ -1151,9 +1173,19 @@ async fn machine_session_inner(
         let apply = apply_session.clone();
         let link = link.clone();
         let capture_stop = stop.clone();
+        let enabled = enabled.clone();
+        let out = block_out;
         tokio::spawn(async move {
             loop {
                 tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                if take_customer_block() {
+                    let _ = input.send(InputMsg::Control(false));
+                    enabled.store(false, Ordering::Relaxed);
+                    if let Some(m) = link.apply(ters_industry_ui_common::ChatAction::Control(false))
+                    {
+                        let _ = out.try_send(m);
+                    }
+                }
                 ters_industry_input::poll_operator_stop();
                 if ters_industry_input::operator_stop_requested() {
                     let _ = crate::servizio::ferma_se_pronto();
@@ -1507,7 +1539,19 @@ mod stop_tests {
         assert!(kept.privacy && kept.local_lock);
         let stopped = want_after_stop(want, true);
         assert!(!stopped.privacy && !stopped.local_lock);
-        assert!(stopped.video && stopped.files);
+        assert!(!stopped.video && !stopped.files);
+    }
+
+    #[test]
+    fn blocco_del_cliente_passa_anche_senza_coda() {
+        super::clear_customer_block();
+        assert!(!super::take_customer_block());
+        super::request_customer_block();
+        assert!(super::take_customer_block());
+        assert!(!super::take_customer_block());
+        super::request_customer_block();
+        super::clear_customer_block();
+        assert!(!super::take_customer_block());
     }
 
     #[tokio::test]

@@ -233,6 +233,11 @@ impl SessionView {
     }
 
     fn set_control(&mut self, on: bool) {
+        if on {
+            crate::session::clear_customer_block();
+        } else {
+            crate::session::request_customer_block();
+        }
         let _ = self.cmds.try_send(UserCmd::Chat(ChatAction::Control(on)));
     }
 
