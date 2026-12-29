@@ -40,6 +40,7 @@ fn cert(
             subject: subject.into(),
             person_id: "prs-stabile".into(),
             organization: org.into(),
+            company: String::new(),
             customers: customers.iter().map(|s| s.to_string()).collect(),
             key_serial: if kind == CertKind::Machine {
                 "SIM-1".into()
@@ -1343,6 +1344,7 @@ fn cento_sessioni_e_la_centunesima_rifiutata() {
                 subject: name.clone(),
                 person_id: "prs-stabile".into(),
                 organization: "Cliente Srl".into(),
+                company: String::new(),
                 customers: vec![],
                 key_serial: serial.clone(),
                 public_key: machine_key.public_key().to_sec1(),

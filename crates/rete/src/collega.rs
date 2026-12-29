@@ -66,6 +66,8 @@ pub struct Net {
     pub cert_server: Vec<u8>,
     /// Radice.
     pub anchor: TrustAnchor,
+    /// Radice successiva, durante il passaggio.
+    pub next_anchor: Option<TrustAnchor>,
     /// Revoche.
     pub crl: LiveCrl,
 }
@@ -76,7 +78,8 @@ impl Net {
         let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let crl = RevocationList::from_bytes(&bytes).map_err(|e| e.to_string())?;
         let now = server_now(0);
-        crl.verify(&self.anchor, now).map_err(|e| e.to_string())?;
+        crl.verify_con_prossima(&self.anchor, self.next_anchor.as_ref(), now)
+            .map_err(|e| e.to_string())?;
         let incoming = crl.peek().map_err(|e| e.to_string())?;
         let current = self.crl.peek().map_err(|e| e.to_string())?;
         if incoming.issued_at < current.issued_at {
@@ -123,9 +126,21 @@ impl ConfigRete {
             if pb.is_absolute() { pb } else { base.join(pb) }
         };
         let cert = std::fs::read(risolvi(get("cert-server")?)).map_err(|e| e.to_string())?;
+        let radice = risolvi(get("radice")?);
         let anchor = ters_industry_proto::radice_da_bytes(
-            &std::fs::read(risolvi(get("radice")?)).map_err(|e| e.to_string())?,
+            &std::fs::read(&radice).map_err(|e| e.to_string())?,
         )?;
+        let next_path = radice
+            .parent()
+            .unwrap_or(Path::new("."))
+            .join("radice-prossima.anchor");
+        let next_anchor = if next_path.is_file() {
+            Some(ters_industry_proto::radice_da_bytes(
+                &std::fs::read(&next_path).map_err(|e| e.to_string())?,
+            )?)
+        } else {
+            None
+        };
         let revoche = risolvi(get("revoche")?);
         let crl = RevocationList::from_bytes(&std::fs::read(&revoche).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
@@ -134,6 +149,7 @@ impl ConfigRete {
                 server: get("server")?,
                 cert_server: cert,
                 anchor,
+                next_anchor,
                 crl: LiveCrl::new(crl),
             },
             usb: risolvi(get("usb")?),
@@ -190,7 +206,13 @@ fn apri_macchina(usb: &Path, net: &Net) -> Result<Macchina, String> {
         )
     };
     let body = cert
-        .verify(&net.anchor, kind, &net.crl.snapshot(), server_now(0))
+        .verify_con_prossima(
+            &net.anchor,
+            net.next_anchor.as_ref(),
+            kind,
+            &net.crl.snapshot(),
+            server_now(0),
+        )
         .map_err(|e| e.to_string())?;
     let machine = if kind == CertKind::Machine {
         std::fs::write(
@@ -335,6 +357,7 @@ pub fn verifica_tecnico(
     let nome = nome_da_certificato(
         &req,
         &net.anchor,
+        net.next_anchor.as_ref(),
         &net.crl.snapshot(),
         server_now(offset),
         &attesi,
@@ -423,6 +446,7 @@ pub async fn attendi_e_collega(
     let crl_now = cfg.net.crl.snapshot();
     let me = PeerIdentity {
         anchor: &cfg.net.anchor,
+        next_anchor: cfg.net.next_anchor.as_ref(),
         crl: &crl_now,
         my_cert: &macchina.cert,
         signer: &macchina.key,
@@ -977,6 +1001,7 @@ mod tests {
             server: "127.0.0.1:1".into(),
             cert_server: vec![],
             anchor: TrustAnchor::new(Env::Dev, &ca.public_key()),
+            next_anchor: None,
             crl: LiveCrl::new(first),
         };
         std::fs::write(&path, newer.to_bytes().unwrap()).unwrap();

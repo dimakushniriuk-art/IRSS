@@ -92,6 +92,12 @@ fn gui(args: &[String]) -> Result<(), String> {
             None => rete::candidate_roots(),
         };
         let found = rete::find_tech_keys(&roots);
+        if found.len() > 1 {
+            return Err(
+                "TERS Industry: ci sono più chiavi inserite. Lasciane una sola. / TERS Industry: more than one key is inserted. Leave only one."
+                    .into(),
+            );
+        }
         let Some(root) = found.first() else {
             return Err("Insert your TERS Industry key.".into());
         };

@@ -166,6 +166,17 @@ impl TechApp {
     }
 
     fn draw_crl_notice(&self, ui: &mut egui::Ui) {
+        if let Some(net) = &self.net
+            && let Ok(body) = net.crl.peek()
+        {
+            ui.label(
+                RichText::new(format!(
+                    "TERS Industry: elenco bloccati scade a {} / blocked-key list expires at {}",
+                    body.next_update, body.next_update
+                ))
+                .color(theme::MUTED()),
+            );
+        }
         let Some(since) = self.crl_stale_since else {
             return;
         };
@@ -240,6 +251,9 @@ impl TechApp {
         let Phase::Key { found, chosen, .. } = &self.phase else {
             return;
         };
+        if found.len() > 1 {
+            return;
+        }
         let Some(root) = found.get(*chosen).cloned() else {
             return;
         };
@@ -350,10 +364,11 @@ impl TechApp {
                 Some(p) => vec![p],
                 None => rete::candidate_roots(),
             };
+            let previous = found.get(*chosen).cloned();
             *found = rete::find_tech_keys(&roots);
-            if *chosen >= found.len() {
-                *chosen = 0;
-            }
+            *chosen = previous
+                .and_then(|p| found.iter().position(|x| x == &p))
+                .unwrap_or(0);
         }
     }
 

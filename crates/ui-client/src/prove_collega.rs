@@ -85,6 +85,7 @@ fn emetti(
             subject: nome.into(),
             person_id: "prs-stabile".into(),
             organization: org.into(),
+            company: String::new(),
             customers: vec![],
             key_serial: key_serial.into(),
             public_key: key.public_key().to_sec1(),
@@ -169,6 +170,7 @@ async fn mondo() -> Mondo {
             cert_server,
             proxy: None,
             anchor,
+            next_anchor: None,
             crl: crl.into(),
         },
         ca,
@@ -391,6 +393,7 @@ async fn due_programmi_si_collegano_con_chiavi_simulate() {
         let crl_now = net.crl.snapshot();
         let me = PeerIdentity {
             anchor: &net.anchor,
+            next_anchor: None,
             crl: &crl_now,
             my_cert: &cert,
             signer: &key,
@@ -487,6 +490,7 @@ async fn ripresa_con_chiavi_nuove_dopo_caduta() {
         let crl_now = net.crl.snapshot();
         let me = PeerIdentity {
             anchor: &net.anchor,
+            next_anchor: None,
             crl: &crl_now,
             my_cert: &cert,
             signer: &key,
@@ -518,6 +522,7 @@ async fn ripresa_con_chiavi_nuove_dopo_caduta() {
         let crl_now = net.crl.snapshot();
         let me = PeerIdentity {
             anchor: &net.anchor,
+            next_anchor: None,
             crl: &crl_now,
             my_cert: &open.id.cert,
             signer: &open.id.key,
@@ -537,6 +542,7 @@ async fn ripresa_con_chiavi_nuove_dopo_caduta() {
         let crl_now = net.crl.snapshot();
         let me = PeerIdentity {
             anchor: &net.anchor,
+            next_anchor: None,
             crl: &crl_now,
             my_cert: &cert,
             signer: &key,
@@ -602,6 +608,7 @@ async fn finestra_codice_breve_e_consenso() {
         let crl_now = net.crl.snapshot();
         let me = PeerIdentity {
             anchor: &net.anchor,
+            next_anchor: None,
             crl: &crl_now,
             my_cert: &cert,
             signer: &key,
@@ -688,6 +695,7 @@ async fn due_tecnici_sulla_stessa_macchina() {
         let crl_now = net.crl.snapshot();
         let me = PeerIdentity {
             anchor: &net.anchor,
+            next_anchor: None,
             crl: &crl_now,
             my_cert: &cert,
             signer: &key,
@@ -804,6 +812,7 @@ async fn due_tecnici_sulla_stessa_macchina() {
         let crl_now = net.crl.snapshot();
         let me = PeerIdentity {
             anchor: &net.anchor,
+            next_anchor: None,
             crl: &crl_now,
             my_cert: &cert,
             signer: &key,
@@ -834,6 +843,7 @@ async fn due_tecnici_sulla_stessa_macchina() {
     let crl_now = m.net.crl.snapshot();
     let me = PeerIdentity {
         anchor: &m.net.anchor,
+        next_anchor: None,
         crl: &crl_now,
         my_cert: &open.id.cert,
         signer: &open.id.key,
@@ -1293,6 +1303,7 @@ async fn sessione_parziale(
         let crl_now = net.crl.snapshot();
         let me = PeerIdentity {
             anchor: &net.anchor,
+            next_anchor: None,
             crl: &crl_now,
             my_cert: &cert,
             signer: &key,

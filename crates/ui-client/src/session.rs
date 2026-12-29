@@ -654,6 +654,8 @@ pub struct Rejoin {
     pub session_id: [u8; 16],
     /// Radice.
     pub anchor: ters_industry_proto::TrustAnchor,
+    /// Radice successiva, durante il passaggio.
+    pub next_anchor: Option<ters_industry_proto::TrustAnchor>,
     /// Revoche.
     pub crl: ters_industry_proto::RevocationList,
     /// Certificato della macchina.
@@ -1359,6 +1361,7 @@ async fn try_rejoin(
                 .map_err(|e| e.to_string())?;
             let me = ters_industry_transport::PeerIdentity {
                 anchor: &r.anchor,
+                next_anchor: r.next_anchor.as_ref(),
                 crl: &r.crl,
                 my_cert: &r.cert,
                 signer: &*r.signer,

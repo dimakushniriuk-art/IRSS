@@ -28,7 +28,7 @@ Comandi di `ters-industry-ca-tool`, compreso `postazione`:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `e0cdbb8ec61c81da5b336f9610081b0c01ff7459649d8299be19cd46b9355cfc`
+- Impronta dei sorgenti: `c6dd07e793a729ab2e210857b2aab0b30f8d1d9ff7ea7112603eb05601ae5651`
 - Sorgenti: `crates/ca-tool`
 - Programmi: `ters-industry-ca-tool`
 
@@ -45,12 +45,23 @@ Comandi:
                                           firma il certificato della macchina e lo scrive sulla chiavetta
   emetti-master --ca DIR --usb DIR --nome NOME --cliente NOME [--giorni N]
                                           firma il certificato master del cliente e lo scrive sulla chiavetta
-  emetti-tecnico --ca DIR --usb DIR --nome NOME --ruolo RUOLO --clienti "A,B" [--giorni N]
+  emetti-tecnico --ca DIR --usb DIR --nome NOME --ruolo RUOLO --clienti "A,B" [--azienda NOME] [--giorni N]
                                           firma il certificato del tecnico (chiave simulata al posto di FIDO2)
+  inventario --ca DIR                     elenca titolare, tipo, dispositivo, certificato e stato
+  inventario-servizio --ca DIR            elenca le chiavi di servizio, senza segreti
+  anteprima --ca DIR --usb DIR            mostra i dati prima di firmare; serve --conferma per emettere
+  catalogo-cliente --ca DIR --id ID --nome NOME
+                                          aggiunge un cliente con identificativo stabile
+  catalogo-rinomina --ca DIR --id ID --nome NOME
+                                          cambia il nome, l'identificativo resta
+  scadenza-elenco --ca DIR                mostra quando scade l'elenco di revoca
+  incidente --ca DIR --id ID --seriali HEX,HEX
+                                          scrive la ricevuta dell'incidente, senza segreti
+  radice-prossima --ca DIR --file FILE    prepara la radice successiva, senza togliere quella attuale
   emetti-amministratore --ca DIR --usb DIR --nome NOME [--giorni N]
                                           firma il certificato dell'amministratore della console
-  rinnova --ca DIR --usb DIR [--giorni N]
-                                          riemette il certificato della stessa chiave
+  rinnova --ca DIR --usb DIR --conferma-diritti [--giorni N] [--clienti LISTA]
+                                          riemette il certificato della stessa chiave, con i diritti confermati
   riserva --ca DIR --usb DIR --usb-riserva DIR [--giorni N]
                                           emette un secondo certificato per lo stesso soggetto, su un'altra chiave
   smarrita --ca DIR --seriale HEX --usb DIR [--giorni N]

@@ -92,6 +92,8 @@ impl Role {
 pub struct PeerIdentity<'a> {
     /// Radice di fiducia.
     pub anchor: &'a TrustAnchor,
+    /// Radice successiva, durante il passaggio. `None` se non c'è.
+    pub next_anchor: Option<&'a TrustAnchor>,
     /// Elenco di revoca in vigore.
     pub crl: &'a RevocationList,
     /// Il mio certificato.
@@ -258,7 +260,7 @@ where
         role.peer_kind()
     };
     let peer = cert
-        .verify(me.anchor, want, me.crl, now)
+        .verify_con_prossima(me.anchor, me.next_anchor, want, me.crl, now)
         .map_err(|e| reject(e.to_string()))?;
     if peer.kind == CertKind::Master {
         let Some(org) = me.expect_org else {

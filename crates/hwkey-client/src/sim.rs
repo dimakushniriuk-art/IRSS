@@ -283,6 +283,7 @@ mod tests {
             subject: "MAC-0001".into(),
             person_id: "prs-mac-0001".into(),
             organization: "Cliente Srl".into(),
+            company: String::new(),
             customers: vec![],
             key_serial: "SIM-1".into(),
             public_key: k.public_key().to_sec1(),

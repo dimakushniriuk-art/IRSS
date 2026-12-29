@@ -342,6 +342,7 @@ mod tests {
                 subject: "Mario Rossi".into(),
                 person_id: "prs-mario-rossi".into(),
                 organization: "TERS Industry".into(),
+                company: String::new(),
                 customers: vec![],
                 key_serial: "SIM".into(),
                 public_key: k.public_key().to_sec1(),

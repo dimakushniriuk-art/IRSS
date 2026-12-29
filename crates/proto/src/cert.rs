@@ -153,6 +153,9 @@ pub struct CertBody {
     pub person_id: String,
     /// Cliente proprietario della macchina, oppure ruolo del tecnico.
     pub organization: String,
+    /// Azienda di appartenenza. Vuota se non ancora verificata. Non si deduce dal ruolo.
+    #[serde(default)]
+    pub company: String,
     /// Clienti che il tecnico può assistere (vuoto per le macchine).
     pub customers: Vec<String>,
     /// Numero di serie della chiave hardware.
@@ -232,6 +235,27 @@ impl Certificate {
             return Err(ProtoError::Revoked);
         }
         Ok(body)
+    }
+
+    /// Accetta la radice attuale oppure quella successiva, se c'è.
+    pub fn verify_con_prossima(
+        &self,
+        anchor: &TrustAnchor,
+        prossima: Option<&TrustAnchor>,
+        kind: CertKind,
+        crl: &RevocationList,
+        now: u64,
+    ) -> Result<CertBody, ProtoError> {
+        match self.verify(anchor, kind, crl, now) {
+            Ok(body) => Ok(body),
+            Err(first) => {
+                if let Some(next) = prossima {
+                    self.verify(next, kind, crl, now)
+                } else {
+                    Err(first)
+                }
+            }
+        }
     }
 
     /// Verifica solo la firma della CA e l'ambiente (non scadenza né revoca):
@@ -330,6 +354,25 @@ impl RevocationList {
             return Err(ProtoError::StaleRevocationList);
         }
         Ok(body)
+    }
+
+    /// Accetta l'elenco firmato dalla radice attuale oppure da quella successiva.
+    pub fn verify_con_prossima(
+        &self,
+        anchor: &TrustAnchor,
+        prossima: Option<&TrustAnchor>,
+        now: u64,
+    ) -> Result<RevocationBody, ProtoError> {
+        match self.verify(anchor, now) {
+            Ok(body) => Ok(body),
+            Err(first) => {
+                if let Some(next) = prossima {
+                    self.verify(next, now)
+                } else {
+                    Err(first)
+                }
+            }
+        }
     }
 
     /// Contenuto non verificato, solo per l'archivio (mai per decidere).

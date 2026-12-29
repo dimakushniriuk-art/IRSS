@@ -31,12 +31,23 @@ Comandi:
                                           firma il certificato della macchina e lo scrive sulla chiavetta
   emetti-master --ca DIR --usb DIR --nome NOME --cliente NOME [--giorni N]
                                           firma il certificato master del cliente e lo scrive sulla chiavetta
-  emetti-tecnico --ca DIR --usb DIR --nome NOME --ruolo RUOLO --clienti \"A,B\" [--giorni N]
+  emetti-tecnico --ca DIR --usb DIR --nome NOME --ruolo RUOLO --clienti \"A,B\" [--azienda NOME] [--giorni N]
                                           firma il certificato del tecnico (chiave simulata al posto di FIDO2)
+  inventario --ca DIR                     elenca titolare, tipo, dispositivo, certificato e stato
+  inventario-servizio --ca DIR            elenca le chiavi di servizio, senza segreti
+  anteprima --ca DIR --usb DIR            mostra i dati prima di firmare; serve --conferma per emettere
+  catalogo-cliente --ca DIR --id ID --nome NOME
+                                          aggiunge un cliente con identificativo stabile
+  catalogo-rinomina --ca DIR --id ID --nome NOME
+                                          cambia il nome, l'identificativo resta
+  scadenza-elenco --ca DIR                mostra quando scade l'elenco di revoca
+  incidente --ca DIR --id ID --seriali HEX,HEX
+                                          scrive la ricevuta dell'incidente, senza segreti
+  radice-prossima --ca DIR --file FILE    prepara la radice successiva, senza togliere quella attuale
   emetti-amministratore --ca DIR --usb DIR --nome NOME [--giorni N]
                                           firma il certificato dell'amministratore della console
-  rinnova --ca DIR --usb DIR [--giorni N]
-                                          riemette il certificato della stessa chiave
+  rinnova --ca DIR --usb DIR --conferma-diritti [--giorni N] [--clienti LISTA]
+                                          riemette il certificato della stessa chiave, con i diritti confermati
   riserva --ca DIR --usb DIR --usb-riserva DIR [--giorni N]
                                           emette un secondo certificato per lo stesso soggetto, su un'altra chiave
   smarrita --ca DIR --seriale HEX --usb DIR [--giorni N]
@@ -114,6 +125,15 @@ fn run(args: &[String]) -> Result<(), String> {
         #[cfg(feature = "sim-usb")]
         Some("smarrita") => sim::lost(args),
         Some("ritira") => ritira(args),
+        Some("inventario") => inventario(args),
+        Some("inventario-servizio") => inventario_servizio(args),
+        Some("catalogo-cliente") => catalogo_cliente(args),
+        Some("catalogo-rinomina") => catalogo_rinomina(args),
+        Some("scadenza-elenco") => scadenza_elenco(args),
+        Some("incidente") => incidente(args),
+        Some("radice-prossima") => radice_prossima(args),
+        #[cfg(feature = "sim-usb")]
+        Some("anteprima") => sim::anteprima(args),
         #[cfg(not(feature = "sim-usb"))]
         Some(
             "prepara-chiavetta"
@@ -516,6 +536,8 @@ mod sim {
         if customers.is_empty() {
             return Err("--clienti: indicare almeno un cliente".into());
         }
+        let dir = PathBuf::from(req(args, "--ca")?);
+        controlla_catalogo(&dir, &customers)?;
         issue(
             args,
             CertKind::Technician,
@@ -558,6 +580,7 @@ mod sim {
             subject,
             person_id,
             organization,
+            company: opt(args, "--azienda").unwrap_or_default(),
             customers,
             key_serial: key.serial().to_owned(),
             public_key: key.public_key().to_sec1(),
@@ -669,6 +692,7 @@ mod sim {
     }
 
     fn stored_cert(key: &SimUsbKey) -> Result<(CertKind, Certificate), String> {
+        let mut found = Vec::new();
         for (path, kind) in [
             (key.cert_path(), CertKind::Machine),
             (key.master_cert_path(), CertKind::Master),
@@ -679,13 +703,26 @@ mod sim {
                 let cert =
                     Certificate::from_bytes(&std::fs::read(&path).map_err(|e| e.to_string())?)
                         .map_err(|e| e.to_string())?;
-                return Ok((kind, cert));
+                found.push((kind, cert));
             }
         }
-        Err("sulla chiavetta non c'è un certificato da rinnovare".into())
+        match found.len() {
+            0 => Err("sulla chiavetta non c'è un certificato da rinnovare".into()),
+            1 => found.pop().ok_or_else(|| "certificato assente".into()),
+            _ => Err(
+                "TERS Industry: sulla chiavetta ci sono più certificati. Scegliere il tipo in modo esplicito. / TERS Industry: the key holds more than one certificate. Choose the type explicitly."
+                    .into(),
+            ),
+        }
     }
 
     pub fn renew(args: &[String]) -> Result<(), String> {
+        if !args.iter().any(|a| a == "--conferma-diritti") {
+            return Err(
+                "TERS Industry: il rinnovo chiede --conferma-diritti con i diritti attuali. / TERS Industry: renewal requires --conferma-diritti with the current rights."
+                    .into(),
+            );
+        }
         let usb = PathBuf::from(req(args, "--usb")?);
         let key = SimUsbKey::open_without_pin(&usb).map_err(|e| e.to_string())?;
         let dir = PathBuf::from(req(args, "--ca")?);
@@ -733,8 +770,17 @@ mod sim {
                 forwarded.push(body.subject);
                 forwarded.push("--ruolo".into());
                 forwarded.push(body.organization);
+                if !body.company.is_empty() && opt(args, "--azienda").is_none() {
+                    forwarded.push("--azienda".into());
+                    forwarded.push(body.company.clone());
+                }
+                let clienti = if let Some(c) = opt(args, "--clienti") {
+                    c
+                } else {
+                    body.customers.join(",")
+                };
                 forwarded.push("--clienti".into());
-                forwarded.push(body.customers.join(","));
+                forwarded.push(clienti);
                 issue_technician(&forwarded)
             }
             CertKind::Administrator => {
@@ -805,6 +851,52 @@ mod sim {
     }
 
     /// Smarrimento: la chiave originale non serve. Si revoca il seriale e si emette su una chiave nuova.
+    pub fn anteprima(args: &[String]) -> Result<(), String> {
+        let usb = PathBuf::from(req(args, "--usb")?);
+        let key = SimUsbKey::open_without_pin(&usb).map_err(|e| e.to_string())?;
+        println!("Ambiente: laboratorio");
+        println!("Dispositivo: {}", key.serial());
+        if let Some(n) = opt(args, "--nome") {
+            println!("Nome: {n}");
+        }
+        if let Some(r) = opt(args, "--ruolo") {
+            println!("Ruolo: {r}");
+        }
+        if let Some(a) = opt(args, "--azienda") {
+            println!("Azienda: {a}");
+        } else {
+            println!("Azienda: non verificata");
+        }
+        if let Some(c) = opt(args, "--clienti") {
+            println!("Clienti: {c}");
+        }
+        let dir = PathBuf::from(req(args, "--ca")?);
+        let stamp = anteprima_stamp(args);
+        let path = dir.join("anteprima.txt");
+        if !args.iter().any(|a| a == "--conferma") {
+            write_whole(&path, stamp.as_bytes())?;
+            return Err(
+                "TERS Industry: anteprima pronta. Per firmare serve --conferma. / TERS Industry: preview ready. Signing requires --conferma."
+                    .into(),
+            );
+        }
+        let previous = std::fs::read_to_string(&path).unwrap_or_default();
+        if previous != stamp {
+            write_whole(&path, stamp.as_bytes())?;
+            return Err(
+                "TERS Industry: i dati sono cambiati dopo l'anteprima. Confermare di nuovo. / TERS Industry: the data changed after the preview. Confirm again."
+                    .into(),
+            );
+        }
+        if opt(args, "--clienti").is_some() {
+            issue_technician(args)
+        } else if opt(args, "--macchina").is_some() {
+            issue_machine(args)
+        } else {
+            Err("anteprima: indicare --clienti oppure --macchina".into())
+        }
+    }
+
     pub fn lost(args: &[String]) -> Result<(), String> {
         let dir = PathBuf::from(req(args, "--ca")?);
         let madre = load_madre(&dir)?;
@@ -875,6 +967,256 @@ mod sim {
             }
         }
     }
+}
+
+fn anteprima_stamp(args: &[String]) -> String {
+    let mut parts: Vec<String> = args
+        .iter()
+        .filter(|a| *a != "--conferma")
+        .cloned()
+        .collect();
+    parts.sort();
+    parts.join("\n")
+}
+
+const CATALOGO: &str = "clienti.txt";
+const PROSSIMA: &str = "radice-prossima.anchor";
+
+fn catalogo(dir: &Path) -> Result<Vec<(String, String)>, String> {
+    let text = match std::fs::read_to_string(dir.join(CATALOGO)) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(format!("{CATALOGO} non leggibile: {e}")),
+    };
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let Some((id, nome)) = line.split_once('|') else {
+            return Err(format!("{CATALOGO}: riga non valida"));
+        };
+        out.push((id.to_owned(), nome.to_owned()));
+    }
+    Ok(out)
+}
+
+fn controlla_catalogo(dir: &Path, customers: &[String]) -> Result<(), String> {
+    let cat = catalogo(dir)?;
+    if cat.is_empty() {
+        return Ok(());
+    }
+    for c in customers {
+        if !cat.iter().any(|(_, nome)| nome == c) {
+            return Err(format!(
+                "TERS Industry: il cliente «{c}» non è nel catalogo. / TERS Industry: customer «{c}» is not in the catalog."
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn catalogo_cliente(args: &[String]) -> Result<(), String> {
+    let dir = PathBuf::from(req(args, "--ca")?);
+    let id = req(args, "--id")?;
+    let nome = req(args, "--nome")?;
+    if id.trim().is_empty() || nome.trim().is_empty() {
+        return Err("id e nome del cliente sono obbligatori".into());
+    }
+    let mut cat = catalogo(&dir)?;
+    if cat.iter().any(|(i, _)| i == &id) {
+        return Err("questo identificativo cliente esiste già".into());
+    }
+    cat.push((id, nome));
+    let mut text = String::new();
+    for (i, n) in cat {
+        text.push_str(&i);
+        text.push('|');
+        text.push_str(&n);
+        text.push('\n');
+    }
+    write_whole(&dir.join(CATALOGO), text.as_bytes())?;
+    println!("Cliente aggiunto al catalogo.");
+    Ok(())
+}
+
+fn catalogo_rinomina(args: &[String]) -> Result<(), String> {
+    let dir = PathBuf::from(req(args, "--ca")?);
+    let id = req(args, "--id")?;
+    let nome = req(args, "--nome")?;
+    let mut cat = catalogo(&dir)?;
+    let Some(row) = cat.iter_mut().find(|(i, _)| i == &id) else {
+        return Err("identificativo cliente sconosciuto".into());
+    };
+    row.1 = nome;
+    let mut text = String::new();
+    for (i, n) in cat {
+        text.push_str(&i);
+        text.push('|');
+        text.push_str(&n);
+        text.push('\n');
+    }
+    write_whole(&dir.join(CATALOGO), text.as_bytes())?;
+    println!("Nome del cliente aggiornato. L'identificativo resta {id}.");
+    Ok(())
+}
+
+fn inventario(args: &[String]) -> Result<(), String> {
+    let dir = PathBuf::from(req(args, "--ca")?);
+    let filtro_persona = opt(args, "--persona");
+    let filtro_seriale = opt(args, "--seriale");
+    let ca = load_ca(&dir)?;
+    let anchor = TrustAnchor::new(Env::Dev, &ca.public_key());
+    let revoked = read_revoked(&dir)?;
+    let emessi = dir.join(EMESSI);
+    let entries = match std::fs::read_dir(&emessi) {
+        Ok(e) => e,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            println!("Inventario vuoto.");
+            return Ok(());
+        }
+        Err(e) => return Err(format!("{EMESSI} non leggibile: {e}")),
+    };
+    for entry in entries {
+        let path = entry.map_err(|e| e.to_string())?.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("cert") {
+            continue;
+        }
+        let cert = ters_industry_proto::Certificate::from_bytes(
+            &std::fs::read(&path).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+        let body = cert
+            .verify_issued(&anchor)
+            .map_err(|e| format!("certificato emesso non valido: {e}"))?;
+        if filtro_persona
+            .as_ref()
+            .is_some_and(|p| p != &body.person_id)
+        {
+            continue;
+        }
+        if let Some(s) = &filtro_seriale
+            && body.key_serial != *s
+            && hex(&body.serial) != *s
+        {
+            continue;
+        }
+        let stato = if revoked.contains(&body.serial) {
+            "revocato"
+        } else {
+            "attivo"
+        };
+        println!(
+            "{} | {:?} | {} | {} | {} | {} | {}",
+            body.person_id,
+            body.kind,
+            body.subject,
+            body.key_serial,
+            hex(&body.serial),
+            stato,
+            body.not_after
+        );
+    }
+    Ok(())
+}
+
+fn inventario_servizio(args: &[String]) -> Result<(), String> {
+    let dir = PathBuf::from(req(args, "--ca")?);
+    for (nome, file, uso) in [
+        (
+            "firme-registro",
+            "firme-registro.pub",
+            "firma del registro eventi",
+        ),
+        (
+            "aggiornamenti",
+            "aggiornamenti.pub",
+            "firma aggiornamenti e modelli",
+        ),
+        (
+            "registri",
+            "registri.pub",
+            "apertura dei registri di sessione",
+        ),
+        ("radice", ANCHOR, "fiducia attuale"),
+        ("radice-prossima", PROSSIMA, "fiducia successiva"),
+    ] {
+        let stato = if dir.join(file).is_file() {
+            "presente"
+        } else {
+            "assente"
+        };
+        println!("{nome}: {stato}; uso: {uso}; custode: postazione CA");
+    }
+    println!("Le chiavi private di servizio non si stampano.");
+    Ok(())
+}
+
+fn scadenza_elenco(args: &[String]) -> Result<(), String> {
+    let dir = PathBuf::from(req(args, "--ca")?);
+    let ca = load_ca(&dir)?;
+    let crl = RevocationList::from_bytes(&std::fs::read(dir.join(CRL)).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    let body = crl
+        .verify(&TrustAnchor::new(Env::Dev, &ca.public_key()), now()?)
+        .map_err(|e| e.to_string())?;
+    println!(
+        "Elenco emesso a {}, scade a {} (secondi Unix).",
+        body.issued_at, body.next_update
+    );
+    Ok(())
+}
+
+fn incidente(args: &[String]) -> Result<(), String> {
+    let dir = PathBuf::from(req(args, "--ca")?);
+    let id = req(args, "--id")?;
+    let seriali = req(args, "--seriali")?;
+    let ca = load_ca(&dir)?;
+    let crl = RevocationList::from_bytes(&std::fs::read(dir.join(CRL)).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    let body = crl
+        .verify(&TrustAnchor::new(Env::Dev, &ca.public_key()), now()?)
+        .map_err(|e| e.to_string())?;
+    let mut text = format!(
+        "TERS Industry incidente {id}\nUTC {}\nElenco emesso {} scade {}\nSeriali {seriali}\n",
+        now()?,
+        body.issued_at,
+        body.next_update
+    );
+    for s in seriali.split(',') {
+        let serial = parse_serial(s.trim())?;
+        let stato = if body.revoked.contains(&serial) {
+            "revoca applicata"
+        } else {
+            "revoca non ancora applicata"
+        };
+        text.push_str(&format!("{} {stato}\n", hex(&serial)));
+    }
+    let incompleto = seriali.split(',').any(|s| {
+        parse_serial(s.trim())
+            .ok()
+            .is_some_and(|serial| !body.revoked.contains(&serial))
+    }) || args.iter().any(|a| a == "--sede-offline");
+    if incompleto {
+        text.push_str("Stato: Parzialmente verificato\n");
+    } else {
+        text.push_str("Stato: verificato\n");
+    }
+    let path = dir.join(format!("incidente-{id}.txt"));
+    write_whole(&path, text.as_bytes())?;
+    println!("Ricevuta scritta in {}", path.display());
+    Ok(())
+}
+
+fn radice_prossima(args: &[String]) -> Result<(), String> {
+    let dir = PathBuf::from(req(args, "--ca")?);
+    let file = PathBuf::from(req(args, "--file")?);
+    let bytes = std::fs::read(&file).map_err(|e| e.to_string())?;
+    radice_da_bytes(&bytes)?;
+    write_whole(&dir.join(PROSSIMA), &bytes)?;
+    println!("Radice successiva pronta. Quella attuale resta valida finché non viene sostituita.");
+    Ok(())
 }
 
 fn station(args: &[String]) -> Result<(), String> {
@@ -974,7 +1316,11 @@ fn station(args: &[String]) -> Result<(), String> {
             }
             "4" => {
                 cmd[0] = "rinnova".into();
-                cmd.extend(["--usb".into(), ask("chiavetta")?]);
+                cmd.extend([
+                    "--usb".into(),
+                    ask("chiavetta")?,
+                    "--conferma-diritti".into(),
+                ]);
                 run(&cmd)
             }
             "5" => {
@@ -1248,7 +1594,7 @@ mod prove {
         }
 
         fn rinnova(&self) -> String {
-            "rinnova --ca CA --usb USB".into()
+            "rinnova --ca CA --usb USB --clienti Alfa --conferma-diritti".into()
         }
 
         fn riserva(&self) -> String {
@@ -1482,6 +1828,77 @@ mod prove {
     }
 
     #[test]
+    fn azienda_ruolo_e_clienti_restano_distinti() {
+        let b = Banco::new("azienda");
+        b.chiavetta("USB");
+        b.run("emetti-tecnico --ca CA --usb USB --nome Mario --ruolo tecnico --azienda ACME --clienti Alfa")
+            .unwrap();
+        let body = b.tecnico();
+        assert_eq!(body.organization, "tecnico");
+        assert_eq!(body.company, "ACME");
+        assert_eq!(body.customers, vec!["Alfa".to_string()]);
+        assert_ne!(body.company, body.organization);
+    }
+
+    #[test]
+    fn inventario_e_catalogo_e_incidente() {
+        let b = Banco::new("inv");
+        b.chiavetta("USB");
+        b.run("catalogo-cliente --ca CA --id cli-alfa --nome Alfa")
+            .unwrap();
+        b.run(&b.emetti()).unwrap();
+        b.run("inventario --ca CA").unwrap();
+        b.run("inventario-servizio --ca CA").unwrap();
+        b.run("scadenza-elenco --ca CA").unwrap();
+        let serial = hex(&b.tecnico().serial);
+        b.run(&format!("revoca --ca CA --seriale {serial}"))
+            .unwrap();
+        b.run(&format!("incidente --ca CA --id INC1 --seriali {serial}"))
+            .unwrap();
+        let text = std::fs::read_to_string(b.dir.join("CA").join("incidente-INC1.txt")).unwrap();
+        assert!(text.contains("TERS Industry"), "{text}");
+        assert!(text.contains("revoca applicata"), "{text}");
+        assert!(!text.to_lowercase().contains("pin"), "{text}");
+    }
+
+    #[test]
+    fn catalogo_rifiuta_cliente_sconosciuto() {
+        let b = Banco::new("cat");
+        b.chiavetta("USB");
+        b.run("catalogo-cliente --ca CA --id cli-alfa --nome Alfa")
+            .unwrap();
+        let err = b
+            .run("emetti-tecnico --ca CA --usb USB --nome Mario --ruolo t --clienti Beta")
+            .unwrap_err();
+        assert!(err.contains("TERS Industry"), "{err}");
+    }
+
+    #[test]
+    fn anteprima_senza_conferma_non_firma() {
+        let b = Banco::new("ante");
+        b.chiavetta("USB");
+        let err = b
+            .run("anteprima --ca CA --usb USB --nome Mario --ruolo t --clienti Alfa")
+            .unwrap_err();
+        assert!(err.contains("TERS Industry"), "{err}");
+        assert!(!b.chiave("USB").tech_cert_path().is_file());
+        b.run("anteprima --ca CA --usb USB --nome Mario --ruolo t --clienti Alfa --conferma")
+            .unwrap();
+        assert!(b.chiave("USB").tech_cert_path().is_file());
+    }
+
+    #[test]
+    fn piu_certificati_non_si_scelgono_da_soli() {
+        let b = Banco::new("multi");
+        b.chiavetta("USB");
+        b.run(&b.emetti()).unwrap();
+        b.run("emetti-macchina --ca CA --usb USB --macchina MAC-1 --cliente Alfa")
+            .unwrap();
+        let err = b.run(&b.rinnova()).unwrap_err();
+        assert!(err.contains("TERS Industry"), "{err}");
+    }
+
+    #[test]
     fn ritiro_persona_sconosciuta_si_rifiuta() {
         let b = Banco::new("ritiro-no");
         let err = b.run("ritira --ca CA --persona prs-nessuno").unwrap_err();
@@ -1709,5 +2126,65 @@ mod prove {
             .unwrap_err();
         assert!(err.contains("TERS Industry"), "{err}");
         assert!(err.contains("PIN"), "{err}");
+    }
+
+    #[test]
+    fn rinnovo_senza_conferma_diritti_si_rifiuta() {
+        let b = Banco::new("diritti");
+        b.chiavetta("USB");
+        b.run(&b.emetti()).unwrap();
+        let err = b
+            .run("rinnova --ca CA --usb USB --clienti Alfa")
+            .unwrap_err();
+        assert!(err.contains("TERS Industry"), "{err}");
+        b.run(&b.rinnova()).unwrap();
+    }
+
+    #[test]
+    fn rinnovo_con_clienti_ridotti() {
+        let b = Banco::new("ridotti");
+        b.chiavetta("USB");
+        b.run("catalogo-cliente --ca CA --id cli-alfa --nome Alfa")
+            .unwrap();
+        b.run("catalogo-cliente --ca CA --id cli-beta --nome Beta")
+            .unwrap();
+        b.run("emetti-tecnico --ca CA --usb USB --nome Mario --ruolo t --clienti Alfa,Beta")
+            .unwrap();
+        b.run("catalogo-rinomina --ca CA --id cli-alfa --nome AlfaNuova")
+            .unwrap();
+        b.run("rinnova --ca CA --usb USB --clienti AlfaNuova --conferma-diritti")
+            .unwrap();
+        let body = b.tecnico();
+        assert_eq!(body.customers, vec!["AlfaNuova".to_string()]);
+        assert!(!body.customers.iter().any(|c| c == "Beta"));
+    }
+
+    #[test]
+    fn anteprima_cambiata_chiede_nuova_conferma() {
+        let b = Banco::new("ante2");
+        b.chiavetta("USB");
+        let _ = b.run("anteprima --ca CA --usb USB --nome Mario --ruolo t --clienti Alfa");
+        let err = b
+            .run("anteprima --ca CA --usb USB --nome Luca --ruolo t --clienti Alfa --conferma")
+            .unwrap_err();
+        assert!(err.contains("TERS Industry"), "{err}");
+        assert!(!b.chiave("USB").tech_cert_path().is_file());
+    }
+
+    #[test]
+    fn incidente_resta_parziale_se_sede_offline() {
+        let b = Banco::new("inc2");
+        b.chiavetta("USB");
+        b.run(&b.emetti()).unwrap();
+        let serial = hex(&b.tecnico().serial);
+        b.run(&format!("revoca --ca CA --seriale {serial}"))
+            .unwrap();
+        b.run(&format!(
+            "incidente --ca CA --id INC2 --seriali {serial} --sede-offline"
+        ))
+        .unwrap();
+        let text = std::fs::read_to_string(b.dir.join("CA").join("incidente-INC2.txt")).unwrap();
+        assert!(text.contains("Parzialmente verificato"), "{text}");
+        assert!(text.contains("TERS Industry"), "{text}");
     }
 }

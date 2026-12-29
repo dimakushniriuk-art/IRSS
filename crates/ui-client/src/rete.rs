@@ -68,8 +68,23 @@ pub struct Net {
     pub proxy: Option<String>,
     /// Radice di fiducia.
     pub anchor: TrustAnchor,
+    /// Radice successiva, durante il passaggio.
+    pub next_anchor: Option<TrustAnchor>,
     /// Elenco di revoca.
     pub crl: LiveCrl,
+}
+
+/// Carica la radice successiva se il file c'è accanto alla radice attuale.
+pub fn radice_prossima(radice: &Path) -> Result<Option<TrustAnchor>, String> {
+    let path = radice
+        .parent()
+        .unwrap_or(Path::new("."))
+        .join("radice-prossima.anchor");
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(Some(ters_industry_proto::radice_da_bytes(&bytes)?))
 }
 
 impl Net {
@@ -81,6 +96,7 @@ impl Net {
             cert_server: read(&c.cert_server)?,
             proxy: c.proxy.clone(),
             anchor: ters_industry_proto::radice_da_bytes(&read(&c.radice)?)?,
+            next_anchor: radice_prossima(&c.radice)?,
             crl: LiveCrl::new(
                 RevocationList::from_bytes(&read(&c.revoche)?).map_err(|e| e.to_string())?,
             ),
@@ -98,7 +114,8 @@ impl Net {
         let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let crl = RevocationList::from_bytes(&bytes).map_err(|e| e.to_string())?;
         let now = server_now(0);
-        crl.verify(&self.anchor, now).map_err(|e| e.to_string())?;
+        crl.verify_con_prossima(&self.anchor, self.next_anchor.as_ref(), now)
+            .map_err(|e| e.to_string())?;
         let incoming = crl.peek().map_err(|e| e.to_string())?;
         let current = self.crl.peek().map_err(|e| e.to_string())?;
         if incoming.issued_at < current.issued_at {
@@ -506,6 +523,7 @@ async fn serve(
             let crl_now = net.crl.snapshot();
             let me = PeerIdentity {
                 anchor: &net.anchor,
+                next_anchor: net.next_anchor.as_ref(),
                 crl: &crl_now,
                 my_cert: &id.cert,
                 signer: &id.key,
@@ -740,6 +758,7 @@ fn open_guest(p: &PartyLink, sid: [u8; 16], name: String, org: String) {
             let crl_now = net.crl.snapshot();
             let me = PeerIdentity {
                 anchor: &net.anchor,
+                next_anchor: net.next_anchor.as_ref(),
                 crl: &crl_now,
                 my_cert: &id.cert,
                 signer: &id.key,
@@ -866,6 +885,7 @@ mod tests {
             cert_server: vec![],
             proxy: None,
             anchor: TrustAnchor::new(Env::Dev, &ca.public_key()),
+            next_anchor: None,
             crl: first.into(),
         };
         std::fs::write(&path, newer.to_bytes().unwrap()).unwrap();

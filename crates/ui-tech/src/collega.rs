@@ -38,8 +38,9 @@ pub fn open_tech(usb: &Path, net: &Net) -> Result<OpenTech, String> {
     )
     .map_err(|e| e.to_string())?;
     let body = cert
-        .verify(
+        .verify_con_prossima(
             &net.anchor,
+            net.next_anchor.as_ref(),
             CertKind::Technician,
             &net.crl.snapshot(),
             server_now(0),
@@ -185,6 +186,7 @@ pub async fn connect_for_window(
     let crl_now = net.crl.snapshot();
     let me_id = PeerIdentity {
         anchor: &net.anchor,
+        next_anchor: net.next_anchor.as_ref(),
         crl: &crl_now,
         my_cert: &open.id.cert,
         signer: &open.id.key,
@@ -299,6 +301,7 @@ pub async fn connect_with_code(net: &Net, open: &OpenTech, code: &str) -> Result
     let crl_now = net.crl.snapshot();
     let me_id = PeerIdentity {
         anchor: &net.anchor,
+        next_anchor: net.next_anchor.as_ref(),
         crl: &crl_now,
         my_cert: &open.id.cert,
         signer: &open.id.key,
@@ -423,6 +426,7 @@ async fn resume(net: &Net, open: &OpenTech, linked: &Resume<'_>) -> Result<Chann
             let crl_now = net.crl.snapshot();
             let me = PeerIdentity {
                 anchor: &net.anchor,
+                next_anchor: net.next_anchor.as_ref(),
                 crl: &crl_now,
                 my_cert: &open.id.cert,
                 signer: &open.id.key,
@@ -561,7 +565,13 @@ fn verify_customer(
         return Err("identity rejected".into());
     };
     let body = cert
-        .verify(&net.anchor, kind, &net.crl.snapshot(), server_now(offset))
+        .verify_con_prossima(
+            &net.anchor,
+            net.next_anchor.as_ref(),
+            kind,
+            &net.crl.snapshot(),
+            server_now(offset),
+        )
         .map_err(|_| "identity rejected".to_string())?;
     if body.kind == CertKind::Machine && body.subject != machine {
         return Err("identity rejected".into());

@@ -49,6 +49,8 @@ enum Msg {
 struct Request {
     technician: String,
     org: String,
+    company: String,
+    customers: Vec<String>,
     answer_by: u64,
     offset: i64,
     request: [u8; 16],
@@ -180,6 +182,9 @@ impl ClientApp {
         let Phase::Key { found, chosen, .. } = &self.phase else {
             return;
         };
+        if found.len() > 1 {
+            return;
+        }
         let Some(root) = found.get(*chosen).cloned() else {
             return;
         };
@@ -204,6 +209,17 @@ impl ClientApp {
     }
 
     fn draw_crl_notice(&self, ui: &mut egui::Ui) {
+        if let Some(net) = &self.net
+            && let Ok(body) = net.crl.peek()
+        {
+            let when = utc_quando(body.next_update);
+            ui.label(
+                RichText::new(format!(
+                    "TERS Industry: elenco bloccati valido fino a {when} / blocked-key list valid until {when}"
+                ))
+                .color(theme::MUTED()),
+            );
+        }
         let Some(since) = self.crl_stale_since else {
             return;
         };
@@ -259,8 +275,11 @@ impl ClientApp {
         };
         let now = rete::find_machine_keys(&roots);
         if now != *found {
+            let previous = found.get(*chosen).cloned();
             *found = now;
-            *chosen = 0;
+            *chosen = previous
+                .and_then(|p| found.iter().position(|x| x == &p))
+                .unwrap_or(0);
         }
     }
 
@@ -442,6 +461,8 @@ impl ClientApp {
                         WindowUpdate::Request {
                             technician,
                             org,
+                            company,
+                            customers,
                             answer_by,
                             offset,
                             request,
@@ -449,6 +470,8 @@ impl ClientApp {
                             w.request = Some(Request {
                                 technician,
                                 org,
+                                company,
+                                customers,
                                 answer_by,
                                 offset,
                                 request,
@@ -648,6 +671,7 @@ impl ClientApp {
                 token,
                 session_id,
                 anchor: n.anchor,
+                next_anchor: n.next_anchor,
                 crl: n.crl.snapshot(),
                 cert: id.cert.clone(),
                 signer: id.clone() as Arc<dyn ters_industry_core_crypto::Signer + Send + Sync>,
@@ -923,6 +947,23 @@ impl ClientApp {
                         ui.label(bold(r.technician.clone(), 28.0));
                         center_row(ui, 180.0, 22.0, |ui| {
                             ui.label(RichText::new(&r.org).color(theme::MUTED()));
+                            if r.company.is_empty() {
+                                ui.label(
+                                    RichText::new("Azienda non verificata / Company not verified")
+                                        .color(theme::MUTED()),
+                                );
+                            } else {
+                                ui.label(RichText::new(&r.company).color(theme::MUTED()));
+                            }
+                            if !r.customers.is_empty() {
+                                ui.label(
+                                    RichText::new(format!(
+                                        "Clienti / Customers: {}",
+                                        r.customers.join(", ")
+                                    ))
+                                    .color(theme::MUTED()),
+                                );
+                            }
                             art::icon(ui, Icon::Check, 16.0, theme::OK())
                                 .on_hover_text(t.verificato);
                         });

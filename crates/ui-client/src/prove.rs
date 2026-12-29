@@ -103,6 +103,7 @@ fn emetti(
             subject: nome.into(),
             person_id: "prs-stabile".into(),
             organization: org.into(),
+            company: String::new(),
             customers: if kind == CertKind::Technician {
                 vec!["Cliente Prova".into()]
             } else {
@@ -180,6 +181,7 @@ async fn mondo() -> Mondo {
         cert_server,
         proxy: None,
         anchor,
+        next_anchor: None,
         crl: crl.into(),
     };
     let open = Arc::new(collega::open_customer(&chiave_cliente, &net).unwrap());
@@ -495,6 +497,7 @@ async fn sessione(
         let crl_now = net.crl.snapshot();
         let me = PeerIdentity {
             anchor: &net.anchor,
+            next_anchor: None,
             crl: &crl_now,
             my_cert: &cert,
             signer: &key,
@@ -1047,6 +1050,7 @@ fn avvia_stanza(m: &Mondo, started: rete::Started) -> Stanza {
         token,
         session_id,
         anchor: m.net.anchor.clone(),
+        next_anchor: m.net.next_anchor.clone(),
         crl: m.net.crl.snapshot(),
         cert: m.id.cert.clone(),
         signer: m.id.clone(),
@@ -1137,6 +1141,7 @@ impl Stanza {
         let crl_now = m.net.crl.snapshot();
         let me = PeerIdentity {
             anchor: &m.net.anchor,
+            next_anchor: None,
             crl: &crl_now,
             my_cert: cert,
             signer: chiave,
@@ -1443,6 +1448,7 @@ fn avvia_tecnico_con_ripresa(
                             let crl_now = net.crl.snapshot();
                             let me = PeerIdentity {
                                 anchor: &net.anchor,
+                                next_anchor: None,
                                 crl: &crl_now,
                                 my_cert: &cert,
                                 signer: &key,
@@ -1644,6 +1650,7 @@ async fn reopen_tech(
     let crl_now = m.net.crl.snapshot();
     let me = PeerIdentity {
         anchor: &m.net.anchor,
+        next_anchor: None,
         crl: &crl_now,
         my_cert: &m.cert_tecnico,
         signer: &m.tecnico,

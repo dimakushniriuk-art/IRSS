@@ -126,7 +126,7 @@ impl Broker {
             Ok(c) => c,
             Err(_) => return Err(self.tech_fail(now, &tech, "certificato")),
         };
-        let presented = match cert.verify(&self.anchor, CertKind::Technician, &self.crl, now) {
+        let presented = match self.verify_cert(&cert, CertKind::Technician, now) {
             Ok(b) => b,
             Err(_) => return Err(self.tech_fail(now, &tech, "certificato")),
         };
@@ -304,8 +304,8 @@ impl Broker {
             return self.fail(now, "consenso", BrokerError::Blocked);
         }
         let cert = Certificate::from_bytes(offer.cert).map_err(|_| BrokerError::InvalidCode)?;
-        let presented = cert
-            .verify(&self.anchor, machine.kind, &self.crl, now)
+        let presented = self
+            .verify_cert(&cert, machine.kind, now)
             .map_err(|_| BrokerError::InvalidCode)?;
         if presented.public_key != machine.public_key
             || (machine.kind == CertKind::Machine && presented.subject != machine.subject)

@@ -78,6 +78,12 @@ fn gui(args: &[String]) -> Result<(), String> {
             None => ters_industry_ui_common::removable_roots(),
         };
         let found = rete::find_machine_keys(&roots);
+        if found.len() > 1 {
+            return Err(
+                "TERS Industry: ci sono più chiavi inserite. Lasciane una sola. / TERS Industry: more than one key is inserted. Leave only one."
+                    .into(),
+            );
+        }
         let Some(root) = found.first() else {
             return Err("Insert the TERS Industry key of this machine.".into());
         };

@@ -66,7 +66,13 @@ pub fn open_identity(usb: &Path, net: &Net) -> Result<MachineIdentity, String> {
         )
     };
     let body = cert
-        .verify(&net.anchor, kind, &net.crl.snapshot(), server_now(0))
+        .verify_con_prossima(
+            &net.anchor,
+            net.next_anchor.as_ref(),
+            kind,
+            &net.crl.snapshot(),
+            server_now(0),
+        )
         .map_err(|e| format!("the certificate is not valid: {e}"))?;
     ters_industry_hwkey_client::duty_ok(
         body.kind,
@@ -91,8 +97,9 @@ pub fn open_identity(usb: &Path, net: &Net) -> Result<MachineIdentity, String> {
         )
         .map_err(|e| e.to_string())?;
         let local_body = local
-            .verify(
+            .verify_con_prossima(
                 &net.anchor,
+                net.next_anchor.as_ref(),
                 CertKind::Machine,
                 &net.crl.snapshot(),
                 server_now(0),
@@ -134,6 +141,10 @@ pub enum WindowUpdate {
         technician: String,
         /// Organizzazione dal certificato.
         org: String,
+        /// Azienda dal certificato, vuota se non verificata.
+        company: String,
+        /// Clienti che il tecnico può assistere.
+        customers: Vec<String>,
         /// Scadenza della risposta.
         answer_by: u64,
         /// Differenza di orologio.
@@ -264,6 +275,10 @@ pub async fn wait_and_link(
             return Err("The customer did not authorize the connection.".into());
         }
     }
+    println!("Macchina autenticata: {}", open.id.machine);
+    println!(
+        "Consenso locale: decisione al banco, senza nominativo dell'operatore. / Local consent: decision at the machine, without an operator name."
+    );
     consent(&mut api, token, open, &pending, true, grant, false).await?;
     let io = client
         .open(pending.session_id, Role::Machine.code(), token)
@@ -272,6 +287,7 @@ pub async fn wait_and_link(
     let crl_now = net.crl.snapshot();
     let me = PeerIdentity {
         anchor: &net.anchor,
+        next_anchor: net.next_anchor.as_ref(),
         crl: &crl_now,
         my_cert: &open.id.cert,
         signer: &open.id.key,
@@ -447,6 +463,8 @@ pub async fn wait_for_window(
                     send(WindowUpdate::Request {
                         technician: tech_cert.subject.clone(),
                         org: tech_cert.organization.clone(),
+                        company: tech_cert.company.clone(),
+                        customers: tech_cert.customers.clone(),
                         answer_by: view.answer_by,
                         offset,
                         request: view.session_id,
@@ -548,6 +566,7 @@ pub async fn wait_for_window(
                             let crl_now = net.crl.snapshot();
                             let me = PeerIdentity {
                                 anchor: &net.anchor,
+                                next_anchor: net.next_anchor.as_ref(),
                                 crl: &crl_now,
                                 my_cert: &open.id.cert,
                                 signer: &open.id.key,
@@ -679,6 +698,7 @@ pub async fn cli(args: &[String]) -> Result<(), String> {
         anchor: ters_industry_proto::radice_da_bytes(
             &std::fs::read(req("--radice")?).map_err(|e| e.to_string())?,
         )?,
+        next_anchor: crate::rete::radice_prossima(Path::new(&req("--radice")?))?,
         crl: LiveCrl::new(
             ters_industry_proto::RevocationList::from_bytes(
                 &std::fs::read(req("--revoche")?).map_err(|e| e.to_string())?,
@@ -726,6 +746,7 @@ async fn resume(net: &Net, open: &OpenCustomer, linked: &Resume<'_>) -> Result<C
             let crl_now = net.crl.snapshot();
             let me = PeerIdentity {
                 anchor: &net.anchor,
+                next_anchor: net.next_anchor.as_ref(),
                 crl: &crl_now,
                 my_cert: &open.id.cert,
                 signer: &open.id.key,
@@ -869,8 +890,9 @@ fn verify_technician(
     }
     let cert = Certificate::from_bytes(&pending.cert).map_err(|e| e.to_string())?;
     let body = cert
-        .verify(
+        .verify_con_prossima(
             &net.anchor,
+            net.next_anchor.as_ref(),
             CertKind::Technician,
             &net.crl.snapshot(),
             server_now(offset),

@@ -32,6 +32,8 @@ A fine incarico `ritira --persona` revoca tutte le chiavi e i certificati di que
 
 La revoca è confermata solo quando il seriale è nell’elenco firmato. Lo storico resta in `storico-revoche.txt`. Cliente, tecnico, rete e centralino ricaricano l’elenco e rifiutano una copia più vecchia.
 
+Il certificato del tecnico distingue ruolo, azienda e clienti. L’azienda vuota si mostra come non verificata: non si deduce dal ruolo. La schermata Consenti mostra ruolo, azienda e clienti. Il consenso locale non inventa il nome dell’operatore: il registro distingue macchina autenticata e decisione al banco. Il catalogo clienti usa un identificativo stabile; `catalogo-rinomina` cambia il nome e tiene l’id. `inventario` elenca le chiavi senza segreti, anche per persona o seriale. `anteprima` mostra i dati e firma solo con `--conferma`; se i dati cambiano, serve una nuova conferma. Se ci sono più chiavi inserite, il programma si ferma. Più certificati sulla stessa chiavetta non si scelgono da soli. Il rinnovo chiede `--conferma-diritti` e può ricevere i clienti attuali con `--clienti`. `radice-prossima` prepara la radice successiva; apertura, canale e centralino accettano attuale o successiva. Le finestre mostrano fino a quando vale l’elenco bloccati. `scadenza-elenco` e `incidente` servono prima della scadenza e a chiudere un caso; una sede offline lascia lo stato parzialmente verificato. Una sola persona basta in laboratorio (D52). Non c’è PIN (D11).
+
 ## Schermate
 
 Comandi di `ters-industry-ca-tool`:
@@ -58,7 +60,7 @@ La chiave simulata è un file copiabile. Le finestre e i comandi attuali non chi
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `d17b1429b5c0177db1e0801c0d8f0b178de162837961f3168f361c129e131570`
+- Impronta dei sorgenti: `8de21206a64602de77ec76bab0e4ffb19f1cf977408770b5456d339bf392516e`
 - Sorgenti: `crates/ca-tool`, `crates/hwkey-client`, `crates/hwkey-tech`, `crates/core-crypto`, `crates/proto`
 - Programmi: `ters-industry-ca-tool`
 
@@ -75,12 +77,23 @@ Comandi:
                                           firma il certificato della macchina e lo scrive sulla chiavetta
   emetti-master --ca DIR --usb DIR --nome NOME --cliente NOME [--giorni N]
                                           firma il certificato master del cliente e lo scrive sulla chiavetta
-  emetti-tecnico --ca DIR --usb DIR --nome NOME --ruolo RUOLO --clienti "A,B" [--giorni N]
+  emetti-tecnico --ca DIR --usb DIR --nome NOME --ruolo RUOLO --clienti "A,B" [--azienda NOME] [--giorni N]
                                           firma il certificato del tecnico (chiave simulata al posto di FIDO2)
+  inventario --ca DIR                     elenca titolare, tipo, dispositivo, certificato e stato
+  inventario-servizio --ca DIR            elenca le chiavi di servizio, senza segreti
+  anteprima --ca DIR --usb DIR            mostra i dati prima di firmare; serve --conferma per emettere
+  catalogo-cliente --ca DIR --id ID --nome NOME
+                                          aggiunge un cliente con identificativo stabile
+  catalogo-rinomina --ca DIR --id ID --nome NOME
+                                          cambia il nome, l'identificativo resta
+  scadenza-elenco --ca DIR                mostra quando scade l'elenco di revoca
+  incidente --ca DIR --id ID --seriali HEX,HEX
+                                          scrive la ricevuta dell'incidente, senza segreti
+  radice-prossima --ca DIR --file FILE    prepara la radice successiva, senza togliere quella attuale
   emetti-amministratore --ca DIR --usb DIR --nome NOME [--giorni N]
                                           firma il certificato dell'amministratore della console
-  rinnova --ca DIR --usb DIR [--giorni N]
-                                          riemette il certificato della stessa chiave
+  rinnova --ca DIR --usb DIR --conferma-diritti [--giorni N] [--clienti LISTA]
+                                          riemette il certificato della stessa chiave, con i diritti confermati
   riserva --ca DIR --usb DIR --usb-riserva DIR [--giorni N]
                                           emette un secondo certificato per lo stesso soggetto, su un'altra chiave
   smarrita --ca DIR --seriale HEX --usb DIR [--giorni N]

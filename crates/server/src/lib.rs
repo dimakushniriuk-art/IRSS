@@ -223,6 +223,7 @@ pub struct Event {
 /// Centralino.
 pub struct Broker {
     anchor: TrustAnchor,
+    next_anchor: Option<TrustAnchor>,
     pub(crate) crl: RevocationList,
     pub(crate) nonces: NonceStore,
     pub(crate) machines: HashMap<String, Certificate>,
@@ -306,6 +307,7 @@ impl Broker {
     pub fn new(anchor: TrustAnchor, crl: RevocationList) -> Self {
         Broker {
             anchor,
+            next_anchor: None,
             crl,
             nonces: NonceStore::new(),
             machines: HashMap::new(),
@@ -337,6 +339,34 @@ impl Broker {
             attempts: HashMap::new(),
             connects: collegamento::empty_connects(),
         }
+    }
+
+    /// Radice successiva, durante il passaggio. Quella attuale resta valida.
+    pub fn set_next_anchor(&mut self, next: Option<TrustAnchor>) {
+        self.next_anchor = next;
+    }
+
+    pub(crate) fn verify_cert(
+        &self,
+        cert: &Certificate,
+        kind: CertKind,
+        now: u64,
+    ) -> Result<ters_industry_proto::CertBody, ProtoError> {
+        cert.verify_con_prossima(
+            &self.anchor,
+            self.next_anchor.as_ref(),
+            kind,
+            &self.crl,
+            now,
+        )
+    }
+
+    fn verify_crl(
+        &self,
+        crl: &RevocationList,
+        now: u64,
+    ) -> Result<ters_industry_proto::RevocationBody, ProtoError> {
+        crl.verify_con_prossima(&self.anchor, self.next_anchor.as_ref(), now)
     }
 
     /// Centralino con archivio SQLite in `DIR` (`centralino.sqlite`). Migra i
@@ -589,7 +619,7 @@ impl Broker {
             return;
         };
         if bytes != current {
-            let refused = match crl.verify(&self.anchor, now) {
+            let refused = match self.verify_crl(&crl, now) {
                 Err(e) => Some(e.to_string()),
                 Ok(new) => self
                     .authentic_crl(now)
@@ -607,7 +637,7 @@ impl Broker {
             self.crl_refused = None;
         }
         let mut changed = bytes != current;
-        if let Ok(list) = self.crl.verify(&self.anchor, now) {
+        if let Ok(list) = self.verify_crl(&self.crl, now) {
             changed |= self.close_where(now, |r| {
                 (list.revoked.contains(&r.machine_serial) || list.revoked.contains(&r.tech_serial))
                     .then(|| "certificate revoked".to_owned())
@@ -620,7 +650,7 @@ impl Broker {
 
     /// Elenco in uso se la firma è della CA, anche quando è scaduto.
     fn authentic_crl(&self, now: u64) -> Option<ters_industry_proto::RevocationBody> {
-        match self.crl.verify(&self.anchor, now) {
+        match self.verify_crl(&self.crl, now) {
             Ok(b) => Some(b),
             Err(ProtoError::StaleRevocationList) => self.crl.peek().ok(),
             Err(_) => None,
@@ -629,7 +659,7 @@ impl Broker {
 
     /// Registra una macchina dopo averne verificato il certificato.
     pub fn register_machine(&mut self, cert: Certificate, now: u64) -> Result<String, BrokerError> {
-        match cert.verify(&self.anchor, CertKind::Machine, &self.crl, now) {
+        match self.verify_cert(&cert, CertKind::Machine, now) {
             Ok(body) => {
                 self.record(now, format!("macchina registrata: {}", body.subject));
                 self.machines.insert(body.subject.clone(), cert);
@@ -687,7 +717,7 @@ impl Broker {
             Ok(b) => b.kind,
             Err(e) => return self.fail(now, "login", e.into()),
         };
-        let body = match cert.verify(&self.anchor, kind, &self.crl, now) {
+        let body = match self.verify_cert(cert, kind, now) {
             Ok(b) => b,
             Err(e) => return self.fail(now, "login", e.into()),
         };
@@ -719,11 +749,10 @@ impl Broker {
                 let Some(machine_cert) = self.machines.get(machine_id) else {
                     return self.fail(now, "login master", BrokerError::UnknownMachine);
                 };
-                let machine_body =
-                    match machine_cert.verify(&self.anchor, CertKind::Machine, &self.crl, now) {
-                        Ok(b) => b,
-                        Err(e) => return self.fail(now, "login master", e.into()),
-                    };
+                let machine_body = match self.verify_cert(machine_cert, CertKind::Machine, now) {
+                    Ok(b) => b,
+                    Err(e) => return self.fail(now, "login master", e.into()),
+                };
                 if machine_body.organization != body.organization {
                     return self.fail(now, "login master", BrokerError::WrongRole);
                 }
@@ -805,7 +834,7 @@ impl Broker {
     }
 
     pub(crate) fn recheck(&self, tech: &CertBody, now: u64) -> Result<(), BrokerError> {
-        let crl = self.crl.verify(&self.anchor, now)?;
+        let crl = self.verify_crl(&self.crl, now)?;
         if crl.revoked.contains(&tech.serial) {
             return Err(ProtoError::Revoked.into());
         }
@@ -1054,8 +1083,8 @@ impl Broker {
         let Some(cert) = self.machines.get(&hint).cloned() else {
             return self.fail(now, "risposta del cliente", BrokerError::UnknownMachine);
         };
-        let body = cert
-            .verify(&self.anchor, CertKind::Machine, &self.crl, now)
+        let body = self
+            .verify_cert(&cert, CertKind::Machine, now)
             .map_err(BrokerError::from)
             .and_then(|m| Ok(decision.verify(&Certificate::subject_key(&m)?)?));
         let body = match body {
@@ -1259,7 +1288,7 @@ impl Broker {
             login.expires = login.expires.max(now + TECH_SESSION_TTL);
         }
         self.recheck(&who, now)?;
-        let revoked_serials = self.crl.verify(&self.anchor, now)?.revoked;
+        let revoked_serials = self.verify_crl(&self.crl, now)?.revoked;
         let blocked = self.requests.get(session).is_some_and(|r| {
             self.blocks.contains_key(&r.machine) || self.blocks.contains_key(&r.view.technician)
         });
@@ -1820,7 +1849,7 @@ impl Broker {
             Some(exp) if exp >= now => {}
             _ => return self.fail(now, "login console", BrokerError::BadChallenge),
         }
-        let body = match cert.verify(&self.anchor, CertKind::Administrator, &self.crl, now) {
+        let body = match self.verify_cert(cert, CertKind::Administrator, now) {
             Ok(b) => b,
             Err(e) => return self.fail(now, "login console", e.into()),
         };
@@ -1856,7 +1885,7 @@ impl Broker {
         let kind = cert.peek()?.kind;
         match kind {
             CertKind::Machine => self.register_machine(cert, now),
-            CertKind::Master => match cert.verify(&self.anchor, CertKind::Master, &self.crl, now) {
+            CertKind::Master => match self.verify_cert(&cert, CertKind::Master, now) {
                 Ok(body) => {
                     self.record(
                         now,
@@ -1870,17 +1899,15 @@ impl Broker {
                 }
                 Err(e) => self.fail(now, "carico master", e.into()),
             },
-            CertKind::Technician => {
-                match cert.verify(&self.anchor, CertKind::Technician, &self.crl, now) {
-                    Ok(body) => {
-                        self.record(now, format!("tecnico caricato: {}", body.subject));
-                        self.technicians.insert(body.subject.clone(), cert);
-                        self.persist_or_flag();
-                        Ok(body.subject)
-                    }
-                    Err(e) => self.fail(now, "carico tecnico", e.into()),
+            CertKind::Technician => match self.verify_cert(&cert, CertKind::Technician, now) {
+                Ok(body) => {
+                    self.record(now, format!("tecnico caricato: {}", body.subject));
+                    self.technicians.insert(body.subject.clone(), cert);
+                    self.persist_or_flag();
+                    Ok(body.subject)
                 }
-            }
+                Err(e) => self.fail(now, "carico tecnico", e.into()),
+            },
             CertKind::Administrator => self.fail(now, "carico certificato", BrokerError::WrongRole),
         }
     }
@@ -1888,7 +1915,7 @@ impl Broker {
     /// Sostituisce l'elenco di revoca solo se è firmato, fresco e non più vecchio
     /// di quello già in uso.
     pub fn load_signed_crl(&mut self, crl: RevocationList, now: u64) -> Result<(), BrokerError> {
-        let incoming = crl.verify(&self.anchor, now)?;
+        let incoming = self.verify_crl(&crl, now)?;
         if let Ok(current) = self.crl.peek()
             && incoming.issued_at < current.issued_at
         {
@@ -2023,7 +2050,7 @@ impl Broker {
 
     /// Seriali revocati nell'elenco attuale (solo dopo verifica).
     pub fn revocations_view(&self, now: u64) -> Result<Vec<[u8; 16]>, BrokerError> {
-        Ok(self.crl.verify(&self.anchor, now)?.revoked)
+        Ok(self.verify_crl(&self.crl, now)?.revoked)
     }
 
     /// Indice dei registri di sessione conservati: solo metadati, mai il contenuto.
@@ -2058,7 +2085,7 @@ impl Broker {
 
     /// Salute interna del centralino (il relay si aggiunge fuori).
     pub fn health_view(&self, now: u64) -> Vec<(String, String)> {
-        let crl = match self.crl.verify(&self.anchor, now) {
+        let crl = match self.verify_crl(&self.crl, now) {
             Ok(b) => format!(
                 "valido, {} revoche, scade {}",
                 b.revoked.len(),

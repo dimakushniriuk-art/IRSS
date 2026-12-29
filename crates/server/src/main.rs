@@ -127,6 +127,15 @@ pub(crate) fn start_with_config(cfg: &config::Config, live: &window::Live) -> Re
     let crl = RevocationList::from_bytes(&std::fs::read(&cfg.revoche).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
     let mut broker = ters_industry_server::Broker::with_storage(anchor, crl, &cfg.dati, now()?)?;
+    let next_path = cfg
+        .radice
+        .parent()
+        .unwrap_or(std::path::Path::new("."))
+        .join("radice-prossima.anchor");
+    if next_path.is_file() {
+        let next = radice_da_bytes(&std::fs::read(&next_path).map_err(|e| e.to_string())?)?;
+        broker.set_next_anchor(Some(next));
+    }
     broker.set_abandon_secs(cfg.abbandono_secs)?;
     let crl_mtime = std::fs::metadata(&cfg.revoche)
         .and_then(|m| m.modified())
@@ -349,7 +358,8 @@ fn start(args: &[String]) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let dati = std::path::PathBuf::from(need("--dati")?);
     rifiuta_chiave_madre(&[dati.as_path(), std::path::Path::new(".")])?;
-    let broker = ters_industry_server::Broker::with_storage(anchor, crl, &dati, now()?)?;
+    let mut broker = ters_industry_server::Broker::with_storage(anchor, crl, &dati, now()?)?;
+    carica_radice_prossima(&mut broker, &radice)?;
     println!("Codici già usati ricordati: {}", broker.used_codes());
     let crl_mtime = std::fs::metadata(&crl_path).and_then(|m| m.modified()).ok();
     let central = std::sync::Arc::new(Central {
@@ -535,7 +545,25 @@ fn open_stored(args: &[String]) -> Result<ters_industry_server::Broker, String> 
             .map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
-    ters_industry_server::Broker::with_storage(anchor, crl, &dati, now()?)
+    let mut broker = ters_industry_server::Broker::with_storage(anchor, crl, &dati, now()?)?;
+    let radice = std::path::PathBuf::from(opt(args, "--radice").ok_or("manca --radice")?);
+    carica_radice_prossima(&mut broker, &radice)?;
+    Ok(broker)
+}
+
+fn carica_radice_prossima(
+    broker: &mut ters_industry_server::Broker,
+    radice: &std::path::Path,
+) -> Result<(), String> {
+    let next_path = radice
+        .parent()
+        .unwrap_or(std::path::Path::new("."))
+        .join("radice-prossima.anchor");
+    if next_path.is_file() {
+        let next = radice_da_bytes(&std::fs::read(&next_path).map_err(|e| e.to_string())?)?;
+        broker.set_next_anchor(Some(next));
+    }
+    Ok(())
 }
 
 fn backup_cmd(args: &[String]) -> Result<(), String> {

@@ -28,6 +28,7 @@ fn cert(ca: &SoftKey, kind: CertKind, key: &SoftKey, subject: &str, serial: u8) 
             subject: subject.into(),
             person_id: "prs-stabile".into(),
             organization: "Cliente Srl".into(),
+            company: String::new(),
             customers: if kind == CertKind::Technician {
                 vec!["Cliente Srl".into()]
             } else {

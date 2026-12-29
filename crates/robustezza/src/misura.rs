@@ -43,6 +43,7 @@ pub(crate) fn cert(
             subject: subject.into(),
             person_id: "prs-stabile".into(),
             organization: "Cliente Srl".into(),
+            company: String::new(),
             customers: vec!["Cliente Srl".into()],
             key_serial: "SIM".into(),
             public_key: key.public_key().to_sec1(),
@@ -155,6 +156,7 @@ pub async fn prova(w: u32, h: u32, link: Link, secondi: u64, moving: bool) -> Ri
     let (m_io, t_io) = tokio::join!(m_rc.open(sid, 1, [0; 16]), t_rc.open(sid, 2, [0; 16]));
     let m_id = PeerIdentity {
         anchor: &anchor,
+        next_anchor: None,
         crl: &crl,
         my_cert: &mc,
         signer: &mk,
@@ -163,6 +165,7 @@ pub async fn prova(w: u32, h: u32, link: Link, secondi: u64, moving: bool) -> Ri
     };
     let t_id = PeerIdentity {
         anchor: &anchor,
+        next_anchor: None,
         crl: &crl,
         my_cert: &tc,
         signer: &tk,

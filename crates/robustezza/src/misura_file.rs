@@ -133,6 +133,7 @@ pub async fn prova(link: Link, file: &Path, limite: Duration) -> Tempi {
     let (m_io, t_io) = tokio::join!(m_rc.open(sid, 1, [0; 16]), t_rc.open(sid, 2, [0; 16]));
     let m_id = PeerIdentity {
         anchor: &anchor,
+        next_anchor: None,
         crl: &crl,
         my_cert: &mc,
         signer: &mk,
@@ -141,6 +142,7 @@ pub async fn prova(link: Link, file: &Path, limite: Duration) -> Tempi {
     };
     let t_id = PeerIdentity {
         anchor: &anchor,
+        next_anchor: None,
         crl: &crl,
         my_cert: &tc,
         signer: &tk,

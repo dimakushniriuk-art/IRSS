@@ -42,6 +42,7 @@ fn cert(ca: &SoftKey, kind: CertKind, key: &SoftKey, subject: &str, serial: u8) 
             subject: subject.into(),
             person_id: "prs-stabile".into(),
             organization: "Cliente Srl".into(),
+            company: String::new(),
             customers: vec!["Cliente Srl".into()],
             key_serial: "SIM".into(),
             public_key: key.public_key().to_sec1(),
@@ -89,6 +90,7 @@ where
 {
     let m = PeerIdentity {
         anchor: &p.anchor,
+        next_anchor: None,
         crl: &p.crl,
         my_cert: &p.machine_cert,
         signer: &p.machine_key,
@@ -97,6 +99,7 @@ where
     };
     let t = PeerIdentity {
         anchor: &p.anchor,
+        next_anchor: None,
         crl: &p.crl,
         my_cert: &p.tech_cert,
         signer: &p.tech_key,
@@ -338,6 +341,7 @@ async fn tecnico_diverso_da_quello_accettato() {
     let (m_io, t_io) = tokio::io::duplex(1 << 16);
     let m = PeerIdentity {
         anchor: &p.anchor,
+        next_anchor: None,
         crl: &p.crl,
         my_cert: &p.machine_cert,
         signer: &p.machine_key,
@@ -346,6 +350,7 @@ async fn tecnico_diverso_da_quello_accettato() {
     };
     let t = PeerIdentity {
         anchor: &p.anchor,
+        next_anchor: None,
         crl: &p.crl,
         my_cert: &p.tech_cert,
         signer: &p.tech_key,

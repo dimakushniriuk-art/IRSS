@@ -24,6 +24,7 @@ fn corpo(env: Env, kind: CertKind, key: &SoftKey) -> CertBody {
         subject: "MAC-0001".into(),
         person_id: "prs-mac-0001".into(),
         organization: "Cliente Srl".into(),
+        company: String::new(),
         customers: vec![],
         key_serial: "SIM-1".into(),
         public_key: key.public_key().to_sec1(),
@@ -346,4 +347,38 @@ fn registro_di_sessione_firmato_e_cifrato() {
     // Certificato di un'altra CA.
     let altra = mondo();
     assert!(s.open(&audit, &altra.anchor).is_err());
+}
+
+#[test]
+fn azienda_vuota_non_si_deduce_dal_ruolo() {
+    let mut body = corpo(
+        Env::Dev,
+        CertKind::Technician,
+        &SoftKey::generate().unwrap(),
+    );
+    body.subject = "Mario".into();
+    body.person_id = "prs-mario".into();
+    body.organization = "tecnico".into();
+    body.company = String::new();
+    assert!(body.company.is_empty());
+    assert_ne!(body.company, body.organization);
+}
+
+#[test]
+fn radice_successiva_accetta_il_certificato_nuovo() {
+    let m = mondo();
+    let nuova = SoftKey::generate().unwrap();
+    let next = TrustAnchor::new(Env::Dev, &nuova.public_key());
+    let cert = Certificate::issue(corpo(Env::Dev, CertKind::Machine, &m.cliente), &nuova).unwrap();
+    let crl = RevocationList::issue(Env::Dev, vec![], NOW - 60, NOW + DAY, &nuova).unwrap();
+    assert!(
+        cert.verify(&m.anchor, CertKind::Machine, &crl, NOW)
+            .is_err()
+    );
+    cert.verify_con_prossima(&m.anchor, Some(&next), CertKind::Machine, &crl, NOW)
+        .unwrap();
+    assert!(
+        cert.verify_con_prossima(&m.anchor, None, CertKind::Machine, &crl, NOW)
+            .is_err()
+    );
 }

@@ -29,6 +29,7 @@ fn corpo(kind: CertKind, key: &SoftKey) -> CertBody {
         subject: "MAC-0001".into(),
         person_id: "prs-mac-0001".into(),
         organization: "Cliente Srl".into(),
+        company: String::new(),
         customers: vec![],
         key_serial: "SIM-1".into(),
         public_key: key.public_key().to_sec1(),

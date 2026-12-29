@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **I36, I37, I38**
-Punto in corso: **4.3**
-Prossima azione precisa: azienda, ruolo e clienti nel certificato; inventario; procedura guidata; sostituzione della radice.
+Ultimo punto finito: **4.3**
+Punto in corso: **5.1**
+Prossima azione precisa: senza configurazione completa il server si ferma e spiega che cosa manca.
 
 Niente segreti in questo file.
 
@@ -55,7 +55,7 @@ Niente segreti in questo file.
 | I33, I34 | fatto | | `smarrita_senza_chiave_originale`; `smarrita_seriale_sconosciuto_si_rifiuta`; `riserva_macchina_provata` | Smarrimento senza la chiave originale. Riserva macchina emessa e provata |
 | I35 | fatto | | `ritiro_revoca_tutte_le_chiavi_della_persona`; `ritiro_persona_sconosciuta_si_rifiuta` | A fine incarico si revocano tutte le chiavi e i certificati della persona. Un’altra persona resta valida |
 | I36, I37, I38 | fatto | | `revoca_confermata_solo_se_applicata_e_storico_resta`; `elenco_bloccati_si_aggiorna_e_il_vecchio_si_rifiuta` (cliente, tecnico, rete) | Revoca confermata solo se il seriale è nell’elenco firmato. Lo storico resta. Una copia più vecchia si rifiuta |
-| 4.3 | da fare | | | I02, I04, I05, I06, I16, I19, I20, I27, I28, I30, I32, I39, I41 |
+| 4.3 | fatto | | `azienda_ruolo_e_clienti_restano_distinti`; `inventario_e_catalogo_e_incidente`; `catalogo_rifiuta_cliente_sconosciuto`; `anteprima_senza_conferma_non_firma`; `anteprima_cambiata_chiede_nuova_conferma`; `piu_certificati_non_si_scelgono_da_soli`; `rinnovo_senza_conferma_diritti_si_rifiuta`; `rinnovo_con_clienti_ridotti`; `incidente_resta_parziale_se_sede_offline`; `radice_successiva_accetta_il_certificato_nuovo`; 49 prove cliente; 31 prove tecnico; prove server | Azienda, ruolo e clienti distinti e mostrati in Consenti. Inventario, catalogo, anteprima, rinnovo con diritti confermati, incidente. Più chiavi o più certificati: si rifiuta la scelta implicita. Apertura, canale e centralino accettano la radice successiva. I17: una persona. I27: nessun PIN |
 | 5.1 | da fare | | | |
 | 5.2 | da fare | | | |
 | 5.3 | da fare | | | |

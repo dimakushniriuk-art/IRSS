@@ -39,6 +39,7 @@ fn cert(
             subject: subject.into(),
             person_id: "prs-stabile".into(),
             organization: org.into(),
+            company: String::new(),
             customers: vec![],
             key_serial: key_serial.into(),
             public_key: key.public_key().to_sec1(),

@@ -66,6 +66,7 @@ fn claim_coincide(claim: &ConnectClaim, attesi: &AttesiTecnico) -> bool {
 pub fn nome_da_certificato(
     req: &RichiestaTecnico,
     anchor: &TrustAnchor,
+    next_anchor: Option<&TrustAnchor>,
     crl: &RevocationList,
     now: u64,
     attesi: &AttesiTecnico,
@@ -73,7 +74,7 @@ pub fn nome_da_certificato(
 ) -> Result<String, &'static str> {
     let body = req
         .cert
-        .verify(anchor, CertKind::Technician, crl, now)
+        .verify_con_prossima(anchor, next_anchor, CertKind::Technician, crl, now)
         .map_err(|_| "identità rifiutata")?;
     if req
         .nome_dal_server
@@ -117,6 +118,7 @@ mod tests {
             subject: nome.into(),
             person_id: "prs-stabile".into(),
             organization: "Lab".into(),
+            company: String::new(),
             customers: vec!["Cliente".into()],
             key_serial: "SIM-T".into(),
             public_key: key.public_key().to_sec1(),
@@ -175,7 +177,7 @@ mod tests {
         };
         let mut nonce = NonceUsati::default();
         assert_eq!(
-            nome_da_certificato(&req, &anchor, &crl, NOW, &attesi(), &mut nonce).unwrap(),
+            nome_da_certificato(&req, &anchor, None, &crl, NOW, &attesi(), &mut nonce).unwrap(),
             "Anna Rossi"
         );
     }
@@ -195,7 +197,7 @@ mod tests {
         };
         let mut nonce = NonceUsati::default();
         assert_eq!(
-            nome_da_certificato(&req, &anchor, &crl, NOW, &attesi(), &mut nonce),
+            nome_da_certificato(&req, &anchor, None, &crl, NOW, &attesi(), &mut nonce),
             Err("identità rifiutata")
         );
     }
@@ -215,7 +217,7 @@ mod tests {
         };
         let mut nonce = NonceUsati::default();
         assert_eq!(
-            nome_da_certificato(&req, &anchor, &crl, NOW, &attesi(), &mut nonce),
+            nome_da_certificato(&req, &anchor, None, &crl, NOW, &attesi(), &mut nonce),
             Err("identità rifiutata")
         );
     }
@@ -235,7 +237,7 @@ mod tests {
         };
         let mut nonce = NonceUsati::default();
         assert_eq!(
-            nome_da_certificato(&req, &anchor, &crl, NOW, &attesi(), &mut nonce),
+            nome_da_certificato(&req, &anchor, None, &crl, NOW, &attesi(), &mut nonce),
             Err("identità rifiutata")
         );
     }
@@ -254,7 +256,7 @@ mod tests {
         };
         let mut nonce = NonceUsati::default();
         assert_eq!(
-            nome_da_certificato(&req, &anchor, &crl, NOW, &attesi(), &mut nonce),
+            nome_da_certificato(&req, &anchor, None, &crl, NOW, &attesi(), &mut nonce),
             Err("identità rifiutata")
         );
     }
@@ -287,9 +289,9 @@ mod tests {
             firma,
         };
         let mut nonce = NonceUsati::default();
-        assert!(nome_da_certificato(&req, &anchor, &crl, NOW, &attesi(), &mut nonce).is_ok());
+        assert!(nome_da_certificato(&req, &anchor, None, &crl, NOW, &attesi(), &mut nonce).is_ok());
         assert_eq!(
-            nome_da_certificato(&req, &anchor, &crl, NOW, &attesi(), &mut nonce),
+            nome_da_certificato(&req, &anchor, None, &crl, NOW, &attesi(), &mut nonce),
             Err("identità rifiutata")
         );
     }

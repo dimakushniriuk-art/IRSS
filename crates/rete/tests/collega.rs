@@ -98,6 +98,7 @@ mod percorso {
                 subject: nome.into(),
                 person_id: "prs-stabile".into(),
                 organization: org.into(),
+                company: String::new(),
                 customers: vec![],
                 key_serial: key_serial.into(),
                 public_key: key.public_key().to_sec1(),
@@ -292,6 +293,7 @@ mod percorso {
         let crl_now = net.crl.snapshot();
         let me = PeerIdentity {
             anchor: &net.anchor,
+            next_anchor: None,
             crl: &crl_now,
             my_cert: &cert,
             signer: &key,
@@ -378,6 +380,7 @@ mod percorso {
             server: addr.to_string(),
             cert_server,
             anchor,
+            next_anchor: None,
             crl: ters_industry_rete::LiveCrl::new(crl),
         };
         let (code_tx, mut code_rx) = mpsc::unbounded_channel::<String>();

@@ -66,6 +66,8 @@ pub struct Net {
     pub proxy: Option<String>,
     /// Radice di fiducia.
     pub anchor: TrustAnchor,
+    /// Radice successiva, durante il passaggio.
+    pub next_anchor: Option<TrustAnchor>,
     /// Elenco di revoca.
     pub crl: LiveCrl,
 }
@@ -98,6 +100,7 @@ impl Net {
             cert_server: read(cert_server)?,
             proxy,
             anchor: ters_industry_proto::radice_da_bytes(&read(radice)?)?,
+            next_anchor: crate::rete::radice_prossima(radice)?,
             crl: LiveCrl::new(
                 RevocationList::from_bytes(&read(revoche)?).map_err(|e| e.to_string())?,
             ),
@@ -126,7 +129,8 @@ impl Net {
         let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let crl = RevocationList::from_bytes(&bytes).map_err(|e| e.to_string())?;
         let now = server_now(0);
-        crl.verify(&self.anchor, now).map_err(|e| e.to_string())?;
+        crl.verify_con_prossima(&self.anchor, self.next_anchor.as_ref(), now)
+            .map_err(|e| e.to_string())?;
         let incoming = crl.peek().map_err(|e| e.to_string())?;
         let current = self.crl.peek().map_err(|e| e.to_string())?;
         if incoming.issued_at < current.issued_at {
@@ -164,6 +168,19 @@ impl TechIdentity {
 /// Cartelle in cui può trovarsi una chiavetta (unità rimovibili).
 pub fn candidate_roots() -> Vec<PathBuf> {
     ters_industry_ui_common::removable_roots()
+}
+
+/// Carica la radice successiva se il file c'è accanto alla radice attuale.
+pub fn radice_prossima(radice: &Path) -> Result<Option<TrustAnchor>, String> {
+    let path = radice
+        .parent()
+        .unwrap_or(Path::new("."))
+        .join("radice-prossima.anchor");
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(Some(ters_industry_proto::radice_da_bytes(&bytes)?))
 }
 
 /// Chiavette che contengono una chiave di tecnico.
@@ -326,6 +343,7 @@ pub(crate) async fn try_rejoin(r: &TechRejoin) -> Result<Channel, String> {
             let crl_now = r.net.crl.snapshot();
             let me = PeerIdentity {
                 anchor: &r.net.anchor,
+                next_anchor: r.net.next_anchor.as_ref(),
                 crl: &crl_now,
                 my_cert: &r.id.cert,
                 signer: &r.id.key,
@@ -871,6 +889,7 @@ mod tests {
             cert_server: vec![],
             proxy: None,
             anchor: TrustAnchor::new(Env::Dev, &ca.public_key()),
+            next_anchor: None,
             crl: first.into(),
         };
         std::fs::write(&path, newer.to_bytes().unwrap()).unwrap();
