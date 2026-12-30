@@ -40,6 +40,9 @@ Commands:
       full window: insert the key, give support the short code, allow full or
       partial access. Without a valid key no window appears.
       Settings in ters-industry-cliente.cfg next to the program (or --config FILE).
+  dopo-riavvio
+      started at logon by the installed service: opens the window only if a
+      session resumes after a restart, otherwise it exits.
   collega --server IP:PORT --cert-server FILE --usb DIR --radice FILE --revoche FILE [--consenti completo|parziale] [--mouse] [--tastiera] [--file] [--si]
       connection with a one-time code and simulated keys, no PIN. Prints the
       first part, waits for the technician, verifies the certificate alone, then
@@ -52,6 +55,16 @@ fn main() -> ExitCode {
     let r = match args.first().map(String::as_str) {
         #[cfg(feature = "sim-usb")]
         None | Some("finestra" | "--config") => gui(&args),
+        // Avviato all'accesso: la finestra si apre solo se c'è un'assistenza da
+        // riprendere dopo un riavvio.
+        #[cfg(feature = "sim-usb")]
+        Some("dopo-riavvio") => {
+            if servizio::riprende_dopo_riavvio() {
+                gui(&[])
+            } else {
+                Ok(())
+            }
+        }
         _ => tokio::runtime::Runtime::new()
             .map_err(|e| e.to_string())
             .and_then(|rt| rt.block_on(run(&args))),

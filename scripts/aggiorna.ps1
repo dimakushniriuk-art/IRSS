@@ -241,11 +241,18 @@ function AggiornaSoftware([string]$sorgente, [string]$installazione, [string]$ra
         CopiaFile (Join-Path $sorgente "ters-industry-client.exe") (Join-Path $prog "ters-industry-client.exe")
         CopiaLicenza $installazione (Join-Path $prog "licenza")
         ScriviAvvioCliente $prog $server
-        foreach ($f in "ters-industry-client.exe", "ters-industry-cliente.cfg", "AVVIA-CLIENTE.bat") {
+        foreach ($f in "ters-industry-servizio.exe", "ters-industry-rete.exe", "ters-industry-aiuto.exe", "ters-industry-aiuto-winlogon.exe", "installa-servizio-cliente.ps1") {
+            CopiaFile (Join-Path $sorgente $f) (Join-Path $prog "servizio\$f")
+        }
+        foreach ($f in "INSTALLA-SERVIZIO.bat", "TOGLI-SERVIZIO.bat") {
+            CopiaFile (Join-Path $sorgente $f) (Join-Path $prog $f)
+        }
+        foreach ($f in "INSTALLA-SERVIZIO.bat", "servizio\ters-industry-servizio.exe", "ters-industry-client.exe", "ters-industry-cliente.cfg", "AVVIA-CLIENTE.bat") {
             if (-not (Test-Path (Join-Path $prog $f))) { throw "manca $f sulla chiavetta del cliente" }
         }
         if (-not (Test-Path (Join-Path $radice "TERS-INDUSTRY-SIM\machine.cert"))) { throw "la licenza della macchina e' sparita" }
         Scrivi "Chiavetta CLIENTE aggiornata. Avvio: TERS Industry\AVVIA-CLIENTE.bat"
+        Scrivi "Se sul PC del cliente c'e' il servizio, avvia li' TERS Industry\INSTALLA-SERVIZIO.bat: aggiorna anche quello."
     } else {
         CopiaFile (Join-Path $sorgente "ters-industry-technician.exe") (Join-Path $prog "ters-industry-technician.exe")
         CopiaLicenza $installazione (Join-Path $prog "licenza")
@@ -284,7 +291,8 @@ function AggiornaPc([string]$sorgente, [string]$installazione) {
         "ters-industry-server.exe", "ters-industry-client.exe", "ters-industry-technician.exe", "ters-industry-ca-tool.exe",
         "ters-industry-servizio.exe", "ters-industry-rete.exe", "ters-industry-aiuto.exe", "ters-industry-aiuto-winlogon.exe",
         "configura-chiavetta.ps1", "aggiorna.ps1", "pin-prova.ps1",
-        "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "installa-server.ps1", "LEGGIMI.txt"
+        "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "installa-server.ps1", "LEGGIMI.txt",
+        "installa-servizio-cliente.ps1", "INSTALLA-SERVIZIO.bat", "TOGLI-SERVIZIO.bat"
     )) {
         $da = Join-Path $sorgente $nome
         if (-not (Test-Path $da)) { throw "nel pacchetto nuovo manca $nome" }
@@ -304,7 +312,7 @@ function AggiornaPc([string]$sorgente, [string]$installazione) {
     }
 }
 
-foreach ($nome in "ters-industry-server.exe", "ters-industry-client.exe", "ters-industry-technician.exe", "ters-industry-ca-tool.exe", "ters-industry-servizio.exe", "ters-industry-rete.exe", "ters-industry-aiuto.exe", "ters-industry-aiuto-winlogon.exe", "AGGIORNA.bat", "aggiorna.ps1", "pin-prova.ps1") {
+foreach ($nome in "ters-industry-server.exe", "ters-industry-client.exe", "ters-industry-technician.exe", "ters-industry-ca-tool.exe", "ters-industry-servizio.exe", "ters-industry-rete.exe", "ters-industry-aiuto.exe", "ters-industry-aiuto-winlogon.exe", "AGGIORNA.bat", "aggiorna.ps1", "pin-prova.ps1", "installa-servizio-cliente.ps1", "INSTALLA-SERVIZIO.bat", "TOGLI-SERVIZIO.bat") {
     if (-not (Test-Path (Join-Path $Nuovo $nome))) { throw "manca $nome nella cartella del pacchetto nuovo: $Nuovo" }
 }
 

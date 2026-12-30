@@ -233,12 +233,15 @@ jobs:
           $err = $null
           [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\pin-prova.ps1", [ref]$null, [ref]$err) | Out-Null
           if ($err) { $err | Out-String | Write-Host; exit 1 }
+          $err = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\installa-servizio-cliente.ps1", [ref]$null, [ref]$err) | Out-Null
+          if ($err) { $err | Out-String | Write-Host; exit 1 }
       - name: Prepara il pacchetto
         shell: pwsh
         run: |
           New-Item -ItemType Directory pacchetto | Out-Null
           Copy-Item target\prova\ters-industry-server.exe, target\prova\ters-industry-client.exe, target\prova\ters-industry-technician.exe, target\prova\ters-industry-ca-tool.exe, target\prova\ters-industry-servizio.exe, target\prova\ters-industry-rete.exe, target\prova\ters-industry-aiuto.exe, target\prova\ters-industry-aiuto-winlogon.exe pacchetto\
-          Copy-Item scripts\configura-chiavetta.ps1, scripts\aggiorna.ps1, scripts\pin-prova.ps1, scripts\AVVIA-SERVER.bat, scripts\PREPARA-CHIAVETTE.bat, scripts\AGGIORNA.bat, scripts\installa-server.ps1 pacchetto\
+          Copy-Item scripts\configura-chiavetta.ps1, scripts\aggiorna.ps1, scripts\pin-prova.ps1, scripts\AVVIA-SERVER.bat, scripts\PREPARA-CHIAVETTE.bat, scripts\AGGIORNA.bat, scripts\installa-server.ps1, scripts\installa-servizio-cliente.ps1, scripts\INSTALLA-SERVIZIO.bat, scripts\TOGLI-SERVIZIO.bat pacchetto\
           Copy-Item scripts\LEGGIMI-pacchetto.txt pacchetto\LEGGIMI.txt
           python scripts\licenze.py --scrivi pacchetto
           if ($LASTEXITCODE -ne 0) { throw "licenze delle librerie" }
@@ -248,7 +251,7 @@ jobs:
           $attesi = @(
             "ters-industry-server.exe", "ters-industry-client.exe", "ters-industry-technician.exe", "ters-industry-ca-tool.exe",
             "ters-industry-servizio.exe", "ters-industry-rete.exe", "ters-industry-aiuto.exe", "ters-industry-aiuto-winlogon.exe",
-            "configura-chiavetta.ps1", "aggiorna.ps1", "pin-prova.ps1", "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "installa-server.ps1", "LEGGIMI.txt", "LICENZE-TERZI.txt", "componenti.cdx.json"
+            "configura-chiavetta.ps1", "aggiorna.ps1", "pin-prova.ps1", "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "installa-server.ps1", "installa-servizio-cliente.ps1", "INSTALLA-SERVIZIO.bat", "TOGLI-SERVIZIO.bat", "LEGGIMI.txt", "LICENZE-TERZI.txt", "componenti.cdx.json"
           )
           $trovati = @(Get-ChildItem pacchetto -File | ForEach-Object { $_.Name } | Sort-Object)
           $manca = $attesi | Where-Object { $trovati -notcontains $_ }
@@ -299,6 +302,9 @@ jobs:
           if (Test-Path "$env:RUNNER_TEMP\completa-tecnico\TERS Industry\ters-industry-server.exe") { throw "l'aggiornamento ha messo il centralino sulla chiavetta del tecnico" }
           Get-Content "pacchetto\registro-chiavette.log"
           Get-Content "pacchetto\registro-aggiornamento.log"
+      - name: Installa, aggiorna e toglie il servizio dalla chiavetta del cliente
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\ci-installa-servizio.ps1 -Chiavetta "$env:RUNNER_TEMP\completa-cliente"
       - name: Toglie dal pacchetto i file creati dalla prova
         shell: pwsh
         run: |
@@ -320,7 +326,7 @@ jobs:
           $attesi = @(
             "ters-industry-server.exe", "ters-industry-client.exe", "ters-industry-technician.exe", "ters-industry-ca-tool.exe",
             "ters-industry-servizio.exe", "ters-industry-rete.exe", "ters-industry-aiuto.exe", "ters-industry-aiuto-winlogon.exe",
-            "configura-chiavetta.ps1", "aggiorna.ps1", "pin-prova.ps1", "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "installa-server.ps1", "LEGGIMI.txt", "LICENZE-TERZI.txt", "componenti.cdx.json"
+            "configura-chiavetta.ps1", "aggiorna.ps1", "pin-prova.ps1", "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "installa-server.ps1", "installa-servizio-cliente.ps1", "INSTALLA-SERVIZIO.bat", "TOGLI-SERVIZIO.bat", "LEGGIMI.txt", "LICENZE-TERZI.txt", "componenti.cdx.json"
           )
           $trovati = @(Get-ChildItem pacchetto -File | ForEach-Object { $_.Name } | Sort-Object)
           $extra = $trovati | Where-Object { $attesi -notcontains $_ }

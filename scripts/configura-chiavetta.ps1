@@ -7,7 +7,7 @@
 #   2. chiede quale formattare e, per conferma, di riscrivere la lettera;
 #   3. formatta (exFAT) e crea la chiave + certificato (licenza);
 #   4. copia i programmi, i file di fiducia e lo script di avvio.
-# Cliente: ters-industry-client + AVVIA-CLIENTE.bat
+# Cliente: ters-industry-client + AVVIA-CLIENTE.bat, e INSTALLA-SERVIZIO.bat per il servizio
 # Tecnico: ters-industry-technician + AVVIA-TECNICO.bat + modelli di traduzione
 #          (il centralino sta sul PC del tecnico, non sulla chiavetta).
 #
@@ -213,6 +213,19 @@ function CopiaLicenza([string]$destLicenza) {
     Copy-Item (Join-Path $D "server.der") (Join-Path $destLicenza "server.der") -Force
 }
 
+# Programmi per installare il servizio sul PC del cliente. Restano sulla
+# chiavetta: si installano solo avviando INSTALLA-SERVIZIO.bat.
+function CopiaServizio([string]$prog) {
+    $dest = Join-Path $prog "servizio"
+    New-Item -ItemType Directory -Force $dest | Out-Null
+    foreach ($f in "ters-industry-servizio.exe", "ters-industry-rete.exe", "ters-industry-aiuto.exe", "ters-industry-aiuto-winlogon.exe", "installa-servizio-cliente.ps1") {
+        Copy-Item (Join-Path $B $f) (Join-Path $dest $f) -Force
+    }
+    foreach ($f in "INSTALLA-SERVIZIO.bat", "TOGLI-SERVIZIO.bat") {
+        Copy-Item (Join-Path $B $f) (Join-Path $prog $f) -Force
+    }
+}
+
 function ScriviAvvioCliente([string]$prog, [string]$server) {
     $cfg = @"
 # Chiavetta cliente TERS Industry (solo sviluppo)
@@ -285,7 +298,8 @@ function InstallaSoftware([string]$radice, [string]$ruolo) {
         Copy-Item (Join-Path $B "ters-industry-client.exe") (Join-Path $prog "ters-industry-client.exe") -Force
         CopiaLicenza $licenza
         ScriviAvvioCliente $prog $server
-        foreach ($f in "ters-industry-client.exe", "ters-industry-cliente.cfg", "AVVIA-CLIENTE.bat", "licenza\server.der", "licenza\radice.anchor", "licenza\revoche.crl") {
+        CopiaServizio $prog
+        foreach ($f in "INSTALLA-SERVIZIO.bat", "TOGLI-SERVIZIO.bat", "servizio\ters-industry-servizio.exe", "servizio\installa-servizio-cliente.ps1", "ters-industry-client.exe", "ters-industry-cliente.cfg", "AVVIA-CLIENTE.bat", "licenza\server.der", "licenza\radice.anchor", "licenza\revoche.crl") {
             if (-not (Test-Path (Join-Path $prog $f))) { throw "manca $f sulla chiavetta del cliente" }
         }
         if (-not (Test-Path (Join-Path $radice "TERS-INDUSTRY-SIM\machine.cert"))) { throw "manca la licenza della macchina" }
@@ -370,7 +384,7 @@ function Scegli-E-Formatta([string]$ruolo, [string[]]$escludiLettere) {
     }
 }
 
-foreach ($exe in "ters-industry-ca-tool.exe", "ters-industry-client.exe", "ters-industry-technician.exe", "ters-industry-server.exe") {
+foreach ($exe in "ters-industry-ca-tool.exe", "ters-industry-client.exe", "ters-industry-technician.exe", "ters-industry-server.exe", "ters-industry-servizio.exe", "ters-industry-rete.exe", "ters-industry-aiuto.exe", "ters-industry-aiuto-winlogon.exe", "installa-servizio-cliente.ps1", "INSTALLA-SERVIZIO.bat", "TOGLI-SERVIZIO.bat") {
     if (-not (Test-Path (Join-Path $B $exe))) { throw "manca $exe nella cartella $B" }
 }
 

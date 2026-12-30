@@ -221,26 +221,6 @@ pub enum ComandoTubo {
     Altro,
 }
 
-/// Testo di chat: lunghezza e frequenza limitate; niente comandi.
-pub const CHAT_MAX_BYTE: usize = 4096;
-
-/// Un frame di chat è solo testo UTF-8, niente prefisso di comando.
-pub fn frame_chat_ok(bytes: &[u8]) -> bool {
-    if bytes.is_empty() || bytes.len() > CHAT_MAX_BYTE {
-        return false;
-    }
-    if bytes.starts_with(b"CMD:") || bytes.starts_with(b"SAS") || bytes.contains(&0) {
-        return false;
-    }
-    std::str::from_utf8(bytes).is_ok()
-}
-
-/// Tipo: codice di assistenza. Non è testo di chat.
-pub const MSG_CODICE: u8 = 1;
-/// Tipo: nome verificato del tecnico.
-pub const MSG_NOME: u8 = 2;
-/// Tipo: messaggio di chat.
-pub const MSG_CHAT: u8 = 3;
 /// Tipo: aggiornamento schermo dall'aiuto.
 pub const MSG_SCHERMO: u8 = 4;
 /// Tipo: comando mouse o tastiera verso l'aiuto.
@@ -367,6 +347,22 @@ pub fn accetta_comando(chi: Identita, cmd: ComandoTubo) -> bool {
             | (Identita::Rete, ComandoTubo::Altro)
             | (Identita::System, _)
     )
+}
+
+/// Unità con la chiave simulata della macchina. Nei rilasci non esiste.
+pub fn trova_chiavetta_macchina() -> Option<std::path::PathBuf> {
+    #[cfg(all(windows, debug_assertions))]
+    for lettera in b'A'..=b'Z' {
+        let radice = std::path::PathBuf::from(format!("{}:\\", lettera as char));
+        let sim = radice.join("TERS-INDUSTRY-SIM");
+        // La chiavetta del tecnico ha la stessa cartella, ma non questi file.
+        if sim.join("key.cbor").is_file()
+            && (sim.join("machine.cert").is_file() || sim.join("master.cert").is_file())
+        {
+            return Some(radice);
+        }
+    }
+    None
 }
 
 mod cartelle;
@@ -500,20 +496,11 @@ mod tests {
     }
 
     #[test]
-    fn chat_solo_testo() {
-        assert!(frame_chat_ok(b"ciao"));
-        assert!(!frame_chat_ok(b""));
-        assert!(!frame_chat_ok(b"CMD:sas"));
-        assert!(!frame_chat_ok(&[0, 1, 2]));
-        assert!(!frame_chat_ok(&vec![b'a'; CHAT_MAX_BYTE + 1]));
-    }
-
-    #[test]
     fn tubo_ricompone_messaggi_spezzati_o_uniti() {
-        let Ok(a) = incornicia_tubo(MSG_CODICE, b"K7M4X9PR") else {
+        let Ok(a) = incornicia_tubo(MSG_CANALE, b"K7M4X9PR") else {
             panic!("codice");
         };
-        let Ok(b) = incornicia_tubo(MSG_CHAT, b"CODICE non e un tipo") else {
+        let Ok(b) = incornicia_tubo(MSG_MONITOR, b"CODICE non e un tipo") else {
             panic!("chat");
         };
         let mut asm = AssemblaTubo::default();
@@ -523,14 +510,14 @@ mod tests {
         asm.push(&b);
         match asm.prossimo() {
             Ok(Some((t1, p1))) => {
-                assert_eq!(t1, MSG_CODICE);
+                assert_eq!(t1, MSG_CANALE);
                 assert_eq!(p1, b"K7M4X9PR");
             }
             other => panic!("primo: {other:?}"),
         }
         match asm.prossimo() {
             Ok(Some((t2, p2))) => {
-                assert_eq!(t2, MSG_CHAT);
+                assert_eq!(t2, MSG_MONITOR);
                 assert_eq!(p2, b"CODICE non e un tipo");
             }
             other => panic!("secondo: {other:?}"),
@@ -571,12 +558,12 @@ mod tests {
     #[test]
     fn comando_aiuto_accetta_e_rifiuta() {
         assert!(comando_aiuto_ok(MSG_COMANDO, b"cbor-ok"));
-        assert!(!comando_aiuto_ok(MSG_CHAT, b"cbor-ok"));
+        assert!(!comando_aiuto_ok(MSG_MONITOR, b"cbor-ok"));
         assert!(!comando_aiuto_ok(MSG_COMANDO, b""));
         assert!(!comando_aiuto_ok(MSG_COMANDO, b"SAS"));
         assert!(!comando_aiuto_ok(MSG_COMANDO, br"C:\Windows\notepad.exe"));
         assert!(!comando_aiuto_ok(MSG_COMANDO, b"esegui calc"));
-        assert!(!comando_aiuto_ok(MSG_CHAT, &[0xA1, 1, 2]));
+        assert!(!comando_aiuto_ok(MSG_MONITOR, &[0xA1, 1, 2]));
         let lungo = vec![b'a'; 1025];
         assert!(!comando_aiuto_ok(MSG_COMANDO, &lungo));
     }

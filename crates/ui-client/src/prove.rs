@@ -1409,7 +1409,6 @@ async fn registro_salvato_anche_se_si_toglie_la_chiave() {
     finche("copia firmata", 15, || salvati() == 1).await;
     copie.abort();
     std::fs::rename(&m.chiave_cliente, m.dir.path().join("tolta")).unwrap();
-    let client = m.net.client().unwrap();
     let msgs = rete::finish_log(rec.finish("key removed"), &m.id, Some(&audit), &dir).await;
     assert!(msgs[0].contains("last signed copy"), "{msgs:?}");
     assert_eq!(salvati(), 1);

@@ -208,8 +208,14 @@ try {
     sc.exe start ters-industry-servizio | Out-Host
     Start-Sleep -Seconds 2
 
-    cargo test --locked -p ters-industry-rete --features sim-usb --test collega -- --nocapture
-    if ((Codice-Nativo) -ne 0) { throw "percorso chiavi simulate" }
+    # Assistenza intera sul tubo vero: chat, file, collega, REC, ripresa, blocco, stop.
+    $env:TERS_CI_TUBI = "1"
+    $esitoTubi = cargo test --locked -p ters-industry-client --features sim-usb --bin ters-industry-client prove_servizio -- --nocapture --test-threads=1 2>&1 | Out-String
+    $codiceTubi = Codice-Nativo
+    Remove-Item Env:TERS_CI_TUBI -ErrorAction SilentlyContinue
+    Write-Host $esitoTubi
+    if ($codiceTubi -ne 0) { throw "assistenza intera sul tubo vero" }
+    if ($esitoTubi -notmatch "tubo vero di Windows") { throw "la prova non ha usato il tubo vero" }
 
     foreach ($nome in @("broker-pronto", "rete-riavviata", "codice-visto", "consent-atteso", "clic-fatto", "chiave-tolta", "rete-spenta")) {
         Remove-Item (Join-Path $scambio $nome) -Force -ErrorAction SilentlyContinue
@@ -336,7 +342,7 @@ public class ClicSim {
     }
     if ($hwnd -eq [IntPtr]::Zero) { throw "finestra Consenti non trovata" }
     [void][ClicSim]::SetForegroundWindow($hwnd)
-    $allow = [ClicSim]::FindWindowEx($hwnd, [IntPtr]::Zero, "BUTTON", "Consenti / Allow")
+    $allow = [ClicSim]::FindWindowEx($hwnd, [IntPtr]::Zero, "BUTTON", "Consenti tutto / Allow all")
     if ($allow -eq [IntPtr]::Zero) { throw "pulsante Allow non trovato" }
     $rect = New-Object ClicSim+RECT
     [void][ClicSim]::GetWindowRect($allow, [ref]$rect)

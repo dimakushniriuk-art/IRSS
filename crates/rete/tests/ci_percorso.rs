@@ -14,8 +14,9 @@ mod percorso {
         ConnectClaim, ConnectRole, ConnectWait, Env, FORMAT_VERSION, RevocationList, SecretCode,
         TrustAnchor,
     };
-    use ters_industry_sessione_nt::{AssemblaTubo, MSG_CODICE, TUBO_CHAT, Tubo, connetti_tubo};
+    use ters_industry_sessione_nt::{AssemblaTubo, MSG_CANALE, TUBO_CHAT, Tubo, connetti_tubo};
     use ters_industry_transport::client_api::{call, login, server_now};
+    use ters_industry_transport::tubo::Voce;
     use ters_industry_transport::{RelayClient, RelayServer, ServerHandler};
 
     const DAY: u64 = 86_400;
@@ -58,9 +59,12 @@ mod percorso {
         let mut assembla = AssemblaTubo::default();
         for _ in 0..80 {
             if let Some((tipo, payload)) = leggi_msg(tubo, &mut assembla)
-                && tipo == MSG_CODICE
+                && tipo == MSG_CANALE
             {
-                return String::from_utf8_lossy(&payload).trim().to_string();
+                if let Voce::Codice { codice, .. } = Voce::from_bytes(&payload).unwrap() {
+                    return codice;
+                }
+                continue;
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
         }

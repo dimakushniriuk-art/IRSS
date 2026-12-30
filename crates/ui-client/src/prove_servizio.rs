@@ -3,6 +3,7 @@
 //! ha uno schermo finto: il resto è il codice che gira sul PC del cliente.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::prove::{MOUSE, SESSION};
 use crate::prove_collega::{Mondo, mondo, tecnico_collega_on};
 use crate::servizio::{Aperta, Linea, segui, segui_colleghi};
 use crate::session::{Front, GuestHub, ScreenMode, UserCmd, machine_session};
@@ -30,9 +31,6 @@ use ters_industry_transport::{
 use ters_industry_ui_common::{ChatAction, ChatLink, Line, LinkConfig};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
-
-/// Blocco del cliente e stop sono del programma intero: una prova per volta.
-static UNA: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 async fn entro<T>(che: &str, s: u64, f: impl Future<Output = T>) -> T {
     match tokio::time::timeout(Duration::from_secs(s), f).await {
@@ -204,8 +202,47 @@ fn rete(m: &Mondo, risposte: Vec<Risposta>) -> Rete {
     }
 }
 
+/// Su Windows, con `TERS_CI_TUBI=1`, i byte passano dal tubo vero.
+#[cfg(windows)]
+async fn tubo_vero(ponte: &Ponte) -> Option<(Linea, JoinHandle<()>)> {
+    if std::env::var("TERS_CI_TUBI").ok().as_deref() != Some("1") {
+        return None;
+    }
+    let schermo = Schermo::default();
+    let fili = ters_industry_rete::avvia_fili(ponte.clone(), schermo.clone());
+    // L'aiuto di questa prova resta in memoria.
+    schermo.finisci();
+    let linea = tokio::task::spawn_blocking(|| {
+        crate::servizio::apri_tubo(&AtomicBool::new(false)).expect("tubo della sessione")
+    })
+    .await
+    .unwrap();
+    // Fermando questo lavoro si chiudono i fili, come se il programma uscisse.
+    struct Chiude(Option<ters_industry_rete::Fili>);
+    impl Drop for Chiude {
+        fn drop(&mut self) {
+            if let Some(f) = self.0.take() {
+                std::thread::spawn(move || f.finisci());
+            }
+        }
+    }
+    let chiude = Chiude(Some(fili));
+    Some((
+        linea,
+        tokio::spawn(async move {
+            let _chiude = chiude;
+            std::future::pending::<()>().await;
+        }),
+    ))
+}
+
 /// Tubo tra rete e programma del cliente. Fermandolo, il programma è chiuso.
-fn collega(ponte: &Ponte) -> (Linea, JoinHandle<()>) {
+async fn collega(ponte: &Ponte) -> (Linea, JoinHandle<()>) {
+    #[cfg(windows)]
+    if let Some(t) = tubo_vero(ponte).await {
+        println!("tubo vero di Windows");
+        return t;
+    }
     let (uscita, mut da_scrivere) = Uscita::nuova();
     let (tx, voci) = mpsc::unbounded_channel();
     let mut filo = ponte.attacca();
@@ -245,8 +282,8 @@ struct Cliente {
     nuovo: Arc<AtomicBool>,
 }
 
-fn cliente(ponte: &Ponte) -> Cliente {
-    let (linea, tubo) = collega(ponte);
+async fn cliente(ponte: &Ponte) -> Cliente {
+    let (linea, tubo) = collega(ponte).await;
     let (c_tx, codici) = mpsc::unbounded_channel();
     let (a_tx, aperte) = mpsc::unbounded_channel();
     let stop = Arc::new(AtomicBool::new(false));
@@ -514,10 +551,11 @@ async fn file_arrivato(dir: &Path, nome: &str, atteso: &[u8]) {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 6)]
 async fn assistenza_intera_col_servizio() {
-    let _una = UNA.lock().await;
+    let _session = SESSION.lock().await;
+    let _mouse = MOUSE.lock().await;
     let m = mondo().await;
     let r = rete(&m, vec![Risposta::Completo]);
-    let mut c = cliente(&r.ponte);
+    let mut c = cliente(&r.ponte).await;
     let codice = entro("codice", 15, c.codici.recv()).await.unwrap();
     let t = entro("tecnico", 20, tecnico(&m, &m.usb_t, &codice, "tecnico")).await;
     assert_eq!(
@@ -707,10 +745,11 @@ async fn assistenza_intera_col_servizio() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 6)]
 async fn solo_vedere_e_programma_chiuso() {
-    let _una = UNA.lock().await;
+    let _session = SESSION.lock().await;
+    let _mouse = MOUSE.lock().await;
     let m = mondo().await;
     let r = rete(&m, vec![Risposta::SoloVista]);
-    let mut c = cliente(&r.ponte);
+    let mut c = cliente(&r.ponte).await;
     let codice = entro("codice", 15, c.codici.recv()).await.unwrap();
     let t = entro("tecnico", 20, tecnico(&m, &m.usb_t, &codice, "tecnico")).await;
     let s = sessione(&m, entro("sessione", 10, c.aperte.recv()).await.unwrap());
@@ -750,10 +789,11 @@ async fn solo_vedere_e_programma_chiuso() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 6)]
 async fn rifiuto_codice_nuovo_e_annulla() {
-    let _una = UNA.lock().await;
+    let _session = SESSION.lock().await;
+    let _mouse = MOUSE.lock().await;
     let m = mondo().await;
     let r = rete(&m, vec![Risposta::No]);
-    let mut c = cliente(&r.ponte);
+    let mut c = cliente(&r.ponte).await;
     let primo = entro("codice", 15, c.codici.recv()).await.unwrap();
     c.nuovo.store(true, Ordering::Relaxed);
     let secondo = entro("codice nuovo", 15, c.codici.recv()).await.unwrap();
@@ -778,10 +818,11 @@ async fn rifiuto_codice_nuovo_e_annulla() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 6)]
 async fn chiave_tolta_chiude_col_servizio() {
-    let _una = UNA.lock().await;
+    let _session = SESSION.lock().await;
+    let _mouse = MOUSE.lock().await;
     let m = mondo().await;
     let r = rete(&m, vec![Risposta::Completo]);
-    let mut c = cliente(&r.ponte);
+    let mut c = cliente(&r.ponte).await;
     let codice = entro("codice", 15, c.codici.recv()).await.unwrap();
     let t = entro("tecnico", 20, tecnico(&m, &m.usb_t, &codice, "tecnico")).await;
     let s = sessione(&m, entro("sessione", 10, c.aperte.recv()).await.unwrap());

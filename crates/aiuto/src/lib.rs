@@ -148,7 +148,7 @@ impl TastiTecnico {
 mod tests {
     use super::*;
     use ters_industry_input::{Button, InputEvent};
-    use ters_industry_sessione_nt::{MSG_CHAT, MSG_COMANDO};
+    use ters_industry_sessione_nt::{MSG_CANALE, MSG_COMANDO};
 
     #[test]
     fn comando_valido_passa() {
@@ -165,7 +165,7 @@ mod tests {
 
     #[test]
     fn comando_rifiutato() {
-        assert!(comando_da_tubo(MSG_CHAT, b"ciao").is_err());
+        assert!(comando_da_tubo(MSG_CANALE, b"ciao").is_err());
         assert!(comando_da_tubo(MSG_COMANDO, b"SAS").is_err());
         assert!(comando_da_tubo(MSG_COMANDO, br"C:\Windows\notepad.exe").is_err());
         assert!(comando_da_tubo(MSG_COMANDO, b"non-cbor").is_err());

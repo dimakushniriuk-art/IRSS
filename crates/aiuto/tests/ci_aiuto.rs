@@ -8,8 +8,8 @@ fn l_aiuto_manda_lo_schermo_e_si_chiude_con_la_rete() {
     use std::time::{Duration, Instant};
     use ters_industry_input::{InputEvent, KeyCode, NamedKey};
     use ters_industry_sessione_nt::{
-        AssemblaTubo, Identita, MSG_COMANDO, MSG_SCHERMO, TUBO_AIUTO, connetti_tubo,
-        identita_corrente, incornicia_aiuto,
+        AssemblaTubo, Identita, MSG_COMANDO, MSG_FATTO, MSG_MONITOR, MSG_SCHERMO, MSG_VAI,
+        TUBO_AIUTO, connetti_tubo, identita_corrente, incornicia_aiuto,
     };
     if std::env::var("TERS_CI_AIUTO").ok().as_deref() != Some("1") {
         return;
@@ -32,6 +32,15 @@ fn l_aiuto_manda_lo_schermo_e_si_chiude_con_la_rete() {
         key: KeyCode::Named(NamedKey::Shift),
         down: true,
     });
+    // Senza ordine l'aiuto non manda immagini.
+    std::thread::sleep(Duration::from_millis(700));
+    let chiedi = |intera: bool| {
+        let v = ters_industry_aiuto::vai(intera, 2_000_000);
+        tubo.scrivi(&incornicia_aiuto(MSG_VAI, &v).expect("ordine"))
+            .expect("scrittura");
+    };
+    chiedi(true);
+    let (mut elenchi, mut giri) = (0, 0);
     let mut asm = AssemblaTubo::aiuto();
     let mut schermate = 0;
     let mut x = 9000;
@@ -46,11 +55,21 @@ fn l_aiuto_manda_lo_schermo_e_si_chiude_con_la_rete() {
             let n = tubo.leggi(&mut buf).expect("lettura");
             asm.push(&buf[..n]);
             while let Some((tipo, dati)) = asm.prossimo().expect("messaggio") {
-                assert_eq!(tipo, MSG_SCHERMO);
-                assert!(!dati.is_empty());
-                schermate += 1;
+                match tipo {
+                    MSG_MONITOR => elenchi += 1,
+                    MSG_FATTO => {
+                        giri += 1;
+                        chiedi(false);
+                    }
+                    t => {
+                        assert_eq!(t, MSG_SCHERMO);
+                        assert!(!dati.is_empty());
+                        schermate += 1;
+                    }
+                }
             }
         }
     }
-    println!("schermate: {schermate}");
+    assert!(elenchi >= 1 && giri >= 1);
+    println!("schermate: {schermate}, elenchi: {elenchi}, giri: {giri}");
 }

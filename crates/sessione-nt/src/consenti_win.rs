@@ -754,6 +754,9 @@ pub fn usb_da_cfg(exe: &Path) -> Option<PathBuf> {
         let line = line.trim();
         if let Some(v) = line.strip_prefix("usb") {
             let v = v.trim().trim_start_matches('=').trim();
+            if v == "auto" {
+                return super::trova_chiavetta_macchina();
+            }
             if !v.is_empty() {
                 return Some(PathBuf::from(v));
             }

@@ -231,12 +231,20 @@ mod windows_run {
                 }
                 return;
             };
-            let Ok(cfg) = ters_industry_rete::ConfigRete::load(&cfg_path) else {
-                return;
-            };
             let (ponte, richieste) = ters_industry_rete::Ponte::nuovo();
             let schermo = ters_industry_rete::Schermo::default();
             let fili = ters_industry_rete::avvia_fili(ponte.clone(), schermo.clone());
+            // Una configurazione sbagliata o la chiavetta assente si dicono nella
+            // finestra del cliente, non si tacciono.
+            let cfg = match ters_industry_rete::ConfigRete::load(&cfg_path) {
+                Ok(c) => c,
+                Err(e) => {
+                    schermo.finisci();
+                    ponte.fine(&e);
+                    fili.finisci();
+                    return;
+                }
+            };
             if let Ok(rt) = tokio::runtime::Runtime::new() {
                 let _ = rt.block_on(ters_industry_rete::attendi_e_collega(
                     &cfg,

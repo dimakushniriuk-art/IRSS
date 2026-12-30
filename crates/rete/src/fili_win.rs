@@ -36,6 +36,7 @@ fn leggi_pronti(tubo: &Tubo, buf: &mut [u8]) -> Result<usize, String> {
 
 /// Fili accesi per un'assistenza.
 pub struct Fili {
+    ponte: Ponte,
     fine: Arc<AtomicBool>,
     cliente: std::thread::JoinHandle<()>,
 }
@@ -43,6 +44,13 @@ pub struct Fili {
 impl Fili {
     /// Lascia al programma del cliente il tempo di leggere l'ultimo avviso.
     pub fn finisci(self) {
+        // Se non si è ancora collegato gli si dà qualche secondo.
+        for _ in 0..30 {
+            if !self.ponte.da_dire() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
         std::thread::sleep(Duration::from_millis(500));
         self.fine.store(true, Ordering::SeqCst);
         // Il filo può essere fermo ad aspettare un programma: lo si sveglia.
@@ -55,6 +63,7 @@ impl Fili {
 pub fn avvia_fili(ponte: Ponte, schermo: Schermo) -> Fili {
     let fine = Arc::new(AtomicBool::new(false));
     let f = fine.clone();
+    let p = ponte.clone();
     let cliente = std::thread::spawn(move || filo_cliente(&ponte, &f));
     std::thread::spawn(move || {
         while !schermo.finito() {
@@ -67,7 +76,11 @@ pub fn avvia_fili(ponte: Ponte, schermo: Schermo) -> Fili {
             }
         }
     });
-    Fili { fine, cliente }
+    Fili {
+        ponte: p,
+        fine,
+        cliente,
+    }
 }
 
 fn filo_cliente(ponte: &Ponte, fine: &AtomicBool) {

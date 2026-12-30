@@ -62,6 +62,8 @@ pub struct Net {
     pub server: String,
     /// Certificato del relay.
     pub cert_server: Vec<u8>,
+    /// Proxy dell'azienda, se c'è.
+    pub proxy: Option<String>,
     /// Radice.
     pub anchor: TrustAnchor,
     /// Radice successiva, durante il passaggio.
@@ -146,11 +148,17 @@ impl ConfigRete {
             net: Net {
                 server: get("server")?,
                 cert_server: cert,
+                proxy: map.get("proxy").filter(|p| !p.is_empty()).cloned(),
                 anchor,
                 next_anchor,
                 crl: LiveCrl::new(crl),
             },
-            usb: risolvi(get("usb")?),
+            usb: match map.get("usb").map(String::as_str) {
+                // La lettera della chiavetta cambia da presa a presa: la si cerca.
+                None | Some("" | "auto") => ters_industry_sessione_nt::trova_chiavetta_macchina()
+                    .ok_or("chiavetta della macchina non trovata")?,
+                Some(p) => risolvi(p.to_string()),
+            },
             revoche,
         })
     }
@@ -159,7 +167,8 @@ impl ConfigRete {
 #[cfg(feature = "sim-usb")]
 impl Net {
     fn client(&self) -> Result<RelayClient, String> {
-        RelayClient::connect_to(&self.server, &self.cert_server, None).map_err(|e| e.to_string())
+        RelayClient::connect_to(&self.server, &self.cert_server, self.proxy.as_deref())
+            .map_err(|e| e.to_string())
     }
 }
 
@@ -905,6 +914,7 @@ mod tests {
         let net = Net {
             server: "127.0.0.1:1".into(),
             cert_server: vec![],
+            proxy: None,
             anchor: TrustAnchor::new(Env::Dev, &ca.public_key()),
             next_anchor: None,
             crl: LiveCrl::new(first),

@@ -215,8 +215,14 @@ pub const SERVIZIO_CHIUSO: &str = "The assistance service stopped.";
 /// Chiede al servizio di accendere la rete e si collega al suo tubo.
 #[cfg(windows)]
 pub fn collega(stop: &AtomicBool) -> Result<Linea, String> {
-    use ters_industry_sessione_nt::{TUBO_CHAT, connetti_tubo};
     ters_industry_sessione_nt::manda_avvia().map_err(|e| e.to_string())?;
+    apri_tubo(stop)
+}
+
+/// Il tubo della rete, appena c'è. Un filo a parte legge e scrive.
+#[cfg(windows)]
+pub fn apri_tubo(stop: &AtomicBool) -> Result<Linea, String> {
+    use ters_industry_sessione_nt::{TUBO_CHAT, connetti_tubo};
     let mut tubo = None;
     for _ in 0..150 {
         if stop.load(Ordering::Relaxed) {
@@ -280,16 +286,20 @@ pub fn collega(_stop: &AtomicBool) -> Result<Linea, String> {
     Err("servizio solo su Windows".into())
 }
 
-/// Vero se il servizio sta già seguendo un'assistenza.
-pub fn assistenza_in_corso() -> bool {
+/// Aspetta fino a due minuti che il servizio riprenda un'assistenza dopo il
+/// riavvio di Windows. Falso: non c'è niente da riprendere.
+pub fn riprende_dopo_riavvio() -> bool {
     #[cfg(windows)]
     {
-        ters_industry_sessione_nt::tubo_presente(ters_industry_sessione_nt::TUBO_CHAT)
+        let inizio = Instant::now();
+        while inizio.elapsed() < Duration::from_secs(120) {
+            if ters_industry_sessione_nt::tubo_presente(ters_industry_sessione_nt::TUBO_CHAT) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_secs(1));
+        }
     }
-    #[cfg(not(windows))]
-    {
-        false
-    }
+    false
 }
 
 /// Durante l'assistenza col servizio: colleghi, inviti, elenco, «Togli».

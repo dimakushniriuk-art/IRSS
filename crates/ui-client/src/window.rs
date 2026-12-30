@@ -200,14 +200,6 @@ impl SessionView {
         }
     }
 
-    /// Riga arrivata dal tubo chat del servizio.
-    pub(crate) fn push_chat(&self, text: String) {
-        if let Ok(mut s) = self.shared.lock() {
-            s.log.push(ters_industry_ui_common::Line::Peer(text));
-            s.repaint();
-        }
-    }
-
     /// Errore di Ferma visibile in sessione.
     pub(crate) fn mostra_ferma_errore(&mut self, e: String) {
         self.ferma_errore = Some(e);

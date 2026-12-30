@@ -1,9 +1,9 @@
-//! Identità del processo di rete e tubo chat (passo 4).
+//! Identità del processo di rete (passo 4).
 #![forbid(unsafe_code)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::process::Command;
-use ters_industry_rete::{account, chat_verso_cliente, schermo_durante_verifica};
+use ters_industry_rete::{account, schermo_durante_verifica};
 use ters_industry_sessione_nt::{NOME_SERVIZIO_RETE, sid_rete};
 
 #[test]
@@ -29,12 +29,6 @@ fn sid_rete_senza_servizio_e_negato() {
         r.is_err() || r.as_ref().is_ok_and(|s| s.starts_with("S-1-5-80-")),
         "senza servizio si nega; se c'è, il SID deve essere S-1-5-80-…"
     );
-}
-
-#[test]
-fn chat_non_porta_comandi() {
-    assert!(chat_verso_cliente(b"ok").is_ok());
-    assert!(chat_verso_cliente(b"CMD:mouse").is_err());
 }
 
 #[test]

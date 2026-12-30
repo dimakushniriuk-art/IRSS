@@ -42,6 +42,8 @@ struct Stato {
     invito: Option<String>,
     gruppo: Option<Vec<u8>>,
     sessioni: HashMap<Sessione, Avvia>,
+    /// Come è finita, se il programma del cliente non l'ha ancora saputo.
+    finito: Option<String>,
     /// Da quando manca il programma del cliente, se c'è stato.
     manca_da: Option<Instant>,
 }
@@ -109,6 +111,9 @@ impl Ponte {
         }
         if let Some(g) = &s.gruppo {
             uscita.subito(&Voce::Gruppo(g.clone()));
+        }
+        if let Some(f) = s.finito.take() {
+            uscita.subito(&Voce::Fine(f));
         }
         let giro = s.giro;
         s.capo = Some((uscita, entrata));
@@ -316,9 +321,17 @@ impl Ponte {
         let (giro, capo) = (s.giro, s.capo.take());
         *s = Stato {
             giro,
+            finito: capo.is_none().then(|| motivo.into()),
             capo,
             ..Stato::default()
         };
+    }
+}
+
+impl Ponte {
+    /// Vero se nessuno ha ancora letto com'è finita.
+    pub fn da_dire(&self) -> bool {
+        self.stato().finito.is_some()
     }
 }
 
@@ -423,6 +436,14 @@ mod tests {
         assert_eq!(v.last(), Some(&Voce::Fine("finita".into())));
         drop(due);
         assert!(voci(&mut p.attacca()).is_empty());
+        // Finita prima che il programma si colleghi: il motivo lo aspetta.
+        p.fine("chiavetta assente");
+        assert!(p.da_dire());
+        assert_eq!(
+            voci(&mut p.attacca()),
+            [Voce::Fine("chiavetta assente".into())]
+        );
+        assert!(!p.da_dire());
     }
 
     #[test]
