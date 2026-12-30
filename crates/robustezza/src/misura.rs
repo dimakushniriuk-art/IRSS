@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ters_industry_core_crypto::{Signer, SoftKey};
+use ters_industry_files::{FileWorker, Notice, WorkerConfig};
 use ters_industry_proto::{
     CertBody, CertKind, Certificate, Env, FORMAT_VERSION, RevocationList, TrustAnchor,
 };
@@ -131,11 +132,64 @@ pub struct Risultato {
     pub secondi: f64,
     /// Byte dalla macchina al relay.
     pub byte_giu: u64,
+    /// Byte dei file arrivati interi al tecnico durante la misura.
+    pub byte_file: u64,
+}
+
+/// Relay e rete della sede del cliente, comuni a più sessioni.
+pub struct Sede {
+    relay: std::net::SocketAddr,
+    cert: Vec<u8>,
+    macchina: std::net::SocketAddr,
+    contatori: Arc<rete::Counters>,
+}
+
+impl Sede {
+    /// Accende un relay e mette `link` tra la sede e il relay, nei due sensi.
+    pub async fn apri(link: Link) -> Self {
+        let relay = RelayServer::bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let raddr = relay.local_addr().unwrap();
+        let cert = relay.certificate_der();
+        tokio::spawn(relay.serve(Arc::new(OpenRelay)));
+        let (macchina, contatori) = rete::start(raddr, link, link).await.unwrap();
+        Self {
+            relay: raddr,
+            cert,
+            macchina,
+            contatori,
+        }
+    }
+
+    /// Traffico di un telefono sulla stessa linea della sede, finché `stop`.
+    pub async fn telefono(&self, bit_al_secondo: u64, stop: Arc<AtomicBool>) {
+        let udp = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let pacchetto = [0u8; 1100];
+        let ogni = Duration::from_secs_f64(1100.0 * 8.0 / bit_al_secondo as f64);
+        let mut passo = tokio::time::interval(ogni);
+        while !stop.load(Ordering::Relaxed) {
+            passo.tick().await;
+            let _ = udp.send_to(&pacchetto, self.macchina).await;
+        }
+    }
 }
 
 /// Prova `secondi` secondi su uno schermo `w`×`h` con la rete `link` tra la
 /// macchina e il relay (in entrambe le direzioni).
 pub async fn prova(w: u32, h: u32, link: Link, secondi: u64, moving: bool) -> Risultato {
+    let sede = Sede::apri(link).await;
+    prova_in_sede(&sede, [7; 16], (w, h), secondi, moving, None).await
+}
+
+/// Come [`prova`], dentro una sede già aperta. Con `file` la macchina manda quel
+/// file al tecnico, di continuo, mentre si misura.
+pub async fn prova_in_sede(
+    sede: &Sede,
+    sid: [u8; 16],
+    (w, h): (u32, u32),
+    secondi: u64,
+    moving: bool,
+    file: Option<std::path::PathBuf>,
+) -> Risultato {
     let ca = SoftKey::generate().unwrap();
     let anchor = TrustAnchor::new(Env::Dev, &ca.public_key());
     let crl = RevocationList::issue(Env::Dev, vec![], now() - 60, now() + DAY, &ca).unwrap();
@@ -144,15 +198,9 @@ pub async fn prova(w: u32, h: u32, link: Link, secondi: u64, moving: bool) -> Ri
     let mc = cert(&ca, CertKind::Machine, &mk, "MAC-0001", 1);
     let tc = cert(&ca, CertKind::Technician, &tk, "Mario Rossi", 2);
 
-    let relay = RelayServer::bind("127.0.0.1:0".parse().unwrap()).unwrap();
-    let raddr = relay.local_addr().unwrap();
-    let rcert = relay.certificate_der();
-    tokio::spawn(relay.serve(Arc::new(OpenRelay)));
-    // La rete scarsa è tra la macchina e il relay (in entrambe le direzioni).
-    let (maddr, counters) = rete::start(raddr, link, link).await.unwrap();
-    let m_rc = RelayClient::new(maddr, &rcert).unwrap();
-    let t_rc = RelayClient::new(raddr, &rcert).unwrap();
-    let sid = [7u8; 16];
+    let counters = sede.contatori.clone();
+    let m_rc = RelayClient::new(sede.macchina, &sede.cert).unwrap();
+    let t_rc = RelayClient::new(sede.relay, &sede.cert).unwrap();
     let (m_io, t_io) = tokio::join!(m_rc.open(sid, 1, [0; 16]), t_rc.open(sid, 2, [0; 16]));
     let m_id = PeerIdentity {
         anchor: &anchor,
@@ -184,14 +232,47 @@ pub async fn prova(w: u32, h: u32, link: Link, secondi: u64, moving: bool) -> Ri
     let (t_ev_tx, mut t_ev) = mpsc::channel(64);
     let m_flow = Flow::new();
     let m_flow_run = m_flow.clone();
+    let t_flow = Flow::new();
+    let t_flow_run = t_flow.clone();
     let mh = tokio::spawn(async move {
         let mut rx = m_out_rx;
         run_session(m, None, &mut rx, m_ev_tx, m_flow_run).await
     });
     let th = tokio::spawn(async move {
         let mut rx = t_out_rx;
-        run_session(t, None, &mut rx, t_ev_tx, Flow::new()).await
+        run_session(t, None, &mut rx, t_ev_tx, t_flow_run).await
     });
+
+    // File veri sullo stesso canale dello schermo.
+    let dir = tempfile::tempdir().unwrap();
+    let byte_file = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let lavoratore = |nome: &str, flow: Flow, out: mpsc::Sender<Outgoing>| {
+        let arrivati = byte_file.clone();
+        let (fatto_tx, fatto) = std::sync::mpsc::channel();
+        let (w, _) = FileWorker::spawn(
+            WorkerConfig {
+                dest: dir.path().join(nome),
+                allowed: true,
+                serve: true,
+                log: None,
+            },
+            Box::new(move |b| {
+                flow.wait_file_room() && out.blocking_send(Outgoing::File(b)).is_ok()
+            }),
+            Box::new(move |n| match n {
+                Notice::Received { record, .. } => {
+                    arrivati.fetch_add(record.size, Ordering::Relaxed);
+                }
+                Notice::Sent(_) | Notice::Failed { .. } => {
+                    let _ = fatto_tx.send(());
+                }
+                _ => {}
+            }),
+        );
+        (w, fatto)
+    };
+    let (m_file, m_fatto) = lavoratore("macchina", m_flow.clone(), m_out.clone());
+    let (t_file, _t_fatto) = lavoratore("tecnico", t_flow.clone(), t_out.clone());
 
     // Macchina: il mouse sposta il cursore disegnato; un pezzo perso
     // chiede di nuovo un fotogramma intero.
@@ -199,7 +280,7 @@ pub async fn prova(w: u32, h: u32, link: Link, secondi: u64, moving: bool) -> Ri
     let stop = Arc::new(AtomicBool::new(false));
     let reset = Arc::new(AtomicBool::new(false));
     {
-        let (cursor, reset) = (cursor.clone(), reset.clone());
+        let (cursor, reset, m_file) = (cursor.clone(), reset.clone(), m_file.clone());
         tokio::spawn(async move {
             while let Some(ev) = m_ev.recv().await {
                 match ev {
@@ -214,6 +295,7 @@ pub async fn prova(w: u32, h: u32, link: Link, secondi: u64, moving: bool) -> Ri
                     Event::Ctrl(b) if b == b"need-full" => {
                         reset.store(true, Ordering::Relaxed);
                     }
+                    Event::File(b) => m_file.incoming(b),
                     _ => {}
                 }
             }
@@ -276,6 +358,7 @@ pub async fn prova(w: u32, h: u32, link: Link, secondi: u64, moving: bool) -> Ri
                         }
                     },
                     Event::Ctrl(b) if b == b"need-full" => dec.reset(),
+                    Event::File(b) => t_file.incoming(b),
                     _ => {}
                 }
             }
@@ -291,6 +374,17 @@ pub async fn prova(w: u32, h: u32, link: Link, secondi: u64, moving: bool) -> Ri
     // Banda dalla macchina verso il relay (schermo e conferme).
     let b0 = counters.up_bytes.load(Ordering::Relaxed);
     let misura = Instant::now();
+    if let Some(file) = file {
+        let stop = stop.clone();
+        std::thread::spawn(move || {
+            while !stop.load(Ordering::Relaxed) {
+                m_file.send_file(file.clone());
+                if m_fatto.recv_timeout(Duration::from_secs(120)).is_err() {
+                    break;
+                }
+            }
+        });
+    }
     let mut latenze = Vec::new();
     let mut perse = 0;
     let mut k: u32 = 1;
@@ -344,6 +438,7 @@ pub async fn prova(w: u32, h: u32, link: Link, secondi: u64, moving: bool) -> Ri
         perse,
         immagini: (decoded.load(Ordering::Relaxed) - d0) as u64,
         secondi: secs,
+        byte_file: byte_file.load(Ordering::Relaxed),
         byte_giu: counters.up_bytes.load(Ordering::Relaxed) - b0,
     };
     stop.store(true, Ordering::Relaxed);
