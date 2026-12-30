@@ -49,6 +49,10 @@ jobs:
           python scripts/controlla-pin.py
       - name: Controlla il nome TERS Industry
         run: python scripts/controlla-nome.py
+      - name: Controlla le licenze delle librerie
+        run: |
+          python scripts/licenze.py --prova
+          python scripts/licenze.py
       - name: Controlla la documentazione delle funzioni
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
@@ -217,13 +221,15 @@ jobs:
           Copy-Item target\prova\ters-industry-server.exe, target\prova\ters-industry-client.exe, target\prova\ters-industry-technician.exe, target\prova\ters-industry-ca-tool.exe, target\prova\ters-industry-servizio.exe, target\prova\ters-industry-rete.exe, target\prova\ters-industry-aiuto.exe, target\prova\ters-industry-aiuto-winlogon.exe pacchetto\
           Copy-Item scripts\configura-chiavetta.ps1, scripts\aggiorna.ps1, scripts\pin-prova.ps1, scripts\AVVIA-SERVER.bat, scripts\PREPARA-CHIAVETTE.bat, scripts\AGGIORNA.bat, scripts\installa-server.ps1 pacchetto\
           Copy-Item scripts\LEGGIMI-pacchetto.txt pacchetto\LEGGIMI.txt
+          python scripts\licenze.py --scrivi pacchetto
+          if ($LASTEXITCODE -ne 0) { throw "licenze delle librerie" }
           if (Test-Path modelli-traduzione\PACCHETTO.sha256) {
             Copy-Item modelli-traduzione pacchetto\modelli-traduzione -Recurse
           }
           $attesi = @(
             "ters-industry-server.exe", "ters-industry-client.exe", "ters-industry-technician.exe", "ters-industry-ca-tool.exe",
             "ters-industry-servizio.exe", "ters-industry-rete.exe", "ters-industry-aiuto.exe", "ters-industry-aiuto-winlogon.exe",
-            "configura-chiavetta.ps1", "aggiorna.ps1", "pin-prova.ps1", "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "installa-server.ps1", "LEGGIMI.txt"
+            "configura-chiavetta.ps1", "aggiorna.ps1", "pin-prova.ps1", "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "installa-server.ps1", "LEGGIMI.txt", "LICENZE-TERZI.txt", "componenti.cdx.json"
           )
           $trovati = @(Get-ChildItem pacchetto -File | ForEach-Object { $_.Name } | Sort-Object)
           $manca = $attesi | Where-Object { $trovati -notcontains $_ }
@@ -295,7 +301,7 @@ jobs:
           $attesi = @(
             "ters-industry-server.exe", "ters-industry-client.exe", "ters-industry-technician.exe", "ters-industry-ca-tool.exe",
             "ters-industry-servizio.exe", "ters-industry-rete.exe", "ters-industry-aiuto.exe", "ters-industry-aiuto-winlogon.exe",
-            "configura-chiavetta.ps1", "aggiorna.ps1", "pin-prova.ps1", "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "installa-server.ps1", "LEGGIMI.txt"
+            "configura-chiavetta.ps1", "aggiorna.ps1", "pin-prova.ps1", "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "installa-server.ps1", "LEGGIMI.txt", "LICENZE-TERZI.txt", "componenti.cdx.json"
           )
           $trovati = @(Get-ChildItem pacchetto -File | ForEach-Object { $_.Name } | Sort-Object)
           $extra = $trovati | Where-Object { $attesi -notcontains $_ }
