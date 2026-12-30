@@ -4,7 +4,7 @@ use super::NtError;
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{
     CloseHandle, HANDLE, HLOCAL, HWND, LPARAM, LRESULT, LocalFree, WPARAM,
@@ -54,6 +54,16 @@ pub struct EsitoClick {
 static INIETTATO: AtomicBool = AtomicBool::new(false);
 static TOCCO: AtomicBool = AtomicBool::new(false);
 static SCELTA: AtomicI32 = AtomicI32::new(0);
+/// Quando è comparsa la finestra, in millisecondi dall'avvio di Windows.
+static COMPARSA: AtomicU64 = AtomicU64::new(0);
+/// Un clic arrivato appena la finestra compare era destinato a ciò che stava
+/// sotto: non vale come Consenti.
+const ATTESA_CLIC_MS: u64 = 700;
+
+fn adesso_ms() -> u64 {
+    // SAFETY: nessuna precondizione.
+    unsafe { windows::Win32::System::SystemInformation::GetTickCount64() }
+}
 
 /// Integrità alta o di sistema, letta dal token del processo.
 pub fn integrita_alta(pid: u32) -> Result<bool, NtError> {
@@ -154,7 +164,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
     match msg {
         WM_COMMAND => {
             let id = (wparam.0 & 0xFFFF) as i32;
-            if id == 1 || id == 2 {
+            let presto =
+                adesso_ms().saturating_sub(COMPARSA.load(Ordering::SeqCst)) < ATTESA_CLIC_MS;
+            if id == 2 || (id == 1 && !presto) {
                 let (iniettato, tocco) = origine_del_messaggio();
                 INIETTATO.store(iniettato, Ordering::SeqCst);
                 TOCCO.store(tocco, Ordering::SeqCst);
@@ -282,6 +294,8 @@ pub fn mostra_consenti(nome: &str) -> Result<EsitoClick, NtError> {
         );
         let _ = ShowWindow(hwnd, SW_SHOW);
     }
+    COMPARSA.store(adesso_ms(), Ordering::SeqCst);
+    {}
     let secs = std::env::current_exe()
         .ok()
         .map(|e| super::consenti_secs_da_cfg(&e))
@@ -427,6 +441,11 @@ pub fn lancia_consenti_alto(exe: &Path, nome: &str) -> Result<(u32, Processo), N
 pub fn lancia_aiuto_alto(exe: &Path) -> Result<(u32, Processo), NtError> {
     let cmd = format!("\"{}\"", exe.display());
     lancia_nella_sessione(&cmd)
+}
+
+/// Dopo uno stop: un processo breve che alza i tasti rimasti premuti dal tecnico.
+pub fn lancia_rilascio(exe: &Path) -> Result<(), NtError> {
+    lancia_nella_sessione(&format!("\"{}\" rilascia", exe.display())).map(|_| ())
 }
 
 /// Avvia l'aiuto SYSTEM sul desktop Winlogon della sessione console.

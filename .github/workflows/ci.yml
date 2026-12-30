@@ -127,7 +127,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
+      - name: Tubi, identità e aiuti su Windows
+        run: cargo test --locked -p ters-industry-sessione-nt -p ters-industry-aiuto -p ters-industry-input
       - name: Servizi in Program Files
+        if: always()
         shell: powershell
         run: powershell -File scripts/ci-servizi-windows.ps1
       - name: Server come servizio

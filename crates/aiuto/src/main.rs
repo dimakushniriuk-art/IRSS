@@ -9,6 +9,8 @@ Commands:
   (none)
       run in the user session after full consent. Started by the service.
       Accepts commands only from ters-industry-rete.
+  rilascia
+      release modifier keys and mouse buttons after a stop, then exit
 ";
 
 fn main() -> ExitCode {
@@ -16,6 +18,11 @@ fn main() -> ExitCode {
     ters_industry_proto::marca_in_esecuzione();
     if std::env::args().any(|a| a == "--help" || a == "-h") {
         println!("{HELP}");
+        return ExitCode::SUCCESS;
+    }
+    #[cfg(windows)]
+    if std::env::args().nth(1).as_deref() == Some("rilascia") {
+        windows_run::rilascia();
         return ExitCode::SUCCESS;
     }
     #[cfg(windows)]
@@ -45,11 +52,22 @@ mod windows_run {
     use ters_industry_screen::{Encoder, FrameSource, WindowsSource};
     use ters_industry_sessione_nt::{
         AssemblaTubo, Identita, MSG_COMANDO, MSG_SCHERMO, TUBO_AIUTO, crea_tubo_solo,
-        incornicia_aiuto, sddl_system_e_rete,
+        incornicia_aiuto, sddl_aiuto,
     };
 
+    /// Lo stop chiude l'aiuto di colpo: Ctrl, Maiusc, Alt, Windows e i pulsanti
+    /// del mouse premuti dal tecnico resterebbero giù.
+    pub fn rilascia() {
+        let Ok(mut inj) = WindowsInjector::new() else {
+            return;
+        };
+        for ev in ters_industry_aiuto::rilasci_dopo_lo_stop() {
+            let _ = inj.inject(&ev);
+        }
+    }
+
     pub fn ciclo() -> Result<(), String> {
-        let sddl = sddl_system_e_rete().map_err(|e| e.to_string())?;
+        let sddl = sddl_aiuto().map_err(|e| e.to_string())?;
         let tubo = crea_tubo_solo(&sddl, TUBO_AIUTO).map_err(|e| e.to_string())?;
         tubo.accetta().map_err(|e| e.to_string())?;
         let chi = tubo.identita_cliente().map_err(|e| e.to_string())?;
@@ -63,20 +81,22 @@ mod windows_run {
         let mut tasti = ters_industry_aiuto::TastiTecnico::default();
         let mut asm = AssemblaTubo::aiuto();
         ters_industry_input::arm_operator_stop(ters_industry_input::DEFAULT_HOLD);
-        loop {
+        'vita: loop {
             ters_industry_input::poll_operator_stop();
             if ters_industry_input::operator_stop_requested() {
                 let _ = ters_industry_sessione_nt::manda_ferma();
                 break;
             }
-            if let Ok(n) = tubo.disponibili()
-                && n > 0
-            {
+            // Se la rete chiude il tubo si esce: prima di uscire si alzano i tasti.
+            let Ok(n) = tubo.disponibili() else {
+                break;
+            };
+            if n > 0 {
                 let mut buf = vec![0u8; 8192];
-                let letto = tubo.leggi(&mut buf).map_err(|e| e.to_string())?;
-                if letto == 0 {
-                    break;
-                }
+                let letto = match tubo.leggi(&mut buf) {
+                    Ok(n) if n > 0 => n,
+                    _ => break,
+                };
                 asm.push(&buf[..letto]);
                 loop {
                     match asm.prossimo() {
@@ -95,13 +115,13 @@ mod windows_run {
                             }
                         }
                         Ok(None) => break,
-                        Err(_) => return Err("tubo aiuto non valido".into()),
+                        Err(_) => break 'vita,
                     }
                 }
             }
             while let Ok(msg) = rx.try_recv() {
                 if tubo.scrivi(&msg).is_err() {
-                    return Ok(());
+                    break 'vita;
                 }
             }
             std::thread::sleep(Duration::from_millis(20));

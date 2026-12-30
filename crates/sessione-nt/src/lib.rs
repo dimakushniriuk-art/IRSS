@@ -278,6 +278,11 @@ pub fn comando_aiuto_ok(tipo: u8, payload: &[u8]) -> bool {
     if payload.is_empty() || payload.len() > 1024 {
         return false;
     }
+    // Un evento vero è una mappa CBOR: dentro può esserci qualunque testo da
+    // scrivere, anche un percorso. Tutto il resto non deve somigliare a un ordine.
+    if payload[0] == 0xA1 {
+        return true;
+    }
     if payload.windows(2).any(|w| w == b":\\" || w == b":/") {
         return false;
     }
@@ -322,14 +327,14 @@ pub use consenti_win::{
     EsitoClick, Processo, attendi_processo, attendi_processo_finche, chiedi_consenti,
     chiedi_riavvio, chiedi_ripresa, chiedi_sas, ferma_processo, integrita_alta,
     integrita_corrente_alta, lancia_aiuto_alto, lancia_aiuto_winlogon, lancia_consenti_alto,
-    manda_avvia, manda_ferma, mostra_consenti, usb_da_cfg, usb_macchina_presente,
+    lancia_rilascio, manda_avvia, manda_ferma, mostra_consenti, usb_da_cfg, usb_macchina_presente,
 };
 #[cfg(windows)]
 pub use win::{
     Tubo, connetti_tubo, connetti_tubo_senza_delega, crea_tubo, crea_tubo_primo, crea_tubo_solo,
-    identita_corrente, in_program_files, installazione_ammessa, scrivibile_da_utenti, sddl_ferma,
-    sddl_system_e_rete, servizio_installato, servizio_verificato, sid_corrente_e_system, sid_rete,
-    tubo_presente,
+    identita_corrente, in_program_files, installazione_ammessa, scrivibile_da_utenti, sddl_aiuto,
+    sddl_ferma, sddl_system_e_rete, servizio_installato, servizio_verificato,
+    sid_corrente_e_system, sid_rete, tubo_presente,
 };
 
 #[cfg(not(windows))]
@@ -495,6 +500,7 @@ mod tests {
         assert!(!comando_aiuto_ok(MSG_COMANDO, b"SAS"));
         assert!(!comando_aiuto_ok(MSG_COMANDO, br"C:\Windows\notepad.exe"));
         assert!(!comando_aiuto_ok(MSG_COMANDO, b"esegui calc"));
+        assert!(!comando_aiuto_ok(MSG_CHAT, &[0xA1, 1, 2]));
         let lungo = vec![b'a'; 1025];
         assert!(!comando_aiuto_ok(MSG_COMANDO, &lungo));
     }

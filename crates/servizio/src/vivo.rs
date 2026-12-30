@@ -141,6 +141,13 @@ pub fn applica_stop_vivo(motivo: MotivoStop) -> Fase {
         }
         if aiuto != 0 {
             let _ = ters_industry_sessione_nt::ferma_processo(aiuto);
+            if let Some(exe) = std::env::current_exe()
+                .ok()
+                .and_then(|e| e.parent().map(|d| d.join("ters-industry-aiuto.exe")))
+                .filter(|e| e.is_file())
+            {
+                let _ = ters_industry_sessione_nt::lancia_rilascio(&exe);
+            }
         }
         if winlogon != 0 {
             let _ = ters_industry_sessione_nt::ferma_processo(winlogon);

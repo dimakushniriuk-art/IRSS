@@ -17,6 +17,26 @@ pub fn comando_da_tubo(tipo: u8, payload: &[u8]) -> Result<InputEvent, &'static 
     InputEvent::from_bytes(payload).map_err(|_| "comando non valido")
 }
 
+/// Tasti e pulsanti da alzare dopo uno stop. Solo rilasci, mai pressioni.
+pub fn rilasci_dopo_lo_stop() -> Vec<InputEvent> {
+    use ters_industry_input::{Button, KeyCode, NamedKey};
+    let tasti = [
+        NamedKey::Ctrl,
+        NamedKey::Shift,
+        NamedKey::Alt,
+        NamedKey::Meta,
+    ]
+    .map(|k| InputEvent::Key {
+        key: KeyCode::Named(k),
+        down: false,
+    });
+    let pulsanti = [Button::Left, Button::Right, Button::Middle].map(|button| InputEvent::Button {
+        button,
+        down: false,
+    });
+    tasti.into_iter().chain(pulsanti).collect()
+}
+
 /// Vero se la combinazione fisica deve fermare anche dall'aiuto.
 pub fn stop_aiuto(combinazione_fisica: bool) -> bool {
     combinazione_fisica
@@ -142,10 +162,25 @@ mod tests {
         assert!(comando_da_tubo(MSG_COMANDO, b"SAS").is_err());
         assert!(comando_da_tubo(MSG_COMANDO, br"C:\Windows\notepad.exe").is_err());
         assert!(comando_da_tubo(MSG_COMANDO, b"non-cbor").is_err());
+        // Il testo da scrivere non è un ordine: arriva com'è.
+        for testo in ["esegui il ciclo 3", r"C:\Programmi\MEI", "SAS"] {
+            let ev = InputEvent::Text(testo.into());
+            assert_eq!(comando_da_tubo(MSG_COMANDO, &ev.to_bytes()).unwrap(), ev);
+        }
         assert!(!aiuto_ammesso(false));
         assert!(aiuto_ammesso(true));
         assert!(stop_aiuto(true));
         assert!(!stop_aiuto(false));
+    }
+
+    #[test]
+    fn dopo_lo_stop_si_alza_e_non_si_preme() {
+        let r = rilasci_dopo_lo_stop();
+        assert_eq!(r.len(), 7);
+        assert!(r.iter().all(|e| matches!(
+            e,
+            InputEvent::Key { down: false, .. } | InputEvent::Button { down: false, .. }
+        )));
     }
 
     #[test]

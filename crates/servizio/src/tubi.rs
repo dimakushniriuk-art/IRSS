@@ -247,7 +247,11 @@ fn usb_presente() -> bool {
     ters_industry_sessione_nt::usb_macchina_presente(usb.as_deref())
 }
 
-fn gestisci_ferma(chi: ters_industry_sessione_nt::Identita, msg: &[u8]) -> String {
+fn gestisci_ferma(
+    chi: ters_industry_sessione_nt::Identita,
+    alla_console: bool,
+    msg: &[u8],
+) -> String {
     if !crate::ferma_dal_cliente_ammesso(chi) {
         return "NO".into();
     }
@@ -257,7 +261,8 @@ fn gestisci_ferma(chi: ters_industry_sessione_nt::Identita, msg: &[u8]) -> Strin
         crate::annulla(&base_biglietto());
         "OK".into()
     } else if msg.starts_with(b"AVVIA") {
-        if usb_presente() && !crate::stop_chiesto() {
+        // Fermare può farlo chiunque sia collegato al PC; avviare solo chi ci sta davanti.
+        if alla_console && usb_presente() && !crate::stop_chiesto() {
             crate::chiedi_avvio();
             "OK".into()
         } else {
@@ -298,7 +303,7 @@ fn ascolta(nome: &'static str, sddl: fn() -> String, stop: &AtomicBool) {
             let risposta = gestisci_comando(chi, &buf[..n]);
             let _ = tubo.scrivi(risposta.as_bytes());
         } else if nome == TUBO_FERMA {
-            let risposta = gestisci_ferma(chi, &buf[..n]);
+            let risposta = gestisci_ferma(chi, tubo.cliente_alla_console(), &buf[..n]);
             let _ = tubo.scrivi(risposta.as_bytes());
         }
         // DisconnectNamedPipe scarta i byte non letti: si aspetta che il

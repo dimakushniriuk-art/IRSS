@@ -45,11 +45,11 @@ mod windows_run {
     use ters_industry_screen::{Encoder, FrameSource, WindowsSource};
     use ters_industry_sessione_nt::{
         AssemblaTubo, Identita, MSG_COMANDO, MSG_SCHERMO, TUBO_AIUTO_WINLOGON, crea_tubo_solo,
-        incornicia_aiuto, sddl_system_e_rete, stato_winlogon,
+        incornicia_aiuto, sddl_aiuto, stato_winlogon,
     };
 
     pub fn ciclo() -> Result<(), String> {
-        let sddl = sddl_system_e_rete().map_err(|e| e.to_string())?;
+        let sddl = sddl_aiuto().map_err(|e| e.to_string())?;
         let tubo = crea_tubo_solo(&sddl, TUBO_AIUTO_WINLOGON).map_err(|e| e.to_string())?;
         tubo.accetta().map_err(|e| e.to_string())?;
         let chi = tubo.identita_cliente().map_err(|e| e.to_string())?;
@@ -64,20 +64,22 @@ mod windows_run {
         let mut ultimo_x = 0u16;
         let mut ultimo_y = 0u16;
         ters_industry_input::arm_operator_stop(ters_industry_input::DEFAULT_HOLD);
-        loop {
+        'vita: loop {
             ters_industry_input::poll_operator_stop();
             if ters_industry_input::operator_stop_requested() {
                 let _ = ters_industry_sessione_nt::manda_ferma();
                 break;
             }
-            if let Ok(n) = tubo.disponibili()
-                && n > 0
-            {
+            // Se la rete chiude il tubo si esce: prima di uscire si alzano i tasti.
+            let Ok(n) = tubo.disponibili() else {
+                break;
+            };
+            if n > 0 {
                 let mut buf = vec![0u8; 8192];
-                let letto = tubo.leggi(&mut buf).map_err(|e| e.to_string())?;
-                if letto == 0 {
-                    break;
-                }
+                let letto = match tubo.leggi(&mut buf) {
+                    Ok(n) if n > 0 => n,
+                    _ => break,
+                };
                 asm.push(&buf[..letto]);
                 loop {
                     match asm.prossimo() {
@@ -114,13 +116,13 @@ mod windows_run {
                             }
                         }
                         Ok(None) => break,
-                        Err(_) => return Err("tubo winlogon non valido".into()),
+                        Err(_) => break 'vita,
                     }
                 }
             }
             while let Ok(msg) = rx.try_recv() {
                 if tubo.scrivi(&msg).is_err() {
-                    return Ok(());
+                    break 'vita;
                 }
             }
             std::thread::sleep(Duration::from_millis(20));

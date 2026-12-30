@@ -676,28 +676,21 @@ async fn tieni_chat(
                         if ters_industry_screen::ScreenCtrl::from_bytes(&b)
                             == Some(ters_industry_screen::ScreenCtrl::Riavvio)
                         {
-                            let risposta = chiedi_riavvio_ora();
-                            let _ = tx.blocking_send(Outgoing::Ctrl(risposta.to_bytes()));
+                            // Il servizio risponde con calma: su un filo a parte,
+                            // così schermo, chat e stop non si fermano.
+                            let tx = tx.clone();
+                            tokio::task::spawn_blocking(move || {
+                                let risposta = chiedi_riavvio_ora();
+                                let _ = tx.blocking_send(Outgoing::Ctrl(risposta.to_bytes()));
+                            });
                         } else if ters_industry_screen::ScreenCtrl::from_bytes(&b)
                             == Some(ters_industry_screen::ScreenCtrl::Sas)
                         {
-                            #[cfg(windows)]
-                            {
-                                let esito = ters_industry_sessione_nt::chiedi_sas()
-                                    .unwrap_or("negato");
-                                let risposta = match esito {
-                                    "ok" => ters_industry_screen::ScreenCtrl::SasOk,
-                                    "vietato" => ters_industry_screen::ScreenCtrl::SasVietato,
-                                    _ => ters_industry_screen::ScreenCtrl::SasNegato,
-                                };
+                            let tx = tx.clone();
+                            tokio::task::spawn_blocking(move || {
+                                let risposta = chiedi_sas_ora();
                                 let _ = tx.blocking_send(Outgoing::Ctrl(risposta.to_bytes()));
-                            }
-                            #[cfg(not(windows))]
-                            {
-                                let _ = tx.blocking_send(Outgoing::Ctrl(
-                                    ters_industry_screen::ScreenCtrl::SasNegato.to_bytes(),
-                                ));
-                            }
+                            });
                         }
                     }
                     Some(Event::Screen(_)) => {}
@@ -722,8 +715,15 @@ async fn tieni_chat(
     }
 }
 
+/// Messaggi del tecnico tenuti se la finestra del cliente non legge. Oltre si
+/// scartano: il tecnico non può riempire la memoria del PC.
 #[cfg(all(windows, feature = "sim-usb"))]
-static CHAT_OUT: std::sync::Mutex<Option<std::sync::mpsc::Sender<Vec<u8>>>> =
+const CHAT_IN_ATTESA: usize = 256;
+/// Comandi tenuti se l'aiuto non legge.
+#[cfg(all(windows, feature = "sim-usb"))]
+const COMANDI_IN_ATTESA: usize = 1024;
+#[cfg(all(windows, feature = "sim-usb"))]
+static CHAT_OUT: std::sync::Mutex<Option<std::sync::mpsc::SyncSender<Vec<u8>>>> =
     std::sync::Mutex::new(None);
 #[cfg(all(windows, feature = "sim-usb"))]
 static CODICE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
@@ -734,7 +734,7 @@ static PONTE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new
 #[cfg(all(windows, feature = "sim-usb"))]
 static CHAT_IN: std::sync::Mutex<Option<mpsc::Sender<Outgoing>>> = std::sync::Mutex::new(None);
 #[cfg(all(windows, feature = "sim-usb"))]
-static AIUTO_CMD: std::sync::Mutex<Option<std::sync::mpsc::Sender<Vec<u8>>>> =
+static AIUTO_CMD: std::sync::Mutex<Option<std::sync::mpsc::SyncSender<Vec<u8>>>> =
     std::sync::Mutex::new(None);
 
 /// Codice creato dalla rete, da mostrare al cliente sul tubo chat.
@@ -777,7 +777,7 @@ fn avvia_ponte_chat(stop: &AtomicBool) {
     if PONTE.swap(true, Ordering::SeqCst) {
         return;
     }
-    let (chat_out_tx, chat_out_rx) = std::sync::mpsc::channel::<Vec<u8>>();
+    let (chat_out_tx, chat_out_rx) = std::sync::mpsc::sync_channel::<Vec<u8>>(CHAT_IN_ATTESA);
     {
         let mut g = CHAT_OUT.lock().unwrap_or_else(|e| e.into_inner());
         *g = Some(chat_out_tx);
@@ -798,14 +798,17 @@ fn ponte_chat(rx_out: std::sync::mpsc::Receiver<Vec<u8>>, stop: Arc<AtomicBool>)
         if tubo.accetta().is_err() {
             continue;
         }
-        if tubo.identita_cliente().ok() != Some(ters_industry_sessione_nt::Identita::Cliente) {
+        // Codice e chat solo a chi è davanti al PC, non a un altro utente collegato.
+        if tubo.identita_cliente().ok() != Some(ters_industry_sessione_nt::Identita::Cliente)
+            || !tubo.cliente_alla_console()
+        {
             tubo.disconnetti();
             continue;
         }
         let mut codice_inviato = false;
         let mut nome_inviato = false;
         let mut assembla = ters_industry_sessione_nt::AssemblaTubo::default();
-        loop {
+        'cliente: loop {
             if stop.load(Ordering::SeqCst) {
                 break;
             }
@@ -854,7 +857,7 @@ fn ponte_chat(rx_out: std::sync::mpsc::Receiver<Vec<u8>>, stop: Arc<AtomicBool>)
                                     }
                                     Ok(Some(_)) => {}
                                     Ok(None) => break,
-                                    Err(_) => break,
+                                    Err(_) => break 'cliente,
                                 }
                             }
                         }
@@ -879,7 +882,7 @@ fn scrivi_tipo(tubo: &ters_industry_sessione_nt::Tubo, tipo: u8, payload: &[u8])
 fn scrivi_chat(bytes: &[u8]) {
     let g = CHAT_OUT.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(tx) = g.as_ref() {
-        let _ = tx.send(bytes.to_vec());
+        let _ = tx.try_send(bytes.to_vec());
     }
 }
 
@@ -895,7 +898,8 @@ fn collega_aiuto(tx: mpsc::Sender<Outgoing>) {
             });
             match tubo {
                 Ok(tubo) => {
-                    let (cmd_tx, cmd_rx) = std::sync::mpsc::channel::<Vec<u8>>();
+                    let (cmd_tx, cmd_rx) =
+                        std::sync::mpsc::sync_channel::<Vec<u8>>(COMANDI_IN_ATTESA);
                     {
                         let mut g = AIUTO_CMD.lock().unwrap_or_else(|e| e.into_inner());
                         *g = Some(cmd_tx);
@@ -918,9 +922,12 @@ fn ciclo_aiuto(
 ) {
     let mut asm = ters_industry_sessione_nt::AssemblaTubo::aiuto();
     loop {
-        while let Ok(frame) = cmd_rx.try_recv() {
-            if tubo.scrivi(&frame).is_err() {
-                return;
+        loop {
+            match cmd_rx.try_recv() {
+                Ok(frame) if tubo.scrivi(&frame).is_err() => return,
+                Ok(_) => {}
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => return,
             }
         }
         match tubo.disponibili() {
@@ -966,11 +973,17 @@ fn inoltra_comando(payload: &[u8]) -> Result<(), ()> {
         payload,
     )
     .map_err(|_| ())?;
-    let g = AIUTO_CMD.lock().unwrap_or_else(|e| e.into_inner());
+    let mut g = AIUTO_CMD.lock().unwrap_or_else(|e| e.into_inner());
     let Some(tx) = g.as_ref() else {
         return Err(());
     };
-    tx.send(frame).map_err(|_| ())
+    if tx.try_send(frame).is_err() {
+        // Perdere un rilascio lascerebbe un tasto premuto: si chiude il
+        // collegamento con l'aiuto, che rilascia tutto, e se ne apre un altro.
+        *g = None;
+        return Err(());
+    }
+    Ok(())
 }
 
 #[cfg(feature = "sim-usb")]
@@ -999,6 +1012,22 @@ fn ripresa_ammessa(tecnico: &str, macchina: &str) -> bool {
     {
         let _ = (tecnico, macchina);
         false
+    }
+}
+
+#[cfg(feature = "sim-usb")]
+fn chiedi_sas_ora() -> ters_industry_screen::ScreenCtrl {
+    #[cfg(windows)]
+    {
+        match ters_industry_sessione_nt::chiedi_sas() {
+            Ok("ok") => ters_industry_screen::ScreenCtrl::SasOk,
+            Ok("vietato") => ters_industry_screen::ScreenCtrl::SasVietato,
+            _ => ters_industry_screen::ScreenCtrl::SasNegato,
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        ters_industry_screen::ScreenCtrl::SasNegato
     }
 }
 

@@ -7,14 +7,16 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL, LocalFree};
 use windows::Win32::Security::Authorization::{
-    ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
-    GetNamedSecurityInfoW, GetSecurityInfo, SDDL_REVISION_1, SE_FILE_OBJECT, SE_KERNEL_OBJECT,
+    ConvertSecurityDescriptorToStringSecurityDescriptorW, ConvertSidToStringSidW,
+    ConvertStringSecurityDescriptorToSecurityDescriptorW, GetNamedSecurityInfoW, GetSecurityInfo,
+    SDDL_REVISION_1, SE_FILE_OBJECT, SE_KERNEL_OBJECT,
 };
 use windows::Win32::Security::{
     ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, ACL_SIZE_INFORMATION, AclSizeInformation,
     DACL_SECURITY_INFORMATION, GetAce, GetAclInformation, GetSecurityDescriptorDacl,
-    GetTokenInformation, LookupAccountNameW, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR,
-    PSID, SECURITY_ATTRIBUTES, SidTypeUnknown, TOKEN_QUERY, TOKEN_USER, TokenUser,
+    GetTokenInformation, LABEL_SECURITY_INFORMATION, LookupAccountNameW,
+    OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, SidTypeUnknown,
+    TOKEN_QUERY, TOKEN_USER, TokenUser,
 };
 use windows::Win32::Security::{RevertToSelf, TOKEN_QUERY as TOKEN_QUERY_SEC, TokenSessionId};
 use windows::Win32::Storage::FileSystem::{
@@ -27,7 +29,7 @@ use windows::Win32::System::Pipes::{
     PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT, PeekNamedPipe,
     WaitNamedPipeW,
 };
-use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+use windows::Win32::System::RemoteDesktop::{ProcessIdToSessionId, WTSGetActiveConsoleSessionId};
 use windows::Win32::System::Threading::{GetCurrentProcess, GetCurrentProcessId, OpenProcessToken};
 use windows::Win32::System::Threading::{GetCurrentThread, OpenThreadToken};
 use windows::core::{PCWSTR, PWSTR};
@@ -114,6 +116,12 @@ pub fn sddl_system_e_rete() -> Result<String, NtError> {
         return Err(NtError::Windows(format!("SID rete inatteso: {sid}")));
     }
     Ok(format!("D:(A;;GA;;;SY)(A;;GA;;;{sid})"))
+}
+
+/// SDDL dei tubi degli aiuti: come sopra, con l'etichetta di integrità alta.
+/// Un programma normale non può crearne uno uguale.
+pub fn sddl_aiuto() -> Result<String, NtError> {
+    Ok(format!("{}S:(ML;;NW;;;HI)", sddl_system_e_rete()?))
 }
 
 /// SDDL del tubo «ferma»: SYSTEM, rete e utenti autenticati. L'identità si legge dal token.
@@ -417,11 +425,81 @@ fn sid_mio() -> Result<String, NtError> {
 impl Tubo {
     /// Rifiuta un tubo creato da un utente qualunque con il nostro nome.
     fn solo_fidato(&self) -> Result<(), NtError> {
-        if proprietario_fidato(&self.proprietario()?) {
+        if proprietario_fidato(&self.proprietario()?) || self.etichetta_alta() {
             Ok(())
         } else {
             Err(NtError::IdentitaRifiutata)
         }
+    }
+
+    /// Vero se il tubo porta l'etichetta di integrità alta. L'aiuto gira con
+    /// l'utente della macchina, quindi il proprietario non basta: l'etichetta alta
+    /// la può mettere solo un processo a integrità alta, non un programma normale.
+    fn etichetta_alta(&self) -> bool {
+        let mut sd = PSECURITY_DESCRIPTOR::default();
+        // SAFETY: l'handle è aperto e vivo; `sd` si libera qui sotto.
+        let esito = unsafe {
+            GetSecurityInfo(
+                self.handle,
+                SE_KERNEL_OBJECT,
+                LABEL_SECURITY_INFORMATION,
+                None,
+                None,
+                None,
+                None,
+                Some(&mut sd),
+            )
+        };
+        if esito.is_err() || sd.0.is_null() {
+            return false;
+        }
+        let sd = Sd(sd);
+        let mut testo = PWSTR::null();
+        // SAFETY: `sd` è vivo; la stringa è allocata con LocalAlloc.
+        let scritto = unsafe {
+            ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                sd.0,
+                SDDL_REVISION_1,
+                LABEL_SECURITY_INFORMATION,
+                &mut testo,
+                None,
+            )
+        };
+        if scritto.is_err() || testo.is_null() {
+            return false;
+        }
+        // SAFETY: `testo` è NUL-terminato dalla funzione di conversione.
+        let s = unsafe { testo.to_string() }.unwrap_or_default();
+        // SAFETY: `testo` proviene da LocalAlloc e non è più usato.
+        unsafe {
+            let _ = LocalFree(Some(HLOCAL(testo.0.cast())));
+        }
+        s.contains("(ML;") && (s.contains(";;;HI)") || s.contains(";;;SI)"))
+    }
+
+    /// Vero se il client sta nella sessione della console, davanti al PC.
+    pub fn cliente_alla_console(&self) -> bool {
+        // SAFETY: tubo server già connesso; si torna subito al proprio token.
+        if unsafe { ImpersonateNamedPipeClient(self.handle) }.is_err() {
+            return false;
+        }
+        let mut token = HANDLE::default();
+        // SAFETY: GetCurrentThread è uno pseudo-handle; il thread è impersonato.
+        let aperto =
+            unsafe { OpenThreadToken(GetCurrentThread(), TOKEN_QUERY_SEC, true, &mut token) };
+        // SAFETY: ripristina il token del thread dopo l'impersonazione.
+        let _ = unsafe { RevertToSelf() };
+        if aperto.is_err() {
+            return false;
+        }
+        let sessione = sessione_da_token(token);
+        // SAFETY: token aperto da OpenThreadToken.
+        unsafe {
+            let _ = CloseHandle(token);
+        }
+        // SAFETY: nessuna precondizione.
+        let console = unsafe { WTSGetActiveConsoleSessionId() };
+        sessione.is_ok_and(|s| s == console)
     }
 
     /// SID di chi ha creato il tubo.
@@ -571,6 +649,7 @@ const MASCHERA_SCRITTURA: u32 = 0x0000_0002
     | 0x1000_0000
     | 0x4000_0000;
 const ACCESS_ALLOWED_ACE_TYPE: u8 = 0;
+const ACCESS_DENIED_ACE_TYPE: u8 = 1;
 const INHERIT_ONLY_ACE: u8 = 0x08;
 
 fn sotto_cartella(path: &Path, base: &Path) -> bool {
@@ -600,17 +679,28 @@ pub fn in_program_files(path: &Path) -> bool {
     false
 }
 
+fn sid_di_sistema(sid: &str) -> bool {
+    matches!(
+        sid,
+        "S-1-5-18"
+            | "S-1-5-32-544"
+            | "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"
+    )
+}
+
 /// Vero se qualcuno oltre SYSTEM, Administrators e TrustedInstaller può scrivere.
+/// Conta anche il proprietario, che può sempre cambiare i permessi.
 pub fn scrivibile_da_utenti(path: &Path) -> Result<bool, NtError> {
     let w = wide(&path.to_string_lossy());
     let mut psd = PSECURITY_DESCRIPTOR::default();
+    let mut proprietario = PSID::default();
     // SAFETY: `w` è NUL-terminato; il descrittore va liberato con LocalFree.
     let err = unsafe {
         GetNamedSecurityInfoW(
             PCWSTR(w.as_ptr()),
             SE_FILE_OBJECT,
-            DACL_SECURITY_INFORMATION,
-            None,
+            DACL_SECURITY_INFORMATION | OWNER_SECURITY_INFORMATION,
+            Some(&mut proprietario),
             None,
             None,
             None,
@@ -621,6 +711,9 @@ pub fn scrivibile_da_utenti(path: &Path) -> Result<bool, NtError> {
         return Err(NtError::Windows(format!("GetNamedSecurityInfoW {}", err.0)));
     }
     let _guard = Sd(psd);
+    if proprietario.0.is_null() || !sid_di_sistema(&sid_a_stringa(proprietario)?) {
+        return Ok(true);
+    }
     let mut presente = windows::core::BOOL(0);
     let mut dacl: *mut ACL = std::ptr::null_mut();
     let mut defaulted = windows::core::BOOL(0);
@@ -654,11 +747,12 @@ pub fn scrivibile_da_utenti(path: &Path) -> Result<bool, NtError> {
         }
         // SAFETY: GetAce restituisce un ACE il cui inizio è ACE_HEADER.
         let header = unsafe { &*(ace as *const ACE_HEADER) };
-        if header.AceType != ACCESS_ALLOWED_ACE_TYPE {
+        if header.AceFlags & INHERIT_ONLY_ACE != 0 || header.AceType == ACCESS_DENIED_ACE_TYPE {
             continue;
         }
-        if header.AceFlags & INHERIT_ONLY_ACE != 0 {
-            continue;
+        // Un permesso di tipo che non si sa leggere vale come scrivibile.
+        if header.AceType != ACCESS_ALLOWED_ACE_TYPE {
+            return Ok(true);
         }
         // SAFETY: ACE di tipo ACCESS_ALLOWED; SidStart è dentro l'ACE.
         let allowed = unsafe { &*(ace as *const ACCESS_ALLOWED_ACE) };
@@ -666,11 +760,7 @@ pub fn scrivibile_da_utenti(path: &Path) -> Result<bool, NtError> {
             continue;
         }
         let sid = PSID(std::ptr::addr_of!(allowed.SidStart) as *mut _);
-        let testo = sid_a_stringa(sid)?;
-        if testo != "S-1-5-18"
-            && testo != "S-1-5-32-544"
-            && testo != "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"
-        {
+        if !sid_di_sistema(&sid_a_stringa(sid)?) {
             return Ok(true);
         }
     }
@@ -781,6 +871,28 @@ mod tests {
         assert!(proprietario_fidato("S-1-5-18"));
         for estraneo in ["S-1-5-21-1-2-3-1001", "S-1-5-32-545", "S-1-1-0", ""] {
             assert!(!proprietario_fidato(estraneo), "{estraneo}");
+        }
+    }
+
+    #[test]
+    fn solo_un_processo_alto_mette_l_etichetta_alta() {
+        let nome = format!("{PREFISSO_TUBO}prova-alta-{}", std::process::id());
+        let normale = crea_tubo_primo("D:(A;;GA;;;AU)", &nome).expect("crea");
+        assert!(!normale.etichetta_alta(), "senza etichetta non è alto");
+        let nome = format!("{nome}-hi");
+        let alto = crea_tubo_primo("D:(A;;GA;;;AU)S:(ML;;NW;;;HI)", &nome);
+        if crate::integrita_corrente_alta().expect("integrità") {
+            let alto = alto.expect("crea con etichetta alta");
+            assert!(alto.etichetta_alta());
+            let client = connetti_tubo(&nome).expect("collega");
+            assert!(client.etichetta_alta(), "la vede anche chi si collega");
+            alto.accetta().expect("accetta");
+            let _ = alto.cliente_alla_console();
+        } else {
+            assert!(
+                alto.is_err(),
+                "un processo normale non può mettere l'etichetta"
+            );
         }
     }
 

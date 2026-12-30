@@ -208,6 +208,15 @@ circa 1 secondo, con il processore della prova al limite.
 | Servizio, aiuti | Il servizio ricordava solo il numero dell’aiuto: finito quello, lo stop poteva chiudere un altro programma con lo stesso numero, e l’aiuto non ripartiva | Il servizio tiene il processo aperto; un aiuto finito riparte dopo 2 secondi |
 | Tubi locali | Un programma qualunque poteva occupare il nome di un tubo e fingersi il servizio | Si controlla chi lo ha creato |
 | Aggiornamento | `tasklist` cercato prima accanto al programma: un file con quel nome sarebbe partito al suo posto | Percorso pieno di Windows |
+| Tubo dell’aiuto | L’aiuto gira con l’utente della macchina: con il controllo su chi ha creato il tubo, la rete lo avrebbe rifiutato nella versione definitiva | Il tubo dell’aiuto porta l’etichetta di integrità alta, che un programma normale non può mettere |
+| Tasti dopo lo stop | Ctrl, Maiusc, Alt o Windows premuti dal tecnico potevano restare giù se lo stop o un guasto chiudeva l’aiuto | L’aiuto li alza sempre quando perde la rete; dopo uno stop li alza un processo a parte |
+| Riavvio e Ctrl+Alt+Canc a distanza | La richiesta bloccava il processo di rete, che si sarebbe interrotto | Va su un filo a parte |
+| Testo del tecnico | Un testo con «esegui», «SAS» o un percorso come `C:\` veniva scartato | Passa come testo da scrivere |
+| Memoria | Con la finestra del cliente ferma, i messaggi del tecnico si accumulavano senza limite | Al massimo 256 messaggi e 1024 comandi in attesa |
+| Altro utente dello stesso PC | Poteva leggere codice e chat o avviare un’assistenza | Solo chi è alla console. Fermare resta possibile a tutti |
+| Consenti | Un clic destinato ad altro, mentre compariva la finestra, valeva come sì | Il pulsante risponde dopo 0,7 secondi |
+| Installazione | Non si guardava il proprietario dei file, che può cambiarne i permessi | Proprietario solo SYSTEM, amministratori o Windows |
+| Prove dei tubi | Non giravano mai su Windows: si compilavano soltanto | Nuovo passo nel gruppo `servizi` |
 | E-mail in inglese | Diceva che il codice vale 10 minuti | Vale un’ora |
 
 Rischio rimasto: il nome mostrato in Consenti arriva dal processo di rete. Se quel processo fosse
