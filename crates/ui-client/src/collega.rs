@@ -32,8 +32,7 @@ pub struct OpenCustomer {
 /// Apre la chiave simulata senza PIN e verifica il certificato.
 pub fn open_customer(usb: &Path, net: &Net) -> Result<OpenCustomer, String> {
     let id = open_identity(usb, net)?;
-    let install = InstallIdentity::load_or_create(&InstallIdentity::sim_dir(usb))
-        .map_err(|e| e.to_string())?;
+    let install = InstallIdentity::di_questo_pc(usb).map_err(|e| e.to_string())?;
     Ok(OpenCustomer {
         id: Arc::new(id),
         install,
@@ -257,6 +256,9 @@ pub async fn wait_and_link(
         .await
         .map_err(|e| format!("broker unreachable ({e})"))?;
     let (token, _, offset) = login_customer(&mut api, open).await?;
+    if let Some(codice) = pc_ok(&mut api, token, open).await? {
+        return Err(format!("{PC_DA_APPROVARE}{codice}"));
+    }
     let first = register(&mut api, token, open).await?;
     on_code(first.as_normalized());
     println!("Support code: {}", first.grouped());
@@ -387,6 +389,19 @@ pub async fn wait_for_window(
                 continue;
             }
         };
+        match pc_ok(&mut api, token, &open).await {
+            Ok(None) => {}
+            Ok(Some(codice)) => {
+                send(WindowUpdate::Offline(format!("{PC_DA_APPROVARE}{codice}")));
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                continue;
+            }
+            Err(e) => {
+                send(WindowUpdate::Offline(e));
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                continue;
+            }
+        }
         send(WindowUpdate::Online);
         let mut first = match register(&mut api, token, &open).await {
             Ok(c) => c,
@@ -889,6 +904,30 @@ async fn login_customer(
 ) -> Result<([u8; 16], String, i64), String> {
     let machine = (open.id.body.kind == CertKind::Master).then_some(open.id.machine.as_str());
     login_as(api, &open.id.cert, &open.id.key, machine, server_now(0)).await
+}
+
+/// Avviso per la finestra, seguito dal codice di questo PC.
+pub const PC_DA_APPROVARE: &str = "This PC is waiting for IT approval. PC code: ";
+
+/// Niente se il PC è approvato, altrimenti il codice da dire all'IT.
+async fn pc_ok(
+    api: &mut ters_industry_transport::ApiClient,
+    token: [u8; 16],
+    open: &OpenCustomer,
+) -> Result<Option<String>, String> {
+    let ok = ters_industry_transport::client_api::pc_approvato(
+        api,
+        token,
+        ConnectRole::Customer,
+        open.id.key.serial(),
+        &open.install.id,
+        &open.install,
+    )
+    .await?;
+    Ok(
+        (!ok)
+            .then(|| ters_industry_proto::connect::codice_pc(&open.install.public_key().to_sec1())),
+    )
 }
 
 async fn register(

@@ -25,8 +25,8 @@ pub(crate) struct Attempt {
 /// Sfida del nuovo collegamento.
 #[derive(Debug, Clone)]
 pub(crate) struct ConnectNonce {
-    token: Id,
-    expires: u64,
+    pub(crate) token: Id,
+    pub(crate) expires: u64,
 }
 
 impl Broker {
@@ -165,7 +165,7 @@ impl Broker {
         if self.blocked(&machine.subject) {
             return Err(self.tech_fail(now, &tech, "bloccato"));
         }
-        if !self.assoc.allowed(&tech.subject, &machine.organization) {
+        if !self.tecnico_ammesso(&tech, &machine.organization) {
             return Err(self.tech_fail(now, &tech, "non autorizzato"));
         }
         if self
@@ -399,7 +399,7 @@ impl Broker {
             .or_else(|_| self.who(token, CertKind::Technician, now))
     }
 
-    fn expire_connect(&mut self, now: u64) {
+    pub(crate) fn expire_connect(&mut self, now: u64) {
         self.connect_nonces.retain(|_, n| n.expires >= now);
         self.codes.expire_due(now);
         self.code_owners.retain(|first, _| {
@@ -500,11 +500,7 @@ impl Broker {
         if challenge.token != *token || challenge.expires < now {
             return Err(BrokerError::BadChallenge);
         }
-        let (role_name, assoc_subject) = match (role, body.kind) {
-            (ConnectRole::Customer, CertKind::Master) => ("master", body.organization.as_str()),
-            (ConnectRole::Customer, _) => ("macchina", body.subject.as_str()),
-            (ConnectRole::Technician, _) => ("tecnico", body.subject.as_str()),
-        };
+        let (role_name, assoc_subject) = crate::pc::ruolo(role, body);
         let Some(assoc) = self
             .assoc
             .find(role_name, assoc_subject, &body.key_serial, install_id)

@@ -2,7 +2,8 @@
 
 use crate::ApiClient;
 use ters_industry_core_crypto::{Domain, Signer};
-use ters_industry_proto::{ApiRequest, ApiResponse, Certificate};
+use ters_industry_proto::connect::ASK_INSTALL;
+use ters_industry_proto::{ApiRequest, ApiResponse, Certificate, ConnectClaim, ConnectRole};
 
 /// Battito a sessione aperta. `Ok(None)` se la sessione può continuare;
 /// `Ok(Some(motivo))` se il centralino l'ha chiusa.
@@ -78,6 +79,50 @@ pub async fn login_as(
                 i64::try_from(server_time).unwrap_or(0) - i64::try_from(local_now).unwrap_or(0);
             Ok((token, subject, offset))
         }
+        _ => Err("unexpected broker response".into()),
+    }
+}
+
+/// Chiede al server se questo PC è approvato per la chiave appena entrata.
+/// Se non lo è, la richiesta compare nella finestra dell'IT.
+pub async fn pc_approvato(
+    api: &mut ApiClient,
+    token: [u8; 16],
+    role: ConnectRole,
+    key_serial: &str,
+    install_id: &str,
+    install: &(dyn Signer + Sync),
+) -> Result<bool, String> {
+    let ApiResponse::ConnectChallenge { nonce, .. } =
+        call(api, &ApiRequest::ConnectChallenge { token }).await?
+    else {
+        return Err("unexpected broker response".into());
+    };
+    let install_key = install.public_key().to_sec1();
+    let claim = ConnectClaim {
+        message: ASK_INSTALL.into(),
+        version: 1,
+        role,
+        key_serial: key_serial.into(),
+        install_id: install_id.into(),
+        session: String::new(),
+        nonce,
+        fields: vec![ters_industry_core_crypto::hex(&install_key)],
+    };
+    let install_sig = claim.sign(install).map_err(|e| e.to_string())?;
+    match call(
+        api,
+        &ApiRequest::AskInstall {
+            token,
+            install_id: install_id.into(),
+            install_key,
+            nonce,
+            install_sig,
+        },
+    )
+    .await?
+    {
+        ApiResponse::Install { approved } => Ok(approved),
         _ => Err("unexpected broker response".into()),
     }
 }

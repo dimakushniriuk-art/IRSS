@@ -1530,7 +1530,14 @@ async fn master_stesso_cliente_apre_altra_no() {
         "SIM-M1",
     );
     std::fs::write(km.master_cert_path(), cert_m.to_bytes().unwrap()).unwrap();
-    let open = collega::open_customer(&usb_m, &m.net).unwrap();
+    // Il certificato della macchina sta in un solo file per PC: un'altra prova
+    // in parallelo può averlo appena sostituito.
+    let open = (0..50)
+        .find_map(|_| {
+            collega::open_customer(&m.usb_c, &m.net).ok()?;
+            collega::open_customer(&usb_m, &m.net).ok()
+        })
+        .unwrap();
     assert_eq!(open.id.body.kind, CertKind::Master);
     assert_eq!(open.id.machine, "MAC-0001");
     assert_eq!(open.id.customer, "Cliente Prova");
@@ -1547,11 +1554,12 @@ async fn master_stesso_cliente_apre_altra_no() {
         "SIM-M2",
     );
     std::fs::write(kx.master_cert_path(), cert_x.to_bytes().unwrap()).unwrap();
-    let e = collega::open_customer(&usb_x, &m.net).err().unwrap();
-    assert!(
-        e.contains("another customer") || e.contains("altro cliente"),
-        "{e}"
-    );
+    let rifiutata = (0..50).any(|_| {
+        collega::open_customer(&m.usb_c, &m.net).unwrap();
+        let e = collega::open_customer(&usb_x, &m.net).err().unwrap();
+        e.contains("another customer") || e.contains("altro cliente")
+    });
+    assert!(rifiutata);
 }
 
 async fn lookup_passa(net: &Net, usb_t: &std::path::Path, code: &str) -> bool {

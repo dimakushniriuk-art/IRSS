@@ -44,6 +44,7 @@ Comandi:
   it stato | elenco [TESTO] | assistenze | registro
   it blocca ID [--motivo TESTO] | sblocca ID | rimuovi ID
   it aggiungi | sostituisci --cert FILE --madre DIR
+  it pc | approva-pc CODICE --madre DIR | togli-pc CODICE
       gestisce il server che gira come servizio, senza fermarlo. Da amministratore
   servizio
       parte come servizio Windows. Aperta da amministratore, la finestra lo gestisce
@@ -674,6 +675,28 @@ fn restore_cmd(args: &[String]) -> Result<(), String> {
 }
 
 /// Gestione del servizio acceso, dalla riga di comando.
+/// Il PC con questo codice. Se lo stesso PC ha più voci si rifiuta.
+fn trova_pc(
+    live: &window::Live,
+    codice: &str,
+    anche_approvati: bool,
+) -> Result<ters_industry_server::pc::Id32, String> {
+    use ters_industry_server::it::{Domanda, Risposta};
+    let Risposta::Pc(tutti) = live.chiedi(&Domanda::Pc)? else {
+        return Err("risposta inattesa".into());
+    };
+    let mut trovati: Vec<_> = tutti
+        .into_iter()
+        .filter(|p| p.codice.eq_ignore_ascii_case(codice))
+        .filter(|p| anche_approvati || p.approvato.is_empty())
+        .collect();
+    match (trovati.pop(), trovati.is_empty()) {
+        (Some(p), true) => Ok(p.impronta),
+        (Some(_), false) => Err("più voci per questo PC: usa la finestra del server".into()),
+        (None, _) => Err("nessun PC con questo codice".into()),
+    }
+}
+
 fn it_cmd(args: &[String]) -> Result<(), String> {
     use ters_industry_server::it::{Domanda, Risposta};
     #[cfg(windows)]
@@ -708,12 +731,18 @@ fn it_cmd(args: &[String]) -> Result<(), String> {
         })?,
         Some("sblocca") => live.azione(&Domanda::Sblocca(id()?))?,
         Some("rimuovi") => live.azione(&Domanda::Rimuovi(id()?))?,
+        Some("approva-pc") => live.approva_pc(
+            &trova_pc(&live, &id()?, false)?,
+            std::path::Path::new(&opt(args, "--madre").ok_or("manca --madre")?),
+        )?,
+        Some("togli-pc") => live.azione(&Domanda::TogliPc(trova_pc(&live, &id()?, true)?))?,
         cosa => {
             let d = match cosa {
                 Some("stato") => Domanda::Stato,
                 Some("elenco") => Domanda::Elenco(args.get(2).cloned().unwrap_or_default()),
                 Some("assistenze") => Domanda::Assistenze,
                 Some("registro") => Domanda::Registro,
+                Some("pc") => Domanda::Pc,
                 _ => return Err(format!("comando it sconosciuto\n\n{HELP}")),
             };
             match live.chiedi(&d)? {
@@ -746,6 +775,21 @@ fn it_cmd(args: &[String]) -> Result<(), String> {
                             c.certificato,
                             c.contatto,
                             c.blocco
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+                Risposta::Pc(p) => p
+                    .iter()
+                    .map(|p| {
+                        let stato = if p.approvato.is_empty() {
+                            "da approvare".to_owned()
+                        } else {
+                            format!("approvato dal {}", p.approvato)
+                        };
+                        format!(
+                            "{} {} {} {} · {stato}",
+                            p.codice, p.ruolo, p.nome, p.cliente
                         )
                     })
                     .collect::<Vec<_>>()

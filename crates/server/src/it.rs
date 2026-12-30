@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use ters_industry_core_crypto::{Domain, Signer, random_nonce, sha256};
 use ters_industry_proto::Certificate;
 
+use crate::pc::{Id32, PcVista};
 use crate::stato::{AssistenzaVista, ChiaveVista};
 use crate::{Broker, Id};
 
@@ -59,6 +60,17 @@ pub enum Domanda {
     Sblocca(String),
     /// Toglie la chiave dal server.
     Rimuovi(String),
+    /// PC in attesa e approvati.
+    Pc,
+    /// Approva un PC in attesa, con la firma della chiave madre.
+    ApprovaPc {
+        /// Impronta della voce.
+        impronta: Id32,
+        /// Firma di [`firma_pc`].
+        firma: Vec<u8>,
+    },
+    /// Toglie un PC approvato o rifiuta quello in attesa.
+    TogliPc(Id32),
 }
 
 /// Che cosa risponde il server.
@@ -75,6 +87,8 @@ pub enum Risposta {
     Assistenze(Vec<AssistenzaVista>),
     /// Chiavi trovate.
     Elenco(Vec<ChiaveVista>),
+    /// PC in attesa, poi quelli approvati.
+    Pc(Vec<PcVista>),
     /// Eventi, dal più recente.
     Registro(Vec<String>),
     /// Sfida da firmare.
@@ -149,6 +163,14 @@ impl Sportello {
                 let resta = b.ancora_fuori(&id, now).unwrap_or_default();
                 format!("Sbloccata: {id}. {resta}").trim_end().to_owned()
             }),
+            Domanda::Pc => return Risposta::Pc(b.pc_view(now)),
+            Domanda::ApprovaPc { impronta, firma } => match self.sfida.take() {
+                Some(sfida) if firmato(&b, &messaggio_pc(&sfida, &impronta), &firma) => {
+                    b.approva_pc(&impronta, now)
+                }
+                _ => Err(MADRE_SBAGLIATA.into()),
+            },
+            Domanda::TogliPc(impronta) => b.togli_pc(&impronta, now),
             Domanda::Rimuovi(id) => b.remove_key(&id, now).map(|()| format!("Rimossa: {id}")),
         };
         match esito {
@@ -164,6 +186,34 @@ fn messaggio_madre(sfida: &Id, cert: &[u8], sostituisci: bool) -> Vec<u8> {
     m.push(u8::from(sostituisci));
     m.extend_from_slice(&sha256(cert));
     m
+}
+
+/// Per un PC: il 2 lo distingue da aggiunta (0) e sostituzione (1).
+fn messaggio_pc(sfida: &Id, impronta: &Id32) -> Vec<u8> {
+    let mut m = sfida.to_vec();
+    m.push(2);
+    m.extend_from_slice(impronta);
+    m
+}
+
+/// Vero se ha firmato la chiave madre di questo server.
+fn firmato(broker: &Broker, messaggio: &[u8], firma: &[u8]) -> bool {
+    broker.radici().any(|r| {
+        r.key()
+            .is_ok_and(|k| k.verify(Domain::MotherPresence, messaggio, firma).is_ok())
+    })
+}
+
+/// Approva un PC con la chiave madre inserita sul PC del server.
+pub fn firma_pc_con(madre: &dyn Signer, sfida: &Id, impronta: &Id32) -> Result<Vec<u8>, String> {
+    madre
+        .sign(Domain::MotherPresence, &messaggio_pc(sfida, impronta))
+        .map_err(|_| MADRE_SBAGLIATA.to_owned())
+}
+
+/// Come [`firma_pc_con`], leggendo la chiave madre dalla chiavetta indicata.
+pub fn firma_pc(usb: &Path, sfida: &Id, impronta: &Id32) -> Result<Vec<u8>, String> {
+    firma_pc_con(&apri_madre(usb)?, sfida, impronta)
 }
 
 /// Firma con la chiave madre inserita sul PC del server.
@@ -222,12 +272,7 @@ fn carica(
     sostituisci: bool,
     now: u64,
 ) -> Result<String, String> {
-    let messaggio = messaggio_madre(sfida, cert, sostituisci);
-    let valida = broker.radici().any(|r| {
-        r.key()
-            .is_ok_and(|k| k.verify(Domain::MotherPresence, &messaggio, firma).is_ok())
-    });
-    if !valida {
+    if !firmato(broker, &messaggio_madre(sfida, cert, sostituisci), firma) {
         return Err(MADRE_SBAGLIATA.into());
     }
     let cert = Certificate::from_bytes(cert).map_err(|_| {

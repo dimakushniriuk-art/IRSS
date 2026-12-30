@@ -32,6 +32,8 @@ enum Msg {
     Requested(Result<Box<Accepted>, collega::ConnectFail>),
     Notes([u8; 16], Vec<String>),
     Ping(Result<u64, String>),
+    /// Questo PC è approvato dall'IT?
+    Pc(bool),
     QrRead(Result<String, String>),
     WaitId([u8; 16]),
 }
@@ -267,6 +269,8 @@ pub struct TechApp {
     history: Vec<cronologia::Entry>,
     ping: Option<Result<u64, String>>,
     last_ping: Option<Instant>,
+    /// Falso: questo PC aspetta l'approvazione dell'IT.
+    pc_ok: Option<bool>,
     /// Sessioni aperte (più macchine in schede).
     tabs: Vec<LiveTab>,
     /// Ultimo aggiornamento riuscito dell'elenco bloccati.
@@ -338,6 +342,7 @@ impl TechApp {
             history,
             ping: None,
             last_ping: None,
+            pc_ok: None,
             tabs: Vec::new(),
             last_crl: Instant::now(),
             crl_stale_since: None,
@@ -503,6 +508,8 @@ impl TechApp {
                 }
                 self.identity = Some(open.id.clone());
                 self.open = Some(Arc::new(open));
+                self.pc_ok = None;
+                self.last_ping = None;
                 self.reload_history();
                 self.phase = self.ready_phase(None, String::new());
             }
@@ -585,13 +592,24 @@ impl TechApp {
             return;
         };
         self.last_ping = Some(Instant::now());
+        let da_chiedere = self
+            .open
+            .clone()
+            .filter(|_| self.pc_ok != Some(true) && self.identity.is_some());
         let tx = self.tx.clone();
         let ctx = self.ctx.clone();
         self.rt.spawn(async move {
             let r = tokio::time::timeout(Duration::from_secs(5), rete::ping(&net))
                 .await
                 .unwrap_or_else(|_| Err(t("no answer").into()));
+            let raggiunto = r.is_ok();
             let _ = tx.send(Msg::Ping(r));
+            if raggiunto
+                && let Some(open) = da_chiedere
+                && let Ok(ok) = collega::pc_approvato(&net, &open).await
+            {
+                let _ = tx.send(Msg::Pc(ok));
+            }
             ctx.request_repaint();
         });
     }
@@ -675,6 +693,12 @@ impl TechApp {
                     }
                 }
                 Msg::Ping(r) => self.ping = Some(r),
+                Msg::Pc(ok) => {
+                    self.pc_ok = Some(ok);
+                    if !ok {
+                        self.last_ping = Some(Instant::now() - PING_EVERY + Duration::from_secs(5));
+                    }
+                }
                 Msg::QrRead(r) => self.qr_read(r),
                 Msg::WaitId(id) => {
                     if let Phase::Waiting { .. } = self.phase {
@@ -1736,6 +1760,22 @@ impl TechApp {
 
     fn draw_ready(&mut self, ui: &mut egui::Ui) {
         let looking = matches!(self.phase, Phase::Ready { looking: true, .. });
+        if self.pc_ok == Some(false)
+            && let Some(open) = &self.open
+        {
+            ui.label(bold(t("This PC is waiting for IT approval"), 22.0));
+            ui.add_space(8.0);
+            ui.label(
+                RichText::new(collega::codice_pc(open))
+                    .font(egui::FontId::new(36.0, egui::FontFamily::Monospace))
+                    .color(theme::TEXT()),
+            );
+            ui.add_space(8.0);
+            ui.label(t(
+                "New PC for this key. Read this code to IT, who approves it on the server. The window updates by itself.",
+            ));
+            return;
+        }
         let fail = self.last_fail.clone();
         let lang = self.ui_lang.clone();
         let Phase::Ready { code, error, .. } = &mut self.phase else {

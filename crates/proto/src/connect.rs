@@ -478,6 +478,22 @@ impl CodeBook {
     }
 }
 
+/// Nome del messaggio con cui un PC chiede di essere approvato.
+pub const ASK_INSTALL: &str = "AskInstall";
+
+/// Codice del PC, uguale sul PC e nella finestra del server: l'IT li confronta.
+pub fn codice_pc(install_key: &[u8]) -> String {
+    let h = ters_industry_core_crypto::sha256(install_key);
+    h.iter()
+        .take(6)
+        .map(|b| format!("{b:02X}"))
+        .collect::<Vec<_>>()
+        .chunks(2)
+        .map(<[String]>::concat)
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
 /// Messaggio firmato per il collegamento. Codifica deterministica: campi in ordine fisso.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConnectClaim {

@@ -50,8 +50,7 @@ pub fn open_tech(usb: &Path, net: &Net) -> Result<OpenTech, String> {
     if body.public_key != Signer::public_key(&key).to_sec1() {
         return Err("the certificate on the key does not match the key".into());
     }
-    let install = InstallIdentity::load_or_create(&InstallIdentity::sim_dir(usb))
-        .map_err(|e| e.to_string())?;
+    let install = InstallIdentity::di_questo_pc(usb).map_err(|e| e.to_string())?;
     Ok(OpenTech {
         id: Arc::new(TechIdentity { key, cert, body }),
         install,
@@ -198,6 +197,9 @@ pub async fn lookup_for_window(net: &Net, open: &OpenTech, code: &str) -> Result
     let (token, _, offset) = login(&mut api, &open.id.cert, &open.id.key, server_now(0))
         .await
         .map_err(|_| "Server not reachable. Check the network or contact IT.".to_string())?;
+    if !pc_ok(&mut api, token, open).await.unwrap_or(true) {
+        return Err(format!("{PC_DA_APPROVARE}{}", codice_pc(open)));
+    }
     let cleaned = crate::codice::normalize(code);
     if crate::codice::invito_vecchio(&cleaned) {
         return Err("This is an old invite. Ask the colleague for the current code.".into());
@@ -688,6 +690,40 @@ async fn resume(net: &Net, open: &OpenTech, linked: &Resume<'_>) -> Result<Chann
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
+}
+
+/// Avviso per la finestra, seguito dal codice di questo PC.
+pub const PC_DA_APPROVARE: &str = "This PC is waiting for IT approval. PC code: ";
+
+/// Codice di questo PC, da dire all'IT.
+pub fn codice_pc(open: &OpenTech) -> String {
+    ters_industry_proto::connect::codice_pc(&open.install.public_key().to_sec1())
+}
+
+async fn pc_ok(
+    api: &mut ters_industry_transport::ApiClient,
+    token: [u8; 16],
+    open: &OpenTech,
+) -> Result<bool, String> {
+    ters_industry_transport::client_api::pc_approvato(
+        api,
+        token,
+        ConnectRole::Technician,
+        open.id.key.serial(),
+        &open.install.id,
+        &open.install,
+    )
+    .await
+}
+
+/// Dopo l'apertura della chiave: dice all'IT che questo PC aspetta.
+pub async fn pc_approvato(net: &Net, open: &OpenTech) -> Result<bool, String> {
+    let client = net.client()?;
+    let mut api = client.api().await.map_err(|e| e.to_string())?;
+    let (token, _, _) = login(&mut api, &open.id.cert, &open.id.key, server_now(0)).await?;
+    let ok = pc_ok(&mut api, token, open).await;
+    client.shutdown().await;
+    ok
 }
 
 async fn lookup_info(

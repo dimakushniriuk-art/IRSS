@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ters_industry_server::it::{self, Domanda, Risposta, Sportello};
+use ters_industry_server::pc::{Id32, PcVista};
 use ters_industry_server::stato::{AssistenzaVista, ChiaveVista};
 
 const BG: Color32 = Color32::from_rgb(0xFF, 0xFF, 0xFF);
@@ -165,6 +166,23 @@ impl Live {
                 Err("TERS Industry: risposta inattesa. / TERS Industry: unexpected answer.".into())
             }
         }
+    }
+
+    /// Approva un PC in attesa: la chiave madre firma la sfida qui.
+    pub fn approva_pc(&self, impronta: &Id32, madre: &Path) -> Result<String, String> {
+        let sfida = match self.chiedi(&Domanda::Sfida)? {
+            Risposta::Sfida(s) => s,
+            Risposta::Errore(e) => return Err(e),
+            _ => {
+                return Err(
+                    "TERS Industry: risposta inattesa. / TERS Industry: unexpected answer.".into(),
+                );
+            }
+        };
+        self.azione(&Domanda::ApprovaPc {
+            impronta: *impronta,
+            firma: it::firma_pc(madre, &sfida, impronta)?,
+        })
     }
 
     /// Aggiunge o sostituisce una chiave: la chiave madre firma la sfida qui,
@@ -338,6 +356,7 @@ struct Visto {
     guasti: Vec<String>,
     assistenze: Vec<AssistenzaVista>,
     chiavi: Vec<ChiaveVista>,
+    pc: Vec<PcVista>,
     registro: Vec<String>,
     errore: String,
 }
@@ -374,6 +393,9 @@ impl Visto {
         }
         if let Ok(Risposta::Elenco(c)) = live.chiedi(&Domanda::Elenco(cerca.to_owned())) {
             self.chiavi = c;
+        }
+        if let Ok(Risposta::Pc(p)) = live.chiedi(&Domanda::Pc) {
+            self.pc = p;
         }
         if let Ok(Risposta::Registro(r)) = live.chiedi(&Domanda::Registro) {
             self.registro = r;
@@ -539,6 +561,7 @@ enum Conferma {
     Sostituisci,
     Rimuovi { id: String, nome: String },
     Blocca { id: String, nome: String },
+    TogliPc { impronta: Id32, nome: String },
 }
 
 fn campo(ui: &mut egui::Ui, nome: &str, aiuto: &str, testo: &mut String) {
@@ -618,6 +641,7 @@ impl ServerApp {
                 self.conferma = Some(Conferma::Sostituisci);
             }
         });
+        self.disegna_pc(ui);
         self.chiedi_conferma(ui);
         if !self.messaggio.is_empty() {
             ui.add_space(6.0);
@@ -684,6 +708,72 @@ impl ServerApp {
         }
     }
 
+    /// PC nuovi da approvare e PC già approvati.
+    fn disegna_pc(&mut self, ui: &mut egui::Ui) {
+        let (attesa, approvati): (Vec<_>, Vec<_>) = self
+            .visto
+            .pc
+            .clone()
+            .into_iter()
+            .partition(|p| p.approvato.is_empty());
+        ui.add_space(16.0);
+        ui.label(
+            RichText::new("PC da approvare")
+                .size(16.0)
+                .color(TEXT)
+                .strong(),
+        );
+        if attesa.is_empty() {
+            ui.label(RichText::new("Nessuno").color(MUTED));
+        } else {
+            ui.label(
+                RichText::new(
+                    "Approva solo se il codice è uguale a quello letto sul PC. Serve la chiave madre.",
+                )
+                .size(13.0)
+                .color(MUTED),
+            );
+        }
+        for p in attesa {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(&p.codice).monospace().size(18.0).color(TEXT));
+                ui.label(
+                    RichText::new(format!("{} {} · {}", p.ruolo, p.nome, p.cliente)).color(TEXT),
+                );
+                if ui.button("Approva").clicked() {
+                    let madre = PathBuf::from(self.madre_path.trim());
+                    self.esegui(|live| live.approva_pc(&p.impronta, &madre));
+                }
+                if ui.button("Rifiuta").clicked() {
+                    self.esegui(|live| live.azione(&Domanda::TogliPc(p.impronta)));
+                }
+            });
+        }
+        if !approvati.is_empty() {
+            ui.add_space(8.0);
+            ui.collapsing(format!("PC approvati ({})", approvati.len()), |ui| {
+                for p in approvati {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new(&p.codice).monospace().color(TEXT));
+                        ui.label(RichText::new(format!("{} {}", p.ruolo, p.nome)).color(TEXT));
+                        ui.label(
+                            RichText::new(format!("dal {}", p.approvato))
+                                .size(13.0)
+                                .color(MUTED),
+                        );
+                        if ui.button("Togli…").clicked() {
+                            self.conferma = Some(Conferma::TogliPc {
+                                impronta: p.impronta,
+                                nome: format!("{} ({})", p.nome, p.codice),
+                            });
+                        }
+                    });
+                }
+            });
+        }
+        ui.add_space(8.0);
+    }
+
     fn chiedi_conferma(&mut self, ui: &mut egui::Ui) {
         let Some(c) = self.conferma.clone() else {
             return;
@@ -696,6 +786,10 @@ impl ServerApp {
             Conferma::Rimuovi { id, nome } => (
                 format!("Rimuovere {nome} ({id})? Le sue sessioni si chiudono. Per riusarla servirà la chiave madre."),
                 "Rimuovi",
+            ),
+            Conferma::TogliPc { nome, .. } => (
+                format!("Togliere il PC di {nome}? Le sessioni si chiudono. Per usarlo di nuovo va approvato."),
+                "Togli",
             ),
             Conferma::Blocca { id, nome } => (
                 format!("Bloccare {nome} ({id})? Le sue sessioni si chiudono subito. Si può sbloccare."),
@@ -720,6 +814,9 @@ impl ServerApp {
                 self.conferma = None;
                 match c {
                     Conferma::Sostituisci => self.aggiungi(true),
+                    Conferma::TogliPc { impronta, .. } => {
+                        self.esegui(|live| live.azione(&Domanda::TogliPc(impronta)));
+                    }
                     Conferma::Rimuovi { id, .. } => {
                         self.esegui(|live| live.azione(&Domanda::Rimuovi(id)));
                     }

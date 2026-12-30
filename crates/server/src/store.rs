@@ -91,6 +91,15 @@ CREATE TABLE IF NOT EXISTS chiavi_riammesse (
     seriale BLOB PRIMARY KEY,
     identita TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS pc_approvati (
+    ruolo TEXT NOT NULL,
+    soggetto TEXT NOT NULL,
+    seriale_chiave TEXT NOT NULL,
+    installazione TEXT NOT NULL,
+    chiave BLOB NOT NULL,
+    approvato INTEGER NOT NULL,
+    PRIMARY KEY (ruolo, soggetto, seriale_chiave, installazione)
+);
 CREATE TABLE IF NOT EXISTS assistenze (
     id BLOB PRIMARY KEY,
     tecnico TEXT NOT NULL,
@@ -431,6 +440,40 @@ impl Store {
                 broker.riammessi.insert(seriale, identita);
             }
         }
+        {
+            let mut stmt = self
+                .conn
+                .prepare(
+                    "SELECT ruolo, soggetto, seriale_chiave, installazione, chiave, approvato
+                     FROM pc_approvati",
+                )
+                .map_err(|e| format!("lettura PC approvati: {e}"))?;
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
+                        r.get::<_, Vec<u8>>(4)?,
+                        r.get::<_, i64>(5)?,
+                    ))
+                })
+                .map_err(|e| format!("lettura PC approvati: {e}"))?;
+            for row in rows {
+                let (role, subject, key_serial, install_id, chiave, quando) =
+                    row.map_err(|e| format!("lettura PC approvati: {e}"))?;
+                broker.assoc.approva(crate::assoc::Association {
+                    role,
+                    subject,
+                    key_serial,
+                    install_id,
+                    install_key: ters_industry_core_crypto::PublicKey::from_sec1(&chiave)
+                        .map_err(|e| format!("lettura PC approvati: {e}"))?,
+                    approvata: Some(quando.max(0) as u64),
+                });
+            }
+        }
         broker.requests.clear();
         {
             let mut stmt = self
@@ -582,6 +625,7 @@ impl Store {
              DELETE FROM blocchi;
              DELETE FROM chiavi_ritirate;
              DELETE FROM chiavi_riammesse;
+             DELETE FROM pc_approvati;
              DELETE FROM codici_usati;",
         )
         .map_err(|e| format!("salvataggio: {e}"))?;
@@ -776,6 +820,22 @@ impl Store {
                 params![identita, *da as i64],
             )
             .map_err(|e| format!("salvataggio chiavi ritirate: {e}"))?;
+        }
+        for a in broker.assoc.approvate() {
+            tx.execute(
+                "INSERT INTO pc_approvati
+                 (ruolo, soggetto, seriale_chiave, installazione, chiave, approvato)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    a.role,
+                    a.subject,
+                    a.key_serial,
+                    a.install_id,
+                    a.install_key.to_sec1(),
+                    a.approvata.unwrap_or(0) as i64
+                ],
+            )
+            .map_err(|e| format!("salvataggio PC approvati: {e}"))?;
         }
         for (seriale, identita) in &broker.riammessi {
             tx.execute(

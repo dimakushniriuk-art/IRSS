@@ -56,6 +56,13 @@ fn window_text(t: &Testi, s: &str) -> String {
         "Server not reachable. Check the network or contact IT." => t.server_ko_aiuto.into(),
         "identity rejected" => t.identita_rifiutata.into(),
         "Session ended." => t.sessione_finita.into(),
+        "this computer is not authorized yet" => t.non_autorizzato.into(),
+        other if other.starts_with(crate::collega::PC_DA_APPROVARE) => {
+            ters_industry_ui_common::testi::f1(
+                t.pc_da_approvare,
+                &other[crate::collega::PC_DA_APPROVARE.len()..],
+            )
+        }
         other if other.starts_with("Ferma: ") => {
             ters_industry_ui_common::testi::f1(t.ferma_errore, &other["Ferma: ".len()..])
         }
@@ -998,6 +1005,9 @@ impl ClientApp {
             let (dot, tip) = match &w.online {
                 None => (theme::ACCENT(), t.mi_collego.to_string()),
                 Some(Ok(())) => (theme::OK(), t.collegato.to_string()),
+                Some(Err(e)) if e.starts_with(crate::collega::PC_DA_APPROVARE) => {
+                    (theme::ACCENT(), t.pc_in_attesa.to_string())
+                }
                 Some(Err(e)) => (theme::DANGER(), window_text(t, e)),
             };
             center_row(ui, 56.0, 28.0, |ui| {
@@ -1031,6 +1041,17 @@ impl ClientApp {
                             .monospace()
                             .color(theme::MUTED()),
                     );
+                }
+                (None, Some(Err(e))) if e.starts_with(crate::collega::PC_DA_APPROVARE) => {
+                    let codice = &e[crate::collega::PC_DA_APPROVARE.len()..];
+                    ui.label(theme::kicker(t.codice_pc, theme::ACCENT_TEXT()));
+                    ui.label(
+                        RichText::new(codice)
+                            .font(egui::FontId::new(36.0, egui::FontFamily::Monospace))
+                            .color(theme::TEXT()),
+                    );
+                    ui.add_space(8.0);
+                    ui.label(t.pc_da_approvare_aiuto);
                 }
                 (None, Some(Err(e))) => {
                     art::icon(ui, Icon::Alert, 48.0, theme::DANGER());

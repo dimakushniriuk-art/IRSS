@@ -191,7 +191,7 @@ impl Broker {
         if self.blocked(&machine.subject) {
             return Err(self.tech_fail(now, &tech, "bloccato"));
         }
-        if !self.assoc.allowed(&tech.subject, &machine.organization) {
+        if !self.tecnico_ammesso(&tech, &machine.organization) {
             return Err(self.tech_fail(now, &tech, "non autorizzato"));
         }
         let room = self.live_connect_room(&machine.subject);

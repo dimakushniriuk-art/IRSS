@@ -251,8 +251,7 @@ fn apri_macchina(usb: &Path, net: &Net) -> Result<Macchina, String> {
         }
         local_body.subject
     };
-    let install = InstallIdentity::load_or_create(&InstallIdentity::sim_dir(usb))
-        .map_err(|e| e.to_string())?;
+    let install = InstallIdentity::di_questo_pc(usb).map_err(|e| e.to_string())?;
     Ok(Macchina {
         key,
         cert,
@@ -422,6 +421,23 @@ pub async fn attendi_e_collega(
     .await?;
     #[cfg(windows)]
     avvia_ponte_chat(stop);
+    if !ters_industry_transport::client_api::pc_approvato(
+        &mut api,
+        token,
+        ConnectRole::Customer,
+        macchina.key.serial(),
+        &macchina.install.id,
+        &macchina.install,
+    )
+    .await?
+    {
+        return Err(format!(
+            "questo PC aspetta l'approvazione dell'IT, codice {}",
+            ters_industry_proto::connect::codice_pc(
+                &ters_industry_core_crypto::Signer::public_key(&macchina.install).to_sec1()
+            )
+        ));
+    }
     let first = registra(&mut api, token, &macchina).await?;
     on_code(first.as_normalized());
     pubblica_codice(first.as_normalized());

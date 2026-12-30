@@ -281,6 +281,21 @@ pub enum ApiRequest {
         #[serde(with = "serde_bytes")]
         install_sig: Vec<u8>,
     },
+    /// Questo PC chiede di essere approvato per la chiave appena entrata.
+    AskInstall {
+        /// Token di login.
+        token: [u8; 16],
+        /// Identificativo dell'installazione.
+        install_id: String,
+        /// Chiave pubblica dell'installazione, SEC1.
+        #[serde(with = "serde_bytes")]
+        install_key: Vec<u8>,
+        /// Numero casuale del server.
+        nonce: [u8; 32],
+        /// Firma della chiave di installazione.
+        #[serde(with = "serde_bytes")]
+        install_sig: Vec<u8>,
+    },
     /// Il cliente rifiuta, toglie la chiave o chiude: il codice si revoca.
     RevokeCode {
         /// Token di login della macchina.
@@ -449,6 +464,11 @@ pub enum ApiResponse {
     PendingConnect(Option<PendingConnectView>),
     /// Esito del consenso, visto dal tecnico.
     ConnectWait(ConnectWait),
+    /// Risposta a `AskInstall`.
+    Install {
+        /// Vero se questo PC è approvato per la chiave. Falso: decide l'IT.
+        approved: bool,
+    },
 }
 
 /// Richiesta del nuovo collegamento vista dal cliente.

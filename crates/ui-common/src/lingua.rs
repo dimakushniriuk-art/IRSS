@@ -791,6 +791,18 @@ pub const TESTI: &[(&str, &str)] = &[
         "{}: «rilascia»: add ctrl, shift or alt",
         "{}: «rilascia»: aggiungi ctrl, shift o alt",
     ),
+    (
+        "This PC is waiting for IT approval",
+        "Questo PC aspetta l'approvazione dell'IT",
+    ),
+    (
+        "This PC is waiting for IT approval. PC code: {}",
+        "Questo PC aspetta l'approvazione dell'IT. Codice del PC: {}",
+    ),
+    (
+        "New PC for this key. Read this code to IT, who approves it on the server. The window updates by itself.",
+        "PC nuovo per questa chiave. Leggi questo codice all'IT, che lo approva sul server. La finestra si aggiorna da sola.",
+    ),
 ];
 
 #[cfg(test)]

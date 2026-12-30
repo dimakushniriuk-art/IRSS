@@ -13,6 +13,7 @@ pub mod collegamento;
 pub mod giorno;
 pub mod it;
 pub mod party;
+pub mod pc;
 pub mod stato;
 pub mod store;
 pub mod web;
@@ -287,6 +288,7 @@ pub struct Broker {
     pub(crate) code_owners: HashMap<String, String>,
     /// Associazioni e autorizzazioni dal file locale.
     pub(crate) assoc: assoc::AssocBook,
+    pub(crate) pc_in_attesa: Vec<pc::PcInAttesa>,
     /// Sfide del nuovo collegamento.
     pub(crate) connect_nonces: HashMap<[u8; 32], codici::ConnectNonce>,
     /// Tentativi errati per seriale della chiave tecnico.
@@ -378,6 +380,7 @@ impl Broker {
                 .unwrap_or_default(),
             code_owners: HashMap::new(),
             assoc: assoc::AssocBook::default(),
+            pc_in_attesa: Vec::new(),
             connect_nonces: HashMap::new(),
             attempts: HashMap::new(),
             connects: collegamento::empty_connects(),
@@ -616,7 +619,12 @@ impl Broker {
             b.update_revocations(kept, now);
         }
         b.update_revocations(crl, now);
+        // Le voci del file locale si aggiungono ai PC approvati nella finestra.
+        let approvati: Vec<_> = b.assoc.approvate().cloned().collect();
         b.assoc = assoc::AssocBook::load(&dir.join(assoc::FILE_NAME))?;
+        for a in approvati {
+            b.assoc.approva(a);
+        }
         b.load_masters(dir)?;
         b.rebuild_rooms();
         b.persist()?;
@@ -2048,6 +2056,17 @@ impl Broker {
                 },
                 Err(e) => err(e),
             },
+            ApiRequest::AskInstall {
+                token,
+                install_id,
+                install_key,
+                nonce,
+                install_sig,
+            } => match self.chiedi_pc(&token, &install_id, &install_key, &nonce, &install_sig, now)
+            {
+                Ok(approved) => ApiResponse::Install { approved },
+                Err(e) => err(e),
+            },
             ApiRequest::RegisterCode {
                 token,
                 code,
@@ -2276,6 +2295,17 @@ impl Broker {
                 }
             } else if let Some(subject) = e.what.strip_prefix("sblocco: ") {
                 self.togli_blocco(subject.trim());
+            } else if let Some(voce) = e.what.strip_prefix(pc::TOLTO) {
+                let voce = voce.split(' ').next().unwrap_or("");
+                let da_togliere: Vec<_> = self
+                    .assoc
+                    .approvate()
+                    .map(assoc::Association::impronta)
+                    .filter(|i| ters_industry_core_crypto::hex(i) == voce)
+                    .collect();
+                for i in da_togliere {
+                    self.assoc.togli(&i);
+                }
             } else if let Some(identita) = e.what.strip_prefix("chiavi ritirate: ") {
                 self.applica_taglio(identita.trim(), e.at);
             } else if let Some(rest) = e.what.strip_prefix("chiave riammessa: ")

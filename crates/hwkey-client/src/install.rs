@@ -44,6 +44,25 @@ impl InstallIdentity {
         Ok(Self { id, key })
     }
 
+    /// Identità di questo PC. Sta nel profilo dell'utente, non sulla chiavetta:
+    /// spostare la chiave su un altro PC vuol dire un PC nuovo da approvare.
+    /// Una chiavetta di laboratorio che ha già la sua identità la conserva.
+    pub fn di_questo_pc(usb_root: &Path) -> Result<Self, HwKeyError> {
+        let laboratorio = Self::sim_dir(usb_root);
+        if laboratorio.join(ID_FILE).is_file() {
+            return Self::load_or_create(&laboratorio);
+        }
+        let base = if cfg!(windows) {
+            std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+        } else {
+            std::env::var_os("XDG_DATA_HOME")
+                .map(PathBuf::from)
+                .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+        }
+        .ok_or_else(|| HwKeyError::Corrupt("manca la cartella dell'utente".into()))?;
+        Self::load_or_create(&base.join("TERS-Industry").join("installazione"))
+    }
+
     /// Percorso della cartella usata dalla simulazione.
     pub fn sim_dir(usb_root: &Path) -> PathBuf {
         usb_root.join(crate::sim_dir_name())
