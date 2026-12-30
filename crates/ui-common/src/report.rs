@@ -591,10 +591,27 @@ pub fn render(r: &ReportData) -> Result<Vec<u8>, String> {
 
     // Intestazione: titolo, data e problema.
     l.rect(0.0, 0.0, PAGE_W, 6.0, ACCENT);
-    l.text(MARGIN, 11.0, true, ACCENT, "TERS Industry");
-    l.y += 14.0;
-    l.text(MARGIN, 10.0, false, MUTED, NOME_ESTESO);
-    l.y += 20.0;
+    // Logo del kit 2.0: contiene già il nome esteso. Se non si legge, resta il testo.
+    if let Ok(img) = image::load_from_memory(crate::marchio::ORIZZONTALE) {
+        let rgba = img.to_rgba8();
+        let (iw, ih) = rgba.dimensions();
+        let w = 200.0;
+        let h = w / crate::marchio::ORIZZONTALE_RAPPORTO;
+        let y = l.y;
+        l.page().push(Op::Image {
+            x: MARGIN,
+            y,
+            w,
+            h,
+            image: Image::from_rgba8(rgba.into_raw(), iw, ih),
+        });
+        l.y += h + 16.0;
+    } else {
+        l.text(MARGIN, 11.0, true, ACCENT, "TERS Industry");
+        l.y += 14.0;
+        l.text(MARGIN, 10.0, false, MUTED, NOME_ESTESO);
+        l.y += 20.0;
+    }
     l.text(MARGIN, 24.0, true, INK, lb.title);
     l.y += 34.0;
     let start = local(r.ctx.started);

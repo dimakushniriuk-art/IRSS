@@ -1222,7 +1222,7 @@ impl TechApp {
                 ui.vertical_centered(|ui| {
                     let (r, _) =
                         ui.allocate_exact_size(egui::vec2(48.0, 48.0), egui::Sense::hover());
-                    art::paint_icon(ui.painter(), r.shrink(8.0), Icon::Logo, theme::TEXT());
+                    ters_industry_ui_common::marchio::dipingi_simbolo(ui, r.shrink(4.0));
                     ui.add_space(26.0);
                     let (r, _) =
                         ui.allocate_exact_size(egui::vec2(54.0, 54.0), egui::Sense::hover());
@@ -1569,7 +1569,7 @@ impl TechApp {
         };
         ui.vertical(|ui| {
             ui.horizontal(|ui| {
-                art::icon(ui, Icon::Logo, 22.0, theme::TEXT());
+                ters_industry_ui_common::marchio::simbolo(ui, 28.0);
                 ui.label(bold("TERS Industry", 16.0));
                 ui.label(RichText::new(hello).color(theme::MUTED()));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

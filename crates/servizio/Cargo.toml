@@ -32,3 +32,6 @@ sim-usb = ["ters-industry-hwkey-client/sim-usb"]
 
 [target.'cfg(windows)'.dependencies]
 windows-service = "0.8.1"
+
+[build-dependencies]
+winresource = "0.1.34"

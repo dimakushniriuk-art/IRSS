@@ -9,8 +9,6 @@ use crate::theme;
 /// Icone disponibili.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
-    /// Scudo TERS.
-    Logo,
     /// Casa (schermata iniziale).
     Home,
     /// Orologio (durata, cronologia).
@@ -111,19 +109,6 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
         );
     };
     match icon {
-        Icon::Logo => {
-            // Scudo 24×24: M12 2 21 5 v6 q0 7-9 11 Q3 18 3 11 V5 Z, più T.
-            closed(&[
-                (12.0, 2.0),
-                (21.0, 5.0),
-                (21.0, 11.0),
-                (12.0, 22.0),
-                (3.0, 11.0),
-                (3.0, 5.0),
-            ]);
-            line(&[(7.0, 8.0), (17.0, 8.0)]);
-            line(&[(12.0, 8.0), (12.0, 17.0)]);
-        }
         Icon::Home => {
             closed(&[
                 (4.0, 11.0),

@@ -1587,7 +1587,7 @@ impl eframe::App for ClientApp {
             )
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    art::icon(ui, Icon::Logo, 28.0, theme::TEXT());
+                    ters_industry_ui_common::marchio::simbolo(ui, 32.0);
                     ui.label(bold("TERS Industry", 20.0));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         theme::theme_toggle(ui);

@@ -331,6 +331,9 @@ impl SessionView {
             id,
             egui::ViewportBuilder::default()
                 .with_title("TERS Industry Client")
+                .with_icon(ters_industry_ui_common::marchio::icona_finestra(
+                    ters_industry_ui_common::marchio::Programma::Cliente,
+                ))
                 .with_inner_size([760.0, 72.0])
                 .with_min_inner_size([640.0, 64.0])
                 .with_resizable(false)

@@ -11,6 +11,7 @@ mod capture;
 mod files_panel;
 pub mod lingua;
 mod link;
+pub mod marchio;
 pub mod party;
 mod record;
 pub mod report;

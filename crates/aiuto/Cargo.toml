@@ -28,3 +28,6 @@ ters-industry-proto = { version = "0.0.0", path = "../proto" }
 ters-industry-screen = { version = "0.0.0", path = "../screen" }
 ters-industry-sessione-nt = { version = "0.0.0", path = "../sessione-nt" }
 thiserror = "2.0.21"
+
+[build-dependencies]
+winresource = "0.1.34"

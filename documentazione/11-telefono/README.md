@@ -34,7 +34,7 @@ Porte web e media del centralino di laboratorio:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `42f7185a783d7695a4d82006d39cc93f9098fae66666b0552f1cc0766f820145`
+- Impronta dei sorgenti: `920999521c57d170cf021660052ec3d8de5f0df4dc2dccc5ac6d460c6d232847`
 - Sorgenti: `crates/phone`, `crates/server/src/web.rs`
 - Programmi: `ters-industry-server`, `ters-industry-client`, `ters-industry-technician`
 

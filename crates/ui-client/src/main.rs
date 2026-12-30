@@ -83,6 +83,9 @@ fn gui(args: &[String]) -> Result<(), String> {
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title("TERS Industry Client")
+            .with_icon(ters_industry_ui_common::marchio::icona_finestra(
+                ters_industry_ui_common::marchio::Programma::Cliente,
+            ))
             .with_inner_size([1000.0, 720.0])
             .with_min_inner_size([480.0, 400.0]),
         ..Default::default()

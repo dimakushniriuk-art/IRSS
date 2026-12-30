@@ -221,6 +221,15 @@ pub fn mostra_consenti(nome: &str) -> Result<EsitoClick, NtError> {
         lpszClassName: PCWSTR(class.as_ptr()),
         // SAFETY: cursore di sistema.
         hCursor: unsafe { LoadCursorW(None, IDC_ARROW) }.unwrap_or_default(),
+        // SAFETY: risorsa 1 di questo programma, l'icona messa da build.rs. Se
+        // manca resta quella di Windows.
+        hIcon: unsafe {
+            windows::Win32::UI::WindowsAndMessaging::LoadIconW(
+                Some(inst.into()),
+                PCWSTR(std::ptr::without_provenance(1)),
+            )
+        }
+        .unwrap_or_default(),
         ..Default::default()
     };
     // SAFETY: classe di finestra di questo processo.

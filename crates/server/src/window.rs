@@ -264,6 +264,12 @@ pub fn run(cfg_path: PathBuf) -> Result<(), String> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("TERS Industry Server")
+            .with_icon(
+                eframe::icon_data::from_png_bytes(include_bytes!(
+                    "../../ui-common/assets/tecnico-256.png"
+                ))
+                .unwrap_or_default(),
+            )
             .with_inner_size([720.0, 760.0])
             .with_min_inner_size([520.0, 480.0]),
         ..Default::default()
