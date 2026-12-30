@@ -363,20 +363,18 @@ impl TechApp {
         if self.ui_lang == "it" { it } else { en }
     }
 
+    /// Fino a quando vale l'elenco delle chiavi bloccate.
+    fn crl_vale(&self) -> Option<String> {
+        let net = self.net.as_ref()?;
+        let when = utc_quando(net.crl.peek().ok()?.next_update);
+        Some(if self.ui_lang == "it" {
+            format!("L'elenco delle chiavi bloccate vale fino a {when}.")
+        } else {
+            format!("The blocked-key list is valid until {when}.")
+        })
+    }
+
     fn draw_crl_notice(&self, ui: &mut egui::Ui) {
-        if let Some(net) = &self.net
-            && let Ok(body) = net.crl.peek()
-        {
-            let when = utc_quando(body.next_update);
-            ui.label(
-                RichText::new(if self.ui_lang == "it" {
-                    format!("L'elenco delle chiavi bloccate vale fino a {when}.")
-                } else {
-                    format!("The blocked-key list is valid until {when}.")
-                })
-                .color(theme::MUTED()),
-            );
-        }
         let Some(since) = self.crl_stale_since else {
             return;
         };
@@ -1534,43 +1532,43 @@ impl TechApp {
             }
             _ => (t("Insert the key"), theme::BG_DEEP(), theme::MUTED()),
         };
-        ui.horizontal_wrapped(|ui| {
-            ui.vertical(|ui| {
-                ui.horizontal(|ui| {
-                    art::icon(ui, Icon::Logo, 22.0, theme::TEXT());
-                    ui.label(bold("TERS Industry", 16.0));
-                    ui.label(RichText::new(hello).color(theme::MUTED()));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        theme::theme_toggle(ui);
-                        let mut lang = self.ui_lang.clone();
-                        egui::ComboBox::from_id_salt("lingua-ui")
-                            .selected_text(if lang == "it" { "Italiano" } else { "English" })
-                            .show_ui(ui, |ui| {
-                                ui.selectable_value(&mut lang, "en".into(), "English");
-                                ui.selectable_value(&mut lang, "it".into(), "Italiano");
-                            });
-                        if lang != self.ui_lang {
-                            lingua::imposta(&lang);
-                            self.ui_lang = lang;
-                        }
-                        if self.identity.is_some()
-                            && ui
-                                .button(self.tx_ui("Lock console", "Blocca console"))
-                                .clicked()
-                        {
-                            self.lock_console();
-                        }
-                    });
+        ui.vertical(|ui| {
+            ui.horizontal(|ui| {
+                art::icon(ui, Icon::Logo, 22.0, theme::TEXT());
+                ui.label(bold("TERS Industry", 16.0));
+                ui.label(RichText::new(hello).color(theme::MUTED()));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    theme::theme_toggle(ui);
+                    let mut lang = self.ui_lang.clone();
+                    egui::ComboBox::from_id_salt("lingua-ui")
+                        .selected_text(if lang == "it" { "Italiano" } else { "English" })
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut lang, "en".into(), "English");
+                            ui.selectable_value(&mut lang, "it".into(), "Italiano");
+                        });
+                    if lang != self.ui_lang {
+                        lingua::imposta(&lang);
+                        self.ui_lang = lang;
+                    }
+                    if self.identity.is_some()
+                        && ui
+                            .button(self.tx_ui("Lock console", "Blocca console"))
+                            .clicked()
+                    {
+                        self.lock_console();
+                    }
                 });
-                ui.label(bold(
-                    title,
-                    if theme::stacked(ui, 700.0) {
-                        24.0
-                    } else {
-                        32.0
-                    },
-                ));
             });
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.label(bold(
+                title,
+                if theme::stacked(ui, 700.0) {
+                    24.0
+                } else {
+                    32.0
+                },
+            ));
             ui.add_space(12.0);
             egui::Frame::new()
                 .fill(theme::PANEL())
@@ -2511,13 +2509,18 @@ impl eframe::App for TechApp {
                     .inner_margin(egui::Margin::symmetric(24, 4)),
             )
             .show(ui, |ui| {
-                ui.label(
-                    RichText::new(t(
-                        "Development version: technician key simulated on a USB stick.",
-                    ))
-                    .small()
-                    .color(theme::ACCENT()),
-                );
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new(t(
+                            "Development version: technician key simulated on a USB stick.",
+                        ))
+                        .small()
+                        .color(theme::ACCENT()),
+                    );
+                    if let Some(vale) = self.crl_vale() {
+                        ui.label(RichText::new(vale).small().color(theme::MUTED()));
+                    }
+                });
             });
         let wide = ui.available_width() >= 1100.0;
         if wide
@@ -2546,26 +2549,28 @@ impl eframe::App for TechApp {
                         self.greeting(ui);
                         ui.add_space(if compact { 8.0 } else { 14.0 });
                     }
-                    theme::sheet(if compact { 18 } else { 28 }, if compact { 16 } else { 30 })
-                        .show(ui, |ui| {
-                            ui.set_max_width(page_w);
-                            let width = ui.available_width().min(900.0).min(page_w);
-                            ui.horizontal(|ui| {
-                                ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
-                                ui.vertical(|ui| {
-                                    ui.set_max_width(width);
-                                    ui.set_width(width);
-                                    match &self.phase {
-                                        Phase::Setup(e) => Self::draw_setup(ui, &e.clone()),
-                                        Phase::Key { .. } => self.draw_key(ui),
-                                        Phase::Ready { .. } => self.draw_ready(ui),
-                                        Phase::Found { .. } => self.draw_found(ui),
-                                        Phase::Waiting { .. } => self.draw_waiting(ui),
-                                        Phase::Session(..) => {}
-                                    }
-                                });
+                    let margin = if compact { 16 } else { 30 };
+                    theme::sheet(if compact { 18 } else { 28 }, margin).show(ui, |ui| {
+                        // Il margine del riquadro conta due volte, più il bordo.
+                        let page_w = (page_w - 2.0 * f32::from(margin) - 2.0).max(0.0);
+                        ui.set_max_width(page_w);
+                        let width = ui.available_width().min(900.0).min(page_w);
+                        ui.horizontal(|ui| {
+                            ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
+                            ui.vertical(|ui| {
+                                ui.set_max_width(width);
+                                ui.set_width(width);
+                                match &self.phase {
+                                    Phase::Setup(e) => Self::draw_setup(ui, &e.clone()),
+                                    Phase::Key { .. } => self.draw_key(ui),
+                                    Phase::Ready { .. } => self.draw_ready(ui),
+                                    Phase::Found { .. } => self.draw_found(ui),
+                                    Phase::Waiting { .. } => self.draw_waiting(ui),
+                                    Phase::Session(..) => {}
+                                }
                             });
                         });
+                    });
                 });
             });
         ui.ctx().request_repaint_after(Duration::from_secs(1));
