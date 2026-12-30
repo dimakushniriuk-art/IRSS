@@ -46,6 +46,8 @@ rem I programmi grafici cercano questi file accanto agli .exe.
   echo radice = ca\radice.anchor
   echo revoche = ca\revoche.crl
   echo chiave = chiave-cliente
+  echo lingua = it
+  echo lingua-ui = it
 )
 > "%~dp0ters-industry-tecnico.cfg" (
   echo server = 127.0.0.1:4433
@@ -53,6 +55,8 @@ rem I programmi grafici cercano questi file accanto agli .exe.
   echo radice = ca\radice.anchor
   echo revoche = ca\revoche.crl
   echo chiave = chiave-tecnico
+  echo lingua = it
+  echo lingua-ui = it
 )
 > "%~dp0ters-industry-server.cfg" (
   echo ascolta = 127.0.0.1:4433

@@ -35,6 +35,11 @@ Ordine di lavoro:
 3. Inserisci la chiavetta del tecnico e apri AVVIA-TECNICO.bat
 4. Sul PC del cliente inserisci la chiavetta del cliente e apri AVVIA-CLIENTE.bat
 
+5. Solo la prima volta: ogni PC nuovo mostra un codice, per esempio A1B2-C3D4-E5F6.
+   Nella finestra del server scorri fino a "PC da approvare", controlla che il
+   codice sia uguale e premi Approva. Il campo Chiave madre in laboratorio e' gia'
+   scritto (cartella ca). Cliente e tecnico vanno avanti da soli in pochi secondi.
+
 Nel cliente: copia il codice. Le finestre attuali non chiedono PIN.
 Nel tecnico: incolla il codice e collegati.
 Nel cliente: premi Consenti una volta sola. Vale per tutta l'assistenza.
@@ -53,7 +58,7 @@ installa-server.ps1 installa il server come servizio di Windows. Va avviato da
 PowerShell come amministratore. Poi ters-industry-server.exe, aperto come
 amministratore, gestisce il servizio senza spegnerlo.
 
-Telefono: in sessione, Connect phone. Il QR apre la pagina HTTPS.
+Telefono: in sessione, il pulsante con il telefono. Il QR apre la pagina HTTPS.
 Sul telefono accetta l'avviso del certificato di prova, poi fotocamera e microfono.
 Telefono e PC del tecnico devono stare sulla stessa rete, oppure serve il dominio.
 

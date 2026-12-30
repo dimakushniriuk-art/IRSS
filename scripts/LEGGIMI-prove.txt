@@ -13,11 +13,14 @@ Un file per programma:
 4. TERS-Industry-aggiorna.bat   aggiorna i programmi dopo una modifica
 
 Ordine: prima il server, poi cliente e tecnico.
+Solo la prima volta: nella finestra del server scorri fino a "PC da approvare",
+controlla che il codice sia uguale a quello sul PC e premi Approva, per il
+cliente e per il tecnico. Le finestre vanno avanti da sole.
 Nel cliente: Copia codice. Le finestre attuali non chiedono PIN.
 Nel tecnico: Ctrl+V, COLLEGATI.
 Nel cliente: ACCETTA.
 
-Se il cliente dice "Program not configured", chiudi quella finestra
+Se il cliente dice "Program not configured" o "Programma non configurato", chiudi quella finestra
 e apri TERS-Industry-cliente.bat, non ters-industry-client.exe.
 
 Se SmartScreen compare: Ulteriori informazioni, poi Esegui comunque.

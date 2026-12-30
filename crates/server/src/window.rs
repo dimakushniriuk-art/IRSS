@@ -244,8 +244,21 @@ fn apri(cfg_path: PathBuf) -> Result<Live, String> {
     Ok(live)
 }
 
+/// In laboratorio la chiave madre di prova sta accanto alla radice: il campo
+/// parte già scritto. In produzione resta vuoto.
+fn madre_di_laboratorio(cfg_path: &Path) -> String {
+    Config::load_or_lab(cfg_path)
+        .ok()
+        .filter(|c| c.profilo != "produzione")
+        .and_then(|c| c.radice.parent().map(Path::to_path_buf))
+        .filter(|d| d.join("madre.key").is_file())
+        .map(|d| d.display().to_string())
+        .unwrap_or_default()
+}
+
 /// Apre la finestra e avvia il centralino.
 pub fn run(cfg_path: PathBuf) -> Result<(), String> {
+    let madre_lab = madre_di_laboratorio(&cfg_path);
     let live = apri(cfg_path)?;
 
     let options = eframe::NativeOptions {
@@ -276,7 +289,7 @@ pub fn run(cfg_path: PathBuf) -> Result<(), String> {
                 live,
                 cerca: String::new(),
                 cert_path: String::new(),
-                madre_path: String::new(),
+                madre_path: madre_lab.clone(),
                 messaggio: String::new(),
                 conferma: None,
                 motivo: String::new(),

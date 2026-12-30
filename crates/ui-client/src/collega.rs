@@ -256,8 +256,16 @@ pub async fn wait_and_link(
         .await
         .map_err(|e| format!("broker unreachable ({e})"))?;
     let (token, _, offset) = login_customer(&mut api, open).await?;
-    if let Some(codice) = pc_ok(&mut api, token, open).await? {
-        return Err(format!("{PC_DA_APPROVARE}{codice}"));
+    let mut detto = false;
+    while let Some(codice) = pc_ok(&mut api, token, open).await? {
+        if stop.load(Ordering::Relaxed) || !open.id.present() {
+            return Err("customer key removed".into());
+        }
+        if !detto {
+            println!("{PC_DA_APPROVARE}{codice}");
+            detto = true;
+        }
+        tokio::time::sleep(Duration::from_secs(3)).await;
     }
     let first = register(&mut api, token, open).await?;
     on_code(first.as_normalized());

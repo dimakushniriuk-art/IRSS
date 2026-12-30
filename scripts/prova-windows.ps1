@@ -126,11 +126,31 @@ if ($Telefono) {
 
 Write-Host "== Avvio del centralino (finestra 1)"
 Remove-Item -ErrorAction SilentlyContinue (Join-Path $D "server.der")
-Start-Process -FilePath (Join-Path $B "ters-industry-server.exe") -WorkingDirectory $D -ArgumentList (@(
-    "avvia", "--ascolta", $Server, "--cert-server", "server.der",
-    "--radice", (Q "ca\radice.anchor"), "--revoche", (Q "ca\revoche.crl"), "--dati", "dati") + $ExtraServer)
+if ($Telefono) {
+    # Con il tunnel serve l'indirizzo della pagina: il server parte senza finestra.
+    Start-Process -FilePath (Join-Path $B "ters-industry-server.exe") -WorkingDirectory $D -ArgumentList (@(
+        "avvia", "--ascolta", $Server, "--cert-server", "server.der",
+        "--radice", (Q "ca\radice.anchor"), "--revoche", (Q "ca\revoche.crl"), "--dati", "dati") + $ExtraServer)
+} else {
+    ScriviUtf8SenzaBom (Join-Path $D "ters-industry-server.cfg") @(
+        "# Scritto da prova-windows.ps1",
+        "ascolta = $Server",
+        "cert-server = server.der",
+        "radice = ca\radice.anchor",
+        "revoche = ca\revoche.crl",
+        "dati = dati"
+    )
+    Start-Process -FilePath (Join-Path $B "ters-industry-server.exe") -WorkingDirectory $D -ArgumentList @(
+        "finestra", "--config", (Q (Join-Path $D "ters-industry-server.cfg")))
+}
 for ($i = 0; $i -lt 50 -and -not (Test-Path (Join-Path $D "server.der")); $i++) { Start-Sleep -Milliseconds 200 }
 if (-not (Test-Path (Join-Path $D "server.der"))) { throw "il centralino non è partito" }
+
+Write-Host ""
+Write-Host "SOLO LA PRIMA VOLTA: il server approva i PC. Nella finestra TERS Industry - Server scorri fino a"
+Write-Host "«PC da approvare», confronta il codice con quello sul PC e premi «Approva» per cliente e tecnico."
+if ($Telefono) { Write-Host "Per il telefono i PC devono essere già approvati: fai prima 7-prova-completa." }
+Write-Host ""
 
 if ($FinestraCliente) {
     ScriviUtf8SenzaBom (Join-Path $D "ters-industry-cliente.cfg") @(
@@ -139,6 +159,7 @@ if ($FinestraCliente) {
         "cert-server = server.der",
         "radice = ca\radice.anchor",
         "revoche = ca\revoche.crl",
+        "lingua-ui = it",
         "chiave = $ChiaveCliente"
     )
     ScriviUtf8SenzaBom (Join-Path $D "ters-industry-tecnico.cfg") (@(
@@ -147,6 +168,7 @@ if ($FinestraCliente) {
         "cert-server = server.der",
         "radice = ca\radice.anchor",
         "revoche = ca\revoche.crl",
+        "lingua-ui = it",
         "chiave = $ChiaveTecnico"
     ) + $RigaModelli)
     Write-Host "== Avvio della finestra del cliente e della finestra del tecnico"
@@ -178,7 +200,8 @@ Start-Process -FilePath (Join-Path $B "ters-industry-client.exe") -WorkingDirect
     "--radice", (Q "ca\radice.anchor"), "--revoche", (Q "ca\revoche.crl"),
     "--consenti", "completo", "--si")
 $codice = $null
-for ($i = 0; $i -lt 50 -and -not $codice; $i++) {
+# Fino a 10 minuti: la prima volta il PC aspetta l'approvazione nella finestra del server.
+for ($i = 0; $i -lt 3000 -and -not $codice; $i++) {
     Start-Sleep -Milliseconds 200
     if (Test-Path $ClienteOut) {
         $t = [regex]::Match((Get-Content -Raw $ClienteOut), "Support code:\s*([A-Z0-9 -]+)")
@@ -196,6 +219,7 @@ if ($FinestraTecnico) {
         "cert-server = server.der",
         "radice = ca\radice.anchor",
         "revoche = ca\revoche.crl",
+        "lingua-ui = it",
         "chiave = $ChiaveTecnico"
     ) + $RigaModelli)
     Set-Clipboard -Value $codice

@@ -457,6 +457,17 @@ pub async fn connect_with_code(net: &Net, open: &OpenTech, code: &str) -> Result
         .map_err(|e| format!("broker unreachable ({e})"))?;
     let (token, me, offset) = login(&mut api, &open.id.cert, &open.id.key, server_now(0)).await?;
     println!("Signed in as {me}.");
+    let mut detto = false;
+    while !pc_ok(&mut api, token, open).await? {
+        if !open.id.present() {
+            return Err("technician key removed".into());
+        }
+        if !detto {
+            println!("{PC_DA_APPROVARE}{}", codice_pc(open));
+            detto = true;
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    }
     let first = CodePart::parse(code, CodePolicy::default()).map_err(|_| "invalid code")?;
     let (customer, found_machine, _, _) = lookup_info(&mut api, token, open, &first).await?;
     let second = CodePart::generate(CodePolicy::default()).map_err(|e| e.to_string())?;

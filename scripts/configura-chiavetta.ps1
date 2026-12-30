@@ -220,6 +220,8 @@ server = $server
 cert-server = licenza\server.der
 radice = licenza\radice.anchor
 revoche = licenza\revoche.crl
+lingua = it
+lingua-ui = it
 "@
     ScriviUtf8SenzaBom (Join-Path $prog "ters-industry-cliente.cfg") $cfg
     $bat = @"
@@ -250,6 +252,7 @@ radice = licenza\radice.anchor
 revoche = licenza\revoche.crl
 modelli = modelli-traduzione
 lingua = it
+lingua-ui = it
 "@
     ScriviUtf8SenzaBom (Join-Path $prog "ters-industry-tecnico.cfg") $cfg
     $bat = @"
