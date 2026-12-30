@@ -52,7 +52,8 @@ radice = radice.anchor          # radice di fiducia IRSS (obbligatorio)
 revoche = revoche.crl           # elenco di revoca (obbligatorio; riletto a programma aperto)
 chiave-registri = registri.pub  # chiave pubblica dei registri (facoltativa)
 modelli = modelli-traduzione    # modelli di traduzione (facoltativa)
-lingua = it                     # lingua iniziale della chat (una delle 15); il programma è in inglese
+lingua = it                     # lingua iniziale della chat (una delle 15)
+lingua-ui = it                  # lingua delle finestre: it oppure en (predefinita)
 cartella-file = D:\IRSS         # file ricevuti e registri (predefinita: TERS-Industry-ricevuti)
 chiave = E:\                    # solo se la chiave non va cercata da sola
 ```

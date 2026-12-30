@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **T44**
+Ultimo punto finito: **T45**
 Punto in corso: **6.3**
-Prossima azione precisa: T35 misure con carico reale, T45 lingua del tecnico, T46 interfaccia separata dallo stato.
+Prossima azione precisa: T46 interfaccia separata dallo stato, poi T35 e B30 misure con carico reale.
 
 Niente segreti in questo file.
 
@@ -121,7 +121,10 @@ Niente segreti in questo file.
 | T41, T42 | fatto | | `contrasto_testo_tecnico` | Nel tema scuro del tecnico alcune scritte erano bianche su fondo quasi bianco: ora il colore si sceglie dal fondo. Almeno 4,5:1 nei due temi |
 | T43 | già risolto | | T18, T19 su Xvfb a 800 px | Barra compatta, dialoghi e riepilogo che si impilano |
 | T44 | parziale | | clippy, prove finestre | Pulsanti solo icona con nome e contorno con Tab. Lettore di schermo spento: attivandolo nel tecnico si attiverebbe anche nel cliente, perché si compilano insieme. Vedi decisioni |
-| 6.3 | in corso | | | Restano T35, T45, T46 |
+| T45 | fatto | e25035e | `ogni_scritta_ha_l_italiano`, `i_valori_restano_e_lo_sconosciuto_resta_inglese`; percorso intero guardato a schermo in italiano, tema chiaro, e attesa anche in tema scuro | Tutte le finestre del tecnico in italiano o inglese, cambio subito. Le frasi fisse stanno in `ui-common/src/lingua.rs`. Chat e rapporto PDF hanno la loro lingua |
+| 6.3 | in corso | | | Restano T35, T46 e il lettore di schermo di T44 |
+| PC approvati (D18, D19) | fatto | 22136aa | `un_pc_nuovo_lavora_solo_dopo_la_chiave_madre`, `il_certificato_decide_i_clienti_del_tecnico`, `chi_non_ha_la_chiave_del_pc_non_chiede`, `approvazione_e_rimozione_restano_dopo_il_riavvio`, `una_chiave_non_riempie_l_attesa`; provato a schermo da zero | Mancava: un PC nuovo si poteva ammettere solo scrivendo a mano un file sul server. Ora il PC chiede da solo e l’IT approva dalla finestra con la chiave madre |
+| Sessione interrotta | fatto | 25557cb | `codice_durante_la_sessione_e_invito_del_collega` | Dopo una chiusura improvvisa, per 15 minuti il tecnico entrava come «collega» e non poteva chiedere mouse e file |
 | 6.4 | in corso | | `tests/stato.rs`, `tests/collegamento.rs`, `tests/it.rs` | Resta B30 |
 | B08, B09 | fatto | | `il_blocco_ricorda_data_autore_e_motivo_dopo_un_riavvio`; `blocco_vecchio_senza_data_non_mostra_il_1970`; `tolto_il_blocco_si_dice_se_resta_la_revoca` | Nessuna |
 | B11 | fatto | | `elenco_nuovo_ma_piu_vecchio_si_segnala_e_non_si_usa`; `elenco_in_scadenza_avvisa_prima` | Nessuna |

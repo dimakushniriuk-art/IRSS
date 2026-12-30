@@ -196,68 +196,40 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 
 ```
 F=ters-industry-ca-tool/sim-usb,ters-industry-client/sim-usb,ters-industry-server/sim-usb,ters-industry-technician/sim-usb
-cargo build --workspace --features $F
+cargo build -p ters-industry-ca-tool -p ters-industry-client -p ters-industry-server -p ters-industry-technician --features $F
 B=target/debug
-# I comandi vecchi chiedono ancora --pin. Generarlo al momento e non scriverlo nei documenti.
-# Su Windows: . .\scripts\pin-prova.ps1 ; poi Get-PinProva. Il valore resta solo in pin-prova/, fuori da Git.
-$PIN_CLIENTE='<PIN generato>'
-$PIN_TECNICO='<PIN generato>'
-$PIN_ADMIN='<PIN generato>'
+
+# CA di laboratorio e due chiavi simulate, senza PIN. Il rilascio rifiuta la CA di prova.
 $B/ters-industry-ca-tool init --ca ./ca --dev
-# `--dev` vale solo in laboratorio. Il rilascio rifiuta la CA di prova.
-$B/ters-industry-ca-tool prepara-chiavetta --usb /percorso/chiavetta --seriale SIM-0001 --pin $PIN_CLIENTE
-$B/ters-industry-ca-tool emetti-macchina --ca ./ca --usb /percorso/chiavetta --pin $PIN_CLIENTE --macchina MAC-0001 --cliente "Cliente Prova"
-$B/ters-industry-client qr --usb /percorso/chiavetta --pin $PIN_CLIENTE
-$B/ters-industry-server verifica-qr --radice ca/radice.anchor --cert /percorso/chiavetta/TERS-INDUSTRY-SIM/machine.cert --revoche ca/revoche.crl IRSS1-...
-$B/ters-industry-ca-tool revoca --ca ./ca --seriale <seriale del certificato>
+$B/ters-industry-ca-tool prepara-chiavetta --usb ./tecnico --seriale SIM-T1
+$B/ters-industry-ca-tool prepara-chiavetta --usb ./cliente --seriale SIM-0001
+$B/ters-industry-ca-tool emetti-tecnico --ca ./ca --usb ./tecnico --nome "Mario Rossi" --ruolo tecnico --clienti "Cliente Prova"
+$B/ters-industry-ca-tool emetti-macchina --ca ./ca --usb ./cliente --macchina MAC-0001 --cliente "Cliente Prova"
 
-# Tappa 2: tecnico, richiesta e «Accetta» (seconda chiavetta per il tecnico)
-$B/ters-industry-ca-tool prepara-chiavetta --usb /percorso/chiavetta-tecnico --seriale SIM-T1 --pin $PIN_TECNICO
-$B/ters-industry-ca-tool emetti-tecnico --ca ./ca --usb /percorso/chiavetta-tecnico --pin $PIN_TECNICO --nome "Mario Rossi" --ruolo "Tecnico IRSS" --clienti "Cliente Prova"
-$B/ters-industry-server prova-sessione --ca ./ca --usb-cliente /percorso/chiavetta --pin-cliente $PIN_CLIENTE --usb-tecnico /percorso/chiavetta-tecnico --pin-tecnico $PIN_TECNICO
-```
+# Finestra del server. Senza ters-industry-server.cfg usa ca/, dati/ e server.der nella cartella del programma.
+$B/ters-industry-server finestra --config ters-industry-server.cfg
 
-# Tappe 3-4: centralino di rete, «Accetta» e canale cifrato (tre finestre del terminale)
-$B/ters-industry-server avvia --ascolta 127.0.0.1:4433 --cert-server server.der --radice ca/radice.anchor --revoche ca/revoche.crl --dati ./dati
-# La chiave resta in server.key. Ai riavvii il certificato non cambia.
-# Archivio: dati/centralino.sqlite. Copie: dati/backup/. Ripristino: ters-industry-server ripristina --dati ./dati
-$B/ters-industry-client attendi --server 127.0.0.1:4433 --cert-server server.der --usb /percorso/chiavetta --pin $PIN_CLIENTE --radice ca/radice.anchor --revoche ca/revoche.crl
-$B/ters-industry-client qr --usb /percorso/chiavetta --pin $PIN_CLIENTE --server 127.0.0.1:4433 --cert-server server.der
-$B/ters-industry-technician assisti --server 127.0.0.1:4433 --cert-server server.der --usb /percorso/chiavetta-tecnico --pin $PIN_TECNICO --radice ca/radice.anchor --revoche ca/revoche.crl --codice IRSS1-...
-# Nuovo collegamento (fase 3), chiavi simulate senza PIN. Prima: associazioni.txt in ./dati
-$B/ters-industry-client collega --server 127.0.0.1:4433 --cert-server server.der --usb /percorso/chiavetta --radice ca/radice.anchor --revoche ca/revoche.crl --si --consenti completo
-$B/ters-industry-technician collega --server 127.0.0.1:4433 --cert-server server.der --usb /percorso/chiavetta-tecnico --radice ca/radice.anchor --revoche ca/revoche.crl --codice CODICE
-# Il tecnico apre una finestra con lo schermo del cliente (--senza-finestra: solo terminale).
-# Fuori da Windows il cliente invia uno schermo sintetico e stampa gli eventi invece di eseguirli.
-# Il cliente risponde a/v/c/r. Nella chat: /invia PERCORSO, /ok N (cliente), /lingua, /comando. Togliere la chiavetta del cliente: la sessione si chiude su entrambi i lati.
+# Finestre di cliente e tecnico (file .cfg: vedi docs/interfaccia-tecnico.md).
+$B/ters-industry-client finestra --config ters-industry-cliente.cfg
+$B/ters-industry-technician finestra --config ters-industry-tecnico.cfg
+
+# Senza finestre: il cliente stampa il codice, il tecnico lo usa.
+$B/ters-industry-client collega --server 127.0.0.1:4433 --cert-server server.der --usb ./cliente --radice ca/radice.anchor --revoche ca/revoche.crl --si --consenti completo
+$B/ters-industry-technician collega --server 127.0.0.1:4433 --cert-server server.der --usb ./tecnico --radice ca/radice.anchor --revoche ca/revoche.crl --codice CODICE
+
+# Registro
 $B/ters-industry-server verifica-registro --dati ./dati
 $B/ters-industry-server esporta-registro --dati ./dati --uscita registro-export.txt
 
-# Console HTTPS (serve un certificato PEM; in laboratorio va bene quello del centralino se è PEM,
-# altrimenti un certificato di prova). Login con chiave amministratore, non con password.
-$B/ters-industry-ca-tool prepara-chiavetta --usb /percorso/chiavetta-admin --seriale SIM-A1 --pin $PIN_ADMIN
-$B/ters-industry-ca-tool emetti-amministratore --ca ./ca --usb /percorso/chiavetta-admin --pin $PIN_ADMIN --nome "Dima"
-$B/ters-industry-server avvia --ascolta 127.0.0.1:4433 --cert-server server.der --radice ca/radice.anchor --revoche ca/revoche.crl --dati ./dati --console 127.0.0.1:8443 --console-cert console.pem --console-chiave console.key
-# Aprire https://127.0.0.1:8443/console , copiare la sfida, poi:
-$B/ters-industry-server firma-console --usb /percorso/chiavetta-admin --pin $PIN_ADMIN --sfida HEX
-# Incollare certificato e firma nella pagina.
-
-# Postazione CA, separata dal centralino:
+# Postazione CA, separata dal server
 $B/ters-industry-ca-tool postazione --ca ./ca --dev
+```
 
-# Finestra del server (senza argomenti): accende il centralino e mostra lo stato.
-# Senza ters-industry-server.cfg usa ca/, dati/ e server.der nella cartella del programma.
-$B/ters-industry-server
+La prima volta ogni PC mostra il proprio codice e aspetta. Nella finestra del server, sotto «PC da
+approvare», si confronta il codice e si preme «Approva»: serve la chiave madre. Con il server come
+servizio valgono anche `it pc`, `it approva-pc CODICE --madre DIR` e `it togli-pc CODICE`.
 
-# Finestra completa del cliente (al posto di «attendi»): file ters-industry-cliente.cfg con
-# server, cert-server, radice, revoche (ed eventualmente chiave = /percorso/chiavetta)
-$B/ters-industry-client --config ters-industry-cliente.cfg
-
-# Finestra completa del tecnico (al posto di «assisti»): file ters-industry-tecnico.cfg con
-# server, cert-server, radice, revoche (ed eventualmente chiave = /percorso/chiavetta-tecnico)
-$B/ters-industry-technician finestra --config ters-industry-tecnico.cfg
-
-Su Windows le chiavette hanno una lettera di unità: per esempio `--usb E:\`.
+Fuori da Windows il cliente manda uno schermo di prova e non esegue i comandi ricevuti.
 
 ## Limiti noti (accettati per la fase 0)
 
