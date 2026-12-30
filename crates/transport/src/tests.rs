@@ -831,7 +831,8 @@ async fn schermo_con_il_tratto_del_tecnico_piu_stretto() {
 }
 
 /// L'ultimo aggiornamento perso prima che lo schermo si fermi: nessun messaggio
-/// successivo lo rivela, eppure il tecnico deve chiederlo di nuovo.
+/// successivo lo rivela, eppure il tecnico se lo fa rimandare, senza bisogno di
+/// un'immagine intera.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn ultimo_aggiornamento_perso_si_richiede() {
     let p = pki();
@@ -862,17 +863,10 @@ async fn ultimo_aggiornamento_perso_si_richiede() {
     tokio::time::sleep(Duration::from_millis(100)).await;
     lose.store(false, Ordering::SeqCst);
 
-    assert_eq!(next(&mut m_ev, 5).await, Event::Ctrl(b"need-full".to_vec()));
+    assert_eq!(next(&mut t_ev, 5).await, Event::Screen(vec![2; 3000]));
     m_out.send(Outgoing::Screen(vec![3; 3000])).await.unwrap();
-    loop {
-        match next(&mut t_ev, 5).await {
-            Event::Ctrl(b) => assert_eq!(b, b"need-full"),
-            e => {
-                assert_eq!(e, Event::Screen(vec![3; 3000]));
-                break;
-            }
-        }
-    }
+    assert_eq!(next(&mut t_ev, 5).await, Event::Screen(vec![3; 3000]));
+    assert!(m_ev.try_recv().is_err(), "nessuna immagine intera chiesta");
 }
 
 /// Chi rientra dopo una caduta trova la propria connessione morta in attesa nel

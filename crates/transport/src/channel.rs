@@ -43,6 +43,10 @@ const CTRL_USE_STREAM: &[u8] = b"screen-stream";
 /// Controllo interno: byte di schermo arrivati su datagrammi, in decimale.
 /// Senza questa conferma la banda del video resta a quella di partenza.
 const CTRL_DGRAM_RX: &[u8] = b"dgram-rx ";
+/// Controllo interno: pezzi di schermo persi, da rimandare.
+const CTRL_REPEAT: &[u8] = b"dgram-ripeti ";
+/// Senza pezzi nuovi da tanto, manca anche la coda dell'ultima immagine.
+const DGRAM_IDLE: Duration = Duration::from_millis(80);
 /// Oltre questo tempo una scrittura ferma vuol dire che l'altro capo non legge.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 /// Handshake e prove di identità, dopo l'attesa dell'altro capo nel relay.
@@ -533,6 +537,8 @@ where
     let mut dgram_seq = 0u32;
     let mut dgram_ctr = 0u64;
     let mut assemble = crate::dgram::ScreenAssemble::default();
+    let mut storia = crate::dgram::Storia::default();
+    let mut last_dgram = tokio::time::Instant::now();
     let mut last_need_full: Option<tokio::time::Instant> = None;
     let (mut rd, mut wr) = tokio::io::split(channel.stream);
     let (in_tx, mut in_rx) = mpsc::channel::<Result<Wire, String>>(64);
@@ -618,6 +624,17 @@ where
                                 .map(u32::from_be_bytes);
                         }
                     }
+                    Some(Ok(Wire::Ctrl(b))) if b.starts_with(CTRL_REPEAT) => {
+                        if i_am_machine
+                            && use_dgram
+                            && let Some(conn) = datagrams.as_ref()
+                            && let Some(r) = crate::dgram::leggi_richieste(&b[CTRL_REPEAT.len()..])
+                        {
+                            for p in storia.rimanda(&r) {
+                                let _ = conn.send_datagram(p.into());
+                            }
+                        }
+                    }
                     Some(Ok(Wire::Ctrl(b))) if b == CTRL_USE_STREAM => {
                         if i_am_machine && use_dgram {
                             use_dgram = false;
@@ -666,9 +683,11 @@ where
                             max,
                         );
                         let sent = sealed.is_ok_and(|parts| {
-                            parts
-                                .into_iter()
-                                .all(|p| conn.send_datagram(p.into()).is_ok())
+                            let ok = parts
+                                .iter()
+                                .all(|p| conn.send_datagram(p.clone().into()).is_ok());
+                            storia.ricorda(seq, parts);
+                            ok
                         });
                         if sent {
                             dgram_seq = seq;
@@ -731,6 +750,17 @@ where
                         break CloseReason::Error(e.to_string());
                     }
                 }
+                if !i_am_machine && any_datagram {
+                    let fermo = now.duration_since(last_dgram) >= DGRAM_IDLE;
+                    let r = assemble.da_ripetere(peer_seq, fermo, now);
+                    if !r.is_empty() {
+                        let mut m = CTRL_REPEAT.to_vec();
+                        m.extend(crate::dgram::scrivi_richieste(&r));
+                        if let Err(e) = put(&mut wr, &Wire::Ctrl(m)).await {
+                            break CloseReason::Error(e.to_string());
+                        }
+                    }
+                }
                 // Un messaggio perso prima che lo schermo si fermi non ha un
                 // seguito che lo riveli: senza questo controllo il tecnico
                 // resterebbe a guardare uno stato vecchio della macchina.
@@ -738,7 +768,8 @@ where
                     // Finché arrivano pezzi l'immagine è in viaggio, anche se
                     // su una linea lenta ci mette secondi.
                     let quiet = now.duration_since(*gap.get_or_insert(now));
-                    if quiet >= SCREEN_GAP && need_full_due(&mut last_need_full) {
+                    let perso = assemble.perso(now) || (!any_datagram && quiet >= SCREEN_GAP);
+                    if perso && need_full_due(&mut last_need_full) {
                         assemble.give_up(peer_seq);
                         gap = None;
                         misses = misses.saturating_add(1);
@@ -799,6 +830,7 @@ where
                             // dell'altro capo: il relay ne può inventare.
                             last_rx = tokio::time::Instant::now();
                             any_datagram = true;
+                            last_dgram = last_rx;
                             gap = None;
                             match assemble.push(seq, frag, nfrag, part) {
                                 Ok(msgs) => {
