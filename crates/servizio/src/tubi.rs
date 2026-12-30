@@ -67,15 +67,19 @@ fn gestisci_comando(chi: ters_industry_sessione_nt::Identita, msg: &[u8]) -> Str
     if !crate::consenti_ammesso(crate::fase()) {
         return "NO".into();
     }
-    if esegui_consenti(nome) {
-        crate::set_fase(crate::Fase::ConsensoCompleto);
+    if !crate::prendi_consenti() {
+        return "NO".into();
+    }
+    let giro = crate::giro();
+    let si = esegui_consenti(nome);
+    crate::lascia_consenti();
+    if si && crate::concedi(giro) {
         "SI".into()
     } else {
         "NO".into()
     }
 }
 
-#[cfg(feature = "sim-usb")]
 fn base_biglietto() -> std::path::PathBuf {
     ters_industry_sessione_nt::base_programdata()
 }
@@ -139,6 +143,9 @@ fn gestisci_ripresa(chi: ters_industry_sessione_nt::Identita, resto: &str) -> St
     {
         return "NO".into();
     }
+    if !crate::consenti_ammesso(crate::fase()) {
+        return "NO".into();
+    }
     #[cfg(not(feature = "sim-usb"))]
     {
         let _ = resto;
@@ -147,6 +154,7 @@ fn gestisci_ripresa(chi: ters_industry_sessione_nt::Identita, resto: &str) -> St
     }
     #[cfg(feature = "sim-usb")]
     {
+        let giro = crate::giro();
         let mut parti = resto.split_whitespace();
         let (Some(tecnico), Some(macchina)) = (parti.next(), parti.next()) else {
             return "NO".into();
@@ -180,8 +188,11 @@ fn gestisci_ripresa(chi: ters_industry_sessione_nt::Identita, resto: &str) -> St
         if crate::consuma(&base, &b.nonce).is_err() {
             return "NO".into();
         }
-        crate::set_fase(crate::Fase::ConsensoCompleto);
-        "SI".into()
+        if crate::concedi(giro) {
+            "SI".into()
+        } else {
+            "NO".into()
+        }
     }
 }
 
@@ -243,6 +254,7 @@ fn gestisci_ferma(chi: ters_industry_sessione_nt::Identita, msg: &[u8]) -> Strin
     if msg.starts_with(b"FERMA") {
         crate::chiedi_stop(crate::MotivoStop::Cliente);
         crate::applica_stop_vivo(crate::MotivoStop::Cliente);
+        crate::annulla(&base_biglietto());
         "OK".into()
     } else if msg.starts_with(b"AVVIA") {
         if usb_presente() && !crate::stop_chiesto() {

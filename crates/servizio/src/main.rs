@@ -238,6 +238,7 @@ mod windows_run {
             .and_then(ters_industry_sessione_nt::usb_da_cfg);
         let mut usb_vista = ters_industry_sessione_nt::usb_macchina_presente(usb.as_deref());
         let mut rete_vista = false;
+        let mut aiuti = Aiuti::default();
         loop {
             if rx.try_recv().is_ok() {
                 break;
@@ -247,14 +248,18 @@ mod windows_run {
                 ters_industry_servizio::chiedi_stop(
                     ters_industry_servizio::MotivoStop::ChiaveTolta,
                 );
+                ters_industry_servizio::annulla(&ters_industry_sessione_nt::base_programdata());
             }
             usb_vista = usb_ora;
             if usb_ora
                 && ters_industry_servizio::avvio_chiesto()
                 && !ters_industry_servizio::stop_chiesto()
             {
-                let _ = avvia_rete();
-                ters_industry_servizio::set_fase(ters_industry_servizio::Fase::VerificaTecnico);
+                // Con un'assistenza già in corso la richiesta non cambia nulla.
+                if ters_industry_servizio::fase() == ters_industry_servizio::Fase::Inerte {
+                    let _ = avvia_rete();
+                    ters_industry_servizio::set_fase(ters_industry_servizio::Fase::VerificaTecnico);
+                }
                 ters_industry_servizio::avvio_preso();
             }
             if usb_ora
@@ -268,7 +273,7 @@ mod windows_run {
             if ters_industry_servizio::fase() == ters_industry_servizio::Fase::ConsensoCompleto
                 && !ters_industry_servizio::stop_chiesto()
             {
-                let _ = allinea_aiuti();
+                let _ = aiuti.allinea();
             }
             if ters_industry_servizio::stop_chiesto() {
                 let _ = ters_industry_servizio::applica_stop_vivo(
@@ -308,45 +313,82 @@ mod windows_run {
         Ok(())
     }
 
-    fn allinea_aiuti() -> Result<(), String> {
-        match ters_industry_sessione_nt::quale_aiuto(ters_industry_sessione_nt::desktop_input()) {
-            Some(ters_industry_sessione_nt::DesktopInput::Winlogon) => {
-                let alto = ters_industry_servizio::aiuto_pid();
-                if alto != 0 {
-                    ters_industry_servizio::ferma_aiuto_pid(alto);
-                    ters_industry_servizio::set_aiuto_pid(0);
-                }
-                if ters_industry_servizio::winlogon_pid() == 0 {
-                    avvia_winlogon()?;
-                }
-            }
-            Some(ters_industry_sessione_nt::DesktopInput::Default) => {
-                let wl = ters_industry_servizio::winlogon_pid();
-                if wl != 0 {
-                    ters_industry_servizio::ferma_aiuto_pid(wl);
-                    ters_industry_servizio::set_winlogon_pid(0);
-                }
-                if ters_industry_servizio::aiuto_pid() == 0 {
-                    avvia_aiuto()?;
-                }
-            }
-            _ => {
-                let alto = ters_industry_servizio::aiuto_pid();
-                let wl = ters_industry_servizio::winlogon_pid();
-                if alto != 0 {
-                    ters_industry_servizio::ferma_aiuto_pid(alto);
-                    ters_industry_servizio::set_aiuto_pid(0);
-                }
-                if wl != 0 {
-                    ters_industry_servizio::ferma_aiuto_pid(wl);
-                    ters_industry_servizio::set_winlogon_pid(0);
-                }
-            }
-        }
-        Ok(())
+    /// Aiuti avviati. Finché si tiene il processo, Windows non dà il suo numero
+    /// a un altro: lo stop non può chiudere un programma che non c'entra.
+    #[derive(Default)]
+    struct Aiuti {
+        alto: Option<ters_industry_sessione_nt::Processo>,
+        winlogon: Option<ters_industry_sessione_nt::Processo>,
+        ultimo: Option<std::time::Instant>,
     }
 
-    fn avvia_aiuto() -> Result<(), String> {
+    impl Aiuti {
+        /// Un aiuto finito si dimentica. Se è finito da solo, il prossimo
+        /// parte dopo 2 secondi: un aiuto guasto non riparte a raffica.
+        fn pulisci(&mut self) {
+            if self.alto.as_ref().is_some_and(|p| p.finito()) {
+                if ters_industry_servizio::aiuto_pid() != 0 {
+                    self.ultimo = Some(std::time::Instant::now());
+                }
+                ters_industry_servizio::set_aiuto_pid(0);
+                self.alto = None;
+            }
+            if self.winlogon.as_ref().is_some_and(|p| p.finito()) {
+                if ters_industry_servizio::winlogon_pid() != 0 {
+                    self.ultimo = Some(std::time::Instant::now());
+                }
+                ters_industry_servizio::set_winlogon_pid(0);
+                self.winlogon = None;
+            }
+        }
+
+        fn pronto(&self) -> bool {
+            self.ultimo
+                .is_none_or(|t| t.elapsed() >= Duration::from_secs(2))
+        }
+
+        fn allinea(&mut self) -> Result<(), String> {
+            self.pulisci();
+            match ters_industry_sessione_nt::quale_aiuto(ters_industry_sessione_nt::desktop_input())
+            {
+                Some(ters_industry_sessione_nt::DesktopInput::Winlogon) => {
+                    let alto = ters_industry_servizio::aiuto_pid();
+                    if alto != 0 {
+                        ters_industry_servizio::ferma_aiuto_pid(alto);
+                        ters_industry_servizio::set_aiuto_pid(0);
+                    }
+                    if ters_industry_servizio::winlogon_pid() == 0 && self.pronto() {
+                        self.winlogon = Some(avvia_winlogon()?);
+                    }
+                }
+                Some(ters_industry_sessione_nt::DesktopInput::Default) => {
+                    let wl = ters_industry_servizio::winlogon_pid();
+                    if wl != 0 {
+                        ters_industry_servizio::ferma_aiuto_pid(wl);
+                        ters_industry_servizio::set_winlogon_pid(0);
+                    }
+                    if ters_industry_servizio::aiuto_pid() == 0 && self.pronto() {
+                        self.alto = Some(avvia_aiuto()?);
+                    }
+                }
+                _ => {
+                    let alto = ters_industry_servizio::aiuto_pid();
+                    let wl = ters_industry_servizio::winlogon_pid();
+                    if alto != 0 {
+                        ters_industry_servizio::ferma_aiuto_pid(alto);
+                        ters_industry_servizio::set_aiuto_pid(0);
+                    }
+                    if wl != 0 {
+                        ters_industry_servizio::ferma_aiuto_pid(wl);
+                        ters_industry_servizio::set_winlogon_pid(0);
+                    }
+                }
+            }
+            Ok(())
+        }
+    }
+
+    fn avvia_aiuto() -> Result<ters_industry_sessione_nt::Processo, String> {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let dir = exe
             .parent()
@@ -355,17 +397,17 @@ mod windows_run {
         if !aiuto.is_file() {
             return Err("aiuto assente".into());
         }
-        let (pid, _proc) =
+        let (pid, processo) =
             ters_industry_sessione_nt::lancia_aiuto_alto(&aiuto).map_err(|e| e.to_string())?;
         if !ters_industry_sessione_nt::integrita_alta(pid).unwrap_or(false) {
             let _ = ters_industry_sessione_nt::ferma_processo(pid);
             return Err("aiuto non alto".into());
         }
         ters_industry_servizio::set_aiuto_pid(pid);
-        Ok(())
+        Ok(processo)
     }
 
-    fn avvia_winlogon() -> Result<(), String> {
+    fn avvia_winlogon() -> Result<ters_industry_sessione_nt::Processo, String> {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let dir = exe
             .parent()
@@ -374,15 +416,14 @@ mod windows_run {
         if !aiuto.is_file() {
             return Err("aiuto winlogon assente".into());
         }
-        let (pid, _proc) =
+        let (pid, processo) =
             ters_industry_sessione_nt::lancia_aiuto_winlogon(&aiuto).map_err(|e| e.to_string())?;
         ters_industry_servizio::set_winlogon_pid(pid);
-        Ok(())
+        Ok(processo)
     }
 
     fn biglietto_presente() -> bool {
-        let base = ters_industry_sessione_nt::base_programdata();
-        ters_industry_servizio::percorso(&base).is_file()
+        ters_industry_servizio::da_riprendere(&ters_industry_sessione_nt::base_programdata())
     }
 
     fn avvia_rete() -> Result<(), String> {

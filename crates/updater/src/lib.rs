@@ -392,7 +392,11 @@ fn pid_vivo(pid: u32) -> bool {
     }
     #[cfg(windows)]
     {
-        std::process::Command::new("tasklist")
+        // Percorso pieno: Windows cercherebbe prima accanto al programma, dove
+        // un file con lo stesso nome partirebbe al posto di quello vero.
+        let radice = std::env::var_os("SystemRoot")
+            .map_or_else(|| std::path::PathBuf::from(r"C:\Windows"), Into::into);
+        std::process::Command::new(radice.join("System32").join("tasklist.exe"))
             .args(["/FI", &format!("PID eq {pid}"), "/NH"])
             .output()
             .map(|o| String::from_utf8_lossy(&o.stdout).contains(&pid.to_string()))

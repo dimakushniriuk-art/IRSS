@@ -391,6 +391,16 @@ pub struct Processo {
     handle: HANDLE,
 }
 
+impl Processo {
+    /// Vero se il processo è già finito.
+    pub fn finito(&self) -> bool {
+        use windows::Win32::Foundation::WAIT_OBJECT_0;
+        use windows::Win32::System::Threading::WaitForSingleObject;
+        // SAFETY: handle di processo valido finché `self` esiste; attesa nulla.
+        unsafe { WaitForSingleObject(self.handle, 0) == WAIT_OBJECT_0 }
+    }
+}
+
 impl Drop for Processo {
     fn drop(&mut self) {
         if !self.handle.is_invalid() {
@@ -408,7 +418,7 @@ pub fn lancia_consenti_alto(exe: &Path, nome: &str) -> Result<(u32, Processo), N
     let cmd = format!(
         "\"{}\" consenti --nome \"{}\"",
         exe.display(),
-        nome.replace('"', "")
+        nome.replace(|c: char| c == '"' || c == '\\' || c.is_control(), "")
     );
     lancia_nella_sessione(&cmd)
 }

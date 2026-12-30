@@ -152,6 +152,35 @@ pub fn gia_usato(base: &Path, nonce: &[u8; 16]) -> bool {
     }
 }
 
+/// Lo stop di chi è alla macchina vale anche per la ripresa dopo il riavvio.
+pub fn annulla(base: &Path) {
+    let p = percorso(base);
+    if std::fs::remove_file(&p).is_err() && p.exists() {
+        // Non si cancella: si svuota, così non si apre più.
+        let _ = std::fs::write(&p, b"");
+    }
+}
+
+/// Vero se c'è un biglietto ancora in tempo. Quello vecchio si toglie: senza
+/// questo la rete ripartirebbe da sola a ogni giro.
+pub fn da_riprendere(base: &Path) -> bool {
+    let p = percorso(base);
+    let Ok(meta) = std::fs::metadata(&p) else {
+        return false;
+    };
+    // Una data nel futuro vale come vecchia.
+    let in_tempo = meta.len() > 0
+        && meta
+            .modified()
+            .ok()
+            .and_then(|m| SystemTime::now().duration_since(m).ok())
+            .is_some_and(|d| d.as_secs() <= RIPRESA_SECS);
+    if !in_tempo {
+        annulla(base);
+    }
+    in_tempo
+}
+
 /// Consuma il biglietto: ricorda il nonce e cancella il file.
 /// Se il disco non scrive la marca, la ripresa si nega e il file resta.
 pub fn consuma(base: &Path, nonce: &[u8; 16]) -> Result<(), BigliettoErrore> {
@@ -186,6 +215,30 @@ mod tests {
         assert_eq!(decifra(&k, &chiuso).unwrap(), blob);
         let altra = chiave();
         assert!(decifra(&altra, &chiuso).is_err());
+    }
+
+    #[test]
+    fn stop_e_tempo_tolgono_il_biglietto() {
+        let base = std::env::temp_dir().join(format!("ters-biglietto-stop-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let p = percorso(&base);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        assert!(!da_riprendere(&base));
+        std::fs::write(&p, b"chiuso").unwrap();
+        assert!(da_riprendere(&base));
+        annulla(&base);
+        assert!(!p.exists());
+        std::fs::write(&p, b"chiuso").unwrap();
+        let vecchio = SystemTime::now() - std::time::Duration::from_secs(RIPRESA_SECS + 5);
+        std::fs::File::options()
+            .write(true)
+            .open(&p)
+            .unwrap()
+            .set_modified(vecchio)
+            .unwrap();
+        assert!(!da_riprendere(&base));
+        assert!(!p.exists());
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

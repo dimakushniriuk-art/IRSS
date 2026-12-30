@@ -3,6 +3,7 @@
 use crate::stato::Fase;
 use crate::stop::{MotivoStop, applica_stop};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Mutex, MutexGuard};
 
 static STOP: AtomicBool = AtomicBool::new(false);
 static AVVIA: AtomicBool = AtomicBool::new(false);
@@ -10,6 +11,40 @@ static CONSENTI_PID: AtomicU32 = AtomicU32::new(0);
 static AIUTO_PID: AtomicU32 = AtomicU32::new(0);
 static WINLOGON_PID: AtomicU32 = AtomicU32::new(0);
 static FASE: AtomicU32 = AtomicU32::new(0);
+static CONSENTI_APERTA: AtomicBool = AtomicBool::new(false);
+/// Cresce a ogni stop. Un sì nato prima di uno stop non vale dopo.
+static GIRO: Mutex<u32> = Mutex::new(0);
+
+fn blocca_giro() -> MutexGuard<'static, u32> {
+    GIRO.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Numero del giro in corso, da leggere prima di chiedere il consenso.
+pub fn giro() -> u32 {
+    *blocca_giro()
+}
+
+/// Passa al consenso completo solo se da `visto` non c'è stato nessuno stop e
+/// si sta ancora verificando il tecnico. Controllo e passaggio sono un'azione sola.
+pub fn concedi(visto: u32) -> bool {
+    let g = blocca_giro();
+    if *g != visto || stop_chiesto() || !crate::stato::consenti_ammesso(fase()) {
+        return false;
+    }
+    set_fase(Fase::ConsensoCompleto);
+    true
+}
+
+/// Una sola finestra Consenti per volta. Falso se ce n'è già una.
+pub fn prendi_consenti() -> bool {
+    !CONSENTI_APERTA.swap(true, Ordering::SeqCst)
+}
+
+/// La finestra Consenti è chiusa: il suo PID non si usa più.
+pub fn lascia_consenti() {
+    CONSENTI_PID.store(0, Ordering::SeqCst);
+    CONSENTI_APERTA.store(false, Ordering::SeqCst);
+}
 
 fn fase_a_u(f: Fase) -> u32 {
     match f {
@@ -83,6 +118,8 @@ pub fn ferma_aiuto_pid(quale: u32) {
 
 /// Stop chiesto: chiave, combinazione, End o cliente.
 pub fn chiedi_stop(_motivo: MotivoStop) {
+    let mut g = blocca_giro();
+    *g = g.wrapping_add(1);
     STOP.store(true, Ordering::SeqCst);
 }
 
@@ -140,4 +177,33 @@ pub fn riarmo() {
     STOP.store(false, Ordering::SeqCst);
     AVVIA.store(false, Ordering::SeqCst);
     set_fase(Fase::Inerte);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn un_si_nato_prima_dello_stop_non_vale() {
+        riarmo();
+        // Senza verifica del tecnico non si concede nulla.
+        assert!(!concedi(giro()));
+        set_fase(Fase::VerificaTecnico);
+        let prima = giro();
+        applica_stop_vivo(MotivoStop::Cliente);
+        // Il servizio è già pronto per l'assistenza dopo: il vecchio sì non entra.
+        riarmo();
+        set_fase(Fase::VerificaTecnico);
+        assert!(!concedi(prima));
+        assert_eq!(fase(), Fase::VerificaTecnico);
+        assert!(concedi(giro()));
+        assert_eq!(fase(), Fase::ConsensoCompleto);
+        assert!(!concedi(giro()));
+        assert!(prendi_consenti());
+        assert!(!prendi_consenti());
+        lascia_consenti();
+        assert!(prendi_consenti());
+        lascia_consenti();
+        riarmo();
+    }
 }
