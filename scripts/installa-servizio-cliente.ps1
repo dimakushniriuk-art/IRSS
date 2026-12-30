@@ -193,7 +193,7 @@ function TogliTutto {
     foreach ($l in $Collegamenti) { Remove-Item -LiteralPath $l -Force -ErrorAction SilentlyContinue }
     if ($errori.Count -gt 0) { throw ($errori -join "`n") }
     # Solo cio' che questo script ha messo.
-    $nostri = $Servizi + @("ters-industry-client.exe", "ters-industry-cliente.cfg", "ters-industry-rete.cfg", "ters-industry-servizio.cfg", "installa-servizio-cliente.ps1")
+    $nostri = $Servizi + @("ters-industry-client.exe", "ters-industry-cliente.cfg", "ters-industry-rete.cfg", "ters-industry-servizio.cfg", "installa-servizio-cliente.ps1", "in-esecuzione")
     foreach ($f in $nostri) { Remove-Item -LiteralPath (Join-Path $Dest $f) -Force -ErrorAction SilentlyContinue }
     foreach ($f in $Licenza) { Remove-Item -LiteralPath (Join-Path $Dest "licenza\$f") -Force -ErrorAction SilentlyContinue }
     foreach ($d in (Join-Path $Dest "licenza"), $Dest) {

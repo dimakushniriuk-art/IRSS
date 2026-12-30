@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **8** (prova completa e pacchetto)
+Ultimo punto finito: **9** (servizio completo sul PC del cliente e loghi)
 Punto in corso: **collaudo di Dima**
-Prossima azione precisa: Dima prova il pacchetto #310 con [collaudo-windows.md](collaudo-windows.md), parti 0, 1, 2, 5 e 6. Le parti 3 e 4 aspettano un installatore del servizio del cliente.
+Prossima azione precisa: Dima prova il pacchetto nuovo con [collaudo-windows.md](collaudo-windows.md): prima le parti 1 e 2 senza servizio, poi installa il servizio e fa anche le parti 3 e 4.
 
 Niente segreti in questo file.
 
@@ -152,6 +152,7 @@ Niente segreti in questo file.
 | 7.5 | fatto | | | Riscritto il manuale del costruttore; nuovi [manuale IT](manuale-it.md) e [istruzioni per l’operatore](istruzioni-operatore.md) |
 | 7.6 | elenco fatto, serve Dima | | | [collaudo-windows.md](collaudo-windows.md): un solo elenco, prima lo stop |
 | 8 | fatto | 291e689 | gruppo `completo` #310, senza traduzione: codice, servizi su Windows, telefono su tre browser, pacchetto. Tutto verde al primo giro | Pacchetto di 29 MB, disponibile fino al 13/01/2027. Dopo `291e689` sono cambiati solo documenti |
+| 9 | fatto | a4ee9b9 | `prove_servizio.rs` (5 prove, anche sul tubo vero di Windows), `ci-installa-servizio.ps1`, gruppi `check`, `servizi`, `telefono`, `pacchetto` | Con il servizio l’assistenza ha tutte le funzioni: chat, file, REC, colleghi, ripresa, blocco, scelta dello schermo, qualità. Scelta «Solo vedere». Installatore sulla chiavetta del cliente |
 
 ## Tentativi
 
@@ -165,6 +166,10 @@ Niente segreti in questo file.
 | 2D CI servizi | rete non avviata su richiesta: START_PENDING | dopo `inheritance:r` l'account `NT SERVICE\ters-industry-rete` non era nell'ACL | Lettura per l'account rete sulla cartella e sull'exe; in errore si stampa `queryex` | da rilanciare |
 | 1.7 remove | servizio ancora presente dopo remove | delete subito dopo stop, senza attendere fermo; finally nascondeva il primo errore | Attesa fino a 30 s; stop chiude Consenti; lo script stampa primo errore e poi rimozione | superato: gruppo `servizi` su `d2337b4`, uscita 0 e servizi assenti dopo remove |
 | 1.7 Consenti | finestra Consenti non avviata dal servizio | il servizio non avrebbe lanciato Consenti | Letto il codice: il servizio lancia `consenti --nome`. Sul giro `343dcfa` Consenti è partito; il codice del percorso non è arrivato | ipotesi non confermata |
+
+| 9 installatore | la rete si è spenta da sola | Al primo avvio Windows crea l’account del servizio: 14–19 secondi | Attesa più lunga nella prova; il programma del cliente aspetta già 30 secondi e riprova | superato |
+| 9 installatore | Stop-Service non riuscito | Con il server irraggiungibile la rete finiva prima il tentativo di collegamento | Lo stop taglia il tentativo entro 2 secondi; la chiusura è dichiarata a Windows | superato: difetto vero |
+| 9 servizio | nuova assistenza chiesta mentre la rete si chiude | Il servizio la dava per avviata e restava fermo | La richiesta resta valida finché la rete non è ripartita | superato: difetto trovato rileggendo |
 
 ## Punti bloccati
 
