@@ -843,3 +843,34 @@ async fn chiave_tolta_chiude_col_servizio() {
         CloseReason::KeyRemoved
     );
 }
+
+/// Un server che non risponde non tiene accesa la rete dopo lo stop.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn stop_con_il_server_muto_e_subito() {
+    let mut m = mondo().await;
+    // Una porta che riceve e non risponde mai.
+    let muto = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    m.net.server = muto.local_addr().unwrap().to_string();
+    drop(rete(&m, vec![]));
+    let cfg = ConfigRete::load(&m.dir.path().join("rete.cfg")).unwrap();
+    let (ponte, richieste) = Ponte::nuovo();
+    let stop = Arc::new(AtomicBool::new(false));
+    let s = stop.clone();
+    let fine = tokio::spawn(async move {
+        attendi_e_collega(
+            &cfg,
+            &s,
+            Collegamenti {
+                ponte,
+                richieste,
+                schermo: Schermo::default(),
+                consenti: &|_, _| Risposta::No,
+            },
+        )
+        .await
+    });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!fine.is_finished());
+    stop.store(true, Ordering::Relaxed);
+    assert!(entro("rete ferma", 3, fine).await.unwrap().is_err());
+}

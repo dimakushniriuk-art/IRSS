@@ -283,6 +283,16 @@ mod windows_run {
             std::thread::sleep(std::time::Duration::from_millis(200));
         }
         stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        // Windows sa che si sta chiudendo e per quanto può durare.
+        stato.set_service_status(ServiceStatus {
+            service_type: TIPO,
+            current_state: ServiceState::StopPending,
+            controls_accepted: ServiceControlAccept::empty(),
+            exit_code: ServiceExitCode::Win32(0),
+            checkpoint: 1,
+            wait_hint: Duration::from_secs(20),
+            process_id: None,
+        })?;
         let _ = lavoro.join();
         stato.set_service_status(ServiceStatus {
             service_type: TIPO,

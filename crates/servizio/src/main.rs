@@ -254,17 +254,24 @@ mod windows_run {
             {
                 // Con un'assistenza già in corso la richiesta non cambia nulla.
                 if ters_industry_servizio::fase() == ters_industry_servizio::Fase::Inerte {
-                    let _ = avvia_rete();
-                    ters_industry_servizio::set_fase(ters_industry_servizio::Fase::VerificaTecnico);
+                    // La rete di prima si sta ancora chiudendo: la richiesta resta
+                    // valida e si riprova al giro dopo.
+                    if avvia_rete().is_ok() {
+                        ters_industry_servizio::set_fase(
+                            ters_industry_servizio::Fase::VerificaTecnico,
+                        );
+                        ters_industry_servizio::avvio_preso();
+                    }
+                } else {
+                    ters_industry_servizio::avvio_preso();
                 }
-                ters_industry_servizio::avvio_preso();
             }
             if usb_ora
                 && !ters_industry_servizio::stop_chiesto()
                 && ters_industry_servizio::fase() == ters_industry_servizio::Fase::Inerte
                 && biglietto_presente()
+                && avvia_rete().is_ok()
             {
-                let _ = avvia_rete();
                 ters_industry_servizio::set_fase(ters_industry_servizio::Fase::VerificaTecnico);
             }
             if ters_industry_servizio::rete_schermo_accesa(ters_industry_servizio::fase())
@@ -282,6 +289,15 @@ mod windows_run {
             }
             match stato_rete() {
                 Some(true) => rete_vista = true,
+                // Già tornato a riposo: non c'è niente da fermare, e una nuova
+                // richiesta arrivata intanto non si perde.
+                Some(false)
+                    if rete_vista
+                        && ters_industry_servizio::fase()
+                            == ters_industry_servizio::Fase::Inerte =>
+                {
+                    rete_vista = false;
+                }
                 Some(false) if rete_vista => {
                     let _ = ters_industry_servizio::applica_stop_vivo(
                         ters_industry_servizio::MotivoStop::Cliente,
@@ -439,8 +455,9 @@ mod windows_run {
             )
             .map_err(|e| e.to_string())?;
         let s = svc.query_status().map_err(|e| e.to_string())?;
-        if s.current_state == ServiceState::Running {
-            return Ok(());
+        // Ancora accesa da prima vuol dire che si sta per chiudere.
+        if s.current_state != ServiceState::Stopped {
+            return Err("la rete non è ancora ferma".into());
         }
         svc.start::<&str>(&[]).map_err(|e| e.to_string())?;
         Ok(())

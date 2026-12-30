@@ -58,6 +58,9 @@ mod percorso {
     async fn attendi_codice(tubo: &Tubo) -> String {
         let mut assembla = AssemblaTubo::default();
         for _ in 0..80 {
+            if tubo.disponibili().is_err() {
+                return String::new();
+            }
             if let Some((tipo, payload)) = leggi_msg(tubo, &mut assembla)
                 && tipo == MSG_CANALE
             {
@@ -69,24 +72,6 @@ mod percorso {
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
         String::new()
-    }
-
-    fn attendi_rete_ferma() {
-        let inizio = Instant::now();
-        loop {
-            let out = std::process::Command::new("sc")
-                .args(["query", "ters-industry-rete"])
-                .output()
-                .unwrap();
-            let testo = String::from_utf8_lossy(&out.stdout);
-            if testo.contains("STOPPED") {
-                return;
-            }
-            if inizio.elapsed() > Duration::from_secs(20) {
-                panic!("rete non spenta dopo Ferma: {testo}");
-            }
-            std::thread::sleep(Duration::from_millis(250));
-        }
     }
 
     fn attendi_file(path: &Path, secs: u64) {
@@ -267,10 +252,26 @@ mod percorso {
         );
         drop(tubo);
         ters_industry_sessione_nt::manda_ferma().expect("ferma prima assistenza");
-        attendi_rete_ferma();
-        ters_industry_sessione_nt::manda_avvia().expect("avvia seconda assistenza");
+        // Subito, mentre la rete di prima si chiude: la richiesta non si perde.
+        let mut avviata = false;
+        for _ in 0..20 {
+            if ters_industry_sessione_nt::manda_avvia().is_ok() {
+                avviata = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+        assert!(avviata, "avvia seconda assistenza");
         let tubo = attendi_tubo_chat().await;
-        let code = attendi_codice(&tubo).await;
+        let mut tubo = tubo;
+        let mut code = attendi_codice(&tubo).await;
+        for _ in 0..5 {
+            if !code.is_empty() && code != code1 {
+                break;
+            }
+            tubo = attendi_tubo_chat().await;
+            code = attendi_codice(&tubo).await;
+        }
         assert!(
             !code.is_empty() && code != code1,
             "dopo lo stop deve nascere un codice nuovo: {code1} poi {code}"

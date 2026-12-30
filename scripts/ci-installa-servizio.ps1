@@ -115,8 +115,10 @@ ProvaAvvio
 # Con un'assistenza in corso non si aggiorna niente.
 $t = Lancia "aggiorna" $false
 if ($t -notmatch "assistenza in corso") { throw "manca il motivo del rifiuto" }
+$inizio = Get-Date
 Stop-Service ters-industry-rete -Force
 for ($i = 0; $i -lt 40 -and (Get-Service ters-industry-rete).Status -ne "Stopped"; $i++) { Start-Sleep -Milliseconds 250 }
+Write-Host "Rete ferma dopo $([int]((Get-Date) - $inizio).TotalSeconds) secondi, con il server spento."
 Add-Content (Join-Path $dest "ters-industry-servizio.cfg") "consenti-secs = 90"
 $t = Lancia "aggiorna" $true
 if ($t -notmatch "aggiornato") { throw "l'aggiornamento si presenta come prima installazione" }

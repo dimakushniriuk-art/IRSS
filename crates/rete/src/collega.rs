@@ -479,7 +479,24 @@ pub async fn attendi_e_collega(
     stop: &AtomicBool,
     mut coll: Collegamenti<'_>,
 ) -> Result<(), String> {
-    let r = attendi(cfg, stop, &mut coll).await;
+    let in_corso = AtomicBool::new(false);
+    // Uno stop non aspetta un server che non risponde. Con un'assistenza aperta
+    // si lascia il tempo di salutare i tecnici.
+    let fermato = async {
+        while !stop.load(Ordering::Relaxed) {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let saluto = if in_corso.load(Ordering::Relaxed) {
+            8
+        } else {
+            2
+        };
+        tokio::time::sleep(Duration::from_secs(saluto)).await;
+    };
+    let r = tokio::select! {
+        r = attendi(cfg, stop, &mut coll, &in_corso) => r,
+        () = fermato => Err("stopped".into()),
+    };
     coll.schermo.finisci();
     match &r {
         Ok(m) => coll.ponte.fine(&m.to_string()),
@@ -493,6 +510,7 @@ async fn attendi(
     cfg: &ConfigRete,
     stop: &AtomicBool,
     coll: &mut Collegamenti<'_>,
+    in_corso: &AtomicBool,
 ) -> Result<ters_industry_transport::CloseReason, String> {
     if schermo_durante_verifica() {
         return Err("schermo acceso durante la verifica".into());
@@ -671,6 +689,7 @@ async fn attendi(
                 azienda,
                 consenso: dato,
             };
+            in_corso.store(true, Ordering::Relaxed);
             return Ok(assistenza(ctx, t, canale, &mut coll.richieste, stop).await);
         }
     }
