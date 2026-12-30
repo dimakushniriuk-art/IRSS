@@ -123,7 +123,10 @@ mod windows_run {
         let live = crate::window::Live::del_servizio();
         std::thread::spawn(move || {
             let esito = crate::config::Config::load_or_lab(&crate::config::Config::default_path())
-                .and_then(|cfg| crate::start_with_config(&cfg, &live));
+                .and_then(|cfg| {
+                    ters_industry_server::store::attendi_libera(&cfg.dati, Duration::from_secs(20));
+                    crate::start_with_config(&cfg, &live)
+                });
             // Senza server acceso il servizio non deve risultare in esecuzione.
             let _ = fine.send(esito.err());
         });

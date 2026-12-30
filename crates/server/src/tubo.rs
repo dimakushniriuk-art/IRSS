@@ -45,7 +45,18 @@ impl Write for Filo {
 /// Apre lo sportello. Il primo tubo deve essere nostro: se il nome è già preso
 /// da un altro programma ci si rifiuta, invece di dividerlo.
 pub fn apri_sportello(broker: Arc<Mutex<Broker>>) -> Result<(), String> {
-    let mut libero = crea_tubo_primo(SDDL, TUBO_SERVER_IT).map_err(|e| e.to_string())?;
+    // Il servizio di prima può essere ancora in uscita: il nome si libera tra poco.
+    let mut giri = 0;
+    let mut libero = loop {
+        match crea_tubo_primo(SDDL, TUBO_SERVER_IT) {
+            Ok(t) => break t,
+            Err(e) if giri >= 50 => return Err(e.to_string()),
+            Err(_) => {
+                giri += 1;
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        }
+    };
     std::thread::Builder::new()
         .name("sportello-it".into())
         .spawn(move || {

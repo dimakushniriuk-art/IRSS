@@ -67,6 +67,13 @@ switch ($Azione) {
     "aggiorna" {
         if (Get-Service ters-industry-server -ErrorAction SilentlyContinue) {
             Stop-Service ters-industry-server -Force
+            # "Fermo" arriva un attimo prima che il programma esca: finche' gira
+            # il file non si puo' sostituire.
+            for ($i = 0; $i -lt 60; $i++) {
+                $vivo = Get-Process ters-industry-server -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $Exe }
+                if (-not $vivo) { break }
+                Start-Sleep -Milliseconds 250
+            }
         }
         CopiaProgramma
         if (-not (Get-Service ters-industry-server -ErrorAction SilentlyContinue)) {

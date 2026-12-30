@@ -957,6 +957,22 @@ impl Store {
     }
 }
 
+/// Attende che un centralino in chiusura lasci la cartella. A un riavvio del
+/// servizio Windows fa partire quello nuovo mentre il vecchio sta ancora uscendo.
+pub fn attendi_libera(dir: &Path, attesa: std::time::Duration) -> bool {
+    let fine = std::time::Instant::now() + attesa;
+    loop {
+        // Se la cartella non si apre per un altro motivo, l'avvio lo dirà.
+        if !dir.join("centralino.lock").is_file() || lock_dir(dir).is_ok() {
+            return true;
+        }
+        if std::time::Instant::now() >= fine {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
 /// Prende la cartella dati per un solo centralino. Due processi insieme
 /// spezzerebbero la catena del registro e si cancellerebbero l'archivio a
 /// vicenda. Il blocco cade da solo quando il file si chiude.

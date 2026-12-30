@@ -106,8 +106,9 @@ impl Live {
             #[cfg(windows)]
             if g.servizio
                 && let Err(e) = crate::tubo::apri_sportello(broker.clone())
+                && let Ok(mut b) = broker.lock()
             {
-                eprintln!("sportello IT: {e}");
+                b.esito("gestione dalla finestra", ora(), Err(e));
             }
             g.porta = Some(Arc::new(Mutex::new(Porta::Qui(Sportello::new(broker)))));
         }

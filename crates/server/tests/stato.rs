@@ -235,3 +235,19 @@ fn la_copia_non_ferma_il_server() {
     drop(b);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn chi_riparte_aspetta_che_il_vecchio_esca() {
+    use std::time::Duration;
+    let dir = cartella("riavvio");
+    assert!(store::attendi_libera(&dir, Duration::ZERO));
+    let vecchio = store::lock_dir(&dir).unwrap();
+    assert!(!store::attendi_libera(&dir, Duration::from_millis(150)));
+    let filo = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        drop(vecchio);
+    });
+    assert!(store::attendi_libera(&dir, Duration::from_secs(10)));
+    filo.join().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
