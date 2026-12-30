@@ -2,7 +2,7 @@
 
 Ultimo punto finito: **9** (servizio completo sul PC del cliente e loghi)
 Punto in corso: **collaudo di Dima**
-Prossima azione precisa: Dima prova il pacchetto nuovo con [collaudo-windows.md](collaudo-windows.md): prima le parti 1 e 2 senza servizio, poi installa il servizio e fa anche le parti 3 e 4.
+Prossima azione precisa: Dima prova il pacchetto #332 (29 MB, fino al 13/01/2027) con [collaudo-windows.md](collaudo-windows.md): prima le parti 1 e 2 senza servizio, poi installa il servizio e fa anche le parti 3 e 4.
 
 Niente segreti in questo file.
 
@@ -152,7 +152,7 @@ Niente segreti in questo file.
 | 7.5 | fatto | | | Riscritto il manuale del costruttore; nuovi [manuale IT](manuale-it.md) e [istruzioni per l’operatore](istruzioni-operatore.md) |
 | 7.6 | elenco fatto, serve Dima | | | [collaudo-windows.md](collaudo-windows.md): un solo elenco, prima lo stop |
 | 8 | fatto | 291e689 | gruppo `completo` #310, senza traduzione: codice, servizi su Windows, telefono su tre browser, pacchetto. Tutto verde al primo giro | Pacchetto di 29 MB, disponibile fino al 13/01/2027. Dopo `291e689` sono cambiati solo documenti |
-| 9 | fatto | a4ee9b9 | `prove_servizio.rs` (5 prove, anche sul tubo vero di Windows), `ci-installa-servizio.ps1`, gruppi `check`, `servizi`, `telefono`, `pacchetto` | Con il servizio l’assistenza ha tutte le funzioni: chat, file, REC, colleghi, ripresa, blocco, scelta dello schermo, qualità. Scelta «Solo vedere». Installatore sulla chiavetta del cliente |
+| 9 | fatto | a4ee9b9 | `prove_servizio.rs` (5 prove, anche sul tubo vero di Windows), `ci-installa-servizio.ps1`, `check` e `telefono` nel #328 su `a4ee9b9`, `servizi` #330 su `641f7ea`, `pacchetto` #332 su `4454e4a`: verdi | Con il servizio l’assistenza ha tutte le funzioni: chat, file, REC, colleghi, ripresa, blocco, scelta dello schermo, qualità. Scelta «Solo vedere». Installatore sulla chiavetta del cliente |
 
 ## Tentativi
 
