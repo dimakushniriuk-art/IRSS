@@ -368,6 +368,9 @@ public class ClicSim {
     if ($sopra -ne $hwnd) { throw "Consenti e coperta da un'altra finestra: $classe" }
     # I campi si riempiono in C#: in PowerShell "$ev.mi.dx = 1" cambia solo una
     # copia della struttura e partono eventi vuoti.
+    # Nei primi 0,7 secondi la finestra ignora ogni clic: qui si prova il rifiuto
+    # del clic simulato, non quella protezione.
+    Start-Sleep -Milliseconds 1500
     $inviati = [ClicSim]::Clic($ax, $ay)
     Write-Host "Eventi inviati: $inviati"
     if ($inviati -ne 3) { throw "SendInput: inviati $inviati eventi su 3" }
