@@ -297,6 +297,9 @@ impl Tubo {
 
 /// Istanze contemporanee di ogni tubo. Un client muto ne occupa una sola.
 const ISTANZE_TUBO: u32 = 8;
+/// Buffer per verso. Più grande dei byte in viaggio ammessi sul tubo della
+/// sessione (96 KiB): chi scrive non resta fermo ad aspettare chi legge.
+const BUFFER_TUBO: u32 = 256 * 1024;
 
 /// Crea un'istanza locale con la DACL `sddl`. La prima è esclusiva sul nome.
 pub fn crea_tubo_solo(sddl: &str, nome: &str) -> Result<Tubo, NtError> {
@@ -344,8 +347,8 @@ fn crea_istanza(sddl: &str, nome: &str, prima: bool) -> Result<Tubo, NtError> {
             accesso,
             modo,
             ISTANZE_TUBO,
-            4096,
-            4096,
+            BUFFER_TUBO,
+            BUFFER_TUBO,
             0,
             Some(&sa as *const SECURITY_ATTRIBUTES),
         )

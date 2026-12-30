@@ -11,8 +11,12 @@ use ters_industry_proto::{
 };
 use ters_industry_transport::client_api::server_now;
 
+use crate::ponte::{Ponte, Richiesta};
+use crate::schermo::Schermo;
 #[cfg(feature = "sim-usb")]
-use crate::{chat_verso_cliente, schermo_durante_verifica};
+use crate::schermo_durante_verifica;
+#[cfg(feature = "sim-usb")]
+use crate::sessione::{Contesto, assistenza};
 #[cfg(feature = "sim-usb")]
 use std::sync::Arc;
 #[cfg(feature = "sim-usb")]
@@ -22,16 +26,10 @@ use ters_industry_hwkey_client::{HwKey, InstallIdentity};
 #[cfg(feature = "sim-usb")]
 use ters_industry_proto::{ApiRequest, ApiResponse, CertKind, CodePart, CodePolicy, ConsentGrant};
 #[cfg(feature = "sim-usb")]
+use ters_industry_transport::RelayClient;
+#[cfg(feature = "sim-usb")]
 use ters_industry_transport::client_api::{call, login_as};
-#[cfg(feature = "sim-usb")]
-use ters_industry_transport::{
-    Event, Outgoing, PeerIdentity, RelayClient, Role, establish_on_relay, run_session,
-};
-#[cfg(feature = "sim-usb")]
 use tokio::sync::mpsc;
-
-#[cfg(all(windows, feature = "sim-usb"))]
-use ters_industry_sessione_nt::{TUBO_CHAT, crea_tubo_solo, sddl_ferma};
 
 /// Elenco di revoca condiviso: i cloni vedono l'aggiornamento a programma aperto.
 #[derive(Clone)]
@@ -166,9 +164,9 @@ impl Net {
 }
 
 #[cfg(feature = "sim-usb")]
-struct Macchina {
-    key: ters_industry_hwkey_client::ChiaveMacchina,
-    cert: Certificate,
+pub(crate) struct Macchina {
+    pub(crate) key: ters_industry_hwkey_client::ChiaveMacchina,
+    pub(crate) cert: Certificate,
     install: InstallIdentity,
     machine: String,
     master: bool,
@@ -393,85 +391,26 @@ fn nome_e_azienda(nome: &str, azienda: &str) -> String {
     }
 }
 
-/// Attende il tecnico, verifica, consente e apre il canale. Schermo e comandi restano spenti.
+/// Verifica il tecnico e ne dà nome e azienda, presi dal certificato già
+/// verificato e non dal centralino.
 #[cfg(feature = "sim-usb")]
-pub async fn attendi_e_collega(
-    cfg: &ConfigRete,
-    stop: &AtomicBool,
-    on_code: &(dyn Fn(&str) + Sync),
-    attendi_consenso: &(dyn Fn(&str) -> bool + Sync),
-) -> Result<(), String> {
-    if schermo_durante_verifica() {
-        return Err("schermo acceso durante la verifica".into());
-    }
-    let macchina = apri_macchina(&cfg.usb, &cfg.net)?;
-    let client = cfg.net.client()?;
-    let mut api = client
-        .api()
-        .await
-        .map_err(|e| format!("centralino irraggiungibile ({e})"))?;
-    let machine = macchina.master.then_some(macchina.machine.as_str());
-    let (token, _, offset) = login_as(
-        &mut api,
-        &macchina.cert,
-        &macchina.key,
-        machine,
-        server_now(0),
-    )
-    .await?;
-    #[cfg(windows)]
-    avvia_ponte_chat(stop);
-    if !ters_industry_transport::client_api::pc_approvato(
-        &mut api,
-        token,
-        ConnectRole::Customer,
-        macchina.key.serial(),
-        &macchina.install.id,
-        &macchina.install,
-    )
-    .await?
-    {
-        return Err(format!(
-            "questo PC aspetta l'approvazione dell'IT, codice {}",
-            ters_industry_proto::connect::codice_pc(
-                &ters_industry_core_crypto::Signer::public_key(&macchina.install).to_sec1()
-            )
-        ));
-    }
-    let first = registra(&mut api, token, &macchina).await?;
-    on_code(first.as_normalized());
-    pubblica_codice(first.as_normalized());
-    let pending = loop {
-        if stop.load(Ordering::Relaxed) || !macchina.key.is_present() {
-            return Err("chiave tolta o stop".into());
-        }
-        let _ = cfg.net.reload_crl(&cfg.revoche);
-        match call(&mut api, &ApiRequest::PendingConnect { token }).await? {
-            ApiResponse::PendingConnect(Some(view)) => break view,
-            ApiResponse::PendingConnect(None) => {
-                tokio::time::sleep(Duration::from_millis(250)).await;
-            }
-            _ => return Err("risposta del centralino inattesa".into()),
-        }
-    };
+pub(crate) fn verifica_e_nome(
+    net: &Net,
+    pending: &PendingConnectView,
+    offset: i64,
+    codice: &str,
+) -> Result<(String, String), String> {
     let nome = {
         let mut nonce = nonces_processo().lock().unwrap_or_else(|e| e.into_inner());
-        verifica_tecnico(
-            &cfg.net,
-            &pending,
-            offset,
-            first.as_normalized(),
-            &mut nonce,
-        )?
+        verifica_tecnico(net, pending, offset, codice, &mut nonce)?
     };
-    // Nome e azienda vengono dal certificato già verificato, non dal centralino.
     let corpo = Certificate::from_bytes(&pending.cert)
         .map_err(|e| e.to_string())?
         .verify_con_prossima(
-            &cfg.net.anchor,
-            cfg.net.next_anchor.as_ref(),
+            &net.anchor,
+            net.next_anchor.as_ref(),
             CertKind::Technician,
-            &cfg.net.crl.snapshot(),
+            &net.crl.snapshot(),
             server_now(offset),
         )
         .map_err(|e| e.to_string())?;
@@ -480,48 +419,297 @@ pub async fn attendi_e_collega(
     } else {
         corpo.company
     };
-    pubblica_nome(&nome);
-    ricorda_ripresa(
-        &hex(&pending.session_id),
-        &pending.key_serial,
-        macchina.key.serial(),
-    );
-    let ripresa = ripresa_ammessa(&pending.key_serial, macchina.key.serial());
-    if !ripresa && !attendi_consenso(&nome_e_azienda(&nome, &azienda)) {
-        consenso(&mut api, token, &macchina, &pending, false).await?;
-        return Err("consenso rifiutato".into());
+    Ok((nome, azienda))
+}
+
+/// Il consenso dato, mai più di quanto il tecnico ha chiesto. `None`: rifiutato.
+#[cfg(feature = "sim-usb")]
+fn concesso(
+    risposta: ters_industry_sessione_nt::Risposta,
+    chiesto: ters_industry_proto::Profile,
+) -> Option<ConsentGrant> {
+    use ters_industry_sessione_nt::Risposta;
+    match risposta {
+        Risposta::No => None,
+        Risposta::SoloVista => Some(ConsentGrant::VIEW_ONLY),
+        Risposta::Completo if chiesto.control && chiesto.files => Some(ConsentGrant::COMPLETE),
+        Risposta::Completo => Some(ConsentGrant {
+            complete: false,
+            mouse: chiesto.control,
+            keyboard: chiesto.control,
+            files: chiesto.files,
+        }),
     }
-    // Anche in ripresa il centralino riceve la risposta firmata, dopo il biglietto
-    // e senza una nuova finestra Consenti.
-    consenso(&mut api, token, &macchina, &pending, true).await?;
-    let io = client
-        .open(pending.session_id, Role::Machine.code(), token)
-        .await
-        .map_err(|e| e.to_string())?;
-    let crl_now = cfg.net.crl.snapshot();
-    let me = PeerIdentity {
-        anchor: &cfg.net.anchor,
-        next_anchor: cfg.net.next_anchor.as_ref(),
-        crl: &crl_now,
-        my_cert: &macchina.cert,
-        signer: &macchina.key,
-        expect_subject: &nome,
-        expect_org: None,
-    };
-    let channel = establish_on_relay(
-        io,
-        Role::Machine,
-        pending.session_id,
-        &me,
-        server_now(offset),
-    )
-    .await
-    .map_err(|e| e.to_string())?;
-    tieni_chat(channel, stop, &cfg.usb).await
+}
+
+/// Avviso per la finestra, seguito dal codice di questo PC. Uguale a quello
+/// del programma del cliente, che lo traduce.
+#[cfg(feature = "sim-usb")]
+const PC_DA_APPROVARE: &str = "This PC is waiting for IT approval. PC code: ";
+#[cfg(feature = "sim-usb")]
+const SENZA_CENTRALINO: &str = "Server not reachable. Check the network or contact IT.";
+
+/// Dove la rete parla con gli altri programmi del PC.
+pub struct Collegamenti<'a> {
+    /// Programma del cliente.
+    pub ponte: Ponte,
+    /// Richieste del programma del cliente.
+    pub richieste: mpsc::UnboundedReceiver<Richiesta>,
+    /// Aiuto: schermo e comandi.
+    pub schermo: Schermo,
+    /// Finestra Consenti: nome da mostrare, e se il tecnico chiede solo di vedere.
+    pub consenti: &'a (dyn Fn(&str, bool) -> ters_industry_sessione_nt::Risposta + Sync),
+}
+
+/// Attende un tecnico, lo verifica, chiede il consenso e segue l'assistenza
+/// fino alla fine. Senza centralino riprova da sola. `Ok`: assistenza finita.
+#[cfg(feature = "sim-usb")]
+pub async fn attendi_e_collega(
+    cfg: &ConfigRete,
+    stop: &AtomicBool,
+    mut coll: Collegamenti<'_>,
+) -> Result<(), String> {
+    let r = attendi(cfg, stop, &mut coll).await;
+    coll.schermo.finisci();
+    match &r {
+        Ok(m) => coll.ponte.fine(&m.to_string()),
+        Err(e) => coll.ponte.fine(e),
+    }
+    r.map(|_| ())
 }
 
 #[cfg(feature = "sim-usb")]
-async fn registra(
+async fn attendi(
+    cfg: &ConfigRete,
+    stop: &AtomicBool,
+    coll: &mut Collegamenti<'_>,
+) -> Result<ters_industry_transport::CloseReason, String> {
+    if schermo_durante_verifica() {
+        return Err("schermo acceso durante la verifica".into());
+    }
+    let macchina = Arc::new(apri_macchina(&cfg.usb, &cfg.net)?);
+    let fermo = || {
+        if stop.load(Ordering::Relaxed) {
+            Err("stopped".to_string())
+        } else if !macchina.key.is_present() {
+            Err("customer key removed".to_string())
+        } else {
+            Ok(())
+        }
+    };
+    let ponte = coll.ponte.clone();
+    'centralino: loop {
+        fermo()?;
+        let entrati = async {
+            let client = cfg.net.client()?;
+            let mut api = client.api().await.map_err(|e| e.to_string())?;
+            let machine = macchina.master.then_some(macchina.machine.as_str());
+            let (token, _, offset) = login_as(
+                &mut api,
+                &macchina.cert,
+                &macchina.key,
+                machine,
+                server_now(0),
+            )
+            .await?;
+            Ok::<_, String>((client, api, token, offset))
+        }
+        .await;
+        let Ok((client, mut api, token, offset)) = entrati else {
+            ponte.avviso(SENZA_CENTRALINO);
+            tokio::time::sleep(RIPROVA).await;
+            continue;
+        };
+        loop {
+            fermo()?;
+            match ters_industry_transport::client_api::pc_approvato(
+                &mut api,
+                token,
+                ConnectRole::Customer,
+                macchina.key.serial(),
+                &macchina.install.id,
+                &macchina.install,
+            )
+            .await
+            {
+                Ok(true) => break,
+                Ok(false) => {
+                    let codice = ters_industry_proto::connect::codice_pc(
+                        &ters_industry_core_crypto::Signer::public_key(&macchina.install).to_sec1(),
+                    );
+                    ponte.avviso(&format!("{PC_DA_APPROVARE}{codice}"));
+                    tokio::time::sleep(RIPROVA).await;
+                }
+                Err(e) => {
+                    ponte.avviso(&e);
+                    tokio::time::sleep(RIPROVA).await;
+                    continue 'centralino;
+                }
+            }
+        }
+        ponte.in_linea();
+        loop {
+            // Un codice, una richiesta. Rifiuto, scadenza e «codice nuovo» lo cambiano.
+            let codice = match registra(&mut api, token, &macchina).await {
+                Ok(c) => c,
+                Err(e) if e.contains("not authorized") => return Err(e),
+                Err(e) => {
+                    ponte.avviso(&e);
+                    tokio::time::sleep(RIPROVA).await;
+                    continue 'centralino;
+                }
+            };
+            let vita = ters_industry_proto::connect::CODE_TTL_SECS;
+            let nato = std::time::Instant::now();
+            ponte.codice(&codice.grouped(), vita);
+            let pending = loop {
+                if let Err(e) = fermo() {
+                    let _ = revoca(&mut api, token, &macchina, &codice).await;
+                    return Err(e);
+                }
+                let _ = cfg.net.reload_crl(&cfg.revoche);
+                let mut cambia = nato.elapsed().as_secs() >= vita;
+                while let Ok(r) = coll.richieste.try_recv() {
+                    match r {
+                        Richiesta::NuovoCodice => cambia = true,
+                        Richiesta::Basta => {
+                            let _ = revoca(&mut api, token, &macchina, &codice).await;
+                            return Err("stopped".into());
+                        }
+                        _ => {}
+                    }
+                }
+                if cambia {
+                    let _ = revoca(&mut api, token, &macchina, &codice).await;
+                    break None;
+                }
+                match call(&mut api, &ApiRequest::PendingConnect { token }).await {
+                    Ok(ApiResponse::PendingConnect(Some(v))) => break Some(v),
+                    Ok(_) => tokio::time::sleep(Duration::from_millis(250)).await,
+                    Err(_) => {
+                        ponte.avviso(SENZA_CENTRALINO);
+                        tokio::time::sleep(RIPROVA).await;
+                        continue 'centralino;
+                    }
+                }
+            };
+            let Some(pending) = pending else {
+                continue;
+            };
+            let Ok((nome, azienda)) =
+                verifica_e_nome(&cfg.net, &pending, offset, codice.as_normalized())
+            else {
+                // Il codice è bruciato: se ne fa un altro.
+                let _ = revoca(&mut api, token, &macchina, &codice).await;
+                continue;
+            };
+            let chiesto = pending.requested;
+            let risposta = if ripresa_ammessa(&pending.key_serial, macchina.key.serial()) {
+                ters_industry_sessione_nt::Risposta::Completo
+            } else {
+                // La finestra aspetta una persona: gli altri lavori non si fermano.
+                tokio::task::block_in_place(|| {
+                    (coll.consenti)(
+                        &nome_e_azienda(&nome, &azienda),
+                        !chiesto.control && !chiesto.files,
+                    )
+                })
+            };
+            let dato = concesso(risposta, chiesto);
+            fermo()?;
+            let inviato = consenso(&mut api, token, &macchina, &pending, dato).await;
+            let (Some(dato), Ok(())) = (dato, inviato) else {
+                let _ = revoca(&mut api, token, &macchina, &codice).await;
+                continue;
+            };
+            ricorda_ripresa(
+                &hex(&pending.session_id),
+                &pending.key_serial,
+                macchina.key.serial(),
+            );
+            let (mouse, tastiera) = dato.devices();
+            let ctx = Arc::new(Contesto {
+                net: cfg.net.clone(),
+                macchina: macchina.clone(),
+                client,
+                token,
+                offset,
+                consenso: dato,
+                primo: pending.session_id,
+                ponte: ponte.clone(),
+                schermo: coll.schermo.clone(),
+                filtro: std::sync::Mutex::new(ters_industry_input::InputGate::granted(
+                    dato.profile(),
+                    mouse,
+                    tastiera,
+                )),
+                aperti: std::sync::Mutex::default(),
+                chiedi: chiedi_al_servizio,
+            });
+            // Il consenso è già dato e gli aiuti sono accesi: se il canale non si
+            // apre l'assistenza finisce qui e tutto torna spento.
+            let canale = ctx.apri(pending.session_id, &nome).await?;
+            let t = ters_industry_transport::tubo::Tecnico {
+                sessione: pending.session_id,
+                nome,
+                azienda,
+                consenso: dato,
+            };
+            return Ok(assistenza(ctx, t, canale, &mut coll.richieste, stop).await);
+        }
+    }
+}
+
+#[cfg(feature = "sim-usb")]
+const RIPROVA: Duration = Duration::from_secs(2);
+
+/// Riavvio e Ctrl+Alt+Canc li fa solo il servizio, che ricontrolla tutto.
+#[cfg(feature = "sim-usb")]
+fn chiedi_al_servizio(
+    c: &ters_industry_screen::ScreenCtrl,
+) -> Option<ters_industry_screen::ScreenCtrl> {
+    match c {
+        ters_industry_screen::ScreenCtrl::Riavvio => Some(chiedi_riavvio_ora()),
+        ters_industry_screen::ScreenCtrl::Sas => Some(chiedi_sas_ora()),
+        _ => None,
+    }
+}
+
+#[cfg(feature = "sim-usb")]
+pub(crate) async fn revoca(
+    api: &mut ters_industry_transport::ApiClient,
+    token: [u8; 16],
+    macchina: &Macchina,
+    codice: &CodePart,
+) -> Result<(), String> {
+    let nonce = challenge(api, token).await?;
+    let claim = claim(
+        "RevokeCode",
+        ConnectRole::Customer,
+        macchina.key.serial(),
+        &macchina.install.id,
+        "",
+        nonce,
+        vec![codice.as_normalized().into(), String::new()],
+    );
+    let (hw, inst) = firma(macchina, &claim)?;
+    call(
+        api,
+        &ApiRequest::RevokeCode {
+            token,
+            code: SecretCode(codice.as_normalized().into()),
+            install_id: macchina.install.id.clone(),
+            nonce,
+            hw_sig: hw,
+            install_sig: inst,
+        },
+    )
+    .await
+    .map(|_| ())
+}
+
+#[cfg(feature = "sim-usb")]
+pub(crate) async fn registra(
     api: &mut ters_industry_transport::ApiClient,
     token: [u8; 16],
     macchina: &Macchina,
@@ -564,19 +752,20 @@ async fn registra(
 }
 
 #[cfg(feature = "sim-usb")]
-async fn consenso(
+pub(crate) async fn consenso(
     api: &mut ters_industry_transport::ApiClient,
     token: [u8; 16],
     macchina: &Macchina,
     pending: &PendingConnectView,
-    accept: bool,
+    dato: Option<ConsentGrant>,
 ) -> Result<(), String> {
     use ters_industry_hwkey_client::HwKey;
     let nonce = challenge(api, token).await?;
     let cert = macchina.cert.to_bytes().map_err(|e| e.to_string())?;
     let mut ephemeral = [0u8; 32];
     random_bytes(&mut ephemeral).map_err(|e| e.to_string())?;
-    let grant = ConsentGrant::COMPLETE;
+    let accept = dato.is_some();
+    let grant = dato.unwrap_or(ConsentGrant::VIEW_ONLY);
     let mut fields = vec![
         if accept { "1".into() } else { "0".into() },
         hex(&pending.ephemeral),
@@ -610,379 +799,6 @@ async fn consenso(
         },
     )
     .await?;
-    Ok(())
-}
-
-#[cfg(feature = "sim-usb")]
-async fn tieni_chat(
-    channel: ters_industry_transport::SecureChannel<ters_industry_transport::RelayStream>,
-    stop: &AtomicBool,
-    usb: &Path,
-) -> Result<(), String> {
-    let (tx, mut rx) = mpsc::channel::<Outgoing>(32);
-    let (ev_tx, mut ev_rx) = mpsc::channel::<Event>(32);
-    let stop_chat = Arc::new(AtomicBool::new(false));
-    #[cfg(windows)]
-    {
-        let mut g = CHAT_IN.lock().unwrap_or_else(|e| e.into_inner());
-        *g = Some(tx.clone());
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = &tx;
-    }
-    let usb_p = usb.to_path_buf();
-    #[cfg(windows)]
-    collega_aiuto(tx.clone());
-    let sessione = run_session(
-        channel,
-        Some(Box::new(move || {
-            usb_p
-                .join(ters_industry_hwkey_client::sim_dir_name())
-                .join("key.cbor")
-                .is_file()
-        })),
-        &mut rx,
-        ev_tx,
-        ters_industry_transport::Flow::new(),
-    );
-    tokio::pin!(sessione);
-    loop {
-        tokio::select! {
-            motivo = &mut sessione => {
-                stop_chat.store(true, Ordering::SeqCst);
-                drop(tx);
-                return Err(format!("canale chiuso: {motivo:?}"));
-            }
-            ev = ev_rx.recv() => {
-                match ev {
-                    Some(Event::Chat(b)) => {
-                        if chat_verso_cliente(&b).is_ok() {
-                            #[cfg(windows)]
-                            scrivi_chat(&b);
-                        }
-                    }
-                    Some(Event::Input(b)) => {
-                        #[cfg(windows)]
-                        {
-                            let _ = inoltra_comando(&b);
-                        }
-                        #[cfg(not(windows))]
-                        {
-                            let _ = b;
-                        }
-                    }
-                    Some(Event::Ctrl(b)) => {
-                        if ters_industry_screen::ScreenCtrl::from_bytes(&b)
-                            == Some(ters_industry_screen::ScreenCtrl::Riavvio)
-                        {
-                            // Il servizio risponde con calma: su un filo a parte,
-                            // così schermo, chat e stop non si fermano.
-                            let tx = tx.clone();
-                            tokio::task::spawn_blocking(move || {
-                                let risposta = chiedi_riavvio_ora();
-                                let _ = tx.blocking_send(Outgoing::Ctrl(risposta.to_bytes()));
-                            });
-                        } else if ters_industry_screen::ScreenCtrl::from_bytes(&b)
-                            == Some(ters_industry_screen::ScreenCtrl::Sas)
-                        {
-                            let tx = tx.clone();
-                            tokio::task::spawn_blocking(move || {
-                                let risposta = chiedi_sas_ora();
-                                let _ = tx.blocking_send(Outgoing::Ctrl(risposta.to_bytes()));
-                            });
-                        }
-                    }
-                    Some(Event::Screen(_)) => {}
-                    Some(_) => {}
-                    None => {
-                        stop_chat.store(true, Ordering::SeqCst);
-                        return Ok(());
-                    }
-                }
-            }
-            _ = tokio::time::sleep(Duration::from_millis(200)) => {
-                let presente = usb
-                    .join(ters_industry_hwkey_client::sim_dir_name())
-                    .join("key.cbor")
-                    .is_file();
-                if stop.load(Ordering::Relaxed) || !presente {
-                    stop_chat.store(true, Ordering::SeqCst);
-                    return Err("stop o chiave tolta".into());
-                }
-            }
-        }
-    }
-}
-
-/// Messaggi del tecnico tenuti se la finestra del cliente non legge. Oltre si
-/// scartano: il tecnico non può riempire la memoria del PC.
-#[cfg(all(windows, feature = "sim-usb"))]
-const CHAT_IN_ATTESA: usize = 256;
-/// Comandi tenuti se l'aiuto non legge.
-#[cfg(all(windows, feature = "sim-usb"))]
-const COMANDI_IN_ATTESA: usize = 1024;
-#[cfg(all(windows, feature = "sim-usb"))]
-static CHAT_OUT: std::sync::Mutex<Option<std::sync::mpsc::SyncSender<Vec<u8>>>> =
-    std::sync::Mutex::new(None);
-#[cfg(all(windows, feature = "sim-usb"))]
-static CODICE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
-#[cfg(all(windows, feature = "sim-usb"))]
-static NOME: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
-#[cfg(all(windows, feature = "sim-usb"))]
-static PONTE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-#[cfg(all(windows, feature = "sim-usb"))]
-static CHAT_IN: std::sync::Mutex<Option<mpsc::Sender<Outgoing>>> = std::sync::Mutex::new(None);
-#[cfg(all(windows, feature = "sim-usb"))]
-static AIUTO_CMD: std::sync::Mutex<Option<std::sync::mpsc::SyncSender<Vec<u8>>>> =
-    std::sync::Mutex::new(None);
-
-/// Codice creato dalla rete, da mostrare al cliente sul tubo chat.
-pub fn pubblica_codice(code: &str) {
-    #[cfg(all(windows, feature = "sim-usb"))]
-    {
-        let mut g = CODICE.lock().unwrap_or_else(|e| e.into_inner());
-        *g = Some(code.to_string());
-    }
-    #[cfg(not(all(windows, feature = "sim-usb")))]
-    {
-        let _ = code;
-    }
-}
-
-/// Toglie codice e nome a fine assistenza.
-pub fn cancella_pubblicazioni() {
-    #[cfg(all(windows, feature = "sim-usb"))]
-    {
-        *CODICE.lock().unwrap_or_else(|e| e.into_inner()) = None;
-        *NOME.lock().unwrap_or_else(|e| e.into_inner()) = None;
-    }
-}
-
-/// Nome verificato del tecnico, sul tubo chat come tipo a parte.
-pub fn pubblica_nome(nome: &str) {
-    #[cfg(all(windows, feature = "sim-usb"))]
-    {
-        let mut g = NOME.lock().unwrap_or_else(|e| e.into_inner());
-        *g = Some(nome.to_string());
-    }
-    #[cfg(not(all(windows, feature = "sim-usb")))]
-    {
-        let _ = nome;
-    }
-}
-
-#[cfg(all(windows, feature = "sim-usb"))]
-fn avvia_ponte_chat(stop: &AtomicBool) {
-    if PONTE.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    let (chat_out_tx, chat_out_rx) = std::sync::mpsc::sync_channel::<Vec<u8>>(CHAT_IN_ATTESA);
-    {
-        let mut g = CHAT_OUT.lock().unwrap_or_else(|e| e.into_inner());
-        *g = Some(chat_out_tx);
-    }
-    let stop_c = Arc::new(AtomicBool::new(false));
-    let _ = stop;
-    std::thread::spawn(move || ponte_chat(chat_out_rx, stop_c));
-}
-
-#[cfg(all(windows, feature = "sim-usb"))]
-fn ponte_chat(rx_out: std::sync::mpsc::Receiver<Vec<u8>>, stop: Arc<AtomicBool>) {
-    while !stop.load(Ordering::SeqCst) {
-        let sddl = sddl_ferma().unwrap_or_else(|_| "D:(A;;GA;;;AU)".into());
-        let Ok(tubo) = crea_tubo_solo(&sddl, TUBO_CHAT) else {
-            std::thread::sleep(Duration::from_millis(200));
-            continue;
-        };
-        if tubo.accetta().is_err() {
-            continue;
-        }
-        // Codice e chat solo a chi è davanti al PC, non a un altro utente collegato.
-        if tubo.identita_cliente().ok() != Some(ters_industry_sessione_nt::Identita::Cliente)
-            || !tubo.cliente_alla_console()
-        {
-            tubo.disconnetti();
-            continue;
-        }
-        let mut codice_inviato = false;
-        let mut nome_inviato = false;
-        let mut assembla = ters_industry_sessione_nt::AssemblaTubo::default();
-        'cliente: loop {
-            if stop.load(Ordering::SeqCst) {
-                break;
-            }
-            if !codice_inviato
-                && let Some(code) = CODICE.lock().unwrap_or_else(|e| e.into_inner()).clone()
-                && scrivi_tipo(
-                    &tubo,
-                    ters_industry_sessione_nt::MSG_CODICE,
-                    code.as_bytes(),
-                )
-            {
-                codice_inviato = true;
-            }
-            if !nome_inviato
-                && let Some(nome) = NOME.lock().unwrap_or_else(|e| e.into_inner()).clone()
-                && scrivi_tipo(&tubo, ters_industry_sessione_nt::MSG_NOME, nome.as_bytes())
-            {
-                nome_inviato = true;
-            }
-            while let Ok(bytes) = rx_out.try_recv() {
-                if chat_verso_cliente(&bytes).is_ok() {
-                    let _ = scrivi_tipo(&tubo, ters_industry_sessione_nt::MSG_CHAT, &bytes);
-                }
-            }
-            match tubo.disponibili() {
-                Ok(0) => std::thread::sleep(Duration::from_millis(20)),
-                Ok(_) => {
-                    let mut buf = [0u8; 4096];
-                    match tubo.leggi(&mut buf) {
-                        Ok(0) | Err(_) => break,
-                        Ok(n) => {
-                            assembla.push(&buf[..n]);
-                            loop {
-                                match assembla.prossimo() {
-                                    Ok(Some((tipo, payload)))
-                                        if tipo == ters_industry_sessione_nt::MSG_CHAT
-                                            && chat_verso_cliente(&payload).is_ok() =>
-                                    {
-                                        if let Some(tx) = CHAT_IN
-                                            .lock()
-                                            .unwrap_or_else(|e| e.into_inner())
-                                            .as_ref()
-                                        {
-                                            let _ = tx.blocking_send(Outgoing::Chat(payload));
-                                        }
-                                    }
-                                    Ok(Some(_)) => {}
-                                    Ok(None) => break,
-                                    Err(_) => break 'cliente,
-                                }
-                            }
-                        }
-                    }
-                }
-                Err(_) => break,
-            }
-        }
-        tubo.disconnetti();
-    }
-}
-
-#[cfg(all(windows, feature = "sim-usb"))]
-fn scrivi_tipo(tubo: &ters_industry_sessione_nt::Tubo, tipo: u8, payload: &[u8]) -> bool {
-    match ters_industry_sessione_nt::incornicia_tubo(tipo, payload) {
-        Ok(frame) => tubo.scrivi(&frame).is_ok(),
-        Err(_) => false,
-    }
-}
-
-#[cfg(all(windows, feature = "sim-usb"))]
-fn scrivi_chat(bytes: &[u8]) {
-    let g = CHAT_OUT.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(tx) = g.as_ref() {
-        let _ = tx.try_send(bytes.to_vec());
-    }
-}
-
-#[cfg(all(windows, feature = "sim-usb"))]
-fn collega_aiuto(tx: mpsc::Sender<Outgoing>) {
-    std::thread::spawn(move || {
-        loop {
-            let tubo = ters_industry_sessione_nt::connetti_tubo(
-                ters_industry_sessione_nt::TUBO_AIUTO_WINLOGON,
-            )
-            .or_else(|_| {
-                ters_industry_sessione_nt::connetti_tubo(ters_industry_sessione_nt::TUBO_AIUTO)
-            });
-            match tubo {
-                Ok(tubo) => {
-                    let (cmd_tx, cmd_rx) =
-                        std::sync::mpsc::sync_channel::<Vec<u8>>(COMANDI_IN_ATTESA);
-                    {
-                        let mut g = AIUTO_CMD.lock().unwrap_or_else(|e| e.into_inner());
-                        *g = Some(cmd_tx);
-                    }
-                    ciclo_aiuto(tubo, tx.clone(), cmd_rx);
-                    let mut g = AIUTO_CMD.lock().unwrap_or_else(|e| e.into_inner());
-                    *g = None;
-                }
-                Err(_) => std::thread::sleep(Duration::from_millis(200)),
-            }
-        }
-    });
-}
-
-#[cfg(all(windows, feature = "sim-usb"))]
-fn ciclo_aiuto(
-    tubo: ters_industry_sessione_nt::Tubo,
-    tx: mpsc::Sender<Outgoing>,
-    cmd_rx: std::sync::mpsc::Receiver<Vec<u8>>,
-) {
-    let mut asm = ters_industry_sessione_nt::AssemblaTubo::aiuto();
-    loop {
-        loop {
-            match cmd_rx.try_recv() {
-                Ok(frame) if tubo.scrivi(&frame).is_err() => return,
-                Ok(_) => {}
-                Err(std::sync::mpsc::TryRecvError::Empty) => break,
-                Err(std::sync::mpsc::TryRecvError::Disconnected) => return,
-            }
-        }
-        match tubo.disponibili() {
-            Ok(n) if n > 0 => {
-                let mut buf = vec![0u8; 16 * 1024];
-                let Ok(k) = tubo.leggi(&mut buf) else {
-                    return;
-                };
-                if k == 0 {
-                    return;
-                }
-                asm.push(&buf[..k]);
-                loop {
-                    match asm.prossimo() {
-                        Ok(Some((tipo, payload)))
-                            if tipo == ters_industry_sessione_nt::MSG_SCHERMO =>
-                        {
-                            if tx.blocking_send(Outgoing::Screen(payload)).is_err() {
-                                return;
-                            }
-                        }
-                        Ok(Some(_)) => {}
-                        Ok(None) => break,
-                        Err(_) => return,
-                    }
-                }
-            }
-            Ok(_) => std::thread::sleep(Duration::from_millis(20)),
-            Err(_) => return,
-        }
-    }
-}
-
-#[cfg(all(windows, feature = "sim-usb"))]
-fn inoltra_comando(payload: &[u8]) -> Result<(), ()> {
-    if ters_industry_aiuto::comando_da_tubo(ters_industry_sessione_nt::MSG_COMANDO, payload)
-        .is_err()
-    {
-        return Err(());
-    }
-    let frame = ters_industry_sessione_nt::incornicia_aiuto(
-        ters_industry_sessione_nt::MSG_COMANDO,
-        payload,
-    )
-    .map_err(|_| ())?;
-    let mut g = AIUTO_CMD.lock().unwrap_or_else(|e| e.into_inner());
-    let Some(tx) = g.as_ref() else {
-        return Err(());
-    };
-    if tx.try_send(frame).is_err() {
-        // Perdere un rilascio lascerebbe un tasto premuto: si chiude il
-        // collegamento con l'aiuto, che rilascia tutto, e se ne apre un altro.
-        *g = None;
-        return Err(());
-    }
     Ok(())
 }
 
@@ -1056,9 +872,9 @@ fn chiedi_riavvio_ora() -> ters_industry_screen::ScreenCtrl {
 pub async fn attendi_e_collega(
     _cfg: &ConfigRete,
     stop: &AtomicBool,
-    _on_code: &(dyn Fn(&str) + Sync),
-    _attendi_consenso: &(dyn Fn(&str) -> bool + Sync),
+    coll: Collegamenti<'_>,
 ) -> Result<(), String> {
+    let _ = coll.consenti;
     let aperta = ters_industry_hwkey_client::ChiaveMacchina::apri(None);
     while !stop.load(Ordering::Relaxed) {
         tokio::time::sleep(Duration::from_millis(200)).await;

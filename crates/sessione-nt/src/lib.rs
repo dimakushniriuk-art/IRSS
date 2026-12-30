@@ -83,6 +83,59 @@ pub fn desktop_da_nome(nome: &str) -> DesktopInput {
     }
 }
 
+/// Argomento degli aiuti e di Consenti: solo vedere, niente mouse né tastiera.
+pub const SOLO_VISTA: &str = "--solo-vista";
+
+/// Risposta alla finestra Consenti.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Risposta {
+    /// Rifiuto, scadenza o clic non valido.
+    No,
+    /// Il tecnico può solo vedere lo schermo.
+    SoloVista,
+    /// Accesso completo.
+    Completo,
+}
+
+impl Risposta {
+    /// Codice di uscita del processo Consenti.
+    pub fn codice(self) -> u8 {
+        match self {
+            Risposta::Completo => 0,
+            Risposta::No => 1,
+            Risposta::SoloVista => 3,
+        }
+    }
+
+    /// Dal codice di uscita. Tutto ciò che non si conosce è un no. Con
+    /// `solo_vista` l'accesso completo non esiste.
+    pub fn da_codice(codice: u32, solo_vista: bool) -> Self {
+        match codice {
+            0 if !solo_vista => Risposta::Completo,
+            3 => Risposta::SoloVista,
+            _ => Risposta::No,
+        }
+    }
+
+    /// Testo sul tubo dei comandi.
+    pub fn testo(self) -> &'static str {
+        match self {
+            Risposta::Completo => "SI",
+            Risposta::SoloVista => "VEDE",
+            Risposta::No => "NO",
+        }
+    }
+
+    /// Dal testo sul tubo dei comandi.
+    pub fn da_testo(b: &[u8]) -> Self {
+        match b {
+            b"SI" => Risposta::Completo,
+            b"VEDE" => Risposta::SoloVista,
+            _ => Risposta::No,
+        }
+    }
+}
+
 /// Attesa predefinita della finestra Consenti, in secondi.
 pub const CONSENTI_SECS_PREDEFINITO: u64 = 120;
 /// Minimo e massimo di `consenti-secs`.
@@ -192,10 +245,22 @@ pub const MSG_CHAT: u8 = 3;
 pub const MSG_SCHERMO: u8 = 4;
 /// Tipo: comando mouse o tastiera verso l'aiuto.
 pub const MSG_COMANDO: u8 = 5;
+/// Tipo: la rete ha posto per un'immagine (1 byte: intera sì/no, 4 byte: bit al secondo).
+pub const MSG_VAI: u8 = 6;
+/// Tipo: schermo scelto dal tecnico (4 byte).
+pub const MSG_SCEGLI: u8 = 7;
+/// Tipo: alzare tasti e pulsanti rimasti premuti.
+pub const MSG_LASCIA: u8 = 8;
+/// Tipo: elenco degli schermi, dall'aiuto.
+pub const MSG_MONITOR: u8 = 9;
+/// Tipo: l'immagine chiesta è finita, anche se non c'era nulla di nuovo.
+pub const MSG_FATTO: u8 = 10;
+/// Tipo: voce della sessione tra rete e programma del cliente.
+pub const MSG_CANALE: u8 = 11;
 /// Massimo del corpo (tipo + dati) sul tubo a byte.
 pub const TUBO_MSG_MAX: usize = 16 * 1024;
 /// Massimo di un messaggio schermo o comando sul tubo dell'aiuto.
-pub const AIUTO_MSG_MAX: usize = 512 * 1024;
+pub const AIUTO_MSG_MAX: usize = (4 << 20) + 64;
 
 /// Mette lunghezza, tipo e dati. Il tubo può unire o spezzare i byte.
 pub fn incornicia_tubo(tipo: u8, payload: &[u8]) -> Result<Vec<u8>, &'static str> {
@@ -387,6 +452,17 @@ pub fn installazione_ammessa(_exe: &std::path::Path) -> Result<(), NtError> {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn risposta_di_consenti() {
+        for r in [Risposta::No, Risposta::SoloVista, Risposta::Completo] {
+            assert_eq!(Risposta::da_codice(u32::from(r.codice()), false), r);
+            assert_eq!(Risposta::da_testo(r.testo().as_bytes()), r);
+        }
+        assert_eq!(Risposta::da_codice(0, true), Risposta::No);
+        assert_eq!(Risposta::da_codice(0xC000_0005, false), Risposta::No);
+        assert_eq!(Risposta::da_testo(b""), Risposta::No);
+    }
 
     #[test]
     fn sas_politica() {

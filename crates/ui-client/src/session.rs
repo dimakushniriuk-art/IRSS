@@ -15,6 +15,7 @@ use ters_industry_chat::{ChatWire, Side};
 use ters_industry_input::{Injector, InputEvent, InputGate, LogInjector};
 use ters_industry_proto::Profile;
 use ters_industry_screen::{Encoder, FrameSource, ScreenCtrl, SyntheticSource};
+use ters_industry_transport::tubo::{Presa, Voce};
 use ters_industry_transport::{
     CloseReason, Event, Outgoing, SecureChannel, run_session, while_disconnected,
 };
@@ -641,6 +642,26 @@ fn open_injector(mode: ScreenMode) -> Result<Box<dyn Injector>, String> {
     Ok(Box::new(LogInjector))
 }
 
+/// Il servizio non dice quale tasto è stato premuto: manda un evento vuoto. Qui
+/// vale come una rotella ferma, che segna chi sta usando il PC e non fa nulla.
+fn mosso_o_tasto(b: Vec<u8>) -> Vec<u8> {
+    if b.is_empty() {
+        InputEvent::Wheel { dy: 0 }.to_bytes()
+    } else {
+        b
+    }
+}
+
+/// Col servizio mouse e tastiera li muove l'aiuto. Qui si tiene solo il conto
+/// di quando il tecnico li usa.
+struct NessunComando;
+
+impl Injector for NessunComando {
+    fn inject(&mut self, _ev: &InputEvent) -> Result<(), ters_industry_input::InputError> {
+        Ok(())
+    }
+}
+
 /// Richieste dell'utente (dalla finestra o dal terminale).
 #[derive(Debug)]
 pub enum UserCmd {
@@ -710,9 +731,42 @@ pub struct Front {
     pub grant: Option<ters_industry_proto::ConsentGrant>,
 }
 
+/// Da dove passa la sessione.
+pub enum Canale {
+    /// Canale cifrato aperto da questo programma.
+    Diretto(Box<SecureChannel<ters_industry_transport::RelayStream>>),
+    /// Servizio di Windows: canale, chiave, schermo e comandi li tiene lui.
+    /// Qui restano chat, file, REC e rapporto.
+    Servizio(Box<Presa>),
+}
+
+#[cfg(test)]
+impl Canale {
+    /// Il canale cifrato, per le prove che lo usano da sole.
+    #[allow(clippy::panic)]
+    pub fn diretto(self) -> SecureChannel<ters_industry_transport::RelayStream> {
+        match self {
+            Canale::Diretto(c) => *c,
+            Canale::Servizio(_) => panic!("atteso un canale diretto"),
+        }
+    }
+}
+
+impl From<SecureChannel<ters_industry_transport::RelayStream>> for Canale {
+    fn from(c: SecureChannel<ters_industry_transport::RelayStream>) -> Self {
+        Canale::Diretto(Box::new(c))
+    }
+}
+
+impl From<Presa> for Canale {
+    fn from(p: Presa) -> Self {
+        Canale::Servizio(Box::new(p))
+    }
+}
+
 /// Fa girare la sessione finché si chiude.
 pub async fn machine_session(
-    channel: SecureChannel<ters_industry_transport::RelayStream>,
+    channel: impl Into<Canale>,
     presence: Box<dyn FnMut() -> bool + Send>,
     profile: Profile,
     mode: ScreenMode,
@@ -721,7 +775,14 @@ pub async fn machine_session(
     front: Front,
 ) -> CloseReason {
     machine_session_inner(
-        channel, presence, profile, mode, files_dir, lang, front, None,
+        channel.into(),
+        presence,
+        profile,
+        mode,
+        files_dir,
+        lang,
+        front,
+        None,
     )
     .await
 }
@@ -729,7 +790,7 @@ pub async fn machine_session(
 /// Come [`machine_session`], con riconnessione sulla sessione già accettata.
 #[allow(clippy::too_many_arguments)]
 pub async fn machine_session_rejoin(
-    channel: SecureChannel<ters_industry_transport::RelayStream>,
+    channel: impl Into<Canale>,
     presence: Box<dyn FnMut() -> bool + Send>,
     profile: Profile,
     mode: ScreenMode,
@@ -739,7 +800,7 @@ pub async fn machine_session_rejoin(
     rejoin: Rejoin,
 ) -> CloseReason {
     machine_session_inner(
-        channel,
+        channel.into(),
         presence,
         profile,
         mode,
@@ -753,7 +814,7 @@ pub async fn machine_session_rejoin(
 
 #[allow(clippy::too_many_arguments)]
 async fn machine_session_inner(
-    mut channel: SecureChannel<ters_industry_transport::RelayStream>,
+    channel: Canale,
     presence: Box<dyn FnMut() -> bool + Send>,
     profile: Profile,
     mode: ScreenMode,
@@ -769,6 +830,27 @@ async fn machine_session_inner(
     if let Some(r) = rejoin.as_ref() {
         hub.set_host(r.session_id);
     }
+    // Col servizio il filtro vero sta nella rete: ogni cambio va detto a lui.
+    let al_servizio = match &channel {
+        Canale::Servizio(p) => {
+            hub.set_host(p.tecnico.sessione);
+            Some(p.uscita().clone())
+        }
+        Canale::Diretto(_) => None,
+    };
+    let servizio = al_servizio.is_some();
+    let nome_primo = match (&channel, rejoin.as_ref()) {
+        (Canale::Servizio(p), _) => p.tecnico.nome.clone(),
+        (_, Some(r)) => r.expect_subject.clone(),
+        _ => String::new(),
+    };
+    // Canale diretto in uso, o quello nuovo dopo una ripresa.
+    let (mut diretto, mut presa) = match channel {
+        Canale::Diretto(c) => (Some(*c), None),
+        Canale::Servizio(p) => (None, Some(p)),
+    };
+    // Lo schermo lo manda l'aiuto: qui non c'è una prima immagine da aspettare.
+    hub.frame_ready().store(servizio, Ordering::Relaxed);
     ters_industry_input::arm_operator_stop(std::time::Duration::from_millis(
         ters_industry_input::hold_ms(),
     ));
@@ -978,6 +1060,9 @@ async fn machine_session_inner(
         let in_tx = in_tx.clone();
         let frame_ready = hub.frame_ready();
         std::thread::spawn(move || {
+            if servizio {
+                return;
+            }
             let mut source = match open_source(mode) {
                 Ok(s) => s,
                 Err(e) => {
@@ -1055,7 +1140,12 @@ async fn machine_session_inner(
             // Mouse e tastiera partono accesi solo se il consenso li ha concessi.
             let (mouse, keyboard) = grant.devices();
             let mut gate = InputGate::granted(profile, mouse, keyboard);
-            let mut inj = match open_injector(mode) {
+            let aperto = if servizio {
+                Ok(Box::new(NessunComando) as Box<dyn Injector>)
+            } else {
+                open_injector(mode)
+            };
+            let mut inj = match aperto {
                 Ok(i) => i,
                 Err(e) => {
                     eprintln!("Mouse and keyboard not available: {e}");
@@ -1077,6 +1167,9 @@ async fn machine_session_inner(
                 let (who, bytes) = match msg {
                     InputMsg::Event { who, bytes } => (who, bytes),
                     InputMsg::Control(on) => {
+                        if let Some(u) = &al_servizio {
+                            u.subito(&Voce::Comandi(on));
+                        }
                         for ev in gate.set_enabled(on).unwrap_or_default() {
                             let _ = inj.inject(&ev);
                         }
@@ -1135,9 +1228,7 @@ async fn machine_session_inner(
         let reset_enc = reset_enc.clone();
         let apply_session = apply_session.clone();
         let show = front.show.clone();
-        let host = rejoin
-            .as_ref()
-            .map_or_else(String::new, |r| r.expect_subject.clone());
+        let host = nome_primo;
         tokio::spawn(async move {
             while let Some(ev) = ev_rx.recv().await {
                 match ev {
@@ -1147,7 +1238,7 @@ async fn machine_session_inner(
                         }
                     }
                     Event::File(b) => link.file_in(b),
-                    Event::Input(b) => hub.input_event(None, b),
+                    Event::Input(b) => hub.input_event(None, mosso_o_tasto(b)),
                     Event::Ctrl(b) => {
                         if b == b"need-full" {
                             reset_enc.store(true, Ordering::Relaxed);
@@ -1237,14 +1328,24 @@ async fn machine_session_inner(
     let mut out_rx = out_rx;
     let reason = loop {
         let p = presence.clone();
-        let reason = tokio::select! {
-            r = run_session(
+        let sessione = async {
+            if let Some(presa) = presa.as_mut() {
+                return presa.sessione(&mut out_rx, &ev_tx).await;
+            }
+            let Some(channel) = diretto.take() else {
+                return CloseReason::Error("no channel".into());
+            };
+            run_session(
                 channel,
                 Some(Box::new(move || p.lock().map(|mut f| f()).unwrap_or(false))),
                 &mut out_rx,
                 ev_tx.clone(),
                 flow.clone(),
-            ) => r,
+            )
+            .await
+        };
+        let reason = tokio::select! {
+            r = sessione => r,
             // Il canale saluta da sé; se è fermo non si aspetta oltre.
             r = cut(cut_rx.clone(), CUT_GRACE) => r,
         };
@@ -1281,9 +1382,9 @@ async fn machine_session_inner(
             }
             break reason;
         }
-        let Some(r) = rejoin.as_ref() else {
+        if rejoin.is_none() && !servizio {
             break reason;
-        };
+        }
         link.lost();
         reset_enc.store(true, Ordering::Relaxed);
         hub.clear_frame();
@@ -1291,8 +1392,15 @@ async fn machine_session_inner(
             "Network lost: reconnecting to the same session…".into(),
         ));
         // Intanto la coda si svuota: gli invitati continuano a vedere.
+        let rientro = async {
+            match (presa.as_mut(), rejoin.as_ref()) {
+                (Some(p), _) => p.ripresa().await.map(|()| None),
+                (None, Some(r)) => try_rejoin(r).await.map(Some),
+                (None, None) => Err(String::new()),
+            }
+        };
         let again = tokio::select! {
-            r = while_disconnected(&mut out_rx, &flow, try_rejoin(r)) => r,
+            r = while_disconnected(&mut out_rx, &flow, rientro) => r,
             why = cut(cut_rx.clone(), std::time::Duration::ZERO) => break why,
         };
         let (again, held) = match again {
@@ -1302,7 +1410,10 @@ async fn machine_session_inner(
         match again {
             Ok(ch) => {
                 (front.show)(ters_industry_ui_common::Line::System("Reconnected.".into()));
-                channel = ch;
+                diretto = ch;
+                if servizio {
+                    hub.frame_ready().store(true, Ordering::Relaxed);
+                }
                 // Conferma e consenso forse persi nella caduta.
                 let state = ChatWire::Control {
                     enabled: enabled.load(Ordering::Relaxed),
@@ -1362,6 +1473,9 @@ async fn machine_session_inner(
         link.finish();
     });
     let tell = async {
+        if let Some(p) = &presa {
+            p.uscita().subito(&Voce::Basta);
+        }
         if let Some(r) = &rejoin {
             let _ = tokio::time::timeout(BROKER_CLOSE, close_on_broker(r)).await;
         }
@@ -1449,7 +1563,7 @@ async fn try_rejoin(
 /// Sessione di un tecnico invitato: stesso schermo, mouse e tastiera solo se ha
 /// il comando. Finisce quando il cliente o il centralino lo tolgono.
 pub async fn guest_session(
-    channel: SecureChannel<ters_industry_transport::RelayStream>,
+    channel: impl Into<Canale>,
     hub: GuestHub,
     session_id: [u8; 16],
     name: String,
@@ -1491,7 +1605,7 @@ pub async fn guest_session(
     let events = tokio::spawn(async move {
         while let Some(ev) = ev_rx.recv().await {
             match ev {
-                Event::Input(b) => hub_ev.input_event(Some(session_id), b),
+                Event::Input(b) => hub_ev.input_event(Some(session_id), mosso_o_tasto(b)),
                 Event::Chat(b) => {
                     if let Some(copy) = link_ev.guest_in(session_id, &b) {
                         hub_ev.fanout_except(Some(session_id), &copy);
@@ -1512,8 +1626,17 @@ pub async fn guest_session(
             }
         }
     });
+    let sessione = async {
+        match channel.into() {
+            Canale::Diretto(c) => {
+                let flow = ters_industry_transport::Flow::new();
+                run_session(*c, None, &mut out_rx, ev_tx, flow).await
+            }
+            Canale::Servizio(mut p) => p.sessione(&mut out_rx, &ev_tx).await,
+        }
+    };
     let reason = tokio::select! {
-        r = run_session(channel, None, &mut out_rx, ev_tx, ters_industry_transport::Flow::new()) => r,
+        r = sessione => r,
         () = async {
             stop.notified().await;
             tokio::time::sleep(CUT_GRACE).await;

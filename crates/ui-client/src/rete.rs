@@ -211,10 +211,12 @@ impl Code {
 
 /// Sessione accettata e canale cifrato verificato.
 pub struct Started {
-    /// Canale.
-    pub channel: Channel,
-    /// Collegamento al centralino (serve ancora per il registro).
-    pub client: RelayClient,
+    /// Canale, o la presa sul servizio di Windows.
+    pub channel: crate::session::Canale,
+    /// Collegamento al centralino. `None`: lo tiene il servizio.
+    pub client: Option<RelayClient>,
+    /// Colleghi e inviti dal servizio, se c'è.
+    pub servizio: Option<mpsc::UnboundedReceiver<crate::servizio::DalServizio>>,
     /// Nome verificato del tecnico.
     pub technician: String,
     /// Ruolo o azienda del tecnico.
@@ -350,8 +352,9 @@ pub async fn wait_for_technician(
                 send(Update::Session(Box::new(Started {
                     technician: channel.peer.subject.clone(),
                     technician_org: channel.peer.organization.clone(),
-                    channel: *channel,
-                    client,
+                    channel: crate::session::Canale::Diretto(channel),
+                    client: Some(client),
+                    servizio: None,
                     profile,
                     session_id,
                     token,
@@ -700,21 +703,7 @@ async fn party_round(
     if let ApiResponse::Party(party) =
         call(api, &ApiRequest::ListParty { token, session_id }).await?
     {
-        let names: Vec<String> = party
-            .participants
-            .iter()
-            .map(|x| party.label(&x.session_id))
-            .collect();
-        let tx = ters_industry_ui_common::testi::ui(&p.ui_lang);
-        let line = ters_industry_ui_common::testi::f2(
-            tx.partecipanti_comando,
-            names.join(", "),
-            party
-                .responsible
-                .map(|r| party.label(&r))
-                .filter(|n| !n.is_empty())
-                .unwrap_or_else(|| tx.nessuno.into()),
-        );
+        let line = riga_partecipanti(&party, &p.ui_lang);
         let open = p.hub.sync(&party);
         let listed_orgs: std::collections::HashMap<[u8; 16], String> = party
             .participants
@@ -748,6 +737,25 @@ async fn party_round(
         s.repaint();
     }
     Ok(())
+}
+
+/// Riga della chat con chi partecipa e chi è il responsabile.
+pub fn riga_partecipanti(party: &ters_industry_proto::PartyView, ui_lang: &str) -> String {
+    let names: Vec<String> = party
+        .participants
+        .iter()
+        .map(|x| party.label(&x.session_id))
+        .collect();
+    let tx = ters_industry_ui_common::testi::ui(ui_lang);
+    ters_industry_ui_common::testi::f2(
+        tx.partecipanti_comando,
+        names.join(", "),
+        party
+            .responsible
+            .map(|r| party.label(&r))
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| tx.nessuno.into()),
+    )
 }
 
 /// Apre il canale di un invitato in un compito a parte: chi non si presenta non
@@ -828,7 +836,6 @@ pub async fn finish_log(
     log: Option<ters_industry_proto::SessionLog>,
     id: &MachineIdentity,
     audit_key: Option<&Path>,
-    client: &RelayClient,
     logs_dir: &Path,
 ) -> Vec<String> {
     let mut msgs = Vec::new();
@@ -853,7 +860,6 @@ pub async fn finish_log(
         ),
         Err(e) => msgs.push(format!("Session log not saved: {e}")),
     }
-    let _ = (client, audit);
     msgs
 }
 

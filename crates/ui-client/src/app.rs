@@ -90,8 +90,6 @@ enum Msg {
     Started(Box<rete::Started>),
     Fail(String),
     Notes(Vec<String>),
-    /// Coda comandi della sessione sul percorso servizio.
-    ServizioCmds(mpsc::Sender<crate::session::UserCmd>),
 }
 
 /// Richiesta del tecnico in attesa della risposta del cliente.
@@ -176,8 +174,6 @@ pub struct ClientApp {
     ui_lang: String,
     /// Tenuto da ogni sessione finché il suo registro non è salvato.
     busy: Arc<()>,
-    /// Comandi verso il tubo chat del servizio, se quel percorso è attivo.
-    servizio_cmds: Option<mpsc::Sender<crate::session::UserCmd>>,
     /// Ultimo aggiornamento riuscito dell'elenco bloccati.
     last_crl: Instant,
     /// Da quando l'elenco non si aggiorna, se il ricarico è fallito.
@@ -233,7 +229,6 @@ impl ClientApp {
             identity: None,
             open: None,
             last_scan: Instant::now() - Duration::from_secs(10),
-            servizio_cmds: None,
             last_crl: Instant::now(),
             crl_stale_since: None,
         };
@@ -476,28 +471,51 @@ impl ClientApp {
                 }) as Box<dyn Fn(WindowUpdate) + Send + Sync>
             };
             if crate::servizio::percorso_servizio() {
-                let send_ref = send;
-                let stop_b = stop_task.clone();
-                let (cmd_tx, mut cmd_rx) = mpsc::channel(64);
-                let _ = tx.send(Msg::ServizioCmds(cmd_tx));
-                let esito = tokio::task::spawn_blocking(move || {
-                    crate::servizio::attendi_codice_e_chat(&stop_b, &*send_ref, &mut cmd_rx)
-                })
-                .await
-                .unwrap_or_else(|e| Err(e.to_string()));
-                match esito {
-                    Ok(()) => {
-                        let _ = tx.send(Msg::Win(WindowUpdate::Closed("Session ended.".into())));
+                let aperta = {
+                    let tx = tx.clone();
+                    let ctx = ctx.clone();
+                    move |a: crate::servizio::Aperta| {
+                        let t = a.presa.tecnico.clone();
+                        let _ = tx.send(Msg::Started(Box::new(rete::Started {
+                            technician: t.nome,
+                            technician_org: t.azienda,
+                            channel: a.presa.into(),
+                            client: None,
+                            servizio: Some(a.novita),
+                            profile: t.consenso.profile(),
+                            session_id: t.sessione,
+                            token: [0; 16],
+                            offset: 0,
+                            grant: t.consenso,
+                        })));
+                        ctx.request_repaint();
                     }
-                    Err(e) if e.contains("key removed") => {
-                        let _ = tx.send(Msg::Win(WindowUpdate::KeyRemoved));
-                    }
-                    Err(e) if e == "stopped" => {}
-                    Err(e) => {
-                        let _ = tx.send(Msg::Fail(e));
+                };
+                while !stop_task.load(Ordering::Relaxed) {
+                    let s = stop_task.clone();
+                    let linea =
+                        tokio::task::spawn_blocking(move || crate::servizio::collega(&s)).await;
+                    let esito = match linea.unwrap_or_else(|e| Err(e.to_string())) {
+                        Ok(l) => {
+                            crate::servizio::segui(l, &stop_task, &new_code_task, &*send, &aperta)
+                                .await
+                        }
+                        Err(e) => Err(e),
+                    };
+                    match esito {
+                        // La sessione mostra da sé com'è finita.
+                        Ok(()) => return,
+                        Err(e) if e == "stopped" => return,
+                        Err(e) if e.contains("key removed") => {
+                            send(WindowUpdate::KeyRemoved);
+                            return;
+                        }
+                        Err(e) => {
+                            send(WindowUpdate::Offline(e));
+                            tokio::time::sleep(Duration::from_secs(2)).await;
+                        }
                     }
                 }
-                ctx.request_repaint();
                 return;
             }
             match collega::wait_for_window(
@@ -559,7 +577,6 @@ impl ClientApp {
                         self.start_session(*s);
                     }
                 }
-                Msg::ServizioCmds(tx) => self.servizio_cmds = Some(tx),
                 Msg::Win(WindowUpdate::KeyRemoved) => {
                     self.identity = None;
                     self.open = None;
@@ -570,14 +587,6 @@ impl ClientApp {
                         w.notice = Some(e);
                     } else if let Phase::Session(v) = &mut self.phase {
                         v.mostra_chiusura(e);
-                    }
-                }
-                Msg::Win(WindowUpdate::Sessione { technician }) => {
-                    self.start_session_servizio(technician);
-                }
-                Msg::Win(WindowUpdate::ChatLine(t)) => {
-                    if let Phase::Session(v) = &self.phase {
-                        v.push_chat(t);
                     }
                 }
                 Msg::Win(WindowUpdate::Closed(m)) => {
@@ -656,10 +665,7 @@ impl ClientApp {
                                 r.opening = step;
                             }
                         }
-                        WindowUpdate::Closed(_)
-                        | WindowUpdate::KeyRemoved
-                        | WindowUpdate::Sessione { .. }
-                        | WindowUpdate::ChatLine(_) => {}
+                        WindowUpdate::Closed(_) | WindowUpdate::KeyRemoved => {}
                     }
                 }
                 Msg::Notes(n) => {
@@ -669,35 +675,6 @@ impl ClientApp {
                 }
             }
         }
-    }
-
-    /// Sessione sul percorso servizio: chat, nome del tecnico, End. Schermo spento.
-    fn start_session_servizio(&mut self, technician: String) {
-        let Some(cmds) = self.servizio_cmds.clone() else {
-            return;
-        };
-        let machine = self
-            .identity
-            .as_ref()
-            .map(|i| i.machine.clone())
-            .unwrap_or_default();
-        let shared = Arc::new(Mutex::new(ClientShared {
-            ctx: Some(self.ctx.clone()),
-            ..Default::default()
-        }));
-        let info = SessionInfo {
-            technician,
-            technician_org: String::new(),
-            machine,
-            profile: ters_industry_proto::Profile {
-                view: false,
-                control: false,
-                files: false,
-            },
-        };
-        let mut view = SessionView::new(shared, cmds, info, &self.ui_lang);
-        view.offer_new = true;
-        self.phase = Phase::Session(Box::new(view));
     }
 
     /// Sessione accettata: schermo, mouse e tastiera (bloccati), chat e file.
@@ -758,6 +735,7 @@ impl ClientApp {
         let rete::Started {
             channel,
             client,
+            servizio,
             profile,
             session_id,
             token,
@@ -788,12 +766,24 @@ impl ClientApp {
         if let Ok(mut s) = shared.lock() {
             s.hub = Some(hub.clone());
         }
-        if let (Some(net_inv), Some(open)) = (net.clone(), self.open.clone()) {
+        if let (Some(novita), crate::session::Canale::Servizio(p)) = (servizio, &channel) {
+            self.rt.spawn(crate::servizio::segui_colleghi(
+                novita,
+                p.uscita().clone(),
+                hub.clone(),
+                self.ui_lang.clone(),
+                shared.clone(),
+                rec.clone(),
+            ));
+        }
+        if let (Some(net_inv), Some(open), Some(client)) =
+            (net.clone(), self.open.clone(), client.clone())
+        {
             self.rt.spawn(collega::watch_invites(
                 collega::InviteLink {
                     net: net_inv,
                     open,
-                    client: client.clone(),
+                    client,
                     token,
                     grant,
                     offset,
@@ -802,12 +792,12 @@ impl ClientApp {
                 shared.clone(),
             ));
         }
-        if let Some(net) = net.clone() {
+        if let (Some(net), Some(client)) = (net.clone(), client.clone()) {
             self.rt.spawn(rete::watch_party(
                 rete::PartyLink {
                     net,
                     id: id.clone(),
-                    client: client.clone(),
+                    client,
                     token,
                     session_id,
                     offset,
@@ -829,18 +819,21 @@ impl ClientApp {
         let busy = self.busy.clone();
         let session_shared = shared.clone();
         self.rt.spawn(async move {
-            let rejoin = net.map(|n| crate::session::Rejoin {
-                client: client.clone(),
-                token,
-                session_id,
-                anchor: n.anchor,
-                next_anchor: n.next_anchor,
-                crl: n.crl.snapshot(),
-                cert: id.cert.clone(),
-                signer: id.clone() as Arc<dyn ters_industry_core_crypto::Signer + Send + Sync>,
-                expect_subject: technician.clone(),
-                offset,
-            });
+            // Col servizio il rientro lo fa la rete.
+            let rejoin = net
+                .zip(client.clone())
+                .map(|(n, client)| crate::session::Rejoin {
+                    client,
+                    token,
+                    session_id,
+                    anchor: n.anchor,
+                    next_anchor: n.next_anchor,
+                    crl: n.crl.snapshot(),
+                    cert: id.cert.clone(),
+                    signer: id.clone() as Arc<dyn ters_industry_core_crypto::Signer + Send + Sync>,
+                    expect_subject: technician.clone(),
+                    offset,
+                });
             let session_ui = {
                 let sh = shared.clone();
                 Some(Arc::new(move |st| {
@@ -880,11 +873,12 @@ impl ClientApp {
                 rec.finish(&reason.to_string()),
                 &id,
                 audit.as_deref(),
-                &client,
                 &logs_dir,
             )
             .await;
-            client.shutdown().await;
+            if let Some(c) = client {
+                c.shutdown().await;
+            }
             drop(busy);
             let _ = tx.send(Msg::Notes(notes));
             ctx.request_repaint();
@@ -1135,21 +1129,6 @@ impl ClientApp {
             if let Some(n) = &w.notice {
                 ui.add_space(6.0);
                 ui.label(RichText::new(window_text(t, n)).color(theme::ACCENT_TEXT()));
-            }
-            if crate::servizio::percorso_servizio() {
-                ui.add_space(8.0);
-                let annulla = ui.add(
-                    egui::Button::new(bold(t.annulla, 16.0)).min_size(egui::vec2(140.0, 36.0)),
-                );
-                if ters_industry_input::local_activation(
-                    annulla.clicked(),
-                    annulla.clicked_by(egui::PointerButton::Primary),
-                ) {
-                    if let Err(e) = crate::servizio::ferma_se_pronto() {
-                        w.notice = Some(format!("Ferma: {e}"));
-                    }
-                    w.stop.store(true, Ordering::Relaxed);
-                }
             }
             ui.add_space(8.0);
             art::icon(ui, Icon::Key, 18.0, theme::MUTED()).on_hover_text(t.togli_chiave);

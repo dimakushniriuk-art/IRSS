@@ -1,6 +1,6 @@
 //! Finestra Consenti e avvio ad alta integrità. Ogni `unsafe` ha SAFETY.
 
-use super::NtError;
+use super::{NtError, Risposta, SOLO_VISTA};
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
@@ -43,8 +43,8 @@ fn wide(s: &str) -> Vec<u16> {
 /// Esito del clic sulla finestra Consenti, letto da Windows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EsitoClick {
-    /// Allow premuto.
-    pub allow: bool,
+    /// Pulsante premuto.
+    pub risposta: Risposta,
     /// Clic marcato iniettato dal hook.
     pub iniettato: bool,
     /// Tocco o penna, dall'extra del messaggio.
@@ -166,12 +166,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             let id = (wparam.0 & 0xFFFF) as i32;
             let presto =
                 adesso_ms().saturating_sub(COMPARSA.load(Ordering::SeqCst)) < ATTESA_CLIC_MS;
-            if id == 2 || (id == 1 && !presto) {
+            if id == 2 || ((id == 1 || id == 3) && !presto) {
                 let (iniettato, tocco) = origine_del_messaggio();
                 INIETTATO.store(iniettato, Ordering::SeqCst);
                 TOCCO.store(tocco, Ordering::SeqCst);
-                // Un Allow non hardware si tratta come rifiuto.
-                let scelta = if id == 1 && iniettato { 2 } else { id };
+                // Un sì non hardware si tratta come rifiuto.
+                let scelta = if iniettato { 2 } else { id };
                 SCELTA.store(scelta, Ordering::SeqCst);
                 // SAFETY: hwnd della finestra Consenti.
                 unsafe {
@@ -193,10 +193,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
 }
 
 /// Mostra Consenti nella sessione corrente. Il nome è quello del certificato.
-pub fn mostra_consenti(nome: &str) -> Result<EsitoClick, NtError> {
+/// Con `solo_vista` il tecnico ha chiesto solo di vedere: il pulsante
+/// dell'accesso completo non c'è.
+pub fn mostra_consenti(nome: &str, solo_vista: bool) -> Result<EsitoClick, NtError> {
     if !integrita_corrente_alta()? {
         return Ok(EsitoClick {
-            allow: false,
+            risposta: Risposta::No,
             iniettato: false,
             tocco: false,
         });
@@ -208,11 +210,23 @@ pub fn mostra_consenti(nome: &str) -> Result<EsitoClick, NtError> {
     let title = wide("TERS Industry");
     // Un nome molto lungo non deve spingere i pulsanti fuori vista.
     let chi: String = nome.chars().filter(|c| !c.is_control()).take(120).collect();
-    let testo = wide(&format!(
-        "Consentire l'accesso completo a questo PC?\r\nAllow complete access to this PC?\r\n\r\n{chi}"
-    ));
-    let allow = wide("Consenti / Allow");
-    let deny = wide("Rifiuta / Deny");
+    let testo = wide(&if solo_vista {
+        format!(
+            "Un tecnico chiede di vedere questo schermo.\r\nA technician asks to see this screen.\r\n\r\n{chi}"
+        )
+    } else {
+        format!(
+            "Un tecnico chiede di usare questo PC: schermo, mouse, tastiera e file.\r\nA technician asks to use this PC: screen, mouse, keyboard and files.\r\n\r\n{chi}"
+        )
+    });
+    // Pulsanti da sinistra. Il numero è quello letto in `wndproc`.
+    let mut pulsanti = vec![
+        (3usize, wide("Solo vedere / View only")),
+        (2, wide("Rifiuta / Deny")),
+    ];
+    if !solo_vista {
+        pulsanti.insert(0, (1, wide("Consenti tutto / Allow all")));
+    }
     // SAFETY: GetModuleHandleW(None) restituisce il modulo corrente.
     let inst = unsafe { GetModuleHandleW(None) }.map_err(|e| NtError::Windows(e.to_string()))?;
     let wc = WNDCLASSW {
@@ -247,7 +261,7 @@ pub fn mostra_consenti(nome: &str) -> Result<EsitoClick, NtError> {
             WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
             200,
             200,
-            560,
+            592,
             260,
             None,
             None,
@@ -266,45 +280,33 @@ pub fn mostra_consenti(nome: &str) -> Result<EsitoClick, NtError> {
             WS_CHILD | WS_VISIBLE | WINDOW_STYLE(0x80),
             16,
             16,
-            512,
+            544,
             120,
             Some(hwnd),
             None,
             Some(inst.into()),
             None,
         );
-        let _ = CreateWindowExW(
-            WINDOW_EX_STYLE::default(),
-            PCWSTR(wide("BUTTON").as_ptr()),
-            PCWSTR(allow.as_ptr()),
-            WS_CHILD | WS_VISIBLE,
-            16,
-            156,
-            248,
-            48,
-            Some(hwnd),
-            Some(HMENU(std::ptr::without_provenance_mut(1))),
-            Some(inst.into()),
-            None,
-        );
-        let _ = CreateWindowExW(
-            WINDOW_EX_STYLE::default(),
-            PCWSTR(wide("BUTTON").as_ptr()),
-            PCWSTR(deny.as_ptr()),
-            WS_CHILD | WS_VISIBLE,
-            280,
-            156,
-            248,
-            48,
-            Some(hwnd),
-            Some(HMENU(std::ptr::without_provenance_mut(2))),
-            Some(inst.into()),
-            None,
-        );
+        let largo = (544 - 16 * (pulsanti.len() as i32 - 1)) / pulsanti.len() as i32;
+        for (n, (id, testo)) in pulsanti.iter().enumerate() {
+            let _ = CreateWindowExW(
+                WINDOW_EX_STYLE::default(),
+                PCWSTR(wide("BUTTON").as_ptr()),
+                PCWSTR(testo.as_ptr()),
+                WS_CHILD | WS_VISIBLE,
+                16 + n as i32 * (largo + 16),
+                156,
+                largo,
+                48,
+                Some(hwnd),
+                Some(HMENU(std::ptr::without_provenance_mut(*id))),
+                Some(inst.into()),
+                None,
+            );
+        }
         let _ = ShowWindow(hwnd, SW_SHOW);
     }
     COMPARSA.store(adesso_ms(), Ordering::SeqCst);
-    {}
     let secs = std::env::current_exe()
         .ok()
         .map(|e| super::consenti_secs_da_cfg(&e))
@@ -334,8 +336,14 @@ pub fn mostra_consenti(nome: &str) -> Result<EsitoClick, NtError> {
             DispatchMessageW(&msg);
         }
     }
+    let risposta = match SCELTA.load(Ordering::SeqCst) {
+        _ if INIETTATO.load(Ordering::SeqCst) => Risposta::No,
+        1 if !solo_vista => Risposta::Completo,
+        3 => Risposta::SoloVista,
+        _ => Risposta::No,
+    };
     Ok(EsitoClick {
-        allow: SCELTA.load(Ordering::SeqCst) == 1 && !INIETTATO.load(Ordering::SeqCst),
+        risposta,
         iniettato: INIETTATO.load(Ordering::SeqCst),
         tocco: TOCCO.load(Ordering::SeqCst),
     })
@@ -436,19 +444,32 @@ impl Drop for Processo {
     }
 }
 
+fn coda(solo_vista: bool) -> String {
+    if solo_vista {
+        format!(" {SOLO_VISTA}")
+    } else {
+        String::new()
+    }
+}
+
 /// Avvia `exe consenti --nome` nella sessione utente, a integrità alta se il sistema lo consente.
-pub fn lancia_consenti_alto(exe: &Path, nome: &str) -> Result<(u32, Processo), NtError> {
+pub fn lancia_consenti_alto(
+    exe: &Path,
+    nome: &str,
+    solo_vista: bool,
+) -> Result<(u32, Processo), NtError> {
     let cmd = format!(
-        "\"{}\" consenti --nome \"{}\"",
+        "\"{}\" consenti{} --nome \"{}\"",
         exe.display(),
+        coda(solo_vista),
         nome.replace(|c: char| c == '"' || c == '\\' || c.is_control(), "")
     );
     lancia_nella_sessione(&cmd)
 }
 
 /// Avvia l'aiuto elevato nella sessione utente, desktop Default.
-pub fn lancia_aiuto_alto(exe: &Path) -> Result<(u32, Processo), NtError> {
-    let cmd = format!("\"{}\"", exe.display());
+pub fn lancia_aiuto_alto(exe: &Path, solo_vista: bool) -> Result<(u32, Processo), NtError> {
+    let cmd = format!("\"{}\"{}", exe.display(), coda(solo_vista));
     lancia_nella_sessione(&cmd)
 }
 
@@ -458,8 +479,8 @@ pub fn lancia_rilascio(exe: &Path) -> Result<(), NtError> {
 }
 
 /// Avvia l'aiuto SYSTEM sul desktop Winlogon della sessione console.
-pub fn lancia_aiuto_winlogon(exe: &Path) -> Result<(u32, Processo), NtError> {
-    let cmd = format!("\"{}\"", exe.display());
+pub fn lancia_aiuto_winlogon(exe: &Path, solo_vista: bool) -> Result<(u32, Processo), NtError> {
+    let cmd = format!("\"{}\"{}", exe.display(), coda(solo_vista));
     let token = token_system_sessione()?;
     let esito = lancia_con_token(token, &cmd, "winsta0\\Winlogon");
     // SAFETY: token duplicato in token_system_sessione.
@@ -575,13 +596,14 @@ fn lancia_con_token(
 }
 
 /// Il processo di rete chiede Consenti al servizio sul tubo comandi.
-pub fn chiedi_consenti(nome: &str) -> Result<bool, NtError> {
+pub fn chiedi_consenti(nome: &str, solo_vista: bool) -> Result<Risposta, NtError> {
     let tubo = super::connetti_tubo(super::TUBO_COMANDI)?;
-    let msg = format!("CONSENTI {nome}");
+    let ordine = if solo_vista { "VISTA" } else { "CONSENTI" };
+    let msg = format!("{ordine} {nome}");
     tubo.scrivi(msg.as_bytes())?;
     let mut buf = [0u8; 16];
     let n = tubo.leggi(&mut buf)?;
-    Ok(buf[..n].starts_with(b"SI"))
+    Ok(Risposta::da_testo(&buf[..n]))
 }
 
 fn chiedi_comando(msg: &str) -> Result<&'static str, NtError> {

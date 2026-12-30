@@ -164,6 +164,12 @@ impl Flow {
         }
     }
 
+    /// C'è posto adesso per un altro pezzo di file?
+    pub fn file_room(&self) -> bool {
+        let s = self.lock();
+        !s.closed && s.file_queued < FILE_QUEUE
+    }
+
     /// Sessione chiusa?
     pub fn is_closed(&self) -> bool {
         self.lock().closed

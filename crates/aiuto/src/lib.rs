@@ -3,6 +3,13 @@
 
 #![forbid(unsafe_code)]
 
+mod cattura;
+#[cfg(windows)]
+mod ciclo_win;
+pub use cattura::{Ordine, Prodotto, cattura, ordine_da_tubo, vai};
+#[cfg(windows)]
+pub use ciclo_win::ciclo;
+
 use ters_industry_input::InputEvent;
 use ters_industry_sessione_nt::{MSG_COMANDO, comando_aiuto_ok};
 

@@ -19,6 +19,8 @@ mod privacy;
 mod prove;
 #[cfg(all(test, feature = "sim-usb"))]
 mod prove_collega;
+#[cfg(all(test, feature = "sim-usb"))]
+mod prove_servizio;
 #[cfg(feature = "sim-usb")]
 mod qr;
 #[cfg(feature = "sim-usb")]

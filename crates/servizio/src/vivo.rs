@@ -24,14 +24,19 @@ pub fn giro() -> u32 {
     *blocca_giro()
 }
 
-/// Passa al consenso completo solo se da `visto` non c'è stato nessuno stop e
+/// Passa al consenso dato dal cliente solo se da `visto` non c'è stato nessuno stop e
 /// si sta ancora verificando il tecnico. Controllo e passaggio sono un'azione sola.
-pub fn concedi(visto: u32) -> bool {
+pub fn concedi(visto: u32, risposta: ters_industry_sessione_nt::Risposta) -> bool {
+    let nuova = match risposta {
+        ters_industry_sessione_nt::Risposta::Completo => Fase::ConsensoCompleto,
+        ters_industry_sessione_nt::Risposta::SoloVista => Fase::SoloVista,
+        ters_industry_sessione_nt::Risposta::No => return false,
+    };
     let g = blocca_giro();
     if *g != visto || stop_chiesto() || !crate::stato::consenti_ammesso(fase()) {
         return false;
     }
-    set_fase(Fase::ConsensoCompleto);
+    set_fase(nuova);
     true
 }
 
@@ -51,6 +56,7 @@ fn fase_a_u(f: Fase) -> u32 {
         Fase::Inerte => 0,
         Fase::VerificaTecnico => 1,
         Fase::ConsensoCompleto => 2,
+        Fase::SoloVista => 3,
     }
 }
 
@@ -58,6 +64,7 @@ fn u_a_fase(v: u32) -> Fase {
     match v {
         1 => Fase::VerificaTecnico,
         2 => Fase::ConsensoCompleto,
+        3 => Fase::SoloVista,
         _ => Fase::Inerte,
     }
 }
@@ -189,23 +196,29 @@ pub fn riarmo() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ters_industry_sessione_nt::Risposta;
 
     #[test]
     fn un_si_nato_prima_dello_stop_non_vale() {
         riarmo();
         // Senza verifica del tecnico non si concede nulla.
-        assert!(!concedi(giro()));
+        assert!(!concedi(giro(), Risposta::Completo));
         set_fase(Fase::VerificaTecnico);
         let prima = giro();
         applica_stop_vivo(MotivoStop::Cliente);
         // Il servizio è già pronto per l'assistenza dopo: il vecchio sì non entra.
         riarmo();
         set_fase(Fase::VerificaTecnico);
-        assert!(!concedi(prima));
+        assert!(!concedi(prima, Risposta::Completo));
         assert_eq!(fase(), Fase::VerificaTecnico);
-        assert!(concedi(giro()));
+        assert!(concedi(giro(), Risposta::Completo));
         assert_eq!(fase(), Fase::ConsensoCompleto);
-        assert!(!concedi(giro()));
+        assert!(!concedi(giro(), Risposta::Completo));
+        riarmo();
+        set_fase(Fase::VerificaTecnico);
+        assert!(!concedi(giro(), Risposta::No));
+        assert!(concedi(giro(), Risposta::SoloVista));
+        assert_eq!(fase(), Fase::SoloVista);
         assert!(prendi_consenti());
         assert!(!prendi_consenti());
         lascia_consenti();

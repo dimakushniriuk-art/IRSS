@@ -591,7 +591,7 @@ fn avvia_macchina_con(
             grant: Some(grant),
         },
     ));
-    (cmd_tx, task, client)
+    (cmd_tx, task, client.unwrap())
 }
 
 /// La sessione del tecnico: eventi ricevuti e canale per inviare.
@@ -1063,7 +1063,7 @@ fn avvia_stanza(m: &Mondo, started: rete::Started) -> Stanza {
         grant: Some(started_grant),
     };
     let rejoin = crate::session::Rejoin {
-        client: client.clone(),
+        client: client.clone().unwrap(),
         token,
         session_id,
         anchor: m.net.anchor.clone(),
@@ -1080,7 +1080,7 @@ fn avvia_stanza(m: &Mondo, started: rete::Started) -> Stanza {
         collega::InviteLink {
             net: m.net.clone(),
             open: m.open.clone(),
-            client: client.clone(),
+            client: client.clone().unwrap(),
             token,
             grant: started_grant,
             offset,
@@ -1092,7 +1092,7 @@ fn avvia_stanza(m: &Mondo, started: rete::Started) -> Stanza {
         rete::PartyLink {
             net: m.net.clone(),
             id: m.id.clone(),
-            client: client.clone(),
+            client: client.clone().unwrap(),
             token,
             session_id,
             offset,
@@ -1410,14 +1410,7 @@ async fn registro_salvato_anche_se_si_toglie_la_chiave() {
     copie.abort();
     std::fs::rename(&m.chiave_cliente, m.dir.path().join("tolta")).unwrap();
     let client = m.net.client().unwrap();
-    let msgs = rete::finish_log(
-        rec.finish("key removed"),
-        &m.id,
-        Some(&audit),
-        &client,
-        &dir,
-    )
-    .await;
+    let msgs = rete::finish_log(rec.finish("key removed"), &m.id, Some(&audit), &dir).await;
     assert!(msgs[0].contains("last signed copy"), "{msgs:?}");
     assert_eq!(salvati(), 1);
 }

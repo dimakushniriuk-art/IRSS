@@ -20,6 +20,7 @@ pub mod relay;
 mod tcp;
 pub mod telefono;
 mod tls;
+pub mod tubo;
 mod wire;
 
 pub use channel::{

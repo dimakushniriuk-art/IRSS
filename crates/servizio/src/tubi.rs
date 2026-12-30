@@ -5,7 +5,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 use ters_industry_sessione_nt::{
-    TUBO_COMANDI, TUBO_FERMA, connetti_tubo, crea_tubo_solo, sddl_ferma, sddl_system_e_rete,
+    Risposta, TUBO_COMANDI, TUBO_FERMA, connetti_tubo, crea_tubo_solo, sddl_ferma,
+    sddl_system_e_rete,
 };
 
 /// Apre i tubi e legge l'identità dal token. Si ferma quando `stop` è vero.
@@ -57,10 +58,13 @@ fn gestisci_comando(chi: ters_industry_sessione_nt::Identita, msg: &[u8]) -> Str
     if let Some(resto) = testo.strip_prefix("RIPRESA ") {
         return gestisci_ripresa(chi, resto.trim());
     }
-    let Some(nome) = testo.strip_prefix("CONSENTI ") else {
+    let (nome, solo_vista) = if let Some(n) = testo.strip_prefix("CONSENTI ") {
+        (n.trim(), false)
+    } else if let Some(n) = testo.strip_prefix("VISTA ") {
+        (n.trim(), true)
+    } else {
         return "NO".into();
     };
-    let nome = nome.trim();
     if nome.is_empty() {
         return "NO".into();
     }
@@ -71,10 +75,10 @@ fn gestisci_comando(chi: ters_industry_sessione_nt::Identita, msg: &[u8]) -> Str
         return "NO".into();
     }
     let giro = crate::giro();
-    let si = esegui_consenti(nome);
+    let risposta = esegui_consenti(nome, solo_vista);
     crate::lascia_consenti();
-    if si && crate::concedi(giro) {
-        "SI".into()
+    if crate::concedi(giro, risposta) {
+        risposta.testo().into()
     } else {
         "NO".into()
     }
@@ -188,7 +192,7 @@ fn gestisci_ripresa(chi: ters_industry_sessione_nt::Identita, resto: &str) -> St
         if crate::consuma(&base, &b.nonce).is_err() {
             return "NO".into();
         }
-        if crate::concedi(giro) {
+        if crate::concedi(giro, Risposta::Completo) {
             "SI".into()
         } else {
             "NO".into()
@@ -210,23 +214,25 @@ fn gestisci_sas(chi: ters_industry_sessione_nt::Identita) -> String {
     }
 }
 
-fn esegui_consenti(nome: &str) -> bool {
+fn esegui_consenti(nome: &str, solo_vista: bool) -> Risposta {
     let Ok(exe) = std::env::current_exe() else {
-        return false;
+        return Risposta::No;
     };
     let usb = ters_industry_sessione_nt::usb_da_cfg(&exe);
     if !ters_industry_sessione_nt::usb_macchina_presente(usb.as_deref()) {
-        return false;
+        return Risposta::No;
     }
-    let Ok((pid, processo)) = ters_industry_sessione_nt::lancia_consenti_alto(&exe, nome) else {
-        return false;
+    let Ok((pid, processo)) =
+        ters_industry_sessione_nt::lancia_consenti_alto(&exe, nome, solo_vista)
+    else {
+        return Risposta::No;
     };
     crate::set_consenti_pid(pid);
     let alta = ters_industry_sessione_nt::integrita_alta(pid).unwrap_or(false);
     let code = ters_industry_sessione_nt::attendi_processo_finche(processo, crate::stop_chiesto)
         .unwrap_or(1);
     if crate::stop_chiesto() {
-        return false;
+        return Risposta::No;
     }
     let usb_dopo = ters_industry_sessione_nt::usb_macchina_presente(usb.as_deref());
     let c = crate::Consenti {
@@ -236,7 +242,11 @@ fn esegui_consenti(nome: &str) -> bool {
         tocco: false,
         nome_certificato: nome.to_string(),
     };
-    code == 0 && crate::accetta_consenti(&c)
+    if crate::accetta_consenti(&c) {
+        Risposta::da_codice(code, solo_vista)
+    } else {
+        Risposta::No
+    }
 }
 
 fn usb_presente() -> bool {

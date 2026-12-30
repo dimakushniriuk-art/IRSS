@@ -56,14 +56,14 @@ impl ServerHandler for Centralino {
     }
 }
 
-struct Mondo {
-    net: Net,
-    ca: SoftKey,
+pub(crate) struct Mondo {
+    pub(crate) net: Net,
+    pub(crate) ca: SoftKey,
     _centralino: Arc<Centralino>,
-    usb_c: std::path::PathBuf,
-    usb_t: std::path::PathBuf,
-    usb_t2: std::path::PathBuf,
-    dir: tempfile::TempDir,
+    pub(crate) usb_c: std::path::PathBuf,
+    pub(crate) usb_t: std::path::PathBuf,
+    pub(crate) usb_t2: std::path::PathBuf,
+    pub(crate) dir: tempfile::TempDir,
 }
 
 fn emetti(
@@ -98,7 +98,7 @@ fn emetti(
     .unwrap()
 }
 
-async fn mondo() -> Mondo {
+pub(crate) async fn mondo() -> Mondo {
     let dir = tempfile::tempdir().unwrap();
     let ca = SoftKey::generate().unwrap();
     let anchor = TrustAnchor::new(Env::Dev, &ca.public_key());
@@ -203,7 +203,7 @@ fn claim(
     }
 }
 
-async fn tecnico_collega_on(
+pub(crate) async fn tecnico_collega_on(
     net: &Net,
     usb_t: &std::path::Path,
     code: &str,
@@ -744,7 +744,7 @@ async fn due_tecnici_sulla_stessa_macchina() {
         collega::InviteLink {
             net: m.net.clone(),
             open: open.clone(),
-            client: started.client.clone(),
+            client: started.client.clone().unwrap(),
             token: started.token,
             grant: started.grant,
             offset: started.offset,
@@ -759,7 +759,7 @@ async fn due_tecnici_sulla_stessa_macchina() {
         let machine_ch = started.channel;
         let machine_run = tokio::spawn(async move {
             ters_industry_transport::run_session(
-                machine_ch,
+                machine_ch.diretto(),
                 None,
                 &mut m_out_rx,
                 m_ev,
@@ -840,6 +840,8 @@ async fn due_tecnici_sulla_stessa_macchina() {
     let sid2 = hub_session(&hub);
     let io = started
         .client
+        .as_ref()
+        .unwrap()
         .open(sid2, Role::Machine.code(), started.token)
         .await
         .unwrap();
@@ -861,7 +863,7 @@ async fn due_tecnici_sulla_stessa_macchina() {
     assert_eq!(tech2_ch.peer.subject, "MAC-0001");
     assert_eq!(machine_guest.peer.subject, "Anna Bianchi");
 
-    let mut api = started.client.api().await.unwrap();
+    let mut api = started.client.as_ref().unwrap().api().await.unwrap();
     match call(
         &mut api,
         &ApiRequest::ListParty {

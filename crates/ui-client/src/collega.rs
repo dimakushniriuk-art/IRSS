@@ -164,13 +164,6 @@ pub enum WindowUpdate {
     },
     /// Chiave tolta.
     KeyRemoved,
-    /// Sessione aperta: nome verificato del tecnico.
-    Sessione {
-        /// Nome dal certificato.
-        technician: String,
-    },
-    /// Riga di chat arrivata dal tubo.
-    ChatLine(String),
 }
 
 /// Passo dell'apertura, dopo il consenso.
@@ -710,8 +703,9 @@ pub async fn wait_for_window(
                             return Ok(Started {
                                 technician: channel.peer.subject.clone(),
                                 technician_org: channel.peer.organization.clone(),
-                                channel,
-                                client,
+                                channel: channel.into(),
+                                client: Some(client),
+                                servizio: None,
                                 profile: grant.profile(),
                                 session_id: view.session_id,
                                 token,

@@ -25,12 +25,14 @@ qrcodegen = "1.8.0"
 tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "io-util", "io-std", "sync", "time"] }
 
 [features]
-sim-usb = ["ters-industry-hwkey-client/sim-usb"]
+sim-usb = ["ters-industry-hwkey-client/sim-usb", "ters-industry-rete/sim-usb"]
 
 [build-dependencies]
 winresource = "0.1.34"
 
 [dev-dependencies]
+ters-industry-aiuto = { version = "0.0.0", path = "../aiuto" }
+ters-industry-rete = { version = "0.0.0", path = "../rete" }
 ters-industry-server = { version = "0.0.0", path = "../server" }
 tempfile = "3.27.0"
 

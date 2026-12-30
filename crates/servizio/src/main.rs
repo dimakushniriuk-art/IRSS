@@ -73,6 +73,9 @@ fn rimuovi() -> ExitCode {
 
 fn consenti(args: &[String]) -> ExitCode {
     let mut nome = None;
+    let solo_vista = args
+        .iter()
+        .any(|a| a == ters_industry_sessione_nt::SOLO_VISTA);
     let mut i = 0;
     while i < args.len() {
         if args[i] == "--nome" {
@@ -88,22 +91,15 @@ fn consenti(args: &[String]) -> ExitCode {
     };
     #[cfg(windows)]
     {
-        match ters_industry_sessione_nt::mostra_consenti(&nome) {
-            Ok(e) if e.allow && !e.iniettato => {
-                println!(
-                    "SI iniettato={} tocco={}",
-                    u8::from(e.iniettato),
-                    u8::from(e.tocco)
-                );
-                ExitCode::SUCCESS
-            }
+        match ters_industry_sessione_nt::mostra_consenti(&nome, solo_vista) {
             Ok(e) => {
                 println!(
-                    "NO iniettato={} tocco={}",
+                    "{} iniettato={} tocco={}",
+                    e.risposta.testo(),
                     u8::from(e.iniettato),
                     u8::from(e.tocco)
                 );
-                ExitCode::from(1)
+                ExitCode::from(e.risposta.codice())
             }
             Err(err) => {
                 eprintln!("{err}");
@@ -113,7 +109,7 @@ fn consenti(args: &[String]) -> ExitCode {
     }
     #[cfg(not(windows))]
     {
-        let _ = nome;
+        let _ = (nome, solo_vista);
         eprintln!("consenti solo su Windows");
         ExitCode::from(1)
     }
@@ -270,7 +266,7 @@ mod windows_run {
                 let _ = avvia_rete();
                 ters_industry_servizio::set_fase(ters_industry_servizio::Fase::VerificaTecnico);
             }
-            if ters_industry_servizio::fase() == ters_industry_servizio::Fase::ConsensoCompleto
+            if ters_industry_servizio::rete_schermo_accesa(ters_industry_servizio::fase())
                 && !ters_industry_servizio::stop_chiesto()
             {
                 let _ = aiuti.allinea();
@@ -388,6 +384,11 @@ mod windows_run {
         }
     }
 
+    /// Il cliente ha concesso solo di vedere: l'aiuto stesso rifiuta i comandi.
+    fn solo_vista() -> bool {
+        ters_industry_servizio::fase() != ters_industry_servizio::Fase::ConsensoCompleto
+    }
+
     fn avvia_aiuto() -> Result<ters_industry_sessione_nt::Processo, String> {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let dir = exe
@@ -397,8 +398,8 @@ mod windows_run {
         if !aiuto.is_file() {
             return Err("aiuto assente".into());
         }
-        let (pid, processo) =
-            ters_industry_sessione_nt::lancia_aiuto_alto(&aiuto).map_err(|e| e.to_string())?;
+        let (pid, processo) = ters_industry_sessione_nt::lancia_aiuto_alto(&aiuto, solo_vista())
+            .map_err(|e| e.to_string())?;
         if !ters_industry_sessione_nt::integrita_alta(pid).unwrap_or(false) {
             let _ = ters_industry_sessione_nt::ferma_processo(pid);
             return Err("aiuto non alto".into());
@@ -417,7 +418,8 @@ mod windows_run {
             return Err("aiuto winlogon assente".into());
         }
         let (pid, processo) =
-            ters_industry_sessione_nt::lancia_aiuto_winlogon(&aiuto).map_err(|e| e.to_string())?;
+            ters_industry_sessione_nt::lancia_aiuto_winlogon(&aiuto, solo_vista())
+                .map_err(|e| e.to_string())?;
         ters_industry_servizio::set_winlogon_pid(pid);
         Ok(processo)
     }

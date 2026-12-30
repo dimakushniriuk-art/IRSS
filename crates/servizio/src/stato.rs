@@ -10,6 +10,8 @@ pub enum Fase {
     Inerte,
     /// Processo di rete acceso solo per verificare il tecnico.
     VerificaTecnico,
+    /// Il cliente ha concesso solo di vedere: schermo sì, comandi e SAS no.
+    SoloVista,
     /// Consenti completo valido: schermo, comandi, aiuti.
     ConsensoCompleto,
 }
@@ -47,7 +49,8 @@ pub fn valuta(fase: Fase, chi: Identita, req: Richiesta) -> Esito {
             }
         }
         Richiesta::Schermo | Richiesta::Comando | Richiesta::Sas => {
-            if fase != Fase::ConsensoCompleto {
+            let vista = fase == Fase::SoloVista && req == Richiesta::Schermo;
+            if fase != Fase::ConsensoCompleto && !vista {
                 return Esito::Negato;
             }
             if accetta_comando(chi, ComandoTubo::Altro) {
@@ -61,12 +64,12 @@ pub fn valuta(fase: Fase, chi: Identita, req: Richiesta) -> Esito {
 
 /// Inerte: rete per schermo e aiuti restano spenti.
 pub fn rete_schermo_accesa(fase: Fase) -> bool {
-    fase == Fase::ConsensoCompleto
+    matches!(fase, Fase::SoloVista | Fase::ConsensoCompleto)
 }
 
 /// Il processo di rete per la sola verifica del tecnico può essere acceso prima.
 pub fn rete_verifica_ammessa(fase: Fase) -> bool {
-    matches!(fase, Fase::VerificaTecnico | Fase::ConsensoCompleto)
+    fase != Fase::Inerte
 }
 
 /// Consenti vale solo mentre si verifica il tecnico.
@@ -95,6 +98,16 @@ mod tests {
         );
         assert!(!rete_schermo_accesa(f));
         assert!(!rete_verifica_ammessa(f));
+    }
+
+    #[test]
+    fn solo_vista_mostra_e_non_comanda() {
+        let f = Fase::SoloVista;
+        assert!(rete_schermo_accesa(f) && rete_verifica_ammessa(f));
+        assert_eq!(valuta(f, Identita::Rete, Richiesta::Schermo), Esito::Ok);
+        assert_eq!(valuta(f, Identita::Rete, Richiesta::Comando), Esito::Negato);
+        assert_eq!(valuta(f, Identita::Rete, Richiesta::Sas), Esito::Negato);
+        assert!(!consenti_ammesso(f));
     }
 
     #[test]

@@ -98,15 +98,18 @@ fn collega(args: &[String]) -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    match rt.block_on(ters_industry_rete::attendi_e_collega(
-        &cfg,
-        &stop,
-        &|code| println!("codice {code}"),
-        &|nome| {
-            println!("tecnico verificato: {nome}");
-            true
+    // Prova da terminale: niente finestra e niente schermo, il codice si legge qui.
+    let (ponte, richieste) = ters_industry_rete::Ponte::nuovo();
+    let coll = ters_industry_rete::Collegamenti {
+        ponte,
+        richieste,
+        schermo: ters_industry_rete::Schermo::default(),
+        consenti: &|nome, solo_vista| {
+            println!("tecnico verificato: {nome}, solo vista: {solo_vista}");
+            ters_industry_sessione_nt::Risposta::SoloVista
         },
-    )) {
+    };
+    match rt.block_on(ters_industry_rete::attendi_e_collega(&cfg, &stop, coll)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{e}");
@@ -231,17 +234,25 @@ mod windows_run {
             let Ok(cfg) = ters_industry_rete::ConfigRete::load(&cfg_path) else {
                 return;
             };
+            let (ponte, richieste) = ters_industry_rete::Ponte::nuovo();
+            let schermo = ters_industry_rete::Schermo::default();
+            let fili = ters_industry_rete::avvia_fili(ponte.clone(), schermo.clone());
             if let Ok(rt) = tokio::runtime::Runtime::new() {
                 let _ = rt.block_on(ters_industry_rete::attendi_e_collega(
                     &cfg,
                     &stop_t,
-                    &|code| {
-                        ters_industry_rete::pubblica_codice(code);
+                    ters_industry_rete::Collegamenti {
+                        ponte,
+                        richieste,
+                        schermo,
+                        consenti: &|nome, solo_vista| {
+                            ters_industry_sessione_nt::chiedi_consenti(nome, solo_vista)
+                                .unwrap_or(ters_industry_sessione_nt::Risposta::No)
+                        },
                     },
-                    &|nome| ters_industry_sessione_nt::chiedi_consenti(nome).unwrap_or(false),
                 ));
             }
-            ters_industry_rete::cancella_pubblicazioni();
+            fili.finisci();
         });
         loop {
             if rx.try_recv().is_ok() {
@@ -254,7 +265,6 @@ mod windows_run {
         }
         stop.store(true, std::sync::atomic::Ordering::SeqCst);
         let _ = lavoro.join();
-        ters_industry_rete::cancella_pubblicazioni();
         stato.set_service_status(ServiceStatus {
             service_type: TIPO,
             current_state: ServiceState::Stopped,
