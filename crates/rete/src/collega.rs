@@ -627,10 +627,16 @@ async fn attendi(
             let dato = concesso(risposta, chiesto);
             fermo()?;
             let inviato = consenso(&mut api, token, &macchina, &pending, dato).await;
-            let (Some(dato), Ok(())) = (dato, inviato) else {
+            let Some(dato) = dato else {
                 let _ = revoca(&mut api, token, &macchina, &codice).await;
                 continue;
             };
+            // Il cliente ha detto sì ma il tecnico non c'è più. Il servizio ha già
+            // acceso gli aiuti: uscendo tutto torna spento, e si riparte da capo.
+            if inviato.is_err() {
+                let _ = revoca(&mut api, token, &macchina, &codice).await;
+                return Err("The request is no longer open.".into());
+            }
             ricorda_ripresa(
                 &hex(&pending.session_id),
                 &pending.key_serial,
