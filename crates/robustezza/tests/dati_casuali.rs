@@ -112,7 +112,9 @@ proptest! {
     /// Proteggere e rimettere i termini restituisce esattamente il testo.
     #[test]
     fn termini_protetti_tornano_uguali(s in "[ -~àèéìòù«»\n]{0,300}") {
-        prop_assume!(!s.contains("ZQ"));
+        // Si cambia il testo invece di scartarlo: con milioni di casi gli scarti
+        // superano il limite della libreria e la prova si ferma da sola.
+        let s = s.replace("ZQ", "Zq");
         let g = ters_industry_translate::Glossary::default();
         let p = ters_industry_translate::protect(&s, &g, "it", "en");
         prop_assert_eq!(ters_industry_translate::restore(&p.masked, &p), s.clone());

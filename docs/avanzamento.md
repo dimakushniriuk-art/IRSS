@@ -2,7 +2,7 @@
 
 Ultimo punto finito: **7.6** (elenco del collaudo)
 Punto in corso: **7.4**
-Prossima azione precisa: gruppo `servizi` sulle correzioni del servizio, poi blocco 8.
+Prossima azione precisa: rileggere processo di rete, blocchi `unsafe` e log (7.4), poi blocco 8.
 
 Niente segreti in questo file.
 
@@ -146,9 +146,9 @@ Niente segreti in questo file.
 | B43, B44, B45 | fatto | | finestra guardata a schermo | La console che rileggeva tutto non c’è più. Un errore di lettura si dice, non diventa elenco vuoto |
 | B49, B50 | fatto | | `un_rifiuto_non_e_un_guasto_e_una_copia_fallita_si` | Date locali ovunque, scarto UTC nel log |
 | 7.1 | fatto | | `scripts/accettazione.py`; `nessuna_porta_in_ascolto_sui_due_pc` | 21 garanzie con le loro prove in [accettazione.md](accettazione.md). A ogni invio si controlla che le prove citate esistano |
-| 7.2 | in corso | | `scripts/licenze.py`; dati casuali | Vedi tabella 7.2 sotto |
+| 7.2 | fatto, salvo vulnerabilità note | | `scripts/licenze.py`; dati casuali | Vedi tabella 7.2 sotto |
 | 7.3 | fatto, resta Dima | | esempio `insieme` con 1, 2, 3 e 6 assistenze | Misure sotto. Prova di 24 ore: serve Dima |
-| 7.4 | in corso | | `un_si_nato_prima_dello_stop_non_vale`, `stop_e_tempo_tolgono_il_biglietto`, `il_tubo_di_un_utente_qualunque_non_e_fidato` | Riletti servizio, tubi, aiuti, biglietto, installatore e aggiornamento. Sei problemi corretti, elenco sotto |
+| 7.4 | in corso | | `un_si_nato_prima_dello_stop_non_vale`, `stop_e_tempo_tolgono_il_biglietto`, `il_tubo_di_un_utente_qualunque_non_e_fidato` | Riletti servizio, tubi, aiuti, biglietto, installatore e aggiornamento; correzioni provate su Windows di GitHub, gruppo `servizi` #302 su `71531b5`. Elenco sotto. Restano processo di rete, blocchi `unsafe` e log |
 | 7.5 | fatto | | | Riscritto il manuale del costruttore; nuovi [manuale IT](manuale-it.md) e [istruzioni per l’operatore](istruzioni-operatore.md) |
 | 7.6 | elenco fatto, serve Dima | | | [collaudo-windows.md](collaudo-windows.md): un solo elenco, prima lo stop |
 | 8 | da fare | | | Solo dopo i blocchi 0–7 |
@@ -194,7 +194,9 @@ circa 1 secondo, con il processore della prova al limite.
 |---|---|
 | Licenze | `scripts/licenze.py` a ogni invio: 440 librerie, tutte permissive |
 | Elenco componenti e testi delle licenze | nel pacchetto: `componenti.cdx.json`, `LICENZE-TERZI.txt` |
-| Due compilazioni confrontate, dati casuali prolungati, vulnerabilità note | da fare |
+| Due compilazioni confrontate | server su Linux: **identiche** se la cartella è la stessa. In cartelle diverse cambiano: nel programma restano i percorsi dei file generati dalle librerie grafiche (`glutin`). Da rifare per Windows |
+| Dati casuali prolungati | 8 prove, 2 milioni di casi ciascuna, nessun errore nel programma. Una prova si fermava da sola per i troppi casi scartati: corretta |
+| Vulnerabilità note delle librerie | da fare: serve un elenco aggiornato da Internet |
 
 ## Problemi trovati nella revisione 7.4
 
