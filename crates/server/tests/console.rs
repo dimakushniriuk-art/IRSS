@@ -43,45 +43,6 @@ fn crl(ca: &SoftKey) -> RevocationList {
 }
 
 #[test]
-fn login_console_con_chiave_non_con_password() {
-    let ca = SoftKey::generate().unwrap();
-    let admin = SoftKey::generate().unwrap();
-    let mut broker = Broker::new(TrustAnchor::new(Env::Dev, &ca.public_key()), crl(&ca));
-    let cert = cert(
-        &ca,
-        CertKind::Administrator,
-        &admin,
-        "Dima",
-        "TERS Industry",
-        9,
-    );
-    let challenge = broker.login_challenge(NOW).unwrap();
-    let sig = admin.sign(Domain::AdminLogin, &challenge).unwrap();
-    assert_eq!(
-        broker.admin_login(&cert, challenge, &sig, NOW).unwrap(),
-        "Dima"
-    );
-    let challenge = broker.login_challenge(NOW).unwrap();
-    let tech_sig = admin.sign(Domain::TechLogin, &challenge).unwrap();
-    assert!(
-        broker
-            .admin_login(&cert, challenge, &tech_sig, NOW)
-            .is_err()
-    );
-}
-
-#[test]
-fn certificato_tecnico_non_apre_la_console() {
-    let ca = SoftKey::generate().unwrap();
-    let tech = SoftKey::generate().unwrap();
-    let mut broker = Broker::new(TrustAnchor::new(Env::Dev, &ca.public_key()), crl(&ca));
-    let cert = cert(&ca, CertKind::Technician, &tech, "Mario", "Tecnico", 2);
-    let challenge = broker.login_challenge(NOW).unwrap();
-    let sig = tech.sign(Domain::AdminLogin, &challenge).unwrap();
-    assert!(broker.admin_login(&cert, challenge, &sig, NOW).is_err());
-}
-
-#[test]
 fn carico_solo_file_firmati() {
     let ca = SoftKey::generate().unwrap();
     let other = SoftKey::generate().unwrap();

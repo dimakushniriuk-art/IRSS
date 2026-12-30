@@ -5614,18 +5614,21 @@ dependencies = [
  "rcgen",
  "rusqlite",
  "rustls",
+ "serde",
  "serde_json",
  "sha2",
  "ters-industry-core-crypto",
  "ters-industry-hwkey-client",
  "ters-industry-phone",
  "ters-industry-proto",
+ "ters-industry-sessione-nt",
  "ters-industry-transport",
  "thiserror 2.0.21",
  "time",
  "tokio",
  "tokio-rustls",
  "windows-service",
+ "zeroize",
 ]
 
 [[package]]

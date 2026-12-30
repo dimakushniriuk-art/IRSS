@@ -20,7 +20,7 @@ use windows::Win32::Security::{RevertToSelf, TOKEN_QUERY as TOKEN_QUERY_SEC, Tok
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAGS_AND_ATTRIBUTES, FILE_GENERIC_READ,
     FILE_GENERIC_WRITE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING, PIPE_ACCESS_DUPLEX,
-    ReadFile, SECURITY_IMPERSONATION, SECURITY_SQOS_PRESENT, WriteFile,
+    ReadFile, SECURITY_IDENTIFICATION, SECURITY_IMPERSONATION, SECURITY_SQOS_PRESENT, WriteFile,
 };
 use windows::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, ImpersonateNamedPipeClient,
@@ -173,6 +173,11 @@ pub struct Tubo {
     handle: HANDLE,
 }
 
+// SAFETY: un HANDLE vale per tutto il processo, non per un filo solo. `Tubo` ne è
+// l'unico proprietario, non si copia e lo chiude una volta: passarlo a un altro
+// filo non crea due usi insieme.
+unsafe impl Send for Tubo {}
+
 impl Drop for Tubo {
     fn drop(&mut self) {
         if !self.handle.is_invalid() {
@@ -293,6 +298,16 @@ pub fn crea_tubo_solo(sddl: &str, nome: &str) -> Result<Tubo, NtError> {
     }
 }
 
+/// Crea la prima istanza e rifiuta se il nome esiste già, di chiunque sia.
+pub fn crea_tubo_primo(sddl: &str, nome: &str) -> Result<Tubo, NtError> {
+    crea_istanza(sddl, nome, true)
+}
+
+/// Crea un'altra istanza di un tubo già nostro.
+pub fn crea_tubo(sddl: &str, nome: &str) -> Result<Tubo, NtError> {
+    crea_istanza(sddl, nome, false)
+}
+
 fn crea_istanza(sddl: &str, nome: &str, prima: bool) -> Result<Tubo, NtError> {
     let sd = sddl_a_sd(sddl)?;
     let sa = SECURITY_ATTRIBUTES {
@@ -334,10 +349,19 @@ pub fn tubo_presente(nome: &str) -> bool {
     unsafe { WaitNamedPipeW(PCWSTR(w.as_ptr()), 200).as_bool() }
 }
 
-/// Apre il tubo limitando l'impersonazione a Identification.
+/// Apre il tubo. Il servizio legge l'identità del cliente dal token.
 pub fn connetti_tubo(nome: &str) -> Result<Tubo, NtError> {
+    connetti(nome, SECURITY_IMPERSONATION.0)
+}
+
+/// Apre il tubo senza permettere all'altro capo di agire a nome nostro.
+pub fn connetti_tubo_senza_delega(nome: &str) -> Result<Tubo, NtError> {
+    connetti(nome, SECURITY_IDENTIFICATION.0)
+}
+
+fn connetti(nome: &str, livello: u32) -> Result<Tubo, NtError> {
     let w = wide(nome);
-    let flags = FILE_FLAGS_AND_ATTRIBUTES(SECURITY_SQOS_PRESENT.0 | SECURITY_IMPERSONATION.0);
+    let flags = FILE_FLAGS_AND_ATTRIBUTES(SECURITY_SQOS_PRESENT.0 | livello);
     // SAFETY: `w` NUL-terminato; CreateFileW su un named pipe esistente. L'handle passa a `Tubo`.
     let h = unsafe {
         CreateFileW(

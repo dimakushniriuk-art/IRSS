@@ -281,7 +281,7 @@ function AggiornaPc([string]$sorgente, [string]$installazione) {
         "ters-industry-server.exe", "ters-industry-client.exe", "ters-industry-technician.exe", "ters-industry-ca-tool.exe",
         "ters-industry-servizio.exe", "ters-industry-rete.exe", "ters-industry-aiuto.exe", "ters-industry-aiuto-winlogon.exe",
         "configura-chiavetta.ps1", "aggiorna.ps1", "pin-prova.ps1",
-        "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "LEGGIMI.txt"
+        "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "installa-server.ps1", "LEGGIMI.txt"
     )) {
         $da = Join-Path $sorgente $nome
         if (-not (Test-Path $da)) { throw "nel pacchetto nuovo manca $nome" }

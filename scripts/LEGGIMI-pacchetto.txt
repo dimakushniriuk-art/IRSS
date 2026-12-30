@@ -36,17 +36,22 @@ Ordine di lavoro:
 4. Sul PC del cliente inserisci la chiavetta del cliente e apri AVVIA-CLIENTE.bat
 
 Nel cliente: copia il codice. Le finestre attuali non chiedono PIN.
-Nel tecnico: incolla il codice, COLLEGATI.
-Nel cliente: sul riquadro Control deve essere acceso, poi ACCETTA.
-Poi, sempre sul cliente: ENABLE MOUSE AND KEYBOARD.
+Nel tecnico: incolla il codice e collegati.
+Nel cliente: premi Consenti una volta sola. Vale per tutta l'assistenza.
 Da quel momento il tecnico usa mouse e tastiera del PC del cliente.
+Per fermare tutto: End, oppure Ctrl + Maiusc + F12 per 2 secondi, oppure togli la chiavetta.
 
 Chat: ciascuno sceglie la lingua nel menu Lingua. Il tecnico traduce in locale
 solo se la cartella modelli-traduzione e' presente. Senza modelli il programma
 si avvia, mostra il messaggio originale e dice che la traduzione non e' installata.
 
 Il pacchetto contiene anche ters-industry-servizio.exe, ters-industry-rete.exe e ters-industry-aiuto.exe.
-Questo pacchetto di prova non installa i servizi.
+Questo pacchetto di prova non installa i servizi da solo.
+
+Server sempre acceso (solo per l'IT, facoltativo):
+installa-server.ps1 installa il server come servizio di Windows. Va avviato da
+PowerShell come amministratore. Poi ters-industry-server.exe, aperto come
+amministratore, gestisce il servizio senza spegnerlo.
 
 Telefono: in sessione, Connect phone. Il QR apre la pagina HTTPS.
 Sul telefono accetta l'avviso del certificato di prova, poi fotocamera e microfono.

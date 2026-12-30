@@ -212,6 +212,35 @@ pub(crate) struct Request {
     pub(crate) room: Option<Id>,
 }
 
+/// Risposta quando un nome non basta a indicare una persona sola.
+const OMONIMI: &str = "TERS Industry: più persone hanno questo nome. Indica l'identificativo stabile. / TERS Industry: several people share this name. Use the stable identifier.";
+
+/// Una chiave nell'elenco per l'IT.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ChiaveVista {
+    /// macchina, master o tecnico.
+    pub ruolo: String,
+    /// Identificativo stabile: quello da usare per bloccare o togliere.
+    pub id: String,
+    /// Nome mostrato.
+    pub nome: String,
+    /// Cliente o azienda.
+    pub organizzazione: String,
+    /// Bloccata su questo server.
+    pub bloccata: bool,
+}
+
+fn seriale_da_hex(s: &str) -> Option<[u8; 16]> {
+    if s.len() != 32 || !s.is_ascii() {
+        return None;
+    }
+    let mut out = [0u8; 16];
+    for (i, b) in out.iter_mut().enumerate() {
+        *b = u8::from_str_radix(s.get(i * 2..i * 2 + 2)?, 16).ok()?;
+    }
+    Some(out)
+}
+
 /// Evento del registro.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Event {
@@ -242,6 +271,11 @@ pub struct Broker {
     store: Option<store::Store>,
     /// Soggetti bloccati (macchina o tecnico).
     pub(crate) blocks: HashMap<String, String>,
+    /// Chiavi tolte: ruolo e persona, con il momento. Un certificato nato prima
+    /// non vale più, salvo riammissione.
+    pub(crate) tagli: HashMap<String, u64>,
+    /// Seriali riammessi dopo un taglio, con ruolo e persona.
+    pub(crate) riammessi: HashMap<[u8; 16], String>,
     /// Stanze con più tecnici (chiave = sessione del primo).
     pub(crate) rooms: HashMap<Id, party::Room>,
     /// Cartella degli aggiornamenti firmati (`DIR/aggiornamenti`), se c'è.
@@ -330,6 +364,8 @@ impl Broker {
             logs_dir: None,
             store: None,
             blocks: HashMap::new(),
+            tagli: HashMap::new(),
+            riammessi: HashMap::new(),
             rooms: HashMap::new(),
             updates_dir: None,
             technicians: HashMap::new(),
@@ -379,6 +415,20 @@ impl Broker {
         kind: CertKind,
         now: u64,
     ) -> Result<ters_industry_proto::CertBody, ProtoError> {
+        let body = self.verify_firma(cert, kind, now)?;
+        if self.tagliata(&body) {
+            return Err(ProtoError::Revoked);
+        }
+        Ok(body)
+    }
+
+    /// Firma, ruolo, validità e revoche, senza guardare le chiavi tolte qui.
+    fn verify_firma(
+        &self,
+        cert: &Certificate,
+        kind: CertKind,
+        now: u64,
+    ) -> Result<ters_industry_proto::CertBody, ProtoError> {
         cert.verify_con_prossima(
             &self.anchor,
             self.next_anchor.as_ref(),
@@ -386,6 +436,118 @@ impl Broker {
             &self.crl,
             now,
         )
+    }
+
+    /// Ruolo e persona, la voce con cui si toglie una chiave.
+    fn identita(body: &CertBody) -> String {
+        let ruolo = match body.kind {
+            CertKind::Machine => "macchina",
+            CertKind::Technician => "tecnico",
+            CertKind::Master => "master",
+            CertKind::Administrator => "amministratore",
+        };
+        format!("{ruolo}:{}", Self::chiave_mappa(body))
+    }
+
+    /// Vero se la chiave è stata tolta o sostituita su questo server.
+    fn tagliata(&self, body: &CertBody) -> bool {
+        self.tagli
+            .get(&Self::identita(body))
+            .is_some_and(|da| body.not_before <= *da)
+            && !self.riammessi.contains_key(&body.serial)
+    }
+
+    /// Radici accettate oggi: quella in uso e, durante un cambio, la prossima.
+    pub(crate) fn radici(&self) -> impl Iterator<Item = &TrustAnchor> {
+        std::iter::once(&self.anchor).chain(self.next_anchor.as_ref())
+    }
+
+    fn taglia(&mut self, identita: &str, now: u64) {
+        self.record(now, format!("chiavi ritirate: {identita}"));
+        self.applica_taglio(identita, now);
+        self.logins
+            .retain(|_, s| Self::identita(&s.cert) != identita);
+    }
+
+    fn applica_taglio(&mut self, identita: &str, at: u64) {
+        self.tagli.insert(identita.to_owned(), at);
+        self.riammessi.retain(|_, i| i != identita);
+    }
+
+    fn riammetti(&mut self, body: &CertBody, now: u64) {
+        if !self.tagliata(body) {
+            return;
+        }
+        let identita = Self::identita(body);
+        self.record(
+            now,
+            format!("chiave riammessa: {} {identita}", hex(&body.serial)),
+        );
+        self.riammessi.insert(body.serial, identita);
+    }
+
+    /// Aggiunge una chiave firmata, anche se era stata tolta. Chi chiama ha già
+    /// controllato la chiave madre.
+    pub fn aggiungi_chiave(&mut self, cert: Certificate, now: u64) -> Result<String, BrokerError> {
+        if !self.disco_ok() {
+            return self.fail(now, "carico certificato", BrokerError::AuditUnavailable);
+        }
+        let kind = cert.peek()?.kind;
+        let body = match self.verify_firma(&cert, kind, now) {
+            Ok(b) => b,
+            Err(e) => return self.fail(now, "carico certificato", e.into()),
+        };
+        if kind != CertKind::Administrator {
+            self.riammetti(&body, now);
+        }
+        self.load_signed_cert(cert, now)
+    }
+
+    /// Mette una chiave nuova al posto delle precedenti della stessa persona o
+    /// macchina. Le vecchie, riserva compresa, smettono di valere subito.
+    pub fn sostituisci_chiave(
+        &mut self,
+        cert: Certificate,
+        now: u64,
+    ) -> Result<String, BrokerError> {
+        if !self.disco_ok() {
+            return self.fail(now, "sostituzione chiave", BrokerError::AuditUnavailable);
+        }
+        let kind = cert.peek()?.kind;
+        let body = match self.verify_firma(&cert, kind, now) {
+            Ok(b) => b,
+            Err(e) => return self.fail(now, "sostituzione chiave", e.into()),
+        };
+        let chiave = Self::chiave_mappa(&body);
+        let vecchia = match kind {
+            CertKind::Machine => self.machines.get(&chiave),
+            CertKind::Technician => self.technicians.get(&chiave),
+            CertKind::Master => self.masters.get(&chiave),
+            CertKind::Administrator => None,
+        }
+        .and_then(|c| c.peek().ok());
+        let Some(vecchia) = vecchia else {
+            return self.fail(
+                now,
+                "sostituzione chiave",
+                BrokerError::Proto(ProtoError::Decode(
+                    "nessuna chiave da sostituire per questa persona o macchina / no key to replace for this person or machine".into(),
+                )),
+            );
+        };
+        if vecchia.serial == body.serial {
+            return self.fail(
+                now,
+                "sostituzione chiave",
+                BrokerError::Proto(ProtoError::Decode(
+                    "è la stessa chiave già in uso / this key is already in use".into(),
+                )),
+            );
+        }
+        self.close_sessions_of(&chiave, now, "chiave sostituita");
+        self.taglia(&Self::identita(&body), now);
+        self.riammetti(&body, now);
+        self.load_signed_cert(cert, now)
     }
 
     fn verify_crl(
@@ -511,17 +673,15 @@ impl Broker {
     pub fn block(&mut self, subject: &str, reason: &str, now: u64) -> Result<(), String> {
         let ids = self.person_ids_named(subject);
         if ids.len() > 1 {
-            return Err(
-                "TERS Industry: più persone hanno questo nome. Indica l'identificativo stabile. / TERS Industry: several people share this name. Use the stable identifier."
-                    .into(),
-            );
+            return Err(OMONIMI.into());
         }
         let key = ids.first().cloned().unwrap_or_else(|| subject.to_owned());
         self.blocks.insert(key, reason.to_owned());
         self.record(now, format!("blocco: {subject} ({reason})"));
+        let nomi = self.nomi_di(subject);
         for r in self.requests.values_mut() {
             if r.state == RequestState::Pending
-                && (r.machine == subject || r.view.technician == subject)
+                && (nomi.contains(&r.machine) || nomi.contains(&r.view.technician))
             {
                 r.state = RequestState::Cancelled;
             }
@@ -530,9 +690,50 @@ impl Broker {
         self.persist()
     }
 
+    fn corpi(&self) -> impl Iterator<Item = CertBody> + '_ {
+        self.machines
+            .values()
+            .chain(self.technicians.values())
+            .chain(self.masters.values())
+            .filter_map(|c| c.peek().ok())
+    }
+
+    /// Il testo dato e i nomi che quella persona o macchina usa nelle sessioni.
+    fn nomi_di(&self, subject: &str) -> Vec<String> {
+        let mut nomi = vec![subject.to_owned()];
+        nomi.extend(
+            self.corpi()
+                .filter(|b| b.person_id == subject)
+                .map(|b| b.subject),
+        );
+        nomi
+    }
+
+    /// Con un identificativo, le chiavi degli omonimi: le loro sessioni restano.
+    fn seriali_di_altri(&self, subject: &str) -> Vec<[u8; 16]> {
+        if !self.corpi().any(|b| b.person_id == subject) {
+            return Vec::new();
+        }
+        self.corpi()
+            .filter(|b| b.person_id != subject && b.subject != subject)
+            .map(|b| b.serial)
+            .collect()
+    }
+
     fn close_sessions_of(&mut self, subject: &str, now: u64, why: &str) {
+        let nomi = self.nomi_di(subject);
+        let altri = self.seriali_di_altri(subject);
+        let suoi: Vec<_> = self
+            .corpi()
+            .filter(|b| b.person_id == subject || (b.subject == subject && altri.is_empty()))
+            .map(|b| b.serial)
+            .collect();
         self.close_where(now, |r| {
-            (r.machine == subject || r.view.technician == subject).then(|| why.to_owned())
+            // La master apre la macchina con il nome della macchina: conta la chiave.
+            let sua = suoi.contains(&r.machine_serial) || suoi.contains(&r.tech_serial);
+            let macchina = nomi.contains(&r.machine) && !altri.contains(&r.machine_serial);
+            let tecnico = nomi.contains(&r.view.technician) && !altri.contains(&r.tech_serial);
+            (sua || macchina || tecnico).then(|| why.to_owned())
         });
         self.persist_or_flag();
     }
@@ -614,9 +815,26 @@ impl Broker {
             .count()
     }
 
+    /// Il blocco può essere salvato con il nome o con l'identificativo.
+    fn togli_blocco(&mut self, subject: &str) {
+        self.blocks.remove(subject);
+        let ids = self.person_ids_named(subject);
+        if let [id] = ids.as_slice() {
+            self.blocks.remove(id);
+            for nome in self.nomi_di(id) {
+                if self.person_ids_named(&nome).len() <= 1 {
+                    self.blocks.remove(&nome);
+                }
+            }
+        }
+    }
+
     /// Toglie un blocco.
     pub fn unblock(&mut self, subject: &str, now: u64) -> Result<(), String> {
-        self.blocks.remove(subject);
+        if self.person_ids_named(subject).len() > 1 && !self.blocks.contains_key(subject) {
+            return Err(OMONIMI.into());
+        }
+        self.togli_blocco(subject);
         self.record(now, format!("sblocco: {subject}"));
         self.persist()
     }
@@ -945,7 +1163,7 @@ impl Broker {
 
     pub(crate) fn recheck(&self, tech: &CertBody, now: u64) -> Result<(), BrokerError> {
         let crl = self.verify_crl(&self.crl, now)?;
-        if crl.revoked.contains(&tech.serial) {
+        if crl.revoked.contains(&tech.serial) || self.tagliata(tech) {
             return Err(ProtoError::Revoked.into());
         }
         if now > tech.not_after {
@@ -2002,7 +2220,14 @@ impl Broker {
                         .insert(subject.to_string(), "riallineato dal registro".into());
                 }
             } else if let Some(subject) = e.what.strip_prefix("sblocco: ") {
-                self.blocks.remove(subject.trim());
+                self.togli_blocco(subject.trim());
+            } else if let Some(identita) = e.what.strip_prefix("chiavi ritirate: ") {
+                self.applica_taglio(identita.trim(), e.at);
+            } else if let Some(rest) = e.what.strip_prefix("chiave riammessa: ")
+                && let Some((seriale, identita)) = rest.split_once(' ')
+                && let Some(seriale) = seriale_da_hex(seriale)
+            {
+                self.riammessi.insert(seriale, identita.trim().to_owned());
             }
         }
         let _ = std::fs::remove_file(dir.join("ripristinato"));
@@ -2030,50 +2255,6 @@ impl Broker {
     pub fn record_console(&mut self, now: u64, who: &str, what: &str) {
         self.record(now, format!("console: {who}: {what}"));
         self.persist_or_flag();
-    }
-
-    /// Login dell'amministratore: certificato CA di tipo amministratore e firma
-    /// della sfida con [`Domain::AdminLogin`]. Non apre sessioni di assistenza.
-    pub fn admin_login(
-        &mut self,
-        cert: &Certificate,
-        challenge: Id,
-        signature: &[u8],
-        now: u64,
-    ) -> Result<String, BrokerError> {
-        match self.challenges.remove(&challenge) {
-            Some(exp) if exp >= now => {}
-            _ => return self.fail(now, "login console", BrokerError::BadChallenge),
-        }
-        let body = match self.verify_cert(cert, CertKind::Administrator, now) {
-            Ok(b) => b,
-            Err(e) => return self.fail(now, "login console", e.into()),
-        };
-        let key = Certificate::subject_key(&body)?;
-        if let Err(e) = key.verify(Domain::AdminLogin, &challenge, signature) {
-            return self.fail(now, &format!("login console di {}", body.subject), e.into());
-        }
-        if self.blocked(&body.subject) {
-            return self.fail(
-                now,
-                &format!("login console di {}", body.subject),
-                BrokerError::Blocked,
-            );
-        }
-        self.record(now, format!("console: {}: accesso", body.subject));
-        Ok(body.subject)
-    }
-
-    /// Vero se chi è già entrato nella console può restarci: certificato non
-    /// scaduto, non revocato, non bloccato.
-    pub fn admin_still_valid(&self, cert: &Certificate, now: u64) -> bool {
-        let Ok(body) = cert.peek() else {
-            return false;
-        };
-        let revoked = self
-            .authentic_crl(now)
-            .is_some_and(|c| c.revoked.contains(&body.serial));
-        now <= body.not_after && !revoked && !self.blocked(&body.subject)
     }
 
     /// Carica un certificato già firmato dalla CA (macchina o tecnico).
@@ -2266,19 +2447,57 @@ impl Broker {
         v
     }
 
-    /// Toglie una chiave dal centralino e chiude le sue sessioni.
+    /// Toglie una chiave dal centralino e chiude le sue sessioni. Non rientra
+    /// da sola: per usarla ancora va aggiunta di nuovo con la chiave madre.
     pub fn remove_key(&mut self, subject: &str, now: u64) -> Result<(), String> {
-        let gone = Self::togli_nome(&mut self.machines, subject)
-            || Self::togli_nome(&mut self.technicians, subject)
-            || Self::togli_nome(&mut self.masters, subject);
-        if !gone {
+        if !self.disco_ok() {
+            return Err(BrokerError::AuditUnavailable.to_string());
+        }
+        if self.person_ids_named(subject).len() > 1 {
+            return Err(OMONIMI.into());
+        }
+        let mut identita: Vec<String> = self
+            .corpi()
+            .filter(|b| b.subject == subject || b.person_id == subject)
+            .map(|b| Self::identita(&b))
+            .collect();
+        identita.sort();
+        identita.dedup();
+        if identita.is_empty() {
             return Err(
                 "TERS Industry: chiave non trovata. / TERS Industry: key not found.".into(),
             );
         }
         self.record(now, format!("chiave rimossa: {subject}"));
         self.close_sessions_of(subject, now, "chiave rimossa");
+        for i in &identita {
+            self.taglia(i, now);
+        }
+        Self::togli_nome(&mut self.machines, subject);
+        Self::togli_nome(&mut self.technicians, subject);
+        Self::togli_nome(&mut self.masters, subject);
         self.persist()
+    }
+
+    /// Chiavi conosciute: ruolo, identificativo, nome, organizzazione, bloccata.
+    pub fn chiavi_view(&self) -> Vec<ChiaveVista> {
+        let mut v: Vec<_> = self
+            .corpi()
+            .map(|b| ChiaveVista {
+                ruolo: match b.kind {
+                    CertKind::Machine => "macchina",
+                    CertKind::Master => "master",
+                    CertKind::Technician | CertKind::Administrator => "tecnico",
+                }
+                .into(),
+                bloccata: self.blocks.contains_key(&b.person_id) || self.blocked(&b.subject),
+                id: Self::chiave_mappa(&b),
+                nome: b.subject,
+                organizzazione: b.organization,
+            })
+            .collect();
+        v.sort_by(|a, b| (&a.ruolo, &a.nome, &a.id).cmp(&(&b.ruolo, &b.nome, &b.id)));
+        v
     }
 
     /// Soggetti bloccati.
@@ -2391,9 +2610,9 @@ impl Broker {
     pub fn health_view(&self, now: u64) -> Vec<(String, String)> {
         let crl = match self.verify_crl(&self.crl, now) {
             Ok(b) => format!(
-                "valido, {} revoche, scade {}",
+                "valido, {} revoche, scade il {}",
                 b.revoked.len(),
-                b.next_update
+                giorno::data_ora(b.next_update)
             ),
             Err(e) => format!("non valido: {e}"),
         };

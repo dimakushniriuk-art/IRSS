@@ -82,6 +82,12 @@ fn impronta_giorno_prima(dati: &Path, y: i32, m: u32, d: u32) -> Result<String, 
     Ok("0".repeat(64))
 }
 
+/// Data e ora locali per le finestre: `30/12/2026 14:05`.
+pub fn data_ora(at: u64) -> String {
+    let (y, m, d, h, min, _, _) = locale(at);
+    format!("{d:02}/{m:02}/{y} {h:02}:{min:02}")
+}
+
 fn formato_scarto(secondi: i32) -> String {
     let segno = if secondi < 0 { '-' } else { '+' };
     let abs = secondi.unsigned_abs();

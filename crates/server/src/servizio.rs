@@ -18,6 +18,12 @@ pub fn query() -> Result<String, String> {
     }
 }
 
+/// Vero se il server gira già come servizio su questo PC.
+#[cfg(windows)]
+pub fn acceso() -> bool {
+    windows_run::acceso()
+}
+
 /// Installa il servizio ad avvio automatico. Solo Windows.
 pub fn installa() -> Result<(), String> {
     #[cfg(windows)]
@@ -90,11 +96,12 @@ mod windows_run {
     }
 
     fn esegui() -> Result<(), Error> {
-        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        let (tx, rx) = std::sync::mpsc::channel::<Option<String>>();
+        let fine = tx.clone();
         let event_handler = move |control| -> ServiceControlHandlerResult {
             match control {
                 ServiceControl::Stop => {
-                    let _ = tx.send(());
+                    let _ = tx.send(None);
                     ServiceControlHandlerResult::NoError
                 }
                 ServiceControl::Interrogate => ServiceControlHandlerResult::NoError,
@@ -111,19 +118,28 @@ mod windows_run {
             wait_hint: Duration::default(),
             process_id: None,
         })?;
-        let live = crate::window::Live::new();
+        let errore = crate::config::exe_dir().join("errore-avvio.txt");
+        let _ = std::fs::remove_file(&errore);
+        let live = crate::window::Live::del_servizio();
         std::thread::spawn(move || {
-            let path = crate::config::Config::default_path();
-            match crate::config::Config::load_or_lab(&path) {
-                Ok(cfg) => {
-                    if let Err(e) = crate::start_with_config(&cfg, &live) {
-                        live.failed(e);
-                    }
-                }
-                Err(e) => live.failed(e),
-            }
+            let esito = crate::config::Config::load_or_lab(&crate::config::Config::default_path())
+                .and_then(|cfg| crate::start_with_config(&cfg, &live));
+            // Senza server acceso il servizio non deve risultare in esecuzione.
+            let _ = fine.send(esito.err());
         });
-        let _ = rx.recv();
+        if let Ok(Some(e)) = rx.recv() {
+            let _ = std::fs::write(&errore, format!("{e}\r\n"));
+            stato.set_service_status(ServiceStatus {
+                service_type: TIPO,
+                current_state: ServiceState::Stopped,
+                controls_accepted: ServiceControlAccept::empty(),
+                exit_code: ServiceExitCode::ServiceSpecific(1),
+                checkpoint: 0,
+                wait_hint: Duration::default(),
+                process_id: None,
+            })?;
+            std::process::exit(1);
+        }
         stato.set_service_status(ServiceStatus {
             service_type: TIPO,
             current_state: ServiceState::Stopped,
@@ -134,6 +150,11 @@ mod windows_run {
             process_id: None,
         })?;
         std::process::exit(0);
+    }
+
+    /// Vero se il servizio è acceso o sta partendo: l'archivio è suo.
+    pub fn acceso() -> bool {
+        matches!(stato().as_deref(), Ok("Running" | "StartPending"))
     }
 
     pub fn stato() -> Result<String, String> {
@@ -150,6 +171,18 @@ mod windows_run {
 
     pub fn installa() -> Result<(), String> {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        // Il servizio gira come SYSTEM: un programma che un utente può cambiare
+        // non si installa, e chiave TLS e archivio non si leggono da utente.
+        if let Some(cartella) = exe.parent()
+            && ters_industry_sessione_nt::in_program_files(&exe)
+        {
+            ters_industry_sessione_nt::chiudi_agli_utenti(cartella).map_err(|e| e.to_string())?;
+        }
+        ters_industry_sessione_nt::installazione_ammessa(&exe).map_err(|e| e.to_string())?;
+        if let Ok(cfg) = crate::config::Config::load_or_lab(&crate::config::Config::default_path())
+        {
+            ters_industry_sessione_nt::chiudi_agli_utenti(&cfg.dati).map_err(|e| e.to_string())?;
+        }
         let manager = ServiceManager::local_computer(
             None::<&str>,
             ServiceManagerAccess::CONNECT | ServiceManagerAccess::CREATE_SERVICE,
@@ -183,6 +216,20 @@ mod windows_run {
             )
             .map_err(|_| "non installato".to_string())?;
         let _ = svc.stop();
+        let mut fermo = false;
+        for _ in 0..120 {
+            if svc
+                .query_status()
+                .is_ok_and(|s| s.current_state == ServiceState::Stopped)
+            {
+                fermo = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        if !fermo {
+            return Err("il servizio del server non si è fermato in 30 secondi".into());
+        }
         svc.delete().map_err(|e| e.to_string())?;
         Ok(())
     }

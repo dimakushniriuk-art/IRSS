@@ -6,6 +6,8 @@
 
 mod config;
 mod servizio;
+#[cfg(windows)]
+mod tubo;
 mod window;
 
 use std::process::ExitCode;
@@ -38,12 +40,16 @@ Comandi:
       Nessuna console web: il server si gestisce solo davanti al PC.
   manutenzione --dati DIR [--fine]
       ferma le nuove assistenze. --fine le riapre. Le sessioni aperte restano
+  it stato | elenco [TESTO] | registro | blocca ID | sblocca ID | rimuovi ID
+  it aggiungi | sostituisci --cert FILE --madre DIR
+      gestisce il server che gira come servizio, senza fermarlo. Da amministratore
   servizio
-      parte come servizio Windows. La finestra resta per le dimostrazioni
+      parte come servizio Windows. Aperta da amministratore, la finestra lo gestisce
   query-servizio
       dice se il servizio del server è installato
   install-servizio
-      installa il servizio ad avvio automatico. I dati restano nella cartella
+      installa il servizio ad avvio automatico, solo da Program Files. Programma,
+      chiave TLS e dati restano leggibili ai soli amministratori
   remove-servizio
       toglie il servizio. Non cancella archivio, registro né certificati
   backup --dati DIR
@@ -60,8 +66,6 @@ Comandi:
       controlla il log giornaliero e dice la prima riga alterata
   esporta-registro --dati DIR --uscita FILE
       copia registro e firme per un controllo; il registro non si modifica
-  firma-console --usb DIR --sfida HEX
-      firma una sfida con la chiave dell'amministratore (feature sim-usb)
   prova-sessione
       rifiutato: il vecchio codice di assistenza non si usa più";
 
@@ -108,13 +112,8 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("verifica-registro") => verify_log(args),
         Some("verifica-log-giornaliero") => verify_giorno(args),
         Some("esporta-registro") => export_log(args),
-        #[cfg(feature = "sim-usb")]
-        Some("firma-console") => sign_console(args),
-        #[cfg(not(feature = "sim-usb"))]
-        Some("firma-console") => {
-            Err("questo comando richiede la feature di sviluppo sim-usb".into())
-        }
         Some("manutenzione") => manutenzione_cmd(args),
+        Some("it") => it_cmd(args),
         Some("servizio") => servizio::avvia(),
         Some("query-servizio") => servizio::query().map(|s| println!("{s}")),
         Some("install-servizio") => servizio::installa(),
@@ -715,6 +714,68 @@ fn restore_cmd(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// Gestione del servizio acceso, dalla riga di comando.
+fn it_cmd(args: &[String]) -> Result<(), String> {
+    use ters_industry_server::it::{Domanda, Risposta};
+    #[cfg(windows)]
+    let live = if servizio::acceso() {
+        window::Live::verso_servizio()
+    } else {
+        return Err(
+            "il server non gira come servizio / the server is not running as a service".into(),
+        );
+    };
+    #[cfg(not(windows))]
+    let live = window::Live::new();
+    let id = || {
+        args.get(2)
+            .cloned()
+            .ok_or_else(|| format!("manca l'identificativo\n\n{HELP}"))
+    };
+    let carica = |sostituisci| {
+        live.carica(
+            std::path::Path::new(&opt(args, "--cert").ok_or("manca --cert")?),
+            std::path::Path::new(&opt(args, "--madre").ok_or("manca --madre")?),
+            sostituisci,
+        )
+    };
+    let esito = match args.get(1).map(String::as_str) {
+        Some("aggiungi") => carica(false)?,
+        Some("sostituisci") => carica(true)?,
+        Some("blocca") => live.azione(&Domanda::Blocca(id()?))?,
+        Some("sblocca") => live.azione(&Domanda::Sblocca(id()?))?,
+        Some("rimuovi") => live.azione(&Domanda::Rimuovi(id()?))?,
+        cosa => {
+            let d = match cosa {
+                Some("stato") => Domanda::Stato,
+                Some("elenco") => Domanda::Elenco(args.get(2).cloned().unwrap_or_default()),
+                Some("registro") => Domanda::Registro,
+                _ => return Err(format!("comando it sconosciuto\n\n{HELP}")),
+            };
+            match live.chiedi(&d)? {
+                Risposta::Stato(r) => r
+                    .iter()
+                    .map(|(k, v)| format!("{k}: {v}"))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+                Risposta::Elenco(c) => c
+                    .iter()
+                    .map(|c| {
+                        let b = if c.bloccata { " bloccata" } else { "" };
+                        format!("{} {} {} · {}{b}", c.ruolo, c.id, c.nome, c.organizzazione)
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+                Risposta::Registro(r) => r.join("\n"),
+                Risposta::Errore(e) => return Err(e),
+                _ => return Err("risposta inattesa".into()),
+            }
+        }
+    };
+    println!("{esito}");
+    Ok(())
+}
+
 fn block_cmd(args: &[String], block: bool) -> Result<(), String> {
     let subject = opt(args, "--soggetto").ok_or_else(|| format!("manca --soggetto\n\n{HELP}"))?;
     let mut broker = open_stored(args)?;
@@ -762,36 +823,6 @@ fn export_log(args: &[String]) -> Result<(), String> {
     )?;
     println!("Registro esportato in {out}");
     Ok(())
-}
-
-#[cfg(feature = "sim-usb")]
-fn sign_console(args: &[String]) -> Result<(), String> {
-    use ters_industry_core_crypto::{Domain, Signer};
-    use ters_industry_hwkey_client::sim::SimUsbKey;
-    let usb = opt(args, "--usb").ok_or("manca --usb")?;
-    let sfida = opt(args, "--sfida").ok_or("manca --sfida")?;
-    let challenge = parse_hex16(&sfida)?;
-    let key = SimUsbKey::open_without_pin(std::path::Path::new(&usb)).map_err(|e| e.to_string())?;
-    let sig = key
-        .sign(Domain::AdminLogin, &challenge)
-        .map_err(|e| e.to_string())?;
-    let cert = std::fs::read(key.admin_cert_path()).map_err(|e| e.to_string())?;
-    println!("certificato {}", ters_industry_core_crypto::hex(&cert));
-    println!("firma {}", ters_industry_core_crypto::hex(&sig));
-    Ok(())
-}
-
-#[cfg(feature = "sim-usb")]
-fn parse_hex16(s: &str) -> Result<[u8; 16], String> {
-    if s.len() != 32 {
-        return Err("la sfida deve essere di 32 cifre esadecimali".into());
-    }
-    let mut out = [0u8; 16];
-    for (i, slot) in out.iter_mut().enumerate() {
-        *slot = u8::from_str_radix(s.get(i * 2..i * 2 + 2).unwrap_or("zz"), 16)
-            .map_err(|_| "sfida non esadecimale")?;
-    }
-    Ok(out)
 }
 
 #[cfg(test)]

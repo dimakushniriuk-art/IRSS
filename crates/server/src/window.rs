@@ -1,11 +1,15 @@
 //! Finestra del centralino: si apre senza argomenti, come cliente e tecnico.
 //! Mostra se il server è acceso, l'indirizzo e i conteggi. Chiudere la
-//! finestra ferma il centralino.
+//! finestra ferma il centralino, salvo quando gira come servizio: allora la
+//! finestra si collega al servizio e lo gestisce.
 
 use crate::config::Config;
 use eframe::egui::{self, Color32, RichText};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use ters_industry_server::ChiaveVista;
+use ters_industry_server::it::{self, Domanda, Risposta, Sportello};
 
 const BG: Color32 = Color32::from_rgb(0xFF, 0xFF, 0xFF);
 const TEXT: Color32 = Color32::from_rgb(0x0D, 0x0D, 0x0D);
@@ -13,6 +17,8 @@ const MUTED: Color32 = Color32::from_rgb(0x67, 0x67, 0x67);
 const OK: Color32 = Color32::from_rgb(0x10, 0x84, 0x62);
 const DANGER: Color32 = Color32::from_rgb(0xC5, 0x2E, 0x32);
 const PANEL: Color32 = Color32::from_rgb(0xF9, 0xF9, 0xF9);
+/// Bordo dei campi: contrasto 3:1 sul fondo.
+const FIELD: Color32 = Color32::from_rgb(0x8A, 0x8A, 0x8A);
 const LINE: Color32 = Color32::from_rgb(0xE5, 0xE5, 0xE5);
 
 /// Stato condiviso fra il centralino e la finestra.
@@ -23,14 +29,32 @@ pub struct Live {
 
 struct LiveInner {
     phase: Phase,
-    broker: Option<Arc<Mutex<ters_industry_server::Broker>>>,
+    porta: Option<Arc<Mutex<Porta>>>,
+    #[cfg(windows)]
+    servizio: bool,
+}
+
+/// Dove sta il server: in questo programma o nel servizio di Windows.
+enum Porta {
+    Qui(Sportello),
+    #[cfg(windows)]
+    Servizio(crate::tubo::Collegamento),
 }
 
 #[derive(Clone)]
 enum Phase {
     Starting,
-    Listening { addr: String, dati: String },
-    Ready { addr: String, dati: String },
+    Listening {
+        addr: String,
+        dati: String,
+    },
+    Ready {
+        addr: String,
+        dati: String,
+    },
+    /// Il server gira come servizio; questa finestra lo gestisce soltanto.
+    #[cfg(windows)]
+    Servizio,
     Failed(String),
 }
 
@@ -40,9 +64,34 @@ impl Live {
         Self {
             inner: Arc::new(Mutex::new(LiveInner {
                 phase: Phase::Starting,
-                broker: None,
+                porta: None,
+                #[cfg(windows)]
+                servizio: false,
             })),
         }
+    }
+
+    /// Stato del server che gira come servizio: apre lo sportello per la finestra.
+    #[cfg(windows)]
+    pub fn del_servizio() -> Self {
+        let live = Self::new();
+        if let Ok(mut g) = live.inner.lock() {
+            g.servizio = true;
+        }
+        live
+    }
+
+    /// Finestra collegata al servizio già acceso.
+    #[cfg(windows)]
+    pub fn verso_servizio() -> Self {
+        let live = Self::new();
+        if let Ok(mut g) = live.inner.lock() {
+            g.phase = Phase::Servizio;
+            g.porta = Some(Arc::new(Mutex::new(Porta::Servizio(
+                crate::tubo::Collegamento::default(),
+            ))));
+        }
+        live
     }
 
     /// Il centralino è in ascolto.
@@ -54,7 +103,13 @@ impl Live {
     ) {
         if let Ok(mut g) = self.inner.lock() {
             g.phase = Phase::Listening { addr, dati };
-            g.broker = Some(broker);
+            #[cfg(windows)]
+            if g.servizio
+                && let Err(e) = crate::tubo::apri_sportello(broker.clone())
+            {
+                eprintln!("sportello IT: {e}");
+            }
+            g.porta = Some(Arc::new(Mutex::new(Porta::Qui(Sportello::new(broker)))));
         }
     }
 
@@ -71,131 +126,101 @@ impl Live {
     pub fn failed(&self, msg: String) {
         if let Ok(mut g) = self.inner.lock() {
             g.phase = Phase::Failed(msg);
-            g.broker = None;
+            g.porta = None;
         }
     }
 
-    fn snapshot(&self) -> (Phase, Vec<(String, String)>) {
-        let Ok(g) = self.inner.lock() else {
-            return (Phase::Failed("stato non leggibile".into()), Vec::new());
-        };
-        let rows = g
-            .broker
-            .as_ref()
-            .and_then(|b| b.lock().ok())
-            .map(|b| {
-                let now = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_secs())
-                    .unwrap_or(0);
-                b.health_view(now)
-            })
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|(k, _)| k != "errori")
-            .collect();
-        (g.phase.clone(), rows)
+    fn fase(&self) -> Phase {
+        self.inner
+            .lock()
+            .map(|g| g.phase.clone())
+            .unwrap_or_else(|_| Phase::Failed("stato non leggibile".into()))
     }
 
-    fn broker(&self) -> Option<Arc<Mutex<ters_industry_server::Broker>>> {
-        self.inner.lock().ok().and_then(|g| g.broker.clone())
-    }
-
-    fn elenco(&self, q: &str) -> Vec<(String, String, String, bool)> {
-        self.broker()
-            .and_then(|b| {
-                b.lock()
-                    .ok()
-                    .map(|g| ters_industry_server::it::cerca(&g, q))
-            })
-            .unwrap_or_default()
-    }
-
-    fn registro(&self) -> Vec<String> {
-        self.broker()
-            .and_then(|b| {
-                b.lock().ok().map(|g| {
-                    g.log()
-                        .iter()
-                        .rev()
-                        .take(12)
-                        .map(|e| format!("{} {}", e.at, e.what))
-                        .collect()
-                })
-            })
-            .unwrap_or_default()
-    }
-
-    fn aggiungi(&self, cert: ters_industry_proto::Certificate, madre: &Path, now: u64) -> String {
-        let Some(b) = self.broker() else {
-            return "TERS Industry: centralino non pronto. / TERS Industry: server not ready."
-                .into();
-        };
-        let Ok(mut g) = b.lock() else {
-            return "TERS Industry: centralino occupato. / TERS Industry: server busy.".into();
-        };
-        match ters_industry_server::it::aggiungi(&mut g, cert, madre, now) {
-            Ok(id) => format!("Chiave aggiunta: {id}"),
-            Err(e) => e,
+    /// Una domanda al server, acceso qui o come servizio.
+    pub fn chiedi(&self, domanda: &Domanda) -> Result<Risposta, String> {
+        const NON_PRONTO: &str =
+            "TERS Industry: centralino non pronto. / TERS Industry: server not ready.";
+        let porta = self
+            .inner
+            .lock()
+            .ok()
+            .and_then(|g| g.porta.clone())
+            .ok_or(NON_PRONTO)?;
+        let mut p = porta.lock().map_err(|_| NON_PRONTO)?;
+        match &mut *p {
+            Porta::Qui(s) => Ok(s.rispondi(domanda.clone(), ora())),
+            #[cfg(windows)]
+            Porta::Servizio(c) => c.chiedi(domanda),
         }
     }
 
-    fn blocca(&self, subject: &str, now: u64) -> String {
-        let Some(b) = self.broker() else {
-            return "TERS Industry: centralino non pronto. / TERS Industry: server not ready."
-                .into();
-        };
-        let Ok(mut g) = b.lock() else {
-            return "TERS Industry: centralino occupato. / TERS Industry: server busy.".into();
-        };
-        match ters_industry_server::it::blocca(&mut g, subject, now) {
-            Ok(()) => format!("Bloccata: {subject}"),
-            Err(e) => e,
+    /// Azione con esito da mostrare.
+    pub fn azione(&self, domanda: &Domanda) -> Result<String, String> {
+        match self.chiedi(domanda)? {
+            Risposta::Fatto(t) => Ok(t),
+            Risposta::Errore(e) => Err(e),
+            _ => {
+                Err("TERS Industry: risposta inattesa. / TERS Industry: unexpected answer.".into())
+            }
         }
     }
 
-    fn sblocca(&self, subject: &str, now: u64) -> String {
-        let Some(b) = self.broker() else {
-            return "TERS Industry: centralino non pronto. / TERS Industry: server not ready."
-                .into();
+    /// Aggiunge o sostituisce una chiave: la chiave madre firma la sfida qui,
+    /// il server controlla la firma.
+    pub fn carica(&self, cert: &Path, madre: &Path, sostituisci: bool) -> Result<String, String> {
+        let cert = std::fs::read(cert).map_err(|_| {
+            "TERS Industry: certificato non letto. / TERS Industry: certificate not read."
+                .to_owned()
+        })?;
+        let sfida = match self.chiedi(&Domanda::Sfida)? {
+            Risposta::Sfida(s) => s,
+            Risposta::Errore(e) => return Err(e),
+            _ => {
+                return Err(
+                    "TERS Industry: risposta inattesa. / TERS Industry: unexpected answer.".into(),
+                );
+            }
         };
-        let Ok(mut g) = b.lock() else {
-            return "TERS Industry: centralino occupato. / TERS Industry: server busy.".into();
-        };
-        match g.unblock(subject, now) {
-            Ok(()) => format!("Sbloccata: {subject}"),
-            Err(e) => e,
-        }
-    }
-
-    fn rimuovi(&self, subject: &str, now: u64) -> String {
-        let Some(b) = self.broker() else {
-            return "TERS Industry: centralino non pronto. / TERS Industry: server not ready."
-                .into();
-        };
-        let Ok(mut g) = b.lock() else {
-            return "TERS Industry: centralino occupato. / TERS Industry: server busy.".into();
-        };
-        match g.remove_key(subject, now) {
-            Ok(()) => format!("Rimossa: {subject}"),
-            Err(e) => e,
-        }
+        let firma = it::firma_madre(madre, &sfida, &cert, sostituisci)?;
+        self.azione(&Domanda::Carica {
+            cert,
+            firma,
+            sostituisci,
+        })
     }
 }
 
-/// Apre la finestra e avvia il centralino.
-pub fn run(cfg_path: PathBuf) -> Result<(), String> {
+/// Secondi Unix.
+pub fn ora() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// Se il servizio è acceso ci si collega, altrimenti il server parte qui.
+fn apri(cfg_path: PathBuf) -> Result<Live, String> {
+    #[cfg(windows)]
+    if crate::servizio::acceso() {
+        return Ok(Live::verso_servizio());
+    }
     let live = Live::new();
     let live_bg = live.clone();
-    let cfg_bg = cfg_path.clone();
     std::thread::Builder::new()
         .name("ters-industry-server".into())
         .spawn(move || {
-            if let Err(e) = boot(&cfg_bg, &live_bg) {
+            if let Err(e) = boot(&cfg_path, &live_bg) {
                 live_bg.failed(e);
             }
         })
         .map_err(|e| e.to_string())?;
+    Ok(live)
+}
+
+/// Apre la finestra e avvia il centralino.
+pub fn run(cfg_path: PathBuf) -> Result<(), String> {
+    let live = apri(cfg_path)?;
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -217,6 +242,9 @@ pub fn run(cfg_path: PathBuf) -> Result<(), String> {
             visuals.widgets.inactive.corner_radius = egui::CornerRadius::same(16);
             visuals.widgets.hovered.corner_radius = egui::CornerRadius::same(16);
             visuals.widgets.active.corner_radius = egui::CornerRadius::same(16);
+            // Senza bordo i campi bianchi non si distinguono dal fondo bianco.
+            visuals.text_edit_bg_color = Some(PANEL);
+            visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, FIELD);
             cc.egui_ctx.set_visuals(visuals);
             Ok(Box::new(ServerApp {
                 live,
@@ -224,6 +252,8 @@ pub fn run(cfg_path: PathBuf) -> Result<(), String> {
                 cert_path: String::new(),
                 madre_path: String::new(),
                 messaggio: String::new(),
+                conferma: None,
+                visto: Visto::default(),
             }))
         }),
     )
@@ -285,13 +315,61 @@ struct ServerApp {
     cert_path: String,
     madre_path: String,
     messaggio: String,
+    conferma: Option<Conferma>,
+    visto: Visto,
+}
+
+/// Ultima lettura del server: la finestra si ridisegna più spesso di così.
+#[derive(Default)]
+struct Visto {
+    quando: Option<Instant>,
+    cerca: String,
+    righe: Vec<(String, String)>,
+    chiavi: Vec<ChiaveVista>,
+    registro: Vec<String>,
+    errore: String,
+}
+
+impl Visto {
+    fn aggiorna(&mut self, live: &Live, cerca: &str) {
+        let fresco = self
+            .quando
+            .is_some_and(|t| t.elapsed() < Duration::from_millis(500));
+        if fresco && self.cerca == cerca {
+            return;
+        }
+        self.quando = Some(Instant::now());
+        self.cerca = cerca.to_owned();
+        self.errore.clear();
+        self.righe = match live.chiedi(&Domanda::Stato) {
+            Ok(Risposta::Stato(r)) => r.into_iter().filter(|(k, _)| k != "errori").collect(),
+            Ok(_) => Vec::new(),
+            Err(e) => {
+                *self = Self {
+                    quando: self.quando,
+                    cerca: cerca.to_owned(),
+                    errore: e,
+                    ..Self::default()
+                };
+                return;
+            }
+        };
+        if let Ok(Risposta::Elenco(c)) = live.chiedi(&Domanda::Elenco(cerca.to_owned())) {
+            self.chiavi = c;
+        }
+        if let Ok(Risposta::Registro(r)) = live.chiedi(&Domanda::Registro) {
+            self.registro = r;
+        }
+    }
 }
 
 impl eframe::App for ServerApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_millis(500));
-        let (phase, rows) = self.live.snapshot();
+        let phase = self.live.fase();
+        self.visto.aggiorna(&self.live, &self.cerca);
+        let rows = self.visto.righe.clone();
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::NONE
@@ -299,6 +377,7 @@ impl eframe::App for ServerApp {
                     .inner_margin(egui::Margin::same(24)),
             )
             .show(ui, |ui| {
+              egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.label(RichText::new("TERS Industry").size(14.0).color(MUTED));
                 ui.label(RichText::new("Server").size(29.0).color(TEXT).strong());
                 ui.add_space(8.0);
@@ -362,6 +441,27 @@ impl eframe::App for ServerApp {
                             .color(MUTED),
                         );
                     }
+                    #[cfg(windows)]
+                    Phase::Servizio => {
+                        let pronto = self.visto.errore.is_empty();
+                        ui.label(
+                            RichText::new(if pronto {
+                                "Il server gira come servizio"
+                            } else {
+                                "Servizio non raggiungibile"
+                            })
+                            .size(20.0)
+                            .color(if pronto { OK } else { DANGER })
+                            .strong(),
+                        );
+                        ui.add_space(6.0);
+                        let testo = if pronto {
+                            "Questa finestra serve solo a gestirlo. Se la chiudi, il server resta acceso."
+                        } else {
+                            self.visto.errore.as_str()
+                        };
+                        ui.label(RichText::new(testo).size(14.0).color(MUTED));
+                    }
                     Phase::Failed(msg) => {
                         ui.label(
                             RichText::new("Il server non è partito")
@@ -422,91 +522,164 @@ impl eframe::App for ServerApp {
                             }
                         });
                 }
-                if matches!(phase, Phase::Ready { .. } | Phase::Listening { .. }) {
+                if !rows.is_empty() {
                     ui.add_space(16.0);
                     self.disegna_it(ui);
                 }
+              });
             });
     }
+}
+
+/// Azione che toglie accesso a qualcuno: serve un secondo clic.
+#[derive(Clone)]
+enum Conferma {
+    Sostituisci,
+    Rimuovi { id: String, nome: String },
+}
+
+fn campo(ui: &mut egui::Ui, nome: &str, aiuto: &str, testo: &mut String) {
+    let etichetta = ui.label(RichText::new(nome).color(MUTED));
+    ui.add(
+        egui::TextEdit::singleline(testo)
+            .hint_text(RichText::new(aiuto).color(MUTED))
+            .desired_width(420.0)
+            .margin(egui::Margin::symmetric(10, 6)),
+    )
+    .labelled_by(etichetta.id);
+    ui.end_row();
 }
 
 impl ServerApp {
     fn disegna_it(&mut self, ui: &mut egui::Ui) {
         ui.label(RichText::new("Chiavi").size(16.0).color(TEXT).strong());
         ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Cerca").color(MUTED));
-            ui.text_edit_singleline(&mut self.cerca);
-        });
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Certificato").color(MUTED));
-            ui.text_edit_singleline(&mut self.cert_path);
-        });
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Chiave madre").color(MUTED));
-            ui.text_edit_singleline(&mut self.madre_path);
-        });
-        ui.horizontal(|ui| {
-            if ui.button("Aggiungi").clicked() {
-                self.messaggio = self.aggiungi();
-            }
-            if ui.button("Sostituisci").clicked() {
-                self.messaggio = self.aggiungi();
-            }
-        });
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
-        let rows = self.live.elenco(&self.cerca);
-        for (ruolo, id, org, blocked) in rows {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("{ruolo} {id} · {org}")).color(TEXT));
-                if blocked {
-                    ui.label(RichText::new("bloccata").color(DANGER));
-                    if ui.button("Sblocca").clicked() {
-                        self.messaggio = self.live.sblocca(&id, now);
-                    }
-                } else if ui.button("Blocca").clicked() {
-                    self.messaggio = self.live.blocca(&id, now);
-                }
-                if ui.button("Rimuovi").clicked() {
-                    self.messaggio = self.live.rimuovi(&id, now);
-                }
+        egui::Grid::new("campi-chiavi")
+            .num_columns(2)
+            .spacing([12.0, 8.0])
+            .show(ui, |ui| {
+                campo(
+                    ui,
+                    "Cerca",
+                    "nome, cliente o identificativo",
+                    &mut self.cerca,
+                );
+                campo(
+                    ui,
+                    "Certificato",
+                    "percorso del file .cert",
+                    &mut self.cert_path,
+                );
+                campo(
+                    ui,
+                    "Chiave madre",
+                    "cartella della chiave madre, per esempio E:\\",
+                    &mut self.madre_path,
+                );
             });
-        }
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            if ui
+                .button("Aggiungi")
+                .on_hover_text("Le altre chiavi della stessa persona restano valide")
+                .clicked()
+            {
+                self.aggiungi(false);
+            }
+            if ui
+                .button("Sostituisci…")
+                .on_hover_text("Tutte le chiavi precedenti, riserva compresa, smettono di valere")
+                .clicked()
+            {
+                self.conferma = Some(Conferma::Sostituisci);
+            }
+        });
+        self.chiedi_conferma(ui);
         if !self.messaggio.is_empty() {
             ui.add_space(6.0);
             ui.label(RichText::new(&self.messaggio).size(14.0).color(TEXT));
         }
         ui.add_space(8.0);
+        if self.visto.chiavi.is_empty() {
+            ui.label(RichText::new("Nessuna chiave trovata").color(MUTED));
+        }
+        let mut azione = None;
+        for c in self.visto.chiavi.clone() {
+            let (ruolo, nome, org, blocked, id) =
+                (c.ruolo, c.nome, c.organizzazione, c.bloccata, c.id);
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(format!("{ruolo} {nome} · {org}")).color(TEXT));
+                if id != nome {
+                    ui.label(RichText::new(&id).size(13.0).color(MUTED));
+                }
+                if blocked {
+                    ui.label(RichText::new("bloccata").color(DANGER));
+                    if ui.button("Sblocca").clicked() {
+                        azione = Some(Domanda::Sblocca(id.clone()));
+                    }
+                } else if ui.button("Blocca").clicked() {
+                    azione = Some(Domanda::Blocca(id.clone()));
+                }
+                if ui.button("Rimuovi…").clicked() {
+                    self.conferma = Some(Conferma::Rimuovi {
+                        id: id.clone(),
+                        nome: nome.clone(),
+                    });
+                }
+            });
+        }
+        if let Some(d) = azione {
+            self.esegui(|live| live.azione(&d));
+        }
+        ui.add_space(12.0);
         ui.label(RichText::new("Registro").size(16.0).color(TEXT).strong());
-        for line in self.live.registro() {
+        for line in &self.visto.registro {
             ui.label(RichText::new(line).size(13.0).color(MUTED));
         }
     }
 
-    fn aggiungi(&self) -> String {
-        let bytes = match std::fs::read(&self.cert_path) {
-            Ok(b) => b,
-            Err(_) => {
-                return "TERS Industry: certificato non letto. / TERS Industry: certificate not read."
-                    .into();
-            }
+    fn chiedi_conferma(&mut self, ui: &mut egui::Ui) {
+        let Some(c) = self.conferma.clone() else {
+            return;
         };
-        let cert = match ters_industry_proto::Certificate::from_bytes(&bytes) {
-            Ok(c) => c,
-            Err(_) => {
-                return "TERS Industry: certificato non valido. / TERS Industry: invalid certificate."
-                    .into();
-            }
+        let (testo, si) = match &c {
+            Conferma::Sostituisci => (
+                "Sostituire? Tutte le chiavi precedenti di questa persona o macchina, riserva compresa, smettono di valere e le sue sessioni si chiudono.".to_owned(),
+                "Sostituisci",
+            ),
+            Conferma::Rimuovi { id, nome } => (
+                format!("Rimuovere {nome} ({id})? Le sue sessioni si chiudono. Per riusarla servirà la chiave madre."),
+                "Rimuovi",
+            ),
         };
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
-        self.live
-            .aggiungi(cert, std::path::Path::new(&self.madre_path), now)
+        ui.add_space(8.0);
+        ui.label(RichText::new(testo).size(14.0).color(DANGER));
+        ui.horizontal(|ui| {
+            if ui.button("Annulla").clicked() {
+                self.conferma = None;
+            }
+            let rosso = egui::Button::new(RichText::new(si).color(BG)).fill(DANGER);
+            if ui.add(rosso).clicked() {
+                self.conferma = None;
+                match c {
+                    Conferma::Sostituisci => self.aggiungi(true),
+                    Conferma::Rimuovi { id, .. } => {
+                        self.esegui(|live| live.azione(&Domanda::Rimuovi(id)));
+                    }
+                }
+            }
+        });
+    }
+
+    fn esegui(&mut self, azione: impl FnOnce(&Live) -> Result<String, String>) {
+        self.messaggio = azione(&self.live).unwrap_or_else(|e| e);
+        self.visto.quando = None;
+    }
+
+    fn aggiungi(&mut self, sostituisci: bool) {
+        let cert = PathBuf::from(self.cert_path.trim());
+        let madre = PathBuf::from(self.madre_path.trim());
+        self.esegui(|live| live.carica(&cert, &madre, sostituisci));
     }
 }
 

@@ -1,11 +1,11 @@
 ---
-name: irss-ui
-description: Identità e vincoli dell'interfaccia TERS. Usare per ogni modifica a finestre egui, console HTTPS o pagina del telefono. Prevale sulle skill generiche di design web.
+name: ters-industry-ui
+description: Identità e vincoli dell'interfaccia TERS Industry. Usare per ogni modifica a finestre egui o pagina del telefono. Prevale sulle skill generiche di design web.
 ---
 
-# Interfaccia TERS
+# Interfaccia TERS Industry
 
-Il prodotto visibile si chiama **TERS**. I nomi tecnici, i crate e i codici `IRSS1-` / `IRSSJ-` restano. Non è un sito React, non è una dashboard SaaS, non è una landing page.
+Il prodotto si chiama **TERS Industry**, ovunque. Non è un sito React, non è una dashboard SaaS, non è una landing page.
 
 ## Identità approvata
 
@@ -23,13 +23,12 @@ Il prodotto visibile si chiama **TERS**. I nomi tecnici, i crate e i codici `IRS
 | Superficie | Dove | Come si verifica |
 |---|---|---|
 | Cliente, tecnico, server, chat | crate egui | finestra vera, Xvfb su Linux, screenshot |
-| Console HTTPS | `crates/server/src/console.rs` | browser, Playwright / Chrome DevTools |
 | Pagina telefono | `crates/phone/web/telefono.html` | browser, viewport telefono |
 
 ## Divieti
 
 - Non introdurre shadcn, React, Tailwind, GSAP, Three.js, Material Web nel prodotto.
-- Non cambiare i consensi di sicurezza (Accetta, mouse, istruzione critica, Termina).
+- Non cambiare i consensi di sicurezza (Consenti, istruzione critica, End).
 - Non applicare glassmorphism, gradienti viola/blu, neon, hero marketing.
 - Le skill UI UX Pro Max / Taste / shadcn MCP sono riferimenti. Se contraddicono questo file, vince questo file.
 

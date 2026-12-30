@@ -1,5 +1,5 @@
 ---
-description: Direzione artistica IRSS: identità già approvata, niente redesign spontaneo
+description: Direzione artistica TERS Industry: identità già approvata, niente redesign spontaneo
 alwaysApply: false
 globs:
   - crates/ui-*/**

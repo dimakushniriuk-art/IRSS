@@ -83,6 +83,14 @@ CREATE TABLE IF NOT EXISTS blocchi (
     motivo TEXT NOT NULL,
     da INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS chiavi_ritirate (
+    identita TEXT PRIMARY KEY,
+    da INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chiavi_riammesse (
+    seriale BLOB PRIMARY KEY,
+    identita TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS assistenze (
     id BLOB PRIMARY KEY,
     tecnico TEXT NOT NULL,
@@ -377,6 +385,37 @@ impl Store {
                 broker.blocks.insert(subject, reason);
             }
         }
+        broker.tagli.clear();
+        broker.riammessi.clear();
+        {
+            let mut stmt = self
+                .conn
+                .prepare("SELECT identita, da FROM chiavi_ritirate")
+                .map_err(|e| format!("lettura chiavi ritirate: {e}"))?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+                })
+                .map_err(|e| format!("lettura chiavi ritirate: {e}"))?;
+            for row in rows {
+                let (identita, da) = row.map_err(|e| format!("lettura chiavi ritirate: {e}"))?;
+                broker.tagli.insert(identita, da as u64);
+            }
+            let mut stmt = self
+                .conn
+                .prepare("SELECT seriale, identita FROM chiavi_riammesse")
+                .map_err(|e| format!("lettura chiavi riammesse: {e}"))?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok((row.get::<_, [u8; 16]>(0)?, row.get::<_, String>(1)?))
+                })
+                .map_err(|e| format!("lettura chiavi riammesse: {e}"))?;
+            for row in rows {
+                let (seriale, identita) =
+                    row.map_err(|e| format!("lettura chiavi riammesse: {e}"))?;
+                broker.riammessi.insert(seriale, identita);
+            }
+        }
         broker.requests.clear();
         {
             let mut stmt = self
@@ -503,6 +542,8 @@ impl Store {
              DELETE FROM richieste;
              DELETE FROM sessioni;
              DELETE FROM blocchi;
+             DELETE FROM chiavi_ritirate;
+             DELETE FROM chiavi_riammesse;
              DELETE FROM codici_usati;",
         )
         .map_err(|e| format!("salvataggio: {e}"))?;
@@ -681,6 +722,20 @@ impl Store {
                 ins.execute(params![subject, reason, 0i64])
                     .map_err(|e| format!("salvataggio blocchi: {e}"))?;
             }
+        }
+        for (identita, da) in &broker.tagli {
+            tx.execute(
+                "INSERT INTO chiavi_ritirate (identita, da) VALUES (?1, ?2)",
+                params![identita, *da as i64],
+            )
+            .map_err(|e| format!("salvataggio chiavi ritirate: {e}"))?;
+        }
+        for (seriale, identita) in &broker.riammessi {
+            tx.execute(
+                "INSERT INTO chiavi_riammesse (seriale, identita) VALUES (?1, ?2)",
+                params![seriale.as_slice(), identita],
+            )
+            .map_err(|e| format!("salvataggio chiavi riammesse: {e}"))?;
         }
         {
             let mut ins = tx

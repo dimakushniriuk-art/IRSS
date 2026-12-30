@@ -36,6 +36,9 @@ pub const TUBO_AIUTO: &str = r"\\.\pipe\TERS-Industry-aiuto";
 /// Tubo dell'aiuto Winlogon: solo SYSTEM e rete.
 pub const TUBO_AIUTO_WINLOGON: &str = r"\\.\pipe\TERS-Industry-aiuto-winlogon";
 
+/// Tubo tra la finestra dell'IT e il servizio del server: solo SYSTEM e amministratori.
+pub const TUBO_SERVER_IT: &str = r"\\.\pipe\TERS-Industry-server-it";
+
 /// Desktop di input della console.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DesktopInput {
@@ -323,9 +326,10 @@ pub use consenti_win::{
 };
 #[cfg(windows)]
 pub use win::{
-    Tubo, connetti_tubo, crea_tubo_solo, identita_corrente, in_program_files,
-    installazione_ammessa, scrivibile_da_utenti, sddl_ferma, sddl_system_e_rete,
-    servizio_installato, servizio_verificato, sid_corrente_e_system, sid_rete, tubo_presente,
+    Tubo, connetti_tubo, connetti_tubo_senza_delega, crea_tubo, crea_tubo_primo, crea_tubo_solo,
+    identita_corrente, in_program_files, installazione_ammessa, scrivibile_da_utenti, sddl_ferma,
+    sddl_system_e_rete, servizio_installato, servizio_verificato, sid_corrente_e_system, sid_rete,
+    tubo_presente,
 };
 
 #[cfg(not(windows))]

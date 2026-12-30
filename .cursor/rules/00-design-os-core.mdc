@@ -1,13 +1,13 @@
 ---
-description: Design OS IRSS — regola sempre attiva per ogni lavoro visivo
+description: Design OS TERS Industry — regola sempre attiva per ogni lavoro visivo
 alwaysApply: true
 ---
 
-# Design OS IRSS
+# Design OS TERS Industry
 
 Prima di ogni modifica a finestre, console, pagina telefono o documentazione visiva:
 
-1. Leggere `docs/design-os/README.md` e `.cursor/skills/irss-ui/SKILL.md`.
+1. Leggere `docs/design-os/README.md` e `.cursor/skills/ters-industry-ui/SKILL.md`.
 2. Conservare l'identità approvata: TERS Design System 1.0, token in `crates/ui-common/src/theme.rs`.
 3. Non introdurre React, shadcn, Tailwind, GSAP, Three.js nel prodotto.
 4. Non togliere i consensi di sicurezza.

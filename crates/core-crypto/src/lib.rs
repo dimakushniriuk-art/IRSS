@@ -62,8 +62,6 @@ pub enum Domain {
     UpdateManifest,
     /// Chiusura di un registro di sessione (chiave di chi l'ha scritto).
     SessionLog,
-    /// Login dell'amministratore sulla console del centralino.
-    AdminLogin,
     /// Firma periodica della catena del registro eventi.
     AuditSeal,
     /// Manifesto del pacchetto modelli di traduzione.
@@ -72,6 +70,8 @@ pub enum Domain {
     Connect,
     /// Biglietto di ripresa dopo un riavvio.
     ResumeTicket,
+    /// Prova che la chiave madre è inserita sul PC del server.
+    MotherPresence,
 }
 
 impl Domain {
@@ -87,10 +87,10 @@ impl Domain {
             Domain::UpdateManifest => b"TERS-INDUSTRY/v2/update-manifest",
             Domain::SessionLog => b"TERS-INDUSTRY/v2/session-log",
             Domain::ModelPackage => b"TERS-INDUSTRY/v2/model-package",
-            Domain::AdminLogin => b"TERS-INDUSTRY/v2/admin-login",
             Domain::AuditSeal => b"TERS-INDUSTRY/v2/audit-seal",
             Domain::Connect => b"TERS-INDUSTRY/v2/connect",
             Domain::ResumeTicket => b"TERS-INDUSTRY/v2/resume-ticket",
+            Domain::MotherPresence => b"TERS-INDUSTRY/v2/mother-presence",
         }
     }
 }

@@ -1,40 +1,220 @@
-//! Azioni IT sul PC del server. Aggiungere una chiave chiede la chiave madre.
-//! Bloccare basta l'accesso al PC.
+//! Azioni IT sul PC del server. Aggiungere o sostituire una chiave chiede la
+//! chiave madre. Bloccare e togliere: basta l'accesso al PC.
+//!
+//! La finestra e il servizio si parlano con [`Domanda`] e [`Risposta`]. Con il
+//! server acceso nella finestra lo [`Sportello`] sta nello stesso programma; con
+//! il servizio sta dietro un tubo locale aperto solo agli amministratori.
 
+use std::io::{Read, Write};
 use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use serde::{Deserialize, Serialize};
+use ters_industry_core_crypto::{Domain, Signer, random_nonce, sha256};
 use ters_industry_proto::Certificate;
 
-use crate::Broker;
+use crate::{Broker, ChiaveVista, Id};
 
-/// Vero se la chiave madre è inserita. Non si copia sul server.
-pub fn madre_inserita(usb: &Path) -> bool {
-    usb.join("madre.key").is_file()
-        || usb
-            .join(ters_industry_hwkey_name())
-            .join("madre.key")
-            .is_file()
+const SERVE_MADRE: &str = "TERS Industry: per aggiungere una chiave inserisci la chiave madre. / TERS Industry: insert the mother key to add a key.";
+const MADRE_SBAGLIATA: &str = "TERS Industry: questa non è la chiave madre di questo server. / TERS Industry: this is not the mother key of this server.";
+
+/// Una domanda occupa al massimo questo.
+const MAX_DOMANDA: usize = 64 * 1024;
+/// Una risposta occupa al massimo questo.
+const MAX_RISPOSTA: usize = 4 * 1024 * 1024;
+
+/// Che cosa può chiedere la finestra dell'IT.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Domanda {
+    /// Righe di stato del server.
+    Stato,
+    /// Chiavi il cui nome, cliente o identificativo contiene il testo.
+    Elenco(String),
+    /// Ultimi eventi.
+    Registro,
+    /// Numero casuale che la chiave madre deve firmare. Vale una volta.
+    Sfida,
+    /// Certificato nuovo, con la firma della chiave madre.
+    Carica {
+        /// Certificato firmato dalla CA.
+        cert: Vec<u8>,
+        /// Firma di [`firma_madre`].
+        firma: Vec<u8>,
+        /// Vero: le chiavi precedenti della stessa persona smettono di valere.
+        sostituisci: bool,
+    },
+    /// Blocca una chiave.
+    Blocca(String),
+    /// Toglie il blocco.
+    Sblocca(String),
+    /// Toglie la chiave dal server.
+    Rimuovi(String),
 }
 
-fn ters_industry_hwkey_name() -> &'static str {
-    "TERS-INDUSTRY-SIM"
+/// Che cosa risponde il server.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Risposta {
+    /// Righe di stato.
+    Stato(Vec<(String, String)>),
+    /// Chiavi trovate.
+    Elenco(Vec<ChiaveVista>),
+    /// Eventi, dal più recente.
+    Registro(Vec<String>),
+    /// Sfida da firmare.
+    Sfida(Id),
+    /// Azione riuscita.
+    Fatto(String),
+    /// Azione rifiutata.
+    Errore(String),
 }
 
-/// Carica un certificato già firmato. Senza chiave madre si rifiuta.
-pub fn aggiungi(
+/// Risponde alla finestra dell'IT. Uno per collegamento: la sfida non passa
+/// da un collegamento all'altro.
+pub struct Sportello {
+    broker: Arc<Mutex<Broker>>,
+    sfida: Option<Id>,
+}
+
+impl Sportello {
+    /// Sportello su un server acceso.
+    pub fn new(broker: Arc<Mutex<Broker>>) -> Self {
+        Self {
+            broker,
+            sfida: None,
+        }
+    }
+
+    /// Esegue una domanda.
+    pub fn rispondi(&mut self, domanda: Domanda, now: u64) -> Risposta {
+        let Ok(mut b) = self.broker.lock() else {
+            return Risposta::Errore(
+                "TERS Industry: centralino occupato. / TERS Industry: server busy.".into(),
+            );
+        };
+        let esito = match domanda {
+            Domanda::Stato => return Risposta::Stato(b.health_view(now)),
+            Domanda::Elenco(q) => return Risposta::Elenco(cerca(&b, &q)),
+            Domanda::Registro => {
+                return Risposta::Registro(
+                    b.log()
+                        .iter()
+                        .rev()
+                        .take(12)
+                        .map(|e| format!("{} {}", crate::giorno::data_ora(e.at), e.what))
+                        .collect(),
+                );
+            }
+            Domanda::Sfida => match random_nonce() {
+                Ok(s) => {
+                    self.sfida = Some(s);
+                    return Risposta::Sfida(s);
+                }
+                Err(e) => Err(e.to_string()),
+            },
+            Domanda::Carica {
+                cert,
+                firma,
+                sostituisci,
+            } => match self.sfida.take() {
+                Some(sfida) => carica(&mut b, &sfida, &cert, &firma, sostituisci, now),
+                None => Err(MADRE_SBAGLIATA.into()),
+            },
+            Domanda::Blocca(id) => blocca(&mut b, &id, now).map(|()| format!("Bloccata: {id}")),
+            Domanda::Sblocca(id) => b.unblock(&id, now).map(|()| format!("Sbloccata: {id}")),
+            Domanda::Rimuovi(id) => b.remove_key(&id, now).map(|()| format!("Rimossa: {id}")),
+        };
+        match esito {
+            Ok(t) => Risposta::Fatto(t),
+            Err(e) => Risposta::Errore(e),
+        }
+    }
+}
+
+/// La firma vale per questa sfida, questo certificato e questa azione.
+fn messaggio_madre(sfida: &Id, cert: &[u8], sostituisci: bool) -> Vec<u8> {
+    let mut m = sfida.to_vec();
+    m.push(u8::from(sostituisci));
+    m.extend_from_slice(&sha256(cert));
+    m
+}
+
+/// Firma con la chiave madre inserita sul PC del server.
+pub fn firma_con(
+    madre: &dyn Signer,
+    sfida: &Id,
+    cert: &[u8],
+    sostituisci: bool,
+) -> Result<Vec<u8>, String> {
+    madre
+        .sign(
+            Domain::MotherPresence,
+            &messaggio_madre(sfida, cert, sostituisci),
+        )
+        .map_err(|_| MADRE_SBAGLIATA.to_owned())
+}
+
+/// Come [`firma_con`], leggendo la chiave madre dalla chiavetta indicata.
+pub fn firma_madre(
+    usb: &Path,
+    sfida: &Id,
+    cert: &[u8],
+    sostituisci: bool,
+) -> Result<Vec<u8>, String> {
+    firma_con(&apri_madre(usb)?, sfida, cert, sostituisci)
+}
+
+/// Chiave madre simulata su chiavetta. Solo laboratorio.
+#[cfg(feature = "sim-usb")]
+fn apri_madre(usb: &Path) -> Result<ters_industry_core_crypto::SoftKey, String> {
+    let file = [
+        usb.join("madre.key"),
+        usb.join("TERS-INDUSTRY-SIM").join("madre.key"),
+    ]
+    .into_iter()
+    .find(|p| p.is_file())
+    .ok_or(SERVE_MADRE)?;
+    let segreto = zeroize::Zeroizing::new(std::fs::read(file).map_err(|_| SERVE_MADRE.to_owned())?);
+    ters_industry_core_crypto::SoftKey::from_secret(&segreto).map_err(|_| MADRE_SBAGLIATA.into())
+}
+
+/// Con le chiavi vere un file non vale mai come chiave madre. Finché la chiave
+/// hardware non è collegata al server, aggiungere si rifiuta.
+#[cfg(not(feature = "sim-usb"))]
+fn apri_madre(_usb: &Path) -> Result<ters_industry_core_crypto::SoftKey, String> {
+    Err(SERVE_MADRE.into())
+}
+
+/// Carica un certificato solo se la chiave madre ha firmato: la firma deve
+/// valere per la radice del server. Un file con il nome giusto non basta.
+fn carica(
     broker: &mut Broker,
-    cert: Certificate,
-    madre: &Path,
+    sfida: &Id,
+    cert: &[u8],
+    firma: &[u8],
+    sostituisci: bool,
     now: u64,
 ) -> Result<String, String> {
-    if !madre_inserita(madre) {
-        return Err(
-            "TERS Industry: per aggiungere una chiave inserisci la chiave madre. / TERS Industry: insert the mother key to add a key."
-                .into(),
-        );
+    let messaggio = messaggio_madre(sfida, cert, sostituisci);
+    let valida = broker.radici().any(|r| {
+        r.key()
+            .is_ok_and(|k| k.verify(Domain::MotherPresence, &messaggio, firma).is_ok())
+    });
+    if !valida {
+        return Err(MADRE_SBAGLIATA.into());
     }
-    broker
-        .load_signed_cert(cert, now)
-        .map_err(|e| e.to_string())
+    let cert = Certificate::from_bytes(cert).map_err(|_| {
+        "TERS Industry: certificato non valido. / TERS Industry: invalid certificate.".to_owned()
+    })?;
+    if sostituisci {
+        broker
+            .sostituisci_chiave(cert, now)
+            .map(|id| format!("Chiave sostituita: {id}. Le precedenti non valgono più."))
+    } else {
+        broker
+            .aggiungi_chiave(cert, now)
+            .map(|id| format!("Chiave aggiunta: {id}"))
+    }
+    .map_err(|e| e.to_string())
 }
 
 /// Blocca e chiude le sessioni. Non serve la chiave madre.
@@ -42,24 +222,55 @@ pub fn blocca(broker: &mut Broker, subject: &str, now: u64) -> Result<(), String
     broker.block(subject, "IT", now)
 }
 
-/// Cerca macchine, master e tecnici il cui nome contiene `q`.
-pub fn cerca(broker: &Broker, q: &str) -> Vec<(String, String, String, bool)> {
+/// Cerca macchine, master e tecnici per nome, organizzazione o identificativo.
+pub fn cerca(broker: &Broker, q: &str) -> Vec<ChiaveVista> {
     let q = q.to_lowercase();
-    let mut out = Vec::new();
-    for (id, org, blocked) in broker.machines_view() {
-        if q.is_empty() || id.to_lowercase().contains(&q) || org.to_lowercase().contains(&q) {
-            out.push(("macchina".into(), id, org, blocked));
+    broker
+        .chiavi_view()
+        .into_iter()
+        .filter(|c| {
+            q.is_empty()
+                || [&c.nome, &c.organizzazione, &c.id]
+                    .iter()
+                    .any(|s| s.to_lowercase().contains(&q))
+        })
+        .collect()
+}
+
+fn scrivi<T: Serialize>(w: &mut impl Write, v: &T, max: usize) -> Result<(), String> {
+    let corpo = serde_json::to_vec(v).map_err(|e| e.to_string())?;
+    if corpo.len() > max {
+        return Err("messaggio troppo lungo".into());
+    }
+    let mut frame = (corpo.len() as u32).to_le_bytes().to_vec();
+    frame.extend_from_slice(&corpo);
+    w.write_all(&frame).map_err(|e| e.to_string())
+}
+
+fn leggi<T: for<'a> Deserialize<'a>>(r: &mut impl Read, max: usize) -> Result<T, String> {
+    let mut n = [0u8; 4];
+    r.read_exact(&mut n).map_err(|e| e.to_string())?;
+    let n = u32::from_le_bytes(n) as usize;
+    if n > max {
+        return Err("messaggio troppo lungo".into());
+    }
+    let mut corpo = vec![0u8; n];
+    r.read_exact(&mut corpo).map_err(|e| e.to_string())?;
+    serde_json::from_slice(&corpo).map_err(|e| e.to_string())
+}
+
+/// Manda una domanda e legge la risposta.
+pub fn chiedi(canale: &mut (impl Read + Write), domanda: &Domanda) -> Result<Risposta, String> {
+    scrivi(canale, domanda, MAX_DOMANDA)?;
+    leggi(canale, MAX_RISPOSTA)
+}
+
+/// Serve un collegamento finché l'altro capo non chiude o manda dati non validi.
+pub fn servi(canale: &mut (impl Read + Write), sportello: &mut Sportello, ora: impl Fn() -> u64) {
+    while let Ok(d) = leggi::<Domanda>(canale, MAX_DOMANDA) {
+        let r = sportello.rispondi(d, ora());
+        if scrivi(canale, &r, MAX_RISPOSTA).is_err() {
+            return;
         }
     }
-    for (id, org, blocked) in broker.masters_view() {
-        if q.is_empty() || id.to_lowercase().contains(&q) || org.to_lowercase().contains(&q) {
-            out.push(("master".into(), id, org, blocked));
-        }
-    }
-    for (id, org, blocked) in broker.technicians_view() {
-        if q.is_empty() || id.to_lowercase().contains(&q) || org.to_lowercase().contains(&q) {
-            out.push(("tecnico".into(), id, org, blocked));
-        }
-    }
-    out
 }

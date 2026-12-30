@@ -31,7 +31,10 @@ pub fn base_programdata() -> PathBuf {
 }
 
 #[cfg(windows)]
-pub use win::{prepara_dati_rete, prepara_dati_servizio, togli_dati_rete, togli_dati_servizio};
+pub use win::{
+    chiudi_agli_utenti, prepara_dati_rete, prepara_dati_servizio, togli_dati_rete,
+    togli_dati_servizio,
+};
 
 #[cfg(windows)]
 mod win {
@@ -63,6 +66,11 @@ mod win {
                 String::from_utf8_lossy(&esito.stderr).trim()
             )))
         }
+    }
+
+    /// Cartella solo per SYSTEM e amministratori, con tutto quello che contiene.
+    pub fn chiudi_agli_utenti(dir: &Path) -> Result<(), NtError> {
+        chiudi(dir, &[])
     }
 
     /// Crea la cartella e fissa proprietario e permessi, senza ereditarietà.
