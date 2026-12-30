@@ -76,21 +76,27 @@ impl ReportForm {
         };
         field(
             ui,
-            "PROBLEM",
+            t("PROBLEM"),
             t("What was not working"),
             &mut self.text.problem,
             1,
         );
-        field(ui, "CAUSE", t("Why it happened"), &mut self.text.cause, 2);
         field(
             ui,
-            "SOLUTION",
+            t("CAUSE"),
+            t("Why it happened"),
+            &mut self.text.cause,
+            2,
+        );
+        field(
+            ui,
+            t("SOLUTION"),
             t("What you did"),
             &mut self.text.solution,
             2,
         );
         ui.horizontal(|ui| {
-            ui.label(theme::kicker("OUTCOME", theme::MUTED()));
+            ui.label(theme::kicker(t("OUTCOME"), theme::MUTED()));
             ui.add_space(8.0);
             let pill = |ui: &mut egui::Ui, on: bool, text: &str, color: egui::Color32| {
                 let (fill, fg) = if on {

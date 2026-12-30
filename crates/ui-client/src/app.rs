@@ -1209,27 +1209,19 @@ impl ClientApp {
                             ))
                             .color(theme::TEXT()),
                         );
-                        center_row(ui, 180.0, 22.0, |ui| {
-                            ui.label(RichText::new(&r.org).color(theme::MUTED()));
-                            if r.company.is_empty() {
-                                ui.label(
-                                    RichText::new(t.azienda_non_verificata).color(theme::MUTED()),
-                                );
-                            } else {
-                                ui.label(RichText::new(&r.company).color(theme::MUTED()));
-                            }
-                            if !r.customers.is_empty() {
-                                ui.label(
-                                    RichText::new(ters_industry_ui_common::testi::f1(
-                                        t.clienti_tecnico,
-                                        r.customers.join(", "),
-                                    ))
-                                    .color(theme::MUTED()),
-                                );
-                            }
-                            art::icon(ui, Icon::Check, 16.0, theme::OK())
-                                .on_hover_text(t.verificato);
-                        });
+                        let azienda = if r.company.is_empty() {
+                            t.azienda_non_verificata.to_owned()
+                        } else {
+                            r.company.clone()
+                        };
+                        let mut chi = vec![r.org.clone(), azienda];
+                        if !r.customers.is_empty() {
+                            chi.push(ters_industry_ui_common::testi::f1(
+                                t.clienti_tecnico,
+                                r.customers.join(", "),
+                            ));
+                        }
+                        ui.label(RichText::new(chi.join(" · ")).color(theme::MUTED()));
                         ui.label(RichText::new(t.identita_presentata).color(theme::MUTED()));
                         ui.label(
                             RichText::new(format!(

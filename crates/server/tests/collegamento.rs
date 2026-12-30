@@ -1205,8 +1205,8 @@ fn altro_tecnico_non_entra_nella_ripresa() {
     assert!(m.broker.authorize_join(&session, 2, &tt, NOW + 4).is_ok());
 }
 
-#[test]
-fn codice_durante_la_sessione_e_invito_del_collega() {
+/// Il codice letto un secondo dopo `poi`: è l'invito di un collega?
+fn e_un_invito(poi: u64) -> bool {
     let mut m = mondo();
     let tc = login(&mut m.broker, &m.cliente, &m.cert_cliente, NOW);
     let tt = login(&mut m.broker, &m.tecnico, &m.cert_tecnico, NOW);
@@ -1224,7 +1224,7 @@ fn codice_durante_la_sessione_e_invito_del_collega() {
     );
 
     let invite = "NPQR2345";
-    let nonce = m.broker.connect_challenge(&tc, NOW + 4).unwrap();
+    let nonce = m.broker.connect_challenge(&tc, poi).unwrap();
     let claim = ConnectClaim {
         message: "RegisterCode".into(),
         version: 1,
@@ -1244,10 +1244,10 @@ fn codice_durante_la_sessione_e_invito_del_collega() {
             &nonce,
             &hw,
             &inst,
-            NOW + 4,
+            poi,
         )
         .unwrap();
-    let nonce = m.broker.connect_challenge(&tt, NOW + 5).unwrap();
+    let nonce = m.broker.connect_challenge(&tt, poi + 1).unwrap();
     let claim = ConnectClaim {
         message: "LookupCode".into(),
         version: 1,
@@ -1268,11 +1268,18 @@ fn codice_durante_la_sessione_e_invito_del_collega() {
             &nonce,
             &hw,
             &inst,
-            NOW + 5,
+            poi + 1,
         )
         .unwrap();
-    assert!(colleague);
-    assert!(expires > NOW + 5);
+    assert!(expires > poi + 1);
+    colleague
+}
+
+#[test]
+fn codice_durante_la_sessione_e_invito_del_collega() {
+    assert!(e_un_invito(NOW + 4));
+    // Programma del cliente chiuso di colpo: il codice dopo è un'assistenza nuova.
+    assert!(!e_un_invito(NOW + 40));
 }
 
 /// Assistenza accettata, senza PC ancora entrati.

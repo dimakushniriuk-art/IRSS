@@ -181,11 +181,7 @@ impl Broker {
             format!("codice prenotato: {} per {}", tech.subject, machine.subject),
         );
         let expires = self.codes.get(&first).map(|r| r.expires_at).unwrap_or(now);
-        let colleague = self.requests.values().any(|r| {
-            r.machine == machine.subject
-                && matches!(r.state, crate::RequestState::Accepted { .. })
-                && !r.closed
-        });
+        let colleague = self.live_connect_room(&machine.subject, now).is_some();
         Ok((machine.organization, machine.subject, expires, colleague))
     }
 
@@ -520,7 +516,7 @@ impl Broker {
         let hw = PublicKey::from_sec1(&body.public_key).map_err(|_| BrokerError::InvalidCode)?;
         let hw_ok = claim.verify(&hw, hw_sig).is_ok()
             || (message == "ConsentResponse"
-                && self.live_connect_room(&body.subject).is_some()
+                && self.live_connect_room(&body.subject, now).is_some()
                 && claim.verify_presence(&hw, hw_sig).is_ok());
         if !hw_ok {
             return Err(BrokerError::InvalidCode);

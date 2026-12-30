@@ -528,6 +528,21 @@ impl eframe::App for ServerApp {
                         ui.add_space(8.0);
                         ui.label(RichText::new("Nessun guasto").size(14.0).color(OK));
                     }
+                let nuovi = self
+                    .visto
+                    .pc
+                    .iter()
+                    .filter(|p| p.approvato.is_empty())
+                    .count();
+                if nuovi > 0 {
+                    ui.add_space(8.0);
+                    ui.label(
+                        RichText::new(format!("PC da approvare: {nuovi}. Sono più in basso."))
+                            .size(16.0)
+                            .color(TEXT)
+                            .strong(),
+                    );
+                }
                 if !rows.is_empty() {
                     ui.add_space(16.0);
                     egui::Frame::NONE
@@ -599,6 +614,7 @@ impl ServerApp {
             );
         }
         ui.add_space(16.0);
+        self.disegna_pc(ui);
         ui.label(RichText::new("Chiavi").size(16.0).color(TEXT).strong());
         ui.add_space(6.0);
         egui::Grid::new("campi-chiavi")
@@ -616,12 +632,6 @@ impl ServerApp {
                     "Certificato",
                     "percorso del file .cert",
                     &mut self.cert_path,
-                );
-                campo(
-                    ui,
-                    "Chiave madre",
-                    "cartella della chiave madre, per esempio E:\\",
-                    &mut self.madre_path,
                 );
             });
         ui.add_space(8.0);
@@ -641,7 +651,6 @@ impl ServerApp {
                 self.conferma = Some(Conferma::Sostituisci);
             }
         });
-        self.disegna_pc(ui);
         self.chiedi_conferma(ui);
         if !self.messaggio.is_empty() {
             ui.add_space(6.0);
@@ -716,7 +725,23 @@ impl ServerApp {
             .clone()
             .into_iter()
             .partition(|p| p.approvato.is_empty());
-        ui.add_space(16.0);
+        egui::Grid::new("campo-madre")
+            .num_columns(2)
+            .spacing([12.0, 8.0])
+            .show(ui, |ui| {
+                campo(
+                    ui,
+                    "Chiave madre",
+                    "cartella della chiave madre, per esempio E:\\",
+                    &mut self.madre_path,
+                );
+            });
+        ui.label(
+            RichText::new("Serve per approvare un PC e per aggiungere o sostituire una chiave.")
+                .size(13.0)
+                .color(MUTED),
+        );
+        ui.add_space(12.0);
         ui.label(
             RichText::new("PC da approvare")
                 .size(16.0)
@@ -727,11 +752,9 @@ impl ServerApp {
             ui.label(RichText::new("Nessuno").color(MUTED));
         } else {
             ui.label(
-                RichText::new(
-                    "Approva solo se il codice è uguale a quello letto sul PC. Serve la chiave madre.",
-                )
-                .size(13.0)
-                .color(MUTED),
+                RichText::new("Approva solo se il codice è uguale a quello letto sul PC.")
+                    .size(13.0)
+                    .color(MUTED),
             );
         }
         for p in attesa {

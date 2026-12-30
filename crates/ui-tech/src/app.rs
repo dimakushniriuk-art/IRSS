@@ -508,8 +508,7 @@ impl TechApp {
                 }
                 self.identity = Some(open.id.clone());
                 self.open = Some(Arc::new(open));
-                self.pc_ok = None;
-                self.last_ping = None;
+                self.chiedi_approvazione();
                 self.reload_history();
                 self.phase = self.ready_phase(None, String::new());
             }
@@ -578,6 +577,30 @@ impl TechApp {
         self.reload_history();
     }
 
+    /// Chiede in sottofondo se l'IT ha approvato questo PC per la chiave aperta.
+    fn chiedi_approvazione(&mut self) {
+        self.pc_ok = None;
+        let (Some(net), Some(open)) = (self.net.clone(), self.open.clone()) else {
+            return;
+        };
+        let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
+        self.rt.spawn(async move {
+            while open.id.present() {
+                let avvisa = |ok| {
+                    let _ = tx.send(Msg::Pc(ok));
+                    ctx.request_repaint();
+                };
+                if collega::attendi_approvazione(&net, &open, avvisa)
+                    .await
+                    .is_ok()
+                {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_secs(5)).await;
+            }
+        });
+    }
+
     /// Misura il centralino ogni 30 secondi fuori dalle sessioni.
     fn maybe_ping(&mut self) {
         if matches!(
@@ -592,24 +615,13 @@ impl TechApp {
             return;
         };
         self.last_ping = Some(Instant::now());
-        let da_chiedere = self
-            .open
-            .clone()
-            .filter(|_| self.pc_ok != Some(true) && self.identity.is_some());
         let tx = self.tx.clone();
         let ctx = self.ctx.clone();
         self.rt.spawn(async move {
             let r = tokio::time::timeout(Duration::from_secs(5), rete::ping(&net))
                 .await
                 .unwrap_or_else(|_| Err(t("no answer").into()));
-            let raggiunto = r.is_ok();
             let _ = tx.send(Msg::Ping(r));
-            if raggiunto
-                && let Some(open) = da_chiedere
-                && let Ok(ok) = collega::pc_approvato(&net, &open).await
-            {
-                let _ = tx.send(Msg::Pc(ok));
-            }
             ctx.request_repaint();
         });
     }
@@ -760,7 +772,6 @@ impl TechApp {
             granted: acc.granted,
             complete: acc.complete,
             requested: self.last_requested,
-            language: acc.language.clone(),
         };
         let files_dir = ters_industry_ui_common::session_files_dir(cfg.files_dir());
         // La cronologia resta dove la si rilegge, anche se la cartella dei file cambia.

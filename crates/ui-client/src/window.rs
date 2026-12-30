@@ -1401,6 +1401,7 @@ impl SessionView {
                         }
                         Some(n) => {
                             for m in n {
+                                let m = ters_industry_ui_common::lingua::tm(m);
                                 ui.label(RichText::new(m).small().color(theme::MUTED()));
                             }
                         }

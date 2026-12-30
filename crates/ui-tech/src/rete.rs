@@ -212,8 +212,6 @@ pub struct Accepted {
     pub offset: i64,
     /// Nome verificato del tecnico.
     pub me: String,
-    /// Lingua del cliente.
-    pub language: String,
 }
 
 /// Ritardo di andata e ritorno verso il centralino (ms), misurato con una

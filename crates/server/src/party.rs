@@ -41,6 +41,10 @@ impl Room {
     }
 }
 
+/// Senza battito della macchina oltre questo tempo la stanza non è viva. Il
+/// battito parte ogni 2 secondi.
+const STANZA_VIVA: u64 = 20;
+
 impl Broker {
     /// Ricostruisce le stanze dalle richieste accettate (dopo un riavvio).
     pub(crate) fn rebuild_rooms(&mut self) {
@@ -64,7 +68,9 @@ impl Broker {
                             org: req.view.technician_org.clone(),
                             session_id: id,
                         }],
-                        connect: self.connects.contains_key(&id),
+                        // Dopo un riavvio resta solo l'archivio. Il collegamento
+                        // vecchio non esiste più: ogni stanza è del nuovo.
+                        connect: true,
                     },
                 );
             }
@@ -91,11 +97,22 @@ impl Broker {
         }
     }
 
-    /// Stanza viva del nuovo collegamento per questa macchina.
-    pub(crate) fn live_connect_room(&self, machine: &str) -> Option<(Id, usize)> {
+    /// Stanza viva per questa macchina: il suo programma manda ancora il battito.
+    /// Una sessione interrotta (programma chiuso, corrente tolta) non conta: chi
+    /// arriva dopo apre un'assistenza nuova, non entra come collega.
+    pub(crate) fn live_connect_room(&self, machine: &str, now: u64) -> Option<(Id, usize)> {
         self.rooms.iter().find_map(|(id, room)| {
-            (room.connect && room.machine == machine && !room.members.is_empty())
-                .then_some((*id, room.members.len()))
+            let viva = room.connect
+                && room.machine == machine
+                && room.members.iter().any(|m| {
+                    self.requests.get(&m.session_id).is_some_and(|r| {
+                        !r.closed
+                            && r.pulse_machine
+                                .or(r.accepted_at)
+                                .is_some_and(|t| now <= t + STANZA_VIVA)
+                    })
+                });
+            viva.then_some((*id, room.members.len()))
         })
     }
 

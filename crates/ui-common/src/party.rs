@@ -78,10 +78,7 @@ pub fn bar(ui: &mut egui::Ui, party: &PartyView, who: Viewer, t: &Testi) -> Opti
                 .on_hover_text(&p.org);
                 match who {
                     Viewer::Customer { first } => {
-                        if ui
-                            .small_button(etichetta_azione(id == first, n, t))
-                            .clicked()
-                        {
+                        if ui.button(etichetta_azione(id == first, n, t)).clicked() {
                             click = Some(PartyClick::Kick(id));
                         }
                     }
@@ -89,7 +86,7 @@ pub fn bar(ui: &mut egui::Ui, party: &PartyView, who: Viewer, t: &Testi) -> Opti
                         if !me
                             && puo_passare(party, &mine)
                             && ui
-                                .small_button(t.rendi_responsabile)
+                                .button(t.rendi_responsabile)
                                 .on_hover_text(t.rendi_responsabile_aiuto)
                                 .clicked()
                         {

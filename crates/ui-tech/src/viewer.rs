@@ -118,8 +118,6 @@ pub struct SessionInfo {
     pub complete: bool,
     /// Profilo chiesto dal tecnico.
     pub requested: Profile,
-    /// Lingua del cliente.
-    pub language: String,
 }
 
 /// Lo schermo del cliente con la barra della sessione.
@@ -1150,14 +1148,6 @@ impl Viewer {
                         if let Some(code) = &invite {
                             ui.label(tm(&format!("Code for a colleague: {code}")));
                         }
-                        ui.label(
-                            egui::RichText::new(tm(&format!(
-                                "Customer speaks {}",
-                                self.info.language
-                            )))
-                            .small()
-                            .color(theme::MUTED()),
-                        );
                         ui.label(egui::RichText::new(&hint).small().color(theme::MUTED()));
                         if active
                             && may
@@ -2075,7 +2065,7 @@ impl Viewer {
                                 let net = if active {
                                     rate_text(rate)
                                 } else {
-                                    "closed".to_string()
+                                    t("closed").to_string()
                                 };
                                 ui.label(
                                     egui::RichText::new(format!("{} · {net}", clock(elapsed)))
@@ -2343,7 +2333,7 @@ impl Viewer {
                                     ui.end_row();
                                 }
                                 ui.horizontal(|ui| {
-                                    if ui.small_button("−").clicked() {
+                                    if ui.button("−").clicked() {
                                         self.zoom = passo_zoom(self.zoom, false);
                                         self.real_size = self.zoom == 100 && self.real_size;
                                         self.fill = false;
@@ -2357,12 +2347,12 @@ impl Viewer {
                                         .small()
                                         .color(theme::MUTED()),
                                     );
-                                    if ui.small_button("+").clicked() {
+                                    if ui.button("+").clicked() {
                                         self.zoom = passo_zoom(self.zoom, true);
                                         self.real_size = false;
                                         self.fill = false;
                                     }
-                                    if ui.small_button(t("Reset view")).clicked() {
+                                    if ui.button(t("Reset view")).clicked() {
                                         self.zoom = 100;
                                         self.real_size = false;
                                         self.fill = false;
@@ -2709,8 +2699,10 @@ impl Viewer {
                                 ui.label(ters_industry_ui_common::bold(t("Support finished"), 34.0));
                                 ui.label(
                                     egui::RichText::new(format!(
-                                        "{} · {} · {reason}",
-                                        self.info.customer, self.info.machine
+                                        "{} · {} · {}",
+                                        self.info.customer,
+                                        self.info.machine,
+                                        tm(reason)
                                     ))
                                     .color(theme::MUTED()),
                                 );
@@ -2748,7 +2740,7 @@ impl Viewer {
                                     theme::INFO(),
                                     theme::INFO_SOFT(),
                                     clock(elapsed),
-                                    "duration".into(),
+                                    t("duration").into(),
                                 );
                                 stat(
                                     ui,
@@ -2766,7 +2758,7 @@ impl Viewer {
                                         theme::INFO(),
                                         theme::INFO_SOFT(),
                                         clock(elapsed),
-                                        "duration".into(),
+                                        t("duration").into(),
                                     );
                                     stat(
                                         &mut cols[1],
@@ -2774,7 +2766,7 @@ impl Viewer {
                                         theme::ACCENT(),
                                         theme::ACCENT_SOFT(),
                                         (files_in + files_out).to_string(),
-                                        format!("files: {files_in} received, {files_out} sent"),
+                                        tm(&format!("files: {files_in} received, {files_out} sent")),
                                     );
                                 });
                             }
@@ -2798,7 +2790,7 @@ impl Viewer {
                                             }
                                             Some(n) => {
                                                 for line in n {
-                                                    ui.label(egui::RichText::new(line).small());
+                                                    ui.label(egui::RichText::new(tm(line)).small());
                                                 }
                                             }
                                         });
@@ -3113,7 +3105,6 @@ mod tests {
             granted: Profile::FULL,
             complete: true,
             requested: Profile::FULL,
-            language: "it".into(),
         };
         let shared = Arc::new(Mutex::new(Shared::default()));
         {
@@ -3154,7 +3145,6 @@ mod tests {
             granted: Profile::FULL,
             complete: true,
             requested: Profile::FULL,
-            language: "it".into(),
         };
         let shared = Arc::new(Mutex::new(Shared::default()));
         let v = Viewer::new(shared, out, info, link);

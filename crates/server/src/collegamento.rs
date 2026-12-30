@@ -194,7 +194,7 @@ impl Broker {
         if !self.tecnico_ammesso(&tech, &machine.organization) {
             return Err(self.tech_fail(now, &tech, "non autorizzato"));
         }
-        let room = self.live_connect_room(&machine.subject);
+        let room = self.live_connect_room(&machine.subject, now);
         if room.is_some_and(|(_, n)| n >= ters_industry_proto::MAX_CONNECT_TECHS) {
             return Err(self.tech_fail(now, &tech, "stanza piena"));
         }

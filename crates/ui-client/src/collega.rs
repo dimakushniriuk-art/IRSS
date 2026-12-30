@@ -389,18 +389,26 @@ pub async fn wait_for_window(
                 continue;
             }
         };
-        match pc_ok(&mut api, token, &open).await {
-            Ok(None) => {}
-            Ok(Some(codice)) => {
-                send(WindowUpdate::Offline(format!("{PC_DA_APPROVARE}{codice}")));
-                tokio::time::sleep(Duration::from_secs(5)).await;
-                continue;
+        // Si aspetta l'IT sullo stesso collegamento, senza entrare ogni volta.
+        let approvato = loop {
+            match pc_ok(&mut api, token, &open).await {
+                Ok(None) => break Ok(()),
+                Ok(Some(codice)) => {
+                    send(WindowUpdate::Offline(format!("{PC_DA_APPROVARE}{codice}")));
+                    tokio::time::sleep(Duration::from_secs(3)).await;
+                }
+                Err(e) => break Err(e),
             }
-            Err(e) => {
+            if ctl.stop.load(Ordering::Relaxed) || !open.id.present() {
+                break Err(String::new());
+            }
+        };
+        if let Err(e) = approvato {
+            if !e.is_empty() {
                 send(WindowUpdate::Offline(e));
                 tokio::time::sleep(Duration::from_secs(2)).await;
-                continue;
             }
+            continue;
         }
         send(WindowUpdate::Online);
         let mut first = match register(&mut api, token, &open).await {

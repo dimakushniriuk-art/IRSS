@@ -63,10 +63,31 @@ pub fn traduci(en: &str) -> String {
             Some(
                 valori
                     .iter()
-                    .fold((*it).to_owned(), |s, v| s.replacen("{}", v, 1)),
+                    .fold((*it).to_owned(), |s, v| s.replacen("{}", nome_lingua(v), 1)),
             )
         })
         .unwrap_or_else(|| en.to_owned())
+}
+
+/// I nomi delle lingue compaiono dentro i testi composti.
+fn nome_lingua(v: &str) -> &str {
+    match v {
+        "Italian" => "italiano",
+        "English" => "inglese",
+        "German" => "tedesco",
+        "French" => "francese",
+        "Spanish" => "spagnolo",
+        "Portuguese" => "portoghese",
+        "Polish" => "polacco",
+        "Romanian" => "rumeno",
+        "Dutch" => "olandese",
+        "Russian" => "russo",
+        "Ukrainian" => "ucraino",
+        "Turkish" => "turco",
+        "Arabic" => "arabo",
+        "Chinese" => "cinese",
+        _ => v,
+    }
 }
 
 /// I valori al posto dei `{}`, se `testo` segue il modello. L'ultimo prende
@@ -146,7 +167,6 @@ pub const TESTI: &[(&str, &str)] = &[
         "Clicca sullo schermo per comandare",
     ),
     ("Code for a colleague: {}", "Codice per un collega: {}"),
-    ("Customer speaks {}", "Lingua del cliente: {}"),
     ("Ask for control", "Chiedi il controllo"),
     ("Select and move", "Seleziona e sposta"),
     ("Arrow", "Freccia"),
@@ -802,6 +822,24 @@ pub const TESTI: &[(&str, &str)] = &[
     (
         "New PC for this key. Read this code to IT, who approves it on the server. The window updates by itself.",
         "PC nuovo per questa chiave. Leggi questo codice all'IT, che lo approva sul server. La finestra si aggiorna da sola.",
+    ),
+    ("PROBLEM", "PROBLEMA"),
+    ("CAUSE", "CAUSA"),
+    ("SOLUTION", "SOLUZIONE"),
+    ("OUTCOME", "ESITO"),
+    ("duration", "durata"),
+    ("closed", "chiusa"),
+    (
+        "files: {} received, {} sent",
+        "file: {} ricevuti, {} inviati",
+    ),
+    (
+        "Session log signed and encrypted. ({})",
+        "Registro della sessione firmato e cifrato. ({})",
+    ),
+    (
+        "No log key configured: log saved only on this PC. ({})",
+        "Nessuna chiave dei registri: registro salvato solo su questo PC. ({})",
     ),
 ];
 

@@ -427,7 +427,6 @@ pub async fn connect_for_window(
         token,
         offset,
         me,
-        language: "en".into(),
     })
 }
 
@@ -716,14 +715,26 @@ async fn pc_ok(
     .await
 }
 
-/// Dopo l'apertura della chiave: dice all'IT che questo PC aspetta.
-pub async fn pc_approvato(net: &Net, open: &OpenTech) -> Result<bool, String> {
+/// Dopo l'apertura della chiave: chiede se questo PC è approvato e, se non lo è,
+/// aspetta sullo stesso collegamento finché l'IT decide o la chiave esce.
+pub async fn attendi_approvazione(
+    net: &Net,
+    open: &OpenTech,
+    stato: impl Fn(bool),
+) -> Result<(), String> {
     let client = net.client()?;
     let mut api = client.api().await.map_err(|e| e.to_string())?;
     let (token, _, _) = login(&mut api, &open.id.cert, &open.id.key, server_now(0)).await?;
-    let ok = pc_ok(&mut api, token, open).await;
+    while open.id.present() {
+        let ok = pc_ok(&mut api, token, open).await?;
+        stato(ok);
+        if ok {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    }
     client.shutdown().await;
-    ok
+    Ok(())
 }
 
 async fn lookup_info(
