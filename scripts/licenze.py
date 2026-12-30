@@ -65,6 +65,7 @@ def pacchetti():
     """Librerie di terzi che entrano davvero nei programmi (niente sole prove)."""
     m = json.loads(subprocess.run(
         ["cargo", "metadata", "--format-version", "1", "--locked",
+         "--features", "ters-industry-technician/lettore",
          "--filter-platform", BERSAGLIO],
         check=True, capture_output=True, text=True, encoding="utf-8").stdout)
     per_id = {p["id"]: p for p in m["packages"]}

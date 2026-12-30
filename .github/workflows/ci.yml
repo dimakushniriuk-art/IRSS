@@ -203,9 +203,24 @@ jobs:
         shell: bash
         run: |
           for p in ters-industry-server ters-industry-client ters-industry-technician ters-industry-ca-tool; do
-            cargo build --locked --profile prova --features sim-usb -p "$p"
+            f=sim-usb
+            # Il lettore di schermo solo nel tecnico, mai nel cliente.
+            if [ "$p" = ters-industry-technician ]; then f=sim-usb,lettore; fi
+            cargo build --locked --profile prova --features "$f" -p "$p"
           done
           cargo build --locked --profile prova --features sim-usb -p ters-industry-servizio -p ters-industry-rete -p ters-industry-aiuto
+      - name: Il cliente non ha il lettore di schermo
+        shell: bash
+        run: |
+          cliente=$(cargo tree --locked -p ters-industry-client -e features --features sim-usb)
+          tecnico=$(cargo tree --locked -p ters-industry-technician -e features --features sim-usb,lettore)
+          case "$cliente" in *accesskit_winit*) echo "il cliente contiene il lettore di schermo"; exit 1;; esac
+          case "$tecnico" in *accesskit_winit*) ;; *) echo "manca il lettore nel tecnico"; exit 1;; esac
+      - name: Difetti noti delle librerie
+        shell: bash
+        run: |
+          git clone -q --depth 1 https://github.com/rustsec/advisory-db "$RUNNER_TEMP/rustsec"
+          python scripts/difetti-noti.py "$RUNNER_TEMP/rustsec"
       - name: Controllo della sintassi dello script (PowerShell 5.1)
         shell: powershell
         run: |

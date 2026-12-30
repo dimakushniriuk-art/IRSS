@@ -28,6 +28,10 @@ rqrr = "0.11.0"
 tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "io-util", "io-std", "sync", "time"] }
 
 [features]
+# Lettore di schermo di Windows. Si accende solo compilando questo programma da
+# solo: insieme al cliente passerebbe anche a lui, e un altro programma potrebbe
+# premere «Consenti» al posto della persona.
+lettore = ["eframe/accesskit"]
 sim-usb = ["ters-industry-hwkey-client/sim-usb", "dep:cpal"]
 
 [dev-dependencies]

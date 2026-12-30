@@ -57,7 +57,8 @@ Si aggiorna a ogni cambiamento di architettura.
 - Il decodificatore di immagini (`image`) è un punto delicato: formati limitati e dimensioni massime; da sottoporre a fuzzing prolungato.
 - Crittografia post-quantistica: da valutare.
 - Il nome nella finestra Consenti arriva dal processo di rete, che ha verificato il certificato. Se quel processo fosse compromesso potrebbe mostrare un altro nome: il servizio non rifà la verifica.
+- Il server decide quali tecnici servono un cliente. Un server compromesso potrebbe proporre un tecnico vero dello stesso produttore ma non assegnato a quel cliente: il PC del cliente mostra nome e azienda, la scelta resta alla persona.
 - Un PC con un virus già amministratore non si può proteggere del tutto.
 
 ## Vulnerabilità note nelle librerie
-Le dipendenze restano solo con licenza permissiva. Dal 30/12/2026 `scripts/licenze.py` lo controlla a ogni invio e mette nel pacchetto i testi delle licenze e l’elenco dei componenti. `cargo-deny`, tolto il 26/12, non è tornato. Le vulnerabilità note non si controllano ancora in automatico.
+Le dipendenze restano solo con licenza permissiva. Dal 30/12/2026 `scripts/licenze.py` lo controlla a ogni invio e mette nel pacchetto i testi delle licenze e l’elenco dei componenti. `cargo-deny`, tolto il 26/12, non è tornato. `scripts/difetti-noti.py` confronta le versioni usate con l’elenco pubblico RustSec prima di creare il pacchetto.

@@ -441,3 +441,6 @@ Una chiavetta USB normale si copia: la chiave privata è un file. Serve solo a s
 | 2026-12-30 | Chi si collega a un tubo locale controlla chi lo ha creato | Un programma qualunque poteva occupare il nome prima del servizio e rispondere al posto suo, anche al comando di stop |
 | 2026-12-30 | Uno stop di chi è alla macchina vale anche dopo: annulla un sì in arrivo e la ripresa dopo il riavvio | Prima il tecnico poteva rientrare da solo entro 10 minuti anche dopo uno stop |
 | 2026-12-30 | Un solo elenco di collaudo per Dima, in ordine di importanza, e tre manuali separati: costruttore, IT, operatore | Ognuno legge solo ciò che gli serve |
+| 2026-12-30 | T44: il lettore di schermo si accende nel tecnico, compilato da solo, e mai nel cliente. Sostituisce la scelta di tenerlo spento | Nel cliente un altro programma potrebbe premere Consenti attraverso il lettore. Il gruppo `pacchetto` lo controlla |
+| 2026-12-30 | Il pacchetto non si crea se una libreria ha un difetto noto | Il controllo è nostro e legge l’elenco pubblico RustSec: niente strumenti da installare |
+| 2026-12-30 | Codice, chat e avvio dell’assistenza solo a chi è alla console del PC; fermare lo può fare ogni utente | Lo stop non deve mai mancare |

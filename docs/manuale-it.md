@@ -95,5 +95,5 @@ Per gestirlo: apri `ters-industry-server.exe` come amministratore. Da riga di co
   Un tecnico falso presentato dal server viene rifiutato dal PC del cliente, che controlla il certificato
   da solo.
 - Un PC già infettato non si può proteggere del tutto.
-- Le vulnerabilità note delle librerie non si controllano ancora in automatico. L’elenco dei componenti è
-  nel pacchetto, in `componenti.cdx.json`.
+- L’elenco dei componenti è nel pacchetto, in `componenti.cdx.json`. I difetti noti delle librerie si
+  controllano quando si crea il pacchetto: quelli scoperti dopo richiedono un aggiornamento.

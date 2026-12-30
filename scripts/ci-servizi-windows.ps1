@@ -385,6 +385,34 @@ public class ClicSim {
     if (Test-Path $percorsoLog) { Get-Content $percorsoLog -Raw | Write-Host }
     if (Test-Path (Join-Path $scambio "percorso-err.txt")) { Get-Content (Join-Path $scambio "percorso-err.txt") -Raw | Write-Host }
     if (-not $percorso.HasExited -or $percorso.ExitCode -ne 0) { throw "percorso codice-chat fallito: uscita $($percorso.ExitCode)" }
+
+    # L'aiuto vero: qui parte ad alta integrita' come farebbe il servizio, e una
+    # prova che gira come SYSTEM fa la parte della rete.
+    cargo test --locked -p ters-industry-aiuto --test ci_aiuto --no-run
+    if ((Codice-Nativo) -ne 0) { throw "compilazione prova aiuto" }
+    $provaAiuto = Get-ChildItem "target\debug\deps\ci_aiuto-*.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if (-not $provaAiuto) { throw "manca ci_aiuto.exe" }
+    $logAiuto = Join-Path $scambio "aiuto.txt"
+    $cmdAiuto = Join-Path $scambio "aiuto.cmd"
+    @("@echo off", "set TERS_CI_AIUTO=1", "`"$($provaAiuto.FullName)`" --nocapture > `"$logAiuto`" 2>&1", "echo uscita %ERRORLEVEL% >> `"$logAiuto`"") | Set-Content -Path $cmdAiuto -Encoding ASCII
+    $aiuto = Start-Process -FilePath (Join-Path $dest "ters-industry-aiuto.exe") -PassThru
+    $null = $aiuto.Handle
+    schtasks /create /tn ters-ci-aiuto /tr "`"$cmdAiuto`"" /sc once /st 23:59 /ru SYSTEM /f | Out-Host
+    if ((Codice-Nativo) -ne 0) { throw "attivita prova aiuto" }
+    schtasks /run /tn ters-ci-aiuto | Out-Host
+    for ($i = 0; $i -lt 60; $i++) {
+        if ((Test-Path $logAiuto) -and ((Get-Content $logAiuto -Raw) -match "uscita")) { break }
+        Start-Sleep -Seconds 1
+    }
+    schtasks /delete /tn ters-ci-aiuto /f | Out-Null
+    $esitoAiuto = if (Test-Path $logAiuto) { Get-Content $logAiuto -Raw } else { "nessun esito" }
+    Write-Host $esitoAiuto
+    if ($esitoAiuto -notmatch "test result: ok\. 1 passed") { throw "l'aiuto non manda lo schermo" }
+    if (-not $aiuto.WaitForExit(10000)) { $aiuto.Kill(); throw "l'aiuto resta acceso senza la rete" }
+    if ($aiuto.ExitCode -ne 0) { throw "uscita dell'aiuto: $($aiuto.ExitCode)" }
+    Add-Type -Namespace TersCi -Name Tasti -MemberDefinition '[DllImport("user32.dll")] public static extern short GetAsyncKeyState(int k);'
+    if (([TersCi.Tasti]::GetAsyncKeyState(0x10) -band 0x8000) -ne 0) { throw "Maiusc e' rimasto premuto" }
+    Write-Host "Aiuto: schermo arrivato, tasti alzati, chiuso con la rete."
     $completa = $true
 }
 catch {

@@ -93,7 +93,7 @@ Serve il servizio, come la parte 3.
 | [ ] 6.9 | Collega il telefono con il QR, stessa rete Wi-Fi | Il tecnico vede il video e ci si sente. Prova iPhone e Android | Modello del telefono, browser e foto del messaggio |
 | [ ] 6.10 | Nella finestra del server premi **Blocca** su una chiave in uso | L’assistenza si chiude subito e la chiave non entra più | Scrivimi subito |
 | [ ] 6.11 | Lascia un’assistenza aperta per 24 ore | È ancora viva e il PC non rallenta | Memoria usata all’inizio e alla fine, da Gestione attività |
-| [ ] 6.12 | Usa le finestre solo con la tastiera, poi con l’Assistente vocale di Windows | Si arriva a ogni pulsante. La lettura a voce è ancora incompleta | Annota i pulsanti che mancano |
+| [ ] 6.12 | Usa le finestre solo con la tastiera, poi con l’Assistente vocale di Windows | Si arriva a ogni pulsante. Il programma del tecnico legge i nomi a voce; quello del cliente no, per sicurezza | Annota i pulsanti che mancano |
 
 ## Alla fine
 
