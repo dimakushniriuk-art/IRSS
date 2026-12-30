@@ -27,6 +27,8 @@ mod qrimg;
 mod rapporto;
 #[cfg(feature = "sim-usb")]
 mod rete;
+#[cfg(all(test, feature = "sim-usb"))]
+mod scritte;
 #[cfg(feature = "sim-usb")]
 mod viewer;
 

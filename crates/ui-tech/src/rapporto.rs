@@ -5,6 +5,7 @@
 use eframe::egui;
 use std::path::{Path, PathBuf};
 use ters_industry_chat::ReportText;
+use ters_industry_ui_common::lingua::t;
 use ters_industry_ui_common::theme;
 
 /// Testi del rapporto mentre il tecnico li scrive.
@@ -76,12 +77,18 @@ impl ReportForm {
         field(
             ui,
             "PROBLEM",
-            "What was not working",
+            t("What was not working"),
             &mut self.text.problem,
             1,
         );
-        field(ui, "CAUSE", "Why it happened", &mut self.text.cause, 2);
-        field(ui, "SOLUTION", "What you did", &mut self.text.solution, 2);
+        field(ui, "CAUSE", t("Why it happened"), &mut self.text.cause, 2);
+        field(
+            ui,
+            "SOLUTION",
+            t("What you did"),
+            &mut self.text.solution,
+            2,
+        );
         ui.horizontal(|ui| {
             ui.label(theme::kicker("OUTCOME", theme::MUTED()));
             ui.add_space(8.0);
@@ -103,13 +110,13 @@ impl ReportForm {
                 )
                 .clicked()
             };
-            if pill(ui, self.outcome == Some(true), "Solved", theme::OK()) {
+            if pill(ui, self.outcome == Some(true), t("Solved"), theme::OK()) {
                 self.outcome = Some(true);
             }
             if pill(
                 ui,
                 self.outcome == Some(false),
-                "Not solved",
+                t("Not solved"),
                 theme::ACCENT(),
             ) {
                 self.outcome = Some(false);
@@ -117,7 +124,7 @@ impl ReportForm {
         });
         if self.outcome.is_none() {
             ui.label(
-                egui::RichText::new("Choose the outcome to save the report.")
+                egui::RichText::new(t("Choose the outcome to save the report."))
                     .small()
                     .color(theme::MUTED()),
             );

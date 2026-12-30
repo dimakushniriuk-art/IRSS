@@ -9,6 +9,7 @@ use std::sync::Arc;
 pub mod art;
 mod capture;
 mod files_panel;
+pub mod lingua;
 mod link;
 pub mod party;
 mod record;
@@ -737,6 +738,11 @@ impl ChatWindow {
         }
     }
 
+    /// Lingua dei pulsanti e degli avvisi, se diversa da quella della chat.
+    pub fn lingua_finestra(&mut self, lang: &str) {
+        self.tx = testi::ui(lang);
+    }
+
     /// Lingua iniziale della chat. Se la finestra è in italiano o inglese,
     /// anche i comandi della chat seguono quella lingua.
     pub fn with_lang(mut self, lang: &str) -> Self {
@@ -1274,9 +1280,12 @@ impl ChatWindow {
                 && let Some(p) = log.peer_lang()
             {
                 ui.label(
-                    RichText::new(format!("customer: {}", lang_native(p)))
-                        .small()
-                        .color(theme::MUTED()),
+                    RichText::new(testi::f1(
+                        lingua::come(self.tx.lang, "customer: {}"),
+                        lang_native(p),
+                    ))
+                    .small()
+                    .color(theme::MUTED()),
                 );
             }
         });
@@ -1346,11 +1355,7 @@ fn entry_ui(
             ui.label(text);
         }),
         Line::System(t) => {
-            let shown = if role == Role::Customer {
-                testi::riga_sistema(tx, t)
-            } else {
-                t.clone()
-            };
+            let shown = testi::riga_sistema(tx, t);
             ui.vertical_centered(|ui| {
                 ui.label(RichText::new(shown).small().italics().color(theme::MUTED()));
             });
@@ -1358,7 +1363,10 @@ fn entry_ui(
         Line::Lang { code, .. } => {
             let t = match role {
                 Role::Customer => testi::f1(tx.lingua_ora, lang_native(code)),
-                Role::Technician => format!("You now write in {}.", lang_native(code)),
+                Role::Technician => testi::f1(
+                    lingua::come(tx.lang, "You now write in {}."),
+                    lang_native(code),
+                ),
             };
             ui.vertical_centered(|ui| {
                 ui.label(RichText::new(t).small().italics().color(theme::MUTED()));
@@ -1366,7 +1374,8 @@ fn entry_ui(
         }
         Line::Note(t) => {
             ui.add_space(-4.0);
-            ui.label(RichText::new(t).small().italics().color(theme::MUTED()));
+            let shown = testi::riga_sistema(tx, t);
+            ui.label(RichText::new(shown).small().italics().color(theme::MUTED()));
         }
         Line::Critical {
             id,
@@ -1428,9 +1437,12 @@ fn entry_ui(
                         ui.horizontal(|ui| {
                             theme::dot(ui, theme::ACCENT(), 4.0);
                             ui.label(
-                                RichText::new("Waiting for the customer's confirmation")
-                                    .small()
-                                    .color(theme::ACCENT_TEXT()),
+                                RichText::new(lingua::come(
+                                    tx.lang,
+                                    "Waiting for the customer's confirmation",
+                                ))
+                                .small()
+                                .color(theme::ACCENT_TEXT()),
                             );
                         });
                     } else if role == Role::Customer
@@ -1453,11 +1465,17 @@ fn entry_ui(
                 (Role::Customer, true) => (tx.ctl_on, theme::ACCENT_TEXT()),
                 (Role::Customer, false) => (tx.ctl_off, theme::MUTED()),
                 (Role::Technician, true) => (
-                    "Technician's mouse and keyboard enabled by the customer",
+                    lingua::come(
+                        tx.lang,
+                        "Technician's mouse and keyboard enabled by the customer",
+                    ),
                     theme::ACCENT_TEXT(),
                 ),
                 (Role::Technician, false) => (
-                    "Technician's mouse and keyboard blocked by the customer",
+                    lingua::come(
+                        tx.lang,
+                        "Technician's mouse and keyboard blocked by the customer",
+                    ),
                     theme::MUTED(),
                 ),
             };
@@ -1468,7 +1486,9 @@ fn entry_ui(
         Line::ControlRequest => {
             let t = match role {
                 Role::Customer => testi::f1(tx.ctl_chiede, peer),
-                Role::Technician => "You asked the customer for mouse and keyboard".into(),
+                Role::Technician => {
+                    lingua::come(tx.lang, "You asked the customer for mouse and keyboard").into()
+                }
             };
             ui.vertical_centered(|ui| {
                 ui.label(
@@ -1486,11 +1506,21 @@ fn entry_ui(
                 (Role::Customer, PhoneLine::State(true)) => tx.tel_collegato,
                 (Role::Customer, PhoneLine::State(false) | PhoneLine::Stop) => tx.tel_staccato,
                 (Role::Customer, PhoneLine::Revoke) => tx.tel_revocato,
-                (Role::Technician, PhoneLine::Ask) => "The customer wants to connect the phone",
-                (Role::Technician, PhoneLine::State(true)) => "Customer's phone connected",
-                (Role::Technician, PhoneLine::State(false)) => "Customer's phone disconnected",
-                (Role::Technician, PhoneLine::Stop) => "The customer disconnected the phone",
-                (Role::Technician, PhoneLine::Revoke) => "The customer revoked the phone code",
+                (Role::Technician, PhoneLine::Ask) => {
+                    lingua::come(tx.lang, "The customer wants to connect the phone")
+                }
+                (Role::Technician, PhoneLine::State(true)) => {
+                    lingua::come(tx.lang, "Customer's phone connected")
+                }
+                (Role::Technician, PhoneLine::State(false)) => {
+                    lingua::come(tx.lang, "Customer's phone disconnected")
+                }
+                (Role::Technician, PhoneLine::Stop) => {
+                    lingua::come(tx.lang, "The customer disconnected the phone")
+                }
+                (Role::Technician, PhoneLine::Revoke) => {
+                    lingua::come(tx.lang, "The customer revoked the phone code")
+                }
             };
             ui.vertical_centered(|ui| {
                 ui.label(RichText::new(t).small().strong().color(theme::INFO()));

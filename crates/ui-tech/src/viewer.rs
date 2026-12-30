@@ -8,6 +8,7 @@ use ters_industry_proto::Profile;
 use ters_industry_screen::Decoder;
 use ters_industry_transport::Outgoing;
 use ters_industry_ui_common::art::{self, Icon};
+use ters_industry_ui_common::lingua::{self, t, tm};
 
 use crate::cellulare::{PhoneLink, PhonePanel};
 use std::collections::HashSet;
@@ -1069,12 +1070,14 @@ impl Viewer {
                         .inner_margin(egui::Margin::symmetric(6, 8)),
                 )
                 .show(ui, |ui| {
+                    self.chat.lingua_finestra(lingua::attuale());
                     if let Ok(shared) = self.shared.lock() {
                         self.chat.show_rail(ui, &shared.log);
                     }
                 });
             return Vec::new();
         }
+        self.chat.lingua_finestra(lingua::attuale());
         let mut party_click = None;
         let mut invite = None;
         let mut party = None;
@@ -1097,21 +1100,25 @@ impl Viewer {
             shared_session = shared.party.is_some() && !control_denied(&shared, self.info.granted);
         }
         let hint = match closed.as_deref() {
-            Some(r) => format!("Session closed: {r}"),
+            Some(r) => tm(&format!("Session closed: {r}")),
             None if input_down => {
-                "Mouse and keyboard are not available on this PC. View only.".into()
+                t("Mouse and keyboard are not available on this PC. View only.").into()
             }
-            None if reconnecting => "Network lost: reconnecting · mouse and keyboard off".into(),
-            None if !frame_ready => "Waiting for an updated image · mouse and keyboard off".into(),
-            None if pending_session => "Command sent · waiting for the machine to apply it".into(),
+            None if reconnecting => t("Network lost: reconnecting · mouse and keyboard off").into(),
+            None if !frame_ready => {
+                t("Waiting for an updated image · mouse and keyboard off").into()
+            }
+            None if pending_session => {
+                t("Command sent · waiting for the machine to apply it").into()
+            }
             None if !may && shared_session => {
-                "View only: another technician has the command".into()
+                t("View only: another technician has the command").into()
             }
-            None if !may => "View only: the customer did not grant mouse and keyboard".into(),
-            None if self.annotate => "Annotating · mouse stays on this PC".into(),
-            None if !ctl => "Mouse blocked · Ask for control".into(),
-            None if self.remote_focus => "Controlling · click outside to take back".into(),
-            None => "Click the screen to control".into(),
+            None if !may => t("View only: the customer did not grant mouse and keyboard").into(),
+            None if self.annotate => t("Annotating · mouse stays on this PC").into(),
+            None if !ctl => t("Mouse blocked · Ask for control").into(),
+            None if self.remote_focus => t("Controlling · click outside to take back").into(),
+            None => t("Click the screen to control").into(),
         };
         let mut ask = false;
         let dock = ChatWindow::dock_width(area.width());
@@ -1137,23 +1144,26 @@ impl Viewer {
                                 ui,
                                 party,
                                 ters_industry_ui_common::party::Viewer::Technician { me },
-                                ters_industry_ui_common::testi::ui("en"),
+                                ters_industry_ui_common::testi::ui(lingua::attuale()),
                             );
                         }
                         if let Some(code) = &invite {
-                            ui.label(format!("Code for a colleague: {code}"));
+                            ui.label(tm(&format!("Code for a colleague: {code}")));
                         }
                         ui.label(
-                            egui::RichText::new(format!("Customer speaks {}", self.info.language))
-                                .small()
-                                .color(theme::MUTED()),
+                            egui::RichText::new(tm(&format!(
+                                "Customer speaks {}",
+                                self.info.language
+                            )))
+                            .small()
+                            .color(theme::MUTED()),
                         );
                         ui.label(egui::RichText::new(&hint).small().color(theme::MUTED()));
                         if active
                             && may
                             && !ctl
                             && !input_down
-                            && ui.button("Ask for control").clicked()
+                            && ui.button(t("Ask for control")).clicked()
                         {
                             ask = true;
                         }
@@ -1458,13 +1468,13 @@ impl Viewer {
 
     fn paint_ink_tools(&mut self, ui: &mut egui::Ui, visible: egui::Rect) {
         let tools = [
-            (MarkTool::Select, Icon::MarkSelect, "Select and move"),
-            (MarkTool::Arrow, Icon::Arrow, "Arrow"),
-            (MarkTool::Box, Icon::MarkBox, "Rectangle"),
-            (MarkTool::Oval, Icon::MarkOval, "Ellipse"),
-            (MarkTool::Pen, Icon::Pen, "Freehand"),
-            (MarkTool::Text, Icon::MarkText, "Text"),
-            (MarkTool::Step, Icon::MarkStep, "Numbered step"),
+            (MarkTool::Select, Icon::MarkSelect, t("Select and move")),
+            (MarkTool::Arrow, Icon::Arrow, t("Arrow")),
+            (MarkTool::Box, Icon::MarkBox, t("Rectangle")),
+            (MarkTool::Oval, Icon::MarkOval, t("Ellipse")),
+            (MarkTool::Pen, Icon::Pen, t("Freehand")),
+            (MarkTool::Text, Icon::MarkText, t("Text")),
+            (MarkTool::Step, Icon::MarkStep, t("Numbered step")),
         ];
         let width = 7.0 * 36.0 + 5.0 * 36.0 + 28.0;
         let origin = egui::pos2(visible.center().x - width * 0.5, visible.bottom() - 52.0);
@@ -1496,18 +1506,18 @@ impl Viewer {
                                 8.0,
                                 egui::Stroke::new(1.0, theme::LINE()),
                             );
-                            art::accessibile(ui, &resp, "Change color");
+                            art::accessibile(ui, &resp, t("Change color"));
                             if resp
-                                .on_hover_text("Change color")
+                                .on_hover_text(t("Change color"))
                                 .on_hover_cursor(egui::CursorIcon::PointingHand)
                                 .clicked()
                             {
                                 self.mark_color = (self.mark_color + 1) % 4;
                             }
-                            if ink_button(ui, Icon::MarkUndo, false, "Undo").clicked() {
+                            if ink_button(ui, Icon::MarkUndo, false, t("Undo")).clicked() {
                                 self.undo_marks();
                             }
-                            if ink_button(ui, Icon::Close, false, "Delete selected").clicked()
+                            if ink_button(ui, Icon::Close, false, t("Delete selected")).clicked()
                                 && let Some(i) = self.mark_pick
                                 && i < self.marks.len()
                             {
@@ -1518,9 +1528,9 @@ impl Viewer {
                             if ui
                                 .add_enabled(
                                     !self.marks.is_empty(),
-                                    egui::Button::new("Clear").min_size(egui::vec2(0.0, 32.0)),
+                                    egui::Button::new(t("Clear")).min_size(egui::vec2(0.0, 32.0)),
                                 )
-                                .on_hover_text("Clear all annotations")
+                                .on_hover_text(t("Clear all annotations"))
                                 .clicked()
                             {
                                 self.remember_marks();
@@ -1528,7 +1538,7 @@ impl Viewer {
                                 self.draft = None;
                                 self.mark_pick = None;
                             }
-                            if ink_button(ui, Icon::Check, true, "Finish annotating").clicked() {
+                            if ink_button(ui, Icon::Check, true, t("Finish annotating")).clicked() {
                                 self.place_text();
                                 self.commit_draft();
                                 self.annotate = false;
@@ -1567,7 +1577,7 @@ impl Viewer {
             .show(ui.ctx(), |ui| {
                 let edit = ui.add(
                     egui::TextEdit::singleline(&mut self.ink_text)
-                        .hint_text("Type here…")
+                        .hint_text(t("Type here…"))
                         .desired_width(180.0)
                         .char_limit(120),
                 );
@@ -1584,7 +1594,7 @@ impl Viewer {
     /// Avviso di annotazione, leggibile su uno schermo chiaro o scuro.
     fn paint_annotate_hint(painter: &egui::Painter, visible: egui::Rect) {
         let galley = painter.layout_no_wrap(
-            "Annotating · mouse stays on this PC".to_owned(),
+            t("Annotating · mouse stays on this PC").to_owned(),
             egui::FontId::proportional(13.0),
             egui::Color32::WHITE,
         );
@@ -1741,9 +1751,9 @@ impl Viewer {
                     ui.centered_and_justified(|ui| {
                         ui.label(
                             egui::RichText::new(if active {
-                                "Waiting for the customer's screen..."
+                                t("Waiting for the customer's screen...")
                             } else {
-                                "No image received."
+                                t("No image received.")
                             })
                             .color(theme::MUTED()),
                         )
@@ -1815,7 +1825,7 @@ impl Viewer {
                     ui.painter().text(
                         visible.center(),
                         egui::Align2::CENTER_CENTER,
-                        "Video paused · connection still open",
+                        t("Video paused · connection still open"),
                         egui::FontId::proportional(20.0),
                         egui::Color32::WHITE,
                     );
@@ -1916,9 +1926,9 @@ impl Viewer {
                                 theme::DANGER(),
                             );
                             ui.vertical(|ui| {
-                                ui.label(ters_industry_ui_common::bold("End the session?", 21.0));
+                                ui.label(ters_industry_ui_common::bold(t("End the session?"), 21.0));
                                 ui.label(
-                                    egui::RichText::new("PDF report in Documents\\Assistenza.")
+                                    egui::RichText::new(t("PDF report in Documents\\Assistenza."))
                                         .small()
                                         .color(theme::MUTED()),
                                 );
@@ -1929,9 +1939,9 @@ impl Viewer {
                         if let Some(Err(e)) = &self.report.saved {
                             ui.add_space(6.0);
                             ui.label(
-                                egui::RichText::new(format!(
+                                egui::RichText::new(tm(&format!(
                                     "Report not saved: {e}. The session is still open: try again or end without report."
-                                ))
+                                )))
                                 .color(theme::DANGER_TEXT()),
                             );
                         }
@@ -1941,7 +1951,7 @@ impl Viewer {
                             if ui
                                 .add(
                                     egui::Button::new(ters_industry_ui_common::bold(
-                                        "Continue", 14.0,
+                                        t("Continue"), 14.0,
                                     ))
                                     .fill(theme::PANEL())
                                     .stroke(egui::Stroke::new(2.0, theme::LINE()))
@@ -1955,7 +1965,7 @@ impl Viewer {
                             if ui
                             .add(
                                 egui::Button::new(
-                                    ters_industry_ui_common::bold("End without report", 14.0)
+                                    ters_industry_ui_common::bold(t("End without report"), 14.0)
                                         .color(theme::DANGER_TEXT()),
                                 )
                                 .fill(theme::PANEL())
@@ -1964,7 +1974,7 @@ impl Viewer {
                                 .min_size(egui::vec2(170.0, 46.0)),
                             )
                             .on_hover_text(
-                                "You can still save the report from the summary, on your PC only.",
+                                t("You can still save the report from the summary, on your PC only."),
                             )
                             .clicked()
                         {
@@ -1976,7 +1986,7 @@ impl Viewer {
                                 .add_enabled(
                                     self.report.outcome.is_some(),
                                     egui::Button::new(
-                                        ters_industry_ui_common::bold("Save report and end", 14.0)
+                                        ters_industry_ui_common::bold(t("Save report and end"), 14.0)
                                             .color(theme::on_fill(theme::DANGER())),
                                     )
                                     .fill(theme::DANGER())
@@ -2047,10 +2057,10 @@ impl Viewer {
                                         14.5,
                                     ))
                                     .on_hover_text(
-                                        "Customer and machine verified by the machine certificate (TERS Industry CA)",
+                                        t("Customer and machine verified by the machine certificate (TERS Industry CA)"),
                                     );
                                     ui.label(
-                                        egui::RichText::new("Confirmed")
+                                        egui::RichText::new(t("Confirmed"))
                                             .small()
                                             .color(theme::OK_TEXT()),
                                     );
@@ -2144,7 +2154,7 @@ impl Viewer {
                                     .color(theme::MUTED()),
                             );
                             let release = egui::Button::new(
-                                ters_industry_ui_common::bold("Release", 13.0),
+                                ters_industry_ui_common::bold(t("Release"), 13.0),
                             )
                             .fill(theme::PANEL())
                             .stroke(egui::Stroke::new(1.0, theme::LINE()))
@@ -2152,13 +2162,13 @@ impl Viewer {
                             .min_size(egui::vec2(0.0, 40.0));
                             if ui
                                 .add_enabled(self.remote_focus || self.control_on, release)
-                                .on_hover_text("Returns mouse and keyboard to this PC. Ctrl+Shift+F9 does the same")
+                                .on_hover_text(t("Returns mouse and keyboard to this PC. Ctrl+Shift+F9 does the same"))
                                 .clicked()
                             {
                                 self.take_back();
                             }
                             if compact {
-                                let more = if self.bar_more { "Less" } else { "More" };
+                                let more = if self.bar_more { t("Less") } else { t("More") };
                                 if ui
                                     .add(
                                         egui::Button::new(ters_industry_ui_common::bold(more, 13.0))
@@ -2167,14 +2177,14 @@ impl Viewer {
                                             .corner_radius(egui::CornerRadius::same(13))
                                             .min_size(egui::vec2(0.0, 40.0)),
                                     )
-                                    .on_hover_text("Ctrl+Shift+B switches the compact bar")
+                                    .on_hover_text(t("Ctrl+Shift+B switches the compact bar"))
                                     .clicked()
                                 {
                                     self.bar_more = !self.bar_more;
                                 }
                             }
                             if self.phone.connected() {
-                                art::icon(ui, Icon::Phone, 16.0, theme::OK()).on_hover_text("Phone");
+                                art::icon(ui, Icon::Phone, 16.0, theme::OK()).on_hover_text(t("Phone"));
                             }
                             if !compact || self.bar_more {
                             ui.separator();
@@ -2185,9 +2195,9 @@ impl Viewer {
                                 !session.video,
                                 theme::NAVY(),
                                 if session.video {
-                                    "Pause video: stop the screen transfer, keep the connection"
+                                    t("Pause video: stop the screen transfer, keep the connection")
                                 } else {
-                                    "Resume video"
+                                    t("Resume video")
                                 },
                                 active,
                             )
@@ -2202,9 +2212,9 @@ impl Viewer {
                                 session.privacy,
                                 theme::INFO(),
                                 if session.privacy {
-                                    "Privacy screen on: click to show the customer's desktop again"
+                                    t("Privacy screen on: click to show the customer's desktop again")
                                 } else {
-                                    "Privacy screen: black screen on the customer's PC"
+                                    t("Privacy screen: black screen on the customer's PC")
                                 },
                                 active && self.info.complete,
                             )
@@ -2219,9 +2229,9 @@ impl Viewer {
                                 session.local_lock,
                                 theme::ACCENT(),
                                 if session.local_lock {
-                                    "Local mouse and touch locked: click to unlock"
+                                    t("Local mouse and touch locked: click to unlock")
                                 } else {
-                                    "Lock local mouse and touch on the customer's PC"
+                                    t("Lock local mouse and touch on the customer's PC")
                                 },
                                 active && self.info.complete,
                             )
@@ -2236,11 +2246,11 @@ impl Viewer {
                                 g.files && session.files,
                                 theme::FILES(),
                                 if !g.files {
-                                    "Files: not granted"
+                                    t("Files: not granted")
                                 } else if session.files {
-                                    "Files on: click to pause transfer both ways"
+                                    t("Files on: click to pause transfer both ways")
                                 } else {
-                                    "Files paused: click to allow transfer again"
+                                    t("Files paused: click to allow transfer again")
                                 },
                                 active && g.files,
                             )
@@ -2252,10 +2262,10 @@ impl Viewer {
                             if ui
                                 .add_enabled(
                                     active && self.info.complete,
-                                    egui::Button::new("Ctrl+Alt+Canc"),
+                                    egui::Button::new(if lingua::attuale() == "it" { "Ctrl+Alt+Canc" } else { "Ctrl+Alt+Del" }),
                                 )
                                 .on_hover_text(
-                                    "Ctrl+Alt+Canc / Send Ctrl+Alt+Del to the customer's PC",
+                                    t("Send Ctrl+Alt+Del to the customer's PC"),
                                 )
                                 .clicked()
                             {
@@ -2264,10 +2274,10 @@ impl Viewer {
                             if ui
                                 .add_enabled(
                                     active && self.info.complete,
-                                    egui::Button::new("Riavvio / Restart"),
+                                    egui::Button::new(t("Restart")),
                                 )
                                 .on_hover_text(
-                                    "Riavvia il PC del cliente. Una sola ripresa, entro 10 minuti.",
+                                    t("Restart the customer's PC. One resume only, within 10 minutes."),
                                 )
                                 .clicked()
                             {
@@ -2296,7 +2306,7 @@ impl Viewer {
                                     .iter()
                                     .find(|m| m.id == current)
                                     .map(etichetta_schermo)
-                                    .unwrap_or_else(|| "Screen".into());
+                                    .unwrap_or_else(|| t("Screen").into());
                                 egui::ComboBox::from_id_salt("monitor")
                                     .selected_text(label)
                                     .show_ui(ui, |ui| {
@@ -2352,7 +2362,7 @@ impl Viewer {
                                         self.real_size = false;
                                         self.fill = false;
                                     }
-                                    if ui.small_button("Reset view").clicked() {
+                                    if ui.small_button(t("Reset view")).clicked() {
                                         self.zoom = 100;
                                         self.real_size = false;
                                         self.fill = false;
@@ -2361,7 +2371,7 @@ impl Viewer {
                             }
                             if self.await_size.is_some() {
                                 ui.label(
-                                    egui::RichText::new("Waiting for the new screen")
+                                    egui::RichText::new(t("Waiting for the new screen"))
                                         .small()
                                         .color(theme::MUTED()),
                                 );
@@ -2373,11 +2383,11 @@ impl Viewer {
                                     false,
                                     theme::TEXT(),
                                     if self.real_size {
-                                        "Fit to window"
+                                        t("Fit to window")
                                     } else if self.fill {
-                                        "Actual size (1:1)"
+                                        t("Actual size (1:1)")
                                     } else {
-                                        "Fill window"
+                                        t("Fill window")
                                     },
                                 )
                                 .clicked()
@@ -2395,7 +2405,7 @@ impl Viewer {
                             }
                             if self.fill && !self.real_size {
                                 ui.label(
-                                    egui::RichText::new("Fill crops the edges")
+                                    egui::RichText::new(t("Fill crops the edges"))
                                         .small()
                                         .color(theme::MUTED()),
                                 );
@@ -2406,9 +2416,9 @@ impl Viewer {
                                 self.annotate,
                                 theme::NAVY(),
                                 if self.annotate {
-                                    "Stop annotating"
+                                    t("Stop annotating")
                                 } else {
-                                    "Annotate screen"
+                                    t("Annotate screen")
                                 },
                             )
                             .clicked()
@@ -2424,13 +2434,13 @@ impl Viewer {
                             if !self.marks.is_empty()
                                 && ui
                                     .add(
-                                        egui::Button::new(ters_industry_ui_common::bold("Clear", 13.0))
+                                        egui::Button::new(ters_industry_ui_common::bold(t("Clear"), 13.0))
                                             .fill(theme::PANEL())
                                             .stroke(egui::Stroke::new(1.0, theme::LINE()))
                                             .corner_radius(egui::CornerRadius::same(13))
                                             .min_size(egui::vec2(0.0, 40.0)),
                                     )
-                                    .on_hover_text("Clear annotations")
+                                    .on_hover_text(t("Clear annotations"))
                                     .clicked()
                             {
                                 self.remember_marks();
@@ -2440,7 +2450,7 @@ impl Viewer {
                                 self.ink_at = None;
                             }
                             ui.separator();
-                            let chat = bar_tool(ui, Icon::Chat, self.chat.open, theme::NAVY(), "Chat");
+                            let chat = bar_tool(ui, Icon::Chat, self.chat.open, theme::NAVY(), t("Chat"));
                             if unread > 0 && !self.chat.open {
                                 let c = chat.rect.right_top() + egui::vec2(-4.0, 4.0);
                                 ui.painter().circle_filled(c, 9.0, theme::ACCENT());
@@ -2464,9 +2474,9 @@ impl Viewer {
                                     on || open,
                                     if on { theme::OK() } else { theme::NAVY() },
                                     if on {
-                                        "Customer's phone connected: show or hide the video"
+                                        t("Customer's phone connected: show or hide the video")
                                     } else {
-                                        "Customer's phone: shows the QR on their PC (video and voice)"
+                                        t("Customer's phone: shows the QR on their PC (video and voice)")
                                     },
                                 )
                                 .clicked()
@@ -2484,7 +2494,7 @@ impl Viewer {
                                         Icon::Upload,
                                         false,
                                         theme::TEXT(),
-                                        "Send a file",
+                                        t("Send a file"),
                                     )
                                     .clicked()
                                 {
@@ -2503,7 +2513,7 @@ impl Viewer {
                                             Icon::Cursor,
                                             false,
                                             theme::ACCENT(),
-                                            "Ask for control",
+                                            t("Ask for control"),
                                         )
                                         .clicked()
                                         {
@@ -2511,7 +2521,7 @@ impl Viewer {
                                         }
                                     } else {
                                         let b = egui::Button::new(
-                                            ters_industry_ui_common::bold("Ask for control", 14.0)
+                                            ters_industry_ui_common::bold(t("Ask for control"), 14.0)
                                                 .color(theme::ACCENT()),
                                         )
                                         .fill(theme::ACCENT_SOFT())
@@ -2521,7 +2531,7 @@ impl Viewer {
                                         if ui
                                             .add(b)
                                             .on_hover_text(
-                                                "Asks the customer to enable mouse and keyboard",
+                                                t("Asks the customer to enable mouse and keyboard"),
                                             )
                                             .clicked()
                                         {
@@ -2531,7 +2541,7 @@ impl Viewer {
                                 }
                                 let b = egui::Button::new((
                                     egui::Atom::custom(egui::IdSalt::new("ico-fine"), egui::vec2(16.0, 16.0)),
-                                    ters_industry_ui_common::bold("End", 14.0).color(theme::on_fill(theme::DANGER())),
+                                    ters_industry_ui_common::bold(t("End"), 14.0).color(theme::on_fill(theme::DANGER())),
                                 ))
                                 .fill(theme::DANGER())
                                 .stroke(egui::Stroke::NONE)
@@ -2550,7 +2560,7 @@ impl Viewer {
                                 if resp.clicked() {
                                     self.confirm_end = true;
                                 }
-                            } else if ui.add(theme::primary("Summary", 14.0).min_size(egui::vec2(0.0, 40.0))).clicked() {
+                            } else if ui.add(theme::primary(t("Summary"), 14.0).min_size(egui::vec2(0.0, 40.0))).clicked() {
                                 self.show_summary = true;
                             }
                 });
@@ -2573,7 +2583,7 @@ impl Viewer {
                         ui.horizontal(|ui| {
                             art::icon(ui, Icon::File, 22.0, theme::OK());
                             ui.vertical(|ui| {
-                                ui.label(ters_industry_ui_common::bold("PDF report saved", 15.0));
+                                ui.label(ters_industry_ui_common::bold(t("PDF report saved"), 15.0));
                                 ui.label(
                                     egui::RichText::new(path.display().to_string())
                                         .small()
@@ -2581,16 +2591,16 @@ impl Viewer {
                                 );
                                 ui.label(
                                     egui::RichText::new(if self.report.sent {
-                                        "Also sent to the customer. Delivery is not confirmed."
+                                        t("Also sent to the customer. Delivery is not confirmed.")
                                     } else {
-                                        "On this PC only: not sent to the customer."
+                                        t("On this PC only: not sent to the customer.")
                                     })
                                     .small()
                                     .color(theme::MUTED()),
                                 );
                             });
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.button("Open folder").clicked() {
+                                if ui.button(t("Open folder")).clicked() {
                                     open_folder(&path);
                                 }
                             });
@@ -2599,7 +2609,7 @@ impl Viewer {
                     other => {
                         if let Some(Err(e)) = other {
                             ui.label(
-                                egui::RichText::new(format!("Report not saved: {e}"))
+                                egui::RichText::new(tm(&format!("Report not saved: {e}")))
                                     .color(theme::DANGER_TEXT()),
                             );
                             ui.add_space(6.0);
@@ -2608,10 +2618,10 @@ impl Viewer {
                         ui.horizontal(|ui| {
                             art::icon(ui, Icon::File, 22.0, theme::ACCENT());
                             ui.vertical(|ui| {
-                                ui.label(ters_industry_ui_common::bold("PDF report", 15.0));
+                                ui.label(ters_industry_ui_common::bold(t("PDF report"), 15.0));
                                 ui.label(
                                     egui::RichText::new(
-                                        "The session is closed: the report is saved on your PC only.",
+                                        t("The session is closed: the report is saved on your PC only."),
                                     )
                                     .small()
                                     .color(theme::MUTED()),
@@ -2624,7 +2634,7 @@ impl Viewer {
                         if ui
                             .add_enabled(
                                 self.report.outcome.is_some(),
-                                theme::primary("Save report", 15.0)
+                                theme::primary(t("Save report"), 15.0)
                                     .min_size(egui::vec2(180.0, 40.0)),
                             )
                             .clicked()
@@ -2696,7 +2706,7 @@ impl Viewer {
                                     );
                                 }
                                 ui.add_space(6.0);
-                                ui.label(ters_industry_ui_common::bold("Support finished", 34.0));
+                                ui.label(ters_industry_ui_common::bold(t("Support finished"), 34.0));
                                 ui.label(
                                     egui::RichText::new(format!(
                                         "{} · {} · {reason}",
@@ -2746,7 +2756,7 @@ impl Viewer {
                                     theme::ACCENT(),
                                     theme::ACCENT_SOFT(),
                                     (files_in + files_out).to_string(),
-                                    format!("{files_in} in · {files_out} out"),
+                                    tm(&format!("{files_in} in · {files_out} out")),
                                 );
                             } else {
                                 ui.columns(2, |cols| {
@@ -2782,7 +2792,7 @@ impl Viewer {
                                                 ui.horizontal(|ui| {
                                                     ui.spinner();
                                                     ui.label(
-                                                    "Signing, encrypting and delivering the log...",
+                                                    t("Signing, encrypting and delivering the log..."),
                                                 );
                                                 });
                                             }
@@ -2802,7 +2812,7 @@ impl Viewer {
                                 if self.offer_new {
                                     let resp = ui.add_enabled(
                                         ready,
-                                        theme::primary("New session", 19.0).min_size(egui::vec2(
+                                        theme::primary(t("New session"), 19.0).min_size(egui::vec2(
                                             theme::fit_width(180.0, ui.available_width()),
                                             58.0,
                                         )),
@@ -2818,11 +2828,11 @@ impl Viewer {
                                         .corner_radius(egui::CornerRadius::same(18))
                                         .min_size(egui::vec2(w, 58.0))
                                 };
-                                if ui.add(plain("Review the chat", 150.0)).clicked() {
+                                if ui.add(plain(t("Review the chat"), 150.0)).clicked() {
                                     self.show_summary = false;
                                     self.chat.open = true;
                                 }
-                                if ui.add_enabled(ready, plain("Exit", 90.0)).clicked() {
+                                if ui.add_enabled(ready, plain(t("Exit"), 90.0)).clicked() {
                                     choice = Some(EndChoice::Exit);
                                 }
                             });
@@ -2941,15 +2951,15 @@ fn rec_button(ui: &mut egui::Ui, on: bool, clickable: bool) -> egui::Response {
         ui,
         &resp,
         if on {
-            "Stop and save the recording"
+            t("Stop and save the recording")
         } else {
-            "Record the screen"
+            t("Record the screen")
         },
     );
     let resp = resp.on_hover_text(if on {
-        "REC: click to stop and save the recording"
+        t("REC: click to stop and save the recording")
     } else {
-        "REC: record what you see and save it automatically"
+        t("REC: record what you see and save it automatically")
     });
     if clickable {
         resp.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -3005,9 +3015,9 @@ fn testo_scala(zoom: u16, real_size: bool, fill: bool) -> String {
     } else if real_size {
         "100%".into()
     } else if fill {
-        "Fill".into()
+        t("Fill").into()
     } else {
-        "Fit".into()
+        t("Fit").into()
     }
 }
 
@@ -3045,13 +3055,13 @@ fn tasto_rilascio(name: &str) -> Option<egui::Key> {
 /// Stato del controllo e destinazione dei tasti.
 fn stato_tasti(may: bool, colleague: bool, remote_focus: bool) -> (&'static str, &'static str) {
     if remote_focus && may {
-        ("You are controlling", "Keys: customer")
+        (t("You are controlling"), t("Keys: customer"))
     } else if colleague {
-        ("Colleague controlling", "Keys: this PC")
+        (t("Colleague controlling"), t("Keys: this PC"))
     } else if may {
-        ("You can control", "Keys: this PC")
+        (t("You can control"), t("Keys: this PC"))
     } else {
-        ("View only", "Keys: this PC")
+        (t("View only"), t("Keys: this PC"))
     }
 }
 
@@ -3313,22 +3323,22 @@ mod tests {
     fn stato_distingue_fuoco_e_permesso() {
         assert_eq!(
             stato_tasti(true, false, false),
-            ("You can control", "Keys: this PC")
+            (t("You can control"), t("Keys: this PC"))
         );
         assert_eq!(
             stato_tasti(true, false, true),
-            ("You are controlling", "Keys: customer")
+            (t("You are controlling"), t("Keys: customer"))
         );
         assert_eq!(
             stato_tasti(false, true, false),
-            ("Colleague controlling", "Keys: this PC")
+            (t("Colleague controlling"), t("Keys: this PC"))
         );
         assert_eq!(
             stato_tasti(false, false, false),
-            ("View only", "Keys: this PC")
+            (t("View only"), t("Keys: this PC"))
         );
         // Il permesso da solo non dice che si sta controllando.
-        assert_ne!(stato_tasti(true, false, false).0, "You are controlling");
+        assert_ne!(stato_tasti(true, false, false).0, t("You are controlling"));
     }
 
     #[test]

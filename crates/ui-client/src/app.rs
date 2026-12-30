@@ -208,6 +208,7 @@ impl ClientApp {
             .as_ref()
             .map(|c| c.lingua_ui.clone())
             .unwrap_or_else(|| "en".into());
+        ters_industry_ui_common::lingua::imposta(&ui_lang);
         let t = testi::ui(&ui_lang);
         let mut app = ClientApp {
             t,
@@ -319,6 +320,7 @@ impl ClientApp {
             Ok((c, n)) => {
                 crate::session::set_resume_secs(c.resume_secs);
                 self.ui_lang = c.lingua_ui.clone();
+                ters_industry_ui_common::lingua::imposta(&self.ui_lang);
                 self.t = testi::ui(&self.ui_lang);
                 self.cfg = Some(c);
                 self.net = Some(n);
@@ -1585,6 +1587,7 @@ impl eframe::App for ClientApp {
                             });
                         if lang != self.ui_lang {
                             self.ui_lang = lang;
+                            ters_industry_ui_common::lingua::imposta(&self.ui_lang);
                             self.t = testi::ui(&self.ui_lang);
                         }
                     });

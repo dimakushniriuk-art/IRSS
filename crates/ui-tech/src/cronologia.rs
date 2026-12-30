@@ -6,6 +6,7 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use ters_industry_ui_common::lingua::{t, tm};
 
 /// Esito, per il colore del pallino.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -128,18 +129,18 @@ pub fn recent(dir: &Path, who: &str, n: usize) -> Vec<Entry> {
 pub fn ago(when: u64, now: u64) -> String {
     let s = now.saturating_sub(when);
     match s {
-        0..=59 => "just now".into(),
-        60..=3599 => format!("{} min ago", s / 60),
+        0..=59 => t("just now").into(),
+        60..=3599 => tm(&format!("{} min ago", s / 60)),
         3600..=86_399 => {
             let h = s / 3600;
             if h == 1 {
-                "1 hour ago".into()
+                t("1 hour ago").into()
             } else {
-                format!("{h} hours ago")
+                tm(&format!("{h} hours ago"))
             }
         }
         86_400..=172_799 => "yesterday".into(),
-        _ => format!("{} days ago", s / 86_400),
+        _ => tm(&format!("{} days ago", s / 86_400)),
     }
 }
 

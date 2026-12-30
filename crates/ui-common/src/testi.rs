@@ -936,7 +936,7 @@ pub fn riga_sistema(tx: &Testi, s: &str) -> String {
             if let Some(line) = stato_sessione_it(tx, other) {
                 return line;
             }
-            other.into()
+            crate::lingua::traduci(other)
         }
     }
 }

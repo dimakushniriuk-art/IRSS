@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 use ters_industry_hwkey_client::HwKey;
 use ters_industry_proto::Profile;
 use ters_industry_ui_common::art::{self, Icon};
+use ters_industry_ui_common::lingua::{self, t, tm};
 use ters_industry_ui_common::{bold, theme};
 
 /// Tempo del cliente per rispondere (come il centralino).
@@ -118,19 +119,19 @@ fn etichetta_scheda(
         label.push_str(&format!(" · {:02x}{:02x}", session[0], session[1]));
     }
     if closed {
-        label.push_str(" (closed)");
+        label.push_str(t(" (closed)"));
     }
     if ready {
-        label.push_str(" · Ready");
+        label.push_str(t(" · Ready"));
     }
     if unread > 0 {
         label.push_str(&format!(" · {unread}"));
     }
     if control {
-        label.push_str(" · control");
+        label.push_str(t(" · control"));
     }
     if call {
-        label.push_str(" · call");
+        label.push_str(t(" · call"));
     }
     if rec {
         label.push_str(" · REC");
@@ -150,9 +151,9 @@ fn avviso_schede_chiuse(chiusure: &[(String, bool)]) -> Option<String> {
     let mut parts = Vec::new();
     for (name, saved) in chiusure {
         if *saved {
-            parts.push(format!("{name} closed. Recording saved."));
+            parts.push(tm(&format!("{name} closed. Recording saved.")));
         } else {
-            parts.push(format!("{name} closed."));
+            parts.push(tm(&format!("{name} closed.")));
         }
     }
     Some(parts.join(" "))
@@ -321,6 +322,7 @@ impl TechApp {
             .as_ref()
             .map(|c| c.lingua_ui.clone())
             .unwrap_or_else(|| "en".into());
+        lingua::imposta(&ui_lang);
         let mut app = TechApp {
             rt,
             cfg,
@@ -365,11 +367,13 @@ impl TechApp {
         if let Some(net) = &self.net
             && let Ok(body) = net.crl.peek()
         {
+            let when = utc_quando(body.next_update);
             ui.label(
-                RichText::new(format!(
-                    "TERS Industry: elenco bloccati scade a {} / blocked-key list expires at {}",
-                    body.next_update, body.next_update
-                ))
+                RichText::new(if self.ui_lang == "it" {
+                    format!("L'elenco delle chiavi bloccate vale fino a {when}.")
+                } else {
+                    format!("The blocked-key list is valid until {when}.")
+                })
                 .color(theme::MUTED()),
             );
         }
@@ -421,36 +425,10 @@ impl TechApp {
                 "The certificate does not match the name from the code. Ask for a new code.".into()
             };
         }
-        if lang != "it" {
-            return s.to_string();
-        }
-        match s {
-            "Invalid code. Check it or ask for a new one." => {
-                "Codice non valido. Controllalo o chiedine uno nuovo.".into()
-            }
-            "This is an old invite. Ask the colleague for the current code." => {
-                "Questo è un vecchio invito. Chiedi al collega il codice attuale.".into()
-            }
-            "The image has no readable code. Choose another image or paste the text." => {
-                "L'immagine non ha un codice leggibile. Scegline un'altra o incolla il testo."
-                    .into()
-            }
-            "Too many attempts. Try again in 15 minutes." => {
-                "Troppi tentativi. Riprova tra 15 minuti.".into()
-            }
-            "Server not reachable. Check the network or contact IT." => {
-                "Server non raggiungibile. Controlla la rete o contatta l'IT.".into()
-            }
-            "This computer is not authorized yet. Contact support." => {
-                "Questo computer non è ancora autorizzato. Contatta l'assistenza.".into()
-            }
-            "The customer did not authorize the connection." => {
-                "Il cliente non ha autorizzato il collegamento.".into()
-            }
-            "No answer from the customer: request expired." => {
-                "Nessuna risposta dal cliente: richiesta scaduta.".into()
-            }
-            other => other.into(),
+        if lang == "it" {
+            lingua::traduci(s)
+        } else {
+            s.to_string()
         }
     }
 
@@ -614,7 +592,7 @@ impl TechApp {
         self.rt.spawn(async move {
             let r = tokio::time::timeout(Duration::from_secs(5), rete::ping(&net))
                 .await
-                .unwrap_or_else(|_| Err("no answer".into()));
+                .unwrap_or_else(|_| Err(t("no answer").into()));
             let _ = tx.send(Msg::Ping(r));
             ctx.request_repaint();
         });
@@ -994,14 +972,14 @@ impl TechApp {
                 .frame(theme::sheet(24, 26))
                 .show(ctx, |ui| {
                     ui.set_width(theme::modal_width(ctx, 420.0));
-                    ui.label(bold("The report is not saved", 19.0));
-                    ui.label("If you exit now, what you wrote is lost.");
+                    ui.label(bold(t("The report is not saved"), 19.0));
+                    ui.label(t("If you exit now, what you wrote is lost."));
                     ui.add_space(12.0);
                     ui.horizontal(|ui| {
-                        if ui.button("Go back").clicked() {
+                        if ui.button(t("Go back")).clicked() {
                             self.confirm_report = false;
                         }
-                        if ui.button("Exit without saving").clicked() {
+                        if ui.button(t("Exit without saving")).clicked() {
                             self.confirm_report = false;
                             self.leave_report = true;
                             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -1019,16 +997,16 @@ impl TechApp {
             .frame(theme::sheet(24, 26))
             .show(ctx, |ui| {
                 ui.set_width(theme::modal_width(ctx, 420.0));
-                ui.label(bold("Other sessions are still open", 19.0));
+                ui.label(bold(t("Other sessions are still open"), 19.0));
                 for t in self.tabs.iter().filter(|t| t.viewer.is_open()) {
                     ui.label(&t.machine);
                 }
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {
-                    if ui.button("Go back").clicked() {
+                    if ui.button(t("Go back")).clicked() {
                         self.confirm_exit = false;
                     }
-                    if ui.button("End them and exit").clicked() {
+                    if ui.button(t("End them and exit")).clicked() {
                         self.confirm_exit = false;
                         for t in &mut self.tabs {
                             t.viewer.end();
@@ -1087,7 +1065,7 @@ impl TechApp {
                 };
                 self.phase = self.ready_phase(
                     Some(
-                        "The image has no readable code. Choose another image or paste the text."
+                        t("The image has no readable code. Choose another image or paste the text.")
                             .into(),
                     ),
                     code,
@@ -1229,9 +1207,9 @@ impl TechApp {
                         if key_on { theme::OK() } else { theme::MUTED() },
                     );
                     resp.on_hover_text(if key_on {
-                        "TERS Industry key unlocked"
+                        t("TERS Industry key unlocked")
                     } else {
-                        "Key not unlocked"
+                        t("Key not unlocked")
                     });
                 });
                 if let Some(id) = &self.identity {
@@ -1343,9 +1321,9 @@ impl TechApp {
                                 }
                                 ui.label(
                                     RichText::new(if self.identity.is_some() {
-                                        "days of certificate"
+                                        t("days of certificate")
                                     } else {
-                                        "key to unlock"
+                                        t("key to unlock")
                                     })
                                     .small()
                                     .color(theme::MUTED()),
@@ -1370,11 +1348,11 @@ impl TechApp {
                                         } else {
                                             2
                                         },
-                                        format!("broker · {ms} ms"),
+                                        tm(&format!("broker · {ms} ms")),
                                         theme::MUTED(),
                                     ),
                                     Some(Err(_)) => {
-                                        (0, "broker unreachable".into(), theme::DANGER_TEXT())
+                                        (0, t("broker unreachable").into(), theme::DANGER_TEXT())
                                     }
                                 };
                                 art::signal(
@@ -1393,12 +1371,12 @@ impl TechApp {
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
                             art::icon(ui, Icon::Clock, 18.0, theme::TEXT());
-                            ui.label(bold("Recent sessions", 15.5));
+                            ui.label(bold(t("Recent sessions"), 15.5));
                         });
                         ui.add_space(4.0);
                         if self.history.is_empty() {
                             ui.label(
-                                RichText::new("No support sessions on this PC yet.")
+                                RichText::new(t("No support sessions on this PC yet."))
                                     .color(theme::MUTED()),
                             );
                         }
@@ -1453,7 +1431,7 @@ impl TechApp {
                                                 format!(
                                                     "{} · {}",
                                                     cronologia::ago(e.when, now),
-                                                    e.result
+                                                    tm(&e.result)
                                                 )
                                             };
                                             ui.add(
@@ -1472,13 +1450,13 @@ impl TechApp {
                                             },
                                         )
                                         .response
-                                        .on_hover_text(&e.result);
+                                        .on_hover_text(tm(&e.result));
                                     });
                                 });
                         }
                         ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                             ui.label(
-                                RichText::new("New code needed to reconnect.")
+                                RichText::new(t("New code needed to reconnect."))
                                     .small()
                                     .color(theme::MUTED()),
                             );
@@ -1541,20 +1519,20 @@ impl TechApp {
             .as_ref()
             .and_then(|i| i.body.subject.split_whitespace().next().map(String::from));
         let hello = match name {
-            Some(n) => format!("Hello, {n}"),
-            None => "Technician".into(),
+            Some(n) => tm(&format!("Hello, {n}")),
+            None => t("Technician").into(),
         };
         let title = match &self.phase {
-            Phase::Key { .. } | Phase::Setup(_) => "Your key",
-            Phase::Waiting { .. } => "Connecting",
-            _ => "New session",
+            Phase::Key { .. } | Phase::Setup(_) => t("Your key"),
+            Phase::Waiting { .. } => t("Connecting"),
+            _ => t("New session"),
         };
         let (text, soft, color) = match (&self.identity, &self.phase) {
-            (Some(_), _) => ("Key unlocked", theme::OK_SOFT(), theme::OK()),
+            (Some(_), _) => (t("Key unlocked"), theme::OK_SOFT(), theme::OK()),
             (None, Phase::Key { found, .. }) if !found.is_empty() => {
-                ("Opening the key", theme::ACCENT_SOFT(), theme::ACCENT())
+                (t("Opening the key"), theme::ACCENT_SOFT(), theme::ACCENT())
             }
-            _ => ("Insert the key", theme::BG_DEEP(), theme::MUTED()),
+            _ => (t("Insert the key"), theme::BG_DEEP(), theme::MUTED()),
         };
         ui.horizontal_wrapped(|ui| {
             ui.vertical(|ui| {
@@ -1572,6 +1550,7 @@ impl TechApp {
                                 ui.selectable_value(&mut lang, "it".into(), "Italiano");
                             });
                         if lang != self.ui_lang {
+                            lingua::imposta(&lang);
                             self.ui_lang = lang;
                         }
                         if self.identity.is_some()
@@ -1619,17 +1598,17 @@ impl TechApp {
         ui.horizontal(|ui| {
             art::icon(ui, Icon::Alert, 28.0, theme::ACCENT());
             ui.vertical(|ui| {
-                ui.label(theme::kicker("Configuration", theme::ACCENT()));
-                ui.label(bold("Program not configured", 28.0));
+                ui.label(theme::kicker(t("Configuration"), theme::ACCENT()));
+                ui.label(bold(t("Program not configured"), 28.0));
             });
         });
         ui.add_space(8.0);
-        ui.label(RichText::new(error).color(theme::DANGER_TEXT()));
+        ui.label(RichText::new(tm(error)).color(theme::DANGER_TEXT()));
         ui.add_space(8.0);
-        ui.label(format!(
+        ui.label(tm(&format!(
             "Put {} next to the program. Example:",
             crate::config::FILE_NAME
-        ));
+        )));
         ui.code(
             "server = 203.0.113.10:4433\ncert-server = server.der\nradice = radice.anchor\nrevoche = revoche.crl\nchiave-registri = registri.pub\nlingua = it",
         );
@@ -1820,7 +1799,7 @@ impl TechApp {
                     if self.ui_lang == "it" {
                         "Continua"
                     } else {
-                        "Continue"
+                        t("Continue")
                     },
                     18.0,
                 )
@@ -1984,7 +1963,7 @@ impl TechApp {
                 if self.ui_lang == "it" {
                     "In attesa del permesso del cliente..."
                 } else {
-                    "Waiting for the customer's permission..."
+                    t("Waiting for the customer's permission...")
                 },
                 30.0,
             ));
@@ -2015,7 +1994,7 @@ impl TechApp {
         });
         ui.add_space(10.0);
         let m = if machine.is_empty() {
-            "Machine".to_string()
+            t("Machine").to_string()
         } else {
             machine.clone()
         };
@@ -2035,7 +2014,7 @@ impl TechApp {
             r,
             if art_h < 200.0 { 48.0 } else { 70.0 },
             [true, true, false],
-            Some((["You · key ok", "Code verified", m.as_str()], phase)),
+            Some(([t("You · key ok"), t("Code verified"), m.as_str()], phase)),
         );
         ui.add_space(14.0);
         ui.horizontal_wrapped(|ui| {
@@ -2075,7 +2054,7 @@ impl TechApp {
                     .add(
                         egui::Button::new((
                             egui::Atom::grow(),
-                            bold("Cancel  (Esc)", 15.0),
+                            bold(t("Cancel  (Esc)"), 15.0),
                             egui::Atom::grow(),
                         ))
                         .fill(theme::PANEL())
@@ -2166,9 +2145,10 @@ fn path_art(
         if labels.is_some() { 16.0 } else { 13.0 },
         egui::FontFamily::Name(ters_industry_ui_common::BOLD.into()),
     );
-    let names = labels.map_or(["You", "TERS Industry broker", "Customer's machine"], |l| {
-        l.0
-    });
+    let names = labels.map_or(
+        [t("You"), t("TERS Industry broker"), t("Customer's machine")],
+        |l| l.0,
+    );
     for (i, n) in names.iter().enumerate() {
         p.text(
             egui::pos2(xs[i], y + radius + 12.0),
@@ -2255,9 +2235,9 @@ fn tile(
         })
         .response;
     let resp = resp.on_hover_text(if editable {
-        "Click to ask for it or not"
+        t("Click to ask for it or not")
     } else {
-        "Viewing the screen is always needed"
+        t("Viewing the screen is always needed")
     });
     if editable {
         let resp = resp
@@ -2394,7 +2374,7 @@ impl eframe::App for TechApp {
                         ui.selectable_label(true, label.clone())
                             .on_hover_text(label.clone());
                     }
-                    if ui.button("Open another machine").clicked() {
+                    if ui.button(t("Open another machine")).clicked() {
                         open_another = true;
                     }
                     if ui
@@ -2466,7 +2446,7 @@ impl eframe::App for TechApp {
                 let doppi = nomi_doppi(&names);
                 let vertical = ui.available_width() < 900.0 || self.tabs.len() >= 4;
                 let draw = |ui: &mut egui::Ui| {
-                    ui.label("Open sessions:");
+                    ui.label(t("Open sessions:"));
                     for (i, tab) in self.tabs.iter().enumerate() {
                         let label = tab.label(doppi[i]);
                         let resp = ui.add_enabled(
@@ -2532,9 +2512,11 @@ impl eframe::App for TechApp {
             )
             .show(ui, |ui| {
                 ui.label(
-                    RichText::new("Development version: technician key simulated on a USB stick.")
-                        .small()
-                        .color(theme::ACCENT()),
+                    RichText::new(t(
+                        "Development version: technician key simulated on a USB stick.",
+                    ))
+                    .small()
+                    .color(theme::ACCENT()),
                 );
             });
         let wide = ui.available_width() >= 1100.0;

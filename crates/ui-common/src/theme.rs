@@ -513,9 +513,9 @@ pub fn composer() -> egui::Frame {
 /// Pulsante per cambiare tema.
 pub fn theme_toggle(ui: &mut egui::Ui) {
     let label = if is_dark() {
-        "Light theme"
+        crate::lingua::t("Light theme")
     } else {
-        "Dark theme"
+        crate::lingua::t("Dark theme")
     };
     if ui
         .add(
