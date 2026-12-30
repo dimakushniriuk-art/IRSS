@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **7.4**
-Punto in corso: **8**
-Prossima azione precisa: prova `completo` unica, senza traduzione, poi correzioni mirate.
+Ultimo punto finito: **8** (prova completa e pacchetto)
+Punto in corso: **collaudo di Dima**
+Prossima azione precisa: Dima prova il pacchetto #310 con [collaudo-windows.md](collaudo-windows.md), parti 0, 1, 2, 5 e 6. Le parti 3 e 4 aspettano un installatore del servizio del cliente.
 
 Niente segreti in questo file.
 
@@ -151,7 +151,7 @@ Niente segreti in questo file.
 | 7.4 | fatto | | `un_si_nato_prima_dello_stop_non_vale`, `stop_e_tempo_tolgono_il_biglietto`, `solo_un_processo_alto_mette_l_etichetta_alta`, `l_aiuto_manda_lo_schermo_e_si_chiude_con_la_rete`, `dopo_lo_stop_si_alza_e_non_si_preme` | Riletti servizio, tubi, aiuti, processo di rete, `unsafe`, biglietto, installatore, aggiornamento e log. Elenco sotto |
 | 7.5 | fatto | | | Riscritto il manuale del costruttore; nuovi [manuale IT](manuale-it.md) e [istruzioni per l’operatore](istruzioni-operatore.md) |
 | 7.6 | elenco fatto, serve Dima | | | [collaudo-windows.md](collaudo-windows.md): un solo elenco, prima lo stop |
-| 8 | da fare | | | Solo dopo i blocchi 0–7 |
+| 8 | fatto | 291e689 | gruppo `completo` #310, senza traduzione: codice, servizi su Windows, telefono su tre browser, pacchetto. Tutto verde al primo giro | Pacchetto di 29 MB, disponibile fino al 13/01/2027. Dopo `291e689` sono cambiati solo documenti |
 
 ## Tentativi
 
