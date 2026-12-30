@@ -1,4 +1,5 @@
-//! Simulatore di carico in laboratorio: 100 sessioni sul centralino e 100
+//! Simulatore di carico in laboratorio: 100 sessioni sul centralino
+//! con archivio su disco, tempi di accessi e battiti anche durante le copie, e 100
 //! coppie aperte sul relay, senza clienti veri.
 //!
 //! `cargo run --release -p ters-industry-robustezza --example carico`
@@ -26,7 +27,7 @@ fn cert(ca: &SoftKey, kind: CertKind, key: &SoftKey, subject: &str, serial: u8) 
             kind,
             serial: [serial; 16],
             subject: subject.into(),
-            person_id: "prs-stabile".into(),
+            person_id: format!("prs-{subject}"),
             organization: "Cliente Srl".into(),
             company: String::new(),
             customers: if kind == CertKind::Technician {
@@ -55,12 +56,59 @@ fn login(b: &mut Broker, key: &SoftKey, cert: &Certificate) -> Id {
     b.login(cert, c, &sig, NOW).unwrap()
 }
 
+/// Millisecondi al 50, 95 e 99 per cento.
+fn tempi(nome: &str, mut v: Vec<f64>) {
+    v.sort_by(f64::total_cmp);
+    let q = |p: usize| v[(v.len() * p / 100).min(v.len() - 1)];
+    println!(
+        "  {nome}: p50 {:.2} ms, p95 {:.2} ms, p99 {:.2} ms",
+        q(50),
+        q(95),
+        q(99)
+    );
+}
+
+fn cronometra(n: usize, mut f: impl FnMut(usize)) -> Vec<f64> {
+    (0..n)
+        .map(|i| {
+            let t = std::time::Instant::now();
+            f(i);
+            t.elapsed().as_secs_f64() * 1000.0
+        })
+        .collect()
+}
+
+/// Accessi e battiti con `n` sessioni aperte e archivio su disco vero.
+fn misura(
+    b: &mut Broker,
+    tecnico: &SoftKey,
+    cert_t: &Certificate,
+    capi: &[(Id, Id)],
+    quando: &str,
+) {
+    println!("{} sessioni aperte, {quando}", capi.len());
+    let sfida = cronometra(100, |_| {
+        login(b, tecnico, cert_t);
+    });
+    tempi("accesso di un tecnico", sfida);
+    let battiti = cronometra(200, |i| {
+        let (t, s) = capi[i % capi.len()];
+        // Ogni giro cade in un minuto nuovo: ogni battito si salva.
+        b.session_pulse(&t, &s, NOW + 60 * (2 + (i / capi.len()) as u64))
+            .unwrap();
+    });
+    tempi("battito salvato", battiti);
+}
+
 fn main() {
     let start = std::time::Instant::now();
     let ca = SoftKey::generate().unwrap();
     let anchor = TrustAnchor::new(Env::Dev, &ca.public_key());
     let crl = RevocationList::issue(Env::Dev, vec![], NOW - 60, NOW + 7 * DAY, &ca).unwrap();
-    let mut broker = Broker::new(anchor, crl);
+    let dir = std::env::temp_dir().join(format!("ters-industry-carico-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut broker = Broker::with_storage(anchor, crl, &dir, NOW).unwrap();
+    let mut capi = Vec::new();
     let tecnico = SoftKey::generate().unwrap();
     let inst_t = SoftKey::generate().unwrap();
     let cert_t = cert(&ca, CertKind::Technician, &tecnico, "Mario Rossi", 2);
@@ -206,7 +254,30 @@ fn main() {
                 NOW + 1,
             )
             .unwrap();
+        capi.push((mt, session_id));
+        if [1, 10, 50, 100].contains(&capi.len()) {
+            misura(&mut broker, &tecnico, &cert_t, &capi, "server tranquillo");
+        }
     }
+    let fine = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (d, f) = (dir.clone(), fine.clone());
+    let copie = std::thread::spawn(move || {
+        let mut n = 0u64;
+        while !f.load(std::sync::atomic::Ordering::Relaxed) {
+            n += 1;
+            store::copia(&d, NOW + n).unwrap();
+        }
+        n
+    });
+    misura(
+        &mut broker,
+        &tecnico,
+        &cert_t,
+        &capi,
+        "copie di sicurezza di continuo",
+    );
+    fine.store(true, std::sync::atomic::Ordering::Relaxed);
+    println!("  copie fatte intanto: {}", copie.join().unwrap());
     println!(
         "sessioni aperte: {} in {} ms",
         broker.sessions_view().len(),
@@ -245,4 +316,5 @@ fn main() {
         );
         assert_eq!(aperte.len(), 100);
     });
+    let _ = std::fs::remove_dir_all(&dir);
 }

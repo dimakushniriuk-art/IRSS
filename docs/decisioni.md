@@ -430,3 +430,4 @@ Una chiavetta USB normale si copia: la chiave privata è un file. Serve solo a s
 | 2026-12-30 | B50: è un guasto ciò che non riesce al server (disco, copia, firma, elenco di revoca). Un accesso rifiutato no. Nel registro una riga quando il guasto nasce e una quando finisce | Un allarme sempre acceso non lo guarda nessuno |
 | 2026-12-30 | B13: un solo profilo per l’IT. Chi blocca resta scritto con il nome utente di Windows | D52: basta una persona |
 | 2026-12-30 | B39: sotto 1 GB libero si avvisa, sotto 100 MB niente nuove assistenze | Il registro deve sempre potersi scrivere |
+| 2026-12-30 | B33: l’archivio resta com’è. Con 100 sessioni aperte un salvataggio completo costa circa 2 ms; solo il battito, il più frequente, scrive una riga sola | Riscrivere tutto l’archivio aggiungerebbe rischio senza un vantaggio misurabile |

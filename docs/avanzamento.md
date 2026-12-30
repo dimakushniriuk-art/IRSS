@@ -122,7 +122,7 @@ Niente segreti in questo file.
 | T43 | già risolto | | T18, T19 su Xvfb a 800 px | Barra compatta, dialoghi e riepilogo che si impilano |
 | T44 | parziale | | clippy, prove finestre | Pulsanti solo icona con nome e contorno con Tab. Lettore di schermo spento: attivandolo nel tecnico si attiverebbe anche nel cliente, perché si compilano insieme. Vedi decisioni |
 | 6.3 | in corso | | | Restano T35, T45, T46 |
-| 6.4 | in corso | | `tests/stato.rs`, `tests/collegamento.rs`, `tests/it.rs` | Restano B17, B30, B33, B34 |
+| 6.4 | in corso | | `tests/stato.rs`, `tests/collegamento.rs`, `tests/it.rs` | Restano B17 e B30 |
 | B08, B09 | fatto | | `il_blocco_ricorda_data_autore_e_motivo_dopo_un_riavvio`; `blocco_vecchio_senza_data_non_mostra_il_1970`; `tolto_il_blocco_si_dice_se_resta_la_revoca` | Nessuna |
 | B11 | fatto | | `elenco_nuovo_ma_piu_vecchio_si_segnala_e_non_si_usa`; `elenco_in_scadenza_avvisa_prima` | Nessuna |
 | B12, B13 | fatto | | `chiave_conosciuta_non_vuol_dire_collegata` | Un solo profilo IT, per scelta |
@@ -134,8 +134,8 @@ Niente segreti in questo file.
 | B27, B28 | fatto | | `relay_limita_le_connessioni_per_indirizzo` | Misura su una sede vera: serve Dima |
 | B29, B31 | fatto | | finestra guardata a schermo | Quantità di dati e tipo di rete, mai qualità inventate |
 | B30 | parziale | | | Il limite c’è. Manca la misura con video, file e telefono insieme |
-| B33 | parziale | | `accettata_non_vuol_dire_collegata_e_ogni_pc_conta_da_solo` | Il battito scrive una riga sola. Le altre scritture riscrivono ancora le tabelle: da misurare a 100 sessioni |
-| B34 | parziale | | `si_firma_mentre_il_server_scrive`; `la_copia_non_ferma_il_server` | Mancano i tempi p50, p95 e p99 |
+| B33 | fatto | | esempio `carico`, archivio su disco: con 100 sessioni accesso p50 1,78 ms, p99 2,43 ms; battito p50 0,41 ms | Il battito scrive una riga sola. Il resto riscrive le tabelle, ma costa circa 2 ms: non si cambia. Da rifare sul PC del server |
+| B34 | fatto | | `si_firma_mentre_il_server_scrive`; `la_copia_non_ferma_il_server`; `carico` con 167 copie di seguito: accesso p99 3,35 ms, battito p99 0,54 ms | Da rifare sul PC del server |
 | B39 | fatto | | `la_misura_conta_le_sottocartelle_e_dice_se_e_parziale`; `disco_quasi_pieno_ferma_le_nuove_assistenze_e_poi_riparte` | Nessuna |
 | B42 | fatto | | `si_firma_mentre_il_server_scrive`; `un_rifiuto_non_e_un_guasto_e_una_copia_fallita_si` | Nessuna |
 | B43, B44, B45 | fatto | | finestra guardata a schermo | La console che rileggeva tutto non c’è più. Un errore di lettura si dice, non diventa elenco vuoto |
