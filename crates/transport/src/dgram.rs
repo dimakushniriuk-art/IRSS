@@ -228,6 +228,8 @@ struct Manca {
     da: Instant,
     ultima: Instant,
     volte: u32,
+    /// Pezzi arrivati fin qui: finché crescono il messaggio è in viaggio.
+    arrivati: u16,
 }
 
 /// Ricompone i pezzi. I datagrammi possono arrivare fuori ordine: si
@@ -306,7 +308,16 @@ impl ScreenAssemble {
                 da: now,
                 ultima: now,
                 volte: 0,
+                arrivati: 0,
             });
+            let arrivati = self.pending.get(&seq).map_or(0, |p| p.got);
+            if arrivati > m.arrivati {
+                m.arrivati = arrivati;
+                if m.volte > 0 {
+                    m.ultima = now;
+                    m.volte = m.volte.min(MAX_RICHIESTE - 1);
+                }
+            }
             let pronto = if m.volte == 0 {
                 now.duration_since(m.da) >= RITARDO
             } else {
@@ -650,5 +661,19 @@ mod tests {
             }
         }
         assert!(leggi_richieste(&[0, 0, 0, 1, 255, 255]).is_none());
+    }
+
+    #[test]
+    fn un_immagine_grande_su_linea_lenta_non_e_persa() {
+        let mut asm = ScreenAssemble::default();
+        let mut t = Instant::now();
+        pezzi(&mut asm, 1, b"a", &[]);
+        // Manca il primo pezzo; gli altri arrivano per quattro secondi.
+        for f in 1..200u16 {
+            asm.push(2, f, 201, vec![0]).unwrap();
+            asm.da_ripetere(None, false, t);
+            assert!(!asm.perso(t), "pezzo {f}");
+            t += Duration::from_millis(20);
+        }
     }
 }

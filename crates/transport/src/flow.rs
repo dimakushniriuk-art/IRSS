@@ -111,7 +111,7 @@ impl Flow {
     pub fn screen_ready(&self) -> bool {
         let s = self.lock();
         if s.unpaced_screen {
-            return !s.closed;
+            return !s.closed && !linea_piena(&s);
         }
         !s.closed && s.screen_queued == 0 && (s.inflight < s.window || s.inflight == 0)
     }
@@ -201,9 +201,15 @@ impl Flow {
     /// Un'immagine di schermo è partita su datagrammi. Non entra nella
     /// finestra del flusso: serve solo a misurare banda e ritardo.
     pub(crate) fn on_datagram_sent(&self, bytes: usize) {
-        self.lock()
+        let mut s = self.lock();
+        while s
             .dgram_sent
-            .push_back((bytes.max(1), Instant::now()));
+            .front()
+            .is_some_and(|(_, t)| t.elapsed() >= CONFERMA_MAX)
+        {
+            s.dgram_sent.pop_front();
+        }
+        s.dgram_sent.push_back((bytes.max(1), Instant::now()));
     }
 
     /// L'altro capo ha ricevuto `bytes` di schermo dai datagrammi.
@@ -282,6 +288,23 @@ impl Flow {
             s.last_cut = Some(now);
         }
     }
+}
+
+/// Schermo in viaggio oltre il quale si aspetta: mezzo secondo di linea.
+const IN_VIAGGIO_MIN: usize = 96 * 1024;
+/// Un'immagine non confermata da così tanto è persa e non conta più.
+const CONFERMA_MAX: Duration = Duration::from_secs(3);
+
+/// Troppo schermo in viaggio per questa linea: catturare ancora allunga solo la
+/// coda e il tecnico vede il passato.
+fn linea_piena(s: &State) -> bool {
+    let in_viaggio: usize = s
+        .dgram_sent
+        .iter()
+        .filter(|(_, t)| t.elapsed() < CONFERMA_MAX)
+        .map(|(b, _)| *b)
+        .sum();
+    in_viaggio > IN_VIAGGIO_MIN.max((s.delivered_bps / 16.0) as usize)
 }
 
 /// Ritardo in più tollerato prima di considerarlo coda.
@@ -392,6 +415,17 @@ mod tests {
         assert!(!f.screen_ready());
         f.close();
         assert!(!f.wait_file_room());
+    }
+
+    #[test]
+    fn schermo_su_datagrammi_aspetta_se_la_linea_e_piena() {
+        let f = Flow::new();
+        f.set_unpaced_screen(true);
+        assert!(f.screen_ready());
+        f.on_datagram_sent(400_000);
+        assert!(!f.screen_ready());
+        f.on_datagram_rx(400_000);
+        assert!(f.screen_ready());
     }
 
     #[test]
