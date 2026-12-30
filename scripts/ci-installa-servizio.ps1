@@ -45,6 +45,18 @@ function Controlla {
     if (Get-ChildItem $dest -Recurse -Include "key.cbor", "*.key", "root.key" ) { throw "una chiave e' finita nei programmi" }
 }
 
+# Si collega come il programma del cliente e legge il primo messaggio.
+function LeggiTubo {
+    $p = New-Object IO.Pipes.NamedPipeClientStream(".", "TERS-Industry-chat", [IO.Pipes.PipeDirection]::InOut, [IO.Pipes.PipeOptions]::Asynchronous, [Security.Principal.TokenImpersonationLevel]::Impersonation)
+    try {
+        $p.Connect(20000)
+        $r = New-Object byte[] 4096
+        $lettura = $p.ReadAsync($r, 0, $r.Length)
+        if (-not $lettura.Wait(20000)) { return 0 }
+        return $lettura.Result
+    } finally { $p.Dispose() }
+}
+
 # Avvio dell'assistenza come fa il programma del cliente: la rete deve leggere
 # configurazione, certificati e chiavetta e aprire il suo tubo.
 function ProvaAvvio {
@@ -62,7 +74,7 @@ function ProvaAvvio {
     # Al primo avvio Windows crea l'account del servizio: puo' volerci mezzo minuto.
     $inizio = Get-Date
     for ($i = 0; $i -lt 360; $i++) {
-        if ((Get-Service ters-industry-rete).Status -eq "Running" -and (Test-Path "\\.\pipe\TERS-Industry-chat")) { break }
+        if ((Get-Service ters-industry-rete).Status -eq "Running") { break }
         Start-Sleep -Milliseconds 250
     }
     Write-Host "Rete pronta dopo $([int]((Get-Date) - $inizio).TotalSeconds) secondi."
@@ -88,7 +100,12 @@ function ProvaAvvio {
         sc.exe queryex ters-industry-rete | Out-Host
         throw "la rete si e' spenta da sola"
     }
-    if (-not (Test-Path "\\.\pipe\TERS-Industry-chat")) { throw "manca il tubo del programma del cliente" }
+    # Il programma si apre, si chiude e si riapre: ogni volta la rete gli parla.
+    foreach ($volta in 1, 2) {
+        $n = LeggiTubo
+        Write-Host "Programma del cliente, volta ${volta}: $n byte dalla rete"
+        if ($n -le 0) { throw "la rete non parla con il programma del cliente (volta $volta)" }
+    }
 }
 
 if (-not (Test-Path $script)) { throw "l'installatore non e' sulla chiavetta" }
