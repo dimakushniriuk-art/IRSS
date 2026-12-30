@@ -8,13 +8,13 @@ use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL, LocalFree};
 use windows::Win32::Security::Authorization::{
     ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
-    GetNamedSecurityInfoW, SDDL_REVISION_1, SE_FILE_OBJECT,
+    GetNamedSecurityInfoW, GetSecurityInfo, SDDL_REVISION_1, SE_FILE_OBJECT, SE_KERNEL_OBJECT,
 };
 use windows::Win32::Security::{
     ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, ACL_SIZE_INFORMATION, AclSizeInformation,
     DACL_SECURITY_INFORMATION, GetAce, GetAclInformation, GetSecurityDescriptorDacl,
-    GetTokenInformation, LookupAccountNameW, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES,
-    SidTypeUnknown, TOKEN_QUERY, TOKEN_USER, TokenUser,
+    GetTokenInformation, LookupAccountNameW, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR,
+    PSID, SECURITY_ATTRIBUTES, SidTypeUnknown, TOKEN_QUERY, TOKEN_USER, TokenUser,
 };
 use windows::Win32::Security::{RevertToSelf, TOKEN_QUERY as TOKEN_QUERY_SEC, TokenSessionId};
 use windows::Win32::Storage::FileSystem::{
@@ -294,7 +294,13 @@ const ISTANZE_TUBO: u32 = 8;
 pub fn crea_tubo_solo(sddl: &str, nome: &str) -> Result<Tubo, NtError> {
     match crea_istanza(sddl, nome, true) {
         Ok(t) => Ok(t),
-        Err(_) => crea_istanza(sddl, nome, false),
+        // Il nome esiste già: va bene solo se è nostro. Altrimenti qualcuno lo
+        // ha occupato prima e parlerebbe al posto nostro.
+        Err(_) => {
+            let t = crea_istanza(sddl, nome, false)?;
+            t.solo_fidato()?;
+            Ok(t)
+        }
     }
 }
 
@@ -378,7 +384,78 @@ fn connetti(nome: &str, livello: u32) -> Result<Tubo, NtError> {
     if h.is_invalid() {
         return Err(NtError::IdentitaRifiutata);
     }
-    Ok(Tubo { handle: h })
+    let t = Tubo { handle: h };
+    t.solo_fidato()?;
+    Ok(t)
+}
+
+/// Account che possono possedere un tubo di TERS Industry: SYSTEM, gli
+/// amministratori e il servizio di rete. Un utente normale non può assegnare
+/// un proprietario diverso da sé.
+fn proprietario_fidato(sid: &str) -> bool {
+    matches!(sid, "S-1-5-18" | "S-1-5-32-544")
+        || sid_rete().is_ok_and(|r| r == sid)
+        // In sviluppo i programmi girano tutti con l'utente di chi prova.
+        || (cfg!(debug_assertions) && sid_mio().is_ok_and(|m| m == sid))
+}
+
+fn sid_mio() -> Result<String, NtError> {
+    let mut token = HANDLE::default();
+    // SAFETY: GetCurrentProcess è uno pseudo-handle; `token` riceve l'handle del token.
+    unsafe {
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token)
+            .map_err(|e| NtError::Windows(e.to_string()))?;
+    }
+    let sid = sid_da_token(token);
+    // SAFETY: `token` è stato aperto da OpenProcessToken e non è più usato.
+    unsafe {
+        let _ = CloseHandle(token);
+    }
+    sid
+}
+
+impl Tubo {
+    /// Rifiuta un tubo creato da un utente qualunque con il nostro nome.
+    fn solo_fidato(&self) -> Result<(), NtError> {
+        if proprietario_fidato(&self.proprietario()?) {
+            Ok(())
+        } else {
+            Err(NtError::IdentitaRifiutata)
+        }
+    }
+
+    /// SID di chi ha creato il tubo.
+    fn proprietario(&self) -> Result<String, NtError> {
+        let mut sid = PSID::default();
+        let mut sd = PSECURITY_DESCRIPTOR::default();
+        // SAFETY: l'handle è aperto e vivo; `sid` punta dentro `sd`, che resta
+        // allocato fino a LocalFree qui sotto.
+        let esito = unsafe {
+            GetSecurityInfo(
+                self.handle,
+                SE_KERNEL_OBJECT,
+                OWNER_SECURITY_INFORMATION,
+                Some(&mut sid),
+                None,
+                None,
+                None,
+                Some(&mut sd),
+            )
+        };
+        if esito.is_err() {
+            return Err(NtError::Windows("proprietario del tubo".into()));
+        }
+        let testo = if sid.0.is_null() {
+            Err(NtError::Windows("tubo senza proprietario".into()))
+        } else {
+            sid_a_stringa(sid)
+        };
+        // SAFETY: `sd` proviene da GetSecurityInfo (LocalAlloc) e non è più usato.
+        unsafe {
+            let _ = LocalFree(Some(HLOCAL(sd.0)));
+        }
+        testo
+    }
 }
 
 fn buffer_token(n: u32) -> Vec<u64> {
@@ -690,6 +767,21 @@ mod tests {
             identita_corrente().expect("corrente"),
             crate::Identita::Cliente
         );
+    }
+
+    #[test]
+    fn il_tubo_di_un_utente_qualunque_non_e_fidato() {
+        let nome = format!("{PREFISSO_TUBO}prova-chi-{}", std::process::id());
+        let t = crea_tubo_primo("D:(A;;GA;;;AU)", &nome).expect("crea");
+        assert!(
+            t.proprietario()
+                .expect("proprietario")
+                .starts_with("S-1-5-")
+        );
+        assert!(proprietario_fidato("S-1-5-18"));
+        for estraneo in ["S-1-5-21-1-2-3-1001", "S-1-5-32-545", "S-1-1-0", ""] {
+            assert!(!proprietario_fidato(estraneo), "{estraneo}");
+        }
     }
 
     #[test]

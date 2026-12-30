@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **T45**
-Punto in corso: **6.3**
-Prossima azione precisa: T46 interfaccia separata dallo stato, poi T35 e B30 misure con carico reale.
+Ultimo punto finito: **6.4**
+Punto in corso: **7**
+Prossima azione precisa: 7.1 elenco delle prove di accettazione, 7.4 resto della revisione di sicurezza, 7.5 manuali.
 
 Niente segreti in questo file.
 
@@ -122,10 +122,12 @@ Niente segreti in questo file.
 | T43 | già risolto | | T18, T19 su Xvfb a 800 px | Barra compatta, dialoghi e riepilogo che si impilano |
 | T44 | parziale | | clippy, prove finestre | Pulsanti solo icona con nome e contorno con Tab. Lettore di schermo spento: attivandolo nel tecnico si attiverebbe anche nel cliente, perché si compilano insieme. Vedi decisioni |
 | T45 | fatto | e25035e | `ogni_scritta_ha_l_italiano`, `i_valori_restano_e_lo_sconosciuto_resta_inglese`; percorso intero guardato a schermo in italiano, tema chiaro, e attesa anche in tema scuro | Tutte le finestre del tecnico in italiano o inglese, cambio subito. Le frasi fisse stanno in `ui-common/src/lingua.rs`. Chat e rapporto PDF hanno la loro lingua |
-| 6.3 | in corso | | | Restano T35, T46 e il lettore di schermo di T44 |
+| T46 | fatto | | `la_barra_non_dice_che_si_puo_comandare_se_non_e_vero`, `un_guasto_si_dice_anche_mentre_si_annota` | Le regole su chi può comandare stanno in `ui-tech/src/stato.rs`, senza finestra. Prima barra e chat le calcolavano a parte: a rete caduta la barra diceva ancora «Puoi comandare» |
+| T35 | fatto | | esempio `insieme`; `un_pezzo_perso_si_chiede_e_sblocca_le_immagini_dopo`, `un_immagine_grande_su_linea_lenta_non_e_persa`, `ultimo_aggiornamento_perso_si_richiede` | La misura ha trovato blocchi dello schermo di 3-5 secondi su 10 e 4 Mbit/s: un solo pacchetto perso costava un’immagine intera. Ora si rimandano solo i pezzi persi |
+| 6.3 | fatto, salvo T44 | | | Resta il lettore di schermo di T44 |
 | PC approvati (D18, D19) | fatto | 22136aa | `un_pc_nuovo_lavora_solo_dopo_la_chiave_madre`, `il_certificato_decide_i_clienti_del_tecnico`, `chi_non_ha_la_chiave_del_pc_non_chiede`, `approvazione_e_rimozione_restano_dopo_il_riavvio`, `una_chiave_non_riempie_l_attesa`; provato a schermo da zero | Mancava: un PC nuovo si poteva ammettere solo scrivendo a mano un file sul server. Ora il PC chiede da solo e l’IT approva dalla finestra con la chiave madre |
 | Sessione interrotta | fatto | 25557cb | `codice_durante_la_sessione_e_invito_del_collega` | Dopo una chiusura improvvisa, per 15 minuti il tecnico entrava come «collega» e non poteva chiedere mouse e file |
-| 6.4 | in corso | | `tests/stato.rs`, `tests/collegamento.rs`, `tests/it.rs` | Resta B30 |
+| 6.4 | fatto | | `tests/stato.rs`, `tests/collegamento.rs`, `tests/it.rs` | |
 | B08, B09 | fatto | | `il_blocco_ricorda_data_autore_e_motivo_dopo_un_riavvio`; `blocco_vecchio_senza_data_non_mostra_il_1970`; `tolto_il_blocco_si_dice_se_resta_la_revoca` | Nessuna |
 | B11 | fatto | | `elenco_nuovo_ma_piu_vecchio_si_segnala_e_non_si_usa`; `elenco_in_scadenza_avvisa_prima` | Nessuna |
 | B12, B13 | fatto | | `chiave_conosciuta_non_vuol_dire_collegata` | Un solo profilo IT, per scelta |
@@ -136,7 +138,7 @@ Niente segreti in questo file.
 | B26 | già risolto | | prova del limite di 100 sessioni in `broker.rs`; `due_tecnici_stesso_codice_ne_passa_uno`; `quarto_tecnico_rifiutato` | Nessuna |
 | B27, B28 | fatto | | `relay_limita_le_connessioni_per_indirizzo` | Misura su una sede vera: serve Dima |
 | B29, B31 | fatto | | finestra guardata a schermo | Quantità di dati e tipo di rete, mai qualità inventate |
-| B30 | parziale | | | Il limite c’è. Manca la misura con video, file e telefono insieme |
+| B30 | fatto | | esempio `insieme`, 15 secondi per prova, ambiente cloud | Schermo, file e telefono insieme: vedi tabella sotto |
 | B33 | fatto | | esempio `carico`, archivio su disco: con 100 sessioni accesso p50 1,78 ms, p99 2,43 ms; battito p50 0,41 ms | Il battito scrive una riga sola. Il resto riscrive le tabelle, ma costa circa 2 ms: non si cambia. Da rifare sul PC del server |
 | B34 | fatto | | `si_firma_mentre_il_server_scrive`; `la_copia_non_ferma_il_server`; `carico` con 167 copie di seguito: accesso p99 3,35 ms, battito p99 0,54 ms | Da rifare sul PC del server |
 | B39 | fatto | | `la_misura_conta_le_sottocartelle_e_dice_se_e_parziale`; `disco_quasi_pieno_ferma_le_nuove_assistenze_e_poi_riparte` | Nessuna |
@@ -169,3 +171,27 @@ Niente segreti in questo file.
 | Punto | Errore | Tentativi | Ipotesi rimasta | Che cosa servirebbe |
 |---|---|---|---|---|
 | 0.1 dispatch `servizi` | HTTP 403 Resource not accessible by integration | 2 | il token dell'integrazione non può avviare workflow a mano | permesso di dispatch, oppure Dima lancia il gruppo |
+
+## Misure del 30/12/2026
+
+Schermo 1920×1080 in movimento, 15 secondi per prova, rete simulata, computer con 2 processori. Non è
+un PC Windows vero.
+
+| Linea del cliente | Che cosa passa | Mouse → schermo, metà dei casi | 95% dei casi | Immagini al secondo | File |
+|---|---|---|---|---|---|
+| 50 Mbit/s | solo schermo | 95 ms | 101 ms | 14 | |
+| 50 Mbit/s | schermo, file, telefono | 175 ms | 320 ms | 14 | 36 Mbit/s |
+| 10 Mbit/s | solo schermo | 162 ms | 224 ms | 14 | |
+| 10 Mbit/s | schermo, file, telefono | 246 ms | 1,2 s | 11 | 4 Mbit/s |
+| 4 Mbit/s con perdite | solo schermo | 228 ms | 374 ms | 15 | |
+| 4 Mbit/s con perdite | schermo e file | 420 ms | 1,4 s | 10 | 1 Mbit/s |
+
+Prima della correzione, su 10 Mbit/s con un file il 95% arrivava a 3,8 secondi con 5 immagini al secondo.
+Più sessioni insieme sulla stessa linea da 50 Mbit/s: da 1 a 3 nessuna differenza; con 6 il 95% sale a
+circa 1 secondo, con il processore della prova al limite.
+
+| 7.2 | Stato |
+|---|---|
+| Licenze | `scripts/licenze.py` a ogni invio: 440 librerie, tutte permissive |
+| Elenco componenti e testi delle licenze | nel pacchetto: `componenti.cdx.json`, `LICENZE-TERZI.txt` |
+| Due compilazioni confrontate, dati casuali prolungati, vulnerabilità note | da fare |
