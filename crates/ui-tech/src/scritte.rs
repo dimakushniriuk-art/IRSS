@@ -11,6 +11,7 @@ fn ogni_scritta_ha_l_italiano() {
         include_str!("rapporto.rs"),
         include_str!("cronologia.rs"),
         include_str!("rete.rs"),
+        include_str!("stato.rs"),
         include_str!("audio.rs"),
     ];
     let inizi = [

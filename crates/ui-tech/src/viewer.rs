@@ -2,6 +2,7 @@
 //! permessi, rete, «Termina»), schermo del cliente, mouse e tastiera, chat.
 
 use crate::rapporto::{ReportForm, open_folder};
+use crate::stato::{self, Comando};
 use eframe::egui;
 use ters_industry_input::{Button, InputEvent, KeyCode, NamedKey};
 use ters_industry_proto::Profile;
@@ -472,9 +473,7 @@ impl Viewer {
 
     /// Mouse e tastiera concessi su questa macchina.
     pub fn tab_control(&self) -> bool {
-        self.shared
-            .lock()
-            .is_ok_and(|s| may_command(&s, self.info.granted))
+        may_command(self.info.granted)
     }
 
     /// Telefono del cliente collegato.
@@ -953,15 +952,10 @@ fn rate_text(bps: u64) -> String {
     }
 }
 
-/// Il cliente non ha concesso mouse e tastiera.
-fn control_denied(_s: &Shared, granted: Profile) -> bool {
-    !granted.control
-}
-
 /// Chi può comandare: tutti i tecnici insieme, se il cliente ha concesso
 /// mouse e tastiera.
-fn may_command(s: &Shared, granted: Profile) -> bool {
-    !control_denied(s, granted)
+fn may_command(granted: Profile) -> bool {
+    granted.control
 }
 
 impl Viewer {
@@ -987,10 +981,7 @@ impl Viewer {
 
     /// Asks the customer to enable mouse and keyboard.
     fn ask_control(&mut self) {
-        let may = self
-            .shared
-            .lock()
-            .is_ok_and(|s| may_command(&s, self.info.granted));
+        let may = may_command(self.info.granted);
         if may && let Some(o) = self.link.apply(ChatAction::RequestControl) {
             let _ = self.out.try_send(o);
         }
@@ -1080,44 +1071,16 @@ impl Viewer {
         let mut invite = None;
         let mut party = None;
         let mut me = [0; 16];
-        let mut closed = None;
-        let mut reconnecting = false;
-        let mut frame_ready = false;
-        let mut pending_session = false;
-        let mut shared_session = false;
+        let mut hint = String::new();
         let mut input_down = false;
         if let Ok(shared) = self.shared.lock() {
             party = shared.party.clone();
             me = shared.me;
             invite = shared.invite.clone();
-            closed = shared.closed.clone();
-            reconnecting = shared.reconnecting;
             input_down = shared.input_down;
-            frame_ready = shared.frame_ready;
-            pending_session = shared.session_sent != shared.session;
-            shared_session = shared.party.is_some() && !control_denied(&shared, self.info.granted);
+            hint =
+                stato::comando(&shared, self.info.granted).avviso(self.annotate, self.remote_focus);
         }
-        let hint = match closed.as_deref() {
-            Some(r) => tm(&format!("Session closed: {r}")),
-            None if input_down => {
-                t("Mouse and keyboard are not available on this PC. View only.").into()
-            }
-            None if reconnecting => t("Network lost: reconnecting · mouse and keyboard off").into(),
-            None if !frame_ready => {
-                t("Waiting for an updated image · mouse and keyboard off").into()
-            }
-            None if pending_session => {
-                t("Command sent · waiting for the machine to apply it").into()
-            }
-            None if !may && shared_session => {
-                t("View only: another technician has the command").into()
-            }
-            None if !may => t("View only: the customer did not grant mouse and keyboard").into(),
-            None if self.annotate => t("Annotating · mouse stays on this PC").into(),
-            None if !ctl => t("Mouse blocked · Ask for control").into(),
-            None if self.remote_focus => t("Controlling · click outside to take back").into(),
-            None => t("Click the screen to control").into(),
-        };
         let mut ask = false;
         let dock = ChatWindow::dock_width(area.width());
         let shown = egui::Panel::right("chat-tecnico")
@@ -1675,16 +1638,8 @@ impl Viewer {
         let g = self.info.granted;
         // Mouse e tastiera: solo se il cliente li ha concessi e abilitati.
         // Il lucchetto è già tenuto: un secondo `lock` sulla stessa Mutex blocca la finestra.
-        let may = may_command(&shared, g);
-        let reconnecting = shared.reconnecting;
-        let input_down = shared.input_down;
-        let ctl = may
-            && !reconnecting
-            && !input_down
-            && self.await_size.is_none()
-            && shared.frame_ready
-            && shared.decoder.frame().is_some()
-            && shared.log.control_enabled();
+        let may = may_command(g);
+        let ctl = self.await_size.is_none() && Comando::ammesso(&shared, g);
         if active {
             let a = self.phone.poll(&ctx, &shared.log);
             self.phone_out.extend(a);
@@ -2121,14 +2076,14 @@ impl Viewer {
                                     resp
                                 }
                             };
-                            let colleague = self.shared.lock().ok().is_some_and(|s| {
-                                s.actor.is_some_and(|a| a != s.me)
-                            });
-                            let (state, keys_to) = stato_tasti(
-                                self.control_on || may,
-                                colleague,
-                                self.remote_focus,
-                            );
+                            let (state, keys_to) = self
+                                .shared
+                                .lock()
+                                .map(|s| {
+                                    let collega = s.actor.is_some_and(|a| a != s.me);
+                                    stato::comando(&s, g).etichetta(collega, self.remote_focus)
+                                })
+                                .unwrap_or((t("View only"), t("Keys: this PC")));
                             ui.label(
                                 egui::RichText::new(state)
                                     .small()
@@ -3044,19 +2999,6 @@ fn tasto_rilascio(name: &str) -> Option<egui::Key> {
     })
 }
 
-/// Stato del controllo e destinazione dei tasti.
-fn stato_tasti(may: bool, colleague: bool, remote_focus: bool) -> (&'static str, &'static str) {
-    if remote_focus && may {
-        (t("You are controlling"), t("Keys: customer"))
-    } else if colleague {
-        (t("Colleague controlling"), t("Keys: this PC"))
-    } else if may {
-        (t("You can control"), t("Keys: this PC"))
-    } else {
-        (t("View only"), t("Keys: this PC"))
-    }
-}
-
 /// Punto sull'immagine, oppure niente se cade nella banda.
 #[cfg(test)]
 fn punto_immagine(p: egui::Pos2, image: egui::Rect) -> Option<[f32; 2]> {
@@ -3310,28 +3252,6 @@ mod tests {
     }
 
     #[test]
-    fn stato_distingue_fuoco_e_permesso() {
-        assert_eq!(
-            stato_tasti(true, false, false),
-            (t("You can control"), t("Keys: this PC"))
-        );
-        assert_eq!(
-            stato_tasti(true, false, true),
-            (t("You are controlling"), t("Keys: customer"))
-        );
-        assert_eq!(
-            stato_tasti(false, true, false),
-            (t("Colleague controlling"), t("Keys: this PC"))
-        );
-        assert_eq!(
-            stato_tasti(false, false, false),
-            (t("View only"), t("Keys: this PC"))
-        );
-        // Il permesso da solo non dice che si sta controllando.
-        assert_ne!(stato_tasti(true, false, false).0, t("You are controlling"));
-    }
-
-    #[test]
     fn la_scorciatoia_rilascia_e_non_arriva_alla_macchina() {
         let (mut v, mut rx) = viewer();
         v.remote_focus = true;
@@ -3473,7 +3393,7 @@ mod tests {
             me: [2; 16],
             ..Default::default()
         };
-        assert!(!may_command(&s, Profile::VIEW_ONLY));
+        assert!(!may_command(Profile::VIEW_ONLY));
         let party = || ters_industry_proto::PartyView {
             room: [0; 16],
             machine: "MAC-1".into(),
@@ -3485,12 +3405,12 @@ mod tests {
             }],
         };
         s.party = Some(party());
-        assert!(!may_command(&s, Profile::VIEW_ONLY));
-        assert!(may_command(&s, Profile::FULL));
+        assert!(!may_command(Profile::VIEW_ONLY));
+        assert!(may_command(Profile::FULL));
         s.me = [0; 16];
         s.party = Some(party());
-        assert!(!may_command(&s, Profile::VIEW_ONLY));
-        assert!(may_command(&s, Profile::FULL));
+        assert!(!may_command(Profile::VIEW_ONLY));
+        assert!(may_command(Profile::FULL));
     }
 
     #[test]

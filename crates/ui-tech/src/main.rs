@@ -30,6 +30,8 @@ mod rete;
 #[cfg(all(test, feature = "sim-usb"))]
 mod scritte;
 #[cfg(feature = "sim-usb")]
+mod stato;
+#[cfg(feature = "sim-usb")]
 mod viewer;
 
 #[cfg_attr(not(feature = "sim-usb"), allow(dead_code))]

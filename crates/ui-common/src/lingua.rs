@@ -841,6 +841,11 @@ pub const TESTI: &[(&str, &str)] = &[
         "No log key configured: log saved only on this PC. ({})",
         "Nessuna chiave dei registri: registro salvato solo su questo PC. ({})",
     ),
+    ("Closed", "Chiusa"),
+    ("Reconnecting", "Ripresa in corso"),
+    ("Waiting for the image", "In attesa dell'immagine"),
+    ("Mouse blocked", "Mouse bloccato"),
+    ("Command sent", "Comando inviato"),
 ];
 
 #[cfg(test)]
