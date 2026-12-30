@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 mod config;
+mod cura;
 mod servizio;
 #[cfg(windows)]
 mod tubo;
@@ -40,7 +41,8 @@ Comandi:
       Nessuna console web: il server si gestisce solo davanti al PC.
   manutenzione --dati DIR [--fine]
       ferma le nuove assistenze. --fine le riapre. Le sessioni aperte restano
-  it stato | elenco [TESTO] | registro | blocca ID | sblocca ID | rimuovi ID
+  it stato | elenco [TESTO] | assistenze | registro
+  it blocca ID [--motivo TESTO] | sblocca ID | rimuovi ID
   it aggiungi | sostituisci --cert FILE --madre DIR
       gestisce il server che gira come servizio, senza fermarlo. Da amministratore
   servizio
@@ -191,11 +193,17 @@ pub(crate) fn start_with_config(cfg: &config::Config, live: &window::Live) -> Re
             &names,
         )
         .map_err(|e| e.to_string())?;
+        let limiti = ters_industry_transport::RelayLimits {
+            per_ip: cfg.per_sede,
+            new_per_ip_10s: cfg.per_sede,
+            ..Default::default()
+        };
         let server = ters_industry_transport::RelayServer::bind_identity(addr, &identity)
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| e.to_string())?
+            .with_limits(limiti);
         let listen = server.local_addr().map_err(|e| e.to_string())?.to_string();
         live.listening(listen.clone(), cfg.dati.display().to_string(), broker);
-        let server = accendi_telefono(&cfg.dati, addr, server).await;
+        let server = accendi_telefono(&central, &cfg.dati, addr, server).await;
         let seal_key_path = if cfg.profilo == "produzione" {
             cfg.dati.join("firme-registro.key")
         } else {
@@ -206,36 +214,7 @@ pub(crate) fn start_with_config(cfg: &config::Config, live: &window::Live) -> Re
             central.broker().seal_audit(&key, t)?;
         }
         live.ready(listen, cfg.dati.display().to_string());
-        let backup_central = central.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(std::time::Duration::from_secs(3600));
-            tick.tick().await;
-            loop {
-                tick.tick().await;
-                if let Ok(t) = now()
-                    && let Err(e) = backup_central.broker().backup(t)
-                {
-                    eprintln!("backup archivio: {e}");
-                }
-            }
-        });
-        let seal_central = central.clone();
-        let seal_path = seal_key_path.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(std::time::Duration::from_secs(
-                ters_industry_server::audit::SEAL_EVERY,
-            ));
-            tick.tick().await;
-            loop {
-                tick.tick().await;
-                if let Ok(t) = now()
-                    && let Ok(key) = ters_industry_server::audit::load_seal_key(&seal_path)
-                    && let Err(e) = seal_central.broker().seal_audit(&key, t)
-                {
-                    eprintln!("firma registro: {e}");
-                }
-            }
-        });
+        cura::avvia(central.clone(), seal_key_path.clone(), server.health())?;
         server.serve(central).await;
         Ok::<(), String>(())
     })
@@ -243,26 +222,24 @@ pub(crate) fn start_with_config(cfg: &config::Config, live: &window::Live) -> Re
 
 /// Pagina HTTPS e media del telefono, accesi insieme alla finestra del server.
 async fn accendi_telefono(
+    central: &Central,
     dati: &std::path::Path,
     ascolta: std::net::SocketAddr,
     server: ters_industry_transport::RelayServer,
 ) -> ters_industry_transport::RelayServer {
-    match prova_telefono(dati, ascolta).await {
-        Ok(hub) => {
-            scrivi_accessorio(dati, "telefono=attivo");
-            server.with_phone(hub)
-        }
+    let esito = prova_telefono(dati, ascolta).await;
+    central.broker().esito(
+        ters_industry_server::stato::TELEFONO,
+        now().unwrap_or(0),
+        esito.as_ref().map(|_| ()).map_err(Clone::clone),
+    );
+    match esito {
+        Ok(hub) => server.with_phone(hub),
         Err(e) => {
             eprintln!("pagina del cellulare: {e}");
-            scrivi_accessorio(dati, &format!("telefono=errore {e}"));
             server
         }
     }
-}
-
-fn scrivi_accessorio(dati: &std::path::Path, riga: &str) {
-    let _ = std::fs::create_dir_all(dati);
-    let _ = std::fs::write(dati.join("accessori.txt"), format!("{riga}\n"));
 }
 
 async fn prova_telefono(
@@ -348,12 +325,23 @@ impl Central {
             .and_then(|m| m.modified())
             .ok();
         let mut last = self.crl_mtime.lock().unwrap_or_else(|p| p.into_inner());
-        if mtime != *last
-            && let Ok(bytes) = std::fs::read(&self.crl_path)
-            && let Ok(crl) = RevocationList::from_bytes(&bytes)
-        {
-            b.update_revocations(crl, now().unwrap_or(0));
-            *last = mtime;
+        if mtime != *last {
+            let t = now().unwrap_or(0);
+            let letto = std::fs::read(&self.crl_path)
+                .map_err(|_| "il file dell'elenco non si legge, resta in uso quello di prima")
+                .and_then(|b| {
+                    RevocationList::from_bytes(&b).map_err(
+                        |_| "il file dell'elenco non è valido, resta in uso quello di prima",
+                    )
+                });
+            let esito = match letto {
+                Ok(crl) => {
+                    *last = mtime;
+                    b.carica_revoche(crl, t)
+                }
+                Err(e) => Err(e.into()),
+            };
+            b.esito(ters_industry_server::stato::REVOCHE, t, esito);
         }
         b.set_manutenzione(self.dati.join("manutenzione").is_file());
         b
@@ -557,36 +545,7 @@ fn start(args: &[String]) -> Result<(), String> {
             central.broker().seal_audit(&key, t)?;
         }
         println!("Pronto");
-        let backup_central = central.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(std::time::Duration::from_secs(3600));
-            tick.tick().await;
-            loop {
-                tick.tick().await;
-                if let Ok(t) = now()
-                    && let Err(e) = backup_central.broker().backup(t)
-                {
-                    eprintln!("backup archivio: {e}");
-                }
-            }
-        });
-        let seal_central = central.clone();
-        let seal_path = seal_key_path.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(std::time::Duration::from_secs(
-                ters_industry_server::audit::SEAL_EVERY,
-            ));
-            tick.tick().await;
-            loop {
-                tick.tick().await;
-                if let Ok(t) = now()
-                    && let Ok(key) = ters_industry_server::audit::load_seal_key(&seal_path)
-                    && let Err(e) = seal_central.broker().seal_audit(&key, t)
-                {
-                    eprintln!("firma registro: {e}");
-                }
-            }
-        });
+        cura::avvia(central.clone(), seal_key_path.clone(), server.health())?;
         let server = match opt(args, "--web") {
             None => server,
             Some(web) => {
@@ -742,27 +701,52 @@ fn it_cmd(args: &[String]) -> Result<(), String> {
     let esito = match args.get(1).map(String::as_str) {
         Some("aggiungi") => carica(false)?,
         Some("sostituisci") => carica(true)?,
-        Some("blocca") => live.azione(&Domanda::Blocca(id()?))?,
+        Some("blocca") => live.azione(&Domanda::Blocca {
+            id: id()?,
+            motivo: opt(args, "--motivo").unwrap_or_default(),
+            autore: window::chi(),
+        })?,
         Some("sblocca") => live.azione(&Domanda::Sblocca(id()?))?,
         Some("rimuovi") => live.azione(&Domanda::Rimuovi(id()?))?,
         cosa => {
             let d = match cosa {
                 Some("stato") => Domanda::Stato,
                 Some("elenco") => Domanda::Elenco(args.get(2).cloned().unwrap_or_default()),
+                Some("assistenze") => Domanda::Assistenze,
                 Some("registro") => Domanda::Registro,
                 _ => return Err(format!("comando it sconosciuto\n\n{HELP}")),
             };
             match live.chiedi(&d)? {
-                Risposta::Stato(r) => r
+                Risposta::Assistenze(a) => a
                     .iter()
-                    .map(|(k, v)| format!("{k}: {v}"))
+                    .map(|a| {
+                        format!(
+                            "{} · {} · {} · dal {} · {}",
+                            a.macchina, a.cliente, a.tecnico, a.dal, a.stato
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+                Risposta::Stato { righe, guasti } => guasti
+                    .iter()
+                    .map(|g| format!("GUASTO: {g}"))
+                    .chain(righe.iter().map(|(k, v)| format!("{k}: {v}")))
                     .collect::<Vec<_>>()
                     .join("\n"),
                 Risposta::Elenco(c) => c
                     .iter()
                     .map(|c| {
-                        let b = if c.bloccata { " bloccata" } else { "" };
-                        format!("{} {} {} · {}{b}", c.ruolo, c.id, c.nome, c.organizzazione)
+                        let b = if c.blocco.is_empty() { "" } else { " · " };
+                        format!(
+                            "{} {} {} · {} · {} · {}{b}{}",
+                            c.ruolo,
+                            c.id,
+                            c.nome,
+                            c.organizzazione,
+                            c.certificato,
+                            c.contatto,
+                            c.blocco
+                        )
                     })
                     .collect::<Vec<_>>()
                     .join("\n"),

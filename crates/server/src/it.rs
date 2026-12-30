@@ -13,7 +13,8 @@ use serde::{Deserialize, Serialize};
 use ters_industry_core_crypto::{Domain, Signer, random_nonce, sha256};
 use ters_industry_proto::Certificate;
 
-use crate::{Broker, ChiaveVista, Id};
+use crate::stato::{AssistenzaVista, ChiaveVista};
+use crate::{Broker, Id};
 
 const SERVE_MADRE: &str = "TERS Industry: per aggiungere una chiave inserisci la chiave madre. / TERS Industry: insert the mother key to add a key.";
 const MADRE_SBAGLIATA: &str = "TERS Industry: questa non è la chiave madre di questo server. / TERS Industry: this is not the mother key of this server.";
@@ -43,8 +44,17 @@ pub enum Domanda {
         /// Vero: le chiavi precedenti della stessa persona smettono di valere.
         sostituisci: bool,
     },
+    /// Assistenze aperte.
+    Assistenze,
     /// Blocca una chiave.
-    Blocca(String),
+    Blocca {
+        /// Identificativo.
+        id: String,
+        /// Perché.
+        motivo: String,
+        /// Chi lo fa.
+        autore: String,
+    },
     /// Toglie il blocco.
     Sblocca(String),
     /// Toglie la chiave dal server.
@@ -54,8 +64,15 @@ pub enum Domanda {
 /// Che cosa risponde il server.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Risposta {
-    /// Righe di stato.
-    Stato(Vec<(String, String)>),
+    /// Righe di stato e guasti in corso.
+    Stato {
+        /// Voci.
+        righe: Vec<(String, String)>,
+        /// Guasti: vuoto = tutto bene.
+        guasti: Vec<String>,
+    },
+    /// Assistenze aperte.
+    Assistenze(Vec<AssistenzaVista>),
     /// Chiavi trovate.
     Elenco(Vec<ChiaveVista>),
     /// Eventi, dal più recente.
@@ -92,8 +109,14 @@ impl Sportello {
             );
         };
         let esito = match domanda {
-            Domanda::Stato => return Risposta::Stato(b.health_view(now)),
-            Domanda::Elenco(q) => return Risposta::Elenco(cerca(&b, &q)),
+            Domanda::Stato => {
+                return Risposta::Stato {
+                    righe: b.health_view(now),
+                    guasti: b.guasti(now),
+                };
+            }
+            Domanda::Assistenze => return Risposta::Assistenze(b.assistenze_aperte(now)),
+            Domanda::Elenco(q) => return Risposta::Elenco(cerca(&b, &q, now)),
             Domanda::Registro => {
                 return Risposta::Registro(
                     b.log()
@@ -119,8 +142,13 @@ impl Sportello {
                 Some(sfida) => carica(&mut b, &sfida, &cert, &firma, sostituisci, now),
                 None => Err(MADRE_SBAGLIATA.into()),
             },
-            Domanda::Blocca(id) => blocca(&mut b, &id, now).map(|()| format!("Bloccata: {id}")),
-            Domanda::Sblocca(id) => b.unblock(&id, now).map(|()| format!("Sbloccata: {id}")),
+            Domanda::Blocca { id, motivo, autore } => b
+                .block_da(&id, &riga(&motivo), &riga(&autore), now)
+                .map(|()| format!("Bloccata: {id}")),
+            Domanda::Sblocca(id) => b.unblock(&id, now).map(|()| {
+                let resta = b.ancora_fuori(&id, now).unwrap_or_default();
+                format!("Sbloccata: {id}. {resta}").trim_end().to_owned()
+            }),
             Domanda::Rimuovi(id) => b.remove_key(&id, now).map(|()| format!("Rimossa: {id}")),
         };
         match esito {
@@ -217,16 +245,22 @@ fn carica(
     .map_err(|e| e.to_string())
 }
 
-/// Blocca e chiude le sessioni. Non serve la chiave madre.
-pub fn blocca(broker: &mut Broker, subject: &str, now: u64) -> Result<(), String> {
-    broker.block(subject, "IT", now)
+/// Testo scritto a mano: una riga sola, senza parentesi, non troppo lungo. Il
+/// registro si rilegge riga per riga dopo un ripristino.
+fn riga(t: &str) -> String {
+    t.chars()
+        .filter(|c| !c.is_control() && !matches!(c, '(' | ')'))
+        .take(120)
+        .collect::<String>()
+        .trim()
+        .to_owned()
 }
 
 /// Cerca macchine, master e tecnici per nome, organizzazione o identificativo.
-pub fn cerca(broker: &Broker, q: &str) -> Vec<ChiaveVista> {
+pub fn cerca(broker: &Broker, q: &str, now: u64) -> Vec<ChiaveVista> {
     let q = q.to_lowercase();
     broker
-        .chiavi_view()
+        .chiavi_view(now)
         .into_iter()
         .filter(|c| {
             q.is_empty()

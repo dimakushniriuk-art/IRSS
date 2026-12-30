@@ -1274,3 +1274,88 @@ fn codice_durante_la_sessione_e_invito_del_collega() {
     assert!(colleague);
     assert!(expires > NOW + 5);
 }
+
+/// Assistenza accettata, senza PC ancora entrati.
+fn accettata(m: &mut Mondo) -> (Id, Id, Id) {
+    let tc = login(&mut m.broker, &m.cliente, &m.cert_cliente, NOW);
+    let tt = login(&mut m.broker, &m.tecnico, &m.cert_tecnico, NOW);
+    registra(m, &tc, NOW);
+    lookup(m, &tt, NOW + 1);
+    let (session, eph, _) = collega(m, &tt, NOW + 2);
+    consenso(m, &tc, session, eph, true, ConsentGrant::COMPLETE, NOW + 3);
+    (session, tc, tt)
+}
+
+fn voce(b: &Broker, nome: &str, now: u64) -> String {
+    b.health_view(now)
+        .into_iter()
+        .find(|(k, _)| k == nome)
+        .unwrap()
+        .1
+}
+
+#[test]
+fn accettata_non_vuol_dire_collegata_e_ogni_pc_conta_da_solo() {
+    let mut m = mondo();
+    let (id, tc, tt) = accettata(&mut m);
+    let stato = |m: &Mondo, t: u64| m.broker.assistenze_aperte(t)[0].stato.clone();
+    assert!(stato(&m, NOW + 3).contains("in attesa dei due PC"));
+    m.broker.authorize_join(&id, 1, &tc, NOW + 4).unwrap();
+    assert!(stato(&m, NOW + 4).contains("manca il tecnico"));
+    m.broker.authorize_join(&id, 2, &tt, NOW + 5).unwrap();
+    m.broker.session_pulse(&tc, &id, NOW + 6).unwrap();
+    m.broker.session_pulse(&tt, &id, NOW + 6).unwrap();
+    let s = stato(&m, NOW + 7);
+    assert!(
+        s.contains("macchina risponde") && s.contains("tecnico risponde"),
+        "{s}"
+    );
+    // Batte solo il tecnico: la macchina risulta muta, l'altro no.
+    m.broker.session_pulse(&tt, &id, NOW + 100).unwrap();
+    let s = stato(&m, NOW + 101);
+    assert!(s.contains("macchina senza segnali da 95 s"), "{s}");
+    assert!(s.contains("tecnico risponde"), "{s}");
+    assert_eq!(voce(&m.broker, "macchine in assistenza", NOW + 101), "1");
+    assert!(voce(&m.broker, "posti occupati", NOW + 101).starts_with("1 su 100"));
+    m.broker.close_session(&tt, &id, NOW + 102).unwrap();
+    assert!(m.broker.assistenze_aperte(NOW + 102).is_empty());
+}
+
+#[test]
+fn il_posto_si_libera_anche_se_nessuno_chiama() {
+    let mut m = mondo();
+    let (id, tc, tt) = accettata(&mut m);
+    m.broker.authorize_join(&id, 1, &tc, NOW + 4).unwrap();
+    m.broker.authorize_join(&id, 2, &tt, NOW + 4).unwrap();
+    m.broker.giro(NOW + 4 + ABANDON_DEFAULT);
+    assert_eq!(m.broker.assistenze_aperte(NOW).len(), 1);
+    m.broker.giro(NOW + 5 + ABANDON_DEFAULT);
+    assert!(m.broker.assistenze_aperte(NOW).is_empty());
+}
+
+#[test]
+fn risposta_tardiva_non_cambia_l_esito() {
+    let mut m = mondo();
+    let tc = login(&mut m.broker, &m.cliente, &m.cert_cliente, NOW);
+    let tt = login(&mut m.broker, &m.tecnico, &m.cert_tecnico, NOW);
+    registra(&mut m, &tc, NOW);
+    lookup(&mut m, &tt, NOW + 1);
+    let (session, eph, _) = collega(&mut m, &tt, NOW + 2);
+    let tardi = NOW + 2 + DECISION_TIMEOUT + 1;
+    let esito = consenso_esito(&mut m, &tc, session, eph, tardi);
+    assert!(esito.is_err());
+    assert_eq!(
+        m.broker.connect_state(&tt, &session, tardi).unwrap(),
+        ConnectWait::TimedOut
+    );
+    assert!(m.broker.assistenze_aperte(tardi).is_empty());
+}
+
+#[test]
+fn chiave_conosciuta_non_vuol_dire_collegata() {
+    let mut m = mondo();
+    let vista = |m: &Mondo, now| m.broker.chiavi_view(now)[0].contatto.clone();
+    assert!(vista(&m, NOW).contains("nessun contatto"));
+    login(&mut m.broker, &m.cliente, &m.cert_cliente, NOW + 5);
+    assert!(vista(&m, NOW + 6).contains("ultimo contatto"));
+}

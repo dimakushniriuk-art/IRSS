@@ -162,14 +162,19 @@ pub struct RelayLimits {
 impl Default for RelayLimits {
     fn default() -> Self {
         RelayLimits {
-            per_ip: 32,
+            // Più PC della stessa sede escono con un solo indirizzo pubblico:
+            // ognuno usa fino a 4 connessioni, e a inizio turno partono insieme.
+            per_ip: 256,
             total: 10_000,
-            new_per_ip_10s: 60,
+            new_per_ip_10s: 256,
             api_per_sec: 20,
             bytes_per_sec: 50_000_000,
         }
     }
 }
+
+/// Byte inoltrati dall'avvio, in tutto. Solo quantità, mai contenuti.
+static INOLTRATI: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 static BANDWIDTH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(50_000_000);
 
@@ -188,6 +193,7 @@ where
         }
         writer.write_all(&buf[..n]).await?;
         sent += n as u64;
+        INOLTRATI.fetch_add(n as u64, Ordering::Relaxed);
         if bps > 0 {
             let need = std::time::Duration::from_secs_f64(sent as f64 / bps as f64);
             let elapsed = start.elapsed();
@@ -233,11 +239,14 @@ fn admit(
     counts: &Arc<std::sync::Mutex<Counts>>,
     ip: std::net::IpAddr,
     limits: &RelayLimits,
-) -> Option<Slot> {
+) -> Result<Slot, Rifiuto> {
     let now = std::time::Instant::now();
     let mut c = counts.lock().unwrap_or_else(|e| e.into_inner());
-    if c.total >= limits.total || c.open.get(&ip).copied().unwrap_or(0) >= limits.per_ip {
-        return None;
+    if c.total >= limits.total {
+        return Err(Rifiuto::Pieno);
+    }
+    if c.open.get(&ip).copied().unwrap_or(0) >= limits.per_ip {
+        return Err(Rifiuto::Sede);
     }
     let recent = c.recent.entry(ip).or_default();
     while recent
@@ -247,7 +256,7 @@ fn admit(
         recent.pop_front();
     }
     if recent.len() >= limits.new_per_ip_10s {
-        return None;
+        return Err(Rifiuto::Raffica);
     }
     recent.push_back(now);
     // Pulizia: indirizzi senza connessioni recenti.
@@ -259,13 +268,42 @@ fn admit(
     }
     c.total += 1;
     *c.open.entry(ip).or_insert(0) += 1;
-    Some(Slot {
+    Ok(Slot {
         counts: counts.clone(),
         ip,
     })
 }
 
-/// Contatori del relay per la vista salute della console.
+/// Limite che ha rifiutato una connessione.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rifiuto {
+    /// Troppe connessioni in tutto.
+    Pieno,
+    /// Troppe connessioni aperte dallo stesso indirizzo.
+    Sede,
+    /// Troppe connessioni nuove in 10 secondi dallo stesso indirizzo.
+    Raffica,
+}
+
+/// Fotografia del relay.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RelayStato {
+    /// Connessioni aperte.
+    pub aperte: usize,
+    /// Di queste, quante su TCP. Le altre sono QUIC.
+    pub tcp: usize,
+    /// Rifiuti dall'avvio: pieno, sede, raffica.
+    pub rifiuti: [u64; 3],
+    /// Rifiuti negli ultimi 10 minuti: pieno, sede, raffica.
+    pub recenti: [u64; 3],
+    /// Byte inoltrati dall'avvio.
+    pub byte: u64,
+}
+
+/// Quanti minuti guarda il conto dei rifiuti recenti.
+const MINUTI: u64 = 10;
+
+/// Contatori del relay per la vista dell'IT.
 #[derive(Debug, Clone, Default)]
 pub struct RelayHealth {
     inner: Arc<std::sync::Mutex<HealthInner>>,
@@ -274,22 +312,76 @@ pub struct RelayHealth {
 #[derive(Debug, Default)]
 struct HealthInner {
     open: usize,
-    refused: u64,
+    tcp: usize,
+    refused: [u64; 3],
+    /// Rifiuti per minuto dall'avvio: minuto e conteggi.
+    minuti: std::collections::VecDeque<(u64, [u64; 3])>,
+    avvio: Option<std::time::Instant>,
+}
+
+impl HealthInner {
+    fn minuto(&mut self) -> u64 {
+        let inizio = *self.avvio.get_or_insert_with(std::time::Instant::now);
+        let m = inizio.elapsed().as_secs() / 60;
+        while self.minuti.front().is_some_and(|(q, _)| q + MINUTI <= m) {
+            self.minuti.pop_front();
+        }
+        m
+    }
 }
 
 impl RelayHealth {
     /// Connessioni aperte e rifiuti per limite.
     pub fn snapshot(&self) -> (usize, u64) {
         let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        (g.open, g.refused)
+        (g.open, g.refused.iter().sum())
+    }
+
+    /// Fotografia completa: aperte, rifiuti per limite, byte inoltrati.
+    pub fn stato(&self) -> RelayStato {
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        g.minuto();
+        let mut recenti = [0; 3];
+        for (_, r) in &g.minuti {
+            for (somma, n) in recenti.iter_mut().zip(r) {
+                *somma += n;
+            }
+        }
+        RelayStato {
+            aperte: g.open,
+            tcp: g.tcp,
+            rifiuti: g.refused,
+            recenti,
+            byte: INOLTRATI.load(Ordering::Relaxed),
+        }
+    }
+
+    fn tcp(&self, aperta: bool) {
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        g.tcp = if aperta {
+            g.tcp + 1
+        } else {
+            g.tcp.saturating_sub(1)
+        };
     }
 
     fn set_open(&self, n: usize) {
         self.inner.lock().unwrap_or_else(|e| e.into_inner()).open = n;
     }
 
-    fn refuse(&self) {
-        self.inner.lock().unwrap_or_else(|e| e.into_inner()).refused += 1;
+    fn refuse(&self, perche: Rifiuto) {
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let i = perche as usize;
+        g.refused[i] += 1;
+        let m = g.minuto();
+        match g.minuti.back_mut() {
+            Some((q, r)) if *q == m => r[i] += 1,
+            _ => {
+                let mut r = [0; 3];
+                r[i] = 1;
+                g.minuti.push_back((m, r));
+            }
+        }
     }
 }
 
@@ -482,10 +574,13 @@ impl RelayServer {
                 let _ = incoming.retry();
                 continue;
             }
-            let Some(slot) = admit(&counts, incoming.remote_address().ip(), &limits) else {
-                health.refuse();
-                incoming.refuse();
-                continue;
+            let slot = match admit(&counts, incoming.remote_address().ip(), &limits) {
+                Ok(s) => s,
+                Err(perche) => {
+                    health.refuse(perche);
+                    incoming.refuse();
+                    continue;
+                }
             };
             health.set_open(counts.lock().unwrap_or_else(|e| e.into_inner()).total);
             let pending = pending.clone();
@@ -528,11 +623,15 @@ async fn serve_tcp(
             tokio::time::sleep(Duration::from_millis(50)).await;
             continue;
         };
-        let Some(slot) = admit(&counts, peer.ip(), &limits) else {
-            health.refuse();
-            drop(tcp);
-            continue;
+        let slot = match admit(&counts, peer.ip(), &limits) {
+            Ok(s) => s,
+            Err(perche) => {
+                health.refuse(perche);
+                drop(tcp);
+                continue;
+            }
         };
+        health.tcp(true);
         health.set_open(counts.lock().unwrap_or_else(|e| e.into_inner()).total);
         let tls = tls.clone();
         let pending = pending.clone();
@@ -543,6 +642,7 @@ async fn serve_tcp(
             if let Ok(stream) = accept_tls(tcp, tls).await {
                 let _ = handle_tcp(stream, slot, pending, handler, limits.api_per_sec).await;
             }
+            health_end.tcp(false);
             health_end.set_open(counts_end.lock().unwrap_or_else(|e| e.into_inner()).total);
         });
     }

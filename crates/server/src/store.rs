@@ -137,6 +137,11 @@ impl Store {
             .map_err(|e| format!("schema: {e}"))?;
         let _ = conn.execute("ALTER TABLE richieste ADD COLUMN stanza BLOB", []);
         let _ = conn.execute(
+            "ALTER TABLE blocchi ADD COLUMN autore TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        let _ = conn.execute("ALTER TABLE blocchi ADD COLUMN cambiato INTEGER", []);
+        let _ = conn.execute(
             "ALTER TABLE richieste ADD COLUMN pulse_macchina INTEGER",
             [],
         );
@@ -373,16 +378,26 @@ impl Store {
         {
             let mut stmt = self
                 .conn
-                .prepare("SELECT soggetto, motivo FROM blocchi")
+                .prepare("SELECT soggetto, motivo, da, autore, cambiato FROM blocchi")
                 .map_err(|e| format!("lettura blocchi: {e}"))?;
             let rows = stmt
                 .query_map([], |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                    let da: i64 = row.get(2)?;
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        crate::stato::Blocco {
+                            motivo: row.get(1)?,
+                            // Le versioni vecchie salvavano zero.
+                            da: (da > 0).then_some(da as u64),
+                            autore: row.get(3)?,
+                            cambiato: row.get::<_, Option<i64>>(4)?.map(|t| t as u64),
+                        },
+                    ))
                 })
                 .map_err(|e| format!("lettura blocchi: {e}"))?;
             for row in rows {
-                let (subject, reason) = row.map_err(|e| format!("lettura blocchi: {e}"))?;
-                broker.blocks.insert(subject, reason);
+                let (subject, blocco) = row.map_err(|e| format!("lettura blocchi: {e}"))?;
+                broker.blocks.insert(subject, blocco);
             }
         }
         broker.tagli.clear();
@@ -527,6 +542,29 @@ impl Store {
             .optional()
             .map_err(|e| format!("lettura revoche: {e}"))?;
         Ok(bytes.and_then(|b| RevocationList::from_bytes(&b).ok()))
+    }
+
+    /// Aggiorna solo i battiti e la scadenza di una sessione.
+    pub(crate) fn battito(&self, id: &crate::Id, r: &Request) -> Result<(), String> {
+        let n = self
+            .conn
+            .execute(
+                "UPDATE richieste SET ultimo_battito = ?2, pulse_macchina = ?3,
+                 pulse_tecnico = ?4, scade = ?5 WHERE id = ?1",
+                params![
+                    id.as_slice(),
+                    r.last_pulse.map(|t| t as i64),
+                    r.pulse_machine.map(|t| t as i64),
+                    r.pulse_tech.map(|t| t as i64),
+                    r.expires as i64
+                ],
+            )
+            .map_err(|e| format!("salvataggio battito: {e}"))?;
+        if n == 1 {
+            Ok(())
+        } else {
+            Err("sessione non ancora in archivio".into())
+        }
     }
 
     /// Scrive lo stato durevole del centralino in una transazione.
@@ -716,11 +754,20 @@ impl Store {
         }
         {
             let mut ins = tx
-                .prepare("INSERT INTO blocchi (soggetto, motivo, da) VALUES (?1, ?2, ?3)")
+                .prepare(
+                    "INSERT INTO blocchi (soggetto, motivo, da, autore, cambiato)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                )
                 .map_err(|e| format!("salvataggio: {e}"))?;
-            for (subject, reason) in &broker.blocks {
-                ins.execute(params![subject, reason, 0i64])
-                    .map_err(|e| format!("salvataggio blocchi: {e}"))?;
+            for (subject, b) in &broker.blocks {
+                ins.execute(params![
+                    subject,
+                    b.motivo,
+                    b.da.unwrap_or(0) as i64,
+                    b.autore,
+                    b.cambiato.map(|t| t as i64)
+                ])
+                .map_err(|e| format!("salvataggio blocchi: {e}"))?;
             }
         }
         for (identita, da) in &broker.tagli {
@@ -1184,4 +1231,9 @@ fn read_request(row: &rusqlite::Row<'_>) -> Result<([u8; 16], Request), rusqlite
         },
     };
     Ok((id, req))
+}
+
+/// Copia di sicurezza su un collegamento a parte: il server continua a lavorare.
+pub fn copia(dir: &Path, now: u64) -> Result<PathBuf, String> {
+    Store::open(&dir.join("centralino.sqlite"))?.backup(now)
 }

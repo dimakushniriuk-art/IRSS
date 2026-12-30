@@ -114,12 +114,12 @@ fn la_madre_firma_una_sfida_e_un_altra_chiave_no() {
         carica_con(&mut s, &altra, &c, false),
         it::Risposta::Errore(_)
     ));
-    assert!(it::cerca(&b.lock().unwrap(), "").is_empty());
+    assert!(it::cerca(&b.lock().unwrap(), "", NOW).is_empty());
     assert!(matches!(
         carica_con(&mut s, &ca, &c, false),
         it::Risposta::Fatto(_)
     ));
-    assert_eq!(it::cerca(&b.lock().unwrap(), "mac").len(), 1);
+    assert_eq!(it::cerca(&b.lock().unwrap(), "mac", NOW).len(), 1);
 }
 
 #[test]
@@ -158,12 +158,12 @@ fn la_firma_madre_vale_una_volta_per_un_certificato_e_un_azione() {
         prova(&c1, &c1, true, false),
         it::Risposta::Errore(_)
     ));
-    assert!(it::cerca(&b.lock().unwrap(), "").is_empty());
+    assert!(it::cerca(&b.lock().unwrap(), "", NOW).is_empty());
     assert!(matches!(
         prova(&c1, &c1, false, true),
         it::Risposta::Errore(_)
     ));
-    assert_eq!(it::cerca(&b.lock().unwrap(), "").len(), 1);
+    assert_eq!(it::cerca(&b.lock().unwrap(), "", NOW).len(), 1);
 }
 
 #[test]
@@ -221,7 +221,15 @@ fn la_finestra_gestisce_un_server_dall_altra_parte_del_canale() {
     )
     .unwrap();
     assert!(matches!(r, it::Risposta::Fatto(_)));
-    it::chiedi(&mut c, &it::Domanda::Blocca("prs-MAC-1".into())).unwrap();
+    it::chiedi(
+        &mut c,
+        &it::Domanda::Blocca {
+            id: "prs-MAC-1".into(),
+            motivo: "persa\n(finto)".into(),
+            autore: "Anna".into(),
+        },
+    )
+    .unwrap();
     let it::Risposta::Elenco(v) = it::chiedi(&mut c, &it::Domanda::Elenco("mac".into())).unwrap()
     else {
         panic!("manca l'elenco");
@@ -233,7 +241,7 @@ fn la_finestra_gestisce_un_server_dall_altra_parte_del_canale() {
     c.write_all(&u32::MAX.to_le_bytes()).unwrap();
     filo.join().unwrap();
     assert!(it::chiedi(&mut c, &it::Domanda::Stato).is_err());
-    assert_eq!(it::cerca(&b.lock().unwrap(), "").len(), 1);
+    assert_eq!(it::cerca(&b.lock().unwrap(), "", NOW).len(), 1);
 }
 
 #[test]
@@ -304,7 +312,7 @@ fn sblocco_col_nome_toglie_il_blocco_della_persona() {
         ("prs-Mario", "Mario"),
     ] {
         b.block(blocco, "IT", NOW + 1).unwrap();
-        assert!(it::cerca(&b, "mario")[0].bloccata);
+        assert!(it::cerca(&b, "mario", NOW)[0].bloccata);
         assert!(entra(&mut b, &k, &c, NOW + 2).is_err());
         b.unblock(sblocco, NOW + 3).unwrap();
         entra(&mut b, &k, &c, NOW + 4).unwrap();
@@ -323,7 +331,7 @@ fn togliere_per_nome_rifiuta_gli_omonimi() {
     b.aggiungi_chiave(c2.clone(), NOW).unwrap();
     assert!(b.remove_key("Mario", NOW + 1).is_err());
     b.remove_key("prs-Mario", NOW + 1).unwrap();
-    assert_eq!(it::cerca(&b, "").len(), 1);
+    assert_eq!(it::cerca(&b, "", NOW).len(), 1);
     entra(&mut b, &k2, &c2, NOW + 2).unwrap();
 }
 

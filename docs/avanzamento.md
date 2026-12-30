@@ -122,7 +122,24 @@ Niente segreti in questo file.
 | T43 | già risolto | | T18, T19 su Xvfb a 800 px | Barra compatta, dialoghi e riepilogo che si impilano |
 | T44 | parziale | | clippy, prove finestre | Pulsanti solo icona con nome e contorno con Tab. Lettore di schermo spento: attivandolo nel tecnico si attiverebbe anche nel cliente, perché si compilano insieme. Vedi decisioni |
 | 6.3 | in corso | | | Restano T35, T45, T46 |
-| 6.4 | da fare | | | B08, B09, B11–B13, B16–B19, B23–B31, B33, B34, B39, B42–B45, B49, B50 |
+| 6.4 | in corso | | `tests/stato.rs`, `tests/collegamento.rs`, `tests/it.rs` | Restano B17, B30, B33, B34 |
+| B08, B09 | fatto | | `il_blocco_ricorda_data_autore_e_motivo_dopo_un_riavvio`; `blocco_vecchio_senza_data_non_mostra_il_1970`; `tolto_il_blocco_si_dice_se_resta_la_revoca` | Nessuna |
+| B11 | fatto | | `elenco_nuovo_ma_piu_vecchio_si_segnala_e_non_si_usa`; `elenco_in_scadenza_avvisa_prima` | Nessuna |
+| B12, B13 | fatto | | `chiave_conosciuta_non_vuol_dire_collegata` | Un solo profilo IT, per scelta |
+| B16, B18 | già risolto | | `rifiuto_brucia_il_codice`; `annulla_dopo_consenso_vince_se_il_tecnico_non_e_entrato`; `risposta_tardiva_non_cambia_l_esito` | Nessuna |
+| B17 | parziale | | `consenso_scade_con_orologio_finto` | Il server separa i tempi. Da controllare il conto alla rovescia nelle due finestre |
+| B19, B23, B25 | fatto | | `accettata_non_vuol_dire_collegata_e_ogni_pc_conta_da_solo` | Nessuna |
+| B24 | fatto | | `il_posto_si_libera_anche_se_nessuno_chiama` | Nessuna |
+| B26 | già risolto | | prova del limite di 100 sessioni in `broker.rs`; `due_tecnici_stesso_codice_ne_passa_uno`; `quarto_tecnico_rifiutato` | Nessuna |
+| B27, B28 | fatto | | `relay_limita_le_connessioni_per_indirizzo` | Misura su una sede vera: serve Dima |
+| B29, B31 | fatto | | finestra guardata a schermo | Quantità di dati e tipo di rete, mai qualità inventate |
+| B30 | parziale | | | Il limite c’è. Manca la misura con video, file e telefono insieme |
+| B33 | parziale | | `accettata_non_vuol_dire_collegata_e_ogni_pc_conta_da_solo` | Il battito scrive una riga sola. Le altre scritture riscrivono ancora le tabelle: da misurare a 100 sessioni |
+| B34 | parziale | | `si_firma_mentre_il_server_scrive`; `la_copia_non_ferma_il_server` | Mancano i tempi p50, p95 e p99 |
+| B39 | fatto | | `la_misura_conta_le_sottocartelle_e_dice_se_e_parziale`; `disco_quasi_pieno_ferma_le_nuove_assistenze_e_poi_riparte` | Nessuna |
+| B42 | fatto | | `si_firma_mentre_il_server_scrive`; `un_rifiuto_non_e_un_guasto_e_una_copia_fallita_si` | Nessuna |
+| B43, B44, B45 | fatto | | finestra guardata a schermo | La console che rileggeva tutto non c’è più. Un errore di lettura si dice, non diventa elenco vuoto |
+| B49, B50 | fatto | | `un_rifiuto_non_e_un_guasto_e_una_copia_fallita_si` | Date locali ovunque, scarto UTC nel log |
 | 7.1 | da fare | | | |
 | 7.2 | da fare | | | |
 | 7.3 | da fare | | | Prova 24 ore: serve Dima |

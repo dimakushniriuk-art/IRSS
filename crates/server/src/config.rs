@@ -23,6 +23,8 @@ pub struct Config {
     pub abbandono_secs: u64,
     /// `laboratorio` oppure `produzione`.
     pub profilo: String,
+    /// Connessioni insieme dallo stesso indirizzo pubblico.
+    pub per_sede: usize,
 }
 
 impl Config {
@@ -41,6 +43,7 @@ impl Config {
             dati: base.join("dati"),
             abbandono_secs: ters_industry_server::ABANDON_DEFAULT,
             profilo: "laboratorio".into(),
+            per_sede: ters_industry_transport::RelayLimits::default().per_ip,
         }
     }
 
@@ -64,7 +67,7 @@ impl Config {
 
     /// Interpreta il testo; `base` è la cartella per i percorsi relativi.
     pub fn parse(text: &str, base: &Path) -> Result<Self, String> {
-        const KEYS: [&str; 7] = [
+        const KEYS: [&str; 8] = [
             "ascolta",
             "cert-server",
             "radice",
@@ -72,6 +75,7 @@ impl Config {
             "dati",
             "abbandono-secs",
             "profilo",
+            "connessioni-per-sede",
         ];
         let mut get = std::collections::HashMap::new();
         for (n, raw) in text.lines().enumerate() {
@@ -124,6 +128,13 @@ impl Config {
                 ));
             }
             cfg.abbandono_secs = secs;
+        }
+        if let Some(v) = get.get("connessioni-per-sede") {
+            cfg.per_sede = v
+                .parse()
+                .ok()
+                .filter(|n| (8..=5_000).contains(n))
+                .ok_or("connessioni-per-sede: serve un numero da 8 a 5000")?;
         }
         if let Some(v) = get.get("profilo") {
             let p = v.to_lowercase();

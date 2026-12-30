@@ -8,8 +8,8 @@ use eframe::egui::{self, Color32, RichText};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use ters_industry_server::ChiaveVista;
 use ters_industry_server::it::{self, Domanda, Risposta, Sportello};
+use ters_industry_server::stato::{AssistenzaVista, ChiaveVista};
 
 const BG: Color32 = Color32::from_rgb(0xFF, 0xFF, 0xFF);
 const TEXT: Color32 = Color32::from_rgb(0x0D, 0x0D, 0x0D);
@@ -191,6 +191,13 @@ impl Live {
     }
 }
 
+/// Utente di Windows che usa la finestra, per il motivo di un blocco.
+pub fn chi() -> String {
+    std::env::var("USERNAME")
+        .or_else(|_| std::env::var("USER"))
+        .unwrap_or_default()
+}
+
 /// Secondi Unix.
 pub fn ora() -> u64 {
     std::time::SystemTime::now()
@@ -253,6 +260,7 @@ pub fn run(cfg_path: PathBuf) -> Result<(), String> {
                 madre_path: String::new(),
                 messaggio: String::new(),
                 conferma: None,
+                motivo: String::new(),
                 visto: Visto::default(),
             }))
         }),
@@ -316,6 +324,7 @@ struct ServerApp {
     madre_path: String,
     messaggio: String,
     conferma: Option<Conferma>,
+    motivo: String,
     visto: Visto,
 }
 
@@ -325,6 +334,8 @@ struct Visto {
     quando: Option<Instant>,
     cerca: String,
     righe: Vec<(String, String)>,
+    guasti: Vec<String>,
+    assistenze: Vec<AssistenzaVista>,
     chiavi: Vec<ChiaveVista>,
     registro: Vec<String>,
     errore: String,
@@ -341,9 +352,12 @@ impl Visto {
         self.quando = Some(Instant::now());
         self.cerca = cerca.to_owned();
         self.errore.clear();
-        self.righe = match live.chiedi(&Domanda::Stato) {
-            Ok(Risposta::Stato(r)) => r.into_iter().filter(|(k, _)| k != "errori").collect(),
-            Ok(_) => Vec::new(),
+        match live.chiedi(&Domanda::Stato) {
+            Ok(Risposta::Stato { righe, guasti }) => {
+                self.righe = righe;
+                self.guasti = guasti;
+            }
+            Ok(_) => {}
             Err(e) => {
                 *self = Self {
                     quando: self.quando,
@@ -353,7 +367,10 @@ impl Visto {
                 };
                 return;
             }
-        };
+        }
+        if let Ok(Risposta::Assistenze(a)) = live.chiedi(&Domanda::Assistenze) {
+            self.assistenze = a;
+        }
         if let Ok(Risposta::Elenco(c)) = live.chiedi(&Domanda::Elenco(cerca.to_owned())) {
             self.chiavi = c;
         }
@@ -473,37 +490,21 @@ impl eframe::App for ServerApp {
                         ui.label(RichText::new(msg).size(14.0).color(TEXT));
                     }
                 }
-                if let Phase::Ready { dati, .. } | Phase::Listening { dati, .. } = &phase {
-                    let accessori = std::fs::read_to_string(std::path::Path::new(dati).join("accessori.txt"))
-                        .unwrap_or_default();
-                    if accessori.contains("telefono=errore") {
-                        ui.add_space(8.0);
+                    if !self.visto.guasti.is_empty() {
+                        ui.add_space(12.0);
                         ui.label(
-                            RichText::new(
-                                "TERS Industry: la pagina del telefono non è partita. Il centralino resta acceso. / The phone page did not start. The server stays on.",
-                            )
-                            .size(14.0)
-                            .color(DANGER),
+                            RichText::new("Da sistemare")
+                                .size(16.0)
+                                .color(DANGER)
+                                .strong(),
                         );
-                    } else if accessori.contains("telefono=attivo") {
+                        for g in &self.visto.guasti {
+                            ui.label(RichText::new(g).size(14.0).color(DANGER));
+                        }
+                    } else if !rows.is_empty() {
                         ui.add_space(8.0);
-                        ui.label(
-                            RichText::new("Pagina del telefono: attiva")
-                                .size(14.0)
-                                .color(MUTED),
-                        );
+                        ui.label(RichText::new("Nessun guasto").size(14.0).color(OK));
                     }
-                }
-                if rows.iter().any(|(_, v)| v.contains("non scrivibile")) {
-                    ui.add_space(8.0);
-                    ui.label(
-                        RichText::new(
-                            "TERS Industry: disco non scrivibile. Nessuna nuova assistenza. Chiusure e blocchi restano. / Disk not writable. No new assistance. Close and block still work.",
-                        )
-                        .size(14.0)
-                        .color(DANGER),
-                    );
-                }
                 if !rows.is_empty() {
                     ui.add_space(16.0);
                     egui::Frame::NONE
@@ -536,6 +537,7 @@ impl eframe::App for ServerApp {
 enum Conferma {
     Sostituisci,
     Rimuovi { id: String, nome: String },
+    Blocca { id: String, nome: String },
 }
 
 fn campo(ui: &mut egui::Ui, nome: &str, aiuto: &str, testo: &mut String) {
@@ -552,6 +554,27 @@ fn campo(ui: &mut egui::Ui, nome: &str, aiuto: &str, testo: &mut String) {
 
 impl ServerApp {
     fn disegna_it(&mut self, ui: &mut egui::Ui) {
+        ui.label(
+            RichText::new("Assistenze aperte")
+                .size(16.0)
+                .color(TEXT)
+                .strong(),
+        );
+        if self.visto.assistenze.is_empty() {
+            ui.label(RichText::new("Nessuna").color(MUTED));
+        }
+        for a in &self.visto.assistenze {
+            ui.label(
+                RichText::new(format!("{} · {} · {}", a.macchina, a.cliente, a.tecnico))
+                    .color(TEXT),
+            );
+            ui.label(
+                RichText::new(format!("dal {}, {}", a.dal, a.stato))
+                    .size(13.0)
+                    .color(MUTED),
+            );
+        }
+        ui.add_space(16.0);
         ui.label(RichText::new("Chiavi").size(16.0).color(TEXT).strong());
         ui.add_space(6.0);
         egui::Grid::new("campi-chiavi")
@@ -607,6 +630,7 @@ impl ServerApp {
         for c in self.visto.chiavi.clone() {
             let (ruolo, nome, org, blocked, id) =
                 (c.ruolo, c.nome, c.organizzazione, c.bloccata, c.id);
+            let dettagli = format!("{} · {}", c.certificato, c.contatto);
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(format!("{ruolo} {nome} · {org}")).color(TEXT));
                 if id != nome {
@@ -617,8 +641,12 @@ impl ServerApp {
                     if ui.button("Sblocca").clicked() {
                         azione = Some(Domanda::Sblocca(id.clone()));
                     }
-                } else if ui.button("Blocca").clicked() {
-                    azione = Some(Domanda::Blocca(id.clone()));
+                } else if ui.button("Blocca…").clicked() {
+                    self.motivo.clear();
+                    self.conferma = Some(Conferma::Blocca {
+                        id: id.clone(),
+                        nome: nome.clone(),
+                    });
                 }
                 if ui.button("Rimuovi…").clicked() {
                     self.conferma = Some(Conferma::Rimuovi {
@@ -627,12 +655,29 @@ impl ServerApp {
                     });
                 }
             });
+            ui.label(RichText::new(dettagli).size(13.0).color(MUTED));
+            if !c.blocco.is_empty() {
+                ui.label(RichText::new(&c.blocco).size(13.0).color(DANGER));
+            }
+            ui.add_space(6.0);
         }
         if let Some(d) = azione {
             self.esegui(|live| live.azione(&d));
         }
         ui.add_space(12.0);
-        ui.label(RichText::new("Registro").size(16.0).color(TEXT).strong());
+        ui.label(
+            RichText::new("Ultimi eventi")
+                .size(16.0)
+                .color(TEXT)
+                .strong(),
+        );
+        ui.label(
+            RichText::new(
+                "Da quando il server è acceso. Tutti gli altri sono nel log giornaliero.",
+            )
+            .size(13.0)
+            .color(MUTED),
+        );
         for line in &self.visto.registro {
             ui.label(RichText::new(line).size(13.0).color(MUTED));
         }
@@ -651,9 +696,20 @@ impl ServerApp {
                 format!("Rimuovere {nome} ({id})? Le sue sessioni si chiudono. Per riusarla servirà la chiave madre."),
                 "Rimuovi",
             ),
+            Conferma::Blocca { id, nome } => (
+                format!("Bloccare {nome} ({id})? Le sue sessioni si chiudono subito. Si può sbloccare."),
+                "Blocca",
+            ),
         };
         ui.add_space(8.0);
         ui.label(RichText::new(testo).size(14.0).color(DANGER));
+        if matches!(c, Conferma::Blocca { .. }) {
+            egui::Grid::new("motivo-blocco")
+                .num_columns(2)
+                .show(ui, |ui| {
+                    campo(ui, "Motivo", "facoltativo, resta nel log", &mut self.motivo);
+                });
+        }
         ui.horizontal(|ui| {
             if ui.button("Annulla").clicked() {
                 self.conferma = None;
@@ -665,6 +721,14 @@ impl ServerApp {
                     Conferma::Sostituisci => self.aggiungi(true),
                     Conferma::Rimuovi { id, .. } => {
                         self.esegui(|live| live.azione(&Domanda::Rimuovi(id)));
+                    }
+                    Conferma::Blocca { id, .. } => {
+                        let d = Domanda::Blocca {
+                            id,
+                            motivo: self.motivo.clone(),
+                            autore: chi(),
+                        };
+                        self.esegui(|live| live.azione(&d));
                     }
                 }
             }
@@ -701,6 +765,7 @@ mod tests {
             dati: dir.join("dati"),
             abbandono_secs: 1,
             profilo: "laboratorio".into(),
+            per_sede: 256,
         };
         let err = rifiuta_creazione_ca(&cfg).unwrap_err();
         assert!(err.contains("TERS Industry"), "{err}");

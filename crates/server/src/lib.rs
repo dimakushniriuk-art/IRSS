@@ -13,6 +13,7 @@ pub mod collegamento;
 pub mod giorno;
 pub mod it;
 pub mod party;
+pub mod stato;
 pub mod store;
 pub mod web;
 
@@ -215,21 +216,6 @@ pub(crate) struct Request {
 /// Risposta quando un nome non basta a indicare una persona sola.
 const OMONIMI: &str = "TERS Industry: più persone hanno questo nome. Indica l'identificativo stabile. / TERS Industry: several people share this name. Use the stable identifier.";
 
-/// Una chiave nell'elenco per l'IT.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct ChiaveVista {
-    /// macchina, master o tecnico.
-    pub ruolo: String,
-    /// Identificativo stabile: quello da usare per bloccare o togliere.
-    pub id: String,
-    /// Nome mostrato.
-    pub nome: String,
-    /// Cliente o azienda.
-    pub organizzazione: String,
-    /// Bloccata su questo server.
-    pub bloccata: bool,
-}
-
 fn seriale_da_hex(s: &str) -> Option<[u8; 16]> {
     if s.len() != 32 || !s.is_ascii() {
         return None;
@@ -270,7 +256,7 @@ pub struct Broker {
     /// Archivio SQLite, se il centralino ha una cartella dati.
     store: Option<store::Store>,
     /// Soggetti bloccati (macchina o tecnico).
-    pub(crate) blocks: HashMap<String, String>,
+    pub(crate) blocks: HashMap<String, stato::Blocco>,
     /// Chiavi tolte: ruolo e persona, con il momento. Un certificato nato prima
     /// non vale più, salvo riammissione.
     pub(crate) tagli: HashMap<String, u64>,
@@ -309,6 +295,15 @@ pub struct Broker {
     pub(crate) connects: HashMap<Id, collegamento::LiveConnect>,
     /// Manutenzione: niente nuove richieste. Chiusure e blocchi restano.
     manutenzione: bool,
+    /// Lavori periodici: ultimo tentativo, ultimo riuscito, errore.
+    lavori: std::collections::BTreeMap<&'static str, stato::Lavoro>,
+    /// Righe sulla rete, dal relay.
+    rete: Vec<(String, String)>,
+    spazio: Option<stato::Spazio>,
+    disco_pieno: bool,
+    /// Ultimo contatto per ruolo e persona, da quando il server è acceso.
+    visti: HashMap<String, u64>,
+    avviato: u64,
 }
 
 /// Sessione accettata: chi poteva consegnarne il registro (per 7 giorni).
@@ -365,6 +360,12 @@ impl Broker {
             store: None,
             blocks: HashMap::new(),
             tagli: HashMap::new(),
+            lavori: Default::default(),
+            rete: Vec::new(),
+            spazio: None,
+            disco_pieno: false,
+            visti: HashMap::new(),
+            avviato: 0,
             riammessi: HashMap::new(),
             rooms: HashMap::new(),
             updates_dir: None,
@@ -396,7 +397,7 @@ impl Broker {
 
     /// Vero se registro e archivio si possono scrivere.
     pub fn disco_ok(&self) -> bool {
-        self.audit_ok && self.store_ok
+        self.audit_ok && self.store_ok && !self.disco_pieno
     }
 
     /// Segna il disco come non scrivibile. Solo per le prove.
@@ -575,6 +576,7 @@ impl Broker {
         store.migrate_legacy(dir, now)?;
         let mut b = Broker::new(anchor, crl.clone());
         b._lock = Some(lock);
+        b.avviato = now;
         let (audit, torn) = AuditLog::open(&dir.join("registro.log"))?;
         b.audit = audit;
         let seals = dir.join("registro.firme");
@@ -618,7 +620,9 @@ impl Broker {
         b.load_masters(dir)?;
         b.rebuild_rooms();
         b.persist()?;
-        b.backup(now)?;
+        let esito = b.backup(now).map(|_| ());
+        b.esito(stato::COPIA, now, esito.clone());
+        esito?;
         b.record(now, "centralino avviato");
         b.persist()?;
         Ok(b)
@@ -654,6 +658,15 @@ impl Broker {
         Ok(())
     }
 
+    /// Salva solo il battito di una sessione: non riscrive tutto l'archivio.
+    fn persist_battito(&mut self, session: &Id) {
+        if let (Some(store), Some(r)) = (self.store.as_ref(), self.requests.get(session))
+            && store.battito(session, r).is_err()
+        {
+            self.persist_or_flag();
+        }
+    }
+
     pub(crate) fn persist_or_flag(&mut self) {
         if self.persist().is_err() {
             self.store_ok = false;
@@ -671,12 +684,30 @@ impl Broker {
     /// Blocca una macchina o un tecnico: niente login né nuove sessioni.
     /// Le sessioni già aperte di quel soggetto si chiudono.
     pub fn block(&mut self, subject: &str, reason: &str, now: u64) -> Result<(), String> {
+        self.block_da(subject, reason, "", now)
+    }
+
+    /// Come [`Self::block`], con il nome di chi lo fa.
+    pub fn block_da(
+        &mut self,
+        subject: &str,
+        reason: &str,
+        autore: &str,
+        now: u64,
+    ) -> Result<(), String> {
         let ids = self.person_ids_named(subject);
         if ids.len() > 1 {
             return Err(OMONIMI.into());
         }
         let key = ids.first().cloned().unwrap_or_else(|| subject.to_owned());
-        self.blocks.insert(key, reason.to_owned());
+        let prima = self.blocks.get(&key);
+        let blocco = stato::Blocco {
+            motivo: reason.to_owned(),
+            autore: autore.to_owned(),
+            da: prima.map_or(Some(now), |b| b.da),
+            cambiato: prima.map(|_| now),
+        };
+        self.blocks.insert(key, blocco);
         self.record(now, format!("blocco: {subject} ({reason})"));
         let nomi = self.nomi_di(subject);
         for r in self.requests.values_mut() {
@@ -974,6 +1005,16 @@ impl Broker {
         }
     }
 
+    /// Come [`Self::update_revocations`], ma dice se l'elenco è stato rifiutato.
+    pub fn carica_revoche(&mut self, crl: RevocationList, now: u64) -> Result<(), String> {
+        self.update_revocations(crl, now);
+        if self.crl_refused.is_some() {
+            Err("l'elenco nuovo è rifiutato, resta in uso quello di prima".into())
+        } else {
+            Ok(())
+        }
+    }
+
     /// Elenco in uso se la firma è della CA, anche quando è scaduto.
     fn authentic_crl(&self, now: u64) -> Option<ters_industry_proto::RevocationBody> {
         match self.verify_crl(&self.crl, now) {
@@ -1058,6 +1099,7 @@ impl Broker {
                 BrokerError::Blocked,
             );
         }
+        self.visti.insert(Self::identita(&body), now);
         let token = random_nonce()?;
         let (who, machine_id) = match kind {
             CertKind::Technician => {
@@ -1646,6 +1688,7 @@ impl Broker {
             login.expires = login.expires.max(now + TECH_SESSION_TTL);
         }
         self.recheck(&who, now)?;
+        self.visti.insert(Self::identita(&who), now);
         let revoked_serials = self.verify_crl(&self.crl, now)?.revoked;
         let blocked = self.requests.get(session).is_some_and(|r| {
             self.blocks.contains_key(&r.machine) || self.blocks.contains_key(&r.view.technician)
@@ -1691,8 +1734,10 @@ impl Broker {
             self.persist_or_flag();
             return Ok((false, why.into()));
         }
-        if save || !self.store_ok {
+        if !self.store_ok {
             self.persist_or_flag();
+        } else if save {
+            self.persist_battito(session);
         }
         Ok((true, String::new()))
     }
@@ -2216,8 +2261,18 @@ impl Broker {
             if let Some(rest) = e.what.strip_prefix("blocco: ") {
                 let subject = rest.split(" (").next().unwrap_or("").trim();
                 if !subject.is_empty() {
-                    self.blocks
-                        .insert(subject.to_string(), "riallineato dal registro".into());
+                    let motivo = rest
+                        .split_once(" (")
+                        .map_or("", |(_, m)| m.trim_end_matches(')'));
+                    self.blocks.insert(
+                        subject.to_string(),
+                        stato::Blocco {
+                            motivo: motivo.to_owned(),
+                            autore: String::new(),
+                            da: Some(e.at),
+                            cambiato: None,
+                        },
+                    );
                 }
             } else if let Some(subject) = e.what.strip_prefix("sblocco: ") {
                 self.togli_blocco(subject.trim());
@@ -2479,33 +2534,12 @@ impl Broker {
         self.persist()
     }
 
-    /// Chiavi conosciute: ruolo, identificativo, nome, organizzazione, bloccata.
-    pub fn chiavi_view(&self) -> Vec<ChiaveVista> {
-        let mut v: Vec<_> = self
-            .corpi()
-            .map(|b| ChiaveVista {
-                ruolo: match b.kind {
-                    CertKind::Machine => "macchina",
-                    CertKind::Master => "master",
-                    CertKind::Technician | CertKind::Administrator => "tecnico",
-                }
-                .into(),
-                bloccata: self.blocks.contains_key(&b.person_id) || self.blocked(&b.subject),
-                id: Self::chiave_mappa(&b),
-                nome: b.subject,
-                organizzazione: b.organization,
-            })
-            .collect();
-        v.sort_by(|a, b| (&a.ruolo, &a.nome, &a.id).cmp(&(&b.ruolo, &b.nome, &b.id)));
-        v
-    }
-
     /// Soggetti bloccati.
     pub fn blocks_view(&self) -> Vec<(String, String)> {
         let mut v: Vec<_> = self
             .blocks
             .iter()
-            .map(|(s, r)| (s.clone(), r.clone()))
+            .map(|(s, r)| (s.clone(), r.motivo.clone()))
             .collect();
         v.sort_by(|a, b| a.0.cmp(&b.0));
         v
@@ -2514,36 +2548,6 @@ impl Broker {
     /// Seriali revocati nell'elenco attuale (solo dopo verifica).
     pub fn revocations_view(&self, now: u64) -> Result<Vec<[u8; 16]>, BrokerError> {
         Ok(self.verify_crl(&self.crl, now)?.revoked)
-    }
-
-    /// Indice dei registri di sessione conservati: solo metadati, mai il contenuto.
-    pub fn session_logs_index(&self) -> Vec<(String, String, String)> {
-        let Some(dir) = &self.logs_dir else {
-            return Vec::new();
-        };
-        let Ok(rd) = std::fs::read_dir(dir) else {
-            return Vec::new();
-        };
-        let mut v = Vec::new();
-        for e in rd.flatten() {
-            let name = e.file_name();
-            let Some(name) = name.to_str() else {
-                continue;
-            };
-            if !name.ends_with(".terslog") {
-                continue;
-            }
-            let Ok(bytes) = std::fs::read(e.path()) else {
-                continue;
-            };
-            v.push((
-                name.to_owned(),
-                hex(&ters_industry_core_crypto::sha256(&bytes)),
-                format!("{} byte", bytes.len()),
-            ));
-        }
-        v.sort();
-        v
     }
 
     fn master_dir(&self) -> Option<std::path::PathBuf> {
@@ -2606,57 +2610,22 @@ impl Broker {
         Ok(())
     }
 
-    /// Salute interna del centralino (il relay si aggiunge fuori).
-    pub fn health_view(&self, now: u64) -> Vec<(String, String)> {
-        let crl = match self.verify_crl(&self.crl, now) {
-            Ok(b) => format!(
-                "valido, {} revoche, scade il {}",
-                b.revoked.len(),
-                giorno::data_ora(b.next_update)
-            ),
-            Err(e) => format!("non valido: {e}"),
-        };
-        vec![
-            (
-                "registro".into(),
-                if self.audit_ok {
-                    "scrivibile".into()
-                } else {
-                    "non scrivibile: nessuna nuova sessione".into()
-                },
-            ),
-            (
-                "archivio".into(),
-                if self.store_ok {
-                    "scrivibile".into()
-                } else {
-                    "non scrivibile: nessuna nuova sessione".into()
-                },
-            ),
-            ("elenco di revoca".into(), crl),
-            ("macchine".into(), self.machines.len().to_string()),
-            ("tecnici".into(), self.technicians.len().to_string()),
-            (
-                "sessioni aperte".into(),
-                self.sessions_view().len().to_string(),
-            ),
-            ("codici usati".into(), self.nonces.len().to_string()),
-            ("blocchi".into(), self.blocks.len().to_string()),
-            (
-                "errori".into(),
-                self.log
-                    .iter()
-                    .rev()
-                    .find(|e| e.what.starts_with("RIFIUTO"))
-                    .map(|e| e.what.clone())
-                    .unwrap_or_else(|| "nessuno".into()),
-            ),
-        ]
-    }
-
     /// Cartella dei dati, se il centralino ha un archivio.
     pub fn logs_dir(&self) -> Option<&Path> {
         self.logs_dir.as_deref()
+    }
+
+    /// Cartella dati, se c'è un archivio.
+    pub fn cartella_dati(&self) -> Option<std::path::PathBuf> {
+        self.logs_dir
+            .as_ref()
+            .and_then(|p| p.parent())
+            .map(Path::to_path_buf)
+    }
+
+    /// Fin dove è scritto il registro: serve a firmarlo senza fermare il server.
+    pub fn punto_registro(&self) -> audit::Punto {
+        self.audit.punto()
     }
 
     /// Firma periodica della catena, se il registro è su disco.
@@ -2665,14 +2634,20 @@ impl Broker {
         key: &dyn ters_industry_core_crypto::Signer,
         now: u64,
     ) -> Result<(), String> {
-        let Some(dir) = self.logs_dir.as_ref().and_then(|p| p.parent()) else {
+        let Some(dir) = self.cartella_dati() else {
             return Ok(());
         };
-        let log_path = dir.join("registro.log");
-        let seals_path = dir.join("registro.firme");
-        audit::seal(&log_path, &seals_path, key, now)?;
-        self.record(now, "firma periodica del registro");
-        Ok(())
+        let esito = audit::seal(&dir, &self.punto_registro(), key, now);
+        self.firmato(now, esito.map(|_| ()))
+    }
+
+    /// Registra l'esito di una firma fatta fuori dal centralino.
+    pub fn firmato(&mut self, now: u64, esito: Result<(), String>) -> Result<(), String> {
+        if esito.is_ok() {
+            self.record(now, "firma periodica del registro");
+        }
+        self.esito(stato::FIRMA, now, esito.clone());
+        esito
     }
 }
 

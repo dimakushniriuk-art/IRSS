@@ -58,10 +58,9 @@ fn carico_solo_file_firmati() {
 fn console_non_espone_il_contenuto_dei_registri() {
     let ca = SoftKey::generate().unwrap();
     let broker = Broker::new(TrustAnchor::new(Env::Dev, &ca.public_key()), crl(&ca));
-    assert!(broker.session_logs_index().is_empty());
     let health = broker.health_view(NOW);
     assert!(health.iter().any(|(k, _)| k == "registro"));
-    assert!(health.iter().any(|(k, _)| k == "errori"));
+    assert!(health.iter().any(|(k, _)| k == "posti occupati"));
 }
 
 #[test]

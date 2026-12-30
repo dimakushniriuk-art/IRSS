@@ -395,6 +395,7 @@ async fn relay_limita_le_connessioni_per_indirizzo() {
         });
     let addr = r.local_addr().unwrap();
     let cert = r.certificate_der();
+    let salute = r.health();
     tokio::spawn(r.serve(Arc::new(OpenRelay)));
     let c = RelayClient::new(addr, &cert).unwrap();
     let mut aperte = Vec::new();
@@ -404,6 +405,9 @@ async fn relay_limita_le_connessioni_per_indirizzo() {
     // La quarta dallo stesso indirizzo viene rifiutata.
     let quarta = tokio::time::timeout(Duration::from_secs(5), c.api()).await;
     assert!(matches!(quarta, Ok(Err(_)) | Err(_)), "quarta accettata");
+    let s = salute.stato();
+    assert!(s.rifiuti[1] > 0 && s.recenti[1] > 0, "{s:?}");
+    assert_eq!((s.rifiuti[0], s.rifiuti[2]), (0, 0), "{s:?}");
     // Chiusa una, il posto si libera.
     drop(aperte.pop());
     tokio::time::sleep(Duration::from_millis(500)).await;
