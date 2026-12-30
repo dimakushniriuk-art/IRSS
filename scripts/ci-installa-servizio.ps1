@@ -64,10 +64,27 @@ function ProvaAvvio {
         Start-Sleep -Milliseconds 250
     }
     Start-Sleep -Seconds 3
-    # Senza centralino la rete resta accesa e riprova: vuol dire che ha letto tutto.
     $motivo = Join-Path $env:ProgramData "TERS Industry\rete\ultimo-errore.txt"
     if (Test-Path $motivo) { Write-Host "Ultimo errore della rete: $(Get-Content $motivo -Raw -Encoding UTF8)" }
-    if ((Get-Service ters-industry-rete).Status -ne "Running") { throw "la rete si e' spenta da sola" }
+    # Senza centralino la rete resta accesa e riprova: vuol dire che ha letto tutto.
+    if ((Get-Service ters-industry-rete).Status -ne "Running") {
+        sc.exe queryex ters-industry-rete | Out-Host
+        sc.exe qc ters-industry-rete | Out-Host
+        Get-Content (Join-Path $dest "ters-industry-rete.cfg") | Out-Host
+        icacls (Join-Path $dest "ters-industry-rete.exe") | Out-Host
+        icacls (Join-Path $env:ProgramData "TERS Industry\rete") | Out-Host
+        Get-ChildItem (Join-Path $env:ProgramData "TERS Industry\rete") -Recurse | Out-Host
+        Get-WinEvent -FilterHashtable @{ LogName = "System", "Application"; StartTime = (Get-Date).AddMinutes(-3) } -ErrorAction SilentlyContinue |
+            Where-Object { $_.Message -match "ters|TERS" } | Select-Object -First 12 | Format-List TimeCreated, ProviderName, Id, Message | Out-Host
+        # Fuori dal servizio l'errore si legge sul terminale.
+        $j = Start-Job { param($d) & "$d\ters-industry-rete.exe" collega --config "$d\ters-industry-rete.cfg" 2>&1 } -ArgumentList $dest
+        Wait-Job $j -Timeout 15 | Out-Null
+        Receive-Job $j | Out-String | Write-Host
+        sc.exe start ters-industry-rete | Out-Host
+        Start-Sleep -Seconds 5
+        sc.exe queryex ters-industry-rete | Out-Host
+        throw "la rete si e' spenta da sola"
+    }
     if (-not (Test-Path "\\.\pipe\TERS-Industry-chat")) { throw "manca il tubo del programma del cliente" }
 }
 
