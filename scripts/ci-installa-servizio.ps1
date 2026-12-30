@@ -65,6 +65,8 @@ function ProvaAvvio {
     }
     Start-Sleep -Seconds 3
     # Senza centralino la rete resta accesa e riprova: vuol dire che ha letto tutto.
+    $motivo = Join-Path $env:ProgramData "TERS Industry\rete\ultimo-errore.txt"
+    if (Test-Path $motivo) { Write-Host "Ultimo errore della rete: $(Get-Content $motivo -Raw -Encoding UTF8)" }
     if ((Get-Service ters-industry-rete).Status -ne "Running") { throw "la rete si e' spenta da sola" }
     if (-not (Test-Path "\\.\pipe\TERS-Industry-chat")) { throw "manca il tubo del programma del cliente" }
 }

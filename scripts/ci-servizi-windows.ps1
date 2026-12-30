@@ -220,6 +220,9 @@ try {
     foreach ($nome in @("broker-pronto", "rete-riavviata", "codice-visto", "consent-atteso", "clic-fatto", "chiave-tolta", "rete-spenta")) {
         Remove-Item (Join-Path $scambio $nome) -Force -ErrorAction SilentlyContinue
     }
+    # Compilato prima: il tempo d'attesa qui sotto e' per la prova, non per cargo.
+    cargo test --locked -p ters-industry-rete --features sim-usb --test ci_percorso --no-run
+    if ((Codice-Nativo) -ne 0) { throw "compilazione del percorso" }
     $env:TERS_CI_PERCORSO = "1"
     $percorsoLog = Join-Path $scambio "percorso.txt"
     $percorso = Start-Process -FilePath "cargo" -ArgumentList @("test", "--locked", "-p", "ters-industry-rete", "--features", "sim-usb", "--test", "ci_percorso", "--", "--nocapture") -PassThru -NoNewWindow -RedirectStandardOutput $percorsoLog -RedirectStandardError (Join-Path $scambio "percorso-err.txt")

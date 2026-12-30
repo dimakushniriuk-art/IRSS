@@ -258,7 +258,8 @@ fn apri_macchina(usb: &Path, net: &Net) -> Result<Macchina, String> {
         }
         local_body.subject
     };
-    let install = InstallIdentity::di_questo_pc(usb).map_err(|e| e.to_string())?;
+    let install = InstallIdentity::in_cartella(usb, &cartella_macchina())
+        .map_err(|e| format!("identità di questo PC: {e}"))?;
     Ok(Macchina {
         key,
         cert,

@@ -48,10 +48,6 @@ impl InstallIdentity {
     /// spostare la chiave su un altro PC vuol dire un PC nuovo da approvare.
     /// Una chiavetta di laboratorio che ha già la sua identità la conserva.
     pub fn di_questo_pc(usb_root: &Path) -> Result<Self, HwKeyError> {
-        let laboratorio = Self::sim_dir(usb_root);
-        if laboratorio.join(ID_FILE).is_file() {
-            return Self::load_or_create(&laboratorio);
-        }
         let base = if cfg!(windows) {
             std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
         } else {
@@ -60,7 +56,17 @@ impl InstallIdentity {
                 .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
         }
         .ok_or_else(|| HwKeyError::Corrupt("manca la cartella dell'utente".into()))?;
-        Self::load_or_create(&base.join("TERS-Industry").join("installazione"))
+        Self::in_cartella(usb_root, &base.join("TERS-Industry"))
+    }
+
+    /// Come [`Self::di_questo_pc`], in una cartella scelta da chi chiama. Il
+    /// servizio di rete non ha un profilo utente: usa la sua cartella dati.
+    pub fn in_cartella(usb_root: &Path, base: &Path) -> Result<Self, HwKeyError> {
+        let laboratorio = Self::sim_dir(usb_root);
+        if laboratorio.join(ID_FILE).is_file() {
+            return Self::load_or_create(&laboratorio);
+        }
+        Self::load_or_create(&base.join("installazione"))
     }
 
     /// Percorso della cartella usata dalla simulazione.

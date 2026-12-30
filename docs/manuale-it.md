@@ -67,6 +67,7 @@ dopo un riavvio. Se serve, dalla chiavetta del cliente:
 
 - Programmi in `C:\Program Files\TERS Industry`, dati del servizio in `C:\ProgramData\TERS Industry`. Gli utenti
   non possono scriverci.
+- Se l’assistenza non parte, il motivo è in `C:\ProgramData\TERS Industry\rete\ultimo-errore.txt`.
 - A riposo il servizio non usa la rete. La parte che si collega parte solo quando si apre il programma con la
   chiavetta inserita.
 - L’installazione permette al servizio di mandare Ctrl+Alt+Canc (`SoftwareSASGeneration`); togliendolo torna il

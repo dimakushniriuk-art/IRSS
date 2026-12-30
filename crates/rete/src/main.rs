@@ -193,6 +193,13 @@ mod windows_run {
         }
     }
 
+    /// Ultimo motivo per cui la rete si è chiusa, per l'IT. Niente codici né chiavi.
+    fn annota(motivo: &str) {
+        let dir =
+            ters_industry_sessione_nt::dati_rete(&ters_industry_sessione_nt::base_programdata());
+        let _ = std::fs::write(dir.join("ultimo-errore.txt"), format!("{motivo}\r\n"));
+    }
+
     fn servizio_main(_args: Vec<OsString>) {
         let _ = esegui();
     }
@@ -240,13 +247,14 @@ mod windows_run {
                 Ok(c) => c,
                 Err(e) => {
                     schermo.finisci();
+                    annota(&e);
                     ponte.fine(&e);
                     fili.finisci();
                     return;
                 }
             };
             if let Ok(rt) = tokio::runtime::Runtime::new() {
-                let _ = rt.block_on(ters_industry_rete::attendi_e_collega(
+                let esito = rt.block_on(ters_industry_rete::attendi_e_collega(
                     &cfg,
                     &stop_t,
                     ters_industry_rete::Collegamenti {
@@ -259,6 +267,9 @@ mod windows_run {
                         },
                     },
                 ));
+                if let Err(e) = esito {
+                    annota(&e);
+                }
             }
             fili.finisci();
         });

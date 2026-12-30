@@ -60,7 +60,7 @@ La chiave simulata è un file copiabile. Le finestre e i comandi attuali non chi
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `f9cb301359ea436c5d29932a75548bb87d9cd82dd8390a10101a88a78d0c0b1f`
+- Impronta dei sorgenti: `c5a9e016c0a6aa5397697f141dfb8068bb1dd77acc6a9610c28cbc161148e7b6`
 - Sorgenti: `crates/ca-tool`, `crates/hwkey-client`, `crates/hwkey-tech`, `crates/core-crypto`, `crates/proto`
 - Programmi: `ters-industry-ca-tool`
 
