@@ -17,11 +17,12 @@ Commands:
   install
       install as LocalSystem, automatic, no network. Requires administrator.
       Refuses if the executable is not in Program Files, or if the file or
-      folder is writable by normal users. Not used by the test package.
+      folder is writable by normal users.
   remove
       stop and delete the service. Requires administrator.
-  consenti --nome NAME
-      show the high-integrity Allow window. Started by the service.
+  consenti [--solo-vista] --nome NAME
+      show the high-integrity Allow window: allow all, view only, deny. With
+      --solo-vista the technician asked only to view. Started by the service.
 ";
 
 fn main() -> ExitCode {

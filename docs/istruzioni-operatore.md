@@ -18,7 +18,8 @@ TERS Industry **non** sostituisce il pulsante di emergenza della macchina. In ca
 2. Inserisci la chiavetta e apri TERS Industry.
 3. Detta al telefono il **codice** al tecnico che conosci. Vale un’ora e una volta sola.
 4. Quando compare la richiesta, leggi **nome e azienda** del tecnico.
-   - Li riconosci: premi **Consenti accesso completo**, oppure **Parziale** se deve solo guardare.
+   - Li riconosci: premi **Consenti accesso completo**, oppure **Parziale** (o **Solo vedere**)
+     se deve solo guardare.
    - Non li riconosci: premi **Rifiuta**.
 5. Resta davanti alla macchina finché l’assistenza non è finita.
 

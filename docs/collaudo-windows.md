@@ -48,11 +48,16 @@ non vede più lo schermo, il suo mouse non muove più nulla e per rientrare serv
 
 ## 3. Finestre di amministratore
 
-Serve il servizio di Windows, che il pacchetto di prova **non installa ancora**. Salta questa parte finché
-non te lo dico io. Dopo l’installazione:
+Serve il servizio di Windows sul PC del cliente. Fai prima le parti 1 e 2 senza servizio, poi installalo e
+**rifai 1.1, 1.2, 1.3, 1.6 e 2.4**: con il servizio passano da un’altra strada.
 
 | Prova | Che cosa fare | Che cosa deve succedere | Se non succede |
 |---|---|---|---|
+| [ ] 3.0 | Sulla chiavetta del cliente avvia `TERS Industry\INSTALLA-SERVIZIO.bat` e accetta la richiesta di Windows | Dice «servizio installato». Sul desktop compare **TERS Industry** con l’icona blu | Foto della finestra nera |
+| [ ] 3.0b | Apri TERS Industry dal desktop con la chiavetta inserita. La prima volta mostra un codice del PC: approvalo nella finestra del server | Compare il codice di assistenza | Scrivi che cosa dice la finestra |
+| [ ] 3.0c | Il tecnico si collega | Compare una finestra di Windows con **Consenti tutto**, **Solo vedere**, **Rifiuta**. Prova prima **Solo vedere**: il tecnico vede e non comanda nulla | Annota che cosa passa |
+| [ ] 3.0d | Rifai con **Consenti tutto**, poi chat, un file per verso, REC e un secondo tecnico | Tutto come senza servizio | Scrivi che cosa manca |
+| [ ] 3.0e | Chiudi il programma del cliente con la X durante l’assistenza | L’assistenza finisce entro 15 secondi | Usa uno stop e scrivimi |
 | [ ] 3.1 | Il tecnico apre un programma che chiede i permessi di amministratore | Il tecnico vede la richiesta e può usare il mouse | Schermo nero o fermo: annota per quanti secondi |
 | [ ] 3.2 | In quella finestra il tecnico prova a scrivere | **Nessun tasto passa.** La password la scrivi tu | Fermati e scrivimi subito |
 | [ ] 3.3 | Blocca Windows con Win + L; il tecnico preme il pulsante Ctrl+Alt+Canc | Compare la schermata di accesso e il tecnico la vede | Copia il messaggio che legge il tecnico |
@@ -60,14 +65,21 @@ non te lo dico io. Dopo l’installazione:
 
 ## 4. Riavvio
 
-Serve il servizio, come la parte 3.
+Serve il servizio, come la parte 3. Dopo il riavvio entra in Windows: il programma del cliente si apre da solo
+e mostra un codice nuovo da dare allo stesso tecnico.
 
 | Prova | Che cosa fare | Che cosa deve succedere | Se non succede |
 |---|---|---|---|
-| [ ] 4.1 | Il tecnico preme **Riavvia**; lascia la chiavetta inserita | Entro 10 minuti lo stesso tecnico rientra **una volta**, senza un nuovo Consenti | Annota dove si ferma |
+| [ ] 4.1 | Il tecnico preme **Riavvia**; lascia la chiavetta inserita | Entro 10 minuti lo stesso tecnico rientra **una volta** con il codice nuovo, senza un nuovo Consenti | Annota dove si ferma |
 | [ ] 4.2 | Rifai, ma dopo il riavvio usa subito uno stop della parte 1 | Il tecnico **non** rientra più da solo | Fermati e scrivimi subito |
 | [ ] 4.3 | Rifai, ma togli la chiavetta durante il riavvio | Il tecnico non rientra | Come 4.2 |
 | [ ] 4.4 | Rifai, e aspetta più di 10 minuti con il PC spento | Serve un nuovo Consenti | Annota che cosa succede |
+
+### Togliere il servizio
+
+| Prova | Che cosa fare | Che cosa deve succedere | Se non succede |
+|---|---|---|---|
+| [ ] 4.5 | Alla fine avvia `TERS Industry\TOGLI-SERVIZIO.bat` dalla chiavetta | Dice che servizio e programma sono tolti; l’icona sparisce dal desktop, i rapporti restano | Foto della finestra |
 
 ## 5. Rete
 

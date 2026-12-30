@@ -26,5 +26,6 @@ simulate. Quelle con «PC» vanno ripetute da Dima: vedi [collaudo-windows.md](c
 | A19 | Ogni stop chiude davvero: Termina, tasti, chiave tolta, blocco dal server | `stop_con_coda_piena_chiude_senza_il_messaggio_end`, `combinazione_tenuta_due_secondi_ferma`, `chiave_tolta_durante_la_sessione_chiude_entro_un_secondo`, `chiave_tolta_chiude_anche_gli_invitati_e_con_la_rete_ferma`, `blocco_chiude_le_sessioni_aperte`, `ogni_stop_porta_a_inerte` | cliente, server, servizio; PC |
 | A20 | Uno stop vale anche per un sì in arrivo e per la ripresa dopo il riavvio | `un_si_nato_prima_dello_stop_non_vale`, `stop_e_tempo_tolgono_il_biglietto` | servizio |
 | A21 | Una chiave funziona solo sui PC approvati | `un_pc_nuovo_lavora_solo_dopo_la_chiave_madre`, `approvazione_e_rimozione_restano_dopo_il_riavvio` | server |
+| A22 | Con il servizio di Windows l’assistenza è la stessa e il cliente può concedere solo di vedere | `assistenza_intera_col_servizio`, `solo_vedere_e_programma_chiuso`, `rifiuto_codice_nuovo_e_annulla`, `chiave_tolta_chiude_col_servizio` | cliente, servizio; PC |
 
 `scripts/accettazione.py` controlla a ogni invio che le prove elencate qui esistano ancora.

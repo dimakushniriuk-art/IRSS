@@ -208,6 +208,14 @@ async fn tubo_vero(ponte: &Ponte) -> Option<(Linea, JoinHandle<()>)> {
     if std::env::var("TERS_CI_TUBI").ok().as_deref() != Some("1") {
         return None;
     }
+    // Il tubo ha un nome solo: i fili della prova di prima devono essere usciti.
+    static PRIMA: Mutex<Option<std::thread::JoinHandle<()>>> = Mutex::new(None);
+    let prima = PRIMA.lock().unwrap().take();
+    if let Some(p) = prima {
+        tokio::task::spawn_blocking(move || p.join().unwrap())
+            .await
+            .unwrap();
+    }
     let schermo = Schermo::default();
     let fili = ters_industry_rete::avvia_fili(ponte.clone(), schermo.clone());
     // L'aiuto di questa prova resta in memoria.
@@ -222,7 +230,7 @@ async fn tubo_vero(ponte: &Ponte) -> Option<(Linea, JoinHandle<()>)> {
     impl Drop for Chiude {
         fn drop(&mut self) {
             if let Some(f) = self.0.take() {
-                std::thread::spawn(move || f.finisci());
+                *PRIMA.lock().unwrap() = Some(std::thread::spawn(move || f.finisci()));
             }
         }
     }

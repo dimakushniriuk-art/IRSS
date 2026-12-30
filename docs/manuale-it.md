@@ -54,6 +54,26 @@ Per gestirlo: apri `ters-industry-server.exe` come amministratore. Da riga di co
 | `ters-industry-server it registro` | ultime operazioni |
 | `ters-industry-server --help` | tutti i comandi |
 
+## Il servizio sul PC del cliente (facoltativo)
+
+Senza servizio il tecnico non può usare le finestre di amministratore né la schermata di accesso, e non rientra
+dopo un riavvio. Se serve, dalla chiavetta del cliente:
+
+| Lavoro | Come |
+|---|---|
+| Installare o aggiornare | `TERS Industry\INSTALLA-SERVIZIO.bat`, con un amministratore |
+| Togliere | `TERS Industry\TOGLI-SERVIZIO.bat` |
+| Approvare | il servizio ha un’identità sua: alla prima apertura il PC mostra un codice nuovo da approvare |
+
+- Programmi in `C:\Program Files\TERS Industry`, dati del servizio in `C:\ProgramData\TERS Industry`. Gli utenti
+  non possono scriverci.
+- A riposo il servizio non usa la rete. La parte che si collega parte solo quando si apre il programma con la
+  chiavetta inserita.
+- L’installazione permette al servizio di mandare Ctrl+Alt+Canc (`SoftwareSASGeneration`); togliendolo torna il
+  valore di prima.
+- Il tempo della finestra Consenti è 120 secondi. Si cambia con `consenti-secs = 30…600` in
+  `ters-industry-servizio.cfg`; gli aggiornamenti lo lasciano com’è.
+
 ## Lavori di tutti i giorni
 
 | Lavoro | Come |

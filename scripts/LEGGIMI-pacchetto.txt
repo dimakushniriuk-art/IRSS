@@ -50,8 +50,13 @@ Chat: ciascuno sceglie la lingua nel menu Lingua. Il tecnico traduce in locale
 solo se la cartella modelli-traduzione e' presente. Senza modelli il programma
 si avvia, mostra il messaggio originale e dice che la traduzione non e' installata.
 
-Il pacchetto contiene anche ters-industry-servizio.exe, ters-industry-rete.exe e ters-industry-aiuto.exe.
-Questo pacchetto di prova non installa i servizi da solo.
+Servizio sul PC del cliente (facoltativo):
+serve se il tecnico deve usare le finestre di amministratore o rientrare dopo un riavvio.
+Sulla chiavetta del cliente avvia TERS Industry\INSTALLA-SERVIZIO.bat e accetta
+la richiesta di Windows. Poi apri TERS Industry dal desktop, con la chiavetta inserita.
+La prima volta il PC mostra di nuovo un codice da approvare nella finestra del server.
+Alla richiesta del tecnico compare una finestra di Windows: Consenti tutto, Solo vedere, Rifiuta.
+Lo stesso file aggiorna il servizio. Per toglierlo: TERS Industry\TOGLI-SERVIZIO.bat.
 
 Server sempre acceso (solo per l'IT, facoltativo):
 installa-server.ps1 installa il server come servizio di Windows. Va avviato da
