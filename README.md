@@ -27,7 +27,11 @@ La macchina non ha porte in ascolto verso l'esterno: si collega lei al server. I
 | [Registro delle decisioni](docs/decisioni.md) | Ogni scelta con il suo perché |
 | [Lavoro da Claude Code e da Cursor](docs/lavoro-condiviso.md) | Regole per lavorare con i due strumenti |
 | [Funzioni, con schermate](documentazione/README.md) | Una cartella per ogni funzione completa |
-| [Collaudo su Windows](docs/collaudo-windows.md) | Come scaricare e provare il pacchetto |
+| [Collaudo su Windows](docs/collaudo-windows.md) | Un solo elenco di prove sul PC, in ordine di importanza |
+| [Istruzioni per l’operatore](docs/istruzioni-operatore.md) | Una pagina per chi sta alla macchina |
+| [Manuale per l’IT](docs/manuale-it.md) | Server, rete, copie di sicurezza, chiavi |
+| [Manuale per il costruttore](docs/manuale-costruttore.md) | Che cosa fa, limiti, che cosa valutare |
+| [Prove di accettazione](docs/accettazione.md) | Che cosa è garantito e quale prova lo controlla |
 | [Specifica tecnica v1](docs/specifica-tecnica-v1.md) | Architettura e protocollo |
 | [Fasi di sviluppo](docs/fasi-di-sviluppo.md) | Le tappe del progetto |
 | [Decisioni legali e organizzative](docs/passo-01-decisioni.md) | Domande del passo 1 |

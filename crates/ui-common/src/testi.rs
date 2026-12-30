@@ -372,7 +372,7 @@ pub static EN: Testi = Testi {
     risposta_non_inviata: "Answer not sent: {}",
     canale_ko: "Encrypted channel with the technician not opened: {}",
     email_oggetto: "TERS Industry support code - {}",
-    email_testo: "TERS Industry support code for machine {} (valid 10 minutes, single use):",
+    email_testo: "TERS Industry support code for machine {} (valid one hour, single use):",
     sessione_attiva: "Session active",
     durata_aiuto: "Session duration",
     termina: "End",

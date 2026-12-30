@@ -1,8 +1,8 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **6.4**
-Punto in corso: **7**
-Prossima azione precisa: 7.1 elenco delle prove di accettazione, 7.4 resto della revisione di sicurezza, 7.5 manuali.
+Ultimo punto finito: **7.6** (elenco del collaudo)
+Punto in corso: **7.4**
+Prossima azione precisa: gruppo `servizi` sulle correzioni del servizio, poi blocco 8.
 
 Niente segreti in questo file.
 
@@ -145,12 +145,12 @@ Niente segreti in questo file.
 | B42 | fatto | | `si_firma_mentre_il_server_scrive`; `un_rifiuto_non_e_un_guasto_e_una_copia_fallita_si` | Nessuna |
 | B43, B44, B45 | fatto | | finestra guardata a schermo | La console che rileggeva tutto non c’è più. Un errore di lettura si dice, non diventa elenco vuoto |
 | B49, B50 | fatto | | `un_rifiuto_non_e_un_guasto_e_una_copia_fallita_si` | Date locali ovunque, scarto UTC nel log |
-| 7.1 | da fare | | | |
-| 7.2 | da fare | | | |
-| 7.3 | da fare | | | Prova 24 ore: serve Dima |
-| 7.4 | da fare | | | |
-| 7.5 | da fare | | | |
-| 7.6 | da fare | | | Elenco collaudo; esecuzione serve Dima |
+| 7.1 | fatto | | `scripts/accettazione.py`; `nessuna_porta_in_ascolto_sui_due_pc` | 21 garanzie con le loro prove in [accettazione.md](accettazione.md). A ogni invio si controlla che le prove citate esistano |
+| 7.2 | in corso | | `scripts/licenze.py`; dati casuali | Vedi tabella 7.2 sotto |
+| 7.3 | fatto, resta Dima | | esempio `insieme` con 1, 2, 3 e 6 assistenze | Misure sotto. Prova di 24 ore: serve Dima |
+| 7.4 | in corso | | `un_si_nato_prima_dello_stop_non_vale`, `stop_e_tempo_tolgono_il_biglietto`, `il_tubo_di_un_utente_qualunque_non_e_fidato` | Riletti servizio, tubi, aiuti, biglietto, installatore e aggiornamento. Sei problemi corretti, elenco sotto |
+| 7.5 | fatto | | | Riscritto il manuale del costruttore; nuovi [manuale IT](manuale-it.md) e [istruzioni per l’operatore](istruzioni-operatore.md) |
+| 7.6 | elenco fatto, serve Dima | | | [collaudo-windows.md](collaudo-windows.md): un solo elenco, prima lo stop |
 | 8 | da fare | | | Solo dopo i blocchi 0–7 |
 
 ## Tentativi
@@ -195,3 +195,18 @@ circa 1 secondo, con il processore della prova al limite.
 | Licenze | `scripts/licenze.py` a ogni invio: 440 librerie, tutte permissive |
 | Elenco componenti e testi delle licenze | nel pacchetto: `componenti.cdx.json`, `LICENZE-TERZI.txt` |
 | Due compilazioni confrontate, dati casuali prolungati, vulnerabilità note | da fare |
+
+## Problemi trovati nella revisione 7.4
+
+| Dove | Problema | Correzione |
+|---|---|---|
+| Servizio, stop | Uno stop arrivato mentre si chiudeva la finestra Consenti poteva andare perso: il sì accendeva l’accesso completo dopo lo stop | Ogni stop apre un giro nuovo; un sì del giro prima non vale |
+| Servizio, ripresa | Dopo uno stop il biglietto di ripresa restava sul disco: la rete ripartiva e il tecnico poteva rientrare senza consenso, entro 10 minuti | Lo stop e la chiave tolta cancellano il biglietto. La ripresa vale solo mentre si verifica il tecnico |
+| Servizio, ripresa | Un biglietto scaduto faceva ripartire la rete di continuo | Dopo 10 minuti si toglie |
+| Servizio, aiuti | Il servizio ricordava solo il numero dell’aiuto: finito quello, lo stop poteva chiudere un altro programma con lo stesso numero, e l’aiuto non ripartiva | Il servizio tiene il processo aperto; un aiuto finito riparte dopo 2 secondi |
+| Tubi locali | Un programma qualunque poteva occupare il nome di un tubo e fingersi il servizio | Si controlla chi lo ha creato |
+| Aggiornamento | `tasklist` cercato prima accanto al programma: un file con quel nome sarebbe partito al suo posto | Percorso pieno di Windows |
+| E-mail in inglese | Diceva che il codice vale 10 minuti | Vale un’ora |
+
+Rischio rimasto: il nome mostrato in Consenti arriva dal processo di rete. Se quel processo fosse
+compromesso potrebbe mostrare un altro nome.

@@ -1,6 +1,6 @@
 # TERS Industry: analisi delle minacce (STRIDE)
 
-Versione 0.1, 21 dicembre 2026. Base per il passo 13 e per il penetration test (passo 14).
+Versione 0.2, 30 dicembre 2026. Base per il passo 13 e per il penetration test (passo 14).
 Si aggiorna a ogni cambiamento di architettura.
 
 ## Cosa proteggiamo
@@ -47,6 +47,7 @@ Si aggiorna a ogni cambiamento di architettura.
 | T5 | Manomissione | Elenco di revoca vecchio che riabilita un revocato | Il centralino rifiuta un elenco più vecchio | `difetti_centralino.rs` | fatto |
 | S6 | Falsificazione | Chiave rubata usata su un altro PC | Il server accetta la chiave solo dai PC approvati con la chiave madre | `crates/server/tests/pc.rs` | fatto (chiavi vere da provare) |
 | S7 | Falsificazione | Un programma sul PC occupa per primo il nome di un tubo locale e si finge il servizio | Chi si collega controlla chi ha creato il tubo: solo SYSTEM, amministratori o il servizio di rete | `il_tubo_di_un_utente_qualunque_non_e_fidato` | fatto (nelle versioni di prova vale anche l’utente che le avvia) |
+| E7 | Elevazione | Il tecnico resta o rientra dopo uno stop dato nel momento sbagliato (sì in arrivo, riavvio) | Un sì vale solo se da quando è stato chiesto non c’è stato uno stop; lo stop cancella il biglietto di ripresa | `un_si_nato_prima_dello_stop_non_vale`, `stop_e_tempo_tolgono_il_biglietto` | fatto |
 | D4 | Negazione del servizio | Il tecnico chiede di continuo pezzi di schermo già mandati | Ogni immagine si rimanda al massimo 4 volte, solo tra le ultime 48 e 4 MB | `la_storia_rimanda_uguale_con_un_limite`, `richieste_rotte_si_rifiutano` | fatto |
 
 ## Rischi aperti (accettati per ora)
@@ -55,6 +56,8 @@ Si aggiorna a ogni cambiamento di architettura.
 - Programmi non firmati con Authenticode: scelta «Aspettare» di Dima (vedi decisioni).
 - Il decodificatore di immagini (`image`) è un punto delicato: formati limitati e dimensioni massime; da sottoporre a fuzzing prolungato.
 - Crittografia post-quantistica: da valutare.
+- Il nome nella finestra Consenti arriva dal processo di rete, che ha verificato il certificato. Se quel processo fosse compromesso potrebbe mostrare un altro nome: il servizio non rifà la verifica.
+- Un PC con un virus già amministratore non si può proteggere del tutto.
 
 ## Vulnerabilità note nelle librerie
 Le dipendenze restano solo con licenza permissiva. Dal 30/12/2026 `scripts/licenze.py` lo controlla a ogni invio e mette nel pacchetto i testi delle licenze e l’elenco dei componenti. `cargo-deny`, tolto il 26/12, non è tornato. Le vulnerabilità note non si controllano ancora in automatico.
