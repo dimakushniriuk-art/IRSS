@@ -59,10 +59,13 @@ function ProvaAvvio {
     $risposta = [Text.Encoding]::ASCII.GetString($r, 0, $n)
     Write-Host "AVVIA: $risposta"
     if ($risposta -ne "OK") { throw "il servizio non avvia l'assistenza: $risposta" }
-    for ($i = 0; $i -lt 40; $i++) {
-        if (Test-Path "\\.\pipe\TERS-Industry-chat") { break }
+    # Al primo avvio Windows crea l'account del servizio: puo' volerci mezzo minuto.
+    $inizio = Get-Date
+    for ($i = 0; $i -lt 360; $i++) {
+        if ((Get-Service ters-industry-rete).Status -eq "Running" -and (Test-Path "\\.\pipe\TERS-Industry-chat")) { break }
         Start-Sleep -Milliseconds 250
     }
+    Write-Host "Rete pronta dopo $([int]((Get-Date) - $inizio).TotalSeconds) secondi."
     Start-Sleep -Seconds 3
     $motivo = Join-Path $env:ProgramData "TERS Industry\rete\ultimo-errore.txt"
     if (Test-Path $motivo) { Write-Host "Ultimo errore della rete: $(Get-Content $motivo -Raw -Encoding UTF8)" }
