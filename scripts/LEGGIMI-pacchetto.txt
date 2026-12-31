@@ -40,11 +40,11 @@ Ordine di lavoro:
    codice sia uguale e premi Approva. Il campo Chiave madre in laboratorio e' gia'
    scritto (cartella ca). Cliente e tecnico vanno avanti da soli in pochi secondi.
 
-Nel cliente: copia il codice. Le finestre attuali non chiedono PIN.
-Nel tecnico: incolla il codice e collegati.
-Nel cliente: premi Consenti una volta sola. Vale per tutta l'assistenza.
+Nel cliente: premi Mostra codice e leggilo al tecnico. Le finestre attuali non chiedono PIN.
+Nel tecnico: scrivi il codice e premi Collega.
+Nel cliente: premi Apri richiesta, poi Consenti tutto, una volta sola. Vale per tutta l'assistenza.
 Da quel momento il tecnico usa mouse e tastiera del PC del cliente.
-Per fermare tutto: End, oppure Ctrl + Maiusc + F12 per 2 secondi, oppure togli la chiavetta.
+Per fermare tutto: Termina sulla barra, oppure Ctrl + Maiusc + F12 per 2 secondi, oppure togli la chiavetta.
 
 Chat: ciascuno sceglie la lingua nel menu Lingua. Il tecnico traduce in locale
 solo se la cartella modelli-traduzione e' presente. Senza modelli il programma

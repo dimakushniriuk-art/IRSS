@@ -1311,7 +1311,7 @@ impl ClientApp {
                 }
                 if vale(&scelta(
                     ui,
-                    tr("View only"),
+                    tr("Only see the screen"),
                     tr("They see the screen, only you use the PC"),
                 )) {
                     concede = Some(ConsentGrant {

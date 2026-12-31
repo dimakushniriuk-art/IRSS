@@ -2,45 +2,41 @@
 
 Una sessione si apre solo con tre prove: chiave del cliente nella macchina, chiave del tecnico, consenso del cliente. Il centralino non può aprire una sessione da solo.
 
-Sulla finestra la richiesta mostra nome, ruolo verificato, macchina e ciò che il tecnico chiede. Il cliente non può concedere più di quella richiesta. **Consenti accesso completo** abilita schermo, mouse, tastiera e file solo se il tecnico li ha chiesti. **Parziale** lascia il video sempre acceso; mouse, tastiera e file si accendono con un clic. Con i comandi spenti il pulsante dice **Condividi solo lo schermo**. Dopo l’invio le scelte restano ferme e **Rifiuta** può interrompere l’apertura. Se il tecnico annulla, il cliente vede «Richiesta non più disponibile». Senza risposta entro 2 minuti vede «Tempo scaduto», non un rifiuto attribuito all’operatore.
+La richiesta mostra nome, ruolo, macchina e azienda. Il cliente risponde con **Consenti tutto**, **Solo vedere** o **Rifiuta**, tre pulsanti con lo stesso peso, oppure sceglie da sé mouse, tastiera e file. Non può concedere più di quanto il tecnico ha chiesto. Dopo l’invio le scelte restano ferme e **Rifiuta** può interrompere l’apertura. Se il tecnico annulla, il cliente vede «Richiesta non più disponibile». Senza risposta entro 2 minuti vede «Tempo scaduto», non un rifiuto attribuito all’operatore.
 
-Dopo «Consenti» mouse e tastiera partono accesi solo se il consenso li comprende e il dispositivo si apre. Se il dispositivo non parte, la finestra distingue il permesso concesso dal dispositivo non disponibile, mostra l’ultimo errore e resta in sola visione. Il tecnico vede lo stesso avviso. Schermo e Termina restano. Non c’è una seconda abilitazione. Il cliente può ancora bloccarli. Il tecnico può fermare il video e fermare i file, senza chiudere il collegamento. Oscuramento e blocco di mouse e touch locali partono solo con consenso completo. Lo schermo del tecnico riempie lo spazio a sinistra; partecipanti e stato del mouse stanno nella colonna della chat. Sul cliente la chat comune sta a destra e si apre da sola all’avvio della sessione. Per tutta la sessione una piccola barra resta in primo piano, si sposta e non si riduce a icona: nome del tecnico, REC quando registra, **Blocca comandi** se i comandi sono accesi, e **Termina assistenza**. Le stesse due azioni stanno in alto nella finestra, anche con la chat aperta. Il blocco lascia il video. Il rettangolo di End visto dagli hook è quello della barra. REC si conferma solo se quella barra è davvero mostrata. **End** resta anche sullo schermo nero. Togliere la chiave del cliente, premere End o tenere Ctrl+Maiusc+F12 per 2 secondi chiude tutto sul PC della macchina. Se un tecnico toglie la sua chiave si chiude solo il suo collegamento: gli altri restano. Un evento inviato dal tecnico non preme End, non usa la combinazione e non attiva Consenti o Rifiuta, né con il puntatore né con la tastiera. Se gli hook del blocco locale non partono, oscuramento e blocco non si accettano: cliente e tecnico vengono avvisati e la sessione dopo riprova. Dopo lo stop, una nuova richiesta di oscuramento o blocco non vale fino a fine sessione. Un tasto o un pulsante premuto prima del blocco si può ancora rilasciare. Gli hook non vedono touch e penna come eventi propri: Windows può promuoverli a mouse e marcarli iniettati. La prova su un PC con schermo touch è nel collaudo manuale. La sessione non si chiude per durata. Una sessione collegata ma ferma resta aperta. Si chiude se qualcuno la chiude, una chiave viene tolta, un certificato scade, un soggetto viene bloccato, oppure se mancano i battiti di entrambi i capi oltre `abbandono-secs` (predefinito 900, minimo 601). Una caduta di rete riprende da sola, con gli stessi permessi, entro `resume-secs` (predefinito 120). Oltre quel tempo la sessione si chiude. I comandi passano solo dopo la prima immagine aggiornata, anche dopo la ripresa. Togliere la chiave del cliente chiude anche gli invitati entro 1 secondo. Il cliente può staccare il telefono anche mentre il mouse locale è bloccato. Se il tecnico registra, il cliente vede REC anche a schermo oscurato; senza quella conferma la registrazione non parte.
+Dopo «Consenti» mouse e tastiera partono accesi solo se il consenso li comprende e il dispositivo si apre. Se il dispositivo non parte, la finestra distingue il permesso concesso dal dispositivo non disponibile, mostra l’ultimo errore e resta in sola visione. Il tecnico vede lo stesso avviso. Schermo e Termina restano. Non c’è una seconda abilitazione. Il cliente può ancora bloccarli. Il tecnico può fermare il video e fermare i file, senza chiudere il collegamento. Oscuramento e blocco di mouse e touch locali partono solo con consenso completo. Sul cliente resta solo una barra in primo piano, che si sposta e non si riduce a icona, con nome del tecnico, REC, **Blocca comandi** e **Termina**; chat e avvisi si aprono quando servono. Il tecnico può chiedere al cliente di confermare un movimento: finché il cliente non risponde, il PC del cliente scarta ogni comando. Il blocco lascia il video. Il rettangolo di End visto dagli hook è quello della barra. REC si conferma solo se quella barra è davvero mostrata. **End** resta anche sullo schermo nero. Togliere la chiave del cliente, premere End o tenere Ctrl+Maiusc+F12 per 2 secondi chiude tutto sul PC della macchina. Se un tecnico toglie la sua chiave si chiude solo il suo collegamento: gli altri restano. Un evento inviato dal tecnico non preme End, non usa la combinazione e non attiva Consenti o Rifiuta, né con il puntatore né con la tastiera. Se gli hook del blocco locale non partono, oscuramento e blocco non si accettano: cliente e tecnico vengono avvisati e la sessione dopo riprova. Dopo lo stop, una nuova richiesta di oscuramento o blocco non vale fino a fine sessione. Un tasto o un pulsante premuto prima del blocco si può ancora rilasciare. Gli hook non vedono touch e penna come eventi propri: Windows può promuoverli a mouse e marcarli iniettati. La prova su un PC con schermo touch è nel collaudo manuale. La sessione non si chiude per durata. Una sessione collegata ma ferma resta aperta. Si chiude se qualcuno la chiude, una chiave viene tolta, un certificato scade, un soggetto viene bloccato, oppure se mancano i battiti di entrambi i capi oltre `abbandono-secs` (predefinito 900, minimo 601). Una caduta di rete riprende da sola, con gli stessi permessi, entro `resume-secs` (predefinito 120). Oltre quel tempo la sessione si chiude. I comandi passano solo dopo la prima immagine aggiornata, anche dopo la ripresa. Togliere la chiave del cliente chiude anche gli invitati entro 1 secondo. Il cliente può staccare il telefono anche mentre il mouse locale è bloccato. Se il tecnico registra, il cliente vede REC anche a schermo oscurato; senza quella conferma la registrazione non parte.
 
 Chiudere la finestra del cliente termina la sessione e lascia il riepilogo: tecnico, durata, mouse e tastiera, file ricevuti e inviati. Un file rimasto in conferma, un trasferimento non finito, un file ancora in coda o un’istruzione non confermata restano scritti nel riepilogo.
 
-Con la finestra in italiano la sessione mostra i comandi in italiano: chat, blocco, cartella dei ricevuti, gestore file e avvisi di rete. In inglese gli stessi comandi restano in inglese. A 640 px di larghezza restano visibili sessione, chat, **Blocca comandi** e **Termina assistenza**. Tab arriva al campo chat, alle icone e ai pulsanti; il fuoco ha un contorno verde. Spazio può bloccare mouse e tastiera; la chat scrive il blocco una sola volta. Pausa file, pausa video, rete assente e ripresa lasciano ciascuna una riga di stato.
+Con la finestra in italiano la sessione mostra i comandi in italiano: chat, blocco, cartella dei ricevuti, gestore file e avvisi di rete. In inglese gli stessi comandi restano in inglese. Anche con la barra ridotta restano nome, REC e **Termina**. Tab arriva al campo chat, alle icone e ai pulsanti; il fuoco ha un contorno. Spazio può bloccare mouse e tastiera; la chat scrive il blocco una sola volta. Pausa file, pausa video, rete assente e ripresa lasciano ciascuna una riga di stato.
 
 Il consenso firmato è completo oppure parziale. Nel parziale mouse, tastiera e file sono tre permessi separati: la macchina lascia passare solo il dispositivo concesso. La risposta è legata alla richiesta; una risposta tardiva non apre la richiesta successiva. Il rifiuto arriva anche con la coda piena. Se Annulla del tecnico e Consenti arrivano insieme, vince Annulla: TERS Industry chiude la richiesta. Un tecnico non può approvare al posto di chi è davanti alla macchina. Consenti, Rifiuta e End valgono solo con clic o tasto fisico. Se TERS Industry non può leggere l’origine, si nega. I tecnici successivi dello stesso intervento usano lo stesso consenso: il cliente non preme di nuovo. I comandi `attendi` e `assisti` rifiutano il vecchio codice. Le finestre di amministratore e il riavvio passano dal servizio Windows.
 
 ## Schermate
 
-Richiesta con accesso completo, parziale o rifiuto:
+Le tre risposte:
 
-![Consenso completo o parziale](01-accetta-rifiuta.png)
+![Le tre risposte](01-accetta-rifiuta.png)
 
-Secondo consenso per mouse e tastiera:
+Comandi bloccati dal cliente:
 
-![Secondo consenso](02-secondo-consenso.png)
+![Comandi bloccati dal cliente](02-secondo-consenso.png)
 
-Mouse e tastiera abilitati dal cliente:
+Mouse e tastiera concessi:
 
-![Mouse abilitato](03-mouse-abilitato.png)
+![Mouse e tastiera concessi](03-mouse-abilitato.png)
 
-Finestra del tecnico durante la sessione:
+Tecnico in sessione:
 
 ![Tecnico in sessione](04-tecnico-in-sessione.png)
 
-Le due finestre insieme:
-
-![Due finestre](05-due-finestre.png)
-
 Fine sul cliente:
 
-![Fine cliente](06-fine-cliente.png)
+![Fine sul cliente](06-fine-cliente.png)
 
-Fine sul tecnico, con il modulo del rapporto:
+Fine sul tecnico, con il rapporto:
 
-![Fine tecnico](07-fine-tecnico.png)
+![Fine sul tecnico, con il rapporto](07-fine-tecnico.png)
 
 <!-- inizio-auto -->
 ## Aggiornamento automatico
@@ -48,7 +44,7 @@ Fine sul tecnico, con il modulo del rapporto:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `07b760d924b5186e04061795d8cdae63d498459f1a07d11cb983efc64c304fec`
+- Impronta dei sorgenti: `272b64f23041acc15ab2590d4a995d72f2f6e9e576ce617125eaed5e6bd835fb`
 - Sorgenti: `crates/ui-client/src/window.rs`, `crates/ui-tech/src/viewer.rs`, `crates/server`, `crates/input`
 - Programmi: `ters-industry-client`, `ters-industry-technician`
 

@@ -125,6 +125,7 @@ static MODELLI: LazyLock<Vec<(&'static str, &'static str)>> = LazyLock::new(|| {
 
 /// Inglese e italiano.
 pub const TESTI: &[(&str, &str)] = &[
+    ("Only see the screen", "Solo vedere"),
     (
         "You and the customer can both mark them.",
         "Potete segnarli sia tu sia il cliente.",

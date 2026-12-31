@@ -1,9 +1,9 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **9** (servizio completo sul PC del cliente e loghi)
+Ultimo punto finito: **10** (interfaccia nuova di tecnico e cliente, passi, conferma dei movimenti, segni visibili al cliente)
 Punto in corso: **collaudo di Dima**
-Esito del 31/12/2026: preparazione (0.1–0.5) riuscita su due PC veri; il tecnico vede lo schermo del cliente e ha mouse e tastiera.
-Prossima azione precisa: Dima prova il pacchetto #332 (29 MB, fino al 13/01/2027) con [collaudo-windows.md](collaudo-windows.md): prima le parti 1 e 2 senza servizio, poi installa il servizio e fa anche le parti 3 e 4.
+Esito del 31/12/2026: preparazione e primo collegamento riusciti su due PC veri con l’interfaccia di prima.
+Prossima azione precisa: Dima prova il pacchetto del ramo `claude/interfaccia-2026` con [collaudo-windows.md](collaudo-windows.md): prima le parti 0–3 senza servizio, poi le altre.
 
 Niente segreti in questo file.
 
@@ -11,6 +11,7 @@ Niente segreti in questo file.
 
 | Punto | Stato | Commit | Prova eseguita | Note |
 |---|---|---|---|---|
+| 10 interfaccia 2026 | scritto, serve Dima | 7ff78aa | `durante_la_conferma_di_movimento_non_passa_nulla`, `i_segni_coprono_solo_la_loro_zona`, `ogni_scritta_ha_l_italiano`, contrasto nei due temi; prove di chat, comuni, tecnico e cliente; clippy Linux e Windows GNU | Trasparenza, clic sotto i segni, esclusione dalla cattura e monitor diversi: solo su Windows vero |
 | 2D CI servizi | fatto | 079c7c4 | gruppo `servizi` su `079c7c4`: 5 prove servizio, Consenti avviata, clic simulato rifiutato, percorso ok, remove senza servizi rimasti | Il clic vero resta C1E.6 |
 | 2D CI check | fatto | 079c7c4 | gruppo `check` su `079c7c4`: fmt, clippy con e senza sim-usb, prove, rilascio, sim-usb rifiutato | Nessuna |
 | 2D C1E.6 clic vero | serve Dima | | | Collaudo sul PC |

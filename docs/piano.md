@@ -8,6 +8,7 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare · **(c)** critico per l
 
 ## Cosa resta da fare (riepilogo, 29 dicembre 2026)
 
+- [~] Interfaccia nuova di tecnico e cliente sul ramo `claude/interfaccia-2026`: scritta e provata in laboratorio. Resta il collaudo di Dima ([collaudo-windows.md](collaudo-windows.md)).
 - [~] Lavoro completo blocchi 0–8 sul ramo `cursor/blocco-2`, richiesta #63 in bozza, da non unire. Dettaglio in [avanzamento.md](avanzamento.md). Blocco 2 chiuso salvo prove Windows `servizi`. Blocco 3: vecchio flusso QR rimosso; eccezioni del vecchio nome solo nei documenti storici. 4.1: chiave macchina e master dello stesso cliente. 4.2 parziale: servizio, rete e biglietto aprono la chiave da un solo punto; senza chiave vera il rilascio rifiuta. 6.2 chiuso in laboratorio: C48, C51 e C53 compresi. 6.3 in corso: T05, T06, T07, T08, T09, T11, T12, T17, T18, T19, T20, T21 e T22 chiusi. Gruppi `servizi` e `check` verdi su `079c7c4`. Restano C1E.6 (serve Dima) e il pacchetto da lanciare.
 - [x] Blocco 2D sul ramo `cursor/blocco-2`: correzione del 2C. Gruppi `servizi` e `check` verdi su `079c7c4`. Resta il clic vero (C1E.6).
 

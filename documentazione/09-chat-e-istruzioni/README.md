@@ -1,32 +1,32 @@
 # Chat e istruzioni critiche
 
-Durante la sessione cliente e tecnico hanno una chat. I messaggi sono lo stesso modello `ChatWindow` in `ui-common`. La chat sta in una colonna a destra, aperta all’avvio. **Hide** la chiude in una striscia stretta; il pulsante la riapre. I messaggi sono liberi.
+Durante la sessione cliente e tecnici hanno una chat, uguale nei due programmi (`ChatWindow` in `ui-common`). È una finestra libera: si trascina, si allarga, si riduce e si nasconde in una linguetta con i messaggi nuovi. In cima resta il passo da fare. Ognuno sceglie la sua lingua. Alt + Invio manda il messaggio; Invio va a capo.
 
-Dima ha chiesto di togliere ricerca e testi di sicurezza dal programma. Non si inviano più istruzioni critiche né testi pre-approvati. Se un messaggio vecchio di quel tipo arriva ancora, resta visibile nella cronologia.
+Si scrive a tutti oppure a una persona sola. I messaggi riservati li vedono solo mittente e destinatario, non si traducono e restano nel registro dell’assistenza. **Frasi** contiene i testi di sicurezza approvati, che il cliente deve confermare, e alcune frasi di servizio. Dal «+» si può chiedere conferma di un messaggio: il cliente deve premere «Ho capito». I testi di sicurezza erano stati tolti il 27/12; sono tornati con l’interfaccia approvata il 31/12.
 
-La chat mostra anche gli eventi di sessione (mouse abilitato, file, telefono). Ogni messaggio entra nel registro di sessione. Sul tecnico la colonna tiene partecipanti, invito e stato del mouse. La scelta di file, cartella o destinazione non blocca la finestra: il dialogo sta su un altro filo.
+La chat mostra anche gli eventi di sessione (mouse abilitato, file, telefono). Ogni messaggio entra nel registro di sessione. La scelta di file, cartella o destinazione non blocca la finestra: il dialogo sta su un altro filo.
 
 ## Schermate
 
-Chat del cliente a destra, aperta da sola all’avvio della sessione, con i messaggi scambiati:
+Chat del cliente:
 
 ![Chat del cliente](chat-cliente.png)
 
-Chat del cliente chiusa: resta la striscia con il pulsante per riaprirla:
+Chat del cliente nascosta: resta la linguetta:
 
-![Pannello chat](chat-cliente-pannello.png)
+![Chat del cliente nascosta: resta la linguetta](chat-cliente-pannello.png)
 
-Chat del tecnico a destra, con partecipanti, invito e stato del mouse:
+Chat del tecnico:
 
 ![Chat del tecnico](chat-tecnico.png)
 
-Chat del tecnico chiusa, con la striscia a destra:
+Barre e chat nascoste:
 
-![Chat del tecnico chiusa](chat-tecnico-rail.png)
+![Barre e chat nascoste](chat-tecnico-rail.png)
 
-Chat del tecnico con invito e stato; i testi di sicurezza non si inviano più:
+Frasi pronte:
 
-![Chat senza testi di sicurezza](ctrlk-sicurezza.png)
+![Frasi pronte](ctrlk-sicurezza.png)
 
 <!-- inizio-auto -->
 ## Aggiornamento automatico
@@ -34,7 +34,7 @@ Chat del tecnico con invito e stato; i testi di sicurezza non si inviano più:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `9a81195458b33ea3d292987f5d1736b04b07b8b4704af7fd459da1e3b4543c4e`
+- Impronta dei sorgenti: `d63b6a0d0bcd14b97b8dacb293e852dca8324f40c2bb8d6b0841ff9bba0f2f31`
 - Sorgenti: `crates/chat`, `crates/ui-common`
 - Programmi: `ters-industry-client`, `ters-industry-technician`
 

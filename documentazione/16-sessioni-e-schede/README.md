@@ -2,43 +2,25 @@
 
 Il centralino tiene fino a 100 sessioni aperte. Il relay ha una prova di carico con 100 coppie. Ogni sessione ha un tetto di banda di 50 MB/s per senso.
 
-Il tecnico può seguire più macchine in schede. Ogni scheda mostra cliente e macchina. Se due schede hanno lo stesso cliente e la stessa macchina, la scheda aggiunge un suffisso. Mostra anche i messaggi non letti, il controllo, la chiamata e REC. Sotto i 900 px, o da quattro schede, l’elenco è verticale. Tab e Invio aprono una scheda. Durante l’attesa di un altro cliente le schede già aperte restano raggiungibili. Se il consenso arriva mentre si lavora su un’altra macchina, la nuova sessione compare come Ready e si apre solo con un clic.
+Il tecnico può seguire più macchine in schede. Ogni scheda mostra cliente e macchina. Se due schede hanno lo stesso cliente e la stessa macchina, la scheda aggiunge un suffisso. Mostra anche i messaggi non letti, il controllo, la chiamata e REC. Tab e Invio aprono una scheda. Durante l’attesa di un altro cliente le schede già aperte restano raggiungibili. Se il consenso arriva mentre si lavora su un’altra macchina, la nuova sessione compare come Ready e si apre solo con un clic.
 
-Quando si passa a un'altra scheda il microfono del telefono si spegne. La scheda nascosta continua a mostrare REC e il tempo della sessione. Se quella sessione si chiude, compare un solo avviso e la scheda visibile non cambia. Se la registrazione era accesa, l’avviso dice che il file è salvato e il tempo della scheda chiusa si ferma. **Blocca console** nasconde i dati dei clienti; le sessioni restano aperte. Chiudere la finestra con altre sessioni aperte chiede conferma («Other sessions are still open») e le termina.
+Quando si passa a un'altra scheda il microfono del telefono si spegne. La scheda nascosta continua a mostrare REC e il tempo della sessione. Se quella sessione si chiude, compare un solo avviso e la scheda visibile non cambia. Se la registrazione era accesa, l’avviso dice che il file è salvato e il tempo della scheda chiusa si ferma. **Blocca console** nasconde i dati dei clienti; le sessioni restano aperte. Chiudere la finestra con altre sessioni aperte chiede conferma («Altre sessioni sono ancora aperte») e le termina.
 
-La cronologia sul PC del tecnico (`Recent sessions`) è solo memoria locale: per ricollegarsi serve sempre un codice nuovo del cliente.
+La cronologia sul PC del tecnico (**Assistenze**) è solo memoria locale: per ricollegarsi serve sempre un codice nuovo del cliente.
 
 Revoca o blocco chiudono subito le sessioni di quel soggetto. Durata e inattività non chiudono la sessione. Togliere la chiave del tecnico chiude le sue schede; le sessioni degli altri tecnici restano.
 
 ## Schermate
 
-Salute del centralino, con il conteggio delle sessioni aperte:
+Salute del centralino, con le sessioni aperte:
 
-![Salute sessioni](salute-sessioni.png)
+![Salute del centralino, con le sessioni aperte](salute-sessioni.png)
 
 Elenco sessioni in console:
 
-![Elenco sessioni](elenco-sessioni.png)
+![Elenco sessioni in console](elenco-sessioni.png)
 
-Chiusura della finestra con un’altra sessione aperta:
-
-![Altre sessioni aperte](altre-sessioni-aperte.png)
-
-Cronologia nel programma del tecnico:
-
-![Cronologia tecnico](cronologia-tecnico.png)
-
-Due schede, ciascuna con cliente e macchina:
-
-![Schede cliente e macchina](schede-cliente-macchina.png)
-
-Una scheda nascosta si chiude: un solo avviso, la registrazione è salvata, l’altra sessione resta aperta:
-
-![Scheda chiusa e avviso](scheda-chiusa-avviso.png)
-
-Indicatori della sessione (vedere, comando, file, schermo, chat a destra, Termina):
-
-![Indicatori sessione](indicatori-sessione.png)
+Le immagini delle schede con la nuova interfaccia si aggiungono dopo il collaudo su due clienti.
 
 <!-- inizio-auto -->
 ## Aggiornamento automatico
@@ -46,7 +28,7 @@ Indicatori della sessione (vedere, comando, file, schermo, chat a destra, Termin
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `951eb0d46dc9e0b7f47dd6740f76ff711c88fa03037a14f987c644561f7bc925`
+- Impronta dei sorgenti: `f7cd279fe9edbff6e4df1dd19845546944b76fc7a92bb6194f2ca4cd6c6d680a`
 - Sorgenti: `crates/server`, `crates/transport`, `crates/ui-tech`
 - Programmi: `ters-industry-server`, `ters-industry-technician`
 
