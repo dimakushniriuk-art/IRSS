@@ -3,7 +3,7 @@
 Ultimo punto finito: **11** (motore nuovo dello schermo: immagine identica muovendo il mouse)
 Punto in corso: **collaudo di Dima**
 Esito del 31/12/2026: preparazione e primo collegamento riusciti su due PC veri con l’interfaccia di prima.
-Prossima azione precisa: Dima prova il pacchetto #337 (ramo `claude/interfaccia-2026`, fino al 14/01/2027) con [collaudo-windows.md](collaudo-windows.md): prima le parti 0–3 senza servizio, poi le altre.
+Prossima azione precisa: Dima prova il pacchetto #342 (ramo `claude/interfaccia-2026`, fino al 14/01/2027) con [collaudo-windows.md](collaudo-windows.md): prima le parti 0–3 senza servizio, poi le altre.
 
 Niente segreti in questo file.
 

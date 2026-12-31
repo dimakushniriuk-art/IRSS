@@ -39,7 +39,7 @@ Se Windows avvisa: **Ulteriori informazioni**, poi **Esegui comunque**. Se la ch
 
 ### Qualità dello schermo
 
-Sul tecnico scegli **Altro › 100%**: un punto del cliente è un punto qui. Con «Adatta» l’immagine si rimpicciolisce
+Sul tecnico scegli **Altro › Dimensione reale (1:1)**: un punto del cliente è un punto qui. Con «Adatta alla finestra» l’immagine si rimpicciolisce
 per entrare nella finestra, quindi i testi non possono essere proprio identici.
 
 | | Dove | Che cosa fare | Che cosa deve succedere |
@@ -48,7 +48,7 @@ per entrare nella finestra, quindi i testi non possono essere proprio identici.
 | [ ] 1.11 | T | Scorri la pagina con la rotella | I testi restano leggibili mentre scorrono e sono identici appena ti fermi |
 | [ ] 1.12 | T | Trascina una finestra, poi scrivi nel Blocco note | Il movimento è fluido, le lettere compaiono subito e nitide |
 | [ ] 1.13 | C | Apri un filmato in una finestra piccola, con del testo accanto | Il filmato può essere meno nitido, il **testo accanto no** |
-| [ ] 1.14 | T | Torna ad **Adatta**, poi metti la finestra a schermo intero | I testi restano leggibili, senza tremolii |
+| [ ] 1.14 | T | Torna ad **Adatta alla finestra**, poi metti la finestra a schermo intero | I testi restano leggibili, senza tremolii |
 | [ ] 1.15 | C | Guarda la CPU di TERS Industry in Gestione attività: a schermo fermo, muovendo il mouse, scorrendo | Scrivimi i tre numeri |
 | [ ] 1.16 | T | Facoltativo: rifai 1.10–1.13 con TeamViewer o AnyDesk, stessi PC e stessa rete | Scrivimi dove è meglio TERS e dove no |
 

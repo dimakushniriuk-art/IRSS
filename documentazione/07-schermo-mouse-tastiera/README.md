@@ -22,7 +22,7 @@ Si ripetono con `cargo run --release -p ters-industry-robustezza --example rete-
 
 Un pacchetto perso si richiede da solo. Se manca ancora dopo più richieste, il tecnico chiede l’immagine intera. I pezzi fuori ordine si rimettono in sequenza; quelli in ritardo si scartano. Ogni messaggio si controlla per intero prima di toccare l’immagine.
 
-Sul tecnico, **100%** vuol dire un punto del cliente su un punto dello schermo. **Adatta** rimpicciolisce per far entrare tutto. La registrazione si comprime in disparte e non rallenta la finestra.
+Sul tecnico, **Dimensione reale (1:1)** vuol dire un punto del cliente su un punto dello schermo. **Adatta alla finestra** rimpicciolisce per far entrare tutto. La registrazione si comprime in disparte e non rallenta la finestra.
 
 Mouse e tastiera del tecnico arrivano alla macchina solo se il consenso li ha concessi, ciascuno per conto suo, e solo dopo la prima immagine aggiornata. Finché l’immagine manca, i comandi restano fermi e il tecnico vede l’avviso. Dopo una caduta di rete i comandi aspettano di nuovo quella immagine. Non c’è una seconda abilitazione. Il cliente può bloccarli dopo. Tutti i tecnici comandano insieme, senza gettone.
 
