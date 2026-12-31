@@ -28,7 +28,7 @@ Le immagini delle schede con la nuova interfaccia si aggiungono dopo il collaudo
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `f7cd279fe9edbff6e4df1dd19845546944b76fc7a92bb6194f2ca4cd6c6d680a`
+- Impronta dei sorgenti: `f55918b655338e8afbf093782e16bcad895c95447b73034af69cf17d48ae0b49`
 - Sorgenti: `crates/server`, `crates/transport`, `crates/ui-tech`
 - Programmi: `ters-industry-server`, `ters-industry-technician`
 

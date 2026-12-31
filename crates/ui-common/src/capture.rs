@@ -8,7 +8,7 @@ use ters_industry_transport::{Flow, Outgoing};
 use tokio::sync::mpsc;
 
 /// Immagini al secondo massime.
-pub const MAX_FPS: u32 = 15;
+pub const MAX_FPS: u32 = 30;
 
 /// Segnali della sessione verso il thread di cattura.
 pub struct ScreenCtl<'a> {
@@ -28,7 +28,8 @@ pub struct ScreenCtl<'a> {
 ///
 /// Si cattura solo quando la rete ha spazio per una nuova immagine: su rete
 /// lenta arrivano meno immagini, ma sempre quella più recente, senza code.
-/// La banda del video segue quella che la rete consegna davvero.
+/// Ogni immagine riceve i byte che la linea porta adesso: finché bastano, il
+/// tecnico vede gli stessi pixel del cliente.
 ///
 /// `on_monitor` riceve origine e dimensione dello schermo in uso (per il mouse).
 pub fn send_screen(
@@ -90,13 +91,20 @@ pub fn send_screen(
             }
         }
         enc.set_bitrate(flow.bitrate());
+        enc.set_spazio(flow.spazio());
         let cur = source.current();
         if last_mon != Some(cur) {
             enc.reset();
             last_mon = Some(cur);
             announce(source, out, &mut on_monitor);
         }
-        match source.capture().and_then(|f| enc.encode(f)) {
+        let nuova = source.capture_nuova();
+        enc.set_puntatore(source.cursor());
+        let msgs = nuova.and_then(|f| match f {
+            Some(f) => enc.encode(f),
+            None => enc.continua(),
+        });
+        match msgs {
             Ok(msgs) => {
                 for m in msgs {
                     flow.screen_submitted(m.len());

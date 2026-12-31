@@ -1,6 +1,6 @@
 # TERS Industry: collaudo di Dima, passo per passo
 
-Aggiornato il 31/12/2026 per l’interfaccia nuova (ramo `claude/interfaccia-2026`).
+Aggiornato il 31/12/2026 per l’interfaccia nuova e per il motore nuovo dello schermo (ramo `claude/interfaccia-2026`).
 
 - Vai in ordine. Segna `[x]` riuscito, `[!]` non riuscito, `[-]` saltato.
 - Solo prove: chiavi simulate su chiavette USB comuni. **Non usare con clienti veri né con una macchina in produzione.**
@@ -36,6 +36,21 @@ Se Windows avvisa: **Ulteriori informazioni**, poi **Esegui comunque**. Se la ch
 | [ ] 1.7 | C | Guarda lo schermo | In alto la barra «… ti sta aiutando». Cornice blu sottile. La finestra del codice non c’è più |
 | [ ] 1.8 | T | Muovi il mouse, apri il Blocco note del cliente, scrivi | Tutto risponde, senza ritardi fastidiosi |
 | [ ] 1.9 | T | Guarda lo schermo del cliente | La cornice del cliente **non** si vede due volte |
+
+### Qualità dello schermo
+
+Sul tecnico scegli **Altro › 100%**: un punto del cliente è un punto qui. Con «Adatta» l’immagine si rimpicciolisce
+per entrare nella finestra, quindi i testi non possono essere proprio identici.
+
+| | Dove | Che cosa fare | Che cosa deve succedere |
+|---|---|---|---|
+| [ ] 1.10 | C poi T | Apri sul cliente una pagina piena di testo piccolo. Muovi il mouse in cerchio per 20 secondi, prima da C e poi da T | **STOP** se i testi si sfocano anche per un attimo. Devono restare identici a quelli del PC C |
+| [ ] 1.11 | T | Scorri la pagina con la rotella | I testi restano leggibili mentre scorrono e sono identici appena ti fermi |
+| [ ] 1.12 | T | Trascina una finestra, poi scrivi nel Blocco note | Il movimento è fluido, le lettere compaiono subito e nitide |
+| [ ] 1.13 | C | Apri un filmato in una finestra piccola, con del testo accanto | Il filmato può essere meno nitido, il **testo accanto no** |
+| [ ] 1.14 | T | Torna ad **Adatta**, poi metti la finestra a schermo intero | I testi restano leggibili, senza tremolii |
+| [ ] 1.15 | C | Guarda la CPU di TERS Industry in Gestione attività: a schermo fermo, muovendo il mouse, scorrendo | Scrivimi i tre numeri |
+| [ ] 1.16 | T | Facoltativo: rifai 1.10–1.13 con TeamViewer o AnyDesk, stessi PC e stessa rete | Scrivimi dove è meglio TERS e dove no |
 
 ## 2. Lo stop: la parte più importante
 
@@ -207,6 +222,8 @@ Serve per le finestre di amministratore e il riavvio. Fallo solo quando le parti
 ## Limiti già noti
 
 - Le finestre trasparenti, i segni sopra lo schermo e l’esclusione dalla cattura non sono ancora stati provati su Windows vero: 1.1, 1.9 e 7.7–7.9 servono a questo.
+- Il motore nuovo dello schermo è misurato in laboratorio, non ancora su Windows vero: 1.10–1.15 servono a questo. **Aggiorna tutti e due i PC**: una versione vecchia e una nuova non si capiscono.
+- Se la linea non basta, un filmato o un grande cambio passa per un attimo in video compresso e poi torna identico. Il resto dello schermo non si tocca.
 - Barra e cornice compaiono sul primo monitor.
 - Lo schema della macchina è generico.
 - Nella chat non ci sono messaggi vocali. Il rapporto ha due esiti: risolto e non risolto.

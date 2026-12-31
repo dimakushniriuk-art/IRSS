@@ -7,6 +7,7 @@ Leggere questo file per ripartire senza rileggere chat o codice. Aggiornarlo a o
 ## Dove siamo (31 dicembre 2026)
 
 - **Interfaccia nuova (31/12, bozza approvata da Dima):** ramo `claude/interfaccia-2026`, partito da `cursor/blocco-2`. Tecnico e cliente rifatti: finestre libere, linguette, tema chiaro e scuro, archi in rilievo, barra del cliente sempre in primo piano con cornice. Funzioni nuove nel protocollo della chat: passi, conferma dei movimenti (blocco sul PC del cliente), segni visibili al cliente, messaggi riservati. Le due versioni devono essere aggiornate insieme.
+- **Motore nuovo dello schermo (31/12, difetto trovato da Dima):** muovendo il mouse il tecnico vedeva l’immagine peggiorare. Ora viaggiano solo le differenze esatte, il puntatore è una posizione, lo scorrimento è una copia, e VP8 serve solo dove la linea non basta (`crates/screen/src/motore.rs`, `riquadri.rs`). Il formato dello schermo è cambiato: cliente e tecnico vanno aggiornati insieme. Misura: `cargo run --release -p ters-industry-robustezza --example rete-scarsa`.
 - **Da dove ripartire:** collaudo di Dima con [collaudo-windows.md](collaudo-windows.md).
 
 ## Dove siamo (29 dicembre 2026)
@@ -268,7 +269,7 @@ Fuori da Windows il cliente manda uno schermo di prova e non esegue i comandi ri
 | `ca-tool` | CA di sviluppo: macchine, tecnici, amministratore, rinnovo, riserva, revoche, postazione |
 | `ui-client` | Finestra completa (`app.rs`), configurazione (`config.rs`), immagine QR (`qr.rs`), chiave/codice/attesa/«Accetta» (`rete.rs`), vista della sessione con consenso a mouse e tastiera (`window.rs`), sessione (`session.rs`); comandi `qr`, `attendi` e `collega` per le prove |
 | `server` | Finestra (`window.rs`, senza argomenti) + `Broker` + archivio SQLite (`store.rs`) + registro a catena e firme (`audit.rs`) + console HTTPS (`console.rs`) + associazioni locali (`assoc.rs`) + codice in RAM (`codici.rs`) + inoltro e consenso del nuovo collegamento (`collegamento.rs`) + comandi `avvia`, `backup`, `ripristina`, `blocca`, `sblocca`, `verifica-registro`, `esporta-registro`, `firma-console`, `verifica-qr`, `prova-sessione` |
-| `screen` | Cattura (Windows), sorgente sintetica, riquadri LZ4, video VP8 con ritocco senza perdita (`video.rs`), decodifica controllata, esempio `misura-schermo` |
+| `screen` | Cattura (Windows), sorgente sintetica, motore a differenze esatte (`motore.rs`, `riquadri.rs`), VP8 solo dove la linea non basta (`video.rs`), decodifica controllata, esempio `misura-schermo` |
 | `input` | Eventi mouse/tastiera, filtro `InputGate`, invio su Windows |
 | `transport` | Relay QUIC + TCP + API, canale TLS 1.3 legato alle chiavi, sessione con battito e controllo della chiave |
 | `ui-tech` | Finestra completa (`app.rs`), configurazione (`config.rs`), controllo del codice (`codice.rs`), chiave/richiesta/sessione (`rete.rs`), vista della sessione (`viewer.rs`); comandi `assisti` e `collega` per le prove |

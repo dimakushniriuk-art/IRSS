@@ -19,9 +19,9 @@ use std::time::{Duration, Instant};
 /// Pezzo massimo di schermo o file sul canale.
 pub const FRAGMENT: usize = 16 * 1024;
 /// Finestra iniziale.
-const INITIAL_WINDOW: usize = 64 * 1024;
+const INITIAL_WINDOW: usize = 16 * 1024;
 /// Finestra minima (un pezzo resta sempre consentito se nulla è in volo).
-const MIN_WINDOW: usize = 16 * 1024;
+const MIN_WINDOW: usize = 6 * 1024;
 /// Finestra massima.
 const MAX_WINDOW: usize = 8 * 1024 * 1024;
 /// File in attesa oltre i quali chi invia un file aspetta.
@@ -30,7 +30,9 @@ const FILE_QUEUE: usize = 4 * 1024 * 1024;
 const MIN_RTT_WINDOW: Duration = Duration::from_secs(10);
 /// Banda del video: limiti.
 const MIN_BITRATE: u32 = 100_000;
-const MAX_BITRATE: u32 = 8_000_000;
+const MAX_BITRATE: u32 = 25_000_000;
+/// Schermo in viaggio al massimo su datagrammi: il buffer di QUIC è il doppio.
+const MAX_DATAGRAMMI: usize = 1024 * 1024;
 
 /// Stato visibile del flusso.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -110,10 +112,12 @@ impl Flow {
     /// C'è spazio per una nuova immagine dello schermo?
     pub fn screen_ready(&self) -> bool {
         let s = self.lock();
-        if s.unpaced_screen {
-            return !s.closed && !linea_piena(&s);
-        }
-        !s.closed && s.screen_queued == 0 && (s.inflight < s.window || s.inflight == 0)
+        !s.closed && posto(&s) >= s.window / 4
+    }
+
+    /// Byte di schermo che possono partire adesso senza fare coda.
+    pub fn spazio(&self) -> usize {
+        posto(&self.lock())
     }
 
     /// Un canale nuovo sulla stessa sessione: l'altro capo riparte a contare
@@ -146,6 +150,12 @@ impl Flow {
     /// sessione, così non ne cattura un'altra prima che parta.
     pub fn screen_submitted(&self, bytes: usize) {
         self.lock().screen_queued += bytes.max(1);
+    }
+
+    /// Un'immagine segnalata con [`Flow::screen_submitted`] non partirà più.
+    pub fn screen_withdrawn(&self, bytes: usize) {
+        let mut s = self.lock();
+        s.screen_queued = s.screen_queued.saturating_sub(bytes.max(1));
     }
 
     /// Attende spazio per un altro pezzo di file. `false` se la sessione è chiusa.
@@ -195,7 +205,8 @@ impl Flow {
 
     pub(crate) fn can_send(&self) -> bool {
         let s = self.lock();
-        s.inflight < s.window || s.inflight == 0
+        // Lo schermo su datagrammi passa prima: qui va solo ciò che avanza.
+        s.inflight + in_viaggio(&s) < s.window || s.inflight == 0
     }
 
     pub(crate) fn on_send(&self, bytes: usize) {
@@ -215,6 +226,7 @@ impl Flow {
         {
             s.dgram_sent.pop_front();
         }
+        s.screen_queued = s.screen_queued.saturating_sub(bytes.max(1));
         s.dgram_sent.push_back((bytes.max(1), Instant::now()));
     }
 
@@ -225,6 +237,8 @@ impl Flow {
         }
         let now = Instant::now();
         let mut s = self.lock();
+        // Usata per metà: si sta davvero provando quanto porta la linea.
+        let was_full = in_viaggio(&s) * 2 >= s.window;
         let mut acked_bytes = 0;
         let mut sample = None;
         while bytes > 0 {
@@ -239,11 +253,18 @@ impl Flow {
             return;
         }
         note_delivery(&mut s, now, acked_bytes, sample);
+        if let Some(rtt) = sample {
+            regola(&mut s, now, acked_bytes, rtt, was_full, MAX_DATAGRAMMI);
+        }
     }
 
     pub(crate) fn set_queued(&self, screen: usize, file: usize) {
         let mut s = self.lock();
-        s.screen_queued = screen;
+        // Su datagrammi non c'è una coda qui: conta ciò che è stato consegnato
+        // e non è ancora partito.
+        if !s.unpaced_screen {
+            s.screen_queued = screen;
+        }
         s.file_queued = file;
     }
 
@@ -279,38 +300,62 @@ impl Flow {
         s.inflight = s.inflight.saturating_sub(acked_bytes);
         note_delivery(&mut s, now, acked_bytes, sample);
         let Some(rtt) = sample else { return };
-        let base = min_rtt(&s).unwrap_or(rtt);
-        if rtt <= base + target(base) {
-            // Nessuna coda: si cresce, ma solo se la finestra era davvero usata.
-            if was_full {
-                s.window = (s.window + acked_bytes).min(MAX_WINDOW);
-            }
-        } else if s
-            .last_cut
-            .is_none_or(|t| now.duration_since(t) >= base.max(Duration::from_millis(20)))
-        {
-            // Coda: si riduce, al massimo una volta per giro.
-            s.window = (s.window * 4 / 5).max(MIN_WINDOW);
-            s.last_cut = Some(now);
-        }
+        regola(&mut s, now, acked_bytes, rtt, was_full, MAX_WINDOW);
     }
 }
 
-/// Schermo in viaggio oltre il quale si aspetta: mezzo secondo di linea.
-const IN_VIAGGIO_MIN: usize = 96 * 1024;
+/// Allarga la finestra se la linea non fa coda, la stringe se la fa.
+fn regola(
+    s: &mut State,
+    now: Instant,
+    acked_bytes: usize,
+    rtt: Duration,
+    was_full: bool,
+    massima: usize,
+) {
+    let base = min_rtt(s).unwrap_or(rtt);
+    if rtt <= base + target(base) {
+        // Nessuna coda: si cresce, ma solo se la finestra era davvero usata.
+        if was_full {
+            s.window = (s.window + acked_bytes).min(massima);
+        }
+    } else if s
+        .last_cut
+        .is_none_or(|t| now.duration_since(t) >= base.max(Duration::from_millis(20)))
+    {
+        // Coda: si riduce, al massimo una volta per giro.
+        s.window = (s.window * 4 / 5).max(MIN_WINDOW);
+        s.last_cut = Some(now);
+    }
+}
+
 /// Un'immagine non confermata da così tanto è persa e non conta più.
 const CONFERMA_MAX: Duration = Duration::from_secs(3);
 
-/// Troppo schermo in viaggio per questa linea: catturare ancora allunga solo la
-/// coda e il tecnico vede il passato.
-fn linea_piena(s: &State) -> bool {
-    let in_viaggio: usize = s
-        .dgram_sent
+/// Schermo partito su datagrammi e non ancora confermato.
+fn in_viaggio(s: &State) -> usize {
+    s.dgram_sent
         .iter()
         .filter(|(_, t)| t.elapsed() < CONFERMA_MAX)
         .map(|(b, _)| *b)
-        .sum();
-    in_viaggio > IN_VIAGGIO_MIN.max((s.delivered_bps / 16.0) as usize)
+        .sum()
+}
+
+/// Quanto schermo può ancora partire. Oltre si allunga solo la coda e il
+/// tecnico vede il passato.
+fn posto(s: &State) -> usize {
+    let volo = if s.unpaced_screen {
+        in_viaggio(s) + s.screen_queued
+    } else if s.screen_queued > 0 {
+        return 0;
+    } else {
+        s.inflight
+    };
+    if volo == 0 {
+        s.window
+    } else {
+        s.window.saturating_sub(volo)
+    }
 }
 
 /// Ritardo in più tollerato prima di considerarlo coda.
@@ -327,26 +372,14 @@ fn min_rtt(s: &State) -> Option<Duration> {
 const START_BITRATE: u32 = 300_000;
 
 fn bitrate(s: &State) -> u32 {
-    // Sui datagrammi la finestra del flusso non cresce: la banda del video
-    // segue solo quanto è arrivato davvero, così su una rete larga sale e
-    // sulla rete scarsa resta vicina a ciò che passa.
-    if s.unpaced_screen {
-        if s.delivered_bps <= 0.0 {
-            return START_BITRATE;
-        }
-        return ((s.delivered_bps * 0.75) as u32).clamp(MIN_BITRATE, MAX_BITRATE);
-    }
     let Some(base) = min_rtt(s) else {
         return START_BITRATE;
     };
     let capacity = s.window as f64 * 8.0 / (base + target(base)).as_secs_f64();
-    let b = if s.delivered_bps > 0.0 {
-        // Non più del doppio di quanto la rete ha davvero consegnato.
-        capacity.min(s.delivered_bps * 2.0)
-    } else {
-        capacity
-    };
-    ((b * 0.75) as u32).clamp(MIN_BITRATE, MAX_BITRATE)
+    // La finestra cresce solo quando è stata riempita senza fare coda, quindi è
+    // banda provata. Non conta quanto è passato di recente: uno schermo fermo
+    // non manda nulla, e la linea non per questo è peggiorata.
+    ((capacity * 0.75) as u32).clamp(MIN_BITRATE, MAX_BITRATE)
 }
 
 /// Aggiorna banda consegnata e ritardo dopo byte arrivati all'altro capo.
@@ -432,6 +465,35 @@ mod tests {
         assert!(!f.screen_ready());
         f.on_datagram_rx(400_000);
         assert!(f.screen_ready());
+    }
+
+    /// Il difetto visto da Dima: schermo fermo, poi un movimento. La banda
+    /// provata deve restare, non ripartire da quella minima.
+    #[test]
+    fn lo_schermo_fermo_non_fa_calare_la_banda() {
+        let f = Flow::new();
+        f.set_unpaced_screen(true);
+        while f.spazio() < 500_000 {
+            let n = f.spazio();
+            f.screen_submitted(n);
+            assert!(f.spazio() < n);
+            f.on_datagram_sent(n);
+            std::thread::sleep(Duration::from_millis(3));
+            f.on_datagram_rx(n);
+        }
+        let (banda, spazio) = (f.bitrate(), f.spazio());
+        // Solo il puntatore: pochi byte per molto tempo.
+        for _ in 0..80 {
+            f.on_datagram_sent(30);
+            std::thread::sleep(Duration::from_millis(5));
+            f.on_datagram_rx(30);
+        }
+        assert!(f.spazio() >= spazio, "{} contro {spazio}", f.spazio());
+        assert!(f.bitrate() >= banda / 2, "{} contro {banda}", f.bitrate());
+        // Un'immagine mai partita non occupa posto per sempre.
+        f.screen_submitted(10_000);
+        f.screen_withdrawn(10_000);
+        assert!(f.spazio() >= spazio);
     }
 
     #[test]

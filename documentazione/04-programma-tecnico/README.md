@@ -81,7 +81,7 @@ Fine e rapporto:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `055a4478f599b5492837b6beae46e9c1de75dbba82e1699c2986e40d808862fe`
+- Impronta dei sorgenti: `ec5731b04c5ab51ddd7735c7da0db53318619cbebddace36bca6b84b93f14470`
 - Sorgenti: `crates/ui-tech`
 - Programmi: `ters-industry-technician`
 

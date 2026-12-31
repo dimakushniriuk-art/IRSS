@@ -9,7 +9,7 @@ use ters_industry_sessione_nt::{
 };
 
 /// Immagini al secondo dichiarate al codificatore. Il ritmo vero lo dà la rete.
-const FPS: u32 = 15;
+const FPS: u32 = 30;
 /// Banda minima e massima accettate dalla rete, in bit al secondo.
 const BANDA: std::ops::RangeInclusive<u32> = 100_000..=50_000_000;
 
@@ -20,8 +20,10 @@ pub enum Ordine {
     Vai {
         /// Immagine intera, non solo ciò che è cambiato.
         intera: bool,
-        /// Bit al secondo.
+        /// Bit al secondo per il video.
         banda: u32,
+        /// Byte che la linea porta adesso.
+        spazio: u32,
     },
     /// Cambiare schermo.
     Scegli(u32),
@@ -30,19 +32,25 @@ pub enum Ordine {
 /// Legge un ordine. `None`: il messaggio non è per la cattura, o non è valido.
 pub fn ordine_da_tubo(tipo: u8, dati: &[u8]) -> Option<Ordine> {
     match (tipo, dati) {
-        (MSG_VAI, [i, b @ ..]) if *i < 2 => Some(Ordine::Vai {
-            intera: *i == 1,
-            banda: u32::from_le_bytes(b.try_into().ok()?).clamp(*BANDA.start(), *BANDA.end()),
-        }),
+        (MSG_VAI, [i, b @ ..]) if *i < 2 => {
+            let (banda, spazio) = b.split_at_checked(4)?;
+            Some(Ordine::Vai {
+                intera: *i == 1,
+                banda: u32::from_le_bytes(banda.try_into().ok()?)
+                    .clamp(*BANDA.start(), *BANDA.end()),
+                spazio: u32::from_le_bytes(spazio.try_into().ok()?),
+            })
+        }
         (MSG_SCEGLI, b) => Some(Ordine::Scegli(u32::from_le_bytes(b.try_into().ok()?))),
         _ => None,
     }
 }
 
 /// Dati di [`Ordine::Vai`] da incorniciare con `MSG_VAI`.
-pub fn vai(intera: bool, banda: u32) -> Vec<u8> {
+pub fn vai(intera: bool, banda: u32, spazio: usize) -> Vec<u8> {
     let mut v = vec![u8::from(intera)];
     v.extend_from_slice(&banda.to_le_bytes());
+    v.extend_from_slice(&u32::try_from(spazio).unwrap_or(u32::MAX).to_le_bytes());
     v
 }
 
@@ -93,19 +101,27 @@ pub fn cattura(src: &mut dyn FrameSource, ordini: &Receiver<Ordine>, tx: &Sender
             }
             elenco = adesso;
         }
-        let Some(Ordine::Vai { intera, banda }) = ordine else {
+        let Some(Ordine::Vai {
+            intera,
+            banda,
+            spazio,
+        }) = ordine
+        else {
             continue;
         };
         if intera {
             enc.reset();
         }
         enc.set_bitrate(banda);
+        enc.set_spazio(spazio as usize);
         // Un'immagine non riuscita non ferma il video: la rete ne chiede un'altra.
-        for m in src
-            .capture()
-            .and_then(|f| enc.encode(f))
-            .unwrap_or_default()
-        {
+        let nuova = src.capture_nuova();
+        enc.set_puntatore(src.cursor());
+        let msgs = nuova.and_then(|f| match f {
+            Some(f) => enc.encode(f),
+            None => enc.continua(),
+        });
+        for m in msgs.unwrap_or_default() {
             if !manda(tx, MSG_SCHERMO, &m) {
                 return;
             }
@@ -135,17 +151,19 @@ mod tests {
     #[test]
     fn ordini_validi_e_no() {
         assert_eq!(
-            ordine_da_tubo(MSG_VAI, &vai(true, 2_000_000)),
+            ordine_da_tubo(MSG_VAI, &vai(true, 2_000_000, 70_000)),
             Some(Ordine::Vai {
                 intera: true,
-                banda: 2_000_000
+                banda: 2_000_000,
+                spazio: 70_000
             })
         );
         assert_eq!(
-            ordine_da_tubo(MSG_VAI, &vai(false, 0)),
+            ordine_da_tubo(MSG_VAI, &vai(false, 0, 0)),
             Some(Ordine::Vai {
                 intera: false,
-                banda: 100_000
+                banda: 100_000,
+                spazio: 0
             })
         );
         assert_eq!(ordine_da_tubo(MSG_VAI, &[2, 0, 0, 0, 0]), None);
@@ -199,6 +217,7 @@ mod tests {
         let vai = Ordine::Vai {
             intera: true,
             banda: 1_000_000,
+            spazio: 100_000,
         };
         let (s, m) = giro(vai);
         assert!(s > 0 && m == 1);

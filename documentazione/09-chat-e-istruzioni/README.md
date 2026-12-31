@@ -34,7 +34,7 @@ Frasi pronte:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `d63b6a0d0bcd14b97b8dacb293e852dca8324f40c2bb8d6b0841ff9bba0f2f31`
+- Impronta dei sorgenti: `974312fd18374a515f2e18419a8ea9af6b3aded2245ed341e50d552cc7dafbd8`
 - Sorgenti: `crates/chat`, `crates/ui-common`
 - Programmi: `ters-industry-client`, `ters-industry-technician`
 

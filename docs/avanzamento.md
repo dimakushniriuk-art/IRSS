@@ -1,6 +1,6 @@
 # TERS Industry: avanzamento dei punti
 
-Ultimo punto finito: **10** (interfaccia nuova di tecnico e cliente, passi, conferma dei movimenti, segni visibili al cliente)
+Ultimo punto finito: **11** (motore nuovo dello schermo: immagine identica muovendo il mouse)
 Punto in corso: **collaudo di Dima**
 Esito del 31/12/2026: preparazione e primo collegamento riusciti su due PC veri con l’interfaccia di prima.
 Prossima azione precisa: Dima prova il pacchetto #337 (ramo `claude/interfaccia-2026`, fino al 14/01/2027) con [collaudo-windows.md](collaudo-windows.md): prima le parti 0–3 senza servizio, poi le altre.
@@ -11,6 +11,7 @@ Niente segreti in questo file.
 
 | Punto | Stato | Commit | Prova eseguita | Note |
 |---|---|---|---|---|
+| 11 qualità dello schermo | scritto, serve Dima | questo ramo | `muovere_il_mouse_non_rovina_lo_schermo` (0 punti diversi con Wi-Fi simulato a 20 Mbit/s e 1% di perdite), `lo_schermo_fermo_non_fa_calare_la_banda`, 12 prove del motore, `rete_scarsa_sessione_reattiva`, dati casuali; clippy Linux e Windows GNU | Cattura, CPU e scheda video su Windows vero: collaudo 1.10–1.16. Nessun confronto diretto con TeamViewer e AnyDesk ancora |
 | 10 interfaccia 2026 | scritto, serve Dima | 7ff78aa | `durante_la_conferma_di_movimento_non_passa_nulla`, `i_segni_coprono_solo_la_loro_zona`, `ogni_scritta_ha_l_italiano`, contrasto nei due temi; prove di chat, comuni, tecnico e cliente; clippy Linux e Windows GNU | Trasparenza, clic sotto i segni, esclusione dalla cattura e monitor diversi: solo su Windows vero |
 | 2D CI servizi | fatto | 079c7c4 | gruppo `servizi` su `079c7c4`: 5 prove servizio, Consenti avviata, clic simulato rifiutato, percorso ok, remove senza servizi rimasti | Il clic vero resta C1E.6 |
 | 2D CI check | fatto | 079c7c4 | gruppo `check` su `079c7c4`: fmt, clippy con e senza sim-usb, prove, rilascio, sim-usb rifiutato | Nessuna |

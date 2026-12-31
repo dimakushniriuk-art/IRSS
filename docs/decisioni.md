@@ -460,3 +460,11 @@ Una chiavetta USB normale si copia: la chiave privata è un file. Serve solo a s
 | 2026-12-31 | I messaggi riservati non si traducono e restano nel registro | Il testo riservato non passa dal traduttore di un altro capo. Il registro deve restare completo |
 | 2026-12-31 | Finestra del cliente trasparente solo se il PC lo permette; se l’avvio fallisce riparte con lo sfondo pieno | Il programma deve partire sempre |
 | 2026-12-31 | Niente levigatura MSAA: i bordi lisci stanno nel disegno | Con MSAA, su un PC senza la configurazione adatta il programma non parte |
+| 2026-12-31 | Schermo: si mandano solo le differenze, esatte punto per punto, e il video VP8 resta solo per la zona che la linea non porta in tempo. Sostituisce il video a tutto schermo con ritocco a schermo fermo | Dima: muovendo il mouse l’immagine del tecnico peggiorava molto. Ogni movimento ricomprimeva tutto lo schermo; misurati fino al 12% di punti sbagliati, tutti nei testi. Ora 0 |
+| 2026-12-31 | Il puntatore del cliente viaggia come posizione e lo disegna il tecnico | Muovere il mouse costa pochi byte e non tocca l’immagine |
+| 2026-12-31 | Lo scorrimento si manda come copia di una zona già arrivata | Una pagina di testo che scorre pesa circa un decimo di una pagina nuova |
+| 2026-12-31 | La banda stimata non cala più a schermo fermo; fino a 25 Mbit/s e 30 immagini al secondo. Supera «75% della banda» e 15 immagini | Con lo schermo fermo passava poco, la stima scendeva al minimo e il primo movimento usciva sfocato. I file usano solo ciò che avanza |
+| 2026-12-31 | Un pacchetto perso si richiede fino a 4 volte e si aspettano fino a 90 messaggi, con un tetto di 16 MB. Supera 3 volte e 24 messaggi | Su linee molto lente si rinunciava troppo presto e ripartiva tutta l’immagine |
+| 2026-12-31 | Il 100% sul tecnico è un punto del cliente su un punto dello schermo, qualunque sia la scala di Windows. In «Adatta», se la finestra è più grande dello schermo del cliente di meno dell’8%, si usa la misura esatta | A scala 125% il «100%» era ingrandito e quindi sfocato |
+| 2026-12-31 | La registrazione si comprime su un thread suo, a 10 immagini al secondo | Prima fermava la finestra del tecnico mentre si registrava |
+| 2026-12-31 | I messaggi vocali della chat restano fuori per ora: si useranno solo online | Scelta di Dima |

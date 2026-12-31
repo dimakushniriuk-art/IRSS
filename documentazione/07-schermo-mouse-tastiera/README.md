@@ -1,8 +1,28 @@
 # Schermo, mouse e tastiera
 
-Il cliente invia lo schermo al tecnico. In movimento usa VP8; a schermo fermo l’immagine torna nitida. Il tecnico vede lo schermo nella sua finestra. Su QUIC la qualità segue la banda davvero consegnata: parte bassa e sale in pochi secondi se la rete lo consente.
+Il tecnico vede lo schermo del cliente identico, punto per punto. Il cliente manda solo ciò che cambia:
 
-Se cambia la risoluzione del video, o se manca un pezzo, il decoder riparte da un’immagine chiave. I delta arrivati prima di quella chiave si ignorano: non si chiede un fotogramma intero a ogni delta, altrimenti sulla rete scarsa il mouse resta indietro. I datagrammi fuori ordine si rimettono in sequenza; uno arrivato in ritardo, dopo che il messaggio è già stato consegnato, non si applica: altrimenti il cursore può sparire dallo schermo del tecnico.
+- **Differenze esatte.** Lo schermo è diviso in riquadri. Quelli cambiati partono compressi senza perdita.
+- **Puntatore a parte.** Il mouse viaggia come posizione e lo disegna il tecnico: muoverlo non tocca l’immagine.
+- **Scorrimento come copia.** Una pagina che scorre riusa ciò che il tecnico ha già.
+- **Video solo dove serve.** Se la linea non porta tutto in tempo, come con un filmato, solo quella zona passa in video VP8 e torna esatta appena si ferma. Il resto non si tocca.
+
+La quantità mandata segue la linea vera, fino a 25 Mbit/s e 30 immagini al secondo. A schermo fermo la stima non scende. I trasferimenti di file usano solo ciò che avanza.
+
+Misure in laboratorio, schermo 1920×1080, rete simulata, 31/12/2026:
+
+| Linea | Prima immagine | Mouse → schermo (mediana) | Punti diversi muovendo il mouse | Pagina nuova identica in |
+|---|---|---|---|---|
+| 50 Mbit/s, 10 ms | 0,2 s | 52 ms | 0 | 0,1 s |
+| Wi-Fi disturbato: 20 Mbit/s, 1% perso | 0,2 s | 52 ms | 0 | 0,2 s |
+| 1 Mbit/s, 150 ms, 1% perso | 1,1 s | 0,35 s | 0 | 1,3 s |
+| 256 kbit/s, 300 ms, 3% perso | 3,8 s | 2,6 s | non misurato | non misurato |
+
+Si ripetono con `cargo run --release -p ters-industry-robustezza --example rete-scarsa`. Su Windows vero restano da provare.
+
+Un pacchetto perso si richiede da solo. Se manca ancora dopo più richieste, il tecnico chiede l’immagine intera. I pezzi fuori ordine si rimettono in sequenza; quelli in ritardo si scartano. Ogni messaggio si controlla per intero prima di toccare l’immagine.
+
+Sul tecnico, **100%** vuol dire un punto del cliente su un punto dello schermo. **Adatta** rimpicciolisce per far entrare tutto. La registrazione si comprime in disparte e non rallenta la finestra.
 
 Mouse e tastiera del tecnico arrivano alla macchina solo se il consenso li ha concessi, ciascuno per conto suo, e solo dopo la prima immagine aggiornata. Finché l’immagine manca, i comandi restano fermi e il tecnico vede l’avviso. Dopo una caduta di rete i comandi aspettano di nuovo quella immagine. Non c’è una seconda abilitazione. Il cliente può bloccarli dopo. Tutti i tecnici comandano insieme, senza gettone.
 
@@ -42,7 +62,7 @@ Lo schermo delle immagini è finto. La cattura e l’input veri su Windows resta
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `1e61ace040eefbe6a6c2779eabd416259e14c8e6fe0f32196c83dc3f9d2cb974`
+- Impronta dei sorgenti: `0696bd4fc68f5f88c30c1291dc16b1fc2ba6b24c255178ad82f296a8351f634a`
 - Sorgenti: `crates/screen`, `crates/input`, `crates/ui-tech/src/viewer.rs`, `crates/ui-client/src/window.rs`
 - Programmi: `ters-industry-client`, `ters-industry-technician`
 

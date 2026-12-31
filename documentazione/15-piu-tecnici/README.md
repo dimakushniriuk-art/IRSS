@@ -24,7 +24,7 @@ La prova con due tecnici insieme sul PC Windows resta da fare.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `a23c8e0efcbedefbf8349740537de9b74064179fb3d9ace1e3f519b45495f5e2`
+- Impronta dei sorgenti: `43f6d86567599b0adb6d4ab36bff8fc218b979585261c26d0edec362ab7ac4a7`
 - Sorgenti: `crates/server`, `crates/ui-common`, `crates/ui-tech`, `crates/ui-client`
 - Programmi: `ters-industry-technician`, `ters-industry-client`
 

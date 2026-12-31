@@ -17,7 +17,7 @@ use ters_industry_transport::{Flow, Outgoing};
 use tokio::sync::mpsc;
 
 /// Tempo minimo tra due immagini: 15 al secondo.
-const PASSO: Duration = Duration::from_millis(66);
+const PASSO: Duration = Duration::from_millis(33);
 /// Un aiuto che non risponde per questo tempo si lascia: ne parte un altro.
 const MUTO: Duration = Duration::from_secs(10);
 /// Un invitato non fa ripartire il video di tutti più spesso di così.
@@ -211,7 +211,12 @@ impl Schermo {
                 Err(mpsc::error::TrySendError::Full(m)) if primo == Some(*id) => {
                     attesa = Some((*id, p.out.clone(), m));
                 }
-                Err(_) => indietro = true,
+                Err(_) => {
+                    if let Outgoing::Screen(b) = m {
+                        p.flow.screen_withdrawn(b.len());
+                    }
+                    indietro = true;
+                }
             }
         }
         drop(s);
@@ -276,7 +281,7 @@ impl Schermo {
                         manda(
                             tubo,
                             MSG_VAI,
-                            &ters_industry_aiuto::vai(intera, f.bitrate()),
+                            &ters_industry_aiuto::vai(intera, f.bitrate(), f.spazio()),
                         )?;
                         chiesta = Some(Instant::now());
                         ultima = chiesta;

@@ -1,7 +1,6 @@
 //! Sorgenti delle immagini: schermo vero (Windows) o immagine sintetica (prove).
 
 use crate::monitors::{MonitorInfo, synthetic_monitors};
-use crate::pointer::draw_pointer;
 use crate::{Frame, ScreenError};
 
 /// Qualcosa che fornisce immagini dello schermo. Non è `Send`: va creata
@@ -9,6 +8,11 @@ use crate::{Frame, ScreenError};
 pub trait FrameSource {
     /// Cattura l'immagine attuale.
     fn capture(&mut self) -> Result<Frame, ScreenError>;
+    /// Come [`FrameSource::capture`], ma `None` se niente è cambiato
+    /// dall'ultima immagine: lo schermo fermo non costa nulla.
+    fn capture_nuova(&mut self) -> Result<Option<Frame>, ScreenError> {
+        self.capture().map(Some)
+    }
     /// Schermi disponibili.
     fn monitors(&self) -> Vec<MonitorInfo> {
         synthetic_monitors()
@@ -80,7 +84,6 @@ impl FrameSource for SyntheticSource {
                 f.rgba[i..i + 3].copy_from_slice(&[255, 255, 255]);
             }
         }
-        draw_pointer(&mut f, self.cursor.0, self.cursor.1);
         self.tick = self.tick.wrapping_add(1);
         Ok(f)
     }
@@ -108,6 +111,16 @@ impl FrameSource for SyntheticSource {
     }
 }
 
+/// Uguali, senza guardare la trasparenza: le due catture la riempiono diversa.
+#[cfg(any(windows, test))]
+fn stessi_colori(a: &Frame, b: &Frame) -> bool {
+    (a.width, a.height) == (b.width, b.height)
+        && a.rgba
+            .chunks_exact(4)
+            .zip(b.rgba.chunks_exact(4))
+            .all(|(a, b)| a[..3] == b[..3])
+}
+
 /// Cattura dello schermo su Windows (Windows.Graphics.Capture, con DXGI
 /// per la registrazione continua).
 #[cfg(windows)]
@@ -117,7 +130,8 @@ pub struct WindowsSource {
     recorder: Option<(xcap::VideoRecorder, xcap::FrameReceiver)>,
     last: Option<Frame>,
     cursor_reader: Option<enigo::Enigo>,
-    fermi: u32,
+    /// Quando è arrivata l'ultima immagine.
+    arrivata: std::time::Instant,
     refreshed: std::time::Instant,
 }
 
@@ -148,7 +162,7 @@ impl WindowsSource {
             recorder: None,
             last: None,
             cursor_reader: enigo::Enigo::new(&enigo::Settings::default()).ok(),
-            fermi: 0,
+            arrivata: std::time::Instant::now(),
             refreshed: std::time::Instant::now(),
         };
         s.start_recorder()?;
@@ -163,7 +177,7 @@ impl WindowsSource {
             .monitors
             .get(self.current)
             .ok_or_else(|| ScreenError::Capture("schermo sconosciuto".into()))?;
-        let opts = xcap::VideoRecorderOptions::default().fps(15);
+        let opts = xcap::VideoRecorderOptions::default().fps(60);
         match mon.video_recorder_with_options(opts) {
             Ok((rec, rx)) => {
                 rec.start()
@@ -221,43 +235,53 @@ impl WindowsSource {
 #[cfg(windows)]
 impl FrameSource for WindowsSource {
     fn capture(&mut self) -> Result<Frame, ScreenError> {
-        self.refresh_monitors();
-        let mut frame = if let Some((_, rx)) = &self.recorder {
-            match rx.recv_timeout(std::time::Duration::from_millis(80)) {
-                Ok(f) if f.hdr.is_none() && !f.raw.is_empty() => {
-                    self.fermi = 0;
-                    Frame {
-                        width: f.width,
-                        height: f.height,
-                        rgba: f.raw,
-                    }
-                }
-                Ok(_) | Err(_) => {
-                    // 40 ms erano meno di un fotogramma a 15/s: si riusava
-                    // l'immagine vecchia e il video saltava.
-                    self.fermi = self.fermi.saturating_add(1);
-                    if self.fermi >= 30 {
-                        self.fermi = 0;
-                        self.last = None;
-                        let _ = self.start_recorder();
-                        self.grab_still()?
-                    } else if let Some(prev) = &self.last {
-                        prev.clone()
-                    } else {
-                        self.grab_still()?
-                    }
-                }
-            }
-        } else {
-            self.grab_still()?
-        };
-        // Si tiene l'immagine senza puntatore: se cambia solo il mouse, la
-        // freccia di prima non deve restare.
-        self.last = Some(frame.clone());
-        if let Some((x, y)) = self.cursor() {
-            draw_pointer(&mut frame, x, y);
+        match self.capture_nuova()? {
+            Some(f) => Ok(f),
+            None => match &self.last {
+                Some(f) => Ok(f.clone()),
+                None => self.grab_still(),
+            },
         }
-        Ok(frame)
+    }
+
+    fn capture_nuova(&mut self) -> Result<Option<Frame>, ScreenError> {
+        self.refresh_monitors();
+        let Some((_, rx)) = &self.recorder else {
+            return self.grab_still().map(Some);
+        };
+        // Windows consegna un'immagine solo quando qualcosa cambia.
+        match rx.recv_timeout(std::time::Duration::from_millis(4)) {
+            Ok(f) if f.hdr.is_none() && !f.raw.is_empty() => {
+                self.arrivata = std::time::Instant::now();
+                let f = Frame {
+                    width: f.width,
+                    height: f.height,
+                    rgba: f.raw,
+                };
+                self.last = Some(f.clone());
+                return Ok(Some(f));
+            }
+            Ok(_) | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                self.last = None;
+                let _ = self.start_recorder();
+            }
+        }
+        if self.last.is_some() && self.arrivata.elapsed() < std::time::Duration::from_secs(5) {
+            return Ok(None);
+        }
+        // Schermo fermo da un po', o cattura bloccata? Lo dice una foto.
+        self.arrivata = std::time::Instant::now();
+        let foto = self.grab_still()?;
+        if self.last.as_ref().is_some_and(|l| stessi_colori(l, &foto)) {
+            return Ok(None);
+        }
+        if self.last.is_some() {
+            let _ = self.start_recorder();
+        }
+        self.last = Some(foto.clone());
+        Ok(Some(foto))
     }
 
     fn monitors(&self) -> Vec<MonitorInfo> {
@@ -328,6 +352,16 @@ mod tests {
         let b = s.capture().unwrap();
         assert_eq!(a.rgba.len(), 320 * 200 * 4);
         assert_ne!(a, b);
+    }
+
+    #[test]
+    fn la_trasparenza_non_conta() {
+        let a = Frame::black(4, 4);
+        let mut b = a.clone();
+        b.rgba[3] = 0;
+        assert!(stessi_colori(&a, &b));
+        b.rgba[0] = 1;
+        assert!(!stessi_colori(&a, &b));
     }
 
     #[test]

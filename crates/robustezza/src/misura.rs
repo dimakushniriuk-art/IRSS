@@ -81,14 +81,92 @@ fn scena(w: u32, h: u32, t: u32, cursor: (u32, u32), moving: bool) -> Frame {
             f.rgba[i..i + 3].copy_from_slice(&c);
         }
     }
-    let (cx, cy) = cursor;
-    for y in cy..(cy + 24).min(h) {
-        for x in cx..(cx + 24).min(w) {
-            let i = ((y * w + x) * 4) as usize;
+    segna(&mut f, cursor);
+    f
+}
+
+fn segna(f: &mut Frame, (cx, cy): (u32, u32)) {
+    for y in cy..(cy + 24).min(f.height) {
+        for x in cx..(cx + 24).min(f.width) {
+            let i = ((y * f.width + x) * 4) as usize;
             f.rgba[i..i + 3].copy_from_slice(&[255, 0, 255]);
         }
     }
+}
+
+/// Caratteri di prova: ogni casella 8×16 è una lettera diversa, come in un testo vero.
+fn inchiostro(pagina: u32, x: u32, y: u32) -> u8 {
+    let (cx, cy) = (x / 8, y / 16);
+    let mut n =
+        (cx / 9).wrapping_mul(7919) ^ cy.wrapping_mul(104_729) ^ pagina.wrapping_mul(15_485);
+    n = (n ^ (n >> 13)).wrapping_mul(0x5bd1_e995);
+    n ^= n >> 15;
+    // Parole di lunghezza diversa e righe che finiscono prima.
+    if cx % 9 > n % 9 || cx > 60 + (n % 2) * 60 + (cy * 37 + pagina) % 90 {
+        return 255;
+    }
+    let mut g = (n.wrapping_add(cx * 31)) % 60;
+    g = (g + 1).wrapping_mul(0x9e37_79b9);
+    let bit = (x % 8) / 2 + ((y % 16) / 3) * 4;
+    if x % 8 == 7 || y % 16 > 11 || (g >> bit) & 1 == 0 {
+        255
+    } else if x.is_multiple_of(2) {
+        30
+    } else {
+        120
+    }
+}
+
+/// Programma da ufficio fermo: barra, menu a sinistra e una pagina di testo che
+/// cambia solo quando il mouse passa in un'altra fascia dello schermo.
+fn ufficio(w: u32, h: u32, cursor: (u32, u32)) -> Frame {
+    let mut f = Frame::black(w, h);
+    let pagina = fascia(h, cursor.1);
+    for y in 0..h {
+        for x in 0..w {
+            let i = ((y * w + x) * 4) as usize;
+            let c = if y < 40 {
+                [32, 60, 110]
+            } else if x < 200 {
+                let v = inchiostro(99, x, y);
+                [v / 4 * 3, v / 5 * 4, v / 8 * 7]
+            } else {
+                [inchiostro(pagina, x, y); 3]
+            };
+            f.rgba[i..i + 3].copy_from_slice(&c);
+        }
+    }
+    segna(&mut f, cursor);
     f
+}
+
+fn fascia(h: u32, y: u32) -> u32 {
+    y / (h / 4).max(1)
+}
+
+/// Identità dello schermo quando si muove solo il mouse.
+#[derive(Debug, Clone, Default)]
+pub struct Qualita {
+    /// Per ogni movimento: millesimi di punti diversi dal PC del cliente nel
+    /// momento in cui il mouse si vede nella posizione nuova.
+    pub sporco: Vec<f64>,
+    /// Per ogni pagina nuova: tempo fino allo schermo identico punto per punto.
+    pub pagine: Vec<Duration>,
+    /// Pagine non ancora identiche dopo dieci secondi.
+    pub mancate: usize,
+}
+
+fn diversi(a: &Frame, b: &Frame) -> f64 {
+    if a.rgba.len() != b.rgba.len() {
+        return 1000.0;
+    }
+    let n = a
+        .rgba
+        .chunks_exact(4)
+        .zip(b.rgba.chunks_exact(4))
+        .filter(|(a, b)| a[..3] != b[..3])
+        .count();
+    n as f64 * 4000.0 / a.rgba.len() as f64
 }
 
 struct Scena {
@@ -106,6 +184,9 @@ impl ters_industry_screen::FrameSource for Scena {
             self.cursor.1.load(Ordering::SeqCst),
         );
         self.t += 1;
+        if !self.moving {
+            return Ok(ufficio(self.w, self.h, c));
+        }
         Ok(scena(self.w, self.h, self.t, c, self.moving))
     }
 }
@@ -134,6 +215,8 @@ pub struct Risultato {
     pub byte_giu: u64,
     /// Byte dei file arrivati interi al tecnico durante la misura.
     pub byte_file: u64,
+    /// Identità dell'immagine, misurata solo con lo schermo fermo.
+    pub qualita: Qualita,
 }
 
 /// Relay e rete della sede del cliente, comuni a più sessioni.
@@ -388,9 +471,15 @@ pub async fn prova_in_sede(
     let mut latenze = Vec::new();
     let mut perse = 0;
     let mut k: u32 = 1;
+    let mut qualita = Qualita::default();
+    let mut pagina = fascia(h, 100);
     while misura.elapsed() < Duration::from_secs(secondi) {
         k += 1;
-        let pos = (100 + (k * 397) % (w - 200), 100 + (k * 211) % (h - 200));
+        let mut pos = (100 + (k * 397) % (w - 200), 100 + (k * 211) % (h - 200));
+        if !moving {
+            // Quattro movimenti nella stessa pagina, poi un'altra pagina.
+            pos.1 = (k / 4 % 4) * (h / 4) + 10 + (k * 7) % 40;
+        }
         let ev = ters_industry_input::InputEvent::MouseMove {
             x: pos.0 as u16,
             y: pos.1 as u16,
@@ -415,6 +504,31 @@ pub async fn prova_in_sede(
             }
             tokio::time::sleep(Duration::from_millis(2)).await;
         }
+        if !moving {
+            let vero = ufficio(w, h, pos);
+            let quanto = || {
+                frame
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .map_or(1000.0, |f| diversi(f, &vero))
+            };
+            let adesso = quanto();
+            if fascia(h, pos.1) == pagina && latenze.len() > 4 {
+                qualita.sporco.push(adesso);
+            }
+            let mut resta = adesso;
+            while resta > 0.0 && t0.elapsed() < Duration::from_secs(10) {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+                resta = quanto();
+            }
+            if resta > 0.0 {
+                qualita.mancate += 1;
+            } else if fascia(h, pos.1) != pagina {
+                qualita.pagine.push(t0.elapsed());
+            }
+            pagina = fascia(h, pos.1);
+        }
         tokio::time::sleep(Duration::from_millis(300)).await;
     }
     let secs = misura.elapsed().as_secs_f64();
@@ -438,6 +552,7 @@ pub async fn prova_in_sede(
         perse,
         immagini: (decoded.load(Ordering::Relaxed) - d0) as u64,
         secondi: secs,
+        qualita,
         byte_file: byte_file.load(Ordering::Relaxed),
         byte_giu: counters.up_bytes.load(Ordering::Relaxed) - b0,
     };
@@ -476,6 +591,21 @@ pub fn stampa(nome: &str, r: &Risultato) {
         r.immagini as f64 / r.secondi,
         r.byte_giu as f64 * 8.0 / r.secondi / 1e6
     );
+    let s = &r.qualita;
+    if !s.sporco.is_empty() {
+        let peggio = s.sporco.iter().copied().fold(0.0, f64::max);
+        let mut p = s.pagine.clone();
+        p.sort();
+        println!(
+            "{:<34} solo mouse: punti diversi al massimo {:.2} per mille su {} movimenti | pagina nuova identica in {} ms (mediana), {} ms (peggiore), mancate {}",
+            "",
+            peggio,
+            s.sporco.len(),
+            p.get(p.len() / 2).map_or(0, Duration::as_millis),
+            p.last().map_or(0, Duration::as_millis),
+            s.mancate
+        );
+    }
     if let Some(c) = &r.caduta {
         println!("{:<34} SESSIONE CADUTA: {c}", "");
     }

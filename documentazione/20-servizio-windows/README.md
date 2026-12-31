@@ -59,7 +59,7 @@ La finestra Consenti (tre pulsanti, nome e azienda dal certificato) si apre dal 
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `d676421161d07b2892ca2a0cfb70598c179399c81bcf908f5b2397946b4c70f4`
+- Impronta dei sorgenti: `3a0b75484a62e7fd78dd3d5bb30c94febd98ce0a9df736cd520f15c5d26e0d6f`
 - Sorgenti: `crates/servizio`, `crates/rete`, `crates/sessione-nt`, `crates/aiuto`
 - Programmi: `ters-industry-servizio`, `ters-industry-rete`, `ters-industry-aiuto`, `ters-industry-aiuto-winlogon`
 

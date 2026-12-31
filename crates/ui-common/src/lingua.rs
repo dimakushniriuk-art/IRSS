@@ -1043,6 +1043,7 @@ pub const TESTI: &[(&str, &str)] = &[
         "Registrazione fermata: persa la conferma della scritta REC.",
     ),
     ("Recording started.", "Registrazione partita."),
+    ("Recording not started.", "Registrazione non partita."),
     ("Recording saved: {}", "Registrazione salvata: {}"),
     ("Recording not saved: {}", "Registrazione non salvata: {}"),
     ("Signed in as {}.", "Accesso come {}."),

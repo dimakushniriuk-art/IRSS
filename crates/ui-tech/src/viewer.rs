@@ -23,6 +23,8 @@ use tokio::sync::mpsc;
 
 pub(crate) mod barra;
 mod disegno;
+mod immagine;
+mod registra;
 mod riepilogo;
 pub use barra::{SceltaBarra, Scheda};
 use disegno::Disegno;
@@ -162,6 +164,8 @@ pub struct Viewer {
     started: Instant,
     closed_after: Option<Duration>,
     real_size: bool,
+    /// Lo schermo è mostrato a meno di metà della sua grandezza.
+    ridotta: bool,
     /// Riempie il riquadro e taglia i bordi. Spento: Adatta mostra tutto.
     fill: bool,
     /// Zoom a passi, in percento. 100 con Adatta o 1:1.
@@ -173,11 +177,10 @@ pub struct Viewer {
     /// Cartella dove salvare screenshot e registrazioni, senza chiedere il percorso.
     save_dir: std::path::PathBuf,
     /// Registrazione in corso di ciò che il tecnico vede.
-    recording: Option<ters_industry_screen::ScreenRecord>,
+    recording: Option<registra::Registra>,
     /// Il file della registrazione è stato scritto.
     record_saved: bool,
     /// Ultimo fotogramma preso per la registrazione.
-    record_at: Option<Instant>,
     /// REC chiesto, in attesa che il PC del cliente lo mostri.
     record_wait: Option<Instant>,
     /// Ultima conferma REC ricevuta.
@@ -273,6 +276,7 @@ impl Viewer {
             started: Instant::now(),
             closed_after: None,
             real_size: false,
+            ridotta: false,
             fill: false,
             zoom: 100,
             await_size: None,
@@ -281,7 +285,6 @@ impl Viewer {
             save_dir: std::env::temp_dir().join("TERS-Industry-ricevuti"),
             recording: None,
             record_saved: false,
-            record_at: None,
             record_wait: None,
             record_ack: None,
             record_acks_seen: 0,
@@ -601,17 +604,20 @@ impl Viewer {
 
     fn begin_record(&mut self) {
         self.record_wait = None;
-        let mut rec = ters_industry_screen::ScreenRecord::new(ters_industry_ui_common::MAX_FPS);
-        if let Some(frame) = self
-            .shared
-            .lock()
-            .ok()
-            .and_then(|s| s.decoder.frame().cloned())
+        let Some(mut rec) = registra::Registra::nuova() else {
+            if let Ok(mut s) = self.shared.lock() {
+                s.push_chat("Recording not started.".into());
+            }
+            return;
+        };
+        if let Ok(s) = self.shared.lock()
+            && let Some(f) = s.decoder.frame().cloned()
         {
-            let _ = rec.push(&frame);
+            let versione = s.version;
+            drop(s);
+            rec.aggiungi(f, versione);
         }
         self.recording = Some(rec);
-        self.record_at = None;
         if let Ok(mut s) = self.shared.lock() {
             s.push_chat("Recording started.".into());
             s.log.fatto("Recording started", Tono::Rosso);
@@ -620,27 +626,19 @@ impl Viewer {
     }
 
     fn capture_record_frame(&mut self, ctx: &egui::Context) {
-        if self.recording.is_none() {
+        let Some(rec) = self.recording.as_mut() else {
             return;
-        }
-        let step = Duration::from_millis(1000 / u64::from(ters_industry_ui_common::MAX_FPS.max(1)));
-        if let Some(at) = self.record_at
-            && at.elapsed() < step
+        };
+        let Ok(s) = self.shared.lock() else { return };
+        let versione = s.version;
+        if rec.attesa(versione).is_zero()
+            && let Some(f) = s.decoder.frame().cloned()
         {
-            ctx.request_repaint_after(step.saturating_sub(at.elapsed()));
-            return;
+            drop(s);
+            rec.aggiungi(f, versione);
         }
-        self.record_at = Some(Instant::now());
-        if let Some(rec) = self.recording.as_mut()
-            && let Some(frame) = self
-                .shared
-                .lock()
-                .ok()
-                .and_then(|s| s.decoder.frame().cloned())
-        {
-            let _ = rec.push(&frame);
-        }
-        ctx.request_repaint_after(step);
+        // Un minimo evita di girare a vuoto se il thread è indietro.
+        ctx.request_repaint_after(rec.attesa(versione).max(Duration::from_millis(30)));
     }
 
     fn finish_record(&mut self) {
@@ -654,7 +652,6 @@ impl Viewer {
             }
             return;
         };
-        self.record_at = None;
         self.record_ack = None;
         if let Ok(mut s) = self.shared.lock() {
             s.log.fatto("Recording stopped", Tono::Rosso);
@@ -667,7 +664,12 @@ impl Viewer {
             "ters-industry-registrazione-{}.webm",
             Self::stamp()
         ));
-        match rec.finish().and_then(|b| {
+        let ultima = self
+            .shared
+            .lock()
+            .ok()
+            .and_then(|s| s.decoder.frame().cloned());
+        match rec.chiudi(ultima).and_then(|b| {
             std::fs::write(&path, b)
                 .map_err(|_| ters_industry_screen::ScreenError::Capture("write".into()))
         }) {
@@ -1358,21 +1360,13 @@ impl Viewer {
         };
         if shared.version != self.seen {
             self.seen = shared.version;
-            if let Some(f) = shared.decoder.frame()
-                && frame_pronto(f.width, f.height, self.await_size)
-            {
+            let pronto = shared
+                .decoder
+                .frame()
+                .is_some_and(|f| frame_pronto(f.width, f.height, self.await_size));
+            if pronto {
                 self.await_size = None;
-                let img = egui::ColorImage::from_rgba_unmultiplied(
-                    [f.width as usize, f.height as usize],
-                    &f.rgba,
-                );
-                match &mut self.tex {
-                    Some(t) => t.set(img, egui::TextureOptions::LINEAR),
-                    None => {
-                        self.tex =
-                            Some(ctx.load_texture("schermo", img, egui::TextureOptions::LINEAR));
-                    }
-                }
+                immagine::aggiorna(&ctx, &mut self.tex, &mut shared.decoder, self.ridotta);
             }
             drop(shared);
             let Ok(next) = shared_arc.lock() else {
@@ -1537,11 +1531,10 @@ impl Viewer {
                     } else {
                         egui::scroll_area::ScrollSource::ALL
                     };
-                    let shown = if self.zoom == 100 {
-                        img
-                    } else {
-                        img * (f32::from(self.zoom) / 100.0)
-                    };
+                    // 100% è un punto del cliente su un punto di questo schermo,
+                    // qualunque sia l'ingrandimento scelto in Windows.
+                    let shown = immagine::vera(img, ctx.pixels_per_point())
+                        * (f32::from(self.zoom) / 100.0);
                     let resp = egui::ScrollArea::both()
                         .auto_shrink(false)
                         .scroll_source(source)
@@ -1559,6 +1552,7 @@ impl Viewer {
                     } else {
                         contain_rect(rect, img)
                     };
+                    let image_rect = immagine::aggancia(image_rect, img, ctx.pixels_per_point());
                     let k = entrata.elapsed().as_secs_f32() / 0.95;
                     if k < 1.0 && ters_industry_ui_common::aspetto::effetti() {
                         disegno::entra_in_prospettiva(ui.painter(), tex_id, image_rect, k);
@@ -1573,6 +1567,16 @@ impl Viewer {
                     }
                     (resp, image_rect)
                 };
+                let ridotta = immagine::ridotta(image_rect, img, ctx.pixels_per_point());
+                if ridotta != self.ridotta
+                    && let Ok(mut s) = shared_arc.lock()
+                {
+                    // Cambia il filtro: l'immagine si ricarica intera al prossimo giro.
+                    self.ridotta = ridotta;
+                    s.decoder.tutto_sporco();
+                    self.seen = self.seen.wrapping_sub(1);
+                    ctx.request_repaint();
+                }
                 let visible = image_rect.intersect(ui.clip_rect());
                 let bordo = image_rect.intersect(screen_rect);
                 if entrata.elapsed() > Duration::from_millis(900)
@@ -2225,7 +2229,7 @@ mod tests {
             s.record_acks = 1;
         }
         v.poll_record();
-        assert!(v.recording.as_ref().is_some_and(|r| !r.is_empty()));
+        assert!(v.recording.as_ref().is_some_and(|r| !r.attesa(0).is_zero()));
         // Conferma persa: la registrazione si ferma. L'orologio è quello simulato
         // nella funzione di scadenza; qui si arretra l'ultima conferma.
         v.record_ack =

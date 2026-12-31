@@ -22,3 +22,25 @@ async fn rete_scarsa_sessione_reattiva() {
     let med = r.quantile(0.5).unwrap();
     assert!(med < Duration::from_millis(1500), "mediana {med:?}");
 }
+
+/// Su un Wi-Fi disturbato muovere il mouse non deve toccare un solo punto
+/// dell'immagine, e una pagina nuova deve diventare identica in fretta.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn muovere_il_mouse_non_rovina_lo_schermo() {
+    let r = prova(1280, 720, Link::new(20_000_000, 8, 0.01), 10, false).await;
+    stampa("Wi-Fi disturbato, schermo fermo", &r);
+    assert!(r.caduta.is_none(), "sessione caduta: {:?}", r.caduta);
+    let q = &r.qualita;
+    assert!(q.sporco.len() >= 5, "movimenti: {}", q.sporco.len());
+    assert!(
+        q.sporco.iter().all(|s| *s == 0.0),
+        "punti diversi: {:?}",
+        q.sporco
+    );
+    assert_eq!(q.mancate, 0);
+    assert!(
+        q.pagine.iter().all(|t| *t < Duration::from_secs(3)),
+        "pagine: {:?}",
+        q.pagine
+    );
+}

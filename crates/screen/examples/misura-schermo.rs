@@ -64,6 +64,6 @@ fn main() {
     let (w, h) = (*a.first().unwrap_or(&1920), *a.get(1).unwrap_or(&1080));
     println!("Schermo {w}x{h}, 30 immagini con una finestra trascinata:");
     let frames: Vec<Frame> = (0..30).map(|t| scena(w, h, t, true)).collect();
-    prova("senza perdita", Encoder::new(), &frames);
-    prova("video VP8", Encoder::video(10, 2_000_000), &frames);
+    prova("linea senza limiti", Encoder::new(), &frames);
+    prova("linea da 2 Mbit/s", Encoder::video(10, 2_000_000), &frames);
 }
