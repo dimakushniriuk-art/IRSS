@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use ters_industry_chat::{
-    Chat, ChatEvent, ChatWire, GUEST_IDS, ReportText, Side, Translated, has_safety_texts,
+    CLIENTE, Chat, ChatEvent, ChatWire, GUEST_IDS, ReportText, Side, Translated, has_safety_texts,
     safety_text,
 };
 use ters_industry_files::{DirEntry, FileWorker, Notice, QueueItem, WorkerConfig};
@@ -231,6 +231,8 @@ pub struct ChatLink {
     exchanged: Arc<Mutex<Exchanged>>,
     files_ui: Arc<Mutex<FilesUi>>,
     guests: Mutex<Guests>,
+    /// Canale verso il primo tecnico (macchina), per i messaggi riservati.
+    primo: Mutex<Option<([u8; 16], mpsc::Sender<Outgoing>)>>,
 }
 
 impl std::fmt::Debug for ChatLink {
@@ -326,7 +328,64 @@ impl ChatLink {
             exchanged,
             files_ui,
             guests: Mutex::default(),
+            primo: Mutex::default(),
         })
+    }
+
+    /// Sessione e canale del solo primo tecnico (lato macchina). Il canale
+    /// della chat va anche agli invitati: per un messaggio riservato non basta.
+    pub fn set_primo(&self, id: [u8; 16], out: mpsc::Sender<Outgoing>) {
+        if let Ok(mut p) = self.primo.lock() {
+            *p = Some((id, out));
+        }
+    }
+
+    fn primo_id(&self) -> [u8; 16] {
+        self.primo
+            .lock()
+            .ok()
+            .and_then(|p| p.as_ref().map(|(id, _)| *id))
+            .unwrap_or_default()
+    }
+
+    /// Vero finché un movimento aspetta la risposta del cliente.
+    pub fn movimento_in_attesa(&self) -> bool {
+        self.chat.lock().is_ok_and(|c| c.movimento().is_some())
+    }
+
+    /// Consegna un messaggio riservato (macchina). `da` è chi l'ha scritto,
+    /// verificato dal canale da cui è arrivato, non da ciò che dice il messaggio.
+    fn consegna(&self, da: [u8; 16], nome: &str, a: [u8; 16], testo: String) {
+        if a == CLIENTE {
+            (self.show)(Line::Riservato {
+                con: da,
+                nome: nome.into(),
+                testo,
+                mio: false,
+            });
+            return;
+        }
+        let w = Outgoing::Chat(
+            ChatWire::RiservatoDa {
+                da,
+                nome: nome.into(),
+                testo,
+            }
+            .to_bytes(),
+        );
+        let invitato = self.guests().chats.get(&a).map(|g| g.out.clone());
+        let out = invitato.or_else(|| {
+            let p = self.primo.lock().ok()?;
+            p.as_ref()
+                .filter(|(id, _)| *id == a)
+                .map(|(_, out)| out.clone())
+        });
+        let inviato = out.is_some_and(|o| o.try_send(w).is_ok());
+        if !inviato {
+            (self.show)(Line::System(
+                "Private message not delivered: that person is no longer connected.".into(),
+            ));
+        }
     }
 
     fn guests(&self) -> std::sync::MutexGuard<'_, Guests> {
@@ -360,11 +419,15 @@ impl ChatLink {
         let c = g.chats.get_mut(&session)?;
         let name = c.name.clone();
         let ev = match ChatWire::from_bytes(bytes) {
-            // Rapporto e cellulare sono del primo tecnico.
+            // Rapporto, cellulare, passi, movimenti e segni sono del primo tecnico.
             Ok(
                 ChatWire::Report { .. }
                 | ChatWire::PhoneInvite { .. }
-                | ChatWire::PhoneState { .. },
+                | ChatWire::PhoneState { .. }
+                | ChatWire::Passi { .. }
+                | ChatWire::Movimento { .. }
+                | ChatWire::AnnullaMovimento { .. }
+                | ChatWire::Segni { .. },
             ) => Err(ters_industry_chat::ChatError::NotAllowed(
                 "from an invited technician",
             )),
@@ -389,6 +452,7 @@ impl ChatLink {
         drop(g);
         match ev {
             Ok(ChatEvent::Hello { .. }) | Err(ters_industry_chat::ChatError::Repeated) => {}
+            Ok(ChatEvent::Riservato { a, testo }) => self.consegna(session, &name, a, testo),
             Ok(ChatEvent::ControlRequest) => {
                 (self.show)(Line::System(format!("{name} asks for mouse and keyboard")));
                 (self.show)(Line::ControlRequest);
@@ -447,13 +511,20 @@ impl ChatLink {
 
     /// Dopo una riconnessione rimanda ciò che la caduta può aver perso e fa
     /// ripartire i file.
-    pub fn resync(&self) -> Option<Outgoing> {
+    pub fn resync(&self) -> Vec<Outgoing> {
         self.files.back();
-        let w = self.chat.lock().ok().and_then(|c| c.resync())?;
-        match self.job(Job::Out(w)) {
-            Some(Job::Out(w)) => Some(Outgoing::Chat(w.to_bytes())),
-            _ => None,
-        }
+        let Ok((critica, movimento)) = self.chat.lock().map(|c| (c.resync(), c.resync_movimento()))
+        else {
+            return Vec::new();
+        };
+        [critica, movimento]
+            .into_iter()
+            .flatten()
+            .filter_map(|w| match self.job(Job::Out(w)) {
+                Some(Job::Out(w)) => Some(Outgoing::Chat(w.to_bytes())),
+                _ => None,
+            })
+            .collect()
     }
 
     /// Copia dello stato dei file per la finestra.
@@ -583,6 +654,53 @@ impl ChatLink {
                     w,
                 )
             }),
+            ChatAction::Passi(p) => chat.passi(p).map(|w| {
+                let l = match &w {
+                    ChatWire::Passi { passi } => passi.clone(),
+                    _ => Vec::new(),
+                };
+                (Line::Passi(l), w)
+            }),
+            ChatAction::PassoFatto(n, fatto) => chat
+                .passo_fatto(n, fatto)
+                .map(|w| (Line::PassoFatto(n, fatto), w)),
+            ChatAction::Movimento(p) => chat.chiedi_movimento(p).map(|w| (Line::Movimento(p), w)),
+            ChatAction::AnnullaMovimento => chat
+                .annulla_movimento()
+                .map(|w| (Line::MovimentoAnnullato, w)),
+            ChatAction::RispondiMovimento(ok) => chat
+                .rispondi_movimento(ok)
+                .map(|w| (Line::EsitoMovimento(ok), w)),
+            ChatAction::Segni(area, segni) => {
+                // Restano disegnati dal programma del tecnico: qui solo l'invio.
+                let w = chat.segni(area, segni).ok()?;
+                drop(chat);
+                return Some(Outgoing::Chat(w.to_bytes()));
+            }
+            ChatAction::Riservato { a, testo } => {
+                if chat.side() == Side::Machine {
+                    drop(chat);
+                    (self.show)(Line::Riservato {
+                        con: a,
+                        nome: String::new(),
+                        testo: testo.trim().to_owned(),
+                        mio: true,
+                    });
+                    self.consegna(CLIENTE, &self.nome_macchina(), a, testo);
+                    return None;
+                }
+                chat.riservato(a, &testo).map(|w| {
+                    (
+                        Line::Riservato {
+                            con: a,
+                            nome: String::new(),
+                            testo: testo.trim().to_owned(),
+                            mio: true,
+                        },
+                        w,
+                    )
+                })
+            }
             ChatAction::RevokeFiles => {
                 self.set_files_allowed(false);
                 (self.show)(Line::System("File transfer revoked on this PC.".into()));
@@ -618,6 +736,14 @@ impl ChatLink {
         }
     }
 
+    fn nome_macchina(&self) -> String {
+        self.report
+            .as_ref()
+            .map(|r| r.machine.clone())
+            .filter(|m| !m.is_empty())
+            .unwrap_or_else(|| "Customer".into())
+    }
+
     /// Messaggio di chat ricevuto.
     pub fn chat_in(&self, bytes: &[u8]) {
         self.chat_from("", bytes);
@@ -641,6 +767,9 @@ impl ChatLink {
                 lang,
                 translation,
             }) => self.received_report(text, lang, translation),
+            Ok(ChatEvent::Riservato { a, testo }) => {
+                self.consegna(self.primo_id(), author, a, testo);
+            }
             Ok(ChatEvent::Hello { lang }) => {
                 (self.show)(Line::Lang {
                     mine: false,
@@ -860,7 +989,21 @@ fn event_lines(ev: ChatEvent, local: Option<Received>, tx: &Testi) -> Vec<Line> 
         ChatEvent::PhoneState { connected } => vec![Line::Phone(PhoneLine::State(connected))],
         ChatEvent::PhoneStop => vec![Line::Phone(PhoneLine::Stop)],
         ChatEvent::PhoneRevoke => vec![Line::Phone(PhoneLine::Revoke)],
-        ChatEvent::Hello { .. } | ChatEvent::Report { .. } => vec![],
+        ChatEvent::Passi { passi } => vec![Line::Passi(passi)],
+        ChatEvent::PassoFatto { n, fatto } => vec![Line::PassoFatto(n, fatto)],
+        ChatEvent::Movimento { parte } => vec![Line::Movimento(parte)],
+        ChatEvent::MovimentoAnnullato => vec![Line::MovimentoAnnullato],
+        ChatEvent::EsitoMovimento { ok } => vec![Line::EsitoMovimento(ok)],
+        ChatEvent::Segni { area, segni } => vec![Line::Segni(area, segni)],
+        ChatEvent::RiservatoDa { da, nome, testo } => vec![Line::Riservato {
+            con: da,
+            nome,
+            testo,
+            mio: false,
+        }],
+        ChatEvent::Hello { .. } | ChatEvent::Report { .. } | ChatEvent::Riservato { .. } => {
+            vec![]
+        }
     }
 }
 
@@ -953,6 +1096,18 @@ impl TrWorker {
         let Some(peer) = peer else {
             return w;
         };
+        if let ChatWire::Passi { passi } = &mut w {
+            let (me, _) = self.langs();
+            if me != peer {
+                let Some(tr) = self.tr.as_mut() else {
+                    return w;
+                };
+                for p in passi {
+                    p.tradotto = tr.translate(&p.testo, &me, &peer).ok().map(|t| t.text);
+                }
+            }
+            return w;
+        }
         let Some(tr) = self.tr.as_mut() else {
             return w;
         };

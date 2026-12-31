@@ -1,52 +1,60 @@
 # Schermo, mouse e tastiera
 
-Il cliente invia lo schermo al tecnico. In movimento usa VP8; a schermo fermo l’immagine torna nitida. Il tecnico vede lo schermo nella sua finestra. Su QUIC la qualità segue la banda davvero consegnata: parte bassa e sale in pochi secondi se la rete lo consente.
+Il tecnico vede lo schermo del cliente identico, punto per punto. Il cliente manda solo ciò che cambia:
 
-Se cambia la risoluzione del video, o se manca un pezzo, il decoder riparte da un’immagine chiave. I delta arrivati prima di quella chiave si ignorano: non si chiede un fotogramma intero a ogni delta, altrimenti sulla rete scarsa il mouse resta indietro. I datagrammi fuori ordine si rimettono in sequenza; uno arrivato in ritardo, dopo che il messaggio è già stato consegnato, non si applica: altrimenti il cursore può sparire dallo schermo del tecnico.
+- **Differenze esatte.** Lo schermo è diviso in riquadri. Quelli cambiati partono compressi senza perdita.
+- **Puntatore a parte.** Il mouse viaggia come posizione e lo disegna il tecnico: muoverlo non tocca l’immagine.
+- **Scorrimento come copia.** Una pagina che scorre riusa ciò che il tecnico ha già.
+- **Video solo dove serve.** Se la linea non porta tutto in tempo, come con un filmato, solo quella zona passa in video VP8 e torna esatta appena si ferma. Il resto non si tocca.
+
+La quantità mandata segue la linea vera, fino a 25 Mbit/s e 30 immagini al secondo. A schermo fermo la stima non scende. I trasferimenti di file usano solo ciò che avanza.
+
+Misure in laboratorio, schermo 1920×1080, rete simulata, 31/12/2026:
+
+| Linea | Prima immagine | Mouse → schermo (mediana) | Punti diversi muovendo il mouse | Pagina nuova identica in |
+|---|---|---|---|---|
+| 50 Mbit/s, 10 ms | 0,2 s | 52 ms | 0 | 0,1 s |
+| Wi-Fi disturbato: 20 Mbit/s, 1% perso | 0,2 s | 52 ms | 0 | 0,2 s |
+| 1 Mbit/s, 150 ms, 1% perso | 1,1 s | 0,35 s | 0 | 1,3 s |
+| 256 kbit/s, 300 ms, 3% perso | 3,8 s | 2,6 s | non misurato | non misurato |
+
+Si ripetono con `cargo run --release -p ters-industry-robustezza --example rete-scarsa`. Su Windows vero restano da provare.
+
+Un pacchetto perso si richiede da solo. Se manca ancora dopo più richieste, il tecnico chiede l’immagine intera. I pezzi fuori ordine si rimettono in sequenza; quelli in ritardo si scartano. Ogni messaggio si controlla per intero prima di toccare l’immagine.
+
+Sul tecnico, **Dimensione reale (1:1)** vuol dire un punto del cliente su un punto dello schermo. **Adatta alla finestra** rimpicciolisce per far entrare tutto. La registrazione si comprime in disparte e non rallenta la finestra.
 
 Mouse e tastiera del tecnico arrivano alla macchina solo se il consenso li ha concessi, ciascuno per conto suo, e solo dopo la prima immagine aggiornata. Finché l’immagine manca, i comandi restano fermi e il tecnico vede l’avviso. Dopo una caduta di rete i comandi aspettano di nuovo quella immagine. Non c’è una seconda abilitazione. Il cliente può bloccarli dopo. Tutti i tecnici comandano insieme, senza gettone.
 
 Sulla macchina il filtro `InputGate` parte acceso solo per i dispositivi concessi. Il tecnico non può concedersi mouse o tastiera da solo. Dopo il consenso completo passano tutti i tasti, compreso il tasto Windows. La combinazione di stop Ctrl+Maiusc+F12 del tecnico non arriva alla macchina e non ferma la sessione: lo stop resta solo sui tasti fisici. A ogni perdita di controllo i tasti premuti si rilasciano. Su accesso, blocco e UAC il tecnico muove solo il mouse: nessun tasto, e nessun clic sulla tastiera a schermo.
 
-Dalla barra il tecnico può, senza chiudere il collegamento: fermare il video, coprire il monitor del cliente con «Supporto remoto collegato e sta lavorando», bloccare mouse e touch locali, e fermare i file nei due sensi. Il blocco locale non usa più `BlockInput`: il mouse fisico può raggiungere **End** sulla barra di sessione del cliente, e Ctrl+Maiusc+F12 tenuto ferma la sessione. Gli eventi iniettati dal tecnico non attivano quello stop. Un tasto o un pulsante premuto prima del blocco si può ancora rilasciare. Se gli hook non partono, oscuramento e blocco non si accettano. Touch e penna non arrivano agli hook come eventi propri: Windows può promuoverli a mouse e marcarli iniettati; la prova chiede un PC con schermo touch. Il pulsante REC registra lo schermo visto, anche a video in pausa, e salva da sola un file WebM con la durata vera. La registrazione parte solo dopo che il PC del cliente mostra REC e lo conferma, e si ferma se la conferma si perde. A fine sessione il ciclo che conferma REC si ferma. Dopo una ripresa lo stato di REC si riallinea. Adatta mostra tutti i bordi dello schermo, centrato, con bande se le proporzioni non coincidono. I clic nelle bande non partono. Riempi resta un’opzione esplicita: taglia i bordi e la barra lo dice. 1:1 resta la misura reale. Lo zoom va a passi 100, 125, 150 e 200%, con la scala scritta sulla barra e **Reset view** che torna ad Adatta. Il selettore mostra nome e risoluzione di ogni schermo. Al cambio di schermo la vista aspetta il primo fotogramma della nuova misura; se lo schermo in uso sparisce, passa al primo rimasto. Immagine e puntatore usano la stessa trasformazione.
+Dalla barra il tecnico può, senza chiudere il collegamento: fermare il video, coprire il monitor del cliente con uno schermo nero che mostra il nome del tecnico e Termina, bloccare mouse e touch locali, e fermare i file nei due sensi. Il blocco locale non usa più `BlockInput`: il mouse fisico può raggiungere **End** sulla barra di sessione del cliente, e Ctrl+Maiusc+F12 tenuto ferma la sessione. Gli eventi iniettati dal tecnico non attivano quello stop. Un tasto o un pulsante premuto prima del blocco si può ancora rilasciare. Se gli hook non partono, oscuramento e blocco non si accettano. Touch e penna non arrivano agli hook come eventi propri: Windows può promuoverli a mouse e marcarli iniettati; la prova chiede un PC con schermo touch. Il pulsante REC registra lo schermo visto, anche a video in pausa, e salva da sola un file WebM con la durata vera. La registrazione parte solo dopo che il PC del cliente mostra REC e lo conferma, e si ferma se la conferma si perde. A fine sessione il ciclo che conferma REC si ferma. Dopo una ripresa lo stato di REC si riallinea. Adatta mostra tutti i bordi dello schermo, centrato, con bande se le proporzioni non coincidono. I clic nelle bande non partono. Riempi resta un’opzione esplicita: taglia i bordi e la barra lo dice. 1:1 resta la misura reale. Schermo e scala si scelgono da **Altro**, con nome e risoluzione di ogni schermo. Al cambio di schermo la vista aspetta il primo fotogramma della nuova misura; se lo schermo in uso sparisce, passa al primo rimasto. Immagine e puntatore usano la stessa trasformazione.
 
-Su Windows la cattura usa DXGI / Windows.Graphics.Capture. Se il driver resta fermo per 30 fotogrammi, la cattura riparte da sola. Fuori da Windows, in laboratorio, lo schermo è sintetico (gradiente e un quadrato bianco). Sul cliente, durante la sessione, la chat comune sta nella colonna a destra. Il tecnico può segnare lo schermo nella sua finestra (penna, freccia, forme, testo, passi). I segni restano sul PC del tecnico e non cambiano lo schermo del cliente. Mentre la penna è accesa, mouse e tastiera non partono verso la macchina. Se il dispositivo di mouse e tastiera non si apre, la sessione resta in sola visione e i due lati vedono l’errore.
+Su Windows la cattura usa DXGI / Windows.Graphics.Capture. Se il driver resta fermo per 30 fotogrammi, la cattura riparte da sola. Fuori da Windows, in laboratorio, lo schermo è sintetico (gradiente e un quadrato bianco). Il tecnico può segnare lo schermo: i segni si vedono anche sul PC del cliente, sopra il suo lavoro, e i clic passano sotto. Mentre si disegna, mouse e tastiera non partono verso la macchina. Se il dispositivo di mouse e tastiera non si apre, la sessione resta in sola visione e i due lati vedono l’errore.
 
 ## Schermate
 
-Schermo sintetico visto dal tecnico con Adatta: tutti i bordi restano visibili.
+Schermo del cliente visto dal tecnico:
 
-![Schermo sintetico](schermo-sintetico.png)
+![Schermo del cliente visto dal tecnico](tecnico-dopo-consenso.png)
 
-Barra a 1280 px: zoom, scala, Reset view e schermo con nome e risoluzione.
+Schermi e scala nel menu Altro:
 
-![Zoom e schermi](zoom-e-schermi.png)
+![Schermi e scala nel menu Altro](zoom-e-schermi.png)
 
-Screen 2 con Adatta dopo Reset view: i bordi restano visibili.
+Comandi bloccati:
 
-![Screen 2 adattato](schermo-2-adatta.png)
+![Comandi bloccati](mouse-bloccato.png)
 
-Mouse e tastiera ancora bloccati, con la richiesta di consenso:
+Cliente con comandi concessi:
 
-![Mouse bloccato](mouse-bloccato.png)
+![Cliente con comandi concessi](mouse-abilitato.png)
 
-Cliente: mouse e tastiera abilitati:
+Segni sullo schermo:
 
-![Mouse abilitato](mouse-abilitato.png)
+![Segni sullo schermo](annotazioni-locali.png)
 
-Tecnico dopo il consenso del cliente:
-
-![Tecnico dopo il consenso](tecnico-dopo-consenso.png)
-
-Le due finestre durante la sessione:
-
-![Due finestre](due-finestre.png)
-
-Segni locali sulla finestra del tecnico:
-
-![Annotazioni locali](annotazioni-locali.png)
-
-La cattura e l’input veri su Windows restano da collaudare con Dima.
+Lo schermo delle immagini è finto. La cattura e l’input veri su Windows restano da collaudare con Dima.
 
 <!-- inizio-auto -->
 ## Aggiornamento automatico
@@ -54,7 +62,7 @@ La cattura e l’input veri su Windows restano da collaudare con Dima.
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `00c4a60272f31fd93c383107eab3ea5421410d74fea6c6f69f29fbd8f0611f28`
+- Impronta dei sorgenti: `0696bd4fc68f5f88c30c1291dc16b1fc2ba6b24c255178ad82f296a8351f634a`
 - Sorgenti: `crates/screen`, `crates/input`, `crates/ui-tech/src/viewer.rs`, `crates/ui-client/src/window.rs`
 - Programmi: `ters-industry-client`, `ters-industry-technician`
 

@@ -8,29 +8,25 @@ Solo il PC del cliente mostra e dà i file della sua cartella di arrivo: quella 
 
 I nomi restano dentro la cartella di arrivo. I collegamenti simbolici si saltano. Una cartella arriva file per file, con la stessa struttura.
 
-Nella finestra: scelta del file o della cartella, coda, avanzamento, annulla, gestore a due colonne (questo PC e cartella di arrivo dell’altro capo). Sotto i 560 px le due colonne si impilano e il gestore si scorre. Si può anche trascinare un file nella finestra.
+Dal «+» della chat si sceglie un file, una cartella, oppure si apre lo scambio a due colonne: questo PC e la cartella dei ricevuti dell’altro capo. Un clic sceglie, due clic o la freccia aprono una cartella. Sotto ci sono i trasferimenti, con Riprova se uno fallisce. Si può anche trascinare un file sulla finestra o incollare un’immagine.
 
-Il permesso file si chiede all’inizio e il cliente lo conferma nella finestra «Accetta». Senza quel permesso i file non passano. Durante la sessione il tecnico può fermare i file nei due sensi dalla barra; il cliente vede «File in pausa dal tecnico» oppure «Files paused by the technician», secondo la lingua della finestra. Il gestore a due colonne usa la stessa lingua: «Questo PC» / «This PC», «Invia il selezionato» / «Send selected».
+Il permesso file si chiede all’inizio e il cliente lo conferma con la sua risposta. Senza quel permesso i file non passano. Durante la sessione il tecnico può fermare i file nei due sensi dal menu Altro; il cliente vede «File in pausa dal tecnico» oppure «Files paused by the technician», secondo la lingua della finestra. Il gestore a due colonne usa la stessa lingua: «Questo PC» / «This PC», «Invia il selezionato» / «Send selected».
 
-Sulla tessera File il cliente legge se i file erano concessi all’inizio e se lo scambio è attivo, in pausa o revocato su questo PC. «Revoca i file» ferma i trasferimenti e il tecnico non può riaccenderli. Un file trascinato o un’immagine incollata parte solo dopo «Invia»; «Annulla» non manda nulla. Se la coda è piena, il testo resta e si può riprovare. La cartella di arrivo ha «Apri cartella». Un nome già presente arriva come «nome (1)».
+In **Dettagli** il cliente legge se i file erano concessi all’inizio e se lo scambio è attivo, in pausa o revocato. «Revoca i file» ferma i trasferimenti e il tecnico non può riaccenderli. Un file trascinato o un’immagine incollata parte solo dopo «Invia»; «Annulla» non manda nulla. Se la coda è piena, il testo resta e si può riprovare. La cartella di arrivo ha «Apri cartella». Un nome già presente arriva come «nome (1)».
 
 ## Schermate
 
 Il tecnico chiede anche i file:
 
-![Permesso file](permesso-file.png)
+![Il tecnico chiede anche i file](permesso-file.png)
 
-Il cliente vede il permesso file nella richiesta:
+Il cliente conferma prima di mandare un file:
 
-![Cliente consente i file](cliente-consente-file.png)
+![Il cliente conferma prima di mandare un file](cliente-consente-file.png)
 
-Colonna della chat del tecnico, con i comandi file in basso (percorso, Invia file, cartella):
+Scambio di file sul PC del tecnico:
 
-![Barra file del tecnico](barra-file-tecnico.png)
-
-Chat del cliente a destra, con i comandi file in basso (Invia file, cartella):
-
-![Chat e file del cliente](cliente-chat-e-file.png)
+![Scambio di file sul PC del tecnico](barra-file-tecnico.png)
 
 In laboratorio il trascinamento e i dialoghi di Windows restano da provare sul PC di Dima.
 
@@ -40,7 +36,7 @@ In laboratorio il trascinamento e i dialoghi di Windows restano da provare sul P
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `b6a933723b38280c5573443e92a3d024a64041b92a99fc037c14a0530e7b02e3`
+- Impronta dei sorgenti: `04b885c6a5a2cdf540075344450c2c7e982f7bd294eb9d119053dac10e273d75`
 - Sorgenti: `crates/files`, `crates/ui-common`
 - Programmi: `ters-industry-client`, `ters-industry-technician`
 

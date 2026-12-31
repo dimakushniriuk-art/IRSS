@@ -11,6 +11,7 @@ use tokio::sync::mpsc;
 
 /// Come il cliente vede il servizio.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(windows), allow(dead_code))]
 pub enum UsoServizio {
     /// Non installato: resta il blocco 1.
     Assente,

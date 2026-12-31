@@ -35,7 +35,7 @@ fn l_aiuto_manda_lo_schermo_e_si_chiude_con_la_rete() {
     // Senza ordine l'aiuto non manda immagini.
     std::thread::sleep(Duration::from_millis(700));
     let chiedi = |intera: bool| {
-        let v = ters_industry_aiuto::vai(intera, 2_000_000);
+        let v = ters_industry_aiuto::vai(intera, 2_000_000, 256 * 1024);
         tubo.scrivi(&incornicia_aiuto(MSG_VAI, &v).expect("ordine"))
             .expect("scrittura");
     };

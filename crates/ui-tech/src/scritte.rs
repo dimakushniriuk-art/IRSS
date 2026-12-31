@@ -7,6 +7,14 @@ fn ogni_scritta_ha_l_italiano() {
     let sorgenti = [
         include_str!("app.rs"),
         include_str!("viewer.rs"),
+        include_str!("viewer/barra.rs"),
+        include_str!("viewer/disegno.rs"),
+        include_str!("viewer/riepilogo.rs"),
+        include_str!("../../ui-client/src/app.rs"),
+        include_str!("../../ui-client/src/window.rs"),
+        include_str!("../../ui-client/src/finestre.rs"),
+        include_str!("../../ui-common/src/chat.rs"),
+        include_str!("../../ui-common/src/forma.rs"),
         include_str!("cellulare.rs"),
         include_str!("rapporto.rs"),
         include_str!("cronologia.rs"),
@@ -16,6 +24,9 @@ fn ogni_scritta_ha_l_italiano() {
     ];
     let inizi = [
         "(t(",
+        "(tr(",
+        " tr(",
+        "self.c(",
         " t(",
         "tm(&format!(",
         "push_chat(",

@@ -1,5 +1,8 @@
 > Nota 0C: documento storico. Dove compare **IRSS** è il nome in uso al momento dei fatti. Il prodotto si chiama TERS Industry.
 
+
+> **Superato il 31/12/2026.** L’interfaccia attuale è in [documentazione/03-programma-cliente](../documentazione/03-programma-cliente/README.md) e in [21-passi-movimento-e-segni](../documentazione/21-passi-movimento-e-segni/README.md). Sotto resta la storia.
+
 # Interfaccia del cliente
 
 Programma `ters-industry-client`: senza argomenti apre la finestra completa. Il comando `collega` resta per le prove automatiche e gli script. I comandi `qr` e `attendi` rifiutano il vecchio codice.

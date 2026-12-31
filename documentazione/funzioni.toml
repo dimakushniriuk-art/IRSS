@@ -122,3 +122,9 @@ cartella = "20-servizio-windows"
 titolo = "Servizio Windows"
 sorgenti = ["crates/servizio", "crates/rete", "crates/sessione-nt", "crates/aiuto"]
 programmi = ["ters-industry-servizio", "ters-industry-rete", "ters-industry-aiuto", "ters-industry-aiuto-winlogon"]
+
+[[funzione]]
+cartella = "21-passi-movimento-e-segni"
+titolo = "Passi, conferma dei movimenti e segni"
+sorgenti = ["crates/chat/src/intervento.rs", "crates/ui-client/src/finestre.rs", "crates/ui-tech/src/viewer/disegno.rs", "crates/ui-common/src/segni.rs"]
+programmi = ["ters-industry-client", "ters-industry-technician"]

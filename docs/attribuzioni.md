@@ -33,3 +33,10 @@ usata come dipendenza senza modifiche.
 (https://github.com/algesten/str0m, licenza MIT OR Apache-2.0, Copyright gli
 autori di str0m). Modifiche: certificato creato con `rcgen` + `ring` invece di
 `aws-lc`, niente `expect`/`assert`, errori al posto dei panic.
+
+## Carattere Geist
+
+I due programmi includono il carattere **Geist** (Regular, Medium, SemiBold),
+Copyright (c) 2023 Vercel, in collaborazione con basement.studio (https://github.com/vercel/geist-font),
+licenza **SIL Open Font License 1.1**, senza modifiche. Il testo della licenza è
+in `crates/ui-common/assets/Geist-OFL.txt`.

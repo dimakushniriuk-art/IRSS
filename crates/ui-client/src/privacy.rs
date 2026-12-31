@@ -1,29 +1,32 @@
-//! Schermo di privacy: la finestra del cliente diventa nera e non entra
-//! nella cattura, così il tecnico continua a vedere il desktop vero.
+//! Finestre fuori dalla cattura: lo schermo di privacy (il tecnico continua a
+//! vedere il desktop vero) e, sempre, la cornice e i segni sul PC del cliente.
 
-/// Esclude o riammette nella cattura le finestre di questo processo.
-pub fn exclude_from_capture(exclude: bool) {
+/// Esclude dalla cattura le finestre di questo processo: tutte con `tutte`,
+/// altrimenti solo cornice e segni.
+pub fn exclude_from_capture(tutte: bool) {
     #[cfg(windows)]
-    windows_exclude(exclude);
+    windows_exclude(tutte);
     #[cfg(not(windows))]
     {
-        let _ = exclude;
+        let _ = tutte;
     }
 }
 
 #[cfg(windows)]
-fn windows_exclude(exclude: bool) {
+fn windows_exclude(tutte: bool) {
     use winsafe::{self as w, co};
     let pid = w::GetCurrentProcessId();
-    let affinity = if exclude {
-        co::WDA::EXCLUDEFROMCAPTURE
-    } else {
-        co::WDA::NONE
-    };
     let _ = w::EnumWindows(|hwnd| {
         let (_, window_pid) = hwnd.GetWindowThreadProcessId();
         if window_pid == pid {
-            let _ = hwnd.SetWindowDisplayAffinity(affinity);
+            let sua = hwnd
+                .GetWindowText()
+                .is_ok_and(|t| crate::finestre::FUORI_CATTURA.contains(&t.as_str()));
+            let _ = hwnd.SetWindowDisplayAffinity(if tutte || sua {
+                co::WDA::EXCLUDEFROMCAPTURE
+            } else {
+                co::WDA::NONE
+            });
         }
         true
     });

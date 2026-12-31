@@ -31,6 +31,8 @@ mod rete;
 mod scritte;
 #[cfg(feature = "sim-usb")]
 mod stato;
+#[cfg(all(feature = "sim-usb", debug_assertions))]
+mod vetrina;
 #[cfg(feature = "sim-usb")]
 mod viewer;
 
@@ -72,6 +74,8 @@ fn run(_args: &[String]) -> Result<(), String> {
 fn run(args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
         None | Some("finestra" | "--config") => gui(args),
+        #[cfg(debug_assertions)]
+        Some("vetrina") => vetrina::apri(args),
         Some("assisti") => Err("old code refused".into()),
         Some("collega") => {
             let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
@@ -123,8 +127,9 @@ fn gui(args: &[String]) -> Result<(), String> {
             .with_icon(ters_industry_ui_common::marchio::icona_finestra(
                 ters_industry_ui_common::marchio::Programma::Azienda,
             ))
-            .with_inner_size([1280.0, 800.0])
-            .with_min_inner_size([520.0, 420.0]),
+            .with_inner_size([1440.0, 900.0])
+            .with_min_inner_size([900.0, 560.0])
+            .with_decorations(false),
         ..Default::default()
     };
     let result = eframe::run_native(

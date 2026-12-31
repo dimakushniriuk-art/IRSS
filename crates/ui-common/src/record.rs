@@ -163,6 +163,39 @@ impl Recorder {
             Line::Lang { mine: false, code } => {
                 s.push(t, &format!("the other side writes in: {code}"));
             }
+            Line::Passi(p) => s.push(t, &format!("steps list: {} steps", p.len())),
+            Line::PassoFatto(n, true) => s.push(t, &format!("step {} done by the customer", n + 1)),
+            Line::PassoFatto(n, false) => {
+                s.push(t, &format!("step {} marked as not done", n + 1));
+            }
+            Line::Movimento(p) => s.push(
+                t,
+                &format!(
+                    "confirmation asked before moving: {}",
+                    crate::nome_parte(*p)
+                ),
+            ),
+            Line::MovimentoAnnullato => s.push(t, "movement request withdrawn"),
+            Line::EsitoMovimento(true) => {
+                s.push(
+                    t,
+                    "movement confirmed by the customer, who checked in person",
+                );
+            }
+            Line::EsitoMovimento(false) => s.push(t, "movement refused by the customer"),
+            // I segni cambiano a ogni tratto: nel registro non aggiungono nulla.
+            Line::Segni(..) => {}
+            Line::Riservato {
+                nome, testo, mio, ..
+            } => {
+                let chi = if *mio { me.as_str() } else { nome.as_str() };
+                if *mio {
+                    s.sent += 1;
+                } else {
+                    s.received += 1;
+                }
+                s.push(t, &format!("private message from {chi}: {testo}"));
+            }
             Line::System(x) if !x.ends_with('%') => s.push(t, x),
             Line::System(_) => {}
         }

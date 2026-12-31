@@ -31,6 +31,7 @@ Le schermate vengono da una prova su Linux (Xvfb), con chiavi USB simulate (`sim
 | [18-rete-tcp-e-proxy](18-rete-tcp-e-proxy/README.md) | Rete: QUIC, TCP e proxy |
 | [19-interfaccia-server](19-interfaccia-server/README.md) | Interfaccia del server |
 | [20-servizio-windows](20-servizio-windows/README.md) | Servizio Windows |
+| [21-passi-movimento-e-segni](21-passi-movimento-e-segni/README.md) | Passi, conferma dei movimenti e segni |
 <!-- fine-indice -->
 
 La galleria completa delle pagine con TERS Design System 1.0 è in [ters-pagine](ters-pagine/README.md).

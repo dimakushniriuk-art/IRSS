@@ -14,8 +14,15 @@ async fn main() {
         .and_then(|s| s.parse().ok())
         .unwrap_or(20);
     println!("Schermo 1920x1080, finestra trascinata; rete scarsa tra macchina e relay.");
+    println!(
+        "Dopo: programma da ufficio fermo, si muove solo il mouse e ogni tanto cambia pagina."
+    );
     let profili = [
         ("buona (50 Mbit/s, 10 ms)", Link::new(50_000_000, 10, 0.0)),
+        (
+            "Wi-Fi disturbato (20 Mbit/s, 1%)",
+            Link::new(20_000_000, 8, 0.01),
+        ),
         (
             "scarsa (1 Mbit/s, 150 ms, 1%)",
             Link::new(1_000_000, 150, 0.01),
@@ -28,5 +35,7 @@ async fn main() {
     for (nome, link) in profili {
         let r = prova(1920, 1080, link, secondi, true).await;
         stampa(nome, &r);
+        let r = prova(1920, 1080, link, secondi, false).await;
+        stampa("  schermo fermo", &r);
     }
 }

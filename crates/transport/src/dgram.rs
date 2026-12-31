@@ -128,19 +128,21 @@ fn seq_newer(seq: u32, last: u32) -> bool {
 /// del messaggio precedente. I datagrammi QUIC non sono ordinati: un salto
 /// breve è un riordino, non una perdita.
 ///
-/// Deve bastare per farsi rimandare un pezzo perso: a 20 immagini al secondo
-/// sono 1,2 secondi.
-const REORDER_WINDOW: u32 = 24;
+/// Deve bastare per farsi rimandare un pezzo perso anche su linee lente: a 30
+/// immagini al secondo sono 3 secondi. Rinunciare costa tutto lo schermo.
+const REORDER_WINDOW: u32 = 90;
+/// Byte tenuti da parte in tutto, in attesa di un pezzo che manca.
+const MAX_ATTESA: usize = 16 << 20;
 /// Un pezzo che manca da così poco può essere solo in ritardo.
 const RITARDO: Duration = Duration::from_millis(25);
 /// Attesa dopo la prima richiesta. Raddoppia a ogni richiesta successiva.
 const ATTESA_RIPETI: Duration = Duration::from_millis(150);
 /// Richieste per lo stesso messaggio, poi si chiede un'immagine intera.
-const MAX_RICHIESTE: u32 = 3;
+const MAX_RICHIESTE: u32 = 4;
 /// Pezzi chiesti al massimo in una volta.
 const MAX_PEZZI: usize = 512;
 /// Messaggi e byte tenuti da chi invia per poterli rimandare.
-const STORIA_MESSAGGI: usize = 48;
+const STORIA_MESSAGGI: usize = 120;
 const STORIA_BYTE: usize = 4 << 20;
 /// Volte che lo stesso messaggio si può rimandare.
 const MAX_RINVII: u8 = 4;
@@ -359,7 +361,7 @@ impl ScreenAssemble {
             return Ok(Vec::new());
         }
         self.note_seq(seq);
-        if self.too_far(seq) {
+        if self.too_far(seq) || self.in_attesa() > MAX_ATTESA {
             self.manca.clear();
             self.pending.clear();
             self.complete.clear();
@@ -454,6 +456,11 @@ impl ScreenAssemble {
             .or(self.anchor)
     }
 
+    fn in_attesa(&self) -> usize {
+        self.pending.values().map(|p| p.bytes).sum::<usize>()
+            + self.complete.values().map(Vec::len).sum::<usize>()
+    }
+
     fn too_far(&self, seq: u32) -> bool {
         let Some(expected) = self.expected() else {
             return false;
@@ -533,6 +540,15 @@ mod tests {
             asm.push(3, 0, 1, b"tre".to_vec()).unwrap(),
             vec![b"tre".to_vec()]
         );
+    }
+
+    #[test]
+    fn la_memoria_in_attesa_ha_un_tetto() {
+        let mut asm = ScreenAssemble::default();
+        asm.push(1, 0, 1, b"uno".to_vec()).unwrap();
+        // Il 2 non arriva mai; dopo arrivano messaggi enormi.
+        let rotto = (3..20).any(|n| asm.push(n, 0, 1, vec![0; 3 << 20]).is_err());
+        assert!(rotto && asm.in_attesa() <= MAX_ATTESA + (3 << 20));
     }
 
     #[test]
@@ -616,20 +632,20 @@ mod tests {
     }
 
     #[test]
-    fn dopo_tre_richieste_senza_risposta_e_perso() {
+    fn dopo_piu_richieste_senza_risposta_e_perso() {
         let mut asm = ScreenAssemble::default();
         let mut t = Instant::now();
         pezzi(&mut asm, 1, b"a", &[]);
         pezzi(&mut asm, 3, b"c", &[]);
         let mut chieste = 0;
-        for _ in 0..200 {
+        for _ in 0..400 {
             chieste += asm.da_ripetere(None, false, t).len();
             if asm.perso(t) {
                 break;
             }
             t += Duration::from_millis(20);
         }
-        assert_eq!(chieste, 3);
+        assert_eq!(chieste, MAX_RICHIESTE as usize);
         assert!(asm.perso(t));
         asm.give_up(None);
         assert!(!asm.perso(t));

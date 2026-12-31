@@ -18,14 +18,14 @@ TERS Industry **non** sostituisce il pulsante di emergenza della macchina. In ca
 2. Inserisci la chiavetta e apri TERS Industry.
 3. Detta al telefono il **codice** al tecnico che conosci. Vale un’ora e una volta sola.
 4. Quando compare la richiesta, leggi **nome e azienda** del tecnico.
-   - Li riconosci: premi **Consenti accesso completo**, oppure **Parziale** (o **Solo vedere**)
+   - Li riconosci: premi **Apri richiesta**, poi **Consenti tutto** oppure **Solo vedere**
      se deve solo guardare.
    - Non li riconosci: premi **Rifiuta**.
 5. Resta davanti alla macchina finché l’assistenza non è finita.
 
 ## Mentre il tecnico lavora
 
-- Il tecnico vede lo schermo e può usare mouse e tastiera. **Blocca mouse e tastiera** glieli toglie subito.
+- Il tecnico vede lo schermo e può usare mouse e tastiera. **Blocca comandi**, sulla barra in alto, glieli toglie subito.
 - La password di Windows la scrivi tu. Il tecnico non può scriverla e non deve chiedertela.
 - La scritta **REC** vuol dire che il tecnico sta registrando lo schermo.
 - Un secondo tecnico può entrare: compare un avviso con il suo nome.
