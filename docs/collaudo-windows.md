@@ -1,6 +1,6 @@
 # TERS Industry: collaudo di Dima
 
-Un solo elenco, in ordine di importanza. Aggiornato il 30/12/2026.
+Un solo elenco, in ordine di importanza. Aggiornato il 31/12/2026.
 
 - Segni: `[x]` riuscito, `[!]` non riuscito (scrivi che cosa vedi), `[-]` saltato.
 - Solo prove: chiavi simulate su chiavette USB comuni. **Non usare con clienti veri.**
@@ -13,11 +13,11 @@ Un solo elenco, in ordine di importanza. Aggiornato il 30/12/2026.
 
 | Passo | Che cosa fare | Che cosa deve succedere | Se non succede |
 |---|---|---|---|
-| [ ] 0.1 | Scarica il pacchetto `ters-industry-prova-windows` dal link che ti do io ed estrai **tutto** lo zip | Nella cartella ci sono `PREPARA-CHIAVETTE.bat`, `AVVIA-SERVER.bat` e `LEGGIMI.txt` | Il link vale 14 giorni: chiedimene uno nuovo |
-| [ ] 0.2 | Avvia `PREPARA-CHIAVETTE.bat` con due chiavette **che si possono cancellare** | Propone solo chiavette USB, mai il disco del PC. Alla fine dice che il controllo è riuscito | Manda la foto della finestra e il file `registro-chiavette.log` |
-| [ ] 0.3 | Avvia `AVVIA-SERVER.bat` sul PC del tecnico | Si apre la finestra del server, con la scritta che lavora | Se Windows avvisa: **Ulteriori informazioni**, poi **Esegui comunque** |
-| [ ] 0.4 | Apri il programma dalle due chiavette | Ogni PC nuovo mostra un codice come `A1B2-C3D4-E5F6`; nella finestra del server compare in «PC da approvare» | Controlla che il server sia acceso e che i due PC siano sulla stessa rete |
-| [ ] 0.5 | Confronta i codici e premi **Approva** | I due programmi vanno avanti da soli in pochi secondi | Scrivi che cosa dice la finestra |
+| [x] 0.1 | Scarica il pacchetto `ters-industry-prova-windows` dal link che ti do io ed estrai **tutto** lo zip | Nella cartella ci sono `PREPARA-CHIAVETTE.bat`, `AVVIA-SERVER.bat` e `LEGGIMI.txt` | Il link vale 14 giorni: chiedimene uno nuovo |
+| [x] 0.2 | Avvia `PREPARA-CHIAVETTE.bat` con due chiavette **che si possono cancellare** | Propone solo chiavette USB, mai il disco del PC. Alla fine dice che il controllo è riuscito | Manda la foto della finestra e il file `registro-chiavette.log` |
+| [x] 0.3 | Avvia `AVVIA-SERVER.bat` sul PC del tecnico | Si apre la finestra del server, con la scritta che lavora | Se Windows avvisa: **Ulteriori informazioni**, poi **Esegui comunque** |
+| [x] 0.4 | Apri il programma dalle due chiavette | Ogni PC nuovo mostra un codice come `A1B2-C3D4-E5F6`; nella finestra del server compare in «PC da approvare» | Controlla che il server sia acceso e che i due PC siano sulla stessa rete |
+| [x] 0.5 | Confronta i codici e premi **Approva** | I due programmi vanno avanti da soli in pochi secondi | Scrivi che cosa dice la finestra |
 
 ## 1. Lo stop
 

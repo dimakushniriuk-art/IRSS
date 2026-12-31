@@ -2,6 +2,7 @@
 
 Ultimo punto finito: **9** (servizio completo sul PC del cliente e loghi)
 Punto in corso: **collaudo di Dima**
+Esito del 31/12/2026: preparazione (0.1–0.5) riuscita su due PC veri; il tecnico vede lo schermo del cliente e ha mouse e tastiera.
 Prossima azione precisa: Dima prova il pacchetto #332 (29 MB, fino al 13/01/2027) con [collaudo-windows.md](collaudo-windows.md): prima le parti 1 e 2 senza servizio, poi installa il servizio e fa anche le parti 3 e 4.
 
 Niente segreti in questo file.
