@@ -683,6 +683,9 @@ pub(crate) enum InputMsg {
     Monitor { x: i32, y: i32, w: u32, h: u32 },
     /// Mouse e touch locali bloccati dal tecnico.
     LocalLock(bool),
+    /// Un movimento aspetta la risposta del cliente: nessun evento passa,
+    /// qualunque sia il consenso, e i tasti tenuti si rilasciano.
+    Sospendi(bool),
 }
 
 /// Dati per rientrare nella sessione già accettata se cade la rete.
@@ -873,6 +876,7 @@ async fn machine_session_inner(
         out_tx.clone(),
         front.show.clone(),
     );
+    link.set_primo(hub.host(), wire_tx.clone());
     let fan_hub = hub.clone();
     let to_wire = wire_tx.clone();
     let host_live = Arc::new(AtomicBool::new(true));
@@ -1038,6 +1042,22 @@ async fn machine_session_inner(
                         apply_session(want);
                         link.apply(ChatAction::RevokeFiles)
                     }
+                    // «Non ora»: il comando si blocca prima di togliere la sospensione.
+                    UserCmd::Chat(ChatAction::RispondiMovimento(ok)) => {
+                        if !link.movimento_in_attesa() {
+                            continue;
+                        }
+                        if !ok {
+                            let _ = ctl_tx.send(InputMsg::Control(false));
+                            if enabled.swap(false, Ordering::Relaxed)
+                                && let Some(m) = link.apply(ChatAction::Control(false))
+                            {
+                                let _ = net_tx.send(m);
+                            }
+                        }
+                        let _ = ctl_tx.send(InputMsg::Sospendi(false));
+                        link.apply(ChatAction::RispondiMovimento(ok))
+                    }
                     UserCmd::Chat(a) => link.apply(a),
                 };
                 let end = matches!(msg, Some(Outgoing::End));
@@ -1163,12 +1183,28 @@ async fn machine_session_inner(
                 }
             }
             let mut warned = false;
+            let mut sospeso = false;
+            let mut acceso = want_control;
             while let Ok(msg) = in_rx.recv() {
                 let (who, bytes) = match msg {
+                    InputMsg::Event { .. } if sospeso => continue,
                     InputMsg::Event { who, bytes } => (who, bytes),
+                    InputMsg::Sospendi(on) => {
+                        if on != sospeso {
+                            sospeso = on;
+                            if let Some(u) = &al_servizio {
+                                u.subito(&Voce::Comandi(acceso && !on));
+                            }
+                            for ev in gate.release_all() {
+                                let _ = inj.inject(&ev);
+                            }
+                        }
+                        continue;
+                    }
                     InputMsg::Control(on) => {
+                        acceso = on;
                         if let Some(u) = &al_servizio {
-                            u.subito(&Voce::Comandi(on));
+                            u.subito(&Voce::Comandi(on && !sospeso));
                         }
                         for ev in gate.set_enabled(on).unwrap_or_default() {
                             let _ = inj.inject(&ev);
@@ -1229,12 +1265,21 @@ async fn machine_session_inner(
         let apply_session = apply_session.clone();
         let show = front.show.clone();
         let host = nome_primo;
+        let sospendi = in_tx.clone();
         tokio::spawn(async move {
+            let mut sospeso = false;
             while let Some(ev) = ev_rx.recv().await {
                 match ev {
                     Event::Chat(b) => {
                         if let Some(copy) = link.chat_from(&host, &b) {
                             hub.fanout(&copy);
+                        }
+                        // Sulla stessa coda dei comandi: chi arriva dopo la
+                        // richiesta di movimento trova già tutto fermo.
+                        let ora = link.movimento_in_attesa();
+                        if ora || sospeso {
+                            sospeso = ora;
+                            let _ = sospendi.send(InputMsg::Sospendi(ora));
                         }
                     }
                     Event::File(b) => link.file_in(b),

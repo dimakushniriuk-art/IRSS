@@ -8,7 +8,7 @@ use ters_industry_ui_common::lingua::{t, tm};
 use eframe::egui;
 use ters_industry_phone::tecnico::{self, Cellulare, Notizia};
 use ters_industry_transport::RelayClient;
-use ters_industry_ui_common::art::{self, Icon};
+use ters_industry_ui_common::forma::{self, Comando, icone};
 use ters_industry_ui_common::{ChatAction, ChatLog, theme};
 use tokio::sync::oneshot;
 
@@ -50,8 +50,10 @@ pub struct PhonePanel {
     asks: u32,
     stops: u32,
     revokes: u32,
-    /// Finestra del video aperta.
+    /// Il telefono si è appena collegato: la finestra va mostrata.
     pub open: bool,
+    /// Ultima immagine, per la foto.
+    ultima: Option<egui::ColorImage>,
     /// Ultimo avviso da mostrare.
     pub note: Option<String>,
 }
@@ -63,6 +65,17 @@ impl std::fmt::Debug for PhonePanel {
             .field("images", &self.images)
             .finish_non_exhaustive()
     }
+}
+
+/// Che cosa ha chiesto il tecnico nella finestra del telefono.
+#[derive(Default)]
+pub struct EsitoTel {
+    /// Messaggi per il cliente.
+    pub azioni: Vec<ChatAction>,
+    /// Telefono grande, o di nuovo piccolo.
+    pub ingrandisci: bool,
+    /// Foto da mettere in chat.
+    pub foto: Option<egui::ColorImage>,
 }
 
 impl PhonePanel {
@@ -93,7 +106,6 @@ impl PhonePanel {
     /// ancora valido.
     pub fn start(&mut self) -> Vec<ChatAction> {
         if self.connected {
-            self.open = true;
             return vec![ChatAction::PhoneState(true)];
         }
         if let Some(u) = &self.url {
@@ -149,6 +161,7 @@ impl PhonePanel {
         self.url = None;
         self.connected = false;
         self.audio = None;
+        self.ultima = None;
     }
 
     /// Da chiamare a ogni disegno: richieste del cliente nella chat, invito
@@ -235,6 +248,7 @@ impl PhonePanel {
                 [f.width as usize, f.height as usize],
                 &f.rgba,
             );
+            self.ultima = Some(img.clone());
             match &mut self.tex {
                 Some(t) => t.set(img, egui::TextureOptions::LINEAR),
                 None => {
@@ -251,142 +265,147 @@ impl PhonePanel {
         out
     }
 
-    /// Finestra spostabile e ridimensionabile con il video del telefono.
-    /// `top` è sotto la barra di sessione, così il titolo resta visibile.
-    /// `chat_w` è la larghezza vera della chat aperta (0 se è chiusa).
-    pub fn window(&mut self, ctx: &egui::Context, top: f32, chat_w: f32) -> Vec<ChatAction> {
-        let mut out = Vec::new();
-        if !self.open {
-            return out;
+    /// Comandi nella testata, disegnati da destra a sinistra.
+    pub fn comandi(&mut self, ui: &mut egui::Ui, grande: bool, e: &mut EsitoTel) {
+        if (Comando {
+            nome: "QR",
+            aiuto: t("Show the QR to the customer"),
+            scritta: true,
+            alto: 26.0,
+            ..Default::default()
+        })
+        .show(ui)
+        .clicked()
+        {
+            if self.connected {
+                e.azioni.extend(self.stop());
+            }
+            e.azioni.extend(self.start());
         }
-        let mut open = true;
-        let area = ctx.content_rect();
-        let phone_area = egui::Rect::from_min_max(
-            egui::pos2(area.left() + 8.0, top),
-            egui::pos2(
-                (area.right() - chat_w - 8.0).max(area.left() + 48.0),
-                area.bottom() - 8.0,
-            ),
-        );
-        let beside_chat = chat_w > 0.0;
-        let phone_w = 420.0_f32.min((phone_area.width() - 8.0).max(200.0));
-        // La chat è una colonna a destra: il telefono resta nel riquadro libero.
-        let chat_left = area.right() - chat_w;
-        let phone_x = if beside_chat {
-            (chat_left - 8.0 - phone_w).max(area.left() + 8.0)
-        } else {
-            (area.right() - 8.0 - phone_w).max(area.left() + 8.0)
-        };
-        let min_w = 240.0_f32.min(phone_area.width());
-        let min_h = 180.0_f32.min(phone_area.height());
-        let mut window = egui::Window::new(t("Customer's phone"))
-            .id(egui::Id::unique("finestra-cellulare"))
-            .open(&mut open)
-            .resizable(true)
-            .constrain(true)
-            .constrain_to(phone_area)
-            .default_size([phone_w, 520.0_f32.min(phone_area.height())])
-            .min_size([min_w, min_h])
-            .default_pos(egui::pos2(phone_x, top));
-        // `default_pos` vale solo alla prima apertura. Se la chat si apre dopo
-        // e le due finestre si coprono, il telefono va a sinistra. Se il tecnico
-        // l'ha già spostato e non si coprono, resta dov'è, anche riaprendo la chat.
-        if beside_chat {
-            let phone_id = egui::Id::unique("finestra-cellulare");
-            let overlap = ctx.memory(|m| {
-                let Some(phone) = m.area_rect(phone_id) else {
-                    return false;
-                };
-                let chat = egui::Rect::from_min_max(
-                    egui::pos2(chat_left, area.top()),
-                    egui::pos2(area.right(), area.bottom()),
-                );
-                phone.intersects(chat.expand(2.0))
-            });
-            if overlap {
-                window = window.current_pos(egui::pos2(phone_x, top));
+        if forma::icona(
+            ui,
+            icone::INGRANDISCI,
+            26.0,
+            grande,
+            if grande {
+                t("Make the phone smaller")
+            } else {
+                t("Large phone, small PC")
+            },
+        )
+        .clicked()
+        {
+            e.ingrandisci = true;
+        }
+        if let Some(a) = self.audio.as_ref().filter(|a| a.microfono) {
+            let muto = a.muto();
+            let (d, nome) = if muto {
+                (icone::MUTO, t("Turn the microphone back on"))
+            } else {
+                (icone::MICROFONO, t("Turn the microphone off"))
+            };
+            if forma::icona(ui, d, 26.0, !muto, nome).clicked() {
+                a.imposta_muto(!muto);
             }
         }
-        window.show(ctx, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                let (txt, col) = if self.connected {
-                    (t("Live video and audio"), theme::OK())
-                } else if self.pending() {
-                    (t("The customer must scan the QR"), theme::MUTED())
-                } else {
-                    (t("Not connected"), theme::MUTED())
-                };
-                ui.label(egui::RichText::new(txt).color(col));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if self.cell.is_some() || self.starting.is_some() {
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    ters_industry_ui_common::bold(t("Disconnect"), 13.0)
-                                        .color(theme::DANGER_TEXT()),
-                                )
-                                .fill(theme::DANGER_SOFT()),
-                            )
-                            .clicked()
-                        {
-                            out.extend(self.stop());
-                        }
-                    } else if ui
-                        .add(theme::primary(t("Show the QR to the customer"), 13.0))
-                        .clicked()
-                    {
-                        out.extend(self.start());
-                    }
-                    if let Some(a) = self.audio.as_ref().filter(|a| a.microfono) {
-                        let muto = a.muto();
-                        let (fill, fg, tip) = if muto {
-                            (
-                                theme::DANGER_SOFT(),
-                                theme::DANGER_TEXT(),
-                                t("Turn the microphone back on"),
-                            )
-                        } else {
-                            (theme::OK_SOFT(), theme::OK(), t("Turn the microphone off"))
-                        };
-                        if art::icon_button(ui, Icon::Mic, fill, fg, tip).clicked() {
-                            a.imposta_muto(!muto);
-                        }
-                    }
-                });
-            });
+        if self.connected
+            && self.ultima.is_some()
+            && forma::icona(
+                ui,
+                icone::FOTO,
+                26.0,
+                false,
+                t("Take a photo and put it in the chat"),
+            )
+            .clicked()
+        {
+            e.foto = self.ultima.clone();
+        }
+    }
+
+    /// Video del telefono, oppure che cosa deve fare il cliente.
+    pub fn corpo(&mut self, ui: &mut egui::Ui, e: &mut EsitoTel) {
+        let r = ui.available_rect_before_wrap();
+        if let (Some(tex), true) = (&self.tex, self.connected) {
+            ui.painter().rect_filled(r, 0.0, egui::Color32::BLACK);
+            let s = tex.resolution_vec2();
+            let k = (r.width() / s.x).min(r.height() / s.y).max(0.01);
+            ui.painter().image(
+                tex.id(),
+                egui::Rect::from_center_size(r.center(), s * k),
+                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                egui::Color32::WHITE,
+            );
+            let mut righe = vec![(t("Live").to_owned(), theme::ok(), false)];
             if let Some(a) = &self.audio {
-                let (testo, colore) = stato_audio(a.microfono, a.muto(), &a.avvisi);
-                ui.label(egui::RichText::new(testo).small().color(if colore {
-                    theme::DANGER_TEXT()
+                let (testo, guasto) = stato_audio(a.microfono, a.muto(), &a.avvisi);
+                if guasto || a.muto() || !a.microfono {
+                    righe.push((testo, theme::FERMO, guasto));
+                }
+            }
+            let mut y = r.top() + 8.0;
+            for (testo, c, _) in righe {
+                let g = ui.painter().layout(
+                    testo,
+                    egui::FontId::proportional(12.0),
+                    egui::Color32::WHITE,
+                    (r.width() - 40.0).max(60.0),
+                );
+                let q = egui::Rect::from_min_size(
+                    egui::pos2(r.left() + 8.0, y),
+                    g.size() + egui::vec2(27.0, 6.0),
+                );
+                ui.painter().rect_filled(
+                    q,
+                    egui::CornerRadius::same(8),
+                    egui::Color32::from_black_alpha(185),
+                );
+                ui.painter()
+                    .circle_filled(egui::pos2(q.left() + 11.0, q.center().y), 3.5, c);
+                ui.painter()
+                    .galley(q.min + egui::vec2(19.0, 3.0), g, egui::Color32::WHITE);
+                y = q.bottom() + 6.0;
+            }
+            return;
+        }
+        ui.vertical_centered(|ui| {
+            ui.add_space(((r.height() - 190.0) / 2.0).max(8.0));
+            let (q, _) = ui.allocate_exact_size(egui::vec2(44.0, 44.0), egui::Sense::hover());
+            forma::dipingi(ui.painter(), q, icone::TELEFONO, theme::muted(), 1.3);
+            let invito = self.url.is_some();
+            ui.label(ters_industry_ui_common::bold(
+                if invito {
+                    t("The QR is on the customer's screen")
+                } else if self.pending() {
+                    t("Preparing the QR...")
                 } else {
-                    theme::MUTED()
-                }));
+                    t("Not connected")
+                },
+                16.0,
+            ));
+            if invito {
+                ui.label(
+                    egui::RichText::new(t(
+                        "They scan it with the phone and allow camera and microphone. It lasts 2 minutes.",
+                    ))
+                    .color(theme::muted()),
+                );
             }
             if let Some(n) = &self.note {
-                ui.label(egui::RichText::new(n).small().color(theme::MUTED()));
+                ui.label(egui::RichText::new(n).color(theme::muted()));
             }
-            let r = ui.available_rect_before_wrap();
-            match (&self.tex, self.connected) {
-                (Some(t), true) => {
-                    let s = t.resolution_vec2();
-                    let k = (r.width() / s.x).min(r.height() / s.y).max(0.01);
-                    ui.centered_and_justified(|ui| {
-                        ui.add(egui::Image::new((t.id(), s * k)));
-                    });
+            ui.add_space(4.0);
+            if self.pending() {
+                if ui.add(forma::normale(t("Disconnect"), 32.0)).clicked() {
+                    e.azioni.extend(self.stop());
                 }
-                _ => {
-                    ui.allocate_ui(r.size(), |ui| {
-                        ui.centered_and_justified(|ui| {
-                            art::icon(ui, Icon::Phone, 64.0, theme::LINE());
-                        });
-                    });
-                }
+            } else if ui
+                .add(forma::primario(t("Show the QR to the customer"), 32.0))
+                .clicked()
+            {
+                e.azioni.extend(self.start());
             }
         });
-        if !open {
-            self.open = false;
-        }
-        out
     }
 }
 

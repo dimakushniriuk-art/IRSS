@@ -177,6 +177,21 @@ pub struct Found {
     first: CodePart,
 }
 
+impl Found {
+    /// Dati finti per le immagini dei documenti.
+    #[cfg(debug_assertions)]
+    pub(crate) fn vetrina(expires: u64) -> Option<Self> {
+        Some(Found {
+            customer: "Occhialeria Nord".into(),
+            machine: "Linea 04".into(),
+            expires,
+            offset: 0,
+            colleague: false,
+            first: CodePart::generate(ters_industry_proto::CodePolicy::default()).ok()?,
+        })
+    }
+}
+
 /// Il nome letto dal codice coincide con quello del certificato.
 pub(crate) fn identita_coincide(
     previsto_cliente: &str,

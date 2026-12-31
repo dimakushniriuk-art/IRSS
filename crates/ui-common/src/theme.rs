@@ -1,13 +1,13 @@
-//! Stile TERS: fondo chiaro o scuro, testo inchiostro, azione primaria nera
-//! (chiara sul tema scuro), verde solo per conferma e stato, rosso per errore
-//! e arresto. Token da TERS Design System 1.0.
+//! Stile TERS 2026: tecnico scuro, cliente chiaro (si cambiano), azione blu,
+//! verde solo per conferma e stato, giallo per attesa e movimento, rosso per
+//! errore e arresto. Scelto da Dima il 31/12/2026.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use egui::{Color32, CornerRadius, Stroke, Visuals};
 
 static DARK: AtomicBool = AtomicBool::new(false);
-/// 0 tecnico (nero), 1 cliente (blu `#1F78F0`).
+/// Programma del cliente.
 static RUOLO: AtomicBool = AtomicBool::new(false);
 
 /// Tema scuro attivo.
@@ -36,19 +36,19 @@ fn rgb(r: u8, g: u8, b: u8) -> Color32 {
 
 /// Fondo della finestra.
 pub fn bg() -> Color32 {
-    pair(rgb(0xFF, 0xFF, 0xFF), rgb(0x21, 0x21, 0x21))
+    pair(rgb(0xF4, 0xF6, 0xF9), rgb(0x09, 0x0B, 0x10))
 }
 /// Superficie secondaria e campi.
 pub fn bg_deep() -> Color32 {
-    pair(rgb(0xF4, 0xF4, 0xF4), rgb(0x30, 0x30, 0x30))
+    pair(rgb(0xEC, 0xEF, 0xF4), rgb(0x1B, 0x21, 0x2D))
 }
 /// Schede.
 pub fn panel() -> Color32 {
-    bg()
+    pair(rgb(0xFF, 0xFF, 0xFF), rgb(0x10, 0x14, 0x1C))
 }
 /// Menu laterale.
 pub fn side() -> Color32 {
-    pair(rgb(0xF9, 0xF9, 0xF9), rgb(0x17, 0x17, 0x17))
+    pair(rgb(0xF4, 0xF6, 0xF9), rgb(0x09, 0x0B, 0x10))
 }
 /// Superficie secondaria.
 pub fn soft() -> Color32 {
@@ -56,45 +56,76 @@ pub fn soft() -> Color32 {
 }
 /// Selezione.
 pub fn hi() -> Color32 {
-    pair(rgb(0xEA, 0xEA, 0xEA), rgb(0x38, 0x38, 0x38))
+    pair(rgb(0xDF, 0xE4, 0xEC), rgb(0x26, 0x2D, 0x3A))
 }
 /// Linee e bordi decorativi.
 pub fn line() -> Color32 {
-    pair(rgb(0xE5, 0xE5, 0xE5), rgb(0x41, 0x41, 0x41))
+    pair(rgb(0xDF, 0xE3, 0xEA), rgb(0x26, 0x2B, 0x35))
 }
 /// Contorno dei controlli.
 pub fn outline() -> Color32 {
-    pair(rgb(0x85, 0x85, 0x85), rgb(0x92, 0x92, 0x92))
+    pair(rgb(0x85, 0x8D, 0x9B), rgb(0x7B, 0x84, 0x94))
 }
 /// Testo e azione primaria.
 pub fn text() -> Color32 {
-    pair(rgb(0x0D, 0x0D, 0x0D), rgb(0xF3, 0xF3, 0xF3))
+    pair(rgb(0x0D, 0x11, 0x18), rgb(0xF3, 0xF5, 0xF8))
 }
 /// Testo secondario.
 pub fn muted() -> Color32 {
-    pair(rgb(0x67, 0x67, 0x67), rgb(0xB4, 0xB4, 0xB4))
+    pair(rgb(0x56, 0x60, 0x72), rgb(0x9B, 0xA4, 0xB3))
 }
-/// Imposta il colore del programma: tecnico nero, cliente blu.
+/// Dice quale programma è: cambia solo la grandezza dei comandi, non i colori.
 pub fn set_cliente(cliente: bool) {
     RUOLO.store(cliente, Ordering::Relaxed);
 }
 
-/// Azione principale: tecnico nero, cliente blu `#1F78F0`.
+/// Vero nel programma del cliente.
+pub fn cliente() -> bool {
+    RUOLO.load(Ordering::Relaxed)
+}
+
+/// Riempimento tenue dei comandi, sopra qualsiasi fondo.
+pub fn fill() -> Color32 {
+    pair(velo(13, 17, 24, 0.06), velo(255, 255, 255, 0.08))
+}
+/// Riempimento dei comandi sotto il puntatore.
+pub fn fill2() -> Color32 {
+    pair(velo(13, 17, 24, 0.11), velo(255, 255, 255, 0.15))
+}
+/// Filo attorno a finestre e pannelli.
+pub fn filo() -> Color32 {
+    pair(velo(13, 17, 24, 0.11), velo(255, 255, 255, 0.13))
+}
+/// Fondo quasi pieno degli avvisi sopra lo schermo.
+pub fn vetro() -> Color32 {
+    pair(velo(255, 255, 255, 0.95), velo(13, 16, 23, 0.94))
+}
+/// Rosso pieno di «Termina».
+pub fn stop() -> Color32 {
+    pair(rgb(0xD3, 0x30, 0x2F), rgb(0xFF, 0x5A, 0x52))
+}
+/// Testo sopra «Termina».
+pub fn on_stop() -> Color32 {
+    pair(Color32::WHITE, rgb(0x1C, 0x03, 0x02))
+}
+/// Blu della cornice: il tecnico comanda.
+pub const COMANDA: Color32 = Color32::from_rgb(0x2F, 0x7D, 0xFF);
+/// Giallo della cornice: comando fermo, movimento in attesa.
+pub const FERMO: Color32 = Color32::from_rgb(0xFF, 0xB0, 0x20);
+/// Grigio della cornice: solo vista.
+pub const GUARDA: Color32 = Color32::from_rgb(0x7B, 0x85, 0x95);
+
+fn velo(r: u8, g: u8, b: u8, a: f32) -> Color32 {
+    Color32::from_rgba_unmultiplied(r, g, b, (a * 255.0).round() as u8)
+}
+
+/// Azione principale.
 pub fn accent() -> Color32 {
-    if RUOLO.load(Ordering::Relaxed) {
-        rgb(0x1F, 0x78, 0xF0)
-    } else {
-        text()
-    }
+    pair(rgb(0x17, 0x66, 0xE8), rgb(0x1F, 0x69, 0xE6))
 }
 /// Testo sopra l'azione principale.
-/// Sul blu del cliente il bianco resta sotto 4,5:1: si usa l'inchiostro.
 pub fn on_accent() -> Color32 {
-    if RUOLO.load(Ordering::Relaxed) {
-        rgb(0x0D, 0x0D, 0x0D)
-    } else {
-        bg()
-    }
+    Color32::WHITE
 }
 fn channel(c: u8) -> f32 {
     let c = f32::from(c) / 255.0;
@@ -127,22 +158,19 @@ pub fn on_fill(fill: Color32) -> Color32 {
 }
 /// Blu del cliente usato come testo piccolo. Il riempimento resta `#1F78F0`.
 pub fn accent_text() -> Color32 {
-    if !RUOLO.load(Ordering::Relaxed) {
-        return accent();
-    }
-    pair(rgb(0x1B, 0x6C, 0xD8), rgb(0x5F, 0x98, 0xF0))
+    pair(rgb(0x0F, 0x56, 0xCC), rgb(0x8F, 0xBA, 0xFF))
 }
 /// Verde usato come testo piccolo sul tema chiaro.
 pub fn ok_text() -> Color32 {
-    pair(rgb(0x0E, 0x7A, 0x5B), ok())
+    pair(rgb(0x08, 0x76, 0x4E), rgb(0x46, 0xD3, 0x9A))
 }
 /// Fondo tenue dell'azione principale.
 pub fn accent_soft() -> Color32 {
-    hi()
+    pair(rgb(0xE0, 0xEB, 0xFE), rgb(0x15, 0x30, 0x5C))
 }
 /// Conferma.
 pub fn ok() -> Color32 {
-    pair(rgb(0x10, 0x84, 0x62), rgb(0x6B, 0xDF, 0xB9))
+    pair(rgb(0x08, 0x76, 0x4E), rgb(0x46, 0xD3, 0x9A))
 }
 /// Verde di stato (punto).
 pub fn ok_bright() -> Color32 {
@@ -150,7 +178,7 @@ pub fn ok_bright() -> Color32 {
 }
 /// Fondo conferma.
 pub fn ok_soft() -> Color32 {
-    pair(rgb(0xE7, 0xF7, 0xF0), rgb(0x18, 0x3E, 0x33))
+    pair(rgb(0xDC, 0xF5, 0xEA), rgb(0x12, 0x3C, 0x2E))
 }
 /// Menta di stato.
 pub fn mint() -> Color32 {
@@ -158,7 +186,7 @@ pub fn mint() -> Color32 {
 }
 /// Errore e arresto.
 pub fn danger_color() -> Color32 {
-    pair(rgb(0xC5, 0x2E, 0x32), rgb(0xFF, 0x88, 0x88))
+    pair(rgb(0xC9, 0x2A, 0x29), rgb(0xFF, 0x8F, 0x88))
 }
 /// Testo di errore.
 pub fn danger_text() -> Color32 {
@@ -166,15 +194,15 @@ pub fn danger_text() -> Color32 {
 }
 /// Fondo tenue dell'errore.
 pub fn danger_soft() -> Color32 {
-    pair(rgb(0xF8, 0xE8, 0xE8), rgb(0x3A, 0x22, 0x22))
+    pair(rgb(0xFD, 0xE8, 0xE7), rgb(0x46, 0x20, 0x1F))
 }
 /// Avviso.
 pub fn warning() -> Color32 {
-    pair(rgb(0x89, 0x51, 0x00), rgb(0xFF, 0xCA, 0x80))
+    pair(rgb(0x7D, 0x4A, 0x00), rgb(0xFF, 0xD0, 0x8A))
 }
 /// Anello di focus.
 pub fn focus() -> Color32 {
-    pair(rgb(0x14, 0x6B, 0x57), rgb(0x6B, 0xDF, 0xB9))
+    pair(rgb(0x17, 0x66, 0xE8), rgb(0x8F, 0xBA, 0xFF))
 }
 
 /// Contorno visibile quando il controllo ha il fuoco da tastiera.
@@ -198,7 +226,7 @@ pub fn info_soft() -> Color32 {
 }
 /// File.
 pub fn files() -> Color32 {
-    text()
+    pair(text(), text())
 }
 /// Superficie video.
 pub fn screen() -> Color32 {
@@ -210,7 +238,7 @@ pub fn on_video() -> Color32 {
 }
 /// Avatar.
 pub fn avatar() -> Color32 {
-    rgb(0x23, 0x6E, 0x61)
+    rgb(0x3B, 0x46, 0x52)
 }
 /// Avviso (alias storico).
 pub fn amber() -> Color32 {
@@ -227,10 +255,10 @@ pub fn theirs() -> Color32 {
 /// Ombra del compositore.
 pub fn shadow() -> egui::Shadow {
     egui::Shadow {
-        offset: [0, 3],
-        blur: 14,
+        offset: [0, 16],
+        blur: 40,
         spread: 0,
-        color: Color32::from_rgba_premultiplied(0, 0, 0, 12),
+        color: Color32::from_black_alpha(if is_dark() { 150 } else { 70 }),
     }
 }
 
@@ -381,45 +409,44 @@ pub fn apply(ctx: &egui::Context) {
     v.panel_fill = bg();
     v.window_fill = panel();
     v.extreme_bg_color = bg_deep();
-    v.faint_bg_color = side();
-    v.window_stroke = Stroke::new(1.0, line());
-    v.window_corner_radius = CornerRadius::same(20);
+    v.faint_bg_color = fill();
+    v.window_stroke = Stroke::new(1.0, filo());
+    v.window_corner_radius = CornerRadius::same(16);
     v.window_shadow = shadow();
     v.popup_shadow = shadow();
-    v.menu_corner_radius = CornerRadius::same(16);
+    v.menu_corner_radius = CornerRadius::same(12);
     v.override_text_color = Some(text());
-    v.hyperlink_color = text();
-    v.selection.bg_fill = hi();
-    v.selection.stroke = Stroke::new(1.0, text());
-    v.text_cursor.stroke = Stroke::new(2.0, text());
-    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, line());
-    v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, text());
-    v.widgets.noninteractive.corner_radius = CornerRadius::same(16);
-    v.widgets.inactive.bg_fill = bg();
-    v.widgets.inactive.weak_bg_fill = bg();
-    v.widgets.inactive.bg_stroke = Stroke::new(1.0, outline());
-    v.widgets.inactive.fg_stroke = Stroke::new(1.0, text());
-    v.widgets.inactive.corner_radius = CornerRadius::same(16);
-    v.widgets.hovered.bg_fill = soft();
-    v.widgets.hovered.weak_bg_fill = soft();
-    v.widgets.hovered.bg_stroke = Stroke::new(1.0, outline());
-    v.widgets.hovered.fg_stroke = Stroke::new(1.0, text());
-    v.widgets.hovered.corner_radius = CornerRadius::same(16);
-    v.widgets.active.bg_fill = hi();
-    v.widgets.active.weak_bg_fill = hi();
-    v.widgets.active.bg_stroke = Stroke::new(1.0, text());
-    v.widgets.active.fg_stroke = Stroke::new(1.0, text());
-    v.widgets.active.corner_radius = CornerRadius::same(16);
-    v.widgets.open.corner_radius = CornerRadius::same(16);
+    v.hyperlink_color = accent_text();
+    v.selection.bg_fill = accent_soft();
+    v.selection.stroke = Stroke::new(1.0, accent_text());
+    v.text_cursor.stroke = Stroke::new(2.0, accent_text());
+    let r = CornerRadius::same(10);
+    let w = &mut v.widgets;
+    w.noninteractive.bg_stroke = Stroke::new(1.0, filo());
+    w.noninteractive.fg_stroke = Stroke::new(1.0, text());
+    for (q, f) in [
+        (&mut w.inactive, fill()),
+        (&mut w.hovered, fill2()),
+        (&mut w.active, fill2()),
+        (&mut w.open, fill2()),
+    ] {
+        q.bg_fill = f;
+        q.weak_bg_fill = f;
+        q.bg_stroke = Stroke::NONE;
+        q.fg_stroke = Stroke::new(1.5, text());
+        q.corner_radius = r;
+        q.expansion = 0.0;
+    }
+    w.noninteractive.corner_radius = r;
     ctx.set_visuals(v);
     ctx.global_style_mut(|s| {
         s.spacing.item_spacing = egui::vec2(8.0, 8.0);
-        s.spacing.button_padding = egui::vec2(16.0, 8.0);
-        s.spacing.interact_size.y = 40.0;
+        s.spacing.button_padding = egui::vec2(14.0, 6.0);
+        s.spacing.interact_size.y = 32.0;
         // Barra sottile TERS: il preset floating di egui colora il cursore
         // con l'inchiostro e, se resta `foreground_color`, diventa una fascia nera.
         s.spacing.scroll = egui::style::ScrollStyle::thin();
-        s.spacing.scroll.bar_width = 8.0;
+        s.spacing.scroll.bar_width = 6.0;
         s.spacing.scroll.handle_min_length = 28.0;
         use egui::{FontFamily, FontId, TextStyle};
         s.text_styles
@@ -438,7 +465,7 @@ pub fn apply(ctx: &egui::Context) {
         );
         s.text_styles.insert(
             TextStyle::Heading,
-            FontId::new(29.0, FontFamily::Name(crate::BOLD.into())),
+            FontId::new(24.0, FontFamily::Name(crate::BOLD.into())),
         );
     });
 }
@@ -452,17 +479,21 @@ pub fn primary(label: &str, size: f32) -> egui::Button<'static> {
     ))
     .fill(accent())
     .stroke(Stroke::NONE)
-    .corner_radius(CornerRadius::same(255))
-    .min_size(egui::vec2(0.0, 40.0))
+    .corner_radius(CornerRadius::same(if size > 14.0 { 12 } else { 10 }))
+    .min_size(egui::vec2(0.0, 32.0))
 }
 
-/// Pulsante di arresto: testo rosso su superficie neutra.
+/// Pulsante di arresto: rosso pieno.
 pub fn danger_button(label: &str) -> egui::Button<'static> {
-    egui::Button::new(crate::bold(label.to_string(), 14.0).color(danger_color()))
-        .fill(bg())
-        .stroke(Stroke::new(1.0, line()))
-        .corner_radius(CornerRadius::same(255))
-        .min_size(egui::vec2(0.0, 40.0))
+    egui::Button::new((
+        egui::Atom::grow(),
+        crate::bold(label.to_string(), if cliente() { 16.0 } else { 14.0 }).color(on_stop()),
+        egui::Atom::grow(),
+    ))
+    .fill(stop())
+    .stroke(Stroke::NONE)
+    .corner_radius(CornerRadius::same(12))
+    .min_size(egui::vec2(0.0, 36.0))
 }
 
 /// Pulsante rosso («Termina»). Resta il nome storico `danger`.
@@ -470,9 +501,9 @@ pub fn danger(label: &str) -> egui::Button<'static> {
     danger_button(label)
 }
 
-/// Etichetta piccola in maiuscolo sopra una sezione.
+/// Etichetta piccola sopra una sezione.
 pub fn kicker(label: &str, color: Color32) -> egui::RichText {
-    crate::bold(label.to_uppercase(), 11.0).color(color)
+    crate::bold(label.to_string(), 12.0).color(color)
 }
 
 /// Scheda con fondo e angoli arrotondati.
@@ -497,37 +528,8 @@ pub fn sheet(radius: u8, margin: i8) -> egui::Frame {
         .fill(panel())
         .stroke(Stroke::new(1.0, line()))
         .corner_radius(CornerRadius::same(radius.max(16)))
-        .inner_margin(egui::Margin::same(margin))
-}
-
-/// Compositore di connessione: raggio 28 e ombra TERS.
-pub fn composer() -> egui::Frame {
-    egui::Frame::new()
-        .fill(panel())
-        .stroke(Stroke::new(1.0, line()))
-        .corner_radius(CornerRadius::same(28))
-        .inner_margin(egui::Margin::symmetric(16, 14))
         .shadow(shadow())
-}
-
-/// Pulsante per cambiare tema.
-pub fn theme_toggle(ui: &mut egui::Ui) {
-    let label = if is_dark() {
-        crate::lingua::t("Light theme")
-    } else {
-        crate::lingua::t("Dark theme")
-    };
-    if ui
-        .add(
-            egui::Button::new(label)
-                .fill(bg())
-                .stroke(Stroke::new(1.0, line()))
-                .corner_radius(CornerRadius::same(255)),
-        )
-        .clicked()
-    {
-        toggle(ui.ctx());
-    }
+        .inner_margin(egui::Margin::same(margin))
 }
 
 /// Larghezza da usare: mai oltre lo spazio disponibile.
@@ -609,22 +611,20 @@ mod tests {
     }
 
     #[test]
-    fn token_chiari_ters() {
+    fn i_colori_sono_quelli_scelti() {
         let _una = TEMA.lock().unwrap_or_else(|e| e.into_inner());
         DARK.store(false, Ordering::Relaxed);
-        assert_eq!(bg(), rgb(0xFF, 0xFF, 0xFF));
-        assert_eq!(text(), rgb(0x0D, 0x0D, 0x0D));
-        assert_eq!(ok(), rgb(0x10, 0x84, 0x62));
-        assert_eq!(danger_color(), rgb(0xC5, 0x2E, 0x32));
-        assert_eq!(on_fill(ok()), Color32::WHITE);
-        set_cliente(false);
-        assert_eq!(accent(), text());
-        assert_eq!(on_accent(), bg());
+        assert_eq!(accent(), rgb(0x17, 0x66, 0xE8));
+        assert_eq!(text(), rgb(0x0D, 0x11, 0x18));
+        DARK.store(true, Ordering::Relaxed);
+        assert_eq!(accent(), rgb(0x1F, 0x69, 0xE6));
+        assert_eq!(bg(), rgb(0x09, 0x0B, 0x10));
+        // Il ruolo non cambia i colori.
+        let prima = accent();
         set_cliente(true);
-        assert_eq!(accent(), rgb(0x1F, 0x78, 0xF0));
-        assert_eq!(on_accent(), rgb(0x0D, 0x0D, 0x0D));
-        assert_eq!(on_fill(accent()), rgb(0x0D, 0x0D, 0x0D));
+        assert_eq!(accent(), prima);
         set_cliente(false);
+        DARK.store(false, Ordering::Relaxed);
     }
 
     #[test]
@@ -637,7 +637,7 @@ mod tests {
                 for (nome, colore) in [
                     ("testo", text()),
                     ("secondario", muted()),
-                    ("accento", accent()),
+                    ("accento", accent_text()),
                     ("errore", danger_text()),
                     ("verde", ok_text()),
                 ] {
@@ -651,6 +651,7 @@ mod tests {
                 ("conferma", ok()),
                 ("persona", avatar()),
                 ("spento", line()),
+                ("termina", stop()),
             ] {
                 let c = contrasto(on_fill(pieno), pieno);
                 assert!(c >= 4.5, "scritta su {nome}, scuro {dark}: {c:.2}");
@@ -676,6 +677,7 @@ mod tests {
                 assert!(contrasto(text(), fondo) >= 4.5, "testo {dark}");
             }
             assert!(contrasto(on_accent(), accent()) >= 4.5, "pulsante {dark}");
+            assert!(contrasto(on_stop(), stop()) >= 4.5, "termina {dark}");
             assert!(
                 contrasto(on_fill(danger_color()), danger_color()) >= 4.5,
                 "arresto {dark}"

@@ -6,7 +6,7 @@ use eframe::egui;
 use std::path::{Path, PathBuf};
 use ters_industry_chat::ReportText;
 use ters_industry_ui_common::lingua::t;
-use ters_industry_ui_common::theme;
+use ters_industry_ui_common::{forma, theme};
 
 /// Testi del rapporto mentre il tecnico li scrive.
 #[derive(Debug, Clone, Default)]
@@ -61,81 +61,79 @@ impl ReportForm {
 
     /// Disegna i campi del modulo.
     pub fn fields(&mut self, ui: &mut egui::Ui) {
-        let w = ui.available_width();
+        ui.spacing_mut().item_spacing.y = 8.0;
         let field = |ui: &mut egui::Ui, label: &str, hint: &str, text: &mut String, rows| {
-            ui.label(theme::kicker(label, theme::MUTED()));
-            ui.add(
-                egui::TextEdit::multiline(text)
-                    .hint_text(hint)
-                    .desired_rows(rows)
-                    .desired_width(w)
-                    .char_limit(ters_industry_chat::MAX_REPORT_FIELD)
-                    .margin(egui::Margin::symmetric(10, 8)),
-            );
-            ui.add_space(6.0);
+            ui.horizontal_top(|ui| {
+                nome(ui, label);
+                ui.add(
+                    egui::TextEdit::multiline(text)
+                        .hint_text(hint)
+                        .desired_rows(rows)
+                        .desired_width(ui.available_width() - 4.0)
+                        .char_limit(ters_industry_chat::MAX_REPORT_FIELD)
+                        .background_color(theme::fill())
+                        .margin(egui::Margin::symmetric(10, 8)),
+                );
+            });
         };
         field(
             ui,
-            t("PROBLEM"),
+            t("Problem"),
             t("What was not working"),
             &mut self.text.problem,
             1,
         );
         field(
             ui,
-            t("CAUSE"),
+            t("Cause"),
             t("Why it happened"),
             &mut self.text.cause,
             2,
         );
         field(
             ui,
-            t("SOLUTION"),
+            t("Solution"),
             t("What you did"),
             &mut self.text.solution,
             2,
         );
         ui.horizontal(|ui| {
-            ui.label(theme::kicker(t("OUTCOME"), theme::MUTED()));
-            ui.add_space(8.0);
-            let pill = |ui: &mut egui::Ui, on: bool, text: &str, color: egui::Color32| {
-                let (fill, fg) = if on {
-                    (color, theme::on_fill(color))
-                } else {
-                    (theme::PANEL(), theme::TEXT())
-                };
-                ui.add(
-                    egui::Button::new(ters_industry_ui_common::bold(text, 13.5).color(fg))
-                        .fill(fill)
-                        .stroke(egui::Stroke::new(
-                            1.5,
-                            if on { color } else { theme::LINE() },
-                        ))
-                        .corner_radius(egui::CornerRadius::same(14))
-                        .min_size(egui::vec2(110.0, 32.0)),
-                )
-                .clicked()
+            nome(ui, t("Outcome"));
+            let voci = [(t("Solved"), ""), (t("Not solved"), "")];
+            let attiva = match self.outcome {
+                Some(true) => 0,
+                Some(false) => 1,
+                None => usize::MAX,
             };
-            if pill(ui, self.outcome == Some(true), t("Solved"), theme::OK()) {
-                self.outcome = Some(true);
-            }
-            if pill(
-                ui,
-                self.outcome == Some(false),
-                t("Not solved"),
-                theme::ACCENT(),
-            ) {
-                self.outcome = Some(false);
+            let colore = if self.outcome == Some(false) {
+                theme::FERMO
+            } else {
+                theme::ok()
+            };
+            if let Some(i) = forma::scelta(ui, &voci, attiva, colore) {
+                self.outcome = Some(i == 0);
             }
         });
         if self.outcome.is_none() {
             ui.label(
                 egui::RichText::new(t("Choose the outcome to save the report."))
-                    .small()
-                    .color(theme::MUTED()),
+                    .size(12.0)
+                    .color(theme::muted()),
             );
         }
     }
+}
+
+/// Nome del campo, a sinistra e sempre della stessa larghezza.
+fn nome(ui: &mut egui::Ui, testo: &str) {
+    let (r, _) = ui.allocate_exact_size(egui::vec2(84.0, 34.0), egui::Sense::hover());
+    ui.painter().text(
+        r.left_center(),
+        egui::Align2::LEFT_CENTER,
+        testo,
+        forma::medio(14.0),
+        theme::muted(),
+    );
 }
 
 /// Apre la cartella del file nel gestore dei file.

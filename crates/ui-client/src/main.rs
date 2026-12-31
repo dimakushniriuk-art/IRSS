@@ -14,6 +14,8 @@ mod collega;
 #[cfg(feature = "sim-usb")]
 mod config;
 #[cfg(feature = "sim-usb")]
+mod finestre;
+#[cfg(feature = "sim-usb")]
 mod privacy;
 #[cfg(all(test, feature = "sim-usb"))]
 mod prove;
@@ -29,6 +31,8 @@ mod rete;
 mod servizio;
 #[cfg(feature = "sim-usb")]
 mod session;
+#[cfg(all(debug_assertions, feature = "sim-usb"))]
+mod vetrina;
 #[cfg(feature = "sim-usb")]
 mod window;
 
@@ -55,6 +59,8 @@ fn main() -> ExitCode {
     let r = match args.first().map(String::as_str) {
         #[cfg(feature = "sim-usb")]
         None | Some("finestra" | "--config") => gui(&args),
+        #[cfg(all(debug_assertions, feature = "sim-usb"))]
+        Some("vetrina") => vetrina::apri(&args),
         // Avviato all'accesso: la finestra si apre solo se c'è un'assistenza da
         // riprendere dopo un riavvio.
         #[cfg(feature = "sim-usb")]
@@ -95,32 +101,10 @@ fn gui(args: &[String]) -> Result<(), String> {
         ters_industry_ui_common::system_fonts().ok_or("no system font found for the window")?;
     let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     let handle = rt.handle().clone();
-    let options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default()
-            .with_title("TERS Industry Client")
-            .with_icon(ters_industry_ui_common::marchio::icona_finestra(
-                ters_industry_ui_common::marchio::Programma::Cliente,
-            ))
-            .with_inner_size([1000.0, 720.0])
-            .with_min_inner_size([480.0, 400.0]),
-        ..Default::default()
-    };
     let busy = std::sync::Arc::new(());
-    let app_busy = busy.clone();
-    let result = eframe::run_native(
-        "TERS-Industry-cliente",
-        options,
-        Box::new(move |cc| {
-            cc.egui_ctx.set_fonts(fonts);
-            Ok(Box::new(app::ClientApp::new(
-                handle,
-                cfg,
-                path.clone(),
-                cc.egui_ctx.clone(),
-                app_busy,
-            )))
-        }),
-    );
+    let result = apri_finestra(&fonts, |ctx| {
+        app::ClientApp::new(handle.clone(), cfg.clone(), path.clone(), ctx, busy.clone())
+    });
     // Chiudere il runtime interrompe i compiti in corso: prima si aspetta che la
     // sessione finisca e il registro sia salvato.
     let start = std::time::Instant::now();
@@ -129,6 +113,47 @@ fn gui(args: &[String]) -> Result<(), String> {
     }
     rt.shutdown_timeout(std::time::Duration::from_secs(2));
     result.map_err(|e| format!("window: {e}"))
+}
+
+/// Apre la finestra senza bordi e con lo sfondo trasparente. Se il PC non lo
+/// permette riparte con lo sfondo pieno: il programma deve sempre partire.
+#[cfg(feature = "sim-usb")]
+fn apri_finestra<A: eframe::App + 'static>(
+    fonts: &eframe::egui::FontDefinitions,
+    crea: impl Fn(eframe::egui::Context) -> A,
+) -> Result<(), eframe::Error> {
+    let mut esito = Ok(());
+    for trasparente in [cfg!(windows), false] {
+        let partita = std::cell::Cell::new(false);
+        finestre::metti_trasparente(trasparente);
+        let options = eframe::NativeOptions {
+            viewport: eframe::egui::ViewportBuilder::default()
+                .with_title("TERS Industry Client")
+                .with_icon(ters_industry_ui_common::marchio::icona_finestra(
+                    ters_industry_ui_common::marchio::Programma::Cliente,
+                ))
+                .with_decorations(false)
+                .with_transparent(trasparente)
+                .with_resizable(false)
+                .with_inner_size([504.0, 520.0]),
+            centered: true,
+            persist_window: false,
+            ..Default::default()
+        };
+        esito = eframe::run_native(
+            "TERS-Industry-cliente",
+            options,
+            Box::new(|cc| {
+                partita.set(true);
+                cc.egui_ctx.set_fonts(fonts.clone());
+                Ok(Box::new(crea(cc.egui_ctx.clone())))
+            }),
+        );
+        if esito.is_ok() || partita.get() {
+            break;
+        }
+    }
+    esito
 }
 
 #[cfg(not(feature = "sim-usb"))]

@@ -12,9 +12,18 @@
 use serde::{Deserialize, Serialize};
 
 mod catalog;
+mod intervento;
 pub use catalog::{
     CHAT_LANGUAGES, LANGUAGES, SAFETY_TEXTS, SafetyText, has_safety_texts, safety_text,
 };
+
+pub use intervento::{
+    Area, Forma, MAX_PASSI, MAX_PUNTI, MAX_SEGNI, MAX_TESTO_PASSO, Parte, Passo, Segno,
+};
+use intervento::{passi_validi, segni_validi};
+
+/// Destinatario di un messaggio riservato: il cliente, che non ha una sessione.
+pub const CLIENTE: [u8; 16] = [0; 16];
 
 /// Lunghezza massima di un messaggio (caratteri).
 pub const MAX_TEXT: usize = 10_000;
@@ -192,6 +201,61 @@ pub enum ChatWire {
     PhoneStop,
     /// Il cliente revoca il QR ancora non usato (solo macchina).
     PhoneRevoke,
+    /// Lista completa dei passi da fare (solo tecnico).
+    Passi {
+        /// Passi, in ordine.
+        passi: Vec<Passo>,
+    },
+    /// Il cliente segna un passo (solo macchina).
+    PassoFatto {
+        /// Posto nella lista, da zero.
+        n: u32,
+        /// Fatto o no.
+        fatto: bool,
+    },
+    /// Il tecnico chiede conferma prima di un movimento. Fino alla risposta la
+    /// macchina non lascia passare mouse e tastiera.
+    Movimento {
+        /// Numero della richiesta.
+        id: u32,
+        /// Che cosa si muove.
+        parte: Parte,
+    },
+    /// Il tecnico ritira la richiesta.
+    AnnullaMovimento {
+        /// Numero della richiesta.
+        id: u32,
+    },
+    /// Risposta del cliente (solo macchina).
+    EsitoMovimento {
+        /// Numero della richiesta.
+        id: u32,
+        /// Vero se ha controllato di persona e conferma.
+        ok: bool,
+    },
+    /// Segni da mostrare sullo schermo del cliente (solo tecnico). Lista vuota: via tutti.
+    Segni {
+        /// Schermo su cui stanno.
+        area: Area,
+        /// Segni.
+        segni: Vec<Segno>,
+    },
+    /// Messaggio per una sola persona, dal tecnico alla macchina che lo consegna.
+    Riservato {
+        /// Sessione di chi deve leggerlo, oppure [`CLIENTE`].
+        a: [u8; 16],
+        /// Testo.
+        testo: String,
+    },
+    /// Messaggio per una sola persona, consegnato dalla macchina.
+    RiservatoDa {
+        /// Sessione di chi l'ha scritto, oppure [`CLIENTE`].
+        da: [u8; 16],
+        /// Nome verificato di chi l'ha scritto.
+        nome: String,
+        /// Testo.
+        testo: String,
+    },
 }
 
 /// Lunghezza massima dell'indirizzo per il cellulare.
@@ -303,6 +367,53 @@ pub enum ChatEvent {
     PhoneStop,
     /// Il cliente revoca il QR ancora non usato.
     PhoneRevoke,
+    /// Passi da fare.
+    Passi {
+        /// Passi, in ordine.
+        passi: Vec<Passo>,
+    },
+    /// Il cliente ha segnato un passo.
+    PassoFatto {
+        /// Posto nella lista, da zero.
+        n: u32,
+        /// Fatto o no.
+        fatto: bool,
+    },
+    /// Il tecnico chiede conferma prima di un movimento.
+    Movimento {
+        /// Che cosa si muove.
+        parte: Parte,
+    },
+    /// Il tecnico ha ritirato la richiesta.
+    MovimentoAnnullato,
+    /// Il cliente ha risposto.
+    EsitoMovimento {
+        /// Confermato.
+        ok: bool,
+    },
+    /// Segni sullo schermo.
+    Segni {
+        /// Schermo su cui stanno.
+        area: Area,
+        /// Segni.
+        segni: Vec<Segno>,
+    },
+    /// Messaggio riservato da consegnare (macchina).
+    Riservato {
+        /// Per chi è.
+        a: [u8; 16],
+        /// Testo.
+        testo: String,
+    },
+    /// Messaggio riservato ricevuto (tecnico).
+    RiservatoDa {
+        /// Di chi è.
+        da: [u8; 16],
+        /// Nome.
+        nome: String,
+        /// Testo.
+        testo: String,
+    },
 }
 
 /// Stato della chat di un capo.
@@ -320,6 +431,12 @@ pub struct Chat {
     last_critical: u32,
     /// Ultima conferma inviata (macchina) o ricevuta (tecnico).
     last_confirm: Option<u32>,
+    /// Movimento in attesa della risposta del cliente.
+    movimento: Option<(u32, Parte)>,
+    /// Ultima risposta a un movimento (macchina).
+    ultimo_esito: Option<(u32, bool)>,
+    /// Numero dell'ultimo movimento chiesto o ricevuto.
+    ultimo_movimento: u32,
 }
 
 fn valid_lang(l: &str) -> bool {
@@ -351,7 +468,15 @@ impl Chat {
             open: None,
             last_critical: 0,
             last_confirm: None,
+            movimento: None,
+            ultimo_esito: None,
+            ultimo_movimento: 0,
         }
+    }
+
+    /// Quale capo è.
+    pub fn side(&self) -> Side {
+        self.side
     }
 
     /// Lingua di questo capo.
@@ -431,6 +556,81 @@ impl Chat {
             Side::Technician => self.open.clone(),
             Side::Machine => self.last_confirm.map(|id| ChatWire::Confirm { id }),
         }
+    }
+
+    /// Movimento ancora senza risposta: finché c'è, il comando resta fermo.
+    pub fn movimento(&self) -> Option<Parte> {
+        self.movimento.map(|(_, p)| p)
+    }
+
+    /// Dopo una riconnessione: la richiesta di movimento ancora aperta (tecnico)
+    /// o l'ultima risposta (macchina).
+    pub fn resync_movimento(&self) -> Option<ChatWire> {
+        match self.side {
+            Side::Technician => self
+                .movimento
+                .map(|(id, parte)| ChatWire::Movimento { id, parte }),
+            Side::Machine => self
+                .ultimo_esito
+                .map(|(id, ok)| ChatWire::EsitoMovimento { id, ok }),
+        }
+    }
+
+    /// Prepara la lista dei passi (solo tecnico).
+    pub fn passi(&self, passi: Vec<Passo>) -> Result<ChatWire, ChatError> {
+        self.only(Side::Technician, "only the technician writes the steps")?;
+        Ok(ChatWire::Passi {
+            passi: passi_validi(passi)?,
+        })
+    }
+
+    /// Segna un passo (solo cliente).
+    pub fn passo_fatto(&self, n: u32, fatto: bool) -> Result<ChatWire, ChatError> {
+        self.only(Side::Machine, "the technician edits the list")?;
+        Ok(ChatWire::PassoFatto { n, fatto })
+    }
+
+    /// Chiede conferma prima di un movimento (solo tecnico).
+    pub fn chiedi_movimento(&mut self, parte: Parte) -> Result<ChatWire, ChatError> {
+        self.only(Side::Technician, "only the technician asks for a movement")?;
+        if self.movimento.is_some() {
+            return Err(ChatError::PendingConfirmation);
+        }
+        self.ultimo_movimento = self.ultimo_movimento.wrapping_add(1);
+        let id = self.ultimo_movimento;
+        self.movimento = Some((id, parte));
+        Ok(ChatWire::Movimento { id, parte })
+    }
+
+    /// Ritira la richiesta di movimento (solo tecnico).
+    pub fn annulla_movimento(&mut self) -> Result<ChatWire, ChatError> {
+        self.only(Side::Technician, "only the technician withdraws a movement")?;
+        let (id, _) = self.movimento.take().ok_or(ChatError::NothingToConfirm)?;
+        Ok(ChatWire::AnnullaMovimento { id })
+    }
+
+    /// Risponde a una richiesta di movimento (solo cliente).
+    pub fn rispondi_movimento(&mut self, ok: bool) -> Result<ChatWire, ChatError> {
+        self.only(Side::Machine, "only the customer confirms a movement")?;
+        let (id, _) = self.movimento.take().ok_or(ChatError::NothingToConfirm)?;
+        self.ultimo_esito = Some((id, ok));
+        Ok(ChatWire::EsitoMovimento { id, ok })
+    }
+
+    /// Prepara i segni per lo schermo del cliente (solo tecnico).
+    pub fn segni(&self, area: Area, segni: Vec<Segno>) -> Result<ChatWire, ChatError> {
+        self.only(Side::Technician, "only the technician draws")?;
+        let (area, segni) = segni_validi(area, segni)?;
+        Ok(ChatWire::Segni { area, segni })
+    }
+
+    /// Messaggio per una sola persona (solo tecnico: il cliente lo consegna da sé).
+    pub fn riservato(&self, a: [u8; 16], testo: &str) -> Result<ChatWire, ChatError> {
+        self.only(Side::Technician, "the customer writes directly")?;
+        Ok(ChatWire::Riservato {
+            a,
+            testo: clean(testo)?,
+        })
     }
 
     /// Istruzione critica ricevuta: ogni numero vale una volta sola.
@@ -693,6 +893,65 @@ impl Chat {
                 self.only(Side::Machine, "phone state from the customer")?;
                 Ok(ChatEvent::PhoneState { connected })
             }
+            ChatWire::Passi { passi } => {
+                self.only(Side::Machine, "steps from the customer")?;
+                Ok(ChatEvent::Passi {
+                    passi: passi_validi(passi)?,
+                })
+            }
+            ChatWire::PassoFatto { n, fatto } => {
+                self.only(Side::Technician, "step marked by the technician")?;
+                if n as usize >= MAX_PASSI {
+                    return Err(ChatError::Invalid);
+                }
+                Ok(ChatEvent::PassoFatto { n, fatto })
+            }
+            ChatWire::Movimento { id, parte } => {
+                self.only(Side::Machine, "movement from the customer")?;
+                // Rimandata dopo una caduta: non si chiede due volte.
+                if id <= self.ultimo_movimento {
+                    return Err(ChatError::Repeated);
+                }
+                self.ultimo_movimento = id;
+                self.movimento = Some((id, parte));
+                Ok(ChatEvent::Movimento { parte })
+            }
+            ChatWire::AnnullaMovimento { id } => {
+                self.only(Side::Machine, "movement withdrawn by the customer")?;
+                if self.movimento.is_none_or(|(x, _)| x != id) {
+                    return Err(ChatError::Repeated);
+                }
+                self.movimento = None;
+                Ok(ChatEvent::MovimentoAnnullato)
+            }
+            ChatWire::EsitoMovimento { id, ok } => {
+                self.only(Side::Technician, "movement confirmed by the technician")?;
+                if self.movimento.is_none_or(|(x, _)| x != id) {
+                    return Err(ChatError::Repeated);
+                }
+                self.movimento = None;
+                Ok(ChatEvent::EsitoMovimento { ok })
+            }
+            ChatWire::Segni { area, segni } => {
+                self.only(Side::Machine, "drawings from the customer")?;
+                let (area, segni) = segni_validi(area, segni)?;
+                Ok(ChatEvent::Segni { area, segni })
+            }
+            ChatWire::Riservato { a, testo } => {
+                self.only(Side::Machine, "message not delivered by the machine")?;
+                Ok(ChatEvent::Riservato {
+                    a,
+                    testo: clean(&testo)?,
+                })
+            }
+            ChatWire::RiservatoDa { da, nome, testo } => {
+                self.only(Side::Technician, "message not addressed to the machine")?;
+                Ok(ChatEvent::RiservatoDa {
+                    da,
+                    nome: clean(&nome)?.chars().take(120).collect(),
+                    testo: clean(&testo)?,
+                })
+            }
         }
     }
 }
@@ -762,6 +1021,116 @@ mod tests {
             "https://x/t#1.{}",
             "a".repeat(400)
         )));
+    }
+
+    #[test]
+    fn il_movimento_aspetta_il_cliente() {
+        let mut t = Chat::new(Side::Technician, "it");
+        let mut m = Chat::new(Side::Machine, "de");
+        let w = t.chiedi_movimento(Parte::Asse).unwrap();
+        assert_eq!(t.movimento(), Some(Parte::Asse));
+        // Una richiesta alla volta.
+        assert_eq!(
+            t.chiedi_movimento(Parte::Ciclo).unwrap_err(),
+            ChatError::PendingConfirmation
+        );
+        assert_eq!(
+            m.receive(roundtrip(w)).unwrap(),
+            ChatEvent::Movimento { parte: Parte::Asse }
+        );
+        assert_eq!(m.movimento(), Some(Parte::Asse));
+        // Caduta: rimandata, ma il cliente la vede una volta sola.
+        let di_nuovo = t.resync_movimento().unwrap();
+        assert_eq!(m.receive(roundtrip(di_nuovo)), Err(ChatError::Repeated));
+        // Solo il cliente risponde.
+        assert!(t.rispondi_movimento(true).is_err());
+        let _persa = m.rispondi_movimento(true).unwrap();
+        assert_eq!(m.movimento(), None);
+        // Risposta persa: la macchina la rimanda e vale una volta.
+        let r = roundtrip(m.resync_movimento().unwrap());
+        assert_eq!(
+            t.receive(r.clone()).unwrap(),
+            ChatEvent::EsitoMovimento { ok: true }
+        );
+        assert_eq!(t.receive(r), Err(ChatError::Repeated));
+        // Una risposta vecchia non conferma un movimento nuovo.
+        t.chiedi_movimento(Parte::Mandrino).unwrap();
+        assert!(
+            t.receive(ChatWire::EsitoMovimento { id: 1, ok: true })
+                .is_err()
+        );
+        assert_eq!(t.movimento(), Some(Parte::Mandrino));
+        // Ritirata: la macchina non la tiene.
+        assert!(m.annulla_movimento().is_err());
+        assert!(t.annulla_movimento().is_ok());
+        assert!(m.chiedi_movimento(Parte::Asse).is_err());
+    }
+
+    #[test]
+    fn passi_segni_e_riservati_solo_nei_sensi_previsti() {
+        let mut t = Chat::new(Side::Technician, "it");
+        let mut m = Chat::new(Side::Machine, "it");
+        let passi = vec![Passo::nuovo("  Ferma il ciclo\n ").unwrap()];
+        assert_eq!(passi[0].testo, "Ferma il ciclo");
+        let w = roundtrip(t.passi(passi.clone()).unwrap());
+        assert_eq!(m.receive(w).unwrap(), ChatEvent::Passi { passi });
+        assert!(m.passi(Vec::new()).is_err());
+        let w = roundtrip(m.passo_fatto(0, true).unwrap());
+        assert_eq!(
+            t.receive(w).unwrap(),
+            ChatEvent::PassoFatto { n: 0, fatto: true }
+        );
+        assert!(
+            m.receive(ChatWire::PassoFatto { n: 0, fatto: true })
+                .is_err()
+        );
+        assert!(
+            t.receive(ChatWire::PassoFatto { n: 99, fatto: true })
+                .is_err()
+        );
+        let area = Area {
+            x: 0,
+            y: 0,
+            w: 1920,
+            h: 1080,
+        };
+        let segno = |forma, n: usize, testo: &str| Segno {
+            forma,
+            colore: 0,
+            punti: vec![[1, 2]; n],
+            testo: testo.into(),
+        };
+        assert!(t.segni(area, vec![segno(Forma::Archi, 2, "")]).is_ok());
+        for bad in [
+            segno(Forma::Archi, 1, ""),
+            segno(Forma::Testo, 1, "  "),
+            segno(Forma::Numero, 1, "x"),
+            segno(Forma::Penna, MAX_PUNTI + 1, ""),
+        ] {
+            assert!(
+                m.receive(ChatWire::Segni {
+                    area,
+                    segni: vec![bad]
+                })
+                .is_err()
+            );
+        }
+        // Anche il tratto più lungo ammesso passa dal canale.
+        let lungo = segno(Forma::Penna, MAX_PUNTI, "");
+        let w = roundtrip(t.segni(area, vec![lungo]).unwrap());
+        assert!(m.receive(w).is_ok());
+        assert!(t.segni(Area::default(), Vec::new()).is_err());
+        assert!(m.segni(area, Vec::new()).is_err());
+        let w = roundtrip(t.riservato(CLIENTE, "ciao").unwrap());
+        assert!(matches!(m.receive(w), Ok(ChatEvent::Riservato { .. })));
+        assert!(m.riservato(CLIENTE, "x").is_err());
+        let da = ChatWire::RiservatoDa {
+            da: CLIENTE,
+            nome: "Linea 04".into(),
+            testo: "ok".into(),
+        };
+        assert!(m.receive(da.clone()).is_err());
+        assert!(t.receive(roundtrip(da)).is_ok());
     }
 
     fn roundtrip(w: ChatWire) -> ChatWire {

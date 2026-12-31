@@ -708,6 +708,51 @@ async fn accetta_senza_file_e_mouse_e_tastiera_solo_dopo_il_consenso() {
     assert!(matches!(r, CloseReason::PeerClosed(_)), "tecnico: {r:?}");
 }
 
+/// Prima di un movimento della macchina i comandi del tecnico si fermano sul PC
+/// del cliente e ripartono solo con la sua conferma.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn durante_la_conferma_di_movimento_non_passa_nulla() {
+    let _session = SESSION.lock().await;
+    let _mouse = MOUSE.lock().await;
+    let m = mondo().await;
+    let (started, tech_channel, _cliente, _tc, _tt) = sessione(&m).await;
+    let (cmds, macchina, _client) = avvia_macchina(&m, started);
+    let (out, mut ev, _tecnico) = avvia_tecnico(tech_channel);
+    attendi_controllo(&mut ev, true).await;
+    attendi_schermo(&mut ev).await;
+    muovi_e_passa(&out, 300).await;
+
+    let chiede = |id| {
+        let w = ChatWire::Movimento {
+            id,
+            parte: ters_industry_chat::Parte::Asse,
+        };
+        Outgoing::Chat(w.to_bytes())
+    };
+    out.send(chiede(1)).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    muovi(&out, 400).await;
+    assert!(!tech_input_recent(), "evento passato prima della conferma");
+
+    cmds.send(UserCmd::Chat(ChatAction::RispondiMovimento(true)))
+        .await
+        .unwrap();
+    muovi_e_passa(&out, 500).await;
+
+    // «Non ora» blocca anche i comandi, finché il cliente non li riabilita.
+    out.send(chiede(2)).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    cmds.send(UserCmd::Chat(ChatAction::RispondiMovimento(false)))
+        .await
+        .unwrap();
+    attendi_controllo(&mut ev, false).await;
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    muovi(&out, 600).await;
+    assert!(!tech_input_recent(), "evento passato dopo «Non ora»");
+    cmds.send(UserCmd::End).await.unwrap();
+    let _ = tokio::time::timeout(Duration::from_secs(10), macchina).await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn chiave_tolta_durante_la_sessione_chiude_entro_un_secondo() {
     let _session = SESSION.lock().await;
