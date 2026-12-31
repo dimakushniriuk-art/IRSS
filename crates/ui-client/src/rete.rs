@@ -1,29 +1,61 @@
-//! Chiave della macchina, codice di assistenza, attesa del tecnico e risposta
-//! «Accetta / Rifiuta». La finestra usa il nuovo collegamento; questo flusso
-//! resta per `attendi` e per le prove fino alla fase 7.
+//! Chiave della macchina, partecipanti e canale. La finestra usa il nuovo
+//! collegamento. Il vecchio codice di assistenza è rifiutato.
 #![allow(dead_code)]
 //!
 //! Tutto parte dalla macchina e va verso il centralino: nessuna porta aperta.
 
-use irss_hwkey_client::HwKey;
-use irss_hwkey_client::sim::{CERT_FILE, SIM_DIR, SimUsbKey};
-use irss_proto::{
-    ApiRequest, ApiResponse, ApiState, CertBody, CertKind, Certificate, DecisionBody,
-    FORMAT_VERSION, PendingView, Profile, RevocationList, SignedDecision, SignedQr, TrustAnchor,
-};
-use irss_transport::client_api::{call, login, send_pending_logs, server_now};
-use irss_transport::{ApiClient, PeerIdentity, RelayClient, Role, establish_on_relay};
-use irss_ui_common::testi::{EN, f1};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use ters_industry_hwkey_client::HwKey;
+use ters_industry_hwkey_client::sim::{CERT_FILE, MASTER_CERT_FILE, SIM_DIR, SimUsbKey};
+use ters_industry_proto::{
+    ApiRequest, ApiResponse, ApiState, CertBody, CertKind, Certificate, DecisionBody,
+    FORMAT_VERSION, PendingView, Profile, RevocationList, SignedDecision, TrustAnchor,
+};
+use ters_industry_transport::client_api::{call, login_as, server_now};
+use ters_industry_transport::{ApiClient, PeerIdentity, RelayClient, Role, establish_on_relay};
+use ters_industry_ui_common::testi::{EN, f1};
 use tokio::sync::mpsc;
 
 /// Validità del codice di assistenza (secondi).
 pub const CODE_LIFETIME: u64 = 600;
 /// Canale cifrato con il tecnico.
-pub type Channel = irss_transport::SecureChannel<irss_transport::RelayStream>;
+pub type Channel = ters_industry_transport::SecureChannel<ters_industry_transport::RelayStream>;
+
+/// Elenco di revoca condiviso: i cloni vedono l'aggiornamento a programma aperto.
+#[derive(Debug, Clone)]
+pub struct LiveCrl(Arc<Mutex<RevocationList>>);
+
+impl LiveCrl {
+    /// Nuovo elenco condiviso.
+    pub fn new(crl: RevocationList) -> Self {
+        Self(Arc::new(Mutex::new(crl)))
+    }
+
+    /// Copia attuale, da usare per una verifica.
+    pub fn snapshot(&self) -> RevocationList {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Contenuto non verificato, solo per le prove.
+    pub fn peek(
+        &self,
+    ) -> Result<ters_industry_proto::RevocationBody, ters_industry_proto::ProtoError> {
+        self.snapshot().peek()
+    }
+
+    fn replace(&self, crl: RevocationList) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = crl;
+    }
+}
+
+impl From<RevocationList> for LiveCrl {
+    fn from(crl: RevocationList) -> Self {
+        Self::new(crl)
+    }
+}
 
 /// Centralino e fiducia.
 #[derive(Debug, Clone)]
@@ -36,8 +68,23 @@ pub struct Net {
     pub proxy: Option<String>,
     /// Radice di fiducia.
     pub anchor: TrustAnchor,
+    /// Radice successiva, durante il passaggio.
+    pub next_anchor: Option<TrustAnchor>,
     /// Elenco di revoca.
-    pub crl: RevocationList,
+    pub crl: LiveCrl,
+}
+
+/// Carica la radice successiva se il file c'è accanto alla radice attuale.
+pub fn radice_prossima(radice: &Path) -> Result<Option<TrustAnchor>, String> {
+    let path = radice
+        .parent()
+        .unwrap_or(Path::new("."))
+        .join("radice-prossima.anchor");
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(Some(ters_industry_proto::radice_da_bytes(&bytes)?))
 }
 
 impl Net {
@@ -48,8 +95,11 @@ impl Net {
             server: c.server.clone(),
             cert_server: read(&c.cert_server)?,
             proxy: c.proxy.clone(),
-            anchor: TrustAnchor::from_bytes(&read(&c.radice)?).map_err(|e| e.to_string())?,
-            crl: RevocationList::from_bytes(&read(&c.revoche)?).map_err(|e| e.to_string())?,
+            anchor: ters_industry_proto::radice_da_bytes(&read(&c.radice)?)?,
+            next_anchor: radice_prossima(&c.radice)?,
+            crl: LiveCrl::new(
+                RevocationList::from_bytes(&read(&c.revoche)?).map_err(|e| e.to_string())?,
+            ),
         })
     }
 
@@ -58,16 +108,36 @@ impl Net {
         RelayClient::connect_to(&self.server, &self.cert_server, self.proxy.as_deref())
             .map_err(|e| e.to_string())
     }
+
+    /// Ricarica l'elenco di revoca. Una copia più vecchia o non firmata si rifiuta.
+    pub fn reload_crl(&mut self, path: &Path) -> Result<(), String> {
+        let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let crl = RevocationList::from_bytes(&bytes).map_err(|e| e.to_string())?;
+        let now = server_now(0);
+        crl.verify_con_prossima(&self.anchor, self.next_anchor.as_ref(), now)
+            .map_err(|e| e.to_string())?;
+        let incoming = crl.peek().map_err(|e| e.to_string())?;
+        let current = self.crl.peek().map_err(|e| e.to_string())?;
+        if incoming.issued_at < current.issued_at {
+            return Err("older revocation list refused".into());
+        }
+        self.crl.replace(crl);
+        Ok(())
+    }
 }
 
 /// Chiave della macchina aperta con il PIN e certificato verificato.
 pub struct MachineIdentity {
     /// Chiave.
     pub key: SimUsbKey,
-    /// Certificato della macchina.
+    /// Certificato inserito (macchina o master).
     pub cert: Certificate,
-    /// Contenuto verificato (macchina, cliente).
+    /// Contenuto verificato del certificato inserito.
     pub body: CertBody,
+    /// Macchina di questo PC.
+    pub machine: String,
+    /// Cliente di questo PC.
+    pub customer: String,
 }
 
 impl MachineIdentity {
@@ -77,48 +147,52 @@ impl MachineIdentity {
     }
 }
 
-impl irss_core_crypto::Signer for MachineIdentity {
-    fn public_key(&self) -> irss_core_crypto::PublicKey {
-        irss_core_crypto::Signer::public_key(&self.key)
+impl ters_industry_core_crypto::Signer for MachineIdentity {
+    fn public_key(&self) -> ters_industry_core_crypto::PublicKey {
+        ters_industry_core_crypto::Signer::public_key(&self.key)
     }
 
-    fn sign_prehash(&self, digest: &[u8; 32]) -> Result<Vec<u8>, irss_core_crypto::CryptoError> {
-        irss_core_crypto::Signer::sign_prehash(&self.key, digest)
+    fn sign_prehash(
+        &self,
+        digest: &[u8; 32],
+    ) -> Result<Vec<u8>, ters_industry_core_crypto::CryptoError> {
+        ters_industry_core_crypto::Signer::sign_prehash(&self.key, digest)
     }
 }
 
-/// Chiavette che contengono la chiave di una macchina.
+/// File locale con il certificato della macchina di questo PC.
+pub const MACHINE_ID_FILE: &str = "ters-industry-macchina.cert";
+
+/// Dove questo PC ricorda quale macchina è.
+pub fn machine_id_path() -> PathBuf {
+    crate::config::Config::default_path()
+        .parent()
+        .unwrap_or(Path::new("."))
+        .join(MACHINE_ID_FILE)
+}
+
+/// Chiavette che contengono la chiave di una macchina o la master del cliente.
 pub fn find_machine_keys(roots: &[PathBuf]) -> Vec<PathBuf> {
     roots
         .iter()
-        .filter(|r| r.join(SIM_DIR).join(CERT_FILE).is_file())
+        .filter(|r| {
+            let dir = r.join(SIM_DIR);
+            dir.join(CERT_FILE).is_file() || dir.join(MASTER_CERT_FILE).is_file()
+        })
         .cloned()
         .collect()
 }
 
-/// Apre la chiave con il PIN e verifica il certificato della macchina
-/// (scadenza, revoca, chiave corrispondente) prima di contattare il centralino.
-pub fn open_key(root: &Path, pin: &str, net: &Net) -> Result<MachineIdentity, String> {
-    let key = SimUsbKey::open(root, pin).map_err(|e| e.to_string())?;
-    irss_hwkey_client::presence_check(&key).map_err(|e| e.to_string())?;
-    let cert = Certificate::from_bytes(
-        &std::fs::read(key.cert_path())
-            .map_err(|_| "the machine certificate is missing from the key")?,
-    )
-    .map_err(|e| e.to_string())?;
-    let body = cert
-        .verify(&net.anchor, CertKind::Machine, &net.crl, server_now(0))
-        .map_err(|e| format!("the machine certificate is not valid: {e}"))?;
-    if body.public_key != irss_core_crypto::Signer::public_key(&key).to_sec1() {
-        return Err("the certificate on the key does not match the key".into());
-    }
-    Ok(MachineIdentity { key, cert, body })
+/// Apre la chiave senza PIN e verifica il certificato della macchina
+/// oppure la master dello stesso cliente.
+pub fn open_key(root: &Path, _pin: &str, net: &Net) -> Result<MachineIdentity, String> {
+    crate::collega::open_identity(root, net)
 }
 
 /// Codice di assistenza pronto da mostrare.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Code {
-    /// Forma testo (`IRSS1-…`), da dettare o inviare per e-mail.
+    /// Forma testo del vecchio codice, da dettare o inviare per e-mail.
     pub text: String,
     /// Contenuto del QR (base45).
     pub qr: String,
@@ -137,10 +211,12 @@ impl Code {
 
 /// Sessione accettata e canale cifrato verificato.
 pub struct Started {
-    /// Canale.
-    pub channel: Channel,
-    /// Collegamento al centralino (serve ancora per il registro).
-    pub client: RelayClient,
+    /// Canale, o la presa sul servizio di Windows.
+    pub channel: crate::session::Canale,
+    /// Collegamento al centralino. `None`: lo tiene il servizio.
+    pub client: Option<RelayClient>,
+    /// Colleghi e inviti dal servizio, se c'è.
+    pub servizio: Option<mpsc::UnboundedReceiver<crate::servizio::DalServizio>>,
     /// Nome verificato del tecnico.
     pub technician: String,
     /// Ruolo o azienda del tecnico.
@@ -154,7 +230,7 @@ pub struct Started {
     /// Differenza tra l'ora del centralino e quella di questo PC.
     pub offset: i64,
     /// Consenso firmato, riusato per i tecnici successivi.
-    pub grant: irss_proto::ConsentGrant,
+    pub grant: ters_industry_proto::ConsentGrant,
 }
 
 /// Novità per la finestra.
@@ -214,16 +290,8 @@ async fn tick(id: &MachineIdentity, ctl: &Control, send: &(dyn Fn(Update) + Sync
     true
 }
 
-async fn new_code(id: &MachineIdentity, offset: i64) -> Result<Code, String> {
-    let now = server_now(offset);
-    let qr = SignedQr::create(&id.body.subject, now, CODE_LIFETIME, &id.key)
-        .map_err(|e| e.to_string())?;
-    Ok(Code {
-        text: qr.to_text().map_err(|e| e.to_string())?,
-        qr: qr.to_qr_string().map_err(|e| e.to_string())?,
-        expires_at: now + CODE_LIFETIME,
-        offset,
-    })
+async fn new_code(_id: &MachineIdentity, _offset: i64) -> Result<Code, String> {
+    Err("old code refused".into())
 }
 
 /// Collegamento al centralino, codice di assistenza e attesa del tecnico,
@@ -233,7 +301,7 @@ pub async fn wait_for_technician(
     net: Net,
     id: Arc<MachineIdentity>,
     lang: String,
-    logs_dir: PathBuf,
+    _logs_dir: PathBuf,
     mut ctl: Control,
     send: Box<dyn Fn(Update) + Send + Sync>,
 ) {
@@ -252,7 +320,9 @@ pub async fn wait_for_technician(
                 .api()
                 .await
                 .map_err(|e| format!("broker unreachable ({e})"))?;
-            let (token, _, offset) = login(&mut api, &id.cert, &id.key, server_now(0)).await?;
+            let machine = (id.body.kind == CertKind::Master).then_some(id.machine.as_str());
+            let (token, _, offset) =
+                login_as(&mut api, &id.cert, &id.key, machine, server_now(0)).await?;
             Ok::<_, String>((api, token, offset))
         }
         .await;
@@ -272,8 +342,7 @@ pub async fn wait_for_technician(
         };
         delay = 1;
         send(Update::Online);
-        // Registri rimasti indietro dalle sessioni precedenti.
-        let _ = send_pending_logs(&mut api, token, &logs_dir).await;
+        // I registri restano su questo PC: il centralino non li conserva più.
         match serve(
             &net, &id, &lang, &mut ctl, send, &client, &mut api, token, offset,
         )
@@ -283,13 +352,14 @@ pub async fn wait_for_technician(
                 send(Update::Session(Box::new(Started {
                     technician: channel.peer.subject.clone(),
                     technician_org: channel.peer.organization.clone(),
-                    channel: *channel,
-                    client,
+                    channel: crate::session::Canale::Diretto(channel),
+                    client: Some(client),
+                    servizio: None,
                     profile,
                     session_id,
                     token,
                     offset,
-                    grant: irss_proto::ConsentGrant {
+                    grant: ters_industry_proto::ConsentGrant {
                         complete: profile.control && profile.files,
                         mouse: profile.control,
                         keyboard: profile.control,
@@ -409,12 +479,12 @@ async fn serve(
             Answer::Reject => (false, Profile::VIEW_ONLY),
         };
         let decided = async {
-            irss_hwkey_client::presence_check(&id.key).map_err(|e| e.to_string())?;
+            ters_industry_hwkey_client::presence_check(&id.key).map_err(|e| e.to_string())?;
             let decision = SignedDecision::sign(
                 &DecisionBody {
                     v: FORMAT_VERSION,
                     request_id: view.id,
-                    machine: id.body.subject.clone(),
+                    machine: id.machine.clone(),
                     accept,
                     profile,
                     language: lang.to_string(),
@@ -453,14 +523,17 @@ async fn serve(
                 .open(session_id, Role::Machine.code(), token)
                 .await
                 .map_err(|e| e.to_string())?;
+            let crl_now = net.crl.snapshot();
             let me = PeerIdentity {
                 anchor: &net.anchor,
-                crl: &net.crl,
+                next_anchor: net.next_anchor.as_ref(),
+                crl: &crl_now,
                 my_cert: &id.cert,
                 signer: &id.key,
                 // Il nome che il cliente ha letto e accettato, non quello che
                 // il centralino dice dopo.
                 expect_subject: &view.technician,
+                expect_org: None,
             };
             let ch = establish_on_relay(io, Role::Machine, session_id, &me, server_now(offset))
                 .await
@@ -509,8 +582,10 @@ pub struct PartyLink {
     pub session_id: [u8; 16],
     /// Differenza tra l'ora del centralino e quella di questo PC.
     pub offset: i64,
-    /// Lingua del cliente.
+    /// Lingua della chat.
     pub lang: String,
+    /// Lingua della finestra.
+    pub ui_lang: String,
     /// Tecnici di questa sessione.
     pub hub: crate::session::GuestHub,
     /// Comandi verso la sessione.
@@ -522,7 +597,7 @@ pub struct PartyLink {
 pub async fn watch_party(
     p: PartyLink,
     shared: Arc<std::sync::Mutex<crate::window::ClientShared>>,
-    rec: irss_ui_common::Recorder,
+    rec: ters_industry_ui_common::Recorder,
 ) {
     let mut last_party = String::new();
     // Azienda mostrata al cliente per ogni invitato accettato.
@@ -552,33 +627,32 @@ async fn party_round(
     p: &PartyLink,
     api: &mut ApiClient,
     shared: &std::sync::Mutex<crate::window::ClientShared>,
-    rec: &irss_ui_common::Recorder,
+    rec: &ters_industry_ui_common::Recorder,
     last_party: &mut String,
     orgs: &mut std::collections::HashMap<[u8; 16], String>,
 ) -> Result<(), String> {
-    use crate::session::UserCmd;
-    use irss_ui_common::party::PartyClick;
+    use ters_industry_ui_common::party::PartyClick;
     let (token, session_id) = (p.token, p.session_id);
     let say = |text: String| {
         rec.event(&text);
         if let Ok(mut s) = shared.lock() {
-            s.log.push(irss_ui_common::Line::System(text));
+            s.log.push(ters_industry_ui_common::Line::System(text));
             s.repaint();
         }
     };
 
     // Prima ciò che ha premuto il cliente, poi l'elenco aggiornato.
-    let (answer, click) = shared
+    let (answer, clicks) = shared
         .lock()
-        .map(|mut s| (s.invite_answer.take(), s.party_click.take()))
+        .map(|mut s| (s.invite_answer.take(), std::mem::take(&mut s.party_clicks)))
         .unwrap_or_default();
     if let Some((view, accept)) = answer {
-        irss_hwkey_client::presence_check(&p.id.key).map_err(|e| e.to_string())?;
+        ters_industry_hwkey_client::presence_check(&p.id.key).map_err(|e| e.to_string())?;
         let decision = SignedDecision::sign(
             &DecisionBody {
                 v: FORMAT_VERSION,
                 request_id: view.id,
-                machine: p.id.body.subject.clone(),
+                machine: p.id.machine.clone(),
                 accept,
                 profile: Profile::VIEW_ONLY,
                 language: p.lang.clone(),
@@ -601,43 +675,36 @@ async fn party_round(
             Err(e) => say(format!("{} did not join: {e}", view.technician)),
         }
     }
-    let op = match click {
-        Some(PartyClick::Revoke) => Some(irss_proto::PartyOp::RevokeCommand),
-        Some(PartyClick::Kick(who)) => Some(irss_proto::PartyOp::Kick { who }),
-        Some(PartyClick::Grant(to)) => Some(irss_proto::PartyOp::GrantCommand { to }),
-        _ => None,
-    };
-    if let Some(op) = op
-        && let Err(e) = call(
-            api,
-            &ApiRequest::PartyAction {
-                token,
-                session_id,
-                op,
-            },
-        )
-        .await
-    {
-        say(format!("The broker did not apply the change: {e}"));
+    #[cfg(feature = "sim-usb")]
+    if !clicks.is_empty() && std::env::var_os("TERS_INDUSTRY_PROVA_PARTY_LENTA").is_some() {
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    }
+    for click in clicks {
+        let op = match click {
+            PartyClick::Kick(session) => Some(ters_industry_proto::PartyOp::Kick { session }),
+            // Il passaggio lo fa solo il tecnico responsabile.
+            PartyClick::Handover(_) => None,
+        };
+        if let Some(op) = op
+            && let Err(e) = call(
+                api,
+                &ApiRequest::PartyAction {
+                    token,
+                    session_id,
+                    op,
+                },
+            )
+            .await
+        {
+            say(format!("The broker did not apply the change: {e}"));
+        }
     }
 
     if let ApiResponse::Party(party) =
         call(api, &ApiRequest::ListParty { token, session_id }).await?
     {
-        let names: Vec<String> = party.participants.iter().map(|x| x.name.clone()).collect();
-        let line = format!(
-            "participants: {}; command: {}",
-            names.join(", "),
-            party.commander.as_deref().unwrap_or("nobody")
-        );
-        let (changed, open) = p.hub.sync(&party);
-        if changed && !party.together {
-            // La chat e la finestra dicono «bloccato»: il filtro lo è già.
-            let _ = p
-                .cmds
-                .send(UserCmd::Chat(irss_ui_common::ChatAction::Control(false)))
-                .await;
-        }
+        let line = riga_partecipanti(&party, &p.ui_lang);
+        let open = p.hub.sync(&party);
         let listed_orgs: std::collections::HashMap<[u8; 16], String> = party
             .participants
             .iter()
@@ -672,6 +739,25 @@ async fn party_round(
     Ok(())
 }
 
+/// Riga della chat con chi partecipa e chi è il responsabile.
+pub fn riga_partecipanti(party: &ters_industry_proto::PartyView, ui_lang: &str) -> String {
+    let names: Vec<String> = party
+        .participants
+        .iter()
+        .map(|x| party.label(&x.session_id))
+        .collect();
+    let tx = ters_industry_ui_common::testi::ui(ui_lang);
+    ters_industry_ui_common::testi::f2(
+        tx.partecipanti_comando,
+        names.join(", "),
+        party
+            .responsible
+            .map(|r| party.label(&r))
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| tx.nessuno.into()),
+    )
+}
+
 /// Apre il canale di un invitato in un compito a parte: chi non si presenta non
 /// ferma l'elenco né gli altri.
 fn open_guest(p: &PartyLink, sid: [u8; 16], name: String, org: String) {
@@ -683,12 +769,15 @@ fn open_guest(p: &PartyLink, sid: [u8; 16], name: String, org: String) {
                 .open(sid, Role::Machine.code(), token)
                 .await
                 .map_err(|e| e.to_string())?;
+            let crl_now = net.crl.snapshot();
             let me = PeerIdentity {
                 anchor: &net.anchor,
-                crl: &net.crl,
+                next_anchor: net.next_anchor.as_ref(),
+                crl: &crl_now,
                 my_cert: &id.cert,
                 signer: &id.key,
                 expect_subject: &name,
+                expect_org: None,
             };
             let ch = establish_on_relay(io, Role::Machine, sid, &me, server_now(offset))
                 .await
@@ -710,7 +799,7 @@ const LOG_EVERY: Duration = Duration::from_secs(10);
 /// Durante la sessione salva copie firmate del registro: tolta la chiave non si
 /// firma più, e chi toglie la chiave per chiudere perderebbe tutto.
 pub async fn keep_log(
-    rec: irss_ui_common::Recorder,
+    rec: ters_industry_ui_common::Recorder,
     id: Arc<MachineIdentity>,
     audit_key: Option<PathBuf>,
     logs_dir: PathBuf,
@@ -726,27 +815,27 @@ pub async fn keep_log(
             continue;
         }
         if let Some(log) = rec.snapshot("interrupted: last copy saved during the session")
-            && irss_ui_common::save_log(&log, &id.key, &id.cert, Some(&audit), &logs_dir).is_ok()
+            && ters_industry_ui_common::save_log(&log, &id.key, &id.cert, Some(&audit), &logs_dir)
+                .is_ok()
         {
             saved = events;
         }
     }
 }
 
-fn read_audit(p: &Path) -> Result<irss_core_crypto::PublicKey, String> {
-    std::fs::read(p)
-        .map_err(|e| e.to_string())
-        .and_then(|b| irss_core_crypto::PublicKey::from_sec1(&b).map_err(|e| e.to_string()))
+fn read_audit(p: &Path) -> Result<ters_industry_core_crypto::PublicKey, String> {
+    std::fs::read(p).map_err(|e| e.to_string()).and_then(|b| {
+        ters_industry_core_crypto::PublicKey::from_sec1(&b).map_err(|e| e.to_string())
+    })
 }
 
 /// Chiude il registro della sessione, lo salva (firmato e, con la chiave dei
 /// registri, cifrato) e prova a consegnarlo al centralino. Restituisce i
 /// messaggi da mostrare.
 pub async fn finish_log(
-    log: Option<irss_proto::SessionLog>,
+    log: Option<ters_industry_proto::SessionLog>,
     id: &MachineIdentity,
     audit_key: Option<&Path>,
-    client: &RelayClient,
     logs_dir: &Path,
 ) -> Vec<String> {
     let mut msgs = Vec::new();
@@ -763,28 +852,13 @@ pub async fn finish_log(
         },
         None => None,
     };
-    match irss_ui_common::save_log(&log, &id.key, &id.cert, audit.as_ref(), logs_dir) {
+    match ters_industry_ui_common::save_log(&log, &id.key, &id.cert, audit.as_ref(), logs_dir) {
         Ok((p, msg)) => msgs.push(format!("{msg} ({})", p.display())),
         Err(_) if audit.is_some() && !id.present() => msgs.push(
             "Key removed: the session log is kept up to the last signed copy (every 10 seconds)."
                 .into(),
         ),
         Err(e) => msgs.push(format!("Session log not saved: {e}")),
-    }
-    if audit.is_none() {
-        return msgs;
-    }
-    let sent = async {
-        let mut api = client.api().await.map_err(|e| e.to_string())?;
-        let (token, _, _) = login(&mut api, &id.cert, &id.key, server_now(0)).await?;
-        Ok::<_, String>(send_pending_logs(&mut api, token, logs_dir).await)
-    }
-    .await;
-    match sent {
-        Ok(m) => msgs.extend(m),
-        Err(e) => msgs.push(format!(
-            "Log not delivered now ({e}): retrying at the next session."
-        )),
     }
     msgs
 }
@@ -803,5 +877,48 @@ mod tests {
         std::fs::create_dir_all(b.path().join(SIM_DIR)).unwrap();
         let roots = vec![a.path().into(), b.path().into(), "/non/esiste".into()];
         assert_eq!(find_machine_keys(&roots), vec![a.path().to_path_buf()]);
+    }
+
+    #[test]
+    fn elenco_bloccati_si_aggiorna_e_il_vecchio_si_rifiuta() {
+        use ters_industry_core_crypto::{Signer, SoftKey};
+        use ters_industry_proto::{Env, TrustAnchor};
+        let dir = tempfile::tempdir().unwrap();
+        let ca = SoftKey::generate().unwrap();
+        let now = server_now(0);
+        let first = RevocationList::issue(Env::Dev, vec![], now - 60, now + 3600, &ca).unwrap();
+        let newer =
+            RevocationList::issue(Env::Dev, vec![[1; 16]], now - 10, now + 3600, &ca).unwrap();
+        let older = RevocationList::issue(Env::Dev, vec![], now - 120, now + 3600, &ca).unwrap();
+        let path = dir.path().join("revoche.crl");
+        std::fs::write(&path, first.to_bytes().unwrap()).unwrap();
+        let mut net = Net {
+            server: "127.0.0.1:1".into(),
+            cert_server: vec![],
+            proxy: None,
+            anchor: TrustAnchor::new(Env::Dev, &ca.public_key()),
+            next_anchor: None,
+            crl: first.into(),
+        };
+        std::fs::write(&path, newer.to_bytes().unwrap()).unwrap();
+        net.reload_crl(&path).unwrap();
+        assert_eq!(net.crl.peek().unwrap().revoked, vec![[1; 16]]);
+        std::fs::write(&path, older.to_bytes().unwrap()).unwrap();
+        assert!(net.reload_crl(&path).is_err());
+        assert_eq!(net.crl.peek().unwrap().revoked, vec![[1; 16]]);
+        let clone = net.clone();
+        let newer2 =
+            RevocationList::issue(Env::Dev, vec![[1; 16], [3; 16]], now, now + 3600, &ca).unwrap();
+        std::fs::write(&path, newer2.to_bytes().unwrap()).unwrap();
+        net.reload_crl(&path).unwrap();
+        assert_eq!(clone.crl.peek().unwrap().revoked, vec![[1; 16], [3; 16]]);
+        std::fs::write(&path, b"not a signed list").unwrap();
+        assert!(net.reload_crl(&path).is_err());
+        assert_eq!(net.crl.peek().unwrap().revoked, vec![[1; 16], [3; 16]]);
+        let other = SoftKey::generate().unwrap();
+        let forged = RevocationList::issue(Env::Dev, vec![], now + 5, now + 3600, &other).unwrap();
+        std::fs::write(&path, forged.to_bytes().unwrap()).unwrap();
+        assert!(net.reload_crl(&path).is_err());
+        assert_eq!(net.crl.peek().unwrap().revoked, vec![[1; 16], [3; 16]]);
     }
 }

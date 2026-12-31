@@ -2,8 +2,8 @@
 
 use crate::signed::{Signed, from_cbor, to_cbor};
 use crate::{FORMAT_VERSION, ProtoError};
-use irss_core_crypto::{Domain, PublicKey, Signer};
 use serde::{Deserialize, Serialize};
+use ters_industry_core_crypto::{Domain, PublicKey, Signer};
 
 /// Profilo di accesso. Il cliente può solo ridurlo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,6 +35,16 @@ impl Profile {
         (!self.view || other.view)
             && (!self.control || other.control)
             && (!self.files || other.files)
+    }
+
+    /// Campo firmato della richiesta: vista, comandi, file.
+    pub fn claim_field(self) -> String {
+        format!(
+            "{}{}{}",
+            u8::from(self.view),
+            u8::from(self.control),
+            u8::from(self.files)
+        )
     }
 
     /// Descrizione per l'utente.

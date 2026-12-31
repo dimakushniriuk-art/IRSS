@@ -1,6 +1,6 @@
 # Centralino e canale cifrato
 
-`irss-server` senza argomenti apre la finestra e accende centralino e relay sulla stessa porta. Se Windows rifiuta quella porta (errore 10013), il bind riprova. `irss-server avvia` fa lo stesso da terminale. Il centralino fa incontrare tecnico e macchina. Il relay inoltra i pacchetti e non legge schermo, chat, file né registri di sessione.
+`ters-industry-server` senza argomenti apre la finestra e accende centralino e relay sulla stessa porta. Se Windows rifiuta quella porta (errore 10013), il bind riprova. `ters-industry-server avvia` fa lo stesso da terminale. Il centralino fa incontrare tecnico e macchina. Il relay inoltra i pacchetti e non legge schermo, chat, file né registri di sessione. Di ogni assistenza restano solo tecnico, macchina, inizio e fine. Il nome del cliente non si conserva. Dei registri nuovi il centralino non tiene il contenuto. I registri già conservati restano. In produzione TERS Industry rifiuta la radice di laboratorio.
 
 Dopo «Accetta» i due capi aprono un canale TLS 1.3 da capo a capo, legato alle chiavi hardware (firma dell’exporter TLS). Il relay resta cieco.
 
@@ -12,13 +12,15 @@ Dopo una caduta la stessa sessione riprende: chat e file continuano, i comandi d
 
 Un elenco di revoca più vecchio di quello in uso si rifiuta. Una cartella dei dati può essere usata da un solo centralino alla volta.
 
-Il certificato del centralino resta lo stesso ai riavvii. I codici usati del QR `IRSS1-` e l’archivio stanno in SQLite (`dati/centralino.sqlite`). Il registro eventi è a catena di hash.
+Il certificato del centralino resta lo stesso ai riavvii. I codici del collegamento nuovo stanno solo in RAM. L’archivio sta in SQLite (`dati/centralino.sqlite`). Il registro eventi è a catena di hash.
 
-Il nuovo collegamento (chiave e codice monouso) è sul centralino e sulle finestre. I codici nuovi stanno solo in RAM: un riavvio li perde. Associazioni e autorizzazioni si leggono da `dati/associazioni.txt`. Una coppia non approvata non collega. Al tecnico il centralino risponde sempre `invalid code`; il motivo vero resta nel registro, senza il codice. Dopo 5 errori in 15 minuti quella chiave tecnico resta ferma 15 minuti. I comandi del QR `IRSS1-` restano fino alla fase di pulizia.
+Una sessione i cui due capi non battono più si chiude dopo `abbandono-secs` in `ters-industry-server.cfg` (predefinito 900 secondi, minimo 601, sopra il massimo di `resume-secs`). Se un capo batte ancora, la sessione resta aperta anche se è ferma. In RAM restano solo le assistenze aperte; quelle chiuse si leggono a pagine e si riscrivono solo se cambiano.
 
-Dopo «Collegati» il centralino inoltra la richiesta al cliente. Il cliente verifica da solo certificato e firma del tecnico. Se consente, il codice si brucia e i due capi aprono lo stesso canale TLS 1.3 di oggi, con chiavi nuove. Se rifiuta, il codice sparisce. Senza risposta entro 2 minuti la richiesta cade e il codice torna disponibile, senza allungare l’ora. Una caduta di rete può riprendere entro 2 minuti con chiavi nuove, solo se le chiavi non sono state tolte.
+Il nuovo collegamento (chiave e codice monouso) è sul centralino e sulle finestre. I codici nuovi stanno solo in RAM: un riavvio li perde. Associazioni e autorizzazioni si leggono da `dati/associazioni.txt`. Una coppia non approvata non collega. Al tecnico il centralino risponde sempre `invalid code`; il motivo vero resta nel registro, senza il codice. Dopo 5 errori in 15 minuti quella chiave tecnico resta ferma 15 minuti. Il vecchio codice di assistenza è rifiutato.
 
-Su Unix la chiave del centralino (`server.key`) e la chiave delle firme del registro restano leggibili solo dal proprietario (`0600`). Il file `irss-server.cfg` rifiuta chiavi ripetute, valori vuoti e chiavi sconosciute.
+Dopo «Collegati» il centralino inoltra la richiesta al cliente. Il cliente verifica da solo certificato e firma del tecnico. Se consente, il codice si brucia e i due capi aprono lo stesso canale TLS 1.3 di oggi, con chiavi nuove. Se rifiuta, il codice sparisce. Senza risposta entro 2 minuti la richiesta cade e il codice torna disponibile, senza allungare l’ora. Una caduta di rete può riprendere con chiavi nuove, solo se le chiavi non sono state tolte. La finestra predefinita è 2 minuti (`resume-secs`). Il centralino non chiude una sessione per durata o per inattività: la chiude se un certificato scade, se è revocato, se il soggetto è bloccato, o se un capo la chiude.
+
+Su Unix la chiave del centralino (`server.key`) e la chiave delle firme del registro restano leggibili solo dal proprietario (`0600`). Il file `ters-industry-server.cfg` rifiuta chiavi ripetute, valori vuoti e chiavi sconosciute.
 
 ## Schermate
 
@@ -26,7 +28,7 @@ Avvio del centralino di laboratorio:
 
 ![Avvio centralino](avvio-centralino.png)
 
-Comandi di `irss-server`:
+Comandi di `ters-industry-server`:
 
 ![Comandi server](comandi-server.png)
 
@@ -44,26 +46,24 @@ Sessioni viste dalla console (il centralino vede i nomi, non i contenuti):
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `3760675c2ee58a719f4174bf21fcbcf9d9d9da2b2dc2b1dec4406a3869e586c1`
-- Sorgenti: `crates/server`, `crates/transport`
-- Programmi: `irss-server`
+- Impronta dei sorgenti: `c1f5604ce96d065c5043c1326cf4ae17c966234a3f2f00cc409662a217243288`
+- Sorgenti: `crates/server`, `crates/transport`, `scripts/installa-server.ps1`
+- Programmi: `ters-industry-server`
 
-### Comandi di `irss-server`
+### Comandi di `ters-industry-server`
 
 ```
-irss-server: centralino (fase 0)
+ters-industry-server: centralino (fase 0)
 
 Comandi:
   (nessuno) | finestra [--config FILE]
       apre la finestra del centralino e lo accende. Senza --config legge
-      irss-server.cfg accanto al programma; se manca, usa ca/, dati/ e
+      ters-industry-server.cfg accanto al programma; se manca, usa ca/, dati/ e
       server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
-      Se manca la CA e c'e' irss-ca-tool, crea la CA di sviluppo.
+      Il server non crea la CA: servono radice e revoche già firmate.
       La finestra accende anche la pagina HTTPS del telefono (porta 8443)
       e il relay media (UDP 3478), con un certificato di prova.
-  verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
-      verifica un codice di assistenza (testo IRSS1-... o base45)
-  avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR
+  avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR [--profilo laboratorio|produzione]
       avvia centralino + relay (QUIC e TCP sulla stessa porta). Il certificato e la
       chiave restano gli stessi ai riavvii (chiave: FILE.key, oppure --chiave-server).
       --nome DOMINIO aggiunge il nome al certificato (solo alla prima creazione).
@@ -75,25 +75,36 @@ Comandi:
         --media IP:PORTA [--media-pubblico IP:PORTA]               porta UDP per video e audio
         --web-indirizzo https://dominio   indirizzo pubblico della pagina (per il QR)
       Senza --web-cert la pagina va in HTTP solo su un indirizzo locale (prove).
-      Console (facoltativa, solo HTTPS):
-        --console IP:PORTA --console-cert FILE.pem --console-chiave FILE.pem
       Firma periodica del registro: --chiave-firme FILE (se manca, DIR/firme-registro.key).
+      Nessuna console web: il server si gestisce solo davanti al PC.
+  manutenzione --dati DIR [--fine]
+      ferma le nuove assistenze. --fine le riapre. Le sessioni aperte restano
+  servizio
+      parte come servizio Windows. La finestra resta per le dimostrazioni
+  query-servizio
+      dice se il servizio del server è installato
+  install-servizio
+      installa il servizio ad avvio automatico. I dati restano nella cartella
+  remove-servizio
+      toglie il servizio. Non cancella archivio, registro né certificati
   backup --dati DIR
       copia di sicurezza dell'archivio in DIR/backup
   ripristina --dati DIR [--da FILE]
       ripristina l'archivio dall'ultima copia o da FILE (centralino spento)
   blocca --dati DIR --radice FILE --revoche FILE --soggetto NOME [--motivo TESTO]
-      blocca una macchina o un tecnico (centralino spento; se è acceso, dalla console)
+      blocca una macchina o un tecnico (centralino spento)
   sblocca --dati DIR --radice FILE --revoche FILE --soggetto NOME
-      toglie il blocco (centralino spento; se è acceso, dalla console)
+      toglie il blocco (centralino spento)
   verifica-registro --dati DIR
       controlla catena di hash e firme periodiche
+  verifica-log-giornaliero --dati DIR
+      controlla il log giornaliero e dice la prima riga alterata
   esporta-registro --dati DIR --uscita FILE
       copia registro e firme per un controllo; il registro non si modifica
-  firma-console --usb DIR --pin P --sfida HEX
-      firma la sfida della console con la chiave dell'amministratore (feature sim-usb)
-  prova-sessione --ca DIR --usb-cliente DIR --pin-cliente P --usb-tecnico DIR --pin-tecnico P [--profilo vista|controllo|completo]
-      simula in un solo processo login del tecnico, richiesta e finestra «Accetta» (feature sim-usb)
+  firma-console --usb DIR --sfida HEX
+      firma una sfida con la chiave dell'amministratore (feature sim-usb)
+  prova-sessione
+      rifiutato: il vecchio codice di assistenza non si usa più
 ```
 
 <!-- fine-auto -->

@@ -1,6 +1,6 @@
-IRSS - pacchetto Windows (solo sviluppo)
+TERS Industry - pacchetto Windows (solo sviluppo)
 
-Estrai TUTTO lo zip in una cartella, per esempio Desktop\IRSS.
+Estrai TUTTO lo zip in una cartella, per esempio Desktop\TERS Industry.
 
 Nella cartella usa questi file:
 
@@ -26,8 +26,8 @@ Nella cartella usa questi file:
 
 Sulle chiavette:
 
-- chiavetta del tecnico:  IRSS\AVVIA-TECNICO.bat    PIN 222222
-- chiavetta del cliente:  IRSS\AVVIA-CLIENTE.bat    PIN 123456
+- chiavetta del tecnico:  TERS Industry\AVVIA-TECNICO.bat
+- chiavetta del cliente:  TERS Industry\AVVIA-CLIENTE.bat
 
 Ordine di lavoro:
 1. Prepara le due chiavette.
@@ -35,15 +35,35 @@ Ordine di lavoro:
 3. Inserisci la chiavetta del tecnico e apri AVVIA-TECNICO.bat
 4. Sul PC del cliente inserisci la chiavetta del cliente e apri AVVIA-CLIENTE.bat
 
-Nel cliente: PIN, Invio, copia il codice.
-Nel tecnico: PIN, Invio, incolla il codice, COLLEGATI.
-Nel cliente: sul riquadro Control deve essere acceso, poi ACCETTA.
-Poi, sempre sul cliente: ENABLE MOUSE AND KEYBOARD.
+5. Solo la prima volta: ogni PC nuovo mostra un codice, per esempio A1B2-C3D4-E5F6.
+   Nella finestra del server scorri fino a "PC da approvare", controlla che il
+   codice sia uguale e premi Approva. Il campo Chiave madre in laboratorio e' gia'
+   scritto (cartella ca). Cliente e tecnico vanno avanti da soli in pochi secondi.
+
+Nel cliente: copia il codice. Le finestre attuali non chiedono PIN.
+Nel tecnico: incolla il codice e collegati.
+Nel cliente: premi Consenti una volta sola. Vale per tutta l'assistenza.
 Da quel momento il tecnico usa mouse e tastiera del PC del cliente.
+Per fermare tutto: End, oppure Ctrl + Maiusc + F12 per 2 secondi, oppure togli la chiavetta.
 
-Chat: ciascuno sceglie la lingua nel menu Lingua. Il tecnico traduce in locale.
+Chat: ciascuno sceglie la lingua nel menu Lingua. Il tecnico traduce in locale
+solo se la cartella modelli-traduzione e' presente. Senza modelli il programma
+si avvia, mostra il messaggio originale e dice che la traduzione non e' installata.
 
-Telefono: in sessione, Connect phone. Il QR apre la pagina HTTPS.
+Servizio sul PC del cliente (facoltativo):
+serve se il tecnico deve usare le finestre di amministratore o rientrare dopo un riavvio.
+Sulla chiavetta del cliente avvia TERS Industry\INSTALLA-SERVIZIO.bat e accetta
+la richiesta di Windows. Poi apri TERS Industry dal desktop, con la chiavetta inserita.
+La prima volta il PC mostra di nuovo un codice da approvare nella finestra del server.
+Alla richiesta del tecnico compare una finestra di Windows: Consenti tutto, Solo vedere, Rifiuta.
+Lo stesso file aggiorna il servizio. Per toglierlo: TERS Industry\TOGLI-SERVIZIO.bat.
+
+Server sempre acceso (solo per l'IT, facoltativo):
+installa-server.ps1 installa il server come servizio di Windows. Va avviato da
+PowerShell come amministratore. Poi ters-industry-server.exe, aperto come
+amministratore, gestisce il servizio senza spegnerlo.
+
+Telefono: in sessione, il pulsante con il telefono. Il QR apre la pagina HTTPS.
 Sul telefono accetta l'avviso del certificato di prova, poi fotocamera e microfono.
 Telefono e PC del tecnico devono stare sulla stessa rete, oppure serve il dominio.
 

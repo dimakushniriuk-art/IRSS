@@ -3,9 +3,9 @@
 //! Solo chi è seduto a quella macchina può modificarlo. Una riga incompleta
 //! o uno stato diverso da `approvata` non autorizza il collegamento.
 
-use irss_core_crypto::PublicKey;
 use std::collections::HashMap;
 use std::path::Path;
+use ters_industry_core_crypto::PublicKey;
 
 /// Nome del file nella cartella dati.
 pub const FILE_NAME: &str = "associazioni.txt";
@@ -23,6 +23,26 @@ pub struct Association {
     pub install_id: String,
     /// Chiave pubblica dell'installazione.
     pub install_key: PublicKey,
+    /// Data dell'approvazione dell'IT. Assente se la voce viene dal file.
+    pub approvata: Option<u64>,
+}
+
+impl Association {
+    /// Impronta della voce intera: la chiave madre firma questa.
+    pub fn impronta(&self) -> [u8; 32] {
+        let mut m = Vec::new();
+        for campo in [
+            self.role.as_bytes(),
+            self.subject.as_bytes(),
+            self.key_serial.as_bytes(),
+            self.install_id.as_bytes(),
+            &self.install_key.to_sec1(),
+        ] {
+            m.extend_from_slice(&(campo.len() as u32).to_le_bytes());
+            m.extend_from_slice(campo);
+        }
+        ters_industry_core_crypto::sha256(&m)
+    }
 }
 
 /// Elenco in memoria, ricaricato dal file.
@@ -60,7 +80,7 @@ impl AssocBook {
                         .push((*customer).to_string());
                 }
                 [role, subject, key_serial, install_id, pubkey, status]
-                    if (*role == "macchina" || *role == "tecnico")
+                    if (*role == "macchina" || *role == "tecnico" || *role == "master")
                         && !subject.is_empty()
                         && !key_serial.is_empty()
                         && !install_id.is_empty() =>
@@ -79,6 +99,7 @@ impl AssocBook {
                         key_serial: (*key_serial).to_string(),
                         install_id: (*install_id).to_string(),
                         install_key,
+                        approvata: None,
                     });
                 }
                 _ => return Err(format!("riga {}: formato non valido", n + 1)),
@@ -103,7 +124,31 @@ impl AssocBook {
         })
     }
 
-    /// Vero se il tecnico è autorizzato per quel cliente.
+    /// Voci approvate dall'IT nella finestra del server.
+    pub fn approvate(&self) -> impl Iterator<Item = &Association> {
+        self.entries.iter().filter(|a| a.approvata.is_some())
+    }
+
+    /// Aggiunge una voce approvata. Una sola per chiave e PC.
+    pub(crate) fn approva(&mut self, voce: Association) {
+        self.entries.retain(|a| {
+            a.role != voce.role
+                || a.subject != voce.subject
+                || a.key_serial != voce.key_serial
+                || a.install_id != voce.install_id
+        });
+        self.entries.push(voce);
+    }
+
+    /// Toglie una voce approvata. Vero se c'era.
+    pub(crate) fn togli(&mut self, impronta: &[u8; 32]) -> bool {
+        let prima = self.entries.len();
+        self.entries
+            .retain(|a| a.approvata.is_none() || a.impronta() != *impronta);
+        self.entries.len() != prima
+    }
+
+    /// Vero se il tecnico è autorizzato per quel cliente nel file locale.
     pub fn allowed(&self, technician: &str, customer: &str) -> bool {
         self.grants
             .get(technician)

@@ -1,28 +1,59 @@
-//! Chiave del tecnico, richiesta di sessione e sessione: usati sia dalla
-//! finestra completa sia dal comando `assisti`.
+//! Chiave del tecnico e sessione: usati dalla finestra e da `collega`.
 
 use crate::config::Config;
 use crate::viewer::Shared;
-use irss_hwkey_client::HwKey;
-use irss_hwkey_client::sim::{SIM_DIR, SimUsbKey, TECH_CERT_FILE};
-use irss_proto::{
-    ApiRequest, ApiResponse, ApiState, CertBody, CertKind, Certificate, Profile, RevocationList,
-    TrustAnchor,
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use ters_industry_hwkey_client::HwKey;
+use ters_industry_hwkey_client::sim::{SIM_DIR, SimUsbKey, TECH_CERT_FILE};
+use ters_industry_proto::{
+    ApiRequest, CertBody, Certificate, Profile, RevocationList, TrustAnchor,
 };
-use irss_transport::client_api::{call, login, send_pending_logs, server_now};
-use irss_transport::{
+use ters_industry_transport::client_api::{call, server_now};
+use ters_industry_transport::{
     CloseReason, Event, Outgoing, PeerIdentity, RelayClient, Role, establish_on_relay, run_session,
     while_disconnected,
 };
-use irss_ui_common::{ChatLink, LinkConfig, Recorder};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use ters_industry_ui_common::{ChatLink, LinkConfig, Recorder};
 use tokio::sync::mpsc;
 
 /// Canale cifrato con la macchina.
-pub type Channel = irss_transport::SecureChannel<irss_transport::RelayStream>;
+pub type Channel = ters_industry_transport::SecureChannel<ters_industry_transport::RelayStream>;
+
+/// Elenco di revoca condiviso: i cloni vedono l'aggiornamento a programma aperto.
+#[derive(Debug, Clone)]
+pub struct LiveCrl(Arc<Mutex<RevocationList>>);
+
+impl LiveCrl {
+    /// Nuovo elenco condiviso.
+    pub fn new(crl: RevocationList) -> Self {
+        Self(Arc::new(Mutex::new(crl)))
+    }
+
+    /// Copia attuale, da usare per una verifica.
+    pub fn snapshot(&self) -> RevocationList {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Contenuto non verificato, solo per le prove.
+    pub fn peek(
+        &self,
+    ) -> Result<ters_industry_proto::RevocationBody, ters_industry_proto::ProtoError> {
+        self.snapshot().peek()
+    }
+
+    fn replace(&self, crl: RevocationList) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = crl;
+    }
+}
+
+impl From<RevocationList> for LiveCrl {
+    fn from(crl: RevocationList) -> Self {
+        Self::new(crl)
+    }
+}
 
 /// Centralino e fiducia: tutto quello che serve oltre alla chiave.
 #[derive(Debug, Clone)]
@@ -35,8 +66,10 @@ pub struct Net {
     pub proxy: Option<String>,
     /// Radice di fiducia.
     pub anchor: TrustAnchor,
+    /// Radice successiva, durante il passaggio.
+    pub next_anchor: Option<TrustAnchor>,
     /// Elenco di revoca.
-    pub crl: RevocationList,
+    pub crl: LiveCrl,
 }
 
 impl Net {
@@ -66,8 +99,11 @@ impl Net {
             server: server.to_owned(),
             cert_server: read(cert_server)?,
             proxy,
-            anchor: TrustAnchor::from_bytes(&read(radice)?).map_err(|e| e.to_string())?,
-            crl: RevocationList::from_bytes(&read(revoche)?).map_err(|e| e.to_string())?,
+            anchor: ters_industry_proto::radice_da_bytes(&read(radice)?)?,
+            next_anchor: crate::rete::radice_prossima(radice)?,
+            crl: LiveCrl::new(
+                RevocationList::from_bytes(&read(revoche)?).map_err(|e| e.to_string())?,
+            ),
         })
     }
 
@@ -88,17 +124,24 @@ impl Net {
             .map_err(|e| e.to_string())
     }
 
-    /// Ricarica l'elenco di revoca (può essere stato aggiornato).
-    pub fn reload_crl(&mut self, path: &Path) {
-        if let Ok(b) = std::fs::read(path)
-            && let Ok(crl) = RevocationList::from_bytes(&b)
-        {
-            self.crl = crl;
+    /// Ricarica l'elenco di revoca. Una copia più vecchia o non firmata si rifiuta.
+    pub fn reload_crl(&mut self, path: &Path) -> Result<(), String> {
+        let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let crl = RevocationList::from_bytes(&bytes).map_err(|e| e.to_string())?;
+        let now = server_now(0);
+        crl.verify_con_prossima(&self.anchor, self.next_anchor.as_ref(), now)
+            .map_err(|e| e.to_string())?;
+        let incoming = crl.peek().map_err(|e| e.to_string())?;
+        let current = self.crl.peek().map_err(|e| e.to_string())?;
+        if incoming.issued_at < current.issued_at {
+            return Err("older revocation list refused".into());
         }
+        self.crl.replace(crl);
+        Ok(())
     }
 }
 
-/// Chiave del tecnico aperta con il PIN e certificato verificato.
+/// Chiave del tecnico aperta e certificato verificato.
 pub struct TechIdentity {
     /// Chiave.
     pub key: SimUsbKey,
@@ -124,7 +167,20 @@ impl TechIdentity {
 
 /// Cartelle in cui può trovarsi una chiavetta (unità rimovibili).
 pub fn candidate_roots() -> Vec<PathBuf> {
-    irss_ui_common::removable_roots()
+    ters_industry_ui_common::removable_roots()
+}
+
+/// Carica la radice successiva se il file c'è accanto alla radice attuale.
+pub fn radice_prossima(radice: &Path) -> Result<Option<TrustAnchor>, String> {
+    let path = radice
+        .parent()
+        .unwrap_or(Path::new("."))
+        .join("radice-prossima.anchor");
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(Some(ters_industry_proto::radice_da_bytes(&bytes)?))
 }
 
 /// Chiavette che contengono una chiave di tecnico.
@@ -134,35 +190,6 @@ pub fn find_tech_keys(roots: &[PathBuf]) -> Vec<PathBuf> {
         .filter(|r| r.join(SIM_DIR).join(TECH_CERT_FILE).is_file())
         .cloned()
         .collect()
-}
-
-/// Apre la chiave con il PIN e verifica il proprio certificato (scadenza,
-/// revoca, chiave corrispondente) prima di contattare il centralino.
-pub fn open_key(root: &Path, pin: &str, net: &Net) -> Result<TechIdentity, String> {
-    let key = SimUsbKey::open(root, pin).map_err(|e| e.to_string())?;
-    let cert = Certificate::from_bytes(
-        &std::fs::read(key.tech_cert_path())
-            .map_err(|_| "the technician certificate is missing from the key")?,
-    )
-    .map_err(|e| e.to_string())?;
-    let body = cert
-        .verify(&net.anchor, CertKind::Technician, &net.crl, server_now(0))
-        .map_err(|e| format!("your certificate is not valid: {e}"))?;
-    if body.public_key != irss_core_crypto::Signer::public_key(&key).to_sec1() {
-        return Err("the certificate on the key does not match the key".into());
-    }
-    Ok(TechIdentity { key, cert, body })
-}
-
-/// Avanzamento della richiesta, per l'interfaccia.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Step {
-    /// Login riuscito con questo nome.
-    LoggedIn(String),
-    /// Il centralino ha accettato il codice: richiesta inviata alla macchina.
-    Sent(String),
-    /// Il cliente ha accettato.
-    Accepted(Profile),
 }
 
 /// Sessione accettata e canale cifrato verificato.
@@ -175,6 +202,8 @@ pub struct Accepted {
     pub machine: String,
     /// Profilo concesso dal cliente.
     pub granted: Profile,
+    /// Consenso completo: oscuramento, blocco locale, finestre di amministratore.
+    pub complete: bool,
     /// ID della sessione.
     pub session_id: [u8; 16],
     /// Accesso del tecnico al centralino (per il cellulare del cliente).
@@ -183,102 +212,6 @@ pub struct Accepted {
     pub offset: i64,
     /// Nome verificato del tecnico.
     pub me: String,
-    /// Lingua del cliente.
-    pub language: String,
-}
-
-/// Login, codice, attesa dell'«Accetta» e canale cifrato. `cancel` interrompe
-/// l'attesa.
-pub async fn request(
-    net: &Net,
-    id: &TechIdentity,
-    code: &str,
-    profile: Profile,
-    cancel: &AtomicBool,
-    step: &(dyn Fn(Step) + Sync),
-) -> Result<Accepted, String> {
-    let client = net.client()?;
-    let mut api = client
-        .api()
-        .await
-        .map_err(|e| format!("broker unreachable ({e})"))?;
-    let (token, me, offset) = login(&mut api, &id.cert, &id.key, server_now(0)).await?;
-    step(Step::LoggedIn(me.clone()));
-    let invite = irss_proto::invite_from_text(code).is_some();
-    let ApiResponse::RequestCreated { id: req, machine } = call(
-        &mut api,
-        &if invite {
-            ApiRequest::JoinInvite {
-                token,
-                invite: code.to_string(),
-            }
-        } else {
-            ApiRequest::RequestSession {
-                token,
-                code: code.to_string(),
-                profile,
-            }
-        },
-    )
-    .await?
-    else {
-        return Err("unexpected answer from the broker".into());
-    };
-    step(Step::Sent(machine.clone()));
-    let (session_id, granted, language) = loop {
-        for _ in 0..4 {
-            tokio::time::sleep(Duration::from_millis(250)).await;
-            if cancel.load(Ordering::Relaxed) {
-                let _ = call(&mut api, &ApiRequest::CancelRequest { token, id: req }).await;
-                return Err("Request cancelled.".into());
-            }
-        }
-        match call(&mut api, &ApiRequest::RequestState { token, id: req }).await? {
-            ApiResponse::State(ApiState::Pending) => continue,
-            ApiResponse::State(ApiState::Accepted {
-                session_id,
-                profile,
-                language,
-                ..
-            }) => break (session_id, profile, language),
-            ApiResponse::State(ApiState::Rejected) => {
-                return Err("The customer rejected the request.".into());
-            }
-            ApiResponse::State(ApiState::TimedOut) => {
-                return Err("No answer from the customer: request expired.".into());
-            }
-            ApiResponse::State(ApiState::Cancelled) => {
-                return Err("Request cancelled.".into());
-            }
-            _ => return Err("unexpected answer from the broker".into()),
-        }
-    };
-    step(Step::Accepted(granted));
-    let io = client
-        .open(session_id, Role::Technician.code(), token)
-        .await
-        .map_err(|e| e.to_string())?;
-    let me_id = PeerIdentity {
-        anchor: &net.anchor,
-        crl: &net.crl,
-        my_cert: &id.cert,
-        signer: &id.key,
-        expect_subject: &machine,
-    };
-    let channel = establish_on_relay(io, Role::Technician, session_id, &me_id, server_now(offset))
-        .await
-        .map_err(|e| e.to_string())?;
-    Ok(Accepted {
-        channel,
-        client,
-        machine,
-        granted,
-        session_id,
-        token,
-        offset,
-        me,
-        language,
-    })
 }
 
 /// Ritardo di andata e ritorno verso il centralino (ms), misurato con una
@@ -306,7 +239,7 @@ pub fn link_config(
             .and_then(|e| e.parent().map(|d| d.join("modelli-traduzione")))
     });
     let translator = models.filter(|d| d.is_dir()).and_then(|d| {
-        if let Err(e) = irss_translate::verify_package(&d) {
+        if let Err(e) = ters_industry_translate::verify_package(&d) {
             println!("Translation package refused: {e}");
             return None;
         }
@@ -315,24 +248,24 @@ pub fn link_config(
             return None;
         }
         let glossary = std::fs::read_to_string(d.join("glossario.txt"))
-            .map(|t| irss_translate::Glossary::parse(&t))
+            .map(|t| ters_industry_translate::Glossary::parse(&t))
             .unwrap_or_default();
-        let store = irss_translate::ModelStore::open(&d);
+        let store = ters_industry_translate::ModelStore::open(&d);
         println!(
             "Translation: {} models in {} ({} glossary entries).",
             store.models().len(),
             d.display(),
             glossary.len()
         );
-        Some(irss_translate::Translator::new(store, glossary))
+        Some(ters_industry_translate::Translator::new(store, glossary))
     });
     LinkConfig {
-        side: irss_chat::Side::Technician,
+        side: ters_industry_chat::Side::Technician,
         lang: lang.to_string(),
         files_allowed: granted.files,
         dest,
         translator,
-        flow: Some(irss_transport::Flow::new()),
+        flow: Some(ters_industry_transport::Flow::new()),
         report: None,
         files_ui: None,
     }
@@ -365,6 +298,8 @@ pub struct TechRejoin {
     pub id: Arc<TechIdentity>,
     /// Macchina attesa.
     pub machine: String,
+    /// Cliente della macchina, per la chiave master.
+    pub customer: String,
     /// Differenza tra l'ora del centralino e quella di questo PC (secondi).
     pub offset: i64,
 }
@@ -372,6 +307,21 @@ pub struct TechRejoin {
 /// Durata massima di un tentativo: l'altro capo può essere già rientrato e
 /// caduto di nuovo, e il relay lo aspetterebbe due minuti.
 const REJOIN_ATTEMPT: Duration = Duration::from_secs(15);
+/// Attesa massima della ripresa, in secondi.
+static RESUME_SECS: AtomicU64 = AtomicU64::new(120);
+
+/// Imposta la finestra di ripresa (`resume-secs`, da 30 a 600).
+pub fn set_resume_secs(secs: u64) {
+    RESUME_SECS.store(secs.clamp(30, 600), Ordering::Relaxed);
+}
+
+pub(crate) fn resume_secs_pub() -> u64 {
+    resume_secs()
+}
+
+fn resume_secs() -> u64 {
+    RESUME_SECS.load(Ordering::Relaxed)
+}
 /// Attesa massima del centralino a fine sessione.
 const BROKER_CLOSE: Duration = Duration::from_secs(3);
 
@@ -388,12 +338,15 @@ pub(crate) async fn try_rejoin(r: &TechRejoin) -> Result<Channel, String> {
                 .open(r.session_id, Role::Technician.code(), r.token)
                 .await
                 .map_err(|e| e.to_string())?;
+            let crl_now = r.net.crl.snapshot();
             let me = PeerIdentity {
                 anchor: &r.net.anchor,
-                crl: &r.net.crl,
+                next_anchor: r.net.next_anchor.as_ref(),
+                crl: &crl_now,
                 my_cert: &r.id.cert,
                 signer: &r.id.key,
                 expect_subject: &r.machine,
+                expect_org: Some(r.customer.as_str()),
             };
             establish_on_relay(
                 io,
@@ -408,7 +361,10 @@ pub(crate) async fn try_rejoin(r: &TechRejoin) -> Result<Channel, String> {
         if let Ok(Ok(ch)) = tokio::time::timeout(REJOIN_ATTEMPT, attempt).await {
             return Ok(ch);
         }
-        if start.elapsed() > Duration::from_secs(60) {
+        if !r.id.present() {
+            return Err("technician key removed".into());
+        }
+        if start.elapsed() > Duration::from_secs(resume_secs()) {
             return Err("reconnect failed".into());
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
@@ -433,7 +389,8 @@ pub(crate) async fn close_on_broker(r: &TechRejoin) {
 
 /// Avvia la sessione nel runtime: la rete in un'attività, lo schermo e la chat
 /// nello stato condiviso. Se `rejoin` è presente, una caduta di rete riprova
-/// per 60 secondi sulla sessione già accettata.
+/// sulla sessione già accettata. `presence` chiude solo questo collegamento
+/// quando la chiave del tecnico non c'è più.
 pub fn start_session(
     rt: &tokio::runtime::Handle,
     channel: Channel,
@@ -441,12 +398,15 @@ pub fn start_session(
     rec: &Recorder,
     shared: Arc<Mutex<Shared>>,
     rejoin: Option<TechRejoin>,
+    presence: Option<Arc<TechIdentity>>,
 ) -> Running {
     let (out_tx, mut out_rx) = mpsc::channel(256);
     let (ev_tx, mut ev_rx) = mpsc::channel(64);
     let flow = link_cfg.flow.clone().unwrap_or_default();
     if let Ok(mut s) = shared.lock() {
-        s.session = irss_screen::SessionWant::start(link_cfg.files_allowed);
+        let start = ters_industry_screen::SessionWant::start(link_cfg.files_allowed);
+        s.session = start;
+        s.session_sent = start;
     }
     let link = {
         let sh = shared.clone();
@@ -483,7 +443,11 @@ pub fn start_session(
                 let Some(mut api) = open.take() else {
                     continue;
                 };
-                match irss_transport::client_api::session_pulse(&mut api, token, session_id).await {
+                match ters_industry_transport::client_api::session_pulse(
+                    &mut api, token, session_id,
+                )
+                .await
+                {
                     Ok(None) => {}
                     Ok(Some(reason)) => {
                         let _ = out.send(Outgoing::BrokerClosed(reason)).await;
@@ -491,32 +455,29 @@ pub fn start_session(
                     }
                     Err(_) => continue,
                 }
-                let party = irss_transport::client_api::call(
+                let party = ters_industry_transport::client_api::call(
                     &mut api,
-                    &irss_proto::ApiRequest::ListParty { token, session_id },
+                    &ters_industry_proto::ApiRequest::ListParty { token, session_id },
                 )
                 .await;
                 open = Some(api);
-                if let Ok(irss_proto::ApiResponse::Party(p)) = party
+                if let Ok(ters_industry_proto::ApiResponse::Party(p)) = party
                     && let Ok(mut s) = sh_pulse.lock()
                 {
-                    let names: Vec<String> =
-                        p.participants.iter().map(|x| x.name.clone()).collect();
+                    let names: Vec<String> = p
+                        .participants
+                        .iter()
+                        .map(|x| p.label(&x.session_id))
+                        .collect();
                     let line = format!(
-                        "participants: {}; command: {}",
+                        "participants: {}; in charge: {}",
                         names.join(", "),
-                        p.commander.as_deref().unwrap_or("nobody")
+                        p.responsible
+                            .map(|r| p.label(&r))
+                            .filter(|n| !n.is_empty())
+                            .unwrap_or_else(|| "nobody".into())
                     );
-                    let changed = s.party.as_ref().is_none_or(|old| {
-                        old.commander != p.commander
-                            || old.participants.len() != p.participants.len()
-                            || old
-                                .participants
-                                .iter()
-                                .zip(p.participants.iter())
-                                .any(|(a, b)| a.name != b.name)
-                    });
-                    if changed {
+                    if s.party.as_ref() != Some(&p) {
                         s.push_chat(line.clone());
                         rec_pulse.event(&line);
                     }
@@ -532,64 +493,30 @@ pub fn start_session(
         helpers.push(rt.spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_millis(500)).await;
-                let invite = sh_party.lock().ok().is_some_and(|s| s.invite_wanted);
                 let click = sh_party.lock().ok().and_then(|mut s| s.party_click.take());
-                if !invite && click.is_none() {
-                    continue;
-                }
-                let Ok(mut api) = client.api().await else {
+                let Some(ters_industry_ui_common::party::PartyClick::Handover(to)) = click else {
                     continue;
                 };
-                if invite {
-                    let together = sh_party
-                        .lock()
-                        .ok()
-                        .and_then(|s| s.party.as_ref().map(|p| p.together))
-                        .unwrap_or(false);
-                    if let Ok(mut s) = sh_party.lock() {
-                        s.invite_wanted = false;
+                let esito = match client.api().await {
+                    Ok(mut api) => ters_industry_transport::client_api::call(
+                        &mut api,
+                        &ters_industry_proto::ApiRequest::PartyAction {
+                            token,
+                            session_id,
+                            op: ters_industry_proto::PartyOp::Handover { to },
+                        },
+                    )
+                    .await
+                    .map_err(|e| e.to_string()),
+                    Err(e) => Err(e.to_string()),
+                };
+                if let Ok(mut s) = sh_party.lock() {
+                    match esito {
+                        // L'elenco nuovo arriva con la risposta del centralino.
+                        Ok(ters_industry_proto::ApiResponse::Party(p)) => s.party = Some(p),
+                        _ => s.push_chat("The colleague was not put in charge. Try again.".into()),
                     }
-                    // Nel nuovo collegamento il codice arriva già sul canale cifrato.
-                    if !together
-                        && let Ok(irss_proto::ApiResponse::InviteCreated { invite, .. }) =
-                            irss_transport::client_api::call(
-                                &mut api,
-                                &irss_proto::ApiRequest::CreateInvite { token, session_id },
-                            )
-                            .await
-                        && let Ok(mut s) = sh_party.lock()
-                    {
-                        s.invite = Some(invite);
-                        s.repaint();
-                    }
-                }
-                if let Some(click) = click {
-                    let op = match click {
-                        irss_ui_common::party::PartyClick::RequestCommand => {
-                            Some(irss_proto::PartyOp::RequestCommand)
-                        }
-                        irss_ui_common::party::PartyClick::ReleaseCommand => {
-                            Some(irss_proto::PartyOp::ReleaseCommand)
-                        }
-                        irss_ui_common::party::PartyClick::Pass(to) => {
-                            Some(irss_proto::PartyOp::PassCommand { to })
-                        }
-                        irss_ui_common::party::PartyClick::Handover(to) => {
-                            Some(irss_proto::PartyOp::Handover { to })
-                        }
-                        _ => None,
-                    };
-                    if let Some(op) = op {
-                        let _ = irss_transport::client_api::call(
-                            &mut api,
-                            &irss_proto::ApiRequest::PartyAction {
-                                token,
-                                session_id,
-                                op,
-                            },
-                        )
-                        .await;
-                    }
+                    s.repaint();
                 }
             }
         }));
@@ -610,7 +537,10 @@ pub fn start_session(
                             let Ok(mut s) = sh.lock() else { break };
                             s.rx_bytes += b.len() as u64;
                             match s.decoder.apply(&b) {
-                                Ok(true) => s.version += 1,
+                                Ok(true) => {
+                                    s.version += 1;
+                                    s.frame_ready = s.decoder.frame().is_some();
+                                }
                                 Ok(false) => {}
                                 Err(e) => {
                                     s.decoder.reset();
@@ -622,19 +552,62 @@ pub fn start_session(
                         }
                         Event::Ctrl(b) => {
                             let Ok(mut s) = sh.lock() else { break };
-                            if let Some(code) = irss_proto::invite_from_ctrl(&b) {
+                            if let Some(code) = ters_industry_proto::invite_from_ctrl(&b) {
                                 s.invite = Some(code);
                             } else if b == b"need-full" {
                                 s.decoder.reset();
-                            } else if let Some(ctrl) = irss_screen::ScreenCtrl::from_bytes(&b) {
+                            } else if let Some(ctrl) =
+                                ters_industry_screen::ScreenCtrl::from_bytes(&b)
+                            {
                                 match ctrl {
-                                    irss_screen::ScreenCtrl::Monitors(list) => s.monitors = list,
-                                    irss_screen::ScreenCtrl::SessionState(st) => {
+                                    ters_industry_screen::ScreenCtrl::Monitors(list) => {
+                                        s.monitors = list
+                                    }
+                                    ters_industry_screen::ScreenCtrl::SessionState(st) => {
                                         s.session = st;
+                                        s.session_sent = st;
                                         lk.set_files_allowed(st.files);
                                         if st.video {
                                             s.decoder.reset();
                                         }
+                                    }
+                                    ters_industry_screen::ScreenCtrl::RecordShown => {
+                                        s.record_acks = s.record_acks.saturating_add(1);
+                                    }
+                                    ters_industry_screen::ScreenCtrl::Actor(who) => {
+                                        s.actor = who;
+                                    }
+                                    ters_industry_screen::ScreenCtrl::SasOk => {
+                                        s.push_chat(
+                                            "Ctrl+Alt+Del sent.".into(),
+                                        );
+                                    }
+                                    ters_industry_screen::ScreenCtrl::SasVietato => {
+                                        s.push_chat(
+                                            "Windows does not allow remote Ctrl+Alt+Del.".into(),
+                                        );
+                                    }
+                                    ters_industry_screen::ScreenCtrl::SasNegato => {
+                                        s.push_chat(
+                                            "Ctrl+Alt+Del not sent."
+                                                .into(),
+                                        );
+                                    }
+                                    ters_industry_screen::ScreenCtrl::RiavvioOk => {
+                                        s.push_chat(
+                                            "Restart requested. Resume once, within 10 minutes.".into(),
+                                        );
+                                    }
+                                    ters_industry_screen::ScreenCtrl::RiavvioNegato => {
+                                        s.push_chat(
+                                            "Restart not performed.".into(),
+                                        );
+                                    }
+                                    ters_industry_screen::ScreenCtrl::InputDown => {
+                                        s.input_down = true;
+                                        s.push_chat(
+                                            "Mouse and keyboard are not available on this PC. View only.".into(),
+                                        );
                                     }
                                     _ => {}
                                 }
@@ -648,7 +621,11 @@ pub fn start_session(
         });
         let mut channel = channel;
         let reason = loop {
-            let reason = run_session(channel, None, &mut out_rx, ev_tx.clone(), flow.clone()).await;
+            let watch = presence
+                .clone()
+                .map(|id| Box::new(move || id.present()) as Box<dyn FnMut() -> bool + Send>);
+            let reason =
+                run_session(channel, watch, &mut out_rx, ev_tx.clone(), flow.clone()).await;
             if !reconnectable(&reason) {
                 break reason;
             }
@@ -658,6 +635,7 @@ pub fn start_session(
             lk.lost();
             if let Ok(mut s) = sh.lock() {
                 s.decoder.reset();
+                s.frame_ready = false;
                 s.reconnecting = true;
                 s.push_chat("Network lost: reconnecting to the same session…".into());
                 s.repaint();
@@ -678,6 +656,7 @@ pub fn start_session(
                     channel = ch;
                     let lost = lk.resync();
                     let session = sh.lock().ok().map(|s| s.session);
+                    let record = sh.lock().ok().map(|s| s.record_wanted).unwrap_or(false);
                     let out = resend.clone();
                     tokio::spawn(async move {
                         for m in held.into_iter().chain(lost) {
@@ -686,10 +665,11 @@ pub fn start_session(
                         if let Some(st) = session {
                             let _ = out
                                 .send(Outgoing::Ctrl(
-                                    irss_screen::ScreenCtrl::Session(st).to_bytes(),
+                                    ters_industry_screen::ScreenCtrl::Session(st).to_bytes(),
                                 ))
                                 .await;
                         }
+                        let _ = out.send(record_after_resume(record)).await;
                     });
                 }
                 Err(_) => {
@@ -735,7 +715,7 @@ pub async fn keep_log(
 ) {
     let Some(audit) = audit_key
         .and_then(|p| std::fs::read(p).ok())
-        .and_then(|b| irss_core_crypto::PublicKey::from_sec1(&b).ok())
+        .and_then(|b| ters_industry_core_crypto::PublicKey::from_sec1(&b).ok())
     else {
         return;
     };
@@ -748,7 +728,8 @@ pub async fn keep_log(
             continue;
         }
         if let Some(log) = rec.snapshot("interrupted: last copy saved during the session")
-            && irss_ui_common::save_log(&log, &id.key, &id.cert, Some(&audit), &dir).is_ok()
+            && ters_industry_ui_common::save_log(&log, &id.key, &id.cert, Some(&audit), &dir)
+                .is_ok()
         {
             saved = events;
         }
@@ -770,10 +751,9 @@ pub async fn finish_log(
         return msgs;
     };
     let audit = match audit_key {
-        Some(p) => match std::fs::read(p)
-            .map_err(|e| e.to_string())
-            .and_then(|b| irss_core_crypto::PublicKey::from_sec1(&b).map_err(|e| e.to_string()))
-        {
+        Some(p) => match std::fs::read(p).map_err(|e| e.to_string()).and_then(|b| {
+            ters_industry_core_crypto::PublicKey::from_sec1(&b).map_err(|e| e.to_string())
+        }) {
             Ok(k) => Some(k),
             Err(e) => {
                 msgs.push(format!("Invalid log key ({}: {e}).", p.display()));
@@ -783,25 +763,11 @@ pub async fn finish_log(
         None => None,
     };
     let dir = files_dir.join("registri-sessione");
-    match irss_ui_common::save_log(&log, &id.key, &id.cert, audit.as_ref(), &dir) {
+    match ters_industry_ui_common::save_log(&log, &id.key, &id.cert, audit.as_ref(), &dir) {
         Ok((p, msg)) => msgs.push(format!("{msg} ({})", p.display())),
         Err(e) => msgs.push(format!("Session log not saved: {e}")),
     }
-    if audit.is_none() {
-        return msgs;
-    }
-    let sent = async {
-        let mut api = client.api().await.map_err(|e| e.to_string())?;
-        let (token, _, _) = login(&mut api, &id.cert, &id.key, server_now(0)).await?;
-        Ok::<_, String>(send_pending_logs(&mut api, token, &dir).await)
-    }
-    .await;
-    match sent {
-        Ok(m) => msgs.extend(m),
-        Err(e) => msgs.push(format!(
-            "Log not delivered now ({e}): retrying at the next session."
-        )),
-    }
+    let _ = (client, audit);
     msgs
 }
 
@@ -829,18 +795,39 @@ fn verify_model_signature(dir: &Path) -> Result<(), String> {
     let sig_path = dir.join("PACCHETTO.sig");
     let bytes = std::fs::read(&manifesto).map_err(|e| e.to_string())?;
     let sig = std::fs::read(&sig_path).map_err(|_| "package signature missing".to_string())?;
-    let key = irss_core_crypto::PublicKey::from_sec1(
+    let key = ters_industry_core_crypto::PublicKey::from_sec1(
         &std::fs::read(&pub_path).map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
-    key.verify(irss_core_crypto::Domain::ModelPackage, &bytes, &sig)
-        .map_err(|_| "package signature not valid".to_string())
+    key.verify(
+        ters_industry_core_crypto::Domain::ModelPackage,
+        &bytes,
+        &sig,
+    )
+    .map_err(|_| "package signature not valid".to_string())
+}
+
+/// Dopo una ripresa lo stato REC va riallineato, anche se Record(false) si era perso.
+pub(crate) fn record_after_resume(wanted: bool) -> Outgoing {
+    Outgoing::Ctrl(ters_industry_screen::ScreenCtrl::Record(wanted).to_bytes())
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dopo_la_ripresa_rec_si_riallinea() {
+        assert_eq!(
+            record_after_resume(false),
+            Outgoing::Ctrl(ters_industry_screen::ScreenCtrl::Record(false).to_bytes())
+        );
+        assert_eq!(
+            record_after_resume(true),
+            Outgoing::Ctrl(ters_industry_screen::ScreenCtrl::Record(true).to_bytes())
+        );
+    }
 
     #[test]
     fn chiavetta_del_tecnico_trovata_solo_con_il_certificato() {
@@ -851,5 +838,61 @@ mod tests {
         std::fs::create_dir_all(b.path().join(SIM_DIR)).unwrap();
         let roots = vec![a.path().into(), b.path().into(), "/non/esiste".into()];
         assert_eq!(find_tech_keys(&roots), vec![a.path().to_path_buf()]);
+    }
+
+    #[test]
+    fn elenco_bloccati_si_aggiorna_e_il_vecchio_si_rifiuta() {
+        use ters_industry_core_crypto::{Signer, SoftKey};
+        use ters_industry_proto::{Env, TrustAnchor};
+        let dir = tempfile::tempdir().unwrap();
+        let ca = SoftKey::generate().unwrap();
+        let now = server_now(0);
+        let first = RevocationList::issue(Env::Dev, vec![], now - 60, now + 3600, &ca).unwrap();
+        let newer =
+            RevocationList::issue(Env::Dev, vec![[2; 16]], now - 10, now + 3600, &ca).unwrap();
+        let older = RevocationList::issue(Env::Dev, vec![], now - 120, now + 3600, &ca).unwrap();
+        let path = dir.path().join("revoche.crl");
+        std::fs::write(&path, first.to_bytes().unwrap()).unwrap();
+        let mut net = Net {
+            server: "127.0.0.1:1".into(),
+            cert_server: vec![],
+            proxy: None,
+            anchor: TrustAnchor::new(Env::Dev, &ca.public_key()),
+            next_anchor: None,
+            crl: first.into(),
+        };
+        std::fs::write(&path, newer.to_bytes().unwrap()).unwrap();
+        net.reload_crl(&path).unwrap();
+        assert_eq!(net.crl.peek().unwrap().revoked, vec![[2; 16]]);
+        std::fs::write(&path, older.to_bytes().unwrap()).unwrap();
+        assert!(net.reload_crl(&path).is_err());
+        assert_eq!(net.crl.peek().unwrap().revoked, vec![[2; 16]]);
+        let clone = net.clone();
+        let newer2 =
+            RevocationList::issue(Env::Dev, vec![[2; 16], [4; 16]], now, now + 3600, &ca).unwrap();
+        std::fs::write(&path, newer2.to_bytes().unwrap()).unwrap();
+        net.reload_crl(&path).unwrap();
+        assert_eq!(clone.crl.peek().unwrap().revoked, vec![[2; 16], [4; 16]]);
+        std::fs::write(&path, b"not a signed list").unwrap();
+        assert!(net.reload_crl(&path).is_err());
+        assert_eq!(net.crl.peek().unwrap().revoked, vec![[2; 16], [4; 16]]);
+        let other = SoftKey::generate().unwrap();
+        let forged = RevocationList::issue(Env::Dev, vec![], now + 5, now + 3600, &other).unwrap();
+        std::fs::write(&path, forged.to_bytes().unwrap()).unwrap();
+        assert!(net.reload_crl(&path).is_err());
+        assert_eq!(net.crl.peek().unwrap().revoked, vec![[2; 16], [4; 16]]);
+    }
+
+    #[test]
+    fn senza_cartella_modelli_il_traduttore_resta_spento() {
+        let dest = tempfile::tempdir().unwrap();
+        let missing = dest.path().join("modelli-traduzione-assenti");
+        let cfg = link_config(
+            "it",
+            Some(missing),
+            &Profile::VIEW_ONLY,
+            dest.path().to_path_buf(),
+        );
+        assert!(cfg.translator.is_none());
     }
 }

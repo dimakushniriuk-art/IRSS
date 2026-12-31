@@ -1,5 +1,5 @@
 ---
-description: Layout, riquadro e spaziature IRSS
+description: Layout, riquadro e spaziature TERS Industry
 alwaysApply: false
 globs:
   - crates/ui-*/**

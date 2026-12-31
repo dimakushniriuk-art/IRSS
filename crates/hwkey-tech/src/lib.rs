@@ -1,8 +1,8 @@
-//! IRSS - chiave del tecnico.
+//! TERS Industry - chiave del tecnico.
 //!
 //! Tutto il codice passa dall'interfaccia [`TechKey`]. Implementazioni:
 //! - `sim` (feature `sim-usb`): chiavetta USB normale, solo sviluppo.
-//! - `fido2` (da fare): YubiKey FIDO2 via webauthn.dll.
+//! - `fido2` (da fare): chiave PIV o FIDO2, senza marca.
 #![forbid(unsafe_code)]
 
 #[cfg(all(feature = "sim-usb", not(debug_assertions)))]
@@ -10,7 +10,7 @@ compile_error!(
     "La feature `sim-usb` è vietata nei rilasci: le chiavi simulate non danno nessuna protezione."
 );
 
-use irss_core_crypto::{CryptoError, PublicKey, Signer};
+use ters_industry_core_crypto::{CryptoError, PublicKey, Signer};
 
 pub mod fido2;
 
@@ -52,10 +52,10 @@ pub struct Fido2Key {
 }
 
 impl Fido2Key {
-    /// Apre la YubiKey FIDO2. Oggi restituisce sempre «hardware non disponibile».
+    /// Apre la chiave hardware del tecnico. Oggi rifiuta senza hardware.
     pub fn open() -> Result<Self, TechKeyError> {
         Err(TechKeyError::Unavailable(
-            "FIDO2: the real YubiKey is required; webauthn.dll comes later".into(),
+            "TERS Industry: serve la chiave hardware del tecnico. Senza chiave vera il programma non parte. / TERS Industry: the technician hardware key is required. Without a real key the program does not start.".into(),
         ))
     }
 }
@@ -91,6 +91,8 @@ mod tests {
 
     #[test]
     fn fido2_senza_hardware_rifiuta() {
-        assert!(Fido2Key::open().is_err());
+        let e = Fido2Key::open().err().unwrap().to_string();
+        assert!(e.contains("TERS Industry"), "{e}");
+        assert!(!e.to_lowercase().contains("yubikey"), "{e}");
     }
 }

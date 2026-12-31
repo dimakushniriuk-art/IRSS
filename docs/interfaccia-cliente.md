@@ -1,6 +1,8 @@
+> Nota 0C: documento storico. Dove compare **IRSS** è il nome in uso al momento dei fatti. Il prodotto si chiama TERS Industry.
+
 # Interfaccia del cliente
 
-Programma `irss-ui-client`: senza argomenti apre la finestra completa. I comandi `qr` e `attendi` restano per le prove automatiche e gli script.
+Programma `ters-industry-client`: senza argomenti apre la finestra completa. Il comando `collega` resta per le prove automatiche e gli script. I comandi `qr` e `attendi` rifiutano il vecchio codice.
 
 ## Da chi e per cosa
 
@@ -9,7 +11,7 @@ Il cliente è l'operatore davanti alla macchina: spesso non è un informatico, h
 1. **Dire in ogni momento chi è collegato e cosa può fare.** Nome e ruolo del tecnico vengono dal suo certificato IRSS verificato, non da un testo scritto a mano.
 2. **Chiedere il consenso due volte, per due cose diverse.** Prima «Accetta / Rifiuta» per far entrare il tecnico (vede lo schermo). Poi, a sessione aperta, un secondo consenso per **mouse e tastiera**: partono sempre bloccati.
 3. **Rendere facile togliere i permessi.** «Blocca mouse e tastiera» e «Termina» sono sempre in vista, grandi; togliere la chiave chiude tutto all'istante.
-4. **Pochi passi.** Chiave, PIN, dare il codice al tecnico. Indirizzi e file di fiducia sono in `irss-cliente.cfg`, preparato da chi installa.
+4. **Pochi passi.** Chiave, dare il codice al tecnico. Nessun PIN. Indirizzi e file di fiducia sono in `ters-industry-cliente.cfg`, preparato da chi installa.
 
 ## Schermate
 
@@ -35,18 +37,18 @@ Schermate vere (Linux, Xvfb, schermo di prova): cartella del progetto `irss/inte
 
 Nel terminale (`attendi --senza-finestra`): `/comando si`, `/comando no`; il tecnico in terminale: `/comando` per chiedere.
 
-## Configurazione `irss-cliente.cfg`
+## Configurazione `ters-industry-cliente.cfg`
 
 ```
 server = 203.0.113.10:4433
 cert-server = server.der
 # proxy = proxy.azienda:8080     # facoltativo: HTTP CONNECT, passa da TCP
 radice = radice.anchor
-revoche = revoche.crl
+revoche = revoche.crl           # riletto a programma aperto; una copia più vecchia si rifiuta
 # facoltative
 chiave-registri = registri.pub
 lingua = en                     # lingua iniziale della chat (una delle 15); la finestra è sempre in inglese
-cartella-file = C:\IRSS-ricevuti
+cartella-file = C:\TERS-Industry-ricevuti
 chiave = E:\
 schermo-finto = no
 senza-perdita = no

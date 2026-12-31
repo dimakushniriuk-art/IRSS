@@ -1,13 +1,12 @@
 //! Cronologia delle sessioni sul PC del tecnico: solo da leggere (per
 //! ricollegarsi serve sempre un codice nuovo del cliente). Una riga per
 //! sessione o richiesta, campi separati da tabulazioni, nel file
-//! `cronologia-sessioni.txt` della cartella dei file ricevuti.
+//! `cronologia-sessioni-…txt` della cartella dei file ricevuti. Ogni persona ha
+//! il suo file: con un'altra chiave non si vedono i clienti di un collega.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-
-/// Nome del file.
-pub const FILE_NAME: &str = "cronologia-sessioni.txt";
+use ters_industry_ui_common::lingua::{t, tm};
 
 /// Esito, per il colore del pallino.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,26 +96,29 @@ impl Entry {
     }
 }
 
-/// Percorso del file nella cartella indicata.
-pub fn path(dir: &Path) -> PathBuf {
-    dir.join(FILE_NAME)
+/// Percorso del file di questa persona nella cartella indicata. `who` è
+/// l'identificativo stabile del certificato, non il nome: due omonimi restano
+/// divisi e un rinnovo tiene la cronologia.
+pub fn path(dir: &Path, who: &str) -> PathBuf {
+    let id = ters_industry_core_crypto::hex(&ters_industry_core_crypto::sha256(who.as_bytes()));
+    dir.join(format!("cronologia-sessioni-{}.txt", &id[..16]))
 }
 
 /// Aggiunge una voce (errori ignorati: la cronologia è solo un aiuto).
-pub fn append(dir: &Path, e: &Entry) {
+pub fn append(dir: &Path, who: &str, e: &Entry) {
     let _ = std::fs::create_dir_all(dir);
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(path(dir))
+        .open(path(dir, who))
     {
         let _ = f.write_all(e.to_line().as_bytes());
     }
 }
 
 /// Ultime `n` voci, la più recente per prima; righe illeggibili saltate.
-pub fn recent(dir: &Path, n: usize) -> Vec<Entry> {
-    let text = std::fs::read_to_string(path(dir)).unwrap_or_default();
+pub fn recent(dir: &Path, who: &str, n: usize) -> Vec<Entry> {
+    let text = std::fs::read_to_string(path(dir, who)).unwrap_or_default();
     let mut v: Vec<Entry> = text.lines().filter_map(Entry::parse).collect();
     v.reverse();
     v.truncate(n);
@@ -127,18 +129,18 @@ pub fn recent(dir: &Path, n: usize) -> Vec<Entry> {
 pub fn ago(when: u64, now: u64) -> String {
     let s = now.saturating_sub(when);
     match s {
-        0..=59 => "just now".into(),
-        60..=3599 => format!("{} min ago", s / 60),
+        0..=59 => t("just now").into(),
+        60..=3599 => tm(&format!("{} min ago", s / 60)),
         3600..=86_399 => {
             let h = s / 3600;
             if h == 1 {
-                "1 hour ago".into()
+                t("1 hour ago").into()
             } else {
-                format!("{h} hours ago")
+                tm(&format!("{h} hours ago"))
             }
         }
         86_400..=172_799 => "yesterday".into(),
-        _ => format!("{} days ago", s / 86_400),
+        _ => tm(&format!("{} days ago", s / 86_400)),
     }
 }
 
@@ -162,21 +164,34 @@ mod tests {
     #[test]
     fn scrive_e_rilegge_le_ultime() {
         let d = tempfile::tempdir().unwrap();
-        append(d.path(), &e(1, "Uno", Outcome::Ok));
-        append(d.path(), &e(2, "Due", Outcome::Failed));
+        append(d.path(), "a", &e(1, "Uno", Outcome::Ok));
+        append(d.path(), "a", &e(2, "Due", Outcome::Failed));
         std::fs::OpenOptions::new()
             .append(true)
-            .open(path(d.path()))
+            .open(path(d.path(), "a"))
             .unwrap()
             .write_all(b"riga rotta\n")
             .unwrap();
-        append(d.path(), &e(3, "Tre", Outcome::Warning));
-        let r = recent(d.path(), 2);
+        append(d.path(), "a", &e(3, "Tre", Outcome::Warning));
+        let r = recent(d.path(), "a", 2);
         assert_eq!(r.len(), 2);
         assert_eq!(r[0].customer, "Tre");
         assert_eq!(r[0].result, "chiusa con ritorni");
         assert_eq!(r[1].outcome, Outcome::Failed);
-        assert!(recent(Path::new("/non/esiste"), 5).is_empty());
+        assert!(recent(Path::new("/non/esiste"), "a", 5).is_empty());
+        let saved = std::fs::read_to_string(path(d.path(), "a")).unwrap();
+        assert!(!saved.contains("K7M4"));
+        assert_eq!(saved.lines().next().unwrap().split('\t').count(), 7);
+    }
+
+    #[test]
+    fn ogni_chiave_vede_solo_la_sua_cronologia() {
+        let d = tempfile::tempdir().unwrap();
+        append(d.path(), "persona-1", &e(1, "Rossi", Outcome::Ok));
+        assert_eq!(recent(d.path(), "persona-1", 5).len(), 1);
+        assert!(recent(d.path(), "persona-2", 5).is_empty());
+        let nome = path(d.path(), "persona-1");
+        assert!(!nome.to_string_lossy().contains("persona"));
     }
 
     #[test]

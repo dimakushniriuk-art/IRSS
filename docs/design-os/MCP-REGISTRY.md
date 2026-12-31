@@ -1,3 +1,5 @@
+> Nota 0C: documento storico. Dove compare **IRSS** è il nome in uso al momento dei fatti. Il prodotto si chiama TERS Industry.
+
 # Registro MCP
 
 Versioni fissate il 24/12/2026. Config: `.cursor/mcp.json`. Ultima verifica: `doctor` dello stesso giorno, 70/70.

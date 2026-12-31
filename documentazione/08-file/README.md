@@ -1,6 +1,6 @@
 # Trasferimento file
 
-Se il cliente concede i file, tecnico e cliente possono scambiarsi file e cartelle nei due sensi. Ogni file viaggia a blocchi da 1 MiB, con SHA-256 calcolato durante il passaggio e ripresa se il trasferimento si interrompe.
+Se il cliente concede i file, tecnico e cliente possono scambiarsi file e cartelle nei due sensi. Ogni file viaggia a blocchi da 1 MiB, con SHA-256 calcolato durante il passaggio e ripresa se il trasferimento si interrompe. Il mittente legge un blocco alla volta: un disco lento non tiene tutto il file in memoria. La scelta del file o della cartella avviene fuori dal filo della finestra, così la finestra continua a disegnare.
 
 Dopo una caduta di rete il file riparte da dove era arrivato. In ricezione resta libero almeno il 5% del disco.
 
@@ -10,7 +10,9 @@ I nomi restano dentro la cartella di arrivo. I collegamenti simbolici si saltano
 
 Nella finestra: scelta del file o della cartella, coda, avanzamento, annulla, gestore a due colonne (questo PC e cartella di arrivo dell’altro capo). Sotto i 560 px le due colonne si impilano e il gestore si scorre. Si può anche trascinare un file nella finestra.
 
-Il permesso file si chiede all’inizio e il cliente lo conferma nella finestra «Accetta». Senza quel permesso i file non passano. Durante la sessione il tecnico può fermare i file nei due sensi dalla barra; il cliente vede «Files paused by the technician».
+Il permesso file si chiede all’inizio e il cliente lo conferma nella finestra «Accetta». Senza quel permesso i file non passano. Durante la sessione il tecnico può fermare i file nei due sensi dalla barra; il cliente vede «File in pausa dal tecnico» oppure «Files paused by the technician», secondo la lingua della finestra. Il gestore a due colonne usa la stessa lingua: «Questo PC» / «This PC», «Invia il selezionato» / «Send selected».
+
+Sulla tessera File il cliente legge se i file erano concessi all’inizio e se lo scambio è attivo, in pausa o revocato su questo PC. «Revoca i file» ferma i trasferimenti e il tecnico non può riaccenderli. Un file trascinato o un’immagine incollata parte solo dopo «Invia»; «Annulla» non manda nulla. Se la coda è piena, il testo resta e si può riprovare. La cartella di arrivo ha «Apri cartella». Un nome già presente arriva come «nome (1)».
 
 ## Schermate
 
@@ -38,59 +40,36 @@ In laboratorio il trascinamento e i dialoghi di Windows restano da provare sul P
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `1324cde7e34807091d1124c5b2e0c5dfda86569617ebd87b3142f3e4af495435`
+- Impronta dei sorgenti: `b6a933723b38280c5573443e92a3d024a64041b92a99fc037c14a0530e7b02e3`
 - Sorgenti: `crates/files`, `crates/ui-common`
-- Programmi: `irss-ui-client`, `irss-ui-tech`
+- Programmi: `ters-industry-client`, `ters-industry-technician`
 
-### Comandi di `irss-ui-client`
+### Comandi di `ters-industry-client`
 
 ```
-irss-ui-client: customer program
+ters-industry-client: customer program
 
 Commands:
   (none) | finestra [--config FILE]
       full window: insert the key, give support the short code, allow full or
       partial access. Without a valid key no window appears.
-      Settings in irss-cliente.cfg next to the program (or --config FILE).
-  qr --usb DIR --pin P [--server IP:PORT --cert-server FILE]
-      creates the support code signed by the key (with --server it uses the broker clock)
-  attendi --server IP:PORT --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE [--schermo-finto] [--senza-perdita] [--cartella-file DIR] [--senza-finestra] [--lingua CODE] [--chiave-registri FILE]
-      waits for requests, shows the «Accept» window and opens the encrypted session;
-      sends the screen and receives mouse and keyboard (only if the customer grants control);
-      removing the key closes everything at once. --schermo-finto: test image and input
-      only printed (automatic outside Windows). Screen: VP8 video while moving, sharp
-      as soon as it stops; --senza-perdita: always sharp (more bandwidth). Received files and file
-      log in --cartella-file (default: IRSS-ricevuti in the user's folder).
-      During the session a window opens with chat and «End»
-      (--senza-finestra: everything in the terminal). --lingua: customer's chat language
-      (default en): the technician translates their messages into it; safety texts arrive
-      in it when approved, otherwise in English.
-      --chiave-registri: public log key; the session log is signed, encrypted and
-      delivered to the broker (without it: readable copy only on this PC)
+      Settings in ters-industry-cliente.cfg next to the program (or --config FILE).
   collega --server IP:PORT --cert-server FILE --usb DIR --radice FILE --revoche FILE [--consenti completo|parziale] [--mouse] [--tastiera] [--file] [--si]
-      new connection with a one-time code and simulated keys, no PIN. Prints the
+      connection with a one-time code and simulated keys, no PIN. Prints the
       first part, waits for the technician, verifies the certificate alone, then
       opens the encrypted channel.
 ```
 
-### Comandi di `irss-ui-tech`
+### Comandi di `ters-industry-technician`
 
 ```
-irss-ui-tech: technician program (phase 0)
+ters-industry-technician: technician program (phase 0)
 
 Commands:
   (none) | finestra [--config FILE]
       full window: insert the key, enter the customer's short code, connect
       after the customer allows access. Without a valid key no window appears.
-      Settings in irss-tecnico.cfg next to the program (see docs/interfaccia-tecnico.md).
-  assisti --server IP:PORT --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE --codice CODE [--profilo vista|controllo|completo] [--senza-finestra] [--cartella-file DIR] [--lingua CODE] [--modelli DIR] [--chiave-registri FILE]
-      like the window, but all from the command line (automatic tests).
-      --senza-finestra: chat and files only in the terminal. Received files and file
-      log in --cartella-file (default: IRSS-ricevuti in the user's folder).
-      --lingua: technician's chat language (default it). --modelli: folder of the OPUS-MT
-      translation models (default: modelli-traduzione next to the program).
-      --chiave-registri: public log key; at the end of the session the log is signed,
-      encrypted and delivered to the broker (without it: readable copy only on this PC)
+      Settings in ters-industry-tecnico.cfg next to the program (see docs/interfaccia-tecnico.md).
   collega --server IP:PORT --cert-server FILE --usb DIR --radice FILE --revoche FILE --codice CODE
       new connection with the customer's one-time code and simulated keys, no PIN.
       Looks up the code, sends the signed request, waits for consent and opens

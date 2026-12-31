@@ -6,7 +6,7 @@ members = ["crates/*"]
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.97"
-license = "LicenseRef-IRSS-Proprietary"
+license = "LicenseRef-TERS-Industry-Proprietary"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -26,7 +26,7 @@ opt-level = 3
 [profile.dev.package.vp8-decoder]
 opt-level = 3
 
-[profile.dev.package.irss-screen]
+[profile.dev.package.ters-industry-screen]
 opt-level = 2
 
 [profile.release]
@@ -41,3 +41,6 @@ panic = "abort"
 inherits = "dev"
 opt-level = 2
 debug = false
+lto = true
+codegen-units = 1
+strip = true

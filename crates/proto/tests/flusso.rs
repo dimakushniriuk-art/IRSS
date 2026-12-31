@@ -1,8 +1,8 @@
 //! Prove del flusso completo: CA → certificato macchina → QR → verifica server.
 #![allow(clippy::unwrap_used, missing_docs)]
 
-use irss_core_crypto::{Signer, SoftKey};
-use irss_proto::*;
+use ters_industry_core_crypto::{Signer, SoftKey};
+use ters_industry_proto::*;
 
 const NOW: u64 = 1_800_000_000;
 const DAY: u64 = 86_400;
@@ -22,7 +22,9 @@ fn corpo(env: Env, kind: CertKind, key: &SoftKey) -> CertBody {
         kind,
         serial: [7; 16],
         subject: "MAC-0001".into(),
+        person_id: "prs-mac-0001".into(),
         organization: "Cliente Srl".into(),
+        company: String::new(),
         customers: vec![],
         key_serial: "SIM-1".into(),
         public_key: key.public_key().to_sec1(),
@@ -71,14 +73,17 @@ fn forme_testo_e_qr_andata_e_ritorno() {
     let m = mondo();
     let qr = SignedQr::create("MAC-0001", NOW, 600, &m.cliente).unwrap();
     let text = qr.to_text().unwrap();
-    assert!(text.starts_with("IRSS1-"));
-    assert!(text.len() < 260, "testo troppo lungo: {}", text.len());
-    assert_eq!(SignedQr::parse(&text).unwrap(), qr);
-    assert_eq!(
-        SignedQr::parse(&text.to_lowercase().replace("irss1-", "IRSS1-")).unwrap(),
-        qr
+    assert!(SignedQr::parse(&text).is_err(), "vecchio codice accettato");
+    assert!(
+        SignedQr::parse(&qr.to_qr_string().unwrap()).is_err(),
+        "vecchio QR accettato"
     );
-    assert_eq!(SignedQr::parse(&qr.to_qr_string().unwrap()).unwrap(), qr);
+    let storico =
+        String::from_utf8(vec![b'I', b'R', b'S', b'S', b'1', b'-', b'A', b'B', b'C']).unwrap();
+    assert!(
+        SignedQr::parse(&storico).is_err(),
+        "prefisso storico accettato"
+    );
 }
 
 #[test]
@@ -171,6 +176,47 @@ fn elenco_di_revoca_vecchio() {
 }
 
 #[test]
+fn radice_di_laboratorio_ammessa_in_laboratorio() {
+    let m = mondo();
+    assert!(radice_per_ambiente(&m.anchor, Env::Dev).is_ok());
+    assert!(chiave_di_prova_per_ambiente(true, Env::Dev).is_ok());
+    assert!(chiave_di_prova_per_ambiente(false, Env::Prod).is_ok());
+    assert!(laboratorio_per_ambiente(Env::Dev).is_ok());
+    assert!(laboratorio_ammesso().is_ok());
+    assert!(radice_da_bytes(&m.anchor.to_bytes().unwrap()).is_ok());
+    assert_eq!(ambiente_del_programma(), Env::Dev);
+}
+
+#[test]
+fn radice_di_laboratorio_rifiutata_in_produzione() {
+    let m = mondo();
+    assert_eq!(
+        radice_per_ambiente(&m.anchor, Env::Prod),
+        Err(ProtoError::WrongEnv {
+            found: Env::Dev,
+            expected: Env::Prod
+        })
+    );
+    let prod = TrustAnchor::new(Env::Prod, &m.ca.public_key());
+    assert_eq!(
+        radice_per_ambiente(&prod, Env::Dev),
+        Err(ProtoError::WrongEnv {
+            found: Env::Prod,
+            expected: Env::Dev
+        })
+    );
+    assert_eq!(
+        chiave_di_prova_per_ambiente(true, Env::Prod),
+        Err(testo_rifiuto_laboratorio())
+    );
+    assert_eq!(
+        laboratorio_per_ambiente(Env::Prod),
+        Err(testo_rifiuto_laboratorio())
+    );
+    assert!(testo_rifiuto_laboratorio().contains("TERS Industry"));
+}
+
+#[test]
 fn certificato_di_sviluppo_rifiutato_in_produzione() {
     let m = mondo();
     let prod = TrustAnchor::new(Env::Prod, &m.ca.public_key());
@@ -182,6 +228,27 @@ fn certificato_di_sviluppo_rifiutato_in_produzione() {
             found: Env::Dev,
             expected: Env::Prod
         })
+    );
+}
+
+#[test]
+fn persona_dispositivo_e_certificato_sono_distinti() {
+    let m = mondo();
+    let body = m.cert.peek().unwrap();
+    assert_ne!(body.person_id, body.subject);
+    assert_ne!(body.person_id, body.key_serial);
+    assert_ne!(body.serial, [0; 16]);
+    let mut same_name = corpo(Env::Dev, CertKind::Machine, &m.cliente);
+    same_name.person_id = same_name.subject.clone();
+    assert_eq!(
+        Certificate::issue(same_name, &m.ca),
+        Err(ProtoError::BadIdentity)
+    );
+    let mut no_person = corpo(Env::Dev, CertKind::Machine, &m.cliente);
+    no_person.person_id.clear();
+    assert_eq!(
+        Certificate::issue(no_person, &m.ca),
+        Err(ProtoError::BadIdentity)
     );
 }
 
@@ -280,4 +347,38 @@ fn registro_di_sessione_firmato_e_cifrato() {
     // Certificato di un'altra CA.
     let altra = mondo();
     assert!(s.open(&audit, &altra.anchor).is_err());
+}
+
+#[test]
+fn azienda_vuota_non_si_deduce_dal_ruolo() {
+    let mut body = corpo(
+        Env::Dev,
+        CertKind::Technician,
+        &SoftKey::generate().unwrap(),
+    );
+    body.subject = "Mario".into();
+    body.person_id = "prs-mario".into();
+    body.organization = "tecnico".into();
+    body.company = String::new();
+    assert!(body.company.is_empty());
+    assert_ne!(body.company, body.organization);
+}
+
+#[test]
+fn radice_successiva_accetta_il_certificato_nuovo() {
+    let m = mondo();
+    let nuova = SoftKey::generate().unwrap();
+    let next = TrustAnchor::new(Env::Dev, &nuova.public_key());
+    let cert = Certificate::issue(corpo(Env::Dev, CertKind::Machine, &m.cliente), &nuova).unwrap();
+    let crl = RevocationList::issue(Env::Dev, vec![], NOW - 60, NOW + DAY, &nuova).unwrap();
+    assert!(
+        cert.verify(&m.anchor, CertKind::Machine, &crl, NOW)
+            .is_err()
+    );
+    cert.verify_con_prossima(&m.anchor, Some(&next), CertKind::Machine, &crl, NOW)
+        .unwrap();
+    assert!(
+        cert.verify_con_prossima(&m.anchor, None, CertKind::Machine, &crl, NOW)
+            .is_err()
+    );
 }

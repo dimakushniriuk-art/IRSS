@@ -30,7 +30,7 @@ pub(crate) const KIND_PHONE: u8 = b'T';
 /// Lunghezza del tunnel hello: sessione, login, invito.
 pub(crate) const PHONE_LEN: usize = 48;
 /// Validità di un invito non ancora usato.
-pub const DURATA_INVITO: Duration = Duration::from_secs(300);
+pub const DURATA_INVITO: Duration = Duration::from_secs(120);
 /// Attesa massima della risposta del tecnico a un'offerta.
 pub const ATTESA_RISPOSTA: Duration = Duration::from_secs(15);
 /// Messaggio massimo nel tunnel.
@@ -181,6 +181,14 @@ impl PhoneHub {
     /// Indirizzo media dichiarato ai telefoni.
     pub fn indirizzo_media(&self) -> SocketAddr {
         self.pubblico
+    }
+
+    /// Solo prove: porta la scadenza dell'invito nel passato.
+    #[doc(hidden)]
+    pub fn scadi_invito_per_prova(&self, id: [u8; 16]) {
+        if let Some(v) = self.stato().voci.get_mut(&id) {
+            v.scade = Instant::now() - Duration::from_secs(1);
+        }
     }
 
     /// Indirizzo pubblico della pagina del telefono (`https://host`), mandato

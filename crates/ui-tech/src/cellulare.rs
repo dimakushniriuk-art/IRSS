@@ -3,12 +3,13 @@
 //! del tecnico.
 
 use std::sync::Arc;
+use ters_industry_ui_common::lingua::{t, tm};
 
 use eframe::egui;
-use irss_phone::tecnico::{self, Cellulare, Notizia};
-use irss_transport::RelayClient;
-use irss_ui_common::art::{self, Icon};
-use irss_ui_common::{ChatAction, ChatLog, theme};
+use ters_industry_phone::tecnico::{self, Cellulare, Notizia};
+use ters_industry_transport::RelayClient;
+use ters_industry_ui_common::art::{self, Icon};
+use ters_industry_ui_common::{ChatAction, ChatLog, theme};
 use tokio::sync::oneshot;
 
 use crate::audio::Audio;
@@ -48,6 +49,7 @@ pub struct PhonePanel {
     audio: Option<Audio>,
     asks: u32,
     stops: u32,
+    revokes: u32,
     /// Finestra del video aperta.
     pub open: bool,
     /// Ultimo avviso da mostrare.
@@ -95,7 +97,8 @@ impl PhonePanel {
             return vec![ChatAction::PhoneState(true)];
         }
         if let Some(u) = &self.url {
-            let life = std::time::Duration::from_secs(irss_phone::invito::DURATA_SECONDI - 30);
+            let life =
+                std::time::Duration::from_secs(ters_industry_phone::invito::DURATA_SECONDI - 30);
             if self.url_since.is_some_and(|t| t.elapsed() < life) {
                 return vec![ChatAction::PhoneInvite(u.clone())];
             }
@@ -106,7 +109,7 @@ impl PhonePanel {
             return Vec::new();
         }
         let Some(l) = self.link.clone() else {
-            self.note = Some("The phone is not available with this broker.".into());
+            self.note = Some(t("The phone is not available with this broker.").into());
             return Vec::new();
         };
         let (tx, rx) = oneshot::channel();
@@ -161,28 +164,35 @@ impl PhonePanel {
         if st.stops > self.stops {
             self.stops = st.stops;
             self.reset();
-            self.note = Some("The customer disconnected the phone.".into());
+            self.note = Some(t("The customer disconnected the phone.").into());
+        }
+        if st.revokes > self.revokes {
+            // Chiude il tunnel: il centralino dimentica l'invito e il QR vecchio è rifiutato.
+            self.revokes = st.revokes;
+            self.reset();
+            self.note = Some(t("The customer revoked the phone code.").into());
         }
         if let Some(rx) = &mut self.starting {
             match rx.try_recv() {
                 Ok(Ok(c)) => {
                     self.starting = None;
                     match c.indirizzo() {
-                        Some(u) if irss_chat::valid_phone_url(&u) => {
+                        Some(u) if ters_industry_chat::valid_phone_url(&u) => {
                             out.push(ChatAction::PhoneInvite(u.clone()));
                             self.url = Some(u);
                             self.url_since = Some(std::time::Instant::now());
                             self.cell = Some(c);
                         }
                         _ => {
-                            self.note =
-                                Some("The broker has no HTTPS address for the phone page.".into());
+                            self.note = Some(
+                                t("The broker has no HTTPS address for the phone page.").into(),
+                            );
                         }
                     }
                 }
                 Ok(Err(e)) => {
                     self.starting = None;
-                    self.note = Some(format!("Phone not available: {e}"));
+                    self.note = Some(tm(&format!("Phone not available: {e}")));
                 }
                 Err(oneshot::error::TryRecvError::Empty) => {
                     ctx.request_repaint_after(std::time::Duration::from_millis(100));
@@ -204,9 +214,6 @@ impl PhonePanel {
                             self.open = true;
                             self.url = None;
                             let a = Audio::apri(c.microfono.clone());
-                            if let Some(w) = a.avvisi.first() {
-                                self.note = Some(w.clone());
-                            }
                             self.audio = Some(a);
                             out.push(ChatAction::PhoneState(true));
                         }
@@ -238,7 +245,7 @@ impl PhonePanel {
         }
         if let Some(m) = closed {
             self.reset();
-            self.note = Some(format!("Phone: {m}."));
+            self.note = Some(tm(&format!("Phone: {m}.")));
             out.push(ChatAction::PhoneState(false));
         }
         out
@@ -272,7 +279,7 @@ impl PhonePanel {
         };
         let min_w = 240.0_f32.min(phone_area.width());
         let min_h = 180.0_f32.min(phone_area.height());
-        let mut window = egui::Window::new("Customer's phone")
+        let mut window = egui::Window::new(t("Customer's phone"))
             .id(egui::Id::unique("finestra-cellulare"))
             .open(&mut open)
             .resizable(true)
@@ -303,11 +310,11 @@ impl PhonePanel {
         window.show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
                 let (txt, col) = if self.connected {
-                    ("Live video and audio", theme::OK())
+                    (t("Live video and audio"), theme::OK())
                 } else if self.pending() {
-                    ("The customer must scan the QR", theme::MUTED())
+                    (t("The customer must scan the QR"), theme::MUTED())
                 } else {
-                    ("Not connected", theme::MUTED())
+                    (t("Not connected"), theme::MUTED())
                 };
                 ui.label(egui::RichText::new(txt).color(col));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -315,7 +322,7 @@ impl PhonePanel {
                         if ui
                             .add(
                                 egui::Button::new(
-                                    irss_ui_common::bold("Disconnect", 13.0)
+                                    ters_industry_ui_common::bold(t("Disconnect"), 13.0)
                                         .color(theme::DANGER_TEXT()),
                                 )
                                 .fill(theme::DANGER_SOFT()),
@@ -325,7 +332,7 @@ impl PhonePanel {
                             out.extend(self.stop());
                         }
                     } else if ui
-                        .add(theme::primary("Show the QR to the customer", 13.0))
+                        .add(theme::primary(t("Show the QR to the customer"), 13.0))
                         .clicked()
                     {
                         out.extend(self.start());
@@ -336,10 +343,10 @@ impl PhonePanel {
                             (
                                 theme::DANGER_SOFT(),
                                 theme::DANGER_TEXT(),
-                                "Turn the microphone back on",
+                                t("Turn the microphone back on"),
                             )
                         } else {
-                            (theme::OK_SOFT(), theme::OK(), "Turn the microphone off")
+                            (theme::OK_SOFT(), theme::OK(), t("Turn the microphone off"))
                         };
                         if art::icon_button(ui, Icon::Mic, fill, fg, tip).clicked() {
                             a.imposta_muto(!muto);
@@ -347,6 +354,14 @@ impl PhonePanel {
                     }
                 });
             });
+            if let Some(a) = &self.audio {
+                let (testo, colore) = stato_audio(a.microfono, a.muto(), &a.avvisi);
+                ui.label(egui::RichText::new(testo).small().color(if colore {
+                    theme::DANGER_TEXT()
+                } else {
+                    theme::MUTED()
+                }));
+            }
             if let Some(n) = &self.note {
                 ui.label(egui::RichText::new(n).small().color(theme::MUTED()));
             }
@@ -372,5 +387,50 @@ impl PhonePanel {
             self.open = false;
         }
         out
+    }
+}
+
+/// Che cosa sente il cliente e che cosa manca, in parole. Vero se c'è un guasto.
+fn stato_audio(microfono: bool, muto: bool, avvisi: &[String]) -> (String, bool) {
+    let voce = match (microfono, muto) {
+        (true, false) => t("Microphone on: the customer hears you"),
+        (true, true) => t("Microphone off: the customer does not hear you"),
+        (false, _) => t("The customer cannot hear you"),
+    };
+    if avvisi.is_empty() {
+        (voce.into(), false)
+    } else {
+        (
+            format!(
+                "{voce} · {}",
+                avvisi.iter().map(|a| tm(a)).collect::<Vec<_>>().join(" · ")
+            ),
+            true,
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn stato_audio_dice_chi_sente_e_tutti_i_guasti() {
+        assert_eq!(
+            super::stato_audio(true, false, &[]),
+            ("Microphone on: the customer hears you".into(), false)
+        );
+        assert!(
+            super::stato_audio(true, true, &[])
+                .0
+                .contains("does not hear")
+        );
+        let guasti = [
+            "No microphone on this PC.".to_string(),
+            "No speaker on this PC.".to_string(),
+        ];
+        let (t, guasto) = super::stato_audio(false, false, &guasti);
+        assert!(
+            guasto && t.contains("cannot hear") && t.contains("No speaker"),
+            "{t}"
+        );
     }
 }

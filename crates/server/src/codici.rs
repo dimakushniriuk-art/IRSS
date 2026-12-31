@@ -4,8 +4,8 @@
 
 use crate::assoc::AssocBook;
 use crate::{Broker, BrokerError, Id};
-use irss_core_crypto::PublicKey;
-use irss_proto::{CertBody, CertKind, CodePart, ConnectClaim, ConnectRole, SecretCode};
+use ters_industry_core_crypto::PublicKey;
+use ters_industry_proto::{CertBody, CertKind, CodePart, ConnectClaim, ConnectRole, SecretCode};
 
 /// Tentativi errati ammessi nella finestra.
 pub const MAX_CODE_FAILURES: u32 = 5;
@@ -25,8 +25,8 @@ pub(crate) struct Attempt {
 /// Sfida del nuovo collegamento.
 #[derive(Debug, Clone)]
 pub(crate) struct ConnectNonce {
-    token: Id,
-    expires: u64,
+    pub(crate) token: Id,
+    pub(crate) expires: u64,
 }
 
 impl Broker {
@@ -41,12 +41,12 @@ impl Broker {
         self.expire_connect(now);
         self.login_cert(token, now)?;
         let mut nonce = [0u8; 32];
-        irss_core_crypto::random_bytes(&mut nonce)?;
+        ters_industry_core_crypto::random_bytes(&mut nonce)?;
         self.connect_nonces.insert(
             nonce,
             ConnectNonce {
                 token: *token,
-                expires: now + irss_proto::connect::CHALLENGE_SECS,
+                expires: now + ters_industry_proto::connect::CHALLENGE_SECS,
             },
         );
         Ok(nonce)
@@ -101,7 +101,7 @@ impl Broker {
                 self.record(now, format!("codice registrato: {}", body.subject));
                 Ok(now + self.codes.policy().ttl_secs)
             }
-            Err(irss_proto::ConnectError::Duplicate) => {
+            Err(ters_industry_proto::ConnectError::Duplicate) => {
                 self.fail(now, "registrazione codice", BrokerError::CodeDuplicate)
             }
             Err(_) => self.fail(now, "registrazione codice", BrokerError::InvalidCode),
@@ -119,7 +119,8 @@ impl Broker {
         hw_sig: &[u8],
         install_sig: &[u8],
         now: u64,
-    ) -> Result<(String, String), BrokerError> {
+    ) -> Result<(String, String, u64, bool), BrokerError> {
+        self.expire(now);
         self.codes.release_stale(now);
         let tech = match self.tech(token, now) {
             Ok(t) => t,
@@ -164,7 +165,7 @@ impl Broker {
         if self.blocked(&machine.subject) {
             return Err(self.tech_fail(now, &tech, "bloccato"));
         }
-        if !self.assoc.allowed(&tech.subject, &machine.organization) {
+        if !self.tecnico_ammesso(&tech, &machine.organization) {
             return Err(self.tech_fail(now, &tech, "non autorizzato"));
         }
         if self
@@ -179,7 +180,9 @@ impl Broker {
             now,
             format!("codice prenotato: {} per {}", tech.subject, machine.subject),
         );
-        Ok((machine.organization, machine.subject))
+        let expires = self.codes.get(&first).map(|r| r.expires_at).unwrap_or(now);
+        let colleague = self.live_connect_room(&machine.subject, now).is_some();
+        Ok((machine.organization, machine.subject, expires, colleague))
     }
 
     pub(crate) fn tech_fail(&mut self, now: u64, tech: &CertBody, why: &str) -> BrokerError {
@@ -392,7 +395,7 @@ impl Broker {
             .or_else(|_| self.who(token, CertKind::Technician, now))
     }
 
-    fn expire_connect(&mut self, now: u64) {
+    pub(crate) fn expire_connect(&mut self, now: u64) {
         self.connect_nonces.retain(|_, n| n.expires >= now);
         self.codes.expire_due(now);
         self.code_owners.retain(|first, _| {
@@ -431,7 +434,7 @@ impl Broker {
         self.codes.get(first)?;
         self.code_owners
             .get(first.as_normalized())
-            .and_then(|subject| self.machines.get(subject).and_then(|c| c.peek().ok()))
+            .and_then(|subject| self.macchina_cert(subject).and_then(|c| c.peek().ok()))
     }
 
     fn owns_code(&self, first: &CodePart, machine: &str) -> bool {
@@ -493,13 +496,10 @@ impl Broker {
         if challenge.token != *token || challenge.expires < now {
             return Err(BrokerError::BadChallenge);
         }
-        let role_name = match role {
-            ConnectRole::Customer => "macchina",
-            ConnectRole::Technician => "tecnico",
-        };
+        let (role_name, assoc_subject) = crate::pc::ruolo(role, body);
         let Some(assoc) = self
             .assoc
-            .find(role_name, &body.subject, &body.key_serial, install_id)
+            .find(role_name, assoc_subject, &body.key_serial, install_id)
         else {
             return Err(BrokerError::NotAssociated);
         };
@@ -516,7 +516,7 @@ impl Broker {
         let hw = PublicKey::from_sec1(&body.public_key).map_err(|_| BrokerError::InvalidCode)?;
         let hw_ok = claim.verify(&hw, hw_sig).is_ok()
             || (message == "ConsentResponse"
-                && self.live_connect_room(&body.subject).is_some()
+                && self.live_connect_room(&body.subject, now).is_some()
                 && claim.verify_presence(&hw, hw_sig).is_ok());
         if !hw_ok {
             return Err(BrokerError::InvalidCode);

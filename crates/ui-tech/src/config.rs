@@ -1,4 +1,4 @@
-//! Configurazione del programma del tecnico: file `irss-tecnico.cfg` accanto
+//! Configurazione del programma del tecnico: file `ters-industry-tecnico.cfg` accanto
 //! al programma, preparato da chi installa. Il tecnico non deve scrivere
 //! percorsi né indirizzi: inserisce la chiave, il PIN e il codice del cliente.
 //!
@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 
 /// Nome del file di configurazione.
-pub const FILE_NAME: &str = "irss-tecnico.cfg";
+pub const FILE_NAME: &str = "ters-industry-tecnico.cfg";
 
 /// Impostazioni del programma del tecnico.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,7 +17,7 @@ pub struct Config {
     pub server: String,
     /// Certificato del centralino (fissato).
     pub cert_server: PathBuf,
-    /// Radice di fiducia IRSS.
+    /// Radice di fiducia TERS Industry.
     pub radice: PathBuf,
     /// Elenco di revoca.
     pub revoche: PathBuf,
@@ -37,6 +37,10 @@ pub struct Config {
     pub chiave: Option<PathBuf>,
     /// Proxy HTTP CONNECT in uscita (`host:porta`).
     pub proxy: Option<String>,
+    /// Secondi per riprendere la sessione dopo una caduta di rete.
+    pub resume_secs: u64,
+    /// Scorciatoia locale che rilascia mouse e tastiera. Predefinita: ctrl+shift+f9.
+    pub rilascia: String,
 }
 
 impl Config {
@@ -52,7 +56,7 @@ impl Config {
     pub fn load(path: &Path) -> Result<Self, String> {
         let text = std::fs::read_to_string(path).map_err(|e| {
             format!(
-                "Configuration {} not found ({e}). Ask whoever installed TERS to prepare it.",
+                "Configuration {} not found ({e}). Ask whoever installed TERS Industry to prepare it.",
                 path.display()
             )
         })?;
@@ -75,7 +79,7 @@ impl Config {
                 .split_once('=')
                 .ok_or_else(|| format!("line {}: missing «=»", n + 1))?;
             let (k, v) = (k.trim().to_lowercase(), v.trim().to_string());
-            const KEYS: [&str; 12] = [
+            const KEYS: [&str; 14] = [
                 "server",
                 "cert-server",
                 "radice",
@@ -88,6 +92,8 @@ impl Config {
                 "cartella-rapporti",
                 "chiave",
                 "proxy",
+                "resume-secs",
+                "rilascia",
             ];
             if !KEYS.contains(&k.as_str()) {
                 return Err(format!("line {}: unknown key «{k}»", n + 1));
@@ -107,10 +113,10 @@ impl Config {
         };
         let need = |k: &str| get.get(k).ok_or_else(|| format!("missing «{k} = ...»"));
         let lingua = get.get("lingua").cloned().unwrap_or_else(|| "it".into());
-        if !irss_translate::is_supported(&lingua) {
+        if !ters_industry_translate::is_supported(&lingua) {
             return Err(format!(
                 "unsupported chat language: {lingua} ({})",
-                irss_translate::LANGS.join(", ")
+                ters_industry_translate::LANGS.join(", ")
             ));
         }
         let lingua_ui = get.get("lingua-ui").cloned().unwrap_or_else(|| "en".into());
@@ -130,10 +136,25 @@ impl Config {
             cartella_rapporti: get.get("cartella-rapporti").map(path),
             chiave: get.get("chiave").map(path),
             proxy: get.get("proxy").cloned(),
+            resume_secs: match get.get("resume-secs") {
+                None => 120,
+                Some(v) => v
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|n| (30..=600).contains(n))
+                    .ok_or_else(|| "«resume-secs»: write 30 to 600".to_string())?,
+            },
+            rilascia: match get.get("rilascia") {
+                None => "ctrl+shift+f9".into(),
+                Some(v) => {
+                    scorciatoia(v)?;
+                    v.to_ascii_lowercase()
+                }
+            },
         })
     }
 
-    /// Cartella dei file ricevuti (predefinita: `IRSS-ricevuti` nella
+    /// Cartella dei file ricevuti (predefinita: `TERS-Industry-ricevuti` nella
     /// cartella dell'utente).
     pub fn files_dir(&self) -> PathBuf {
         self.cartella_file.clone().unwrap_or_else(default_files_dir)
@@ -143,16 +164,60 @@ impl Config {
     pub fn reports_dir(&self) -> PathBuf {
         self.cartella_rapporti
             .clone()
-            .unwrap_or_else(irss_ui_common::report::documents_folder)
+            .unwrap_or_else(ters_industry_ui_common::report::documents_folder)
     }
 }
 
-/// `IRSS-ricevuti` nella cartella dell'utente.
+/// Scorciatoia `ctrl+shift+f9`: ctrl, shift, alt e nome del tasto.
+pub fn scorciatoia(text: &str) -> Result<(bool, bool, bool, String), String> {
+    let mut ctrl = false;
+    let mut shift = false;
+    let mut alt = false;
+    let mut key = None;
+    for part in text.split('+') {
+        let p = part.trim().to_ascii_lowercase();
+        if p.is_empty() {
+            return Err("«rilascia»: write a shortcut such as ctrl+shift+f9".into());
+        }
+        match p.as_str() {
+            "ctrl" | "control" => ctrl = true,
+            "shift" => shift = true,
+            "alt" => alt = true,
+            other => {
+                if key.is_some() {
+                    return Err("«rilascia»: one key only".into());
+                }
+                if !tasto_noto(other) {
+                    return Err(format!("«rilascia»: unknown key «{other}»"));
+                }
+                key = Some(if other == "esc" {
+                    "escape".into()
+                } else {
+                    other.to_string()
+                });
+            }
+        }
+    }
+    let key = key.ok_or_else(|| "«rilascia»: missing key".to_string())?;
+    if !ctrl && !alt && !shift {
+        return Err("«rilascia»: add ctrl, shift or alt".into());
+    }
+    Ok((ctrl, shift, alt, key))
+}
+
+fn tasto_noto(name: &str) -> bool {
+    matches!(
+        name,
+        "escape" | "esc" | "backspace" | "pause" | "f8" | "f9" | "f10"
+    ) || (name.len() == 1 && name.chars().all(|c| c.is_ascii_alphabetic()))
+}
+
+/// `TERS-Industry-ricevuti` nella cartella dell'utente.
 pub fn default_files_dir() -> PathBuf {
     let home = std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
         .unwrap_or_else(|| ".".into());
-    PathBuf::from(home).join("IRSS-ricevuti")
+    PathBuf::from(home).join("TERS-Industry-ricevuti")
 }
 
 #[cfg(test)]
@@ -164,13 +229,19 @@ mod tests {
 
     #[test]
     fn minimo_con_percorsi_relativi() {
-        let c = Config::parse(BASE, Path::new("/opt/irss")).unwrap();
+        let c = Config::parse(BASE, Path::new("/opt/ters-industry")).unwrap();
         assert_eq!(c.server, "127.0.0.1:4433");
-        assert_eq!(c.cert_server, Path::new("/opt/irss/server.der"));
-        assert_eq!(c.radice, Path::new("/opt/irss/ca/radice.anchor"));
+        assert_eq!(c.cert_server, Path::new("/opt/ters-industry/server.der"));
+        assert_eq!(c.radice, Path::new("/opt/ters-industry/ca/radice.anchor"));
         assert_eq!(c.lingua, "it");
         assert_eq!(c.lingua_ui, "en");
         assert_eq!(c.chiave, None);
+        assert_eq!(c.resume_secs, 120);
+        assert_eq!(c.rilascia, "ctrl+shift+f9");
+        let custom =
+            Config::parse(&format!("{BASE}rilascia = Ctrl+Alt+F10\n"), Path::new("/b")).unwrap();
+        assert_eq!(custom.rilascia, "ctrl+alt+f10");
+        assert!(scorciatoia("escape").is_err());
     }
 
     #[test]

@@ -75,6 +75,37 @@ pub enum ScreenCtrl {
     Session(SessionWant),
     /// La macchina conferma lo stato applicato.
     SessionState(SessionWant),
+    /// Il tecnico chiede di mostrare (`true`) o togliere (`false`) REC.
+    Record(bool),
+    /// Il PC del cliente conferma che REC è visibile.
+    RecordShown,
+    /// Il tecnico chiede Ctrl+Alt+Canc. Solo dopo consenso completo.
+    Sas,
+    /// Ctrl+Alt+Canc eseguito.
+    SasOk,
+    /// Ctrl+Alt+Canc negato: consenso, servizio o politica.
+    SasNegato,
+    /// La politica di Windows vieta Ctrl+Alt+Canc da un servizio.
+    SasVietato,
+    /// Il tecnico chiede il riavvio. Solo dopo consenso completo.
+    Riavvio,
+    /// Riavvio accettato: biglietto scritto.
+    RiavvioOk,
+    /// Riavvio negato.
+    RiavvioNegato,
+    /// Sessione del tecnico che sta usando mouse o tastiera, se qualcuno
+    /// (macchina → tecnici).
+    Actor(Option<[u8; 16]>),
+    /// Mouse e tastiera non disponibili su questo PC. La sessione resta in visione.
+    InputDown,
+}
+
+/// Senza conferma di REC per questo tempo la registrazione si ferma.
+pub const RECORD_LOST_MS: u64 = 2_000;
+
+/// Vero se l'ultima conferma di REC è ancora valida.
+pub fn record_confirm_alive(last_ms: Option<u64>, now_ms: u64) -> bool {
+    last_ms.is_some_and(|at| now_ms.saturating_sub(at) <= RECORD_LOST_MS)
 }
 
 impl ScreenCtrl {
@@ -142,5 +173,28 @@ mod tests {
         );
         assert!(SessionWant::start(true).files);
         assert!(SessionWant::default().video);
+        let rec = ScreenCtrl::Record(true).to_bytes();
+        assert_eq!(ScreenCtrl::from_bytes(&rec), Some(ScreenCtrl::Record(true)));
+        let shown = ScreenCtrl::RecordShown.to_bytes();
+        assert_eq!(
+            ScreenCtrl::from_bytes(&shown),
+            Some(ScreenCtrl::RecordShown)
+        );
+        let sas = ScreenCtrl::Sas.to_bytes();
+        assert_eq!(ScreenCtrl::from_bytes(&sas), Some(ScreenCtrl::Sas));
+        let vietato = ScreenCtrl::SasVietato.to_bytes();
+        assert_eq!(
+            ScreenCtrl::from_bytes(&vietato),
+            Some(ScreenCtrl::SasVietato)
+        );
+        let down = ScreenCtrl::InputDown.to_bytes();
+        assert_eq!(ScreenCtrl::from_bytes(&down), Some(ScreenCtrl::InputDown));
+    }
+
+    #[test]
+    fn conferma_rec_scade_con_orologio_simulato() {
+        assert!(!record_confirm_alive(None, 10));
+        assert!(record_confirm_alive(Some(1_000), 3_000));
+        assert!(!record_confirm_alive(Some(1_000), 3_001));
     }
 }

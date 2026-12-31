@@ -1,5 +1,5 @@
 [package]
-name = "irss-ui-tech"
+name = "ters-industry-technician"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,22 +13,30 @@ workspace = true
 cpal = { version = "0.18.2", optional = true }
 eframe = { version = "0.38.1", default-features = false, features = ["glow", "x11", "clipboard"] }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "bmp"] }
-irss-chat = { version = "0.0.0", path = "../chat" }
-irss-core-crypto = { version = "0.0.0", path = "../core-crypto" }
-irss-hwkey-client = { version = "0.0.0", path = "../hwkey-client" }
-irss-input = { version = "0.0.0", path = "../input" }
-irss-phone = { version = "0.0.0", path = "../phone" }
-irss-proto = { version = "0.0.0", path = "../proto" }
-irss-screen = { version = "0.0.0", path = "../screen" }
-irss-translate = { version = "0.0.0", path = "../translate" }
-irss-transport = { version = "0.0.0", path = "../transport" }
-irss-ui-common = { version = "0.0.0", path = "../ui-common" }
+ters-industry-chat = { version = "0.0.0", path = "../chat" }
+ters-industry-core-crypto = { version = "0.0.0", path = "../core-crypto" }
+ters-industry-hwkey-client = { version = "0.0.0", path = "../hwkey-client" }
+ters-industry-input = { version = "0.0.0", path = "../input" }
+ters-industry-phone = { version = "0.0.0", path = "../phone" }
+ters-industry-proto = { version = "0.0.0", path = "../proto" }
+ters-industry-screen = { version = "0.0.0", path = "../screen" }
+ters-industry-translate = { version = "0.0.0", path = "../translate" }
+ters-industry-transport = { version = "0.0.0", path = "../transport" }
+ters-industry-ui-common = { version = "0.0.0", path = "../ui-common" }
 rfd = "0.18.0"
 rqrr = "0.11.0"
 tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "io-util", "io-std", "sync", "time"] }
 
 [features]
-sim-usb = ["irss-hwkey-client/sim-usb", "dep:cpal"]
+# Lettore di schermo di Windows. Si accende solo compilando questo programma da
+# solo: insieme al cliente passerebbe anche a lui, e un altro programma potrebbe
+# premere «Consenti» al posto della persona.
+lettore = ["eframe/accesskit"]
+sim-usb = ["ters-industry-hwkey-client/sim-usb", "dep:cpal"]
+
+[build-dependencies]
+winresource = "0.1.34"
 
 [dev-dependencies]
+qrcodegen = "1.8.0"
 tempfile = "3.27.0"

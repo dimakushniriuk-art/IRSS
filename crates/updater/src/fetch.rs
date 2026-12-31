@@ -1,12 +1,12 @@
 //! Scarica un aggiornamento dal centralino e lo verifica prima di tenerlo.
 
 use crate::{FileEntry, Install, Manifest, Policy, UpdateError};
-use irss_core_crypto::sha256;
-use irss_proto::{ApiRequest, ApiResponse};
-use irss_transport::ApiClient;
-use irss_transport::client_api::call;
 use std::path::Path;
 use std::time::Duration;
+use ters_industry_core_crypto::sha256;
+use ters_industry_proto::{ApiRequest, ApiResponse};
+use ters_industry_transport::ApiClient;
+use ters_industry_transport::client_api::call;
 
 /// Pausa tra due richieste: il centralino chiude chi ne fa più di 20 al secondo,
 /// e un programma intero ne chiede centinaia.
@@ -50,7 +50,7 @@ pub fn save_verified(
     policy: &Policy,
 ) -> Result<Manifest, UpdateError> {
     let m = Manifest::open(manifest_bytes, &policy.key)?;
-    if m.product != "IRSS" {
+    if m.product != "TERS Industry" {
         return Err(UpdateError::Mismatch("product"));
     }
     if m.component != policy.component {
@@ -60,7 +60,7 @@ pub fn save_verified(
         return Err(UpdateError::Mismatch("channel"));
     }
     std::fs::create_dir_all(dest).map_err(|e| UpdateError::Io(e.to_string()))?;
-    std::fs::write(dest.join("manifesto.irss"), manifest_bytes)
+    std::fs::write(dest.join("manifesto.ters-industry"), manifest_bytes)
         .map_err(|e| UpdateError::Io(e.to_string()))?;
     for f in &m.files {
         let Some((_, data)) = files.iter().find(|(n, _)| n == &f.name) else {
@@ -81,7 +81,7 @@ pub fn apply_saved(
     policy: &Policy,
     now: u64,
 ) -> Result<Manifest, UpdateError> {
-    let manifest =
-        std::fs::read(dir.join("manifesto.irss")).map_err(|e| UpdateError::Io(e.to_string()))?;
+    let manifest = std::fs::read(dir.join("manifesto.ters-industry"))
+        .map_err(|e| UpdateError::Io(e.to_string()))?;
     install.apply(&manifest, dir, policy, now)
 }

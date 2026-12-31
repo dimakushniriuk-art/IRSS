@@ -1,4 +1,4 @@
-//! IRSS - trasporto: relay QUIC «cieco» e canale cifrato da capo a capo.
+//! TERS Industry - trasporto: relay QUIC «cieco» e canale cifrato da capo a capo.
 //!
 //! Strati, dall'esterno verso l'interno:
 //! 1. **QUIC verso il relay** (solo connessioni in uscita). Il relay unisce i
@@ -20,6 +20,7 @@ pub mod relay;
 mod tcp;
 pub mod telefono;
 mod tls;
+pub mod tubo;
 mod wire;
 
 pub use channel::{
@@ -28,8 +29,8 @@ pub use channel::{
 };
 pub use flow::{Flow, FlowStats};
 pub use relay::{
-    ApiClient, OpenRelay, RelayClient, RelayHealth, RelayLimits, RelayServer, RelayStream,
-    ServerHandler,
+    ApiClient, OpenRelay, RelayClient, RelayHealth, RelayLimits, RelayServer, RelayStato,
+    RelayStream, ServerHandler,
 };
 pub use telefono::{PhoneHub, Tunnel, TunnelTecnico};
 pub use tls::RelayIdentity;
@@ -54,7 +55,7 @@ pub enum TransportError {
     PeerRejected(String),
     /// Errore crittografico.
     #[error(transparent)]
-    Crypto(#[from] irss_core_crypto::CryptoError),
+    Crypto(#[from] ters_industry_core_crypto::CryptoError),
 }
 
 #[cfg(test)]

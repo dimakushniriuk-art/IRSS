@@ -7,6 +7,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use egui::{Color32, CornerRadius, Stroke, Visuals};
 
 static DARK: AtomicBool = AtomicBool::new(false);
+/// 0 tecnico (nero), 1 cliente (blu `#1F78F0`).
+static RUOLO: AtomicBool = AtomicBool::new(false);
 
 /// Tema scuro attivo.
 pub fn is_dark() -> bool {
@@ -72,19 +74,67 @@ pub fn text() -> Color32 {
 pub fn muted() -> Color32 {
     pair(rgb(0x67, 0x67, 0x67), rgb(0xB4, 0xB4, 0xB4))
 }
-/// Azione principale: inchiostro sul chiaro, chiaro sullo scuro.
+/// Imposta il colore del programma: tecnico nero, cliente blu.
+pub fn set_cliente(cliente: bool) {
+    RUOLO.store(cliente, Ordering::Relaxed);
+}
+
+/// Azione principale: tecnico nero, cliente blu `#1F78F0`.
 pub fn accent() -> Color32 {
-    text()
+    if RUOLO.load(Ordering::Relaxed) {
+        rgb(0x1F, 0x78, 0xF0)
+    } else {
+        text()
+    }
 }
 /// Testo sopra l'azione principale.
+/// Sul blu del cliente il bianco resta sotto 4,5:1: si usa l'inchiostro.
 pub fn on_accent() -> Color32 {
-    bg()
+    if RUOLO.load(Ordering::Relaxed) {
+        rgb(0x0D, 0x0D, 0x0D)
+    } else {
+        bg()
+    }
 }
-/// Testo o icona sopra un riempimento pieno (inchiostro, verde, rosso).
+fn channel(c: u8) -> f32 {
+    let c = f32::from(c) / 255.0;
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+fn luminance(c: Color32) -> f32 {
+    let [r, g, b, _] = c.to_array();
+    0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+}
+/// Rapporto di contrasto WCAG tra due colori.
+pub fn contrasto(a: Color32, b: Color32) -> f32 {
+    let (hi, lo) = {
+        let (x, y) = (luminance(a), luminance(b));
+        if x >= y { (x, y) } else { (y, x) }
+    };
+    (hi + 0.05) / (lo + 0.05)
+}
+/// Testo o icona sopra un riempimento pieno: inchiostro o bianco, il più leggibile.
 pub fn on_fill(fill: Color32) -> Color32 {
-    let [r, g, b, _] = fill.to_array();
-    let lum = 0.2126 * f32::from(r) + 0.7152 * f32::from(g) + 0.0722 * f32::from(b);
-    if lum > 160.0 { text() } else { Color32::WHITE }
+    let ink = rgb(0x0D, 0x0D, 0x0D);
+    if contrasto(ink, fill) >= contrasto(Color32::WHITE, fill) {
+        ink
+    } else {
+        Color32::WHITE
+    }
+}
+/// Blu del cliente usato come testo piccolo. Il riempimento resta `#1F78F0`.
+pub fn accent_text() -> Color32 {
+    if !RUOLO.load(Ordering::Relaxed) {
+        return accent();
+    }
+    pair(rgb(0x1B, 0x6C, 0xD8), rgb(0x5F, 0x98, 0xF0))
+}
+/// Verde usato come testo piccolo sul tema chiaro.
+pub fn ok_text() -> Color32 {
+    pair(rgb(0x0E, 0x7A, 0x5B), ok())
 }
 /// Fondo tenue dell'azione principale.
 pub fn accent_soft() -> Color32 {
@@ -125,6 +175,18 @@ pub fn warning() -> Color32 {
 /// Anello di focus.
 pub fn focus() -> Color32 {
     pair(rgb(0x14, 0x6B, 0x57), rgb(0x6B, 0xDF, 0xB9))
+}
+
+/// Contorno visibile quando il controllo ha il fuoco da tastiera.
+pub fn focus_ring(ui: &egui::Ui, resp: &egui::Response) {
+    if resp.has_focus() {
+        ui.painter().rect_stroke(
+            resp.rect.expand(2.0),
+            egui::CornerRadius::same(8),
+            egui::Stroke::new(2.0, focus()),
+            egui::StrokeKind::Outside,
+        );
+    }
 }
 /// Informazioni: in TERS restano inchiostro, senza blu decorativo.
 pub fn info() -> Color32 {
@@ -217,6 +279,16 @@ pub fn MUTED() -> Color32 {
 #[allow(non_snake_case)]
 pub fn ACCENT() -> Color32 {
     accent()
+}
+/// Blu o inchiostro per il testo piccolo.
+#[allow(non_snake_case)]
+pub fn ACCENT_TEXT() -> Color32 {
+    accent_text()
+}
+/// Verde per il testo piccolo.
+#[allow(non_snake_case)]
+pub fn OK_TEXT() -> Color32 {
+    ok_text()
 }
 /// Testo sull'azione principale.
 #[allow(non_snake_case)]
@@ -441,9 +513,9 @@ pub fn composer() -> egui::Frame {
 /// Pulsante per cambiare tema.
 pub fn theme_toggle(ui: &mut egui::Ui) {
     let label = if is_dark() {
-        "Light theme"
+        crate::lingua::t("Light theme")
     } else {
-        "Dark theme"
+        crate::lingua::t("Dark theme")
     };
     if ui
         .add(
@@ -524,6 +596,9 @@ pub fn stacked(ui: &egui::Ui, breakpoint: f32) -> bool {
 mod tests {
     use super::*;
 
+    /// Tema e ruolo sono globali: le prove che li cambiano vanno una alla volta.
+    static TEMA: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn larghezza_resta_nel_riquadro() {
         assert_eq!(fit_width(340.0, 200.0), 200.0);
@@ -535,12 +610,78 @@ mod tests {
 
     #[test]
     fn token_chiari_ters() {
+        let _una = TEMA.lock().unwrap_or_else(|e| e.into_inner());
         DARK.store(false, Ordering::Relaxed);
         assert_eq!(bg(), rgb(0xFF, 0xFF, 0xFF));
         assert_eq!(text(), rgb(0x0D, 0x0D, 0x0D));
         assert_eq!(ok(), rgb(0x10, 0x84, 0x62));
         assert_eq!(danger_color(), rgb(0xC5, 0x2E, 0x32));
-        assert_eq!(on_fill(accent()), Color32::WHITE);
         assert_eq!(on_fill(ok()), Color32::WHITE);
+        set_cliente(false);
+        assert_eq!(accent(), text());
+        assert_eq!(on_accent(), bg());
+        set_cliente(true);
+        assert_eq!(accent(), rgb(0x1F, 0x78, 0xF0));
+        assert_eq!(on_accent(), rgb(0x0D, 0x0D, 0x0D));
+        assert_eq!(on_fill(accent()), rgb(0x0D, 0x0D, 0x0D));
+        set_cliente(false);
+    }
+
+    #[test]
+    fn contrasto_testo_tecnico() {
+        let _una = TEMA.lock().unwrap_or_else(|e| e.into_inner());
+        set_cliente(false);
+        for dark in [false, true] {
+            DARK.store(dark, Ordering::Relaxed);
+            for fondo in [bg(), side(), bg_deep(), panel()] {
+                for (nome, colore) in [
+                    ("testo", text()),
+                    ("secondario", muted()),
+                    ("accento", accent()),
+                    ("errore", danger_text()),
+                    ("verde", ok_text()),
+                ] {
+                    let c = contrasto(colore, fondo);
+                    assert!(c >= 4.5, "{nome} su {fondo:?}, scuro {dark}: {c:.2}");
+                }
+            }
+            for (nome, pieno) in [
+                ("azione", accent()),
+                ("arresto", danger_color()),
+                ("conferma", ok()),
+                ("persona", avatar()),
+                ("spento", line()),
+            ] {
+                let c = contrasto(on_fill(pieno), pieno);
+                assert!(c >= 4.5, "scritta su {nome}, scuro {dark}: {c:.2}");
+            }
+        }
+        DARK.store(false, Ordering::Relaxed);
+    }
+
+    #[test]
+    fn contrasto_testo_cliente() {
+        let _una = TEMA.lock().unwrap_or_else(|e| e.into_inner());
+        set_cliente(true);
+        for dark in [false, true] {
+            DARK.store(dark, Ordering::Relaxed);
+            for fondo in [bg(), side(), bg_deep()] {
+                assert!(
+                    contrasto(accent_text(), fondo) >= 4.5,
+                    "accento testo {dark}"
+                );
+                assert!(contrasto(ok_text(), fondo) >= 4.5, "verde testo {dark}");
+                assert!(contrasto(muted(), fondo) >= 4.5, "secondario {dark}");
+                assert!(contrasto(danger_text(), fondo) >= 4.5, "errore {dark}");
+                assert!(contrasto(text(), fondo) >= 4.5, "testo {dark}");
+            }
+            assert!(contrasto(on_accent(), accent()) >= 4.5, "pulsante {dark}");
+            assert!(
+                contrasto(on_fill(danger_color()), danger_color()) >= 4.5,
+                "arresto {dark}"
+            );
+        }
+        DARK.store(false, Ordering::Relaxed);
+        set_cliente(false);
     }
 }

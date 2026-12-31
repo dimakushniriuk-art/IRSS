@@ -1,9 +1,9 @@
-//! IRSS - chiave hardware del cliente.
+//! TERS Industry - chiave hardware del cliente.
 //!
 //! Tutto il codice passa dall'interfaccia [`HwKey`]. Implementazioni:
 //! - `sim` (feature `sim-usb`): chiavetta USB normale che simula la chiave.
 //!   La chiave privata è un file e si può copiare: **solo sviluppo**.
-//! - `piv`: YubiKey reale via PC/SC (interfaccia pronta; hardware dopo).
+//! - `piv`: chiave PIV P-256, senza marca (interfaccia pronta; hardware dopo).
 #![forbid(unsafe_code)]
 
 #[cfg(all(feature = "sim-usb", not(debug_assertions)))]
@@ -11,21 +11,23 @@ compile_error!(
     "La feature `sim-usb` è vietata nei rilasci: le chiavi simulate non danno nessuna protezione."
 );
 
-use irss_core_crypto::{CryptoError, Signer};
+use ters_industry_core_crypto::{CryptoError, Signer};
 
 pub mod hardware;
 pub mod install;
+pub mod macchina;
 pub mod piv;
 
 #[cfg(feature = "sim-usb")]
 pub mod sim;
 
-pub use hardware::{HardwareKey, KeyRole, local_startup_check};
+pub use hardware::{HardwareKey, KeyDuty, KeyRole, duty_ok, local_startup_check};
 pub use install::InstallIdentity;
+pub use macchina::ChiaveMacchina;
 
 /// Nome della cartella della simulazione, anche senza la feature.
 pub fn sim_dir_name() -> &'static str {
-    "IRSS-SIM"
+    "TERS-INDUSTRY-SIM"
 }
 
 /// Errori delle chiavi hardware.
@@ -61,7 +63,9 @@ pub trait HwKey: Signer {
 /// Prova di presenza: la chiave firma una sfida casuale e la firma viene verificata.
 /// Più forte che leggere il numero di serie, che si può falsificare.
 pub fn presence_check(key: &dyn HwKey) -> Result<(), HwKeyError> {
-    use irss_core_crypto::{Domain, random_nonce};
+    use ters_industry_core_crypto::{Domain, random_nonce};
+    ters_industry_proto::chiave_di_prova_ammessa(key.is_simulated())
+        .map_err(HwKeyError::Corrupt)?;
     if !key.is_present() {
         return Err(HwKeyError::NotPresent);
     }

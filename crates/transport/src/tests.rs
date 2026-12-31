@@ -2,14 +2,14 @@
 
 use crate::tls::{ephemeral_cert, inner_client_config, server_config};
 use crate::*;
-use irss_core_crypto::{Signer, SoftKey};
-use irss_proto::{
-    CertBody, CertKind, Certificate, Env, FORMAT_VERSION, RevocationList, TrustAnchor,
-};
 use rustls::pki_types::ServerName;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
+use ters_industry_core_crypto::{Signer, SoftKey};
+use ters_industry_proto::{
+    CertBody, CertKind, Certificate, Env, FORMAT_VERSION, RevocationList, TrustAnchor,
+};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 
@@ -40,7 +40,9 @@ fn cert(ca: &SoftKey, kind: CertKind, key: &SoftKey, subject: &str, serial: u8) 
             kind,
             serial: [serial; 16],
             subject: subject.into(),
+            person_id: "prs-stabile".into(),
             organization: "Cliente Srl".into(),
+            company: String::new(),
             customers: vec!["Cliente Srl".into()],
             key_serial: "SIM".into(),
             public_key: key.public_key().to_sec1(),
@@ -88,17 +90,21 @@ where
 {
     let m = PeerIdentity {
         anchor: &p.anchor,
+        next_anchor: None,
         crl: &p.crl,
         my_cert: &p.machine_cert,
         signer: &p.machine_key,
         expect_subject: "Mario Rossi",
+        expect_org: None,
     };
     let t = PeerIdentity {
         anchor: &p.anchor,
+        next_anchor: None,
         crl: &p.crl,
         my_cert: &p.tech_cert,
         signer: &p.tech_key,
         expect_subject: "MAC-0001",
+        expect_org: None,
     };
     tokio::join!(
         establish(m_io, Role::Machine, SID, &m, now()),
@@ -300,13 +306,18 @@ async fn relay_intermediario_scoperto() {
     let (t_io, atk_t) = tokio::io::duplex(1 << 16);
     // L'attaccante fa TLS con entrambi e inoltra il contenuto in chiaro.
     let attacker = tokio::spawn(async move {
-        let connector =
-            tokio_rustls::TlsConnector::from(Arc::new(inner_client_config(b"irss-e2e/1").unwrap()));
-        let (c, k) = ephemeral_cert("irss-machine").unwrap();
-        let acceptor =
-            tokio_rustls::TlsAcceptor::from(Arc::new(server_config(c, k, b"irss-e2e/1").unwrap()));
+        let connector = tokio_rustls::TlsConnector::from(Arc::new(
+            inner_client_config(b"ters-industry-e2e/2").unwrap(),
+        ));
+        let (c, k) = ephemeral_cert("ters-industry-machine").unwrap();
+        let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(
+            server_config(c, k, b"ters-industry-e2e/2").unwrap(),
+        ));
         let (to_machine, to_tech) = tokio::join!(
-            connector.connect(ServerName::try_from("irss-machine").unwrap(), atk_m),
+            connector.connect(
+                ServerName::try_from("ters-industry-machine").unwrap(),
+                atk_m
+            ),
             acceptor.accept(atk_t)
         );
         let (mut a, mut b) = (to_machine.unwrap(), to_tech.unwrap());
@@ -330,17 +341,21 @@ async fn tecnico_diverso_da_quello_accettato() {
     let (m_io, t_io) = tokio::io::duplex(1 << 16);
     let m = PeerIdentity {
         anchor: &p.anchor,
+        next_anchor: None,
         crl: &p.crl,
         my_cert: &p.machine_cert,
         signer: &p.machine_key,
         expect_subject: "Luca Bianchi",
+        expect_org: None,
     };
     let t = PeerIdentity {
         anchor: &p.anchor,
+        next_anchor: None,
         crl: &p.crl,
         my_cert: &p.tech_cert,
         signer: &p.tech_key,
         expect_subject: "MAC-0001",
+        expect_org: None,
     };
     let (mr, _tr) = tokio::join!(
         establish(m_io, Role::Machine, SID, &m, now()),
@@ -380,6 +395,7 @@ async fn relay_limita_le_connessioni_per_indirizzo() {
         });
     let addr = r.local_addr().unwrap();
     let cert = r.certificate_der();
+    let salute = r.health();
     tokio::spawn(r.serve(Arc::new(OpenRelay)));
     let c = RelayClient::new(addr, &cert).unwrap();
     let mut aperte = Vec::new();
@@ -389,6 +405,9 @@ async fn relay_limita_le_connessioni_per_indirizzo() {
     // La quarta dallo stesso indirizzo viene rifiutata.
     let quarta = tokio::time::timeout(Duration::from_secs(5), c.api()).await;
     assert!(matches!(quarta, Ok(Err(_)) | Err(_)), "quarta accettata");
+    let s = salute.stato();
+    assert!(s.rifiuti[1] > 0 && s.recenti[1] > 0, "{s:?}");
+    assert_eq!((s.rifiuti[0], s.rifiuti[2]), (0, 0), "{s:?}");
     // Chiusa una, il posto si libera.
     drop(aperte.pop());
     tokio::time::sleep(Duration::from_millis(500)).await;
@@ -541,11 +560,11 @@ async fn messaggi_del_canale_casuali_mai_un_panico() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn certificato_stabile_e_sessione_tcp() {
-    let dir = std::env::temp_dir().join(format!("irss-cert-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("ters-industry-cert-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     let cert_path = dir.join("server.der");
     let key_path = dir.join("server.key");
-    let names = vec!["irss-relay".into(), "centralino.example".into()];
+    let names = vec!["ters-industry-relay".into(), "centralino.example".into()];
     let a = crate::RelayIdentity::load_or_create(&cert_path, &key_path, &names).unwrap();
     let b = crate::RelayIdentity::load_or_create(&cert_path, &key_path, &names).unwrap();
     assert_eq!(a.cert_der, b.cert_der);
@@ -619,7 +638,7 @@ async fn client_risolve_localhost() {
     let port = r.local_addr().unwrap().port();
     let cert = r.certificate_der();
     tokio::spawn(r.serve(Arc::new(OpenRelay)));
-    // Il certificato di prova ha solo «irss-relay»: localhost come IP non serve,
+    // Il certificato di prova ha solo «ters-industry-relay»: localhost come IP non serve,
     // si usa 127.0.0.1 dopo la risoluzione del nome non è questo test.
     let c = RelayClient::connect_to(&format!("127.0.0.1:{port}"), &cert, None).unwrap();
     assert!(c.api().await.is_ok());
@@ -812,7 +831,8 @@ async fn schermo_con_il_tratto_del_tecnico_piu_stretto() {
 }
 
 /// L'ultimo aggiornamento perso prima che lo schermo si fermi: nessun messaggio
-/// successivo lo rivela, eppure il tecnico deve chiederlo di nuovo.
+/// successivo lo rivela, eppure il tecnico se lo fa rimandare, senza bisogno di
+/// un'immagine intera.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn ultimo_aggiornamento_perso_si_richiede() {
     let p = pki();
@@ -843,17 +863,10 @@ async fn ultimo_aggiornamento_perso_si_richiede() {
     tokio::time::sleep(Duration::from_millis(100)).await;
     lose.store(false, Ordering::SeqCst);
 
-    assert_eq!(next(&mut m_ev, 5).await, Event::Ctrl(b"need-full".to_vec()));
+    assert_eq!(next(&mut t_ev, 5).await, Event::Screen(vec![2; 3000]));
     m_out.send(Outgoing::Screen(vec![3; 3000])).await.unwrap();
-    loop {
-        match next(&mut t_ev, 5).await {
-            Event::Ctrl(b) => assert_eq!(b, b"need-full"),
-            e => {
-                assert_eq!(e, Event::Screen(vec![3; 3000]));
-                break;
-            }
-        }
-    }
+    assert_eq!(next(&mut t_ev, 5).await, Event::Screen(vec![3; 3000]));
+    assert!(m_ev.try_recv().is_err(), "nessuna immagine intera chiesta");
 }
 
 /// Chi rientra dopo una caduta trova la propria connessione morta in attesa nel
@@ -900,4 +913,40 @@ async fn chi_rientra_su_tcp_chiude_l_attesa_sostituita() {
         .await
         .expect("i due capi si trovano");
     assert!(m.is_ok() && t.is_ok());
+}
+
+#[test]
+fn porta_zero_sceglie_porte_lontane() {
+    let zero: std::net::SocketAddr = "127.0.0.1:0".parse().unwrap();
+    assert_eq!(crate::relay::indirizzo_tentativo(zero, 0, None).port(), 0);
+    let mut precedente = None;
+    let mut viste = Vec::new();
+    for i in 1..8 {
+        let porta = crate::relay::indirizzo_tentativo(zero, i, precedente).port();
+        assert_ne!(porta, 0);
+        if let Some(q) = precedente {
+            assert!(
+                porta.abs_diff(q) >= 6_000,
+                "porte troppo vicine: {porta} {q}"
+            );
+        }
+        precedente = Some(porta);
+        viste.push(porta);
+    }
+    assert_eq!(viste.len(), 7);
+}
+
+#[test]
+fn porta_fissa_non_si_cambia() {
+    let addr: std::net::SocketAddr = "127.0.0.1:4433".parse().unwrap();
+    for i in 0..8 {
+        assert_eq!(crate::relay::indirizzo_tentativo(addr, i, None), addr);
+    }
+}
+
+#[tokio::test]
+async fn bind_porta_zero_usa_una_porta_lontana() {
+    let r = RelayServer::bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let porta = r.local_addr().unwrap().port();
+    assert_ne!(porta, 0, "il bind deve scegliere una porta");
 }

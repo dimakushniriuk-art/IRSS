@@ -4,88 +4,144 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      gruppo:
+        description: Gruppo di prove
+        required: true
+        default: check
+        type: choice
+        options:
+          - check
+          - servizi
+          - telefono
+          - traduzione
+          - pacchetto
+          - completo
 permissions:
   contents: read
 # Un nuovo invio alla stessa pull request ferma il controllo precedente.
 # Su main ogni controllo arriva in fondo.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
-  DEV_FEATURES: irss-ca-tool/sim-usb,irss-ui-client/sim-usb,irss-server/sim-usb,irss-ui-tech/sim-usb
+  DEV_FEATURES: ters-industry-ca-tool/sim-usb,ters-industry-client/sim-usb,ters-industry-server/sim-usb,ters-industry-technician/sim-usb,ters-industry-rete/sim-usb
 jobs:
-  cambiamenti:
-    # Con soli documenti non servono le prove del codice. Nel dubbio partono.
+  # Push su una richiesta: solo formato, PIN, nome e documentazione.
+  leggeri:
+    if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    outputs:
-      codice: ${{ steps.confronto.outputs.codice }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - id: confronto
-        shell: bash
-        env:
-          EVENTO: ${{ github.event_name }}
-          BASE_PR: ${{ github.event.pull_request.base.sha }}
-          PRIMA: ${{ github.event.before }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Formato
         run: |
-          codice=true
-          case "$EVENTO" in
-            pull_request) da="$BASE_PR...HEAD" ;;
-            push) da="$PRIMA..HEAD" ;;
-            *) da="" ;;
-          esac
-          if [ -n "$da" ] && elenco=$(git diff --no-renames --name-only "$da") && [ -n "$elenco" ]; then
-            if ! grep -qvE '^(docs/|documentazione/|[^/]+\.md$|LICENSE$)' <<< "$elenco"; then
-              codice=false
-            fi
+          rustup toolchain install 1.97.0 --profile minimal --component rustfmt
+          rustup default 1.97.0
+          cargo fmt --all --check
+      - name: Controlla che non torni un PIN fisso
+        run: |
+          python scripts/controlla-pin.py --prova
+          python scripts/controlla-pin.py
+      - name: Controlla il nome TERS Industry
+        run: python scripts/controlla-nome.py
+      - name: Controlla le licenze delle librerie
+        run: |
+          python scripts/licenze.py --prova
+          python scripts/licenze.py
+          python scripts/accettazione.py
+      - name: Controlla la documentazione delle funzioni
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git fetch origin "${{ github.base_ref }}"
+            python scripts/documentazione.py --controlla --base "origin/${{ github.base_ref }}"
+          else
+            python scripts/documentazione.py --controlla
           fi
-          echo "codice=$codice" | tee -a "$GITHUB_OUTPUT"
   check:
-    needs: cambiamenti
-    if: needs.cambiamenti.outputs.codice == 'true'
-    # Per ora: solo Windows, per poter provare il pacchetto.
+    if: >
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.gruppo == 'check' || inputs.gruppo == 'completo'))
     runs-on: windows-latest
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo clippy --workspace --all-targets --locked --features ${{ env.DEV_FEATURES }} -- -D warnings
-      - run: cargo test --workspace --locked --features ${{ env.DEV_FEATURES }}
+      - run: cargo test --workspace --locked --no-fail-fast --features ${{ env.DEV_FEATURES }}
       - name: Prove senza simulazione
-        run: cargo test --workspace --locked
+        # Anche se il passo prima fallisce: gli errori si raccolgono tutti insieme.
+        if: ${{ !cancelled() }}
+        run: cargo test --workspace --locked --no-fail-fast
       - name: Rilascio senza simulazione
         shell: bash
         run: |
-          for p in irss-server irss-ui-client irss-ui-tech irss-ca-tool; do
+          for p in ters-industry-server ters-industry-client ters-industry-technician ters-industry-ca-tool ters-industry-servizio ters-industry-rete ters-industry-aiuto; do
             cargo build --release --locked -p "$p"
           done
       - name: La simulazione non deve compilare in rilascio
         shell: bash
         run: |
-          if cargo build --release --locked -p irss-hwkey-client --features sim-usb 2>/dev/null; then
+          if cargo build --release --locked -p ters-industry-hwkey-client --features sim-usb 2>/dev/null; then
             echo "ERRORE: sim-usb compila in modalità rilascio"; exit 1
           fi
-          if cargo build --release --locked -p irss-hwkey-tech --features sim-usb 2>/dev/null; then
+          if cargo build --release --locked -p ters-industry-hwkey-tech --features sim-usb 2>/dev/null; then
             echo "ERRORE: sim-usb del tecnico compila in modalità rilascio"; exit 1
           fi
-          if cargo build --release --locked -p irss-ca-tool --features sim-usb 2>/dev/null; then
+          if cargo build --release --locked -p ters-industry-ca-tool --features sim-usb 2>/dev/null; then
             echo "ERRORE: sim-usb di ca-tool compila in modalità rilascio"; exit 1
           fi
-          if cargo build --release --locked -p irss-ui-client --features sim-usb 2>/dev/null; then
+          if cargo build --release --locked -p ters-industry-client --features sim-usb 2>/dev/null; then
             echo "ERRORE: sim-usb del cliente compila in modalità rilascio"; exit 1
           fi
-          if cargo build --release --locked -p irss-ui-tech --features sim-usb 2>/dev/null; then
+          if cargo build --release --locked -p ters-industry-technician --features sim-usb 2>/dev/null; then
             echo "ERRORE: sim-usb del tecnico (finestra) compila in modalità rilascio"; exit 1
           fi
-          if cargo build --release --locked -p irss-server --features sim-usb 2>/dev/null; then
+          if cargo build --release --locked -p ters-industry-server --features sim-usb 2>/dev/null; then
             echo "ERRORE: sim-usb del centralino compila in modalità rilascio"; exit 1
           fi
+          if cargo build --release --locked -p ters-industry-rete --features sim-usb 2>/dev/null; then
+            echo "ERRORE: sim-usb della rete compila in modalità rilascio"; exit 1
+          fi
+          for nome in ters-industry-servizio ters-industry-rete; do
+            bin="target/release/$nome"
+            if [ -f "$bin.exe" ]; then bin="$bin.exe"; fi
+            if [ ! -f "$bin" ]; then echo "ERRORE: manca $bin"; exit 1; fi
+            if grep -a -q 'TERS-INDUSTRY-SIM' "$bin"; then
+              echo "ERRORE: presenza simulata nel rilascio $bin"; exit 1
+            fi
+          done
+  servizi:
+    # Un gruppo fallito non ferma gli altri: nessun needs verso check.
+    if: >
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.gruppo == 'servizi' || inputs.gruppo == 'completo'))
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - name: Tubi, identità e aiuti su Windows
+        run: cargo test --locked -p ters-industry-sessione-nt -p ters-industry-aiuto -p ters-industry-input
+      - name: Servizi in Program Files
+        if: always()
+        shell: powershell
+        run: powershell -File scripts/ci-servizi-windows.ps1
+      - name: Server come servizio
+        if: always()
+        shell: powershell
+        run: powershell -File scripts/ci-server-windows.ps1
   traduzione:
-    # Modelli OPUS-MT veri: servono al pacchetto Windows e alla prova di traduzione.
-    needs: check
+    # Solo a mano, gruppo traduzione. Non entra in completo.
+    if: >
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.gruppo == 'traduzione')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -104,21 +160,23 @@ jobs:
         run: python scripts/prepara-modelli-traduzione.py modelli-traduzione it-en en-it de-en en-de fr-en en-fr es-en en-es pt-en en-pt pl-en en-pl ro-en en-ro nl-en en-nl ru-en en-ru uk-en en-uk tr-en en-tr zh-en en-zh hi-en en-hi sw-en en-sw
       - name: Traduzione con i modelli veri
         env:
-          IRSS_MODELLI: ${{ github.workspace }}/modelli-traduzione
-        run: cargo test --release --locked -p irss-translate -- --ignored --nocapture
+          TERS_INDUSTRY_MODELLI: ${{ github.workspace }}/modelli-traduzione
+        run: cargo test --release --locked -p ters-industry-translate -- --ignored --nocapture
       - uses: actions/upload-artifact@v4
         with:
           name: modelli-traduzione
           path: modelli-traduzione
           retention-days: 14
   telefono:
-    # Video e audio dal cellulare: browser veri attraverso il centralino.
-    needs: check
+    if: >
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.gruppo == 'telefono' || inputs.gruppo == 'completo'))
     strategy:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]
     runs-on: ubuntu-latest
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -133,19 +191,36 @@ jobs:
           BROWSER: ${{ matrix.browser }}
         run: scripts/prova-telefono.sh
   pacchetto-prova-windows:
-    # Programmi di prova per Windows (simulazione delle chiavi, solo sviluppo).
-    # Sulle pull request non parte: usa circa metà del tempo Windows.
-    needs: [check, traduzione]
-    if: github.event_name != 'pull_request'
+    # Programmi di prova per Windows. Senza traduzione: i modelli restano facoltativi.
+    if: >
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.gruppo == 'pacchetto' || inputs.gruppo == 'completo'))
     runs-on: windows-latest
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - name: Compila solo i programmi del pacchetto
         shell: bash
         run: |
-          for p in irss-server irss-ui-client irss-ui-tech irss-ca-tool; do
-            cargo build --locked --profile prova --features sim-usb -p "$p"
+          for p in ters-industry-server ters-industry-client ters-industry-technician ters-industry-ca-tool; do
+            f=sim-usb
+            # Il lettore di schermo solo nel tecnico, mai nel cliente.
+            if [ "$p" = ters-industry-technician ]; then f=sim-usb,lettore; fi
+            cargo build --locked --profile prova --features "$f" -p "$p"
           done
+          cargo build --locked --profile prova --features sim-usb -p ters-industry-servizio -p ters-industry-rete -p ters-industry-aiuto
+      - name: Il cliente non ha il lettore di schermo
+        shell: bash
+        run: |
+          cliente=$(cargo tree --locked -p ters-industry-client -e features --features sim-usb)
+          tecnico=$(cargo tree --locked -p ters-industry-technician -e features --features sim-usb,lettore)
+          case "$cliente" in *accesskit_winit*) echo "il cliente contiene il lettore di schermo"; exit 1;; esac
+          case "$tecnico" in *accesskit_winit*) ;; *) echo "manca il lettore nel tecnico"; exit 1;; esac
+      - name: Difetti noti delle librerie
+        shell: bash
+        run: |
+          git clone -q --depth 1 https://github.com/rustsec/advisory-db "$RUNNER_TEMP/rustsec"
+          python scripts/difetti-noti.py "$RUNNER_TEMP/rustsec"
       - name: Controllo della sintassi dello script (PowerShell 5.1)
         shell: powershell
         run: |
@@ -155,27 +230,36 @@ jobs:
           $err = $null
           [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\aggiorna.ps1", [ref]$null, [ref]$err) | Out-Null
           if ($err) { $err | Out-String | Write-Host; exit 1 }
-      - uses: actions/download-artifact@v4
-        with:
-          name: modelli-traduzione
-          path: modelli-traduzione
+          $err = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\pin-prova.ps1", [ref]$null, [ref]$err) | Out-Null
+          if ($err) { $err | Out-String | Write-Host; exit 1 }
+          $err = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\installa-servizio-cliente.ps1", [ref]$null, [ref]$err) | Out-Null
+          if ($err) { $err | Out-String | Write-Host; exit 1 }
       - name: Prepara il pacchetto
         shell: pwsh
         run: |
           New-Item -ItemType Directory pacchetto | Out-Null
-          Copy-Item target\prova\irss-server.exe, target\prova\irss-ui-client.exe, target\prova\irss-ui-tech.exe, target\prova\irss-ca-tool.exe pacchetto\
-          Copy-Item scripts\configura-chiavetta.ps1, scripts\aggiorna.ps1, scripts\AVVIA-SERVER.bat, scripts\PREPARA-CHIAVETTE.bat, scripts\AGGIORNA.bat pacchetto\
+          Copy-Item target\prova\ters-industry-server.exe, target\prova\ters-industry-client.exe, target\prova\ters-industry-technician.exe, target\prova\ters-industry-ca-tool.exe, target\prova\ters-industry-servizio.exe, target\prova\ters-industry-rete.exe, target\prova\ters-industry-aiuto.exe, target\prova\ters-industry-aiuto-winlogon.exe pacchetto\
+          Copy-Item scripts\configura-chiavetta.ps1, scripts\aggiorna.ps1, scripts\pin-prova.ps1, scripts\AVVIA-SERVER.bat, scripts\PREPARA-CHIAVETTE.bat, scripts\AGGIORNA.bat, scripts\installa-server.ps1, scripts\installa-servizio-cliente.ps1, scripts\INSTALLA-SERVIZIO.bat, scripts\TOGLI-SERVIZIO.bat pacchetto\
           Copy-Item scripts\LEGGIMI-pacchetto.txt pacchetto\LEGGIMI.txt
-          Copy-Item modelli-traduzione pacchetto\modelli-traduzione -Recurse
-          if (-not (Test-Path pacchetto\modelli-traduzione\PACCHETTO.sha256)) { throw "manca PACCHETTO.sha256 dei modelli" }
+          python scripts\licenze.py --scrivi pacchetto
+          if ($LASTEXITCODE -ne 0) { throw "licenze delle librerie" }
+          if (Test-Path modelli-traduzione\PACCHETTO.sha256) {
+            Copy-Item modelli-traduzione pacchetto\modelli-traduzione -Recurse
+          }
           $attesi = @(
-            "irss-server.exe", "irss-ui-client.exe", "irss-ui-tech.exe", "irss-ca-tool.exe",
-            "configura-chiavetta.ps1", "aggiorna.ps1", "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "LEGGIMI.txt"
+            "ters-industry-server.exe", "ters-industry-client.exe", "ters-industry-technician.exe", "ters-industry-ca-tool.exe",
+            "ters-industry-servizio.exe", "ters-industry-rete.exe", "ters-industry-aiuto.exe", "ters-industry-aiuto-winlogon.exe",
+            "configura-chiavetta.ps1", "aggiorna.ps1", "pin-prova.ps1", "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "installa-server.ps1", "installa-servizio-cliente.ps1", "INSTALLA-SERVIZIO.bat", "TOGLI-SERVIZIO.bat", "LEGGIMI.txt", "LICENZE-TERZI.txt", "componenti.cdx.json"
           )
           $trovati = @(Get-ChildItem pacchetto -File | ForEach-Object { $_.Name } | Sort-Object)
           $manca = $attesi | Where-Object { $trovati -notcontains $_ }
           $extra = $trovati | Where-Object { $attesi -notcontains $_ }
           if ($manca -or $extra) { throw "pacchetto non allineato. manca=$manca extra=$extra trovati=$trovati" }
+          if (-not (Test-Path pacchetto\ters-industry-servizio.exe) -or -not (Test-Path pacchetto\ters-industry-rete.exe) -or -not (Test-Path pacchetto\ters-industry-aiuto.exe) -or -not (Test-Path pacchetto\ters-industry-aiuto-winlogon.exe)) {
+            throw "il pacchetto deve contenere servizio, processo di rete e aiuti"
+          }
       - name: Prova delle chiavette senza formattare (elenco e cartelle al posto delle chiavette)
         shell: powershell
         run: |
@@ -187,35 +271,40 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\configura-chiavetta.ps1 -CartellaProva "$env:RUNNER_TEMP\completa-tecnico" -Ruolo tecnico
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          foreach ($f in "IRSS-SIM\machine.cert", "IRSS\irss-ui-client.exe", "IRSS\AVVIA-CLIENTE.bat", "IRSS\licenza\server.der", "IRSS\licenza\radice.anchor") {
+          foreach ($f in "TERS-INDUSTRY-SIM\machine.cert", "TERS Industry\ters-industry-client.exe", "TERS Industry\AVVIA-CLIENTE.bat", "TERS Industry\licenza\server.der", "TERS Industry\licenza\radice.anchor") {
             if (-not (Test-Path "$env:RUNNER_TEMP\completa-cliente\$f")) { throw "manca $f sulla chiavetta cliente completa" }
           }
-          foreach ($f in "IRSS-SIM\technician.cert", "IRSS\irss-ui-tech.exe", "IRSS\AVVIA-TECNICO.bat", "IRSS\licenza\server.der", "IRSS\licenza\radice.anchor", "IRSS\modelli-traduzione\PACCHETTO.sha256") {
+          foreach ($f in "TERS-INDUSTRY-SIM\technician.cert", "TERS Industry\ters-industry-technician.exe", "TERS Industry\AVVIA-TECNICO.bat", "TERS Industry\licenza\server.der", "TERS Industry\licenza\radice.anchor") {
             if (-not (Test-Path "$env:RUNNER_TEMP\completa-tecnico\$f")) { throw "manca $f sulla chiavetta tecnico completa" }
           }
-          if (Test-Path "$env:RUNNER_TEMP\completa-tecnico\IRSS\irss-server.exe") { throw "il centralino non deve stare sulla chiavetta del tecnico" }
-          if (Test-Path "$env:RUNNER_TEMP\completa-tecnico\IRSS\licenza\server.key") { throw "la chiave del centralino non deve stare sulla chiavetta" }
-          $avviaT = Get-Content "$env:RUNNER_TEMP\completa-tecnico\IRSS\AVVIA-TECNICO.bat" -Raw
-          if ($avviaT -notmatch "irss-ui-tech.exe") { throw "AVVIA-TECNICO.bat non avvia il tecnico" }
-          if ($avviaT -match "irss-server.exe") { throw "AVVIA-TECNICO.bat non deve avviare il centralino" }
-          $avviaC = Get-Content "$env:RUNNER_TEMP\completa-cliente\IRSS\AVVIA-CLIENTE.bat" -Raw
-          if ($avviaC -notmatch "irss-ui-client.exe") { throw "AVVIA-CLIENTE.bat non avvia il cliente" }
-          $cfgT = Get-Content "$env:RUNNER_TEMP\completa-tecnico\IRSS\irss-tecnico.cfg" -Raw
-          $cfgC = Get-Content "$env:RUNNER_TEMP\completa-cliente\IRSS\irss-cliente.cfg" -Raw
+          if (Test-Path "$env:RUNNER_TEMP\completa-tecnico\TERS Industry\ters-industry-server.exe") { throw "il centralino non deve stare sulla chiavetta del tecnico" }
+          if (Test-Path "$env:RUNNER_TEMP\completa-tecnico\TERS Industry\licenza\server.key") { throw "la chiave del centralino non deve stare sulla chiavetta" }
+          $avviaT = Get-Content "$env:RUNNER_TEMP\completa-tecnico\TERS Industry\AVVIA-TECNICO.bat" -Raw
+          if ($avviaT -notmatch "ters-industry-technician.exe") { throw "AVVIA-TECNICO.bat non avvia il tecnico" }
+          if ($avviaT -match "ters-industry-server.exe") { throw "AVVIA-TECNICO.bat non deve avviare il centralino" }
+          $avviaC = Get-Content "$env:RUNNER_TEMP\completa-cliente\TERS Industry\AVVIA-CLIENTE.bat" -Raw
+          if ($avviaC -notmatch "ters-industry-client.exe") { throw "AVVIA-CLIENTE.bat non avvia il cliente" }
+          if ($avviaT -match "PIN.{0,24}\d{4,}") { throw "AVVIA-TECNICO.bat contiene un PIN" }
+          if ($avviaC -match "PIN.{0,24}\d{4,}") { throw "AVVIA-CLIENTE.bat contiene un PIN" }
+          $cfgT = Get-Content "$env:RUNNER_TEMP\completa-tecnico\TERS Industry\ters-industry-tecnico.cfg" -Raw
+          $cfgC = Get-Content "$env:RUNNER_TEMP\completa-cliente\TERS Industry\ters-industry-cliente.cfg" -Raw
           if ($cfgT -notmatch "server = .+:4433") { throw "cfg tecnico senza indirizzo del server" }
           if ($cfgT -notmatch "modelli = modelli-traduzione") { throw "cfg tecnico senza cartella dei modelli" }
           if ($cfgC -notmatch "server = .+:4433") { throw "cfg cliente senza indirizzo del server" }
-          $chiaveC = Get-FileHash "$env:RUNNER_TEMP\completa-cliente\IRSS-SIM\machine.cert"
-          $chiaveT = Get-FileHash "$env:RUNNER_TEMP\completa-tecnico\IRSS-SIM\technician.cert"
+          $chiaveC = Get-FileHash "$env:RUNNER_TEMP\completa-cliente\TERS-INDUSTRY-SIM\machine.cert"
+          $chiaveT = Get-FileHash "$env:RUNNER_TEMP\completa-tecnico\TERS-INDUSTRY-SIM\technician.cert"
           powershell -NoProfile -ExecutionPolicy Bypass -File pacchetto\aggiorna.ps1 -CartellaInstallazione pacchetto -CartellaCliente "$env:RUNNER_TEMP\completa-cliente" -CartellaTecnico "$env:RUNNER_TEMP\completa-tecnico"
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          if ((Get-FileHash "$env:RUNNER_TEMP\completa-cliente\IRSS-SIM\machine.cert").Hash -ne $chiaveC.Hash) { throw "l'aggiornamento ha cambiato la licenza del cliente" }
-          if ((Get-FileHash "$env:RUNNER_TEMP\completa-tecnico\IRSS-SIM\technician.cert").Hash -ne $chiaveT.Hash) { throw "l'aggiornamento ha cambiato la licenza del tecnico" }
-          if (-not (Test-Path "$env:RUNNER_TEMP\completa-cliente\IRSS\irss-ui-client.exe")) { throw "dopo l'aggiornamento manca il programma del cliente" }
-          if (-not (Test-Path "$env:RUNNER_TEMP\completa-tecnico\IRSS\irss-ui-tech.exe")) { throw "dopo l'aggiornamento manca il programma del tecnico" }
-          if (Test-Path "$env:RUNNER_TEMP\completa-tecnico\IRSS\irss-server.exe") { throw "l'aggiornamento ha messo il centralino sulla chiavetta del tecnico" }
+          if ((Get-FileHash "$env:RUNNER_TEMP\completa-cliente\TERS-INDUSTRY-SIM\machine.cert").Hash -ne $chiaveC.Hash) { throw "l'aggiornamento ha cambiato la licenza del cliente" }
+          if ((Get-FileHash "$env:RUNNER_TEMP\completa-tecnico\TERS-INDUSTRY-SIM\technician.cert").Hash -ne $chiaveT.Hash) { throw "l'aggiornamento ha cambiato la licenza del tecnico" }
+          if (-not (Test-Path "$env:RUNNER_TEMP\completa-cliente\TERS Industry\ters-industry-client.exe")) { throw "dopo l'aggiornamento manca il programma del cliente" }
+          if (-not (Test-Path "$env:RUNNER_TEMP\completa-tecnico\TERS Industry\ters-industry-technician.exe")) { throw "dopo l'aggiornamento manca il programma del tecnico" }
+          if (Test-Path "$env:RUNNER_TEMP\completa-tecnico\TERS Industry\ters-industry-server.exe") { throw "l'aggiornamento ha messo il centralino sulla chiavetta del tecnico" }
           Get-Content "pacchetto\registro-chiavette.log"
           Get-Content "pacchetto\registro-aggiornamento.log"
+      - name: Installa, aggiorna e toglie il servizio dalla chiavetta del cliente
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\ci-installa-servizio.ps1 -Chiavetta "$env:RUNNER_TEMP\completa-cliente"
       - name: Toglie dal pacchetto i file creati dalla prova
         shell: pwsh
         run: |
@@ -225,43 +314,30 @@ jobs:
             "pacchetto\dati-setup",
             "pacchetto\server.der",
             "pacchetto\server.key",
-            "pacchetto\irss-server.cfg",
+            "pacchetto\ters-industry-server.cfg",
             "pacchetto\registro-chiavette.log",
             "pacchetto\indirizzo-server.txt",
             "pacchetto\server-setup.log",
             "pacchetto\server-setup.err",
-            "pacchetto\registro-aggiornamento.log"
+            "pacchetto\registro-aggiornamento.log",
+            "pacchetto\pin-prova",
+            "pacchetto\in-esecuzione"
           )
           $attesi = @(
-            "irss-server.exe", "irss-ui-client.exe", "irss-ui-tech.exe", "irss-ca-tool.exe",
-            "configura-chiavetta.ps1", "aggiorna.ps1", "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "LEGGIMI.txt"
+            "ters-industry-server.exe", "ters-industry-client.exe", "ters-industry-technician.exe", "ters-industry-ca-tool.exe",
+            "ters-industry-servizio.exe", "ters-industry-rete.exe", "ters-industry-aiuto.exe", "ters-industry-aiuto-winlogon.exe",
+            "configura-chiavetta.ps1", "aggiorna.ps1", "pin-prova.ps1", "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "installa-server.ps1", "installa-servizio-cliente.ps1", "INSTALLA-SERVIZIO.bat", "TOGLI-SERVIZIO.bat", "LEGGIMI.txt", "LICENZE-TERZI.txt", "componenti.cdx.json"
           )
           $trovati = @(Get-ChildItem pacchetto -File | ForEach-Object { $_.Name } | Sort-Object)
           $extra = $trovati | Where-Object { $attesi -notcontains $_ }
           $dirs = @(Get-ChildItem pacchetto -Directory | ForEach-Object { $_.Name })
           $dirsExtra = $dirs | Where-Object { $_ -ne "modelli-traduzione" }
           if ($extra -or $dirsExtra) { throw "nel pacchetto restano file della prova: extra=$extra dirs=$dirsExtra" }
-          if ($dirs -notcontains "modelli-traduzione") { throw "manca modelli-traduzione nel pacchetto" }
+          if (-not (Test-Path pacchetto\ters-industry-servizio.exe) -or -not (Test-Path pacchetto\ters-industry-rete.exe) -or -not (Test-Path pacchetto\ters-industry-aiuto.exe) -or -not (Test-Path pacchetto\ters-industry-aiuto-winlogon.exe)) {
+            throw "dopo la prova mancano servizio, processo di rete o aiuti"
+          }
       - uses: actions/upload-artifact@v4
         with:
-          name: irss-prova-windows
+          name: ters-industry-prova-windows
           path: pacchetto
           retention-days: 14
-  documentazione:
-    # Cartelle, schermate e impronte dei sorgenti devono restare allineate.
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Controlla la documentazione delle funzioni
-        run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            git fetch origin "${{ github.base_ref }}"
-            python scripts/documentazione.py --controlla --base "origin/${{ github.base_ref }}"
-          else
-            python scripts/documentazione.py --controlla
-          fi

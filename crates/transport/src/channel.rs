@@ -3,16 +3,16 @@
 use crate::TransportError;
 use crate::tls::{ephemeral_cert, inner_client_config, server_config};
 use crate::wire::{self, Wire};
-use irss_core_crypto::{Domain, Signer};
-use irss_proto::{CertBody, CertKind, Certificate, RevocationList, TrustAnchor};
 use rustls::pki_types::ServerName;
 use std::sync::Arc;
 use std::time::Duration;
+use ters_industry_core_crypto::{Domain, Signer};
+use ters_industry_proto::{CertBody, CertKind, Certificate, RevocationList, TrustAnchor};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::mpsc;
 
-const INNER_ALPN: &[u8] = b"irss-e2e/1";
-const EXPORTER_LABEL: &[u8] = b"EXPORTER-IRSS-channel-binding";
+const INNER_ALPN: &[u8] = b"ters-industry-e2e/2";
+const EXPORTER_LABEL: &[u8] = b"EXPORTER-TERS-INDUSTRY-channel-binding";
 const DATAGRAM_LABEL: &[u8] = crate::dgram::DATAGRAM_LABEL;
 /// Battito inviato ogni secondo.
 pub const HEARTBEAT: Duration = Duration::from_secs(1);
@@ -43,6 +43,10 @@ const CTRL_USE_STREAM: &[u8] = b"screen-stream";
 /// Controllo interno: byte di schermo arrivati su datagrammi, in decimale.
 /// Senza questa conferma la banda del video resta a quella di partenza.
 const CTRL_DGRAM_RX: &[u8] = b"dgram-rx ";
+/// Controllo interno: pezzi di schermo persi, da rimandare.
+const CTRL_REPEAT: &[u8] = b"dgram-ripeti ";
+/// Senza pezzi nuovi da tanto, manca anche la coda dell'ultima immagine.
+const DGRAM_IDLE: Duration = Duration::from_millis(80);
 /// Oltre questo tempo una scrittura ferma vuol dire che l'altro capo non legge.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 /// Handshake e prove di identità, dopo l'attesa dell'altro capo nel relay.
@@ -92,6 +96,8 @@ impl Role {
 pub struct PeerIdentity<'a> {
     /// Radice di fiducia.
     pub anchor: &'a TrustAnchor,
+    /// Radice successiva, durante il passaggio. `None` se non c'è.
+    pub next_anchor: Option<&'a TrustAnchor>,
     /// Elenco di revoca in vigore.
     pub crl: &'a RevocationList,
     /// Il mio certificato.
@@ -101,6 +107,8 @@ pub struct PeerIdentity<'a> {
     /// Nome atteso dall'altra parte: ID macchina oppure nome del tecnico
     /// (lo stabilisce la richiesta accettata).
     pub expect_subject: &'a str,
+    /// Cliente atteso se l'altra parte presenta la chiave master.
+    pub expect_org: Option<&'a str>,
 }
 
 /// Canale stabilito e verificato.
@@ -176,7 +184,7 @@ where
     let (mut stream, exporter, datagram_key): (tokio_rustls::TlsStream<S>, [u8; 32], [u8; 32]) =
         match role {
             Role::Machine => {
-                let (cert, key) = ephemeral_cert("irss-machine")?;
+                let (cert, key) = ephemeral_cert("ters-industry-machine")?;
                 let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(server_config(
                     cert, key, INNER_ALPN,
                 )?));
@@ -196,7 +204,7 @@ where
             Role::Technician => {
                 let connector =
                     tokio_rustls::TlsConnector::from(Arc::new(inner_client_config(INNER_ALPN)?));
-                let name = ServerName::try_from("irss-machine")
+                let name = ServerName::try_from("ters-industry-machine")
                     .map_err(|e| TransportError::Tls(e.to_string()))?;
                 let s = connector.connect(name, io).await.map_err(tls_err)?;
                 let exp = s
@@ -249,10 +257,25 @@ where
         return Err(reject("peer role not valid".into()));
     }
     let cert = Certificate::from_bytes(&cert).map_err(|e| reject(e.to_string()))?;
+    let peeked = cert.peek().map_err(|e| reject(e.to_string()))?;
+    let want = if role == Role::Technician && peeked.kind == CertKind::Master {
+        CertKind::Master
+    } else {
+        role.peer_kind()
+    };
     let peer = cert
-        .verify(me.anchor, role.peer_kind(), me.crl, now)
+        .verify_con_prossima(me.anchor, me.next_anchor, want, me.crl, now)
         .map_err(|e| reject(e.to_string()))?;
-    if peer.subject != me.expect_subject {
+    if peer.kind == CertKind::Master {
+        let Some(org) = me.expect_org else {
+            return Err(reject(
+                "master key needs the customer of this machine".into(),
+            ));
+        };
+        if peer.organization != org {
+            return Err(reject("master key of another customer".into()));
+        }
+    } else if peer.subject != me.expect_subject {
         return Err(reject(format!(
             "expected «{}», found «{}»",
             me.expect_subject, peer.subject
@@ -514,6 +537,8 @@ where
     let mut dgram_seq = 0u32;
     let mut dgram_ctr = 0u64;
     let mut assemble = crate::dgram::ScreenAssemble::default();
+    let mut storia = crate::dgram::Storia::default();
+    let mut last_dgram = tokio::time::Instant::now();
     let mut last_need_full: Option<tokio::time::Instant> = None;
     let (mut rd, mut wr) = tokio::io::split(channel.stream);
     let (in_tx, mut in_rx) = mpsc::channel::<Result<Wire, String>>(64);
@@ -599,6 +624,17 @@ where
                                 .map(u32::from_be_bytes);
                         }
                     }
+                    Some(Ok(Wire::Ctrl(b))) if b.starts_with(CTRL_REPEAT) => {
+                        if i_am_machine
+                            && use_dgram
+                            && let Some(conn) = datagrams.as_ref()
+                            && let Some(r) = crate::dgram::leggi_richieste(&b[CTRL_REPEAT.len()..])
+                        {
+                            for p in storia.rimanda(&r) {
+                                let _ = conn.send_datagram(p.into());
+                            }
+                        }
+                    }
                     Some(Ok(Wire::Ctrl(b))) if b == CTRL_USE_STREAM => {
                         if i_am_machine && use_dgram {
                             use_dgram = false;
@@ -647,9 +683,11 @@ where
                             max,
                         );
                         let sent = sealed.is_ok_and(|parts| {
-                            parts
-                                .into_iter()
-                                .all(|p| conn.send_datagram(p.into()).is_ok())
+                            let ok = parts
+                                .iter()
+                                .all(|p| conn.send_datagram(p.clone().into()).is_ok());
+                            storia.ricorda(seq, parts);
+                            ok
                         });
                         if sent {
                             dgram_seq = seq;
@@ -712,6 +750,17 @@ where
                         break CloseReason::Error(e.to_string());
                     }
                 }
+                if !i_am_machine && any_datagram {
+                    let fermo = now.duration_since(last_dgram) >= DGRAM_IDLE;
+                    let r = assemble.da_ripetere(peer_seq, fermo, now);
+                    if !r.is_empty() {
+                        let mut m = CTRL_REPEAT.to_vec();
+                        m.extend(crate::dgram::scrivi_richieste(&r));
+                        if let Err(e) = put(&mut wr, &Wire::Ctrl(m)).await {
+                            break CloseReason::Error(e.to_string());
+                        }
+                    }
+                }
                 // Un messaggio perso prima che lo schermo si fermi non ha un
                 // seguito che lo riveli: senza questo controllo il tecnico
                 // resterebbe a guardare uno stato vecchio della macchina.
@@ -719,7 +768,8 @@ where
                     // Finché arrivano pezzi l'immagine è in viaggio, anche se
                     // su una linea lenta ci mette secondi.
                     let quiet = now.duration_since(*gap.get_or_insert(now));
-                    if quiet >= SCREEN_GAP && need_full_due(&mut last_need_full) {
+                    let perso = assemble.perso(now) || (!any_datagram && quiet >= SCREEN_GAP);
+                    if perso && need_full_due(&mut last_need_full) {
                         assemble.give_up(peer_seq);
                         gap = None;
                         misses = misses.saturating_add(1);
@@ -780,6 +830,7 @@ where
                             // dell'altro capo: il relay ne può inventare.
                             last_rx = tokio::time::Instant::now();
                             any_datagram = true;
+                            last_dgram = last_rx;
                             gap = None;
                             match assemble.push(seq, frag, nfrag, part) {
                                 Ok(msgs) => {

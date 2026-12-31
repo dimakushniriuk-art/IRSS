@@ -1,6 +1,6 @@
-//! Configurazione del programma del cliente: file `irss-cliente.cfg` accanto
+//! Configurazione del programma del cliente: file `ters-industry-cliente.cfg` accanto
 //! al programma, preparato da chi installa. Il cliente non scrive percorsi né
-//! indirizzi: inserisce la chiave IRSS e il PIN.
+//! indirizzi: inserisce la chiave TERS Industry e il PIN.
 //!
 //! Formato: una riga `chiave = valore`; righe vuote e righe che iniziano con
 //! `#` ignorate. I percorsi relativi partono dalla cartella del file.
@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 
 /// Nome del file di configurazione.
-pub const FILE_NAME: &str = "irss-cliente.cfg";
+pub const FILE_NAME: &str = "ters-industry-cliente.cfg";
 
 /// Impostazioni del programma del cliente.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,7 +17,7 @@ pub struct Config {
     pub server: String,
     /// Certificato del centralino (fissato).
     pub cert_server: PathBuf,
-    /// Radice di fiducia IRSS.
+    /// Radice di fiducia TERS Industry.
     pub radice: PathBuf,
     /// Elenco di revoca.
     pub revoche: PathBuf,
@@ -39,6 +39,10 @@ pub struct Config {
     pub senza_perdita: bool,
     /// Proxy HTTP CONNECT in uscita (`host:porta`).
     pub proxy: Option<String>,
+    /// Tenuta della combinazione di stop, in millisecondi.
+    pub stop_hold_ms: u64,
+    /// Secondi per riprendere la sessione dopo una caduta di rete.
+    pub resume_secs: u64,
 }
 
 impl Config {
@@ -54,7 +58,8 @@ impl Config {
     pub fn load(path: &Path) -> Result<Self, String> {
         let text = std::fs::read_to_string(path).map_err(|e| {
             format!(
-                "Configuration {} not found ({e}). Ask whoever installed TERS to prepare it.",
+                "TERS Industry: manca il file di configurazione {} ({e}). Chiedere a chi ha installato il programma. / TERS Industry: configuration file {} is missing ({e}). Ask whoever installed the program.",
+                path.display(),
                 path.display()
             )
         })?;
@@ -64,7 +69,7 @@ impl Config {
 
     /// Interpreta il testo; `base` è la cartella per i percorsi relativi.
     pub fn parse(text: &str, base: &Path) -> Result<Self, String> {
-        const KEYS: [&str; 13] = [
+        const KEYS: [&str; 15] = [
             "server",
             "cert-server",
             "radice",
@@ -78,6 +83,8 @@ impl Config {
             "schermo-finto",
             "senza-perdita",
             "proxy",
+            "stop-hold-ms",
+            "resume-secs",
         ];
         let mut get = std::collections::HashMap::new();
         for (n, raw) in text.lines().enumerate() {
@@ -112,10 +119,10 @@ impl Config {
             }
         };
         let lingua = get.get("lingua").cloned().unwrap_or_else(|| "en".into());
-        if !irss_chat::CHAT_LANGUAGES.contains(&lingua.as_str()) {
+        if !ters_industry_chat::CHAT_LANGUAGES.contains(&lingua.as_str()) {
             return Err(format!(
                 "unsupported chat language: {lingua} ({})",
-                irss_chat::CHAT_LANGUAGES.join(", ")
+                ters_industry_chat::CHAT_LANGUAGES.join(", ")
             ));
         }
         let lingua_ui = get.get("lingua-ui").cloned().unwrap_or_else(|| "en".into());
@@ -136,10 +143,26 @@ impl Config {
             schermo_finto: flag("schermo-finto")?,
             senza_perdita: flag("senza-perdita")?,
             proxy: get.get("proxy").cloned(),
+            stop_hold_ms: match get.get("stop-hold-ms") {
+                None => 2_000,
+                Some(v) => v
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|n| (500..=10_000).contains(n))
+                    .ok_or_else(|| "«stop-hold-ms»: write 500 to 10000".to_string())?,
+            },
+            resume_secs: match get.get("resume-secs") {
+                None => 120,
+                Some(v) => v
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|n| (30..=600).contains(n))
+                    .ok_or_else(|| "«resume-secs»: write 30 to 600".to_string())?,
+            },
         })
     }
 
-    /// Cartella dei file ricevuti (predefinita: `IRSS-ricevuti` nella
+    /// Cartella dei file ricevuti (predefinita: `TERS-Industry-ricevuti` nella
     /// cartella dell'utente).
     pub fn files_dir(&self) -> PathBuf {
         self.cartella_file.clone().unwrap_or_else(default_files_dir)
@@ -149,16 +172,16 @@ impl Config {
     pub fn reports_dir(&self) -> PathBuf {
         self.cartella_rapporti
             .clone()
-            .unwrap_or_else(irss_ui_common::report::documents_folder)
+            .unwrap_or_else(ters_industry_ui_common::report::documents_folder)
     }
 }
 
-/// `IRSS-ricevuti` nella cartella dell'utente.
+/// `TERS-Industry-ricevuti` nella cartella dell'utente.
 pub fn default_files_dir() -> PathBuf {
     let home = std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
         .unwrap_or_else(|| ".".into());
-    PathBuf::from(home).join("IRSS-ricevuti")
+    PathBuf::from(home).join("TERS-Industry-ricevuti")
 }
 
 #[cfg(test)]
@@ -170,14 +193,16 @@ mod tests {
 
     #[test]
     fn minimo_con_percorsi_relativi() {
-        let c = Config::parse(BASE, Path::new("/opt/irss")).unwrap();
+        let c = Config::parse(BASE, Path::new("/opt/ters-industry")).unwrap();
         assert_eq!(c.server, "127.0.0.1:4433");
-        assert_eq!(c.cert_server, Path::new("/opt/irss/server.der"));
-        assert_eq!(c.radice, Path::new("/opt/irss/ca/radice.anchor"));
+        assert_eq!(c.cert_server, Path::new("/opt/ters-industry/server.der"));
+        assert_eq!(c.radice, Path::new("/opt/ters-industry/ca/radice.anchor"));
         assert_eq!(c.lingua, "en");
         assert_eq!(c.lingua_ui, "en");
         assert_eq!(c.chiave, None);
         assert!(!c.schermo_finto && !c.senza_perdita);
+        assert_eq!(c.stop_hold_ms, 2_000);
+        assert_eq!(c.resume_secs, 120);
     }
 
     #[test]
@@ -200,6 +225,15 @@ mod tests {
         assert!(err(&format!("{BASE}server = y\n")).contains("repeated"));
         assert!(err(&format!("{BASE}lingua = ja\n")).contains("unsupported"));
         assert!(err(&format!("{BASE}schermo-finto = forse\n")).contains("si or no"));
+        assert!(err(&format!("{BASE}stop-hold-ms = 100\n")).contains("stop-hold-ms"));
         assert!(err("server\n").contains("line 1"));
+    }
+
+    #[test]
+    fn configurazione_mancante_dice_ters_industry() {
+        let err = Config::load(Path::new("/nessuna/ters-industry-cliente.cfg")).unwrap_err();
+        assert!(err.contains("TERS Industry"));
+        assert!(!err.contains("TERS Industry Industry"));
+        assert!(err.contains("manca il file") || err.contains("missing"));
     }
 }

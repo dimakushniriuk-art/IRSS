@@ -1,9 +1,9 @@
-//! Certificati e elenchi di revoca emessi dalla CA IRSS offline.
+//! Certificati e elenchi di revoca emessi dalla CA TERS Industry offline.
 
 use crate::signed::{Signed, from_cbor, to_cbor};
 use crate::{FORMAT_VERSION, ProtoError};
-use irss_core_crypto::{Domain, PublicKey, Signer};
 use serde::{Deserialize, Serialize};
+use ters_industry_core_crypto::{Domain, PublicKey, Signer};
 
 /// Ambiente: una CA di sviluppo non può mai autorizzare nulla in produzione.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -12,6 +12,72 @@ pub enum Env {
     Dev,
     /// Produzione (solo chiavi hardware).
     Prod,
+}
+
+/// Laboratorio se compilato per sviluppo; produzione nel rilascio.
+/// Il profilo `prova` eredita lo sviluppo, quindi resta laboratorio.
+pub fn ambiente_del_programma() -> Env {
+    if cfg!(debug_assertions) {
+        Env::Dev
+    } else {
+        Env::Prod
+    }
+}
+
+/// Testo IT e EN quando laboratorio e produzione non coincidono.
+pub fn testo_rifiuto_laboratorio() -> &'static str {
+    "TERS Industry: in produzione si rifiutano certificati e chiavi di laboratorio. / TERS Industry: production refuses laboratory certificates and keys."
+}
+
+/// La radice deve essere dell'ambiente atteso.
+pub fn radice_per_ambiente(anchor: &TrustAnchor, expected: Env) -> Result<(), ProtoError> {
+    if anchor.env != expected {
+        return Err(ProtoError::WrongEnv {
+            found: anchor.env,
+            expected,
+        });
+    }
+    Ok(())
+}
+
+/// La radice deve essere dell'ambiente di questo programma.
+pub fn radice_del_programma(anchor: &TrustAnchor) -> Result<(), ProtoError> {
+    radice_per_ambiente(anchor, ambiente_del_programma())
+}
+
+/// Legge la radice e la accetta solo per l'ambiente di questo programma.
+pub fn radice_da_bytes(bytes: &[u8]) -> Result<TrustAnchor, String> {
+    let anchor = TrustAnchor::from_bytes(bytes).map_err(|e| e.to_string())?;
+    radice_del_programma(&anchor).map_err(|_| testo_rifiuto_laboratorio().to_string())?;
+    Ok(anchor)
+}
+
+/// Una chiave simulata vale solo in laboratorio.
+pub fn chiave_di_prova_per_ambiente(simulated: bool, env: Env) -> Result<(), &'static str> {
+    if simulated && env == Env::Prod {
+        Err(testo_rifiuto_laboratorio())
+    } else {
+        Ok(())
+    }
+}
+
+/// Una chiave simulata vale solo se questo programma è di laboratorio.
+pub fn chiave_di_prova_ammessa(simulated: bool) -> Result<(), String> {
+    chiave_di_prova_per_ambiente(simulated, ambiente_del_programma()).map_err(str::to_string)
+}
+
+/// Laboratorio e programmi di prova valgono solo fuori dalla produzione.
+pub fn laboratorio_per_ambiente(env: Env) -> Result<(), &'static str> {
+    if env == Env::Prod {
+        Err(testo_rifiuto_laboratorio())
+    } else {
+        Ok(())
+    }
+}
+
+/// Questo programma può usare strumenti e file di laboratorio.
+pub fn laboratorio_ammesso() -> Result<(), String> {
+    laboratorio_per_ambiente(ambiente_del_programma()).map_err(str::to_string)
 }
 
 /// Tipo di titolare del certificato.
@@ -23,6 +89,15 @@ pub enum CertKind {
     Technician,
     /// Amministratore della console del centralino.
     Administrator,
+    /// Chiave master del cliente: riserva su tutte le sue macchine.
+    Master,
+}
+
+impl CertKind {
+    /// Vero se la chiave può aprire il PC di una macchina.
+    pub fn opens_machine(self) -> bool {
+        matches!(self, Self::Machine | Self::Master)
+    }
 }
 
 /// Radice di fiducia: l'unica chiave che i software conoscono in anticipo.
@@ -71,10 +146,16 @@ pub struct CertBody {
     pub kind: CertKind,
     /// Numero di serie casuale, usato per la revoca.
     pub serial: [u8; 16],
-    /// ID macchina, oppure nome del tecnico.
+    /// ID macchina, oppure nome visibile del tecnico.
     pub subject: String,
+    /// Identificativo stabile della persona, diverso dal nome visibile.
+    #[serde(default)]
+    pub person_id: String,
     /// Cliente proprietario della macchina, oppure ruolo del tecnico.
     pub organization: String,
+    /// Azienda di appartenenza. Vuota se non ancora verificata. Non si deduce dal ruolo.
+    #[serde(default)]
+    pub company: String,
     /// Clienti che il tecnico può assistere (vuoto per le macchine).
     pub customers: Vec<String>,
     /// Numero di serie della chiave hardware.
@@ -90,6 +171,23 @@ pub struct CertBody {
     pub issuer: [u8; 8],
 }
 
+impl CertBody {
+    /// Persona, dispositivo e certificato devono essere tre cose distinte.
+    /// Il nome visibile non è l'identificativo.
+    pub fn check_identity(&self) -> Result<(), ProtoError> {
+        if self.person_id.is_empty()
+            || self.key_serial.is_empty()
+            || self.subject.is_empty()
+            || self.person_id == self.subject
+            || self.person_id == self.key_serial
+            || self.serial == [0; 16]
+        {
+            return Err(ProtoError::BadIdentity);
+        }
+        Ok(())
+    }
+}
+
 /// Certificato firmato dalla CA.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Certificate(Signed);
@@ -98,6 +196,7 @@ impl Certificate {
     /// La CA firma il certificato. Il campo `issuer` viene impostato qui.
     pub fn issue(mut body: CertBody, ca: &dyn Signer) -> Result<Self, ProtoError> {
         body.issuer = ca.public_key().key_id();
+        body.check_identity()?;
         Ok(Certificate(Signed::seal(&body, Domain::Certificate, ca)?))
     }
 
@@ -127,6 +226,7 @@ impl Certificate {
         if body.kind != kind {
             return Err(ProtoError::WrongKind);
         }
+        body.check_identity()?;
         if now < body.not_before || now > body.not_after {
             return Err(ProtoError::CertExpired);
         }
@@ -135,6 +235,27 @@ impl Certificate {
             return Err(ProtoError::Revoked);
         }
         Ok(body)
+    }
+
+    /// Accetta la radice attuale oppure quella successiva, se c'è.
+    pub fn verify_con_prossima(
+        &self,
+        anchor: &TrustAnchor,
+        prossima: Option<&TrustAnchor>,
+        kind: CertKind,
+        crl: &RevocationList,
+        now: u64,
+    ) -> Result<CertBody, ProtoError> {
+        match self.verify(anchor, kind, crl, now) {
+            Ok(body) => Ok(body),
+            Err(first) => {
+                if let Some(next) = prossima {
+                    self.verify(next, kind, crl, now)
+                } else {
+                    Err(first)
+                }
+            }
+        }
     }
 
     /// Verifica solo la firma della CA e l'ambiente (non scadenza né revoca):
@@ -233,6 +354,25 @@ impl RevocationList {
             return Err(ProtoError::StaleRevocationList);
         }
         Ok(body)
+    }
+
+    /// Accetta l'elenco firmato dalla radice attuale oppure da quella successiva.
+    pub fn verify_con_prossima(
+        &self,
+        anchor: &TrustAnchor,
+        prossima: Option<&TrustAnchor>,
+        now: u64,
+    ) -> Result<RevocationBody, ProtoError> {
+        match self.verify(anchor, now) {
+            Ok(body) => Ok(body),
+            Err(first) => {
+                if let Some(next) = prossima {
+                    self.verify(next, now)
+                } else {
+                    Err(first)
+                }
+            }
+        }
     }
 
     /// Contenuto non verificato, solo per l'archivio (mai per decidere).

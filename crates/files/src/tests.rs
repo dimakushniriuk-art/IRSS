@@ -509,7 +509,7 @@ fn registri_e_parziali_non_si_vedono_e_non_si_prelevano() {
     let b_dir = tempfile::tempdir().unwrap();
     let logs = b_dir.path().join("registri-sessione");
     std::fs::create_dir_all(&logs).unwrap();
-    std::fs::write(logs.join("sessione.irsslog"), b"altra ditta").unwrap();
+    std::fs::write(logs.join("sessione.terslog"), b"altra ditta").unwrap();
     std::fs::write(b_dir.path().join("registro-file.log"), b"x").unwrap();
     std::fs::write(b_dir.path().join("nota.txt"), b"x").unwrap();
     let (a, b, an, bn) = pair(true, true, a_dir.path(), b_dir.path());
@@ -523,16 +523,16 @@ fn registri_e_parziali_non_si_vedono_e_non_si_prelevano() {
     a.list_remote("Registri-Sessione".into());
     wait_for(&an, |n| matches!(n, Notice::ListFailed { .. }));
     for p in [
-        "registri-sessione/sessione.irsslog",
+        "registri-sessione/sessione.terslog",
         "REGISTRI-SESSIONE",
         "registro-file.log",
-        ".irss-parziali",
+        ".ters-industry-parziali",
         "",
     ] {
         b.incoming(FileMsg::Pull { path: p.into() }.to_bytes());
         wait_for(&bn, |n| matches!(n, Notice::Failed { .. }));
     }
-    assert!(!a_dir.path().join("sessione.irsslog").exists());
+    assert!(!a_dir.path().join("sessione.terslog").exists());
 }
 
 #[cfg(unix)]
@@ -718,6 +718,19 @@ fn impronta_diversa_si_vede_e_si_registra() {
 }
 
 #[test]
+fn invio_legge_un_blocco_alla_volta() {
+    let src = tempfile::tempdir().unwrap();
+    let p = write(src.path(), "grande.bin", CHUNK as usize * 2 + 17);
+    let mut o = OutgoingFile::open(1, &p).unwrap();
+    o.start(0).unwrap();
+    let FileMsg::Chunk { data, .. } = o.next_chunk().unwrap().unwrap() else {
+        panic!()
+    };
+    assert!(data.len() <= CHUNK as usize);
+    assert!(data.len() < (CHUNK as usize * 2 + 17));
+}
+
+#[test]
 fn un_file_salvato_durante_l_invio_non_passa_per_buono() {
     let src = tempfile::tempdir().unwrap();
     let p = write(src.path(), "progetto.zap", CHUNK as usize + 1);
@@ -733,4 +746,50 @@ fn un_file_salvato_durante_l_invio_non_passa_per_buono() {
         .unwrap();
     o.next_chunk().unwrap();
     assert!(o.next_chunk().is_err());
+}
+
+/// Annullato a metà: l'avviso porta il file da rimandare, la parte arrivata
+/// resta e «Riprova» continua da lì, senza una seconda copia.
+#[test]
+fn riprova_continua_da_dove_era() {
+    let a_dir = tempfile::tempdir().unwrap();
+    let b_dir = tempfile::tempdir().unwrap();
+    let src = tempfile::tempdir().unwrap();
+    let p = write(src.path(), "ricetta.bin", CHUNK as usize * 40 + 9);
+    let (a, _b, an, bn) = pair(true, true, a_dir.path(), b_dir.path());
+    a.send_file(p.clone());
+    wait_for(
+        &bn,
+        |n| matches!(n, Notice::Progress { percent, .. } if *percent > 0),
+    );
+    a.cancel_current();
+    let Notice::Failed {
+        source, partial, ..
+    } = wait_for(&an, |n| matches!(n, Notice::Failed { .. }))
+    else {
+        panic!()
+    };
+    assert_eq!(source.as_ref(), Some(&p));
+    assert!(partial);
+    let Notice::Failed {
+        source: di_b,
+        partial,
+        ..
+    } = wait_for(&bn, |n| matches!(n, Notice::Failed { .. }))
+    else {
+        panic!()
+    };
+    assert!(di_b.is_none(), "chi riceve non ha niente da rimandare");
+    assert!(partial);
+    a.send_file(source.unwrap());
+    assert!(matches!(
+        wait_for(&bn, |n| matches!(n, Notice::Incoming { .. })),
+        Notice::Incoming { resumed: true, .. }
+    ));
+    let Notice::Received { path, .. } = wait_for(&bn, |n| matches!(n, Notice::Received { .. }))
+    else {
+        panic!()
+    };
+    assert_eq!(path.file_name().unwrap(), "ricetta.bin");
+    assert_eq!(std::fs::read(path).unwrap(), std::fs::read(&p).unwrap());
 }

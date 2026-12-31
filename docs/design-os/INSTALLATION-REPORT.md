@@ -1,3 +1,5 @@
+> Nota 0C: documento storico. Dove compare **IRSS** è il nome in uso al momento dei fatti. Il prodotto si chiama TERS Industry.
+
 # Rapporto di installazione Design OS
 
 Data: 24 dicembre 2026, ora di Roma.

@@ -7,12 +7,12 @@ use crate::{
     AcceptedSession, Broker, BrokerError, DECISION_TIMEOUT, Id, Request, RequestState, RequestView,
     SESSION_LIVE,
 };
-use irss_core_crypto::{hex, sha256};
-use irss_proto::{
+use std::collections::HashMap;
+use ters_industry_core_crypto::{hex, sha256};
+use ters_industry_proto::{
     CertKind, Certificate, CodePart, ConnectRole, ConnectWait, ConsentGrant, PendingConnectView,
     Profile, SecretCode,
 };
-use std::collections::HashMap;
 
 /// Richiesta del nuovo collegamento, solo in RAM.
 #[derive(Debug, Clone)]
@@ -29,6 +29,7 @@ pub(crate) struct LiveConnect {
     tech_hw_sig: Vec<u8>,
     tech_install_id: String,
     tech_key_serial: String,
+    requested: Profile,
     answer_by: u64,
     state: WaitState,
     grant: Option<ConsentGrant>,
@@ -39,6 +40,13 @@ pub(crate) struct LiveConnect {
     customer_hw_sig: Vec<u8>,
     customer_install_id: String,
     customer_key_serial: String,
+}
+
+impl LiveConnect {
+    /// Seriale della chiave con cui il tecnico è entrato.
+    pub(crate) fn chiave_tecnico(&self) -> &str {
+        &self.tech_key_serial
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +79,8 @@ pub struct ConnectOffer<'a> {
     pub cert: &'a [u8],
     /// Dati effimeri.
     pub ephemeral: [u8; 32],
+    /// Permessi chiesti per questo cliente.
+    pub requested: Profile,
 }
 
 /// Dati firmati di `ConsentResponse`.
@@ -105,6 +115,9 @@ impl Broker {
         now: u64,
     ) -> Result<Id, BrokerError> {
         self.expire_connects(now);
+        if !self.disco_ok() {
+            return self.fail(now, "collegamento", BrokerError::AuditUnavailable);
+        }
         let tech = match self.tech(offer.token, now) {
             Ok(t) => t,
             Err(e) => return self.fail(now, "collegamento", e),
@@ -126,7 +139,7 @@ impl Broker {
             Ok(c) => c,
             Err(_) => return Err(self.tech_fail(now, &tech, "certificato")),
         };
-        let presented = match cert.verify(&self.anchor, CertKind::Technician, &self.crl, now) {
+        let presented = match self.verify_cert(&cert, CertKind::Technician, now) {
             Ok(b) => b,
             Err(_) => return Err(self.tech_fail(now, &tech, "certificato")),
         };
@@ -134,7 +147,13 @@ impl Broker {
             return Err(self.tech_fail(now, &tech, "certificato"));
         }
         let session = hex(&offer.session_id);
-        let fields = connect_fields(offer.first, offer.second, offer.cert, &offer.ephemeral);
+        let fields = connect_fields(
+            offer.first,
+            offer.second,
+            offer.cert,
+            &offer.ephemeral,
+            offer.requested,
+        );
         if self
             .verify_connect_fields(
                 offer.token,
@@ -172,11 +191,11 @@ impl Broker {
         if self.blocked(&machine.subject) {
             return Err(self.tech_fail(now, &tech, "bloccato"));
         }
-        if !self.assoc.allowed(&tech.subject, &machine.organization) {
+        if !self.tecnico_ammesso(&tech, &machine.organization) {
             return Err(self.tech_fail(now, &tech, "non autorizzato"));
         }
-        let room = self.live_connect_room(&machine.subject);
-        if room.is_some_and(|(_, n)| n >= irss_proto::MAX_CONNECT_TECHS) {
+        let room = self.live_connect_room(&machine.subject, now);
+        if room.is_some_and(|(_, n)| n >= ters_industry_proto::MAX_CONNECT_TECHS) {
             return Err(self.tech_fail(now, &tech, "stanza piena"));
         }
         if self
@@ -198,7 +217,7 @@ impl Broker {
                     id: offer.session_id,
                     technician: tech.subject.clone(),
                     technician_org: tech.organization.clone(),
-                    requested: Profile::FULL,
+                    requested: offer.requested,
                     answer_by,
                 },
                 machine: machine.subject.clone(),
@@ -212,6 +231,8 @@ impl Broker {
                 tech_serial: tech.serial,
                 tech_until: tech.not_after,
                 last_pulse: None,
+                pulse_machine: None,
+                pulse_tech: None,
                 room: room.map(|(id, _)| id),
             },
         );
@@ -230,6 +251,7 @@ impl Broker {
                 tech_hw_sig: offer.hw_sig.to_vec(),
                 tech_install_id: offer.install_id.to_string(),
                 tech_key_serial: tech.key_serial.clone(),
+                requested: offer.requested,
                 answer_by,
                 state: WaitState::Pending,
                 grant: None,
@@ -280,6 +302,7 @@ impl Broker {
                 technician: c.technician.clone(),
                 technician_org: c.technician_org.clone(),
                 answer_by: c.answer_by,
+                requested: c.requested,
             }))
     }
 
@@ -291,6 +314,9 @@ impl Broker {
         now: u64,
     ) -> Result<ConnectWait, BrokerError> {
         self.expire_connects(now);
+        if offer.accept && !self.disco_ok() {
+            return self.fail(now, "consenso", BrokerError::AuditUnavailable);
+        }
         let machine = match self.who(offer.token, CertKind::Machine, now) {
             Ok(b) => b,
             Err(e) => return self.fail(now, "consenso", e),
@@ -302,10 +328,13 @@ impl Broker {
             return self.fail(now, "consenso", BrokerError::Blocked);
         }
         let cert = Certificate::from_bytes(offer.cert).map_err(|_| BrokerError::InvalidCode)?;
-        let presented = cert
-            .verify(&self.anchor, CertKind::Machine, &self.crl, now)
+        let presented = self
+            .verify_cert(&cert, machine.kind, now)
             .map_err(|_| BrokerError::InvalidCode)?;
-        if presented.subject != machine.subject || presented.public_key != machine.public_key {
+        if presented.public_key != machine.public_key
+            || (machine.kind == CertKind::Machine && presented.subject != machine.subject)
+            || (machine.kind == CertKind::Master && presented.organization != machine.organization)
+        {
             return self.fail(now, "consenso", BrokerError::InvalidCode);
         }
         let Some(live) = self.connects.get(&offer.session_id).cloned() else {
@@ -356,6 +385,9 @@ impl Broker {
             }
             self.code_owners.remove(live.first.as_normalized());
             let profile = offer.grant.profile();
+            if !profile.is_within(&live.requested) {
+                return self.fail(now, "consenso", BrokerError::DecisionMismatch);
+            }
             if let Some(r) = self.requests.get_mut(&offer.session_id) {
                 r.state = RequestState::Accepted {
                     profile,
@@ -373,6 +405,7 @@ impl Broker {
                     stored: [false; 2],
                 },
             );
+            self.note_assistance_start(offer.session_id, &live.machine, &live.technician, now);
             if let Some(c) = self.connects.get_mut(&offer.session_id) {
                 c.state = WaitState::Accepted;
                 c.grant = Some(offer.grant);
@@ -384,16 +417,25 @@ impl Broker {
                 c.customer_install_id = offer.install_id.to_string();
                 c.customer_key_serial = machine.key_serial.clone();
             }
+            let cliente = if machine.organization.is_empty() {
+                machine.customers.first().cloned().unwrap_or_default()
+            } else {
+                machine.organization.clone()
+            };
             self.record(
                 now,
                 format!(
-                    "{} ha CONSENTITO {} ({})",
-                    machine.subject,
+                    "consenso dato cliente={cliente} tecnico={} macchina={} ({})",
                     live.technician,
+                    machine.subject,
                     profile.describe()
                 ),
             );
             self.on_accepted(&offer.session_id, now);
+            if self.persist().is_err() || !self.disco_ok() {
+                self.shut(&offer.session_id, now);
+                return self.fail(now, "consenso", BrokerError::AuditUnavailable);
+            }
             Ok(self.wait_of(&offer.session_id))
         } else {
             let _ = self.codes.revoke(&live.first, now);
@@ -409,6 +451,74 @@ impl Broker {
                 format!("{} ha RIFIUTATO {}", machine.subject, live.technician),
             );
             Ok(ConnectWait::Rejected)
+        }
+    }
+
+    /// Il tecnico annulla la propria richiesta.
+    /// Se Consenti e Annulla arrivano insieme, vince l'annullamento:
+    /// un consenso già dato si chiude finché il tecnico non è entrato.
+    /// In attesa il codice del cliente non si brucia: una richiesta nuova può usarlo.
+    pub fn connect_cancel(
+        &mut self,
+        token: &Id,
+        session_id: &Id,
+        now: u64,
+    ) -> Result<(), BrokerError> {
+        self.expire_connects(now);
+        let tech = self.tech(token, now)?;
+        let Some(live) = self.connects.get(session_id).cloned() else {
+            return Err(BrokerError::UnknownRequest);
+        };
+        if live.technician != tech.subject {
+            return Err(BrokerError::UnknownRequest);
+        }
+        match live.state {
+            WaitState::Pending => {
+                if let Some(c) = self.connects.get_mut(session_id) {
+                    c.state = WaitState::Rejected;
+                }
+                if let Some(r) = self.requests.get_mut(session_id) {
+                    r.state = RequestState::Rejected;
+                }
+                let _ = self
+                    .codes
+                    .cancel_reserve(&live.first, &live.technician, now);
+            }
+            WaitState::Accepted => {
+                let joined_tech = self
+                    .requests
+                    .get(session_id)
+                    .is_some_and(|r| r.joined[1] || r.closed);
+                if joined_tech {
+                    return Err(BrokerError::UnknownRequest);
+                }
+                if let Some(c) = self.connects.get_mut(session_id) {
+                    c.state = WaitState::Rejected;
+                }
+                if let Some(r) = self.requests.get_mut(session_id) {
+                    r.state = RequestState::Rejected;
+                    r.closed = true;
+                }
+                self.accepted.remove(session_id);
+                self.note_assistance_end(session_id, now);
+            }
+            WaitState::Rejected | WaitState::TimedOut => {
+                return Err(BrokerError::UnknownRequest);
+            }
+        }
+        self.record(
+            now,
+            format!("richiesta di collegamento annullata da {}", tech.subject),
+        );
+        Ok(())
+    }
+
+    /// Chiude l'attesa del nuovo collegamento quando un capo chiude la sessione.
+    pub(crate) fn close_connect_wait(&mut self, session_id: &Id) {
+        if let Some(c) = self.connects.get_mut(session_id)
+            && c.state == WaitState::Accepted
+        {
+            c.state = WaitState::Rejected;
         }
     }
 
@@ -501,11 +611,11 @@ impl Broker {
         }
     }
 
-    fn machine_for_connect(&self, first: &CodePart) -> Option<irss_proto::CertBody> {
+    fn machine_for_connect(&self, first: &CodePart) -> Option<ters_industry_proto::CertBody> {
         self.codes.get(first)?;
         self.code_owners
             .get(first.as_normalized())
-            .and_then(|subject| self.machines.get(subject).and_then(|c| c.peek().ok()))
+            .and_then(|subject| self.macchina_cert(subject).and_then(|c| c.peek().ok()))
     }
 }
 
@@ -515,12 +625,14 @@ pub fn connect_fields(
     second: &SecretCode,
     cert: &[u8],
     ephemeral: &[u8; 32],
+    requested: Profile,
 ) -> Vec<String> {
     vec![
         first.0.clone(),
         second.0.clone(),
         hex(&sha256(cert)),
         hex(ephemeral),
+        requested.claim_field(),
     ]
 }
 

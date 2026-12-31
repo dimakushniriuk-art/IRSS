@@ -9,8 +9,6 @@ use crate::theme;
 /// Icone disponibili.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
-    /// Scudo TERS.
-    Logo,
     /// Casa (schermata iniziale).
     Home,
     /// Orologio (durata, cronologia).
@@ -111,19 +109,6 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
         );
     };
     match icon {
-        Icon::Logo => {
-            // Scudo 24×24: M12 2 21 5 v6 q0 7-9 11 Q3 18 3 11 V5 Z, più T.
-            closed(&[
-                (12.0, 2.0),
-                (21.0, 5.0),
-                (21.0, 11.0),
-                (12.0, 22.0),
-                (3.0, 11.0),
-                (3.0, 5.0),
-            ]);
-            line(&[(7.0, 8.0), (17.0, 8.0)]);
-            line(&[(12.0, 8.0), (12.0, 17.0)]);
-        }
         Icon::Home => {
             closed(&[
                 (4.0, 11.0),
@@ -393,6 +378,13 @@ pub fn badge(ui: &mut egui::Ui, icon: Icon, size: f32, fill: Color32, color: Col
     paint_icon(ui.painter(), rect.shrink(size * 0.22), icon, color);
 }
 
+/// Un pulsante disegnato a mano non ha testo: qui riceve il nome per il lettore
+/// di schermo e il contorno quando ci si arriva con Tab.
+pub fn accessibile(ui: &egui::Ui, resp: &egui::Response, nome: &str) {
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, resp.enabled(), nome));
+    theme::focus_ring(ui, resp);
+}
+
 /// Pulsante con sola icona (barra della sessione); `tip` spiega cosa fa.
 pub fn icon_button(
     ui: &mut egui::Ui,
@@ -402,20 +394,29 @@ pub fn icon_button(
     tip: &str,
 ) -> egui::Response {
     let size = 40.0;
-    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), egui::Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(
+        Vec2::splat(size),
+        egui::Sense::click().union(egui::Sense::FOCUSABLE),
+    );
     let fill = if resp.hovered() {
         fill.gamma_multiply(0.85)
     } else {
         fill
     };
     ui.painter().rect_filled(rect, CornerRadius::same(20), fill);
+    let stroke = if resp.has_focus() {
+        Stroke::new(2.0, theme::focus())
+    } else {
+        Stroke::new(1.0, theme::LINE())
+    };
     ui.painter().rect_stroke(
         rect,
         CornerRadius::same(20),
-        Stroke::new(1.0, theme::LINE()),
+        stroke,
         egui::StrokeKind::Inside,
     );
     paint_icon(ui.painter(), rect.shrink(10.0), icon, color);
+    accessibile(ui, &resp, tip);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(tip)
 }

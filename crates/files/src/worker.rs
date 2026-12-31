@@ -73,6 +73,10 @@ pub enum Notice {
         name: String,
         /// Motivo.
         reason: String,
+        /// File di questo PC da rimandare, se era in uscita.
+        source: Option<PathBuf>,
+        /// Una parte è già arrivata: lo stesso file riprende da lì.
+        partial: bool,
     },
     /// Coda di invio aggiornata.
     Queue(Vec<QueueItem>),
@@ -222,6 +226,8 @@ impl State {
             (self.notify)(Notice::Failed {
                 name: rec.name.clone(),
                 reason: format!("registro dei file non scrivibile: {e}"),
+                source: None,
+                partial: false,
             });
         }
     }
@@ -249,9 +255,12 @@ impl State {
         if let Some(o) = self.outgoing.take() {
             let rec = o.record(&format!("fallito: {reason}"));
             self.log(&rec);
+            let source = self.source.take().map(|(p, _)| p);
             (self.notify)(Notice::Failed {
                 name: rec.name,
                 reason,
+                source,
+                partial: o.percent() > 0,
             });
         }
     }
@@ -270,6 +279,8 @@ impl State {
                 (self.notify)(Notice::Failed {
                     name: remote,
                     reason: "file transfer was not granted".into(),
+                    source: Some(path),
+                    partial: false,
                 });
                 continue;
             }
@@ -286,6 +297,8 @@ impl State {
                 Err(e) => (self.notify)(Notice::Failed {
                     name: remote,
                     reason: e.to_string(),
+                    source: Some(path),
+                    partial: false,
                 }),
             }
         }
@@ -302,6 +315,8 @@ impl State {
             Err(e) => (self.notify)(Notice::Failed {
                 name: path.display().to_string(),
                 reason: e.to_string(),
+                source: None,
+                partial: false,
             }),
         }
     }
@@ -330,6 +345,8 @@ impl State {
             (self.notify)(Notice::Failed {
                 name: rec.name,
                 reason: "file transfer paused".into(),
+                source: None,
+                partial: true,
             });
         }
     }
@@ -341,6 +358,8 @@ impl State {
                 (self.notify)(Notice::Failed {
                     name: String::new(),
                     reason: e.to_string(),
+                    source: None,
+                    partial: false,
                 });
                 return;
             }
@@ -367,6 +386,8 @@ impl State {
                     (self.notify)(Notice::Failed {
                         name: rec.name,
                         reason: "cancelled by the other side".into(),
+                        source: None,
+                        partial: true,
                     });
                 }
             }
@@ -438,6 +459,8 @@ impl State {
             Err(e) => (self.notify)(Notice::Failed {
                 name: rel.to_owned(),
                 reason: e.to_string(),
+                source: None,
+                partial: false,
             }),
         }
     }
@@ -587,6 +610,8 @@ impl State {
             (self.notify)(Notice::Failed {
                 name: rec.name,
                 reason: e.to_string(),
+                source: None,
+                partial: false,
             });
         }
     }
@@ -691,6 +716,8 @@ fn run(
                     (s.notify)(Notice::Failed {
                         name: dest.display().to_string(),
                         reason: "cannot change the folder while a file is arriving".into(),
+                        source: None,
+                        partial: false,
                     });
                 } else {
                     let _ = std::fs::create_dir_all(&dest);
@@ -715,6 +742,8 @@ fn run(
                 _ => (s.notify)(Notice::Failed {
                     name: path,
                     reason: "invalid path".into(),
+                    source: None,
+                    partial: false,
                 }),
             },
             None => {}
@@ -729,6 +758,8 @@ impl From<FileError> for Notice {
         Notice::Failed {
             name: String::new(),
             reason: e.to_string(),
+            source: None,
+            partial: false,
         }
     }
 }

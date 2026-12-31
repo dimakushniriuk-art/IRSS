@@ -19,8 +19,10 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, Join, ReadBu
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Mutex;
 
-const ALPN: &[u8] = b"irss-relay/1";
-const MAGIC: &[u8; 4] = b"IRSS";
+const ALPN: &[u8] = b"ters-industry-relay/2";
+const MAGIC: &[u8; 4] = b"TERS";
+/// Versione del saluto. La 1 (protocollo precedente) non si accetta.
+const PROTO: u8 = 2;
 const KIND_JOIN: u8 = b'J';
 const KIND_API: u8 = b'A';
 const JOIN_LEN: usize = 16 + 1 + 16;
@@ -62,7 +64,7 @@ impl ServerHandler for OpenRelay {
     }
 }
 /// Nome nel certificato del relay.
-pub const RELAY_NAME: &str = "irss-relay";
+pub const RELAY_NAME: &str = "ters-industry-relay";
 /// Tempo massimo di attesa dell'altro capo.
 pub const PAIR_TIMEOUT: Duration = Duration::from_secs(120);
 /// Tempo per presentarsi dopo la connessione.
@@ -160,14 +162,19 @@ pub struct RelayLimits {
 impl Default for RelayLimits {
     fn default() -> Self {
         RelayLimits {
-            per_ip: 32,
+            // Più PC della stessa sede escono con un solo indirizzo pubblico:
+            // ognuno usa fino a 4 connessioni, e a inizio turno partono insieme.
+            per_ip: 256,
             total: 10_000,
-            new_per_ip_10s: 60,
+            new_per_ip_10s: 256,
             api_per_sec: 20,
             bytes_per_sec: 50_000_000,
         }
     }
 }
+
+/// Byte inoltrati dall'avvio, in tutto. Solo quantità, mai contenuti.
+static INOLTRATI: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 static BANDWIDTH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(50_000_000);
 
@@ -186,6 +193,7 @@ where
         }
         writer.write_all(&buf[..n]).await?;
         sent += n as u64;
+        INOLTRATI.fetch_add(n as u64, Ordering::Relaxed);
         if bps > 0 {
             let need = std::time::Duration::from_secs_f64(sent as f64 / bps as f64);
             let elapsed = start.elapsed();
@@ -231,11 +239,14 @@ fn admit(
     counts: &Arc<std::sync::Mutex<Counts>>,
     ip: std::net::IpAddr,
     limits: &RelayLimits,
-) -> Option<Slot> {
+) -> Result<Slot, Rifiuto> {
     let now = std::time::Instant::now();
     let mut c = counts.lock().unwrap_or_else(|e| e.into_inner());
-    if c.total >= limits.total || c.open.get(&ip).copied().unwrap_or(0) >= limits.per_ip {
-        return None;
+    if c.total >= limits.total {
+        return Err(Rifiuto::Pieno);
+    }
+    if c.open.get(&ip).copied().unwrap_or(0) >= limits.per_ip {
+        return Err(Rifiuto::Sede);
     }
     let recent = c.recent.entry(ip).or_default();
     while recent
@@ -245,7 +256,7 @@ fn admit(
         recent.pop_front();
     }
     if recent.len() >= limits.new_per_ip_10s {
-        return None;
+        return Err(Rifiuto::Raffica);
     }
     recent.push_back(now);
     // Pulizia: indirizzi senza connessioni recenti.
@@ -257,13 +268,42 @@ fn admit(
     }
     c.total += 1;
     *c.open.entry(ip).or_insert(0) += 1;
-    Some(Slot {
+    Ok(Slot {
         counts: counts.clone(),
         ip,
     })
 }
 
-/// Contatori del relay per la vista salute della console.
+/// Limite che ha rifiutato una connessione.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rifiuto {
+    /// Troppe connessioni in tutto.
+    Pieno,
+    /// Troppe connessioni aperte dallo stesso indirizzo.
+    Sede,
+    /// Troppe connessioni nuove in 10 secondi dallo stesso indirizzo.
+    Raffica,
+}
+
+/// Fotografia del relay.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RelayStato {
+    /// Connessioni aperte.
+    pub aperte: usize,
+    /// Di queste, quante su TCP. Le altre sono QUIC.
+    pub tcp: usize,
+    /// Rifiuti dall'avvio: pieno, sede, raffica.
+    pub rifiuti: [u64; 3],
+    /// Rifiuti negli ultimi 10 minuti: pieno, sede, raffica.
+    pub recenti: [u64; 3],
+    /// Byte inoltrati dall'avvio.
+    pub byte: u64,
+}
+
+/// Quanti minuti guarda il conto dei rifiuti recenti.
+const MINUTI: u64 = 10;
+
+/// Contatori del relay per la vista dell'IT.
 #[derive(Debug, Clone, Default)]
 pub struct RelayHealth {
     inner: Arc<std::sync::Mutex<HealthInner>>,
@@ -272,23 +312,123 @@ pub struct RelayHealth {
 #[derive(Debug, Default)]
 struct HealthInner {
     open: usize,
-    refused: u64,
+    tcp: usize,
+    refused: [u64; 3],
+    /// Rifiuti per minuto dall'avvio: minuto e conteggi.
+    minuti: std::collections::VecDeque<(u64, [u64; 3])>,
+    avvio: Option<std::time::Instant>,
+}
+
+impl HealthInner {
+    fn minuto(&mut self) -> u64 {
+        let inizio = *self.avvio.get_or_insert_with(std::time::Instant::now);
+        let m = inizio.elapsed().as_secs() / 60;
+        while self.minuti.front().is_some_and(|(q, _)| q + MINUTI <= m) {
+            self.minuti.pop_front();
+        }
+        m
+    }
 }
 
 impl RelayHealth {
     /// Connessioni aperte e rifiuti per limite.
     pub fn snapshot(&self) -> (usize, u64) {
         let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        (g.open, g.refused)
+        (g.open, g.refused.iter().sum())
+    }
+
+    /// Fotografia completa: aperte, rifiuti per limite, byte inoltrati.
+    pub fn stato(&self) -> RelayStato {
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        g.minuto();
+        let mut recenti = [0; 3];
+        for (_, r) in &g.minuti {
+            for (somma, n) in recenti.iter_mut().zip(r) {
+                *somma += n;
+            }
+        }
+        RelayStato {
+            aperte: g.open,
+            tcp: g.tcp,
+            rifiuti: g.refused,
+            recenti,
+            byte: INOLTRATI.load(Ordering::Relaxed),
+        }
+    }
+
+    fn tcp(&self, aperta: bool) {
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        g.tcp = if aperta {
+            g.tcp + 1
+        } else {
+            g.tcp.saturating_sub(1)
+        };
     }
 
     fn set_open(&self, n: usize) {
         self.inner.lock().unwrap_or_else(|e| e.into_inner()).open = n;
     }
 
-    fn refuse(&self) {
-        self.inner.lock().unwrap_or_else(|e| e.into_inner()).refused += 1;
+    fn refuse(&self, perche: Rifiuto) {
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let i = perche as usize;
+        g.refused[i] += 1;
+        let m = g.minuto();
+        match g.minuti.back_mut() {
+            Some((q, r)) if *q == m => r[i] += 1,
+            _ => {
+                let mut r = [0; 3];
+                r[i] = 1;
+                g.minuti.push_back((m, r));
+            }
+        }
     }
+}
+
+const PORTA_MIN: u16 = 20_000;
+const PORTA_SPAN: u16 = 40_000;
+const DISTANZA_PORTE: u16 = 6_000;
+
+fn porta_casuale() -> u16 {
+    let mut b = [0u8; 2];
+    if ters_industry_core_crypto::random_bytes(&mut b).is_err() {
+        return PORTA_MIN;
+    }
+    PORTA_MIN + (u16::from_le_bytes(b) % PORTA_SPAN)
+}
+
+/// Porta casuale lontana dalla precedente, così un intervallo riservato non le prende tutte.
+pub(crate) fn porta_lontana(precedente: Option<u16>) -> u16 {
+    for _ in 0..32 {
+        let p = porta_casuale();
+        if precedente.is_none_or(|q| p.abs_diff(q) >= DISTANZA_PORTE) {
+            return p;
+        }
+    }
+    precedente
+        .map(|q| {
+            if q <= 65_535 - DISTANZA_PORTE {
+                q + DISTANZA_PORTE
+            } else {
+                q.saturating_sub(DISTANZA_PORTE)
+            }
+        })
+        .unwrap_or(PORTA_MIN)
+}
+
+/// Porta 0 al primo tentativo; poi porte casuali lontane. Una porta fissa resta quella.
+pub(crate) fn indirizzo_tentativo(
+    addr: SocketAddr,
+    tentativo: u32,
+    precedente: Option<u16>,
+) -> SocketAddr {
+    if addr.port() != 0 {
+        return addr;
+    }
+    if tentativo == 0 {
+        return addr;
+    }
+    SocketAddr::new(addr.ip(), porta_lontana(precedente))
 }
 
 /// Relay in ascolto (QUIC e TCP sulla stessa porta).
@@ -326,10 +466,17 @@ impl RelayServer {
         ));
         cfg.transport_config(transport_config()?);
         // Su Windows la porta effimera può cadere in un intervallo riservato (errore 10013).
-        // Vale per QUIC e, sulla stessa porta, anche per TCP: si riprova con una porta nuova.
+        // Se la porta richiesta è 0, ogni tentativo usa una porta esplicita lontana
+        // dalle precedenti: restare sull'effimera ripete lo stesso intervallo.
+        // Una porta fissa non si cambia: si riprova quella, senza saltare la prova.
         let mut last = None;
-        for _ in 0..8 {
-            match Endpoint::server(cfg.clone(), addr) {
+        let mut precedente = None;
+        for tentativo in 0..8 {
+            let prova = indirizzo_tentativo(addr, tentativo, precedente);
+            if prova.port() != 0 {
+                precedente = Some(prova.port());
+            }
+            match Endpoint::server(cfg.clone(), prova) {
                 Ok(endpoint) => {
                     let local = endpoint.local_addr()?;
                     match std::net::TcpListener::bind(local) {
@@ -427,10 +574,13 @@ impl RelayServer {
                 let _ = incoming.retry();
                 continue;
             }
-            let Some(slot) = admit(&counts, incoming.remote_address().ip(), &limits) else {
-                health.refuse();
-                incoming.refuse();
-                continue;
+            let slot = match admit(&counts, incoming.remote_address().ip(), &limits) {
+                Ok(s) => s,
+                Err(perche) => {
+                    health.refuse(perche);
+                    incoming.refuse();
+                    continue;
+                }
             };
             health.set_open(counts.lock().unwrap_or_else(|e| e.into_inner()).total);
             let pending = pending.clone();
@@ -473,11 +623,15 @@ async fn serve_tcp(
             tokio::time::sleep(Duration::from_millis(50)).await;
             continue;
         };
-        let Some(slot) = admit(&counts, peer.ip(), &limits) else {
-            health.refuse();
-            drop(tcp);
-            continue;
+        let slot = match admit(&counts, peer.ip(), &limits) {
+            Ok(s) => s,
+            Err(perche) => {
+                health.refuse(perche);
+                drop(tcp);
+                continue;
+            }
         };
+        health.tcp(true);
         health.set_open(counts.lock().unwrap_or_else(|e| e.into_inner()).total);
         let tls = tls.clone();
         let pending = pending.clone();
@@ -488,6 +642,7 @@ async fn serve_tcp(
             if let Ok(stream) = accept_tls(tcp, tls).await {
                 let _ = handle_tcp(stream, slot, pending, handler, limits.api_per_sec).await;
             }
+            health_end.tcp(false);
             health_end.set_open(counts_end.lock().unwrap_or_else(|e| e.into_inner()).total);
         });
     }
@@ -607,7 +762,7 @@ async fn handle(
         .await
         .map_err(|_| TransportError::Protocol("hello missing".into()))?
         .map_err(quic_err)?;
-    if &head[..4] != MAGIC || head[4] != 1 {
+    if &head[..4] != MAGIC || head[4] != PROTO {
         conn.close(1u32.into(), b"protocollo");
         return Err(TransportError::Protocol("invalid hello".into()));
     }
@@ -670,7 +825,7 @@ async fn handle_tcp(
     tokio::time::timeout(HELLO_TIMEOUT, stream.read_exact(&mut head))
         .await
         .map_err(|_| TransportError::Protocol("hello missing".into()))??;
-    if &head[..4] != MAGIC || head[4] != 1 {
+    if &head[..4] != MAGIC || head[4] != PROTO {
         return Err(TransportError::Protocol("invalid hello".into()));
     }
     if head[5] == KIND_API {
@@ -968,7 +1123,7 @@ impl RelayClient {
         let (mut send, recv) = conn.open_bi().await.map_err(quic_err)?;
         let mut head = Vec::with_capacity(6);
         head.extend_from_slice(MAGIC);
-        head.push(1);
+        head.push(PROTO);
         head.push(kind);
         send.write_all(&head).await.map_err(quic_err)?;
         Ok((conn, send, recv))
@@ -988,7 +1143,7 @@ impl RelayClient {
         .await?;
         let mut head = Vec::with_capacity(6);
         head.extend_from_slice(MAGIC);
-        head.push(1);
+        head.push(PROTO);
         head.push(kind);
         stream.write_all(&head).await?;
         Ok(stream)

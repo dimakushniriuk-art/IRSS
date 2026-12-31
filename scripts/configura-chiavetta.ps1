@@ -1,4 +1,4 @@
-# IRSS - configura completamente una chiavetta USB: licenza, programmi e avvio.
+# TERS Industry - configura completamente una chiavetta USB: licenza, programmi e avvio.
 # SOLO SVILUPPO: chiave simulata (file copiabile), CA di sviluppo sul PC.
 #
 # Si avvia con PREPARA-CHIAVETTE.bat (entrambe) oppure con i .bat di un solo ruolo.
@@ -7,8 +7,8 @@
 #   2. chiede quale formattare e, per conferma, di riscrivere la lettera;
 #   3. formatta (exFAT) e crea la chiave + certificato (licenza);
 #   4. copia i programmi, i file di fiducia e lo script di avvio.
-# Cliente: irss-ui-client + AVVIA-CLIENTE.bat
-# Tecnico: irss-ui-tech + AVVIA-TECNICO.bat + modelli di traduzione
+# Cliente: ters-industry-client + AVVIA-CLIENTE.bat, e INSTALLA-SERVIZIO.bat per il servizio
+# Tecnico: ters-industry-technician + AVVIA-TECNICO.bat + modelli di traduzione
 #          (il centralino sta sul PC del tecnico, non sulla chiavetta).
 #
 # Prove senza formattare:
@@ -32,8 +32,6 @@ $B = $PSScriptRoot
 $D = $B
 New-Item -ItemType Directory -Force $D | Out-Null
 $Registro = Join-Path $D "registro-chiavette.log"
-$PinCliente = "123456"
-$PinTecnico = "222222"
 $MaxGB = 256
 $Porta = 4433
 
@@ -143,9 +141,9 @@ function Assicura-CaELicenzaServer {
     $ca = Join-Path $D "ca"
     if (-not (Test-Path (Join-Path $ca "radice.anchor"))) {
         Scrivi "Creo la CA di sviluppo in $ca"
-        EseguiDa $B "irss-ca-tool.exe" @("init", "--ca", $ca, "--dev") | Out-Null
+        EseguiDa $B "ters-industry-ca-tool.exe" @("init", "--ca", $ca, "--dev") | Out-Null
     }
-    EseguiDa $B "irss-ca-tool.exe" @("revoca", "--ca", $ca) | Out-Null
+    EseguiDa $B "ters-industry-ca-tool.exe" @("revoca", "--ca", $ca) | Out-Null
 
     $cert = Join-Path $D "server.der"
     $chiave = Join-Path $D "server.key"
@@ -159,10 +157,10 @@ function Assicura-CaELicenzaServer {
     $ok = $false
     $ultimo = ""
     for ($tentativo = 1; $tentativo -le 2; $tentativo++) {
-        Get-Process irss-server -ErrorAction SilentlyContinue | Stop-Process -Force
+        Get-Process ters-industry-server -ErrorAction SilentlyContinue | Stop-Process -Force
         Start-Sleep -Milliseconds 400
         Remove-Item $outLog, $errLog -Force -ErrorAction SilentlyContinue
-        $p = Start-Process -FilePath (Join-Path $B "irss-server.exe") -WorkingDirectory $D -PassThru -WindowStyle Hidden -RedirectStandardOutput $outLog -RedirectStandardError $errLog -ArgumentList @(
+        $p = Start-Process -FilePath (Join-Path $B "ters-industry-server.exe") -WorkingDirectory $D -PassThru -WindowStyle Hidden -RedirectStandardOutput $outLog -RedirectStandardError $errLog -ArgumentList @(
             "avvia", "--ascolta", "127.0.0.1:$Porta", "--cert-server", "server.der",
             "--radice", "ca\radice.anchor",
             "--revoche", "ca\revoche.crl",
@@ -174,7 +172,7 @@ function Assicura-CaELicenzaServer {
             if ($p -and $p.HasExited) { break }
         }
         if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
-        Get-Process irss-server -ErrorAction SilentlyContinue | Stop-Process -Force
+        Get-Process ters-industry-server -ErrorAction SilentlyContinue | Stop-Process -Force
         if ($ok) { break }
         if ($p) { $p.Refresh() }
         $codice = if ($p) { $p.ExitCode } else { "?" }
@@ -196,16 +194,15 @@ function Assicura-CaELicenzaServer {
 function ProgrammaChiave([string]$radice, [string]$ruolo) {
     $ca = Join-Path $D "ca"
     if ($ruolo -eq "cliente") {
-        EseguiDa $B "irss-ca-tool.exe" @("prepara-chiavetta", "--usb", $radice, "--seriale", "SIM-0001", "--pin", $PinCliente) | Out-Null
-        EseguiDa $B "irss-ca-tool.exe" @("emetti-macchina", "--ca", $ca, "--usb", $radice, "--pin", $PinCliente, "--macchina", "MAC-0001", "--cliente", "Cliente Prova") | Out-Null
-        $qr = EseguiDa $B "irss-ui-client.exe" @("qr", "--usb", $radice, "--pin", $PinCliente)
-        if ($qr -notmatch "IRSS1-") { throw "controllo non riuscito: nessun codice generato" }
-        Scrivi "Licenza CLIENTE pronta (MAC-0001). PIN $PinCliente"
+        EseguiDa $B "ters-industry-ca-tool.exe" @("prepara-chiavetta", "--usb", $radice, "--seriale", "SIM-0001") | Out-Null
+        EseguiDa $B "ters-industry-ca-tool.exe" @("emetti-macchina", "--ca", $ca, "--usb", $radice, "--macchina", "MAC-0001", "--cliente", "Cliente Prova") | Out-Null
+        if (-not (Test-Path (Join-Path $radice "TERS-INDUSTRY-SIM\machine.cert"))) { throw "controllo non riuscito: certificato della macchina mancante" }
+        Scrivi "Licenza CLIENTE pronta (MAC-0001)."
     } else {
-        EseguiDa $B "irss-ca-tool.exe" @("prepara-chiavetta", "--usb", $radice, "--seriale", "SIM-T1", "--pin", $PinTecnico) | Out-Null
-        EseguiDa $B "irss-ca-tool.exe" @("emetti-tecnico", "--ca", $ca, "--usb", $radice, "--pin", $PinTecnico, "--nome", "Mario Rossi", "--ruolo", "Tecnico IRSS", "--clienti", "Cliente Prova") | Out-Null
-        if (-not (Test-Path (Join-Path $radice "IRSS-SIM\technician.cert"))) { throw "certificato del tecnico mancante" }
-        Scrivi "Licenza TECNICO pronta (Mario Rossi). PIN $PinTecnico"
+        EseguiDa $B "ters-industry-ca-tool.exe" @("prepara-chiavetta", "--usb", $radice, "--seriale", "SIM-T1") | Out-Null
+        EseguiDa $B "ters-industry-ca-tool.exe" @("emetti-tecnico", "--ca", $ca, "--usb", $radice, "--nome", "Mario Rossi", "--ruolo", "Tecnico TERS Industry", "--clienti", "Cliente Prova") | Out-Null
+        if (-not (Test-Path (Join-Path $radice "TERS-INDUSTRY-SIM\technician.cert"))) { throw "certificato del tecnico mancante" }
+        Scrivi "Licenza TECNICO pronta (Mario Rossi)."
     }
 }
 
@@ -216,28 +213,43 @@ function CopiaLicenza([string]$destLicenza) {
     Copy-Item (Join-Path $D "server.der") (Join-Path $destLicenza "server.der") -Force
 }
 
+# Programmi per installare il servizio sul PC del cliente. Restano sulla
+# chiavetta: si installano solo avviando INSTALLA-SERVIZIO.bat.
+function CopiaServizio([string]$prog) {
+    $dest = Join-Path $prog "servizio"
+    New-Item -ItemType Directory -Force $dest | Out-Null
+    foreach ($f in "ters-industry-servizio.exe", "ters-industry-rete.exe", "ters-industry-aiuto.exe", "ters-industry-aiuto-winlogon.exe", "installa-servizio-cliente.ps1") {
+        Copy-Item (Join-Path $B $f) (Join-Path $dest $f) -Force
+    }
+    foreach ($f in "INSTALLA-SERVIZIO.bat", "TOGLI-SERVIZIO.bat") {
+        Copy-Item (Join-Path $B $f) (Join-Path $prog $f) -Force
+    }
+}
+
 function ScriviAvvioCliente([string]$prog, [string]$server) {
     $cfg = @"
-# Chiavetta cliente IRSS (solo sviluppo)
+# Chiavetta cliente TERS Industry (solo sviluppo)
 server = $server
 cert-server = licenza\server.der
 radice = licenza\radice.anchor
 revoche = licenza\revoche.crl
+lingua = it
+lingua-ui = it
 "@
-    ScriviUtf8SenzaBom (Join-Path $prog "irss-cliente.cfg") $cfg
+    ScriviUtf8SenzaBom (Join-Path $prog "ters-industry-cliente.cfg") $cfg
     $bat = @"
 @echo off
-rem IRSS - avvio del programma del cliente dalla chiavetta (solo sviluppo).
+rem TERS Industry - avvio del programma del cliente dalla chiavetta (solo sviluppo).
 cd /d "%~dp0"
-if not exist "%~dp0irss-ui-client.exe" ( echo Manca irss-ui-client.exe & pause & exit /b 1 )
+if not exist "%~dp0ters-industry-client.exe" ( echo Manca ters-industry-client.exe & pause & exit /b 1 )
 if not exist "%~dp0licenza\server.der" ( echo Manca la licenza del centralino & pause & exit /b 1 )
-echo Avvio del programma del cliente. PIN di prova: 123456
-start "IRSS-cliente" /D "%~dp0" "%~dp0irss-ui-client.exe"
+echo Avvio del programma del cliente.
+start "TERS-Industry-cliente" /D "%~dp0" "%~dp0ters-industry-client.exe"
 "@
     Set-Content -Path (Join-Path $prog "AVVIA-CLIENTE.bat") -Value $bat -Encoding ASCII
     $chiudi = @"
 @echo off
-taskkill /IM irss-ui-client.exe /F >nul 2>&1
+taskkill /IM ters-industry-client.exe /F >nul 2>&1
 echo Programma del cliente chiuso.
 pause
 "@
@@ -246,30 +258,31 @@ pause
 
 function ScriviAvvioTecnico([string]$prog, [string]$server) {
     $cfg = @"
-# Chiavetta tecnico IRSS (solo sviluppo)
+# Chiavetta tecnico TERS Industry (solo sviluppo)
 server = $server
 cert-server = licenza\server.der
 radice = licenza\radice.anchor
 revoche = licenza\revoche.crl
 modelli = modelli-traduzione
 lingua = it
+lingua-ui = it
 "@
-    ScriviUtf8SenzaBom (Join-Path $prog "irss-tecnico.cfg") $cfg
+    ScriviUtf8SenzaBom (Join-Path $prog "ters-industry-tecnico.cfg") $cfg
     $bat = @"
 @echo off
-rem IRSS - avvia il programma del tecnico dalla chiavetta (solo sviluppo).
+rem TERS Industry - avvia il programma del tecnico dalla chiavetta (solo sviluppo).
 rem Il centralino deve essere gia' acceso sul PC del tecnico (AVVIA-SERVER.bat).
 cd /d "%~dp0"
-if not exist "%~dp0irss-ui-tech.exe" ( echo Manca irss-ui-tech.exe & pause & exit /b 1 )
+if not exist "%~dp0ters-industry-technician.exe" ( echo Manca ters-industry-technician.exe & pause & exit /b 1 )
 if not exist "%~dp0licenza\server.der" ( echo Manca la licenza del centralino & pause & exit /b 1 )
-echo Avvio del programma del tecnico. PIN di prova: 222222
+echo Avvio del programma del tecnico.
 echo Il server deve essere acceso sul PC del tecnico.
-start "IRSS-tecnico" /D "%~dp0" "%~dp0irss-ui-tech.exe"
+start "TERS-Industry-tecnico" /D "%~dp0" "%~dp0ters-industry-technician.exe"
 "@
     Set-Content -Path (Join-Path $prog "AVVIA-TECNICO.bat") -Value $bat -Encoding ASCII
     $chiudi = @"
 @echo off
-taskkill /IM irss-ui-tech.exe /F >nul 2>&1
+taskkill /IM ters-industry-technician.exe /F >nul 2>&1
 echo Programma del tecnico chiuso.
 pause
 "@
@@ -277,38 +290,40 @@ pause
 }
 
 function InstallaSoftware([string]$radice, [string]$ruolo) {
-    $prog = Join-Path $radice "IRSS"
+    $prog = Join-Path $radice "TERS Industry"
     New-Item -ItemType Directory -Force $prog | Out-Null
     $licenza = Join-Path $prog "licenza"
     $server = IndirizzoServer
     if ($ruolo -eq "cliente") {
-        Copy-Item (Join-Path $B "irss-ui-client.exe") (Join-Path $prog "irss-ui-client.exe") -Force
+        Copy-Item (Join-Path $B "ters-industry-client.exe") (Join-Path $prog "ters-industry-client.exe") -Force
         CopiaLicenza $licenza
         ScriviAvvioCliente $prog $server
-        foreach ($f in "irss-ui-client.exe", "irss-cliente.cfg", "AVVIA-CLIENTE.bat", "licenza\server.der", "licenza\radice.anchor", "licenza\revoche.crl") {
+        CopiaServizio $prog
+        foreach ($f in "INSTALLA-SERVIZIO.bat", "TOGLI-SERVIZIO.bat", "servizio\ters-industry-servizio.exe", "servizio\installa-servizio-cliente.ps1", "ters-industry-client.exe", "ters-industry-cliente.cfg", "AVVIA-CLIENTE.bat", "licenza\server.der", "licenza\radice.anchor", "licenza\revoche.crl") {
             if (-not (Test-Path (Join-Path $prog $f))) { throw "manca $f sulla chiavetta del cliente" }
         }
-        if (-not (Test-Path (Join-Path $radice "IRSS-SIM\machine.cert"))) { throw "manca la licenza della macchina" }
-        Scrivi "Software del CLIENTE copiato. Avvio: IRSS\AVVIA-CLIENTE.bat"
+        if (-not (Test-Path (Join-Path $radice "TERS-INDUSTRY-SIM\machine.cert"))) { throw "manca la licenza della macchina" }
+        Scrivi "Software del CLIENTE copiato. Avvio: TERS Industry\AVVIA-CLIENTE.bat"
         Scrivi "Il cliente si collega al server $server"
     } else {
-        Copy-Item (Join-Path $B "irss-ui-tech.exe") (Join-Path $prog "irss-ui-tech.exe") -Force
+        Copy-Item (Join-Path $B "ters-industry-technician.exe") (Join-Path $prog "ters-industry-technician.exe") -Force
         CopiaLicenza $licenza
         $modelli = Join-Path $B "modelli-traduzione"
-        if (-not (Test-Path (Join-Path $modelli "PACCHETTO.sha256"))) {
-            throw "manca modelli-traduzione nel pacchetto: il traduttore della chat non puo' partire"
-        }
         $destModelli = Join-Path $prog "modelli-traduzione"
-        if (Test-Path $destModelli) { Remove-Item -Recurse -Force $destModelli }
-        Copy-Item $modelli $destModelli -Recurse -Force
+        if (Test-Path (Join-Path $modelli "PACCHETTO.sha256")) {
+            if (Test-Path $destModelli) { Remove-Item -Recurse -Force $destModelli }
+            Copy-Item $modelli $destModelli -Recurse -Force
+        } else {
+            Scrivi "Modelli di traduzione assenti: la chat resta nella lingua originale."
+        }
         ScriviAvvioTecnico $prog $server
-        foreach ($f in "irss-ui-tech.exe", "irss-tecnico.cfg", "AVVIA-TECNICO.bat", "licenza\server.der", "licenza\radice.anchor", "licenza\revoche.crl", "modelli-traduzione\PACCHETTO.sha256") {
+        foreach ($f in "ters-industry-technician.exe", "ters-industry-tecnico.cfg", "AVVIA-TECNICO.bat", "licenza\server.der", "licenza\radice.anchor", "licenza\revoche.crl") {
             if (-not (Test-Path (Join-Path $prog $f))) { throw "manca $f sulla chiavetta del tecnico" }
         }
-        if (Test-Path (Join-Path $prog "irss-server.exe")) { throw "il centralino non deve stare sulla chiavetta del tecnico" }
+        if (Test-Path (Join-Path $prog "ters-industry-server.exe")) { throw "il centralino non deve stare sulla chiavetta del tecnico" }
         if (Test-Path (Join-Path $prog "licenza\server.key")) { throw "la chiave del centralino non deve stare sulla chiavetta" }
-        if (-not (Test-Path (Join-Path $radice "IRSS-SIM\technician.cert"))) { throw "manca la licenza del tecnico" }
-        Scrivi "Software del TECNICO copiato. Avvio: IRSS\AVVIA-TECNICO.bat"
+        if (-not (Test-Path (Join-Path $radice "TERS-INDUSTRY-SIM\technician.cert"))) { throw "manca la licenza del tecnico" }
+        Scrivi "Software del TECNICO copiato. Avvio: TERS Industry\AVVIA-TECNICO.bat"
         Scrivi "Il tecnico si collega al server $server"
     }
 }
@@ -349,7 +364,7 @@ function Scegli-E-Formatta([string]$ruolo, [string[]]$escludiLettere) {
         if ($conferma.Trim().TrimEnd(':').ToUpper() -ne $scelta.Lettera.ToUpper()) { Scrivi "Annullato: nessuna modifica."; continue }
         if (-not (Stesso-Disco $scelta)) { Scrivi "Annullato: la lettera non e' piu' la stessa chiavetta USB."; continue }
 
-        $etichetta = if ($ruolo -eq "cliente") { "IRSSCLIENTE" } else { "IRSSTECNICO" }
+        $etichetta = if ($ruolo -eq "cliente") { "TERSCLNT" } else { "TERSTECH" }
         Scrivi ("Formatto {0}: ({1} GB, disco {2}) come exFAT '{3}'" -f $scelta.Lettera, $scelta.GB, $scelta.Disco, $etichetta)
         Format-Volume -DriveLetter $scelta.Lettera -FileSystem exFAT -NewFileSystemLabel $etichetta -Force -Confirm:$false | Out-Null
         Scrivi "Formattazione completata."
@@ -358,9 +373,9 @@ function Scegli-E-Formatta([string]$ruolo, [string[]]$escludiLettere) {
             Write-Host ""
             Write-Host "Chiavetta $nomeRuolo pronta su $($scelta.Lettera):\"
             if ($ruolo -eq "cliente") {
-                Write-Host "Avvio: $($scelta.Lettera):\IRSS\AVVIA-CLIENTE.bat    PIN 123456"
+                Write-Host "Avvio: $($scelta.Lettera):\TERS Industry\AVVIA-CLIENTE.bat"
             } else {
-                Write-Host "Avvio: $($scelta.Lettera):\IRSS\AVVIA-TECNICO.bat    PIN 222222"
+                Write-Host "Avvio: $($scelta.Lettera):\TERS Industry\AVVIA-TECNICO.bat"
             }
             return $scelta.Lettera
         } catch {
@@ -369,7 +384,7 @@ function Scegli-E-Formatta([string]$ruolo, [string[]]$escludiLettere) {
     }
 }
 
-foreach ($exe in "irss-ca-tool.exe", "irss-ui-client.exe", "irss-ui-tech.exe", "irss-server.exe") {
+foreach ($exe in "ters-industry-ca-tool.exe", "ters-industry-client.exe", "ters-industry-technician.exe", "ters-industry-server.exe", "ters-industry-servizio.exe", "ters-industry-rete.exe", "ters-industry-aiuto.exe", "ters-industry-aiuto-winlogon.exe", "installa-servizio-cliente.ps1", "INSTALLA-SERVIZIO.bat", "TOGLI-SERVIZIO.bat") {
     if (-not (Test-Path (Join-Path $B $exe))) { throw "manca $exe nella cartella $B" }
 }
 
@@ -393,7 +408,7 @@ $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
 if (-not $admin) { throw "serve l'amministratore per formattare: avvia il file .bat (lo chiede da solo)" }
 
 if ($Ruolo -eq "entrambe") {
-    Scrivi "== IRSS: preparazione delle due chiavette (solo sviluppo)"
+    Scrivi "== TERS Industry: preparazione delle due chiavette (solo sviluppo)"
     Write-Host "Servono DUE chiavette USB che si possono cancellare."
     Write-Host "Prima la chiavetta del TECNICO, poi quella del CLIENTE."
     Write-Host "Il server resta sul PC: sulle chiavette vanno chiave, programma e avvio."
@@ -405,14 +420,15 @@ if ($Ruolo -eq "entrambe") {
     Write-Host ""
     Write-Host "Le due chiavette sono pronte."
     Write-Host "1. Sul PC del tecnico: AVVIA-SERVER.bat"
-    Write-Host "2. Chiavetta del tecnico: IRSS\AVVIA-TECNICO.bat    PIN 222222"
-    Write-Host "3. Chiavetta del cliente: IRSS\AVVIA-CLIENTE.bat    PIN 123456"
+    Write-Host "2. Chiavetta del tecnico: TERS Industry\AVVIA-TECNICO.bat"
+    Write-Host "3. Chiavetta del cliente: TERS Industry\AVVIA-CLIENTE.bat"
+    Write-Host "Le finestre attuali non chiedono PIN."
     Write-Host "Registro: $Registro"
     exit 0
 }
 
 $nomeRuolo = if ($Ruolo -eq "cliente") { "CLIENTE" } else { "TECNICO" }
-Scrivi "== IRSS: configurazione completa chiavetta $nomeRuolo (solo sviluppo)"
+Scrivi "== TERS Industry: configurazione completa chiavetta $nomeRuolo (solo sviluppo)"
 Write-Host "La chiavetta riceve licenza, programmi e file di avvio."
 Write-Host "Il centralino resta sul PC del tecnico."
 

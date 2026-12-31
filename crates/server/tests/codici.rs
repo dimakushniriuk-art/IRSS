@@ -1,9 +1,9 @@
 //! Prove del nuovo codice sul centralino: RAM, associazioni, attacchi.
 #![allow(clippy::unwrap_used, missing_docs)]
 
-use irss_core_crypto::{Domain, PublicKey, Signer, SoftKey};
-use irss_proto::*;
-use irss_server::*;
+use ters_industry_core_crypto::{Domain, PublicKey, Signer, SoftKey};
+use ters_industry_proto::*;
+use ters_industry_server::*;
 
 const NOW: u64 = 1_800_000_000;
 const DAY: u64 = 86_400;
@@ -37,7 +37,9 @@ fn cert(
             kind,
             serial: [serial; 16],
             subject: subject.into(),
+            person_id: "prs-stabile".into(),
             organization: org.into(),
+            company: String::new(),
             customers: vec![],
             key_serial: key_serial.into(),
             public_key: key.public_key().to_sec1(),
@@ -73,7 +75,7 @@ fn mondo() -> Mondo {
         CertKind::Technician,
         &tecnico,
         "Mario Rossi",
-        "Tecnico IRSS",
+        "Tecnico TERS Industry",
         2,
         "SIM-T1",
     );
@@ -100,8 +102,8 @@ fn mondo() -> Mondo {
 fn assoc_text(cli: &PublicKey, tech: &PublicKey, grant: bool) -> String {
     let mut t = format!(
         "macchina|MAC-0001|SIM-1|inst-c|{}|approvata\ntecnico|Mario Rossi|SIM-T1|inst-t|{}|approvata\n",
-        irss_core_crypto::hex(&cli.to_sec1()),
-        irss_core_crypto::hex(&tech.to_sec1())
+        ters_industry_core_crypto::hex(&cli.to_sec1()),
+        ters_industry_core_crypto::hex(&tech.to_sec1())
     );
     if grant {
         t.push_str("autorizza|Mario Rossi|Cliente Srl\n");
@@ -184,7 +186,7 @@ fn registra_prenota_consuma() {
         "",
     );
     let (hw, inst) = firma(&m.tecnico, &m.inst_tecnico, &c);
-    let (customer, machine) = m
+    let (customer, machine, expires, colleague) = m
         .broker
         .lookup_code(
             &tt,
@@ -198,6 +200,8 @@ fn registra_prenota_consuma() {
         .unwrap();
     assert_eq!(customer, "Cliente Srl");
     assert_eq!(machine, "MAC-0001");
+    assert!(expires > NOW + 1);
+    assert!(!colleague);
 
     let nonce = m.broker.connect_challenge(&tt, NOW + 2).unwrap();
     let c = claim(
@@ -502,7 +506,7 @@ fn lookup(
     code: &str,
     install_id: &str,
     now: u64,
-) -> Result<(String, String), BrokerError> {
+) -> Result<(String, String, u64, bool), BrokerError> {
     let nonce = m.broker.connect_challenge(token, now).unwrap();
     let c = claim(
         "LookupCode",
@@ -658,7 +662,7 @@ fn due_tecnici_stesso_codice_ne_passa_uno() {
         CertKind::Technician,
         &altro,
         "Luca Bianchi",
-        "Tecnico IRSS",
+        "Tecnico TERS Industry",
         3,
         "SIM-T2",
     );
@@ -669,7 +673,7 @@ fn due_tecnici_stesso_codice_ne_passa_uno() {
     );
     text.push_str(&format!(
         "tecnico|Luca Bianchi|SIM-T2|inst-t2|{}|approvata\nautorizza|Luca Bianchi|Cliente Srl\n",
-        irss_core_crypto::hex(&inst_altro.public_key().to_sec1())
+        ters_industry_core_crypto::hex(&inst_altro.public_key().to_sec1())
     ));
     m.broker.load_associazioni(&text).unwrap();
 
@@ -722,7 +726,11 @@ fn disco_e_riavvio_senza_il_codice() {
         1,
         "SIM-1",
     );
-    let dir = std::env::temp_dir().join(format!("irss-codici-{}-{}", std::process::id(), NOW));
+    let dir = std::env::temp_dir().join(format!(
+        "ters-industry-codici-{}-{}",
+        std::process::id(),
+        NOW
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
@@ -794,4 +802,183 @@ fn cerca_codice(dir: &std::path::Path, salta_bloccati: bool) {
         );
     }
     walk(dir, salta_bloccati);
+}
+
+#[test]
+fn seconda_parte_sbagliata_e_altra_installazione_non_collegano() {
+    let mut m = mondo();
+    let tc = login(&mut m.broker, &m.cliente, &m.cert_cliente, NOW);
+    let tt = login(&mut m.broker, &m.tecnico, &m.cert_tecnico, NOW);
+    registra(&mut m, &tc, NOW);
+    lookup(&mut m, &tt, FIRST, "inst-t", NOW + 1).unwrap();
+
+    let nonce = m.broker.connect_challenge(&tt, NOW + 2).unwrap();
+    let other = claim(
+        "ConnectRequest",
+        ConnectRole::Technician,
+        "SIM-T1",
+        "inst-t",
+        nonce,
+        FIRST,
+        SECOND,
+    );
+    let (hw, _) = firma(&m.tecnico, &m.inst_tecnico, &other);
+    let inst = other.sign(&m.inst_cliente).unwrap();
+    assert_eq!(
+        m.broker
+            .connect_code(
+                &tt,
+                &SecretCode(FIRST.into()),
+                &SecretCode(SECOND.into()),
+                "inst-t",
+                &nonce,
+                &hw,
+                &inst,
+                NOW + 2,
+            )
+            .unwrap_err(),
+        BrokerError::InvalidCode
+    );
+
+    let nonce = m.broker.connect_challenge(&tt, NOW + 3).unwrap();
+    let ok = claim(
+        "ConnectRequest",
+        ConnectRole::Technician,
+        "SIM-T1",
+        "inst-t",
+        nonce,
+        FIRST,
+        SECOND,
+    );
+    let (hw, inst) = firma(&m.tecnico, &m.inst_tecnico, &ok);
+    m.broker
+        .connect_code(
+            &tt,
+            &SecretCode(FIRST.into()),
+            &SecretCode(SECOND.into()),
+            "inst-t",
+            &nonce,
+            &hw,
+            &inst,
+            NOW + 3,
+        )
+        .unwrap();
+
+    let nonce = m.broker.connect_challenge(&tc, NOW + 4).unwrap();
+    let bad = claim(
+        "ConsumeCode",
+        ConnectRole::Customer,
+        "SIM-1",
+        "inst-c",
+        nonce,
+        FIRST,
+        "ZZZZZZZZ",
+    );
+    let (hw, inst) = firma(&m.cliente, &m.inst_cliente, &bad);
+    assert!(
+        m.broker
+            .consume_code(
+                &tc,
+                &SecretCode(FIRST.into()),
+                &SecretCode("ZZZZZZZZ".into()),
+                "Mario Rossi",
+                "inst-c",
+                &nonce,
+                &hw,
+                &inst,
+                NOW + 4,
+            )
+            .is_err()
+    );
+}
+
+#[test]
+fn master_dello_stesso_cliente_entra_e_l_altra_no() {
+    let mut m = mondo();
+    let master = SoftKey::generate().unwrap();
+    let cert_master = cert(
+        &m.ca,
+        CertKind::Master,
+        &master,
+        "Responsabile",
+        "Cliente Srl",
+        9,
+        "SIM-M1",
+    );
+    let altra = SoftKey::generate().unwrap();
+    let cert_altra = cert(
+        &m.ca,
+        CertKind::Master,
+        &altra,
+        "Altro",
+        "Altro Cliente",
+        8,
+        "SIM-M2",
+    );
+    let c = m.broker.login_challenge(NOW).unwrap();
+    let sig = master.sign(Domain::TechLogin, &c).unwrap();
+    assert!(
+        m.broker
+            .login_for(&cert_master, c, &sig, Some("MAC-0001"), NOW)
+            .is_ok()
+    );
+    assert!(
+        m.broker.log().iter().any(|e| e.what.contains("USO MASTER")),
+        "uso master non evidenziato"
+    );
+    let c = m.broker.login_challenge(NOW + 1).unwrap();
+    let sig = altra.sign(Domain::TechLogin, &c).unwrap();
+    assert!(
+        m.broker
+            .login_for(&cert_altra, c, &sig, Some("MAC-0001"), NOW + 1)
+            .is_err()
+    );
+    let c = m.broker.login_challenge(NOW + 2).unwrap();
+    let sig = master.sign(Domain::TechLogin, &c).unwrap();
+    assert!(
+        m.broker
+            .login_for(&cert_master, c, &sig, None, NOW + 2)
+            .is_err()
+    );
+
+    let inst_m = SoftKey::generate().unwrap();
+    let mut assoc = assoc_text(
+        &m.inst_cliente.public_key(),
+        &m.inst_tecnico.public_key(),
+        true,
+    );
+    assoc.push_str(&format!(
+        "master|Cliente Srl|SIM-M1|inst-m|{}|approvata\n",
+        ters_industry_core_crypto::hex(&inst_m.public_key().to_sec1())
+    ));
+    m.broker.load_associazioni(&assoc).unwrap();
+    let c = m.broker.login_challenge(NOW + 3).unwrap();
+    let sig = master.sign(Domain::TechLogin, &c).unwrap();
+    let token = m
+        .broker
+        .login_for(&cert_master, c, &sig, Some("MAC-0001"), NOW + 3)
+        .unwrap();
+    let nonce = m.broker.connect_challenge(&token, NOW + 3).unwrap();
+    let claim = claim(
+        "RegisterCode",
+        ConnectRole::Customer,
+        "SIM-M1",
+        "inst-m",
+        nonce,
+        FIRST,
+        "",
+    );
+    let (hw, inst) = firma(&master, &inst_m, &claim);
+    m.broker
+        .register_code(
+            &token,
+            &SecretCode(FIRST.into()),
+            "inst-m",
+            &nonce,
+            &hw,
+            &inst,
+            NOW + 3,
+        )
+        .unwrap();
+    assert_eq!(m.broker.live_codes(), 1);
 }

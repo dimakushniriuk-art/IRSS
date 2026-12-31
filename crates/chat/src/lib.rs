@@ -1,4 +1,4 @@
-//! IRSS - modulo `chat`: messaggi, istruzioni critiche con conferma e testi di
+//! TERS Industry - modulo `chat`: messaggi, istruzioni critiche con conferma e testi di
 //! sicurezza pre-approvati.
 //!
 //! - Ogni messaggio porta la lingua di chi scrive (per la traduzione, passo 11).
@@ -190,6 +190,8 @@ pub enum ChatWire {
     },
     /// Il cliente stacca il cellulare (solo macchina).
     PhoneStop,
+    /// Il cliente revoca il QR ancora non usato (solo macchina).
+    PhoneRevoke,
 }
 
 /// Lunghezza massima dell'indirizzo per il cellulare.
@@ -299,6 +301,8 @@ pub enum ChatEvent {
     },
     /// Il cliente stacca il cellulare.
     PhoneStop,
+    /// Il cliente revoca il QR ancora non usato.
+    PhoneRevoke,
 }
 
 /// Stato della chat di un capo.
@@ -544,6 +548,12 @@ impl Chat {
         Ok(ChatWire::PhoneStop)
     }
 
+    /// Revoca il QR del cellulare ancora non usato (solo cliente).
+    pub fn phone_revoke(&self) -> Result<ChatWire, ChatError> {
+        self.only(Side::Machine, "only the customer revokes the phone code")?;
+        Ok(ChatWire::PhoneRevoke)
+    }
+
     fn only(&self, side: Side, msg: &'static str) -> Result<(), ChatError> {
         if self.side == side {
             Ok(())
@@ -668,6 +678,10 @@ impl Chat {
                 self.only(Side::Technician, "phone disconnected by the technician")?;
                 Ok(ChatEvent::PhoneStop)
             }
+            ChatWire::PhoneRevoke => {
+                self.only(Side::Technician, "phone code revoked by the technician")?;
+                Ok(ChatEvent::PhoneRevoke)
+            }
             ChatWire::PhoneInvite { url } => {
                 self.only(Side::Machine, "phone code from the customer")?;
                 if !valid_phone_url(&url) {
@@ -692,7 +706,7 @@ mod tests {
     fn cellulare_solo_nei_sensi_previsti() {
         let mut m = Chat::new(Side::Machine, "it");
         let mut t = Chat::new(Side::Technician, "it");
-        let url = "https://irss.example.com/t#1.abc.def.ghi";
+        let url = "https://ters-industry.example.com/t#1.abc.def.ghi";
         assert_eq!(
             t.receive(m.phone_ask().unwrap()).unwrap(),
             ChatEvent::PhoneAsk
@@ -709,6 +723,10 @@ mod tests {
             t.receive(m.phone_stop().unwrap()).unwrap(),
             ChatEvent::PhoneStop
         );
+        assert_eq!(
+            t.receive(m.phone_revoke().unwrap()).unwrap(),
+            ChatEvent::PhoneRevoke
+        );
         // Sensi sbagliati.
         assert!(m.phone_invite(url).is_err() && t.phone_ask().is_err());
         assert!(
@@ -717,16 +735,18 @@ mod tests {
         );
         assert!(m.receive(ChatWire::PhoneAsk).is_err());
         assert!(m.receive(ChatWire::PhoneStop).is_err());
+        assert!(m.receive(ChatWire::PhoneRevoke).is_err());
+        assert!(t.phone_revoke().is_err());
         assert!(t.receive(ChatWire::PhoneState { connected: true }).is_err());
         // Indirizzi non ammessi, anche se arrivano dal tecnico.
         for bad in [
-            "http://irss.example.com/t#1.a",
-            "https://irss.example.com/altro#1.a",
-            "https://user@irss.example.com/t#1.a",
-            "https://irss.example.com/t#1.a b",
+            "http://ters-industry.example.com/t#1.a",
+            "https://ters-industry.example.com/altro#1.a",
+            "https://user@ters-industry.example.com/t#1.a",
+            "https://ters-industry.example.com/t#1.a b",
             "javascript:alert(1)//t#1.a",
             "https:///t#1.a",
-            "https://irss.example.com/t#1.",
+            "https://ters-industry.example.com/t#1.",
         ] {
             assert!(!valid_phone_url(bad), "{bad}");
             assert!(
@@ -735,7 +755,9 @@ mod tests {
             );
         }
         assert!(valid_phone_url("http://127.0.0.1:8080/t#1.a.b.c"));
-        assert!(valid_phone_url("https://irss.example.com:8443/t#1.a.b.c"));
+        assert!(valid_phone_url(
+            "https://ters-industry.example.com:8443/t#1.a.b.c"
+        ));
         assert!(!valid_phone_url(&format!(
             "https://x/t#1.{}",
             "a".repeat(400)

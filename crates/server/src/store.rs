@@ -5,10 +5,10 @@
 //! restano file in `registri-sessione/`. Il registro eventi a catena resta
 //! `registro.log`.
 
-use crate::{AcceptedSession, Broker, Request, RequestState};
-use irss_proto::{Certificate, NonceStore, Profile, RevocationList};
+use crate::{AcceptedSession, Assistance, Broker, Request, RequestState};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::path::{Path, PathBuf};
+use ters_industry_proto::{Certificate, NonceStore, Profile, RevocationList};
 
 /// Quante copie di sicurezza tenere in `backup/`.
 const KEEP_BACKUPS: usize = 14;
@@ -83,6 +83,31 @@ CREATE TABLE IF NOT EXISTS blocchi (
     motivo TEXT NOT NULL,
     da INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS chiavi_ritirate (
+    identita TEXT PRIMARY KEY,
+    da INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chiavi_riammesse (
+    seriale BLOB PRIMARY KEY,
+    identita TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pc_approvati (
+    ruolo TEXT NOT NULL,
+    soggetto TEXT NOT NULL,
+    seriale_chiave TEXT NOT NULL,
+    installazione TEXT NOT NULL,
+    chiave BLOB NOT NULL,
+    approvato INTEGER NOT NULL,
+    PRIMARY KEY (ruolo, soggetto, seriale_chiave, installazione)
+);
+CREATE TABLE IF NOT EXISTS assistenze (
+    id BLOB PRIMARY KEY,
+    tecnico TEXT NOT NULL,
+    cliente TEXT NOT NULL,
+    macchina TEXT NOT NULL,
+    inizio INTEGER NOT NULL,
+    fine INTEGER
+);
 CREATE TABLE IF NOT EXISTS registri (
     sessione BLOB NOT NULL,
     ruolo TEXT NOT NULL,
@@ -120,6 +145,16 @@ impl Store {
         conn.execute_batch(SCHEMA)
             .map_err(|e| format!("schema: {e}"))?;
         let _ = conn.execute("ALTER TABLE richieste ADD COLUMN stanza BLOB", []);
+        let _ = conn.execute(
+            "ALTER TABLE blocchi ADD COLUMN autore TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        let _ = conn.execute("ALTER TABLE blocchi ADD COLUMN cambiato INTEGER", []);
+        let _ = conn.execute(
+            "ALTER TABLE richieste ADD COLUMN pulse_macchina INTEGER",
+            [],
+        );
+        let _ = conn.execute("ALTER TABLE richieste ADD COLUMN pulse_tecnico INTEGER", []);
         Ok(Store { conn, dir })
     }
 
@@ -162,7 +197,7 @@ impl Store {
                 };
                 let bytes = std::fs::read(entry.path())
                     .map_err(|e| format!("{}: {e}", entry.path().display()))?;
-                let hash = irss_core_crypto::sha256(&bytes);
+                let hash = ters_industry_core_crypto::sha256(&bytes);
                 self.conn
                     .execute(
                         "INSERT OR IGNORE INTO registri
@@ -219,7 +254,7 @@ impl Store {
                 continue;
             };
             match body.kind {
-                irss_proto::CertKind::Machine => {
+                ters_industry_proto::CertKind::Machine => {
                     self.conn
                         .execute(
                             "INSERT OR REPLACE INTO macchine
@@ -235,7 +270,9 @@ impl Store {
                         )
                         .map_err(|e| format!("migrazione certificati: {e}"))?;
                 }
-                irss_proto::CertKind::Technician | irss_proto::CertKind::Administrator => {
+                ters_industry_proto::CertKind::Technician
+                | ters_industry_proto::CertKind::Administrator
+                | ters_industry_proto::CertKind::Master => {
                     self.conn
                         .execute(
                             "INSERT OR REPLACE INTO tecnici
@@ -253,9 +290,10 @@ impl Store {
                 }
             }
             let tipo = match body.kind {
-                irss_proto::CertKind::Machine => "macchina",
-                irss_proto::CertKind::Technician => "tecnico",
-                irss_proto::CertKind::Administrator => "amministratore",
+                ters_industry_proto::CertKind::Machine => "macchina",
+                ters_industry_proto::CertKind::Technician => "tecnico",
+                ters_industry_proto::CertKind::Administrator => "amministratore",
+                ters_industry_proto::CertKind::Master => "master",
             };
             self.conn
                 .execute(
@@ -293,7 +331,12 @@ impl Store {
                 let body = cert
                     .peek()
                     .map_err(|e| format!("certificato macchina: {e}"))?;
-                broker.machines.insert(body.subject, cert);
+                let key = if body.person_id.is_empty() {
+                    body.subject
+                } else {
+                    body.person_id
+                };
+                broker.machines.insert(key, cert);
             }
         }
         broker.technicians.clear();
@@ -312,7 +355,12 @@ impl Store {
                 let body = cert
                     .peek()
                     .map_err(|e| format!("certificato tecnico: {e}"))?;
-                broker.technicians.insert(body.subject, cert);
+                let key = if body.person_id.is_empty() {
+                    body.subject
+                } else {
+                    body.person_id
+                };
+                broker.technicians.insert(key, cert);
             }
         }
         let mut nonces = Vec::new();
@@ -339,16 +387,91 @@ impl Store {
         {
             let mut stmt = self
                 .conn
-                .prepare("SELECT soggetto, motivo FROM blocchi")
+                .prepare("SELECT soggetto, motivo, da, autore, cambiato FROM blocchi")
                 .map_err(|e| format!("lettura blocchi: {e}"))?;
             let rows = stmt
                 .query_map([], |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                    let da: i64 = row.get(2)?;
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        crate::stato::Blocco {
+                            motivo: row.get(1)?,
+                            // Le versioni vecchie salvavano zero.
+                            da: (da > 0).then_some(da as u64),
+                            autore: row.get(3)?,
+                            cambiato: row.get::<_, Option<i64>>(4)?.map(|t| t as u64),
+                        },
+                    ))
                 })
                 .map_err(|e| format!("lettura blocchi: {e}"))?;
             for row in rows {
-                let (subject, reason) = row.map_err(|e| format!("lettura blocchi: {e}"))?;
-                broker.blocks.insert(subject, reason);
+                let (subject, blocco) = row.map_err(|e| format!("lettura blocchi: {e}"))?;
+                broker.blocks.insert(subject, blocco);
+            }
+        }
+        broker.tagli.clear();
+        broker.riammessi.clear();
+        {
+            let mut stmt = self
+                .conn
+                .prepare("SELECT identita, da FROM chiavi_ritirate")
+                .map_err(|e| format!("lettura chiavi ritirate: {e}"))?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+                })
+                .map_err(|e| format!("lettura chiavi ritirate: {e}"))?;
+            for row in rows {
+                let (identita, da) = row.map_err(|e| format!("lettura chiavi ritirate: {e}"))?;
+                broker.tagli.insert(identita, da as u64);
+            }
+            let mut stmt = self
+                .conn
+                .prepare("SELECT seriale, identita FROM chiavi_riammesse")
+                .map_err(|e| format!("lettura chiavi riammesse: {e}"))?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok((row.get::<_, [u8; 16]>(0)?, row.get::<_, String>(1)?))
+                })
+                .map_err(|e| format!("lettura chiavi riammesse: {e}"))?;
+            for row in rows {
+                let (seriale, identita) =
+                    row.map_err(|e| format!("lettura chiavi riammesse: {e}"))?;
+                broker.riammessi.insert(seriale, identita);
+            }
+        }
+        {
+            let mut stmt = self
+                .conn
+                .prepare(
+                    "SELECT ruolo, soggetto, seriale_chiave, installazione, chiave, approvato
+                     FROM pc_approvati",
+                )
+                .map_err(|e| format!("lettura PC approvati: {e}"))?;
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
+                        r.get::<_, Vec<u8>>(4)?,
+                        r.get::<_, i64>(5)?,
+                    ))
+                })
+                .map_err(|e| format!("lettura PC approvati: {e}"))?;
+            for row in rows {
+                let (role, subject, key_serial, install_id, chiave, quando) =
+                    row.map_err(|e| format!("lettura PC approvati: {e}"))?;
+                broker.assoc.approva(crate::assoc::Association {
+                    role,
+                    subject,
+                    key_serial,
+                    install_id,
+                    install_key: ters_industry_core_crypto::PublicKey::from_sec1(&chiave)
+                        .map_err(|e| format!("lettura PC approvati: {e}"))?,
+                    approvata: Some(quando.max(0) as u64),
+                });
             }
         }
         broker.requests.clear();
@@ -361,7 +484,7 @@ impl Store {
                             stato, profilo_vista, profilo_controllo, profilo_file, lingua,
                             scade, accettata_a, entrato_macchina, entrato_tecnico, chiusa,
                             seriale_macchina, scade_macchina, seriale_tecnico, scade_tecnico,
-                            ultimo_battito, stanza
+                            ultimo_battito, stanza, pulse_macchina, pulse_tecnico
                      FROM richieste WHERE scade >= ?1",
                 )
                 .map_err(|e| format!("lettura richieste: {e}"))?;
@@ -411,6 +534,43 @@ impl Store {
                 );
             }
         }
+        broker.assistances.clear();
+        broker.assist_dirty.clear();
+        {
+            let mut stmt = self.conn.prepare(
+                "SELECT id, tecnico, cliente, macchina, inizio, fine FROM assistenze WHERE fine IS NULL",
+            )
+                .map_err(|e| format!("lettura assistenze: {e}"))?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, Vec<u8>>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, i64>(4)?,
+                        row.get::<_, Option<i64>>(5)?,
+                    ))
+                })
+                .map_err(|e| format!("lettura assistenze: {e}"))?;
+            for row in rows {
+                let (id, technician, customer, machine, started, ended) =
+                    row.map_err(|e| format!("lettura assistenze: {e}"))?;
+                let id: [u8; 16] = id
+                    .try_into()
+                    .map_err(|_| "id assistenza di lunghezza errata".to_string())?;
+                broker.assistances.insert(
+                    id,
+                    Assistance {
+                        technician,
+                        customer,
+                        machine,
+                        started: started as u64,
+                        ended: ended.map(|t| t as u64),
+                    },
+                );
+            }
+        }
         broker.rebuild_rooms();
         Ok(())
     }
@@ -427,6 +587,29 @@ impl Store {
         Ok(bytes.and_then(|b| RevocationList::from_bytes(&b).ok()))
     }
 
+    /// Aggiorna solo i battiti e la scadenza di una sessione.
+    pub(crate) fn battito(&self, id: &crate::Id, r: &Request) -> Result<(), String> {
+        let n = self
+            .conn
+            .execute(
+                "UPDATE richieste SET ultimo_battito = ?2, pulse_macchina = ?3,
+                 pulse_tecnico = ?4, scade = ?5 WHERE id = ?1",
+                params![
+                    id.as_slice(),
+                    r.last_pulse.map(|t| t as i64),
+                    r.pulse_machine.map(|t| t as i64),
+                    r.pulse_tech.map(|t| t as i64),
+                    r.expires as i64
+                ],
+            )
+            .map_err(|e| format!("salvataggio battito: {e}"))?;
+        if n == 1 {
+            Ok(())
+        } else {
+            Err("sessione non ancora in archivio".into())
+        }
+    }
+
     /// Scrive lo stato durevole del centralino in una transazione.
     pub fn save(&mut self, broker: &Broker) -> Result<(), String> {
         let tx = self
@@ -440,6 +623,9 @@ impl Store {
              DELETE FROM richieste;
              DELETE FROM sessioni;
              DELETE FROM blocchi;
+             DELETE FROM chiavi_ritirate;
+             DELETE FROM chiavi_riammesse;
+             DELETE FROM pc_approvati;
              DELETE FROM codici_usati;",
         )
         .map_err(|e| format!("salvataggio: {e}"))?;
@@ -549,10 +735,11 @@ impl Store {
                         stato, profilo_vista, profilo_controllo, profilo_file, lingua,
                         scade, accettata_a, entrato_macchina, entrato_tecnico, chiusa,
                         seriale_macchina, scade_macchina, seriale_tecnico, scade_tecnico,
-                        ultimo_battito, stanza
+                        ultimo_battito, stanza, pulse_macchina, pulse_tecnico
                      ) VALUES (
                         ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
-                        ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24
+                        ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24,
+                        ?25, ?26
                      )",
                 )
                 .map_err(|e| format!("salvataggio: {e}"))?;
@@ -583,6 +770,8 @@ impl Store {
                     req.tech_until as i64,
                     req.last_pulse.map(|t| t as i64),
                     req.room.as_ref().map(|r| r.as_slice()),
+                    req.pulse_machine.map(|t| t as i64),
+                    req.pulse_tech.map(|t| t as i64),
                 ])
                 .map_err(|e| format!("salvataggio richieste: {e}"))?;
             }
@@ -609,12 +798,51 @@ impl Store {
         }
         {
             let mut ins = tx
-                .prepare("INSERT INTO blocchi (soggetto, motivo, da) VALUES (?1, ?2, ?3)")
+                .prepare(
+                    "INSERT INTO blocchi (soggetto, motivo, da, autore, cambiato)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                )
                 .map_err(|e| format!("salvataggio: {e}"))?;
-            for (subject, reason) in &broker.blocks {
-                ins.execute(params![subject, reason, 0i64])
-                    .map_err(|e| format!("salvataggio blocchi: {e}"))?;
+            for (subject, b) in &broker.blocks {
+                ins.execute(params![
+                    subject,
+                    b.motivo,
+                    b.da.unwrap_or(0) as i64,
+                    b.autore,
+                    b.cambiato.map(|t| t as i64)
+                ])
+                .map_err(|e| format!("salvataggio blocchi: {e}"))?;
             }
+        }
+        for (identita, da) in &broker.tagli {
+            tx.execute(
+                "INSERT INTO chiavi_ritirate (identita, da) VALUES (?1, ?2)",
+                params![identita, *da as i64],
+            )
+            .map_err(|e| format!("salvataggio chiavi ritirate: {e}"))?;
+        }
+        for a in broker.assoc.approvate() {
+            tx.execute(
+                "INSERT INTO pc_approvati
+                 (ruolo, soggetto, seriale_chiave, installazione, chiave, approvato)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    a.role,
+                    a.subject,
+                    a.key_serial,
+                    a.install_id,
+                    a.install_key.to_sec1(),
+                    a.approvata.unwrap_or(0) as i64
+                ],
+            )
+            .map_err(|e| format!("salvataggio PC approvati: {e}"))?;
+        }
+        for (seriale, identita) in &broker.riammessi {
+            tx.execute(
+                "INSERT INTO chiavi_riammesse (seriale, identita) VALUES (?1, ?2)",
+                params![seriale.as_slice(), identita],
+            )
+            .map_err(|e| format!("salvataggio chiavi riammesse: {e}"))?;
         }
         {
             let mut ins = tx
@@ -623,6 +851,30 @@ impl Store {
             for (nonce, exp) in broker.nonces.entries() {
                 ins.execute(params![nonce.as_slice(), exp as i64])
                     .map_err(|e| format!("salvataggio codici: {e}"))?;
+            }
+        }
+        {
+            // Le assistenze non si cancellano: si scrivono solo le righe cambiate.
+            let mut ins = tx
+                .prepare(
+                    "INSERT INTO assistenze (id, tecnico, cliente, macchina, inizio, fine)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                     ON CONFLICT(id) DO UPDATE SET fine = excluded.fine",
+                )
+                .map_err(|e| format!("salvataggio assistenze: {e}"))?;
+            for id in &broker.assist_dirty {
+                let Some(a) = broker.assistances.get(id) else {
+                    continue;
+                };
+                ins.execute(params![
+                    id.as_slice(),
+                    a.technician,
+                    a.customer,
+                    a.machine,
+                    a.started as i64,
+                    a.ended.map(|t| t as i64),
+                ])
+                .map_err(|e| format!("salvataggio assistenze: {e}"))?;
             }
         }
         tx.commit().map_err(|e| format!("salvataggio: {e}"))?;
@@ -694,6 +946,91 @@ impl Store {
             .map_err(|e| format!("meta: {e}"))?;
         Ok(())
     }
+
+    /// Un'assistenza, aperta o chiusa.
+    pub fn assistance(&self, id: &crate::Id) -> Result<Option<crate::Assistance>, String> {
+        self.conn
+            .query_row(
+                "SELECT tecnico, cliente, macchina, inizio, fine FROM assistenze WHERE id = ?1",
+                params![id.as_slice()],
+                |row| {
+                    Ok(crate::Assistance {
+                        technician: row.get(0)?,
+                        customer: row.get(1)?,
+                        machine: row.get(2)?,
+                        started: row.get::<_, i64>(3)? as u64,
+                        ended: row.get::<_, Option<i64>>(4)?.map(|t| t as u64),
+                    })
+                },
+            )
+            .optional()
+            .map_err(|e| format!("lettura assistenza: {e}"))
+    }
+
+    /// Pagina delle assistenze chiuse, dalla più recente.
+    pub fn assistances_closed_page(
+        &self,
+        page: usize,
+        size: usize,
+    ) -> Result<Vec<crate::Assistance>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT tecnico, cliente, macchina, inizio, fine FROM assistenze
+                 WHERE fine IS NOT NULL
+                 ORDER BY inizio DESC, macchina ASC
+                 LIMIT ?1 OFFSET ?2",
+            )
+            .map_err(|e| format!("lettura assistenze: {e}"))?;
+        let rows = stmt
+            .query_map(
+                params![size as i64, page.saturating_mul(size) as i64],
+                |row| {
+                    Ok(crate::Assistance {
+                        technician: row.get(0)?,
+                        customer: row.get(1)?,
+                        machine: row.get(2)?,
+                        started: row.get::<_, i64>(3)? as u64,
+                        ended: row.get::<_, Option<i64>>(4)?.map(|t| t as u64),
+                    })
+                },
+            )
+            .map_err(|e| format!("lettura assistenze: {e}"))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(|e| format!("lettura assistenze: {e}"))?);
+        }
+        Ok(out)
+    }
+
+    /// Quante assistenze chiuse.
+    pub fn assistances_closed_count(&self) -> Result<usize, String> {
+        let n: i64 = self
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM assistenze WHERE fine IS NOT NULL",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|e| format!("lettura assistenze: {e}"))?;
+        Ok(n as usize)
+    }
+}
+
+/// Attende che un centralino in chiusura lasci la cartella. A un riavvio del
+/// servizio Windows fa partire quello nuovo mentre il vecchio sta ancora uscendo.
+pub fn attendi_libera(dir: &Path, attesa: std::time::Duration) -> bool {
+    let fine = std::time::Instant::now() + attesa;
+    loop {
+        // Se la cartella non si apre per un altro motivo, l'avvio lo dirà.
+        if !dir.join("centralino.lock").is_file() || lock_dir(dir).is_ok() {
+            return true;
+        }
+        if std::time::Instant::now() >= fine {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
 }
 
 /// Prende la cartella dati per un solo centralino. Due processi insieme
@@ -710,7 +1047,8 @@ pub fn lock_dir(dir: &Path) -> Result<std::fs::File, String> {
     match file.try_lock() {
         Ok(()) => Ok(file),
         Err(std::fs::TryLockError::WouldBlock) => Err(format!(
-            "{} è già in uso da un centralino acceso: usare la console, oppure spegnerlo prima",
+            "TERS Industry: {} è già in uso da un centralino acceso. La seconda istanza non parte e non cambia l'archivio. / TERS Industry: {} is already used by a running broker. The second instance does not start and does not change the archive.",
+            dir.display(),
             dir.display()
         )),
         Err(std::fs::TryLockError::Error(e)) => Err(format!("{}: {e}", path.display())),
@@ -724,7 +1062,7 @@ pub fn restore_if_missing(dir: &Path) -> Result<Option<PathBuf>, String> {
     if db.exists() && sqlite_ok(&db) {
         return Ok(None);
     }
-    if let Some(src) = latest_backup(dir)? {
+    if let Some(src) = latest_valid_backup(dir)? {
         if db.exists() {
             let broken = dir.join("centralino.sqlite.corrotto");
             let _ = std::fs::rename(&db, &broken);
@@ -756,6 +1094,12 @@ pub fn restore_from(dir: &Path, from: Option<&Path>) -> Result<PathBuf, String> 
     if !src.exists() {
         return Err(format!("{}: file assente", src.display()));
     }
+    if !sqlite_ok(&src) {
+        return Err(
+            "TERS Industry: la copia non è integra. Non si ripristina. / TERS Industry: the backup is not intact. Restore refused."
+                .into(),
+        );
+    }
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let _lock = lock_dir(dir)?;
     let db = dir.join("centralino.sqlite");
@@ -767,6 +1111,27 @@ pub fn restore_from(dir: &Path, from: Option<&Path>) -> Result<PathBuf, String> 
     }
     std::fs::copy(&src, &db).map_err(|e| format!("ripristino: {e}"))?;
     Ok(src)
+}
+
+/// Ultima copia integra in `DIR/backup`.
+pub fn latest_valid_backup(dir: &Path) -> Result<Option<PathBuf>, String> {
+    let backup = dir.join("backup");
+    if !backup.is_dir() {
+        return Ok(None);
+    }
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&backup)
+        .map_err(|e| format!("{}: {e}", backup.display()))?
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("centralino-") && n.ends_with(".sqlite"))
+                && sqlite_ok(p)
+        })
+        .collect();
+    files.sort();
+    Ok(files.pop())
 }
 
 /// Ultima copia in `DIR/backup`.
@@ -809,7 +1174,7 @@ fn prune_backups(dir: &Path) -> Result<(), String> {
 }
 
 fn parse_log_name(name: &str) -> Option<([u8; 16], &str)> {
-    let name = name.strip_suffix(".irsslog")?;
+    let name = name.strip_suffix(".terslog")?;
     let (hex_id, role) = name.rsplit_once('-')?;
     if hex_id.len() != 32 || (role != "tecnico" && role != "cliente") {
         return None;
@@ -918,10 +1283,33 @@ fn read_request(row: &rusqlite::Row<'_>) -> Result<([u8; 16], Request), rusqlite
         tech_serial: blob16(row.get(20)?)?,
         tech_until: row.get::<_, i64>(21)? as u64,
         last_pulse: row.get::<_, Option<i64>>(22)?.map(|t| t as u64),
+        pulse_machine: row
+            .get::<_, Option<i64>>(24)?
+            .map(|t| t as u64)
+            .or_else(|| {
+                (row.get::<_, i64>(15).ok()? != 0)
+                    .then(|| row.get::<_, Option<i64>>(22).ok().flatten())
+                    .flatten()
+                    .map(|t| t as u64)
+            }),
+        pulse_tech: row
+            .get::<_, Option<i64>>(25)?
+            .map(|t| t as u64)
+            .or_else(|| {
+                (row.get::<_, i64>(16).ok()? != 0)
+                    .then(|| row.get::<_, Option<i64>>(22).ok().flatten())
+                    .flatten()
+                    .map(|t| t as u64)
+            }),
         room: match row.get::<_, Option<Vec<u8>>>(23)? {
             Some(b) => Some(blob16(b)?),
             None => None,
         },
     };
     Ok((id, req))
+}
+
+/// Copia di sicurezza su un collegamento a parte: il server continua a lavorare.
+pub fn copia(dir: &Path, now: u64) -> Result<PathBuf, String> {
+    Store::open(&dir.join("centralino.sqlite"))?.backup(now)
 }

@@ -8,7 +8,6 @@
 //! I caratteri sono quelli di sistema (come le finestre); nel PDF entra solo
 //! il sottoinsieme dei caratteri usati.
 
-use irss_chat::ReportText;
 use krilla::Document;
 use krilla::color::rgb;
 use krilla::geom::{PathBuilder, Point, Rect, Size, Transform};
@@ -23,6 +22,7 @@ use skrifa::MetadataProvider;
 use skrifa::instance::{LocationRef, Size as FontSize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use ters_industry_chat::ReportText;
 
 /// Pagina A4 in punti.
 const PAGE_W: f32 = 595.28;
@@ -37,6 +37,8 @@ const MAX_IMAGES: usize = 60;
 
 /// Nome della cartella dei rapporti dentro i documenti.
 pub const REPORT_FOLDER: &str = "Assistenza";
+/// Nome esteso nel rapporto PDF.
+pub const NOME_ESTESO: &str = "Technical Equipment Remote Support";
 
 /// Dati di una sessione noti al programma (il resto lo scrive il tecnico).
 #[derive(Debug, Clone, Default)]
@@ -589,8 +591,27 @@ pub fn render(r: &ReportData) -> Result<Vec<u8>, String> {
 
     // Intestazione: titolo, data e problema.
     l.rect(0.0, 0.0, PAGE_W, 6.0, ACCENT);
-    l.text(MARGIN, 11.0, true, ACCENT, "TERS");
-    l.y += 20.0;
+    // Logo del kit 2.0: contiene già il nome esteso. Se non si legge, resta il testo.
+    if let Ok(img) = image::load_from_memory(crate::marchio::ORIZZONTALE) {
+        let rgba = img.to_rgba8();
+        let (iw, ih) = rgba.dimensions();
+        let w = 200.0;
+        let h = w / crate::marchio::ORIZZONTALE_RAPPORTO;
+        let y = l.y;
+        l.page().push(Op::Image {
+            x: MARGIN,
+            y,
+            w,
+            h,
+            image: Image::from_rgba8(rgba.into_raw(), iw, ih),
+        });
+        l.y += h + 16.0;
+    } else {
+        l.text(MARGIN, 11.0, true, ACCENT, "TERS Industry");
+        l.y += 14.0;
+        l.text(MARGIN, 10.0, false, MUTED, NOME_ESTESO);
+        l.y += 20.0;
+    }
     l.text(MARGIN, 24.0, true, INK, lb.title);
     l.y += 34.0;
     let start = local(r.ctx.started);
@@ -792,13 +813,13 @@ fn draw(
             Metadata::new()
                 .title(format!("{} - {}", lb.title, r.ctx.machine))
                 .authors(vec![r.ctx.technician.clone()])
-                .creator("IRSS".into())
+                .creator("TERS Industry".into())
                 .creation_date(date),
         );
     }
     let footer = format!(
-        "TERS · Technical Remote Support · {} · {}",
-        r.ctx.customer, r.ctx.machine
+        "TERS Industry · {} · {} · {}",
+        NOME_ESTESO, r.ctx.customer, r.ctx.machine
     );
     for (n, ops) in pages.into_iter().enumerate() {
         let settings =
@@ -953,10 +974,11 @@ mod tests {
         let name = p1.file_name().unwrap().to_string_lossy().into_owned();
         assert!(name.ends_with(" MAC-0001.pdf"), "{name}");
         let pdf = std::fs::read(&p1).unwrap();
-        if let Some(copy) = std::env::var_os("IRSS_RAPPORTO_PROVA") {
+        if let Some(copy) = std::env::var_os("TERS_INDUSTRY_RAPPORTO_PROVA") {
             std::fs::write(copy, &pdf).unwrap();
         }
         assert!(pdf.starts_with(b"%PDF-"));
+        assert_eq!(NOME_ESTESO, "Technical Equipment Remote Support");
         // Due immagini (quella mancante si salta), ridotte: il file resta piccolo.
         let images = count(&pdf, b"/Subtype/Image");
         assert!(images >= 2, "{images}");
@@ -997,8 +1019,8 @@ mod tests {
         let home = std::env::var("PATH").unwrap_or_default();
         assert_eq!(expand_env("%PATH%\\x"), format!("{home}\\x"));
         assert_eq!(
-            expand_env("100% %NON_ESISTE_IRSS%"),
-            "100% %NON_ESISTE_IRSS%"
+            expand_env("100% %NON_ESISTE_TERS Industry%"),
+            "100% %NON_ESISTE_TERS Industry%"
         );
     }
 }

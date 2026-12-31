@@ -1,3 +1,5 @@
+> Nota 0C: documento storico. Dove compare **IRSS** è il nome in uso al momento dei fatti. Il prodotto si chiama TERS Industry.
+
 # Design OS TERS
 
 Sistema permanente per qualità visiva, UX e verifica delle interfacce IRSS.
@@ -8,7 +10,7 @@ Il prodotto resta Rust + egui. Questo sistema **non** introduce React, shadcn o 
 
 | Livello | Dove |
 |---|---|
-| Identità prodotto | `.cursor/skills/irss-ui/SKILL.md`, `crates/ui-common/src/theme.rs` |
+| Identità prodotto | `.cursor/skills/ters-industry-ui/SKILL.md`, `crates/ui-common/src/theme.rs` |
 | Regole Cursor | `.cursor/rules/00-design-os-core.mdc` (sempre attiva) e `01`–`22` (sui file UI) |
 | Comandi | `.cursor/commands/design-*.md` |
 | Skill | `.cursor/skills/` |

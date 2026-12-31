@@ -1,10 +1,10 @@
 //! Simulazione della chiave del tecnico con la stessa chiavetta USB del cliente.
 
 use crate::{TechKey, TechKeyError};
-use irss_core_crypto::{CryptoError, PublicKey, Signer};
-use irss_hwkey_client::HwKey;
-use irss_hwkey_client::sim::SimUsbKey;
 use std::path::Path;
+use ters_industry_core_crypto::{CryptoError, PublicKey, Signer};
+use ters_industry_hwkey_client::HwKey;
+use ters_industry_hwkey_client::sim::SimUsbKey;
 
 /// Chiave simulata del tecnico.
 pub struct SimTechKey(SimUsbKey);
@@ -54,10 +54,10 @@ impl TechKey for SimTechKey {
     }
 }
 
-fn map_sim_err(e: irss_hwkey_client::HwKeyError) -> TechKeyError {
+fn map_sim_err(e: ters_industry_hwkey_client::HwKeyError) -> TechKeyError {
     match e {
-        irss_hwkey_client::HwKeyError::NotPresent => TechKeyError::NotPresent,
-        irss_hwkey_client::HwKeyError::WrongPin => TechKeyError::WrongPin,
+        ters_industry_hwkey_client::HwKeyError::NotPresent => TechKeyError::NotPresent,
+        ters_industry_hwkey_client::HwKeyError::WrongPin => TechKeyError::WrongPin,
         other => TechKeyError::Unavailable(other.to_string()),
     }
 }
@@ -70,11 +70,14 @@ mod tests {
     #[test]
     fn apre_senza_pin() {
         let usb = std::env::temp_dir().join(format!(
-            "irss-tech-nopin-{}",
-            irss_core_crypto::hex(&irss_core_crypto::random_nonce().unwrap())
+            "ters-industry-tech-nopin-{}",
+            ters_industry_core_crypto::hex(&ters_industry_core_crypto::random_nonce().unwrap())
         ));
         std::fs::create_dir_all(&usb).unwrap();
-        SimUsbKey::provision(&usb, "SIM-T1", "222222").unwrap();
+        let mut b = [0u8; 4];
+        ters_industry_core_crypto::random_bytes(&mut b).unwrap();
+        let pin = format!("{:06}", u32::from_le_bytes(b) % 1_000_000);
+        SimUsbKey::provision(&usb, "SIM-T1", &pin).unwrap();
         let k = SimTechKey::open_without_pin(&usb).unwrap();
         assert_eq!(k.serial(), "SIM-T1");
         assert!(k.is_present());

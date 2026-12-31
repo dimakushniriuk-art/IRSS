@@ -15,9 +15,9 @@ use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::Incoming;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
-use irss_transport::PhoneHub;
-use irss_transport::telefono::ErroreTelefono;
 use sha2::{Digest, Sha256};
+use ters_industry_transport::PhoneHub;
+use ters_industry_transport::telefono::ErroreTelefono;
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 use tokio_rustls::TlsAcceptor;
@@ -39,7 +39,7 @@ struct Pagina {
 
 impl Pagina {
     fn new() -> Self {
-        let html = irss_phone::PAGINA;
+        let html = ters_industry_phone::PAGINA;
         // Content-Security-Policy: solo lo script e lo stile di questa pagina
         // (impronta SHA-256), nessuna risorsa esterna, nessun invio altrove.
         let script = tra(html, "<script>", "</script>");
@@ -67,7 +67,7 @@ fn tra<'a>(s: &'a str, inizio: &str, fine: &str) -> &'a str {
 
 /// base64 standard con `=` (per le impronte della CSP).
 fn base64(d: &[u8]) -> String {
-    let mut s = irss_phone::invito::base64url(d)
+    let mut s = ters_industry_phone::invito::base64url(d)
         .replace('-', "+")
         .replace('_', "/");
     while !s.len().is_multiple_of(4) {
@@ -124,7 +124,7 @@ pub fn certificato_prova(
     let cert = params.self_signed(&key_pair).map_err(|e| e.to_string())?;
     std::fs::write(&cert_path, cert.pem()).map_err(|e| e.to_string())?;
     std::fs::write(&key_path, key_pair.serialize_pem()).map_err(|e| e.to_string())?;
-    irss_core_crypto::restrict_secret_file(&key_path).map_err(|e| e.to_string())?;
+    ters_industry_core_crypto::restrict_secret_file(&key_path).map_err(|e| e.to_string())?;
     Ok((cert_path, key_path))
 }
 
@@ -137,7 +137,7 @@ pub fn tls_da_file(cert: &str, chiave: &str) -> Result<TlsAcceptor, String> {
         .collect::<Result<_, _>>()
         .map_err(|e| format!("{cert}: {e}"))?;
     let key = PrivateKeyDer::from_pem_file(chiave).map_err(|e| format!("{chiave}: {e}"))?;
-    // Stesso fornitore `ring` del resto di IRSS (scambio post-quantistico da valutare).
+    // Stesso fornitore `ring` del resto di TERS Industry (scambio post-quantistico da valutare).
     #[allow(deprecated)]
     let fornitore = Arc::new(rustls::crypto::ring::default_provider());
     let mut cfg = rustls::ServerConfig::builder_with_provider(fornitore)
@@ -327,11 +327,12 @@ async fn offerta(stato: &Stato, corpo: &[u8]) -> Result<String, ErroreTelefono> 
     else {
         return Err(ErroreTelefono::Richiesta);
     };
-    let id: [u8; 16] = irss_phone::invito::da_base64url(id)
+    let id: [u8; 16] = ters_industry_phone::invito::da_base64url(id)
         .ok()
         .and_then(|b| b.try_into().ok())
         .ok_or(ErroreTelefono::Richiesta)?;
-    let mac = irss_phone::invito::da_base64url(mac).map_err(|_| ErroreTelefono::Richiesta)?;
+    let mac =
+        ters_industry_phone::invito::da_base64url(mac).map_err(|_| ErroreTelefono::Richiesta)?;
     stato.hub.offerta(id, sdp.to_string(), mac).await
 }
 
@@ -348,9 +349,9 @@ mod prove {
         assert_eq!(base64(b"f"), "Zg==");
         assert_eq!(base64(&[0xfb, 0xff]), "+/8=");
         // Nessuno stile o script in linea fuori dai due blocchi con impronta.
-        assert!(!irss_phone::PAGINA.contains(" style=\""));
-        assert_eq!(irss_phone::PAGINA.matches("<script").count(), 1);
-        assert_eq!(irss_phone::PAGINA.matches("<style").count(), 1);
+        assert!(!ters_industry_phone::PAGINA.contains(" style=\""));
+        assert_eq!(ters_industry_phone::PAGINA.matches("<script").count(), 1);
+        assert_eq!(ters_industry_phone::PAGINA.matches("<style").count(), 1);
     }
 
     #[test]

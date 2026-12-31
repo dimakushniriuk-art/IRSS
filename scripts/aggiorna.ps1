@@ -1,5 +1,7 @@
-# IRSS - aggiorna i programmi del pacchetto Windows sul PC e sulle chiavette.
-# SOLO SVILUPPO. Non formatta. Non cancella IRSS-SIM (chiave, PIN, certificato).
+# TERS Industry - aggiorna i programmi del pacchetto Windows sul PC e sulle chiavette.
+# SOLO SVILUPPO. Non formatta. Non cancella TERS-INDUSTRY-SIM (chiave, PIN, certificato).
+# Le chiavette preparate con il nome vecchio (IRSS) non si convertono: va rilanciato
+# PREPARA-CHIAVETTE.bat. Questo script non le cancella e non le tocca.
 #
 # Si avvia con AGGIORNA.bat dalla cartella del pacchetto nuovo.
 # Sul PC sostituisce programmi, script e modelli. Lascia CA, dati, server.der e server.key.
@@ -45,7 +47,7 @@ function StessoPercorso([string]$a, [string]$b) {
 }
 
 function ChiudiProgrammi {
-    foreach ($nome in "irss-server", "irss-ui-client", "irss-ui-tech", "irss-ca-tool") {
+    foreach ($nome in "ters-industry-server", "ters-industry-client", "ters-industry-technician", "ters-industry-ca-tool") {
         Get-Process $nome -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     }
     Start-Sleep -Milliseconds 400
@@ -135,12 +137,19 @@ function ElencoChiavette {
 }
 
 function RuoloChiavetta([string]$radice) {
-    $macchina = Test-Path (Join-Path $radice "IRSS-SIM\machine.cert")
-    $tecnico = Test-Path (Join-Path $radice "IRSS-SIM\technician.cert")
+    $macchina = Test-Path (Join-Path $radice "TERS-INDUSTRY-SIM\machine.cert")
+    $tecnico = Test-Path (Join-Path $radice "TERS-INDUSTRY-SIM\technician.cert")
     if ($macchina -and $tecnico) { return "ambigua" }
     if ($macchina) { return "cliente" }
     if ($tecnico) { return "tecnico" }
     return ""
+}
+
+function ChiavettaNomeVecchio([string]$radice) {
+    if (Test-Path (Join-Path $radice "IRSS-SIM")) { return $true }
+    if (Test-Path (Join-Path $radice "IRSS")) { return $true }
+    $marker = Join-Path $radice "IRSS-SIM\key.cbor"
+    return (Test-Path $marker)
 }
 
 function CopiaLicenza([string]$installazione, [string]$destLicenza) {
@@ -161,26 +170,28 @@ function CopiaLicenza([string]$installazione, [string]$destLicenza) {
 
 function ScriviAvvioCliente([string]$prog, [string]$server) {
     $cfg = @"
-# Chiavetta cliente IRSS (solo sviluppo)
+# Chiavetta cliente TERS Industry (solo sviluppo)
 server = $server
 cert-server = licenza\server.der
 radice = licenza\radice.anchor
 revoche = licenza\revoche.crl
+lingua = it
+lingua-ui = it
 "@
-    ScriviUtf8SenzaBom (Join-Path $prog "irss-cliente.cfg") $cfg
+    ScriviUtf8SenzaBom (Join-Path $prog "ters-industry-cliente.cfg") $cfg
     $bat = @"
 @echo off
-rem IRSS - avvio del programma del cliente dalla chiavetta (solo sviluppo).
+rem TERS Industry - avvio del programma del cliente dalla chiavetta (solo sviluppo).
 cd /d "%~dp0"
-if not exist "%~dp0irss-ui-client.exe" ( echo Manca irss-ui-client.exe & pause & exit /b 1 )
+if not exist "%~dp0ters-industry-client.exe" ( echo Manca ters-industry-client.exe & pause & exit /b 1 )
 if not exist "%~dp0licenza\server.der" ( echo Manca la licenza del centralino & pause & exit /b 1 )
 echo Avvio del programma del cliente.
-start "IRSS-cliente" /D "%~dp0" "%~dp0irss-ui-client.exe"
+start "TERS-Industry-cliente" /D "%~dp0" "%~dp0ters-industry-client.exe"
 "@
     Set-Content -Path (Join-Path $prog "AVVIA-CLIENTE.bat") -Value $bat -Encoding ASCII
     $chiudi = @"
 @echo off
-taskkill /IM irss-ui-client.exe /F >nul 2>&1
+taskkill /IM ters-industry-client.exe /F >nul 2>&1
 echo Programma del cliente chiuso.
 pause
 "@
@@ -189,30 +200,31 @@ pause
 
 function ScriviAvvioTecnico([string]$prog, [string]$server) {
     $cfg = @"
-# Chiavetta tecnico IRSS (solo sviluppo)
+# Chiavetta tecnico TERS Industry (solo sviluppo)
 server = $server
 cert-server = licenza\server.der
 radice = licenza\radice.anchor
 revoche = licenza\revoche.crl
 modelli = modelli-traduzione
 lingua = it
+lingua-ui = it
 "@
-    ScriviUtf8SenzaBom (Join-Path $prog "irss-tecnico.cfg") $cfg
+    ScriviUtf8SenzaBom (Join-Path $prog "ters-industry-tecnico.cfg") $cfg
     $bat = @"
 @echo off
-rem IRSS - avvia il programma del tecnico dalla chiavetta (solo sviluppo).
+rem TERS Industry - avvia il programma del tecnico dalla chiavetta (solo sviluppo).
 rem Il centralino deve essere gia' acceso sul PC del tecnico (AVVIA-SERVER.bat).
 cd /d "%~dp0"
-if not exist "%~dp0irss-ui-tech.exe" ( echo Manca irss-ui-tech.exe & pause & exit /b 1 )
+if not exist "%~dp0ters-industry-technician.exe" ( echo Manca ters-industry-technician.exe & pause & exit /b 1 )
 if not exist "%~dp0licenza\server.der" ( echo Manca la licenza del centralino & pause & exit /b 1 )
 echo Avvio del programma del tecnico.
 echo Il server deve essere acceso sul PC del tecnico.
-start "IRSS-tecnico" /D "%~dp0" "%~dp0irss-ui-tech.exe"
+start "TERS-Industry-tecnico" /D "%~dp0" "%~dp0ters-industry-technician.exe"
 "@
     Set-Content -Path (Join-Path $prog "AVVIA-TECNICO.bat") -Value $bat -Encoding ASCII
     $chiudi = @"
 @echo off
-taskkill /IM irss-ui-tech.exe /F >nul 2>&1
+taskkill /IM ters-industry-technician.exe /F >nul 2>&1
 echo Programma del tecnico chiuso.
 pause
 "@
@@ -220,43 +232,51 @@ pause
 }
 
 function AggiornaSoftware([string]$sorgente, [string]$installazione, [string]$radice, [string]$ruolo, [string]$server) {
-    $prog = Join-Path $radice "IRSS"
+    $prog = Join-Path $radice "TERS Industry"
     New-Item -ItemType Directory -Force $prog | Out-Null
-    $chiavePrima = Get-ChildItem -LiteralPath (Join-Path $radice "IRSS-SIM") -File -ErrorAction SilentlyContinue |
+    $chiavePrima = Get-ChildItem -LiteralPath (Join-Path $radice "TERS-INDUSTRY-SIM") -File -ErrorAction SilentlyContinue |
         Sort-Object Name |
         ForEach-Object { $_.Name + ":" + $_.Length + ":" + $_.LastWriteTimeUtc.Ticks }
     if ($ruolo -eq "cliente") {
-        CopiaFile (Join-Path $sorgente "irss-ui-client.exe") (Join-Path $prog "irss-ui-client.exe")
+        CopiaFile (Join-Path $sorgente "ters-industry-client.exe") (Join-Path $prog "ters-industry-client.exe")
         CopiaLicenza $installazione (Join-Path $prog "licenza")
         ScriviAvvioCliente $prog $server
-        foreach ($f in "irss-ui-client.exe", "irss-cliente.cfg", "AVVIA-CLIENTE.bat") {
+        foreach ($f in "ters-industry-servizio.exe", "ters-industry-rete.exe", "ters-industry-aiuto.exe", "ters-industry-aiuto-winlogon.exe", "installa-servizio-cliente.ps1") {
+            CopiaFile (Join-Path $sorgente $f) (Join-Path $prog "servizio\$f")
+        }
+        foreach ($f in "INSTALLA-SERVIZIO.bat", "TOGLI-SERVIZIO.bat") {
+            CopiaFile (Join-Path $sorgente $f) (Join-Path $prog $f)
+        }
+        foreach ($f in "INSTALLA-SERVIZIO.bat", "servizio\ters-industry-servizio.exe", "ters-industry-client.exe", "ters-industry-cliente.cfg", "AVVIA-CLIENTE.bat") {
             if (-not (Test-Path (Join-Path $prog $f))) { throw "manca $f sulla chiavetta del cliente" }
         }
-        if (-not (Test-Path (Join-Path $radice "IRSS-SIM\machine.cert"))) { throw "la licenza della macchina e' sparita" }
-        Scrivi "Chiavetta CLIENTE aggiornata. Avvio: IRSS\AVVIA-CLIENTE.bat"
+        if (-not (Test-Path (Join-Path $radice "TERS-INDUSTRY-SIM\machine.cert"))) { throw "la licenza della macchina e' sparita" }
+        Scrivi "Chiavetta CLIENTE aggiornata. Avvio: TERS Industry\AVVIA-CLIENTE.bat"
+        Scrivi "Se sul PC del cliente c'e' il servizio, avvia li' TERS Industry\INSTALLA-SERVIZIO.bat: aggiorna anche quello."
     } else {
-        CopiaFile (Join-Path $sorgente "irss-ui-tech.exe") (Join-Path $prog "irss-ui-tech.exe")
+        CopiaFile (Join-Path $sorgente "ters-industry-technician.exe") (Join-Path $prog "ters-industry-technician.exe")
         CopiaLicenza $installazione (Join-Path $prog "licenza")
         $modelli = Join-Path $sorgente "modelli-traduzione"
-        if (-not (Test-Path (Join-Path $modelli "PACCHETTO.sha256"))) {
-            throw "manca modelli-traduzione nel pacchetto nuovo"
-        }
         $destModelli = Join-Path $prog "modelli-traduzione"
-        if (Test-Path $destModelli) { Remove-Item -Recurse -Force $destModelli }
-        Copy-Item $modelli $destModelli -Recurse -Force
+        if (Test-Path (Join-Path $modelli "PACCHETTO.sha256")) {
+            if (Test-Path $destModelli) { Remove-Item -Recurse -Force $destModelli }
+            Copy-Item $modelli $destModelli -Recurse -Force
+        } else {
+            Scrivi "Modelli di traduzione assenti: la chat resta nella lingua originale."
+        }
         ScriviAvvioTecnico $prog $server
-        foreach ($f in "irss-ui-tech.exe", "irss-tecnico.cfg", "AVVIA-TECNICO.bat", "modelli-traduzione\PACCHETTO.sha256") {
+        foreach ($f in "ters-industry-technician.exe", "ters-industry-tecnico.cfg", "AVVIA-TECNICO.bat") {
             if (-not (Test-Path (Join-Path $prog $f))) { throw "manca $f sulla chiavetta del tecnico" }
         }
-        if (Test-Path (Join-Path $prog "irss-server.exe")) { throw "il centralino non deve stare sulla chiavetta del tecnico" }
-        if (-not (Test-Path (Join-Path $radice "IRSS-SIM\technician.cert"))) { throw "la licenza del tecnico e' sparita" }
-        Scrivi "Chiavetta TECNICO aggiornata. Avvio: IRSS\AVVIA-TECNICO.bat"
+        if (Test-Path (Join-Path $prog "ters-industry-server.exe")) { throw "il centralino non deve stare sulla chiavetta del tecnico" }
+        if (-not (Test-Path (Join-Path $radice "TERS-INDUSTRY-SIM\technician.cert"))) { throw "la licenza del tecnico e' sparita" }
+        Scrivi "Chiavetta TECNICO aggiornata. Avvio: TERS Industry\AVVIA-TECNICO.bat"
     }
-    $chiaveDopo = Get-ChildItem -LiteralPath (Join-Path $radice "IRSS-SIM") -File -ErrorAction SilentlyContinue |
+    $chiaveDopo = Get-ChildItem -LiteralPath (Join-Path $radice "TERS-INDUSTRY-SIM") -File -ErrorAction SilentlyContinue |
         Sort-Object Name |
         ForEach-Object { $_.Name + ":" + $_.Length + ":" + $_.LastWriteTimeUtc.Ticks }
     if (($chiavePrima -join "|") -ne ($chiaveDopo -join "|")) {
-        throw "IRSS-SIM e' cambiata: l'aggiornamento si ferma"
+        throw "TERS-INDUSTRY-SIM e' cambiata: l'aggiornamento si ferma"
     }
     Scrivi "Il programma si collega al server $server"
 }
@@ -268,28 +288,31 @@ function AggiornaPc([string]$sorgente, [string]$installazione) {
     }
     Scrivi "Aggiorno i programmi in $installazione"
     foreach ($nome in @(
-        "irss-server.exe", "irss-ui-client.exe", "irss-ui-tech.exe", "irss-ca-tool.exe",
-        "configura-chiavetta.ps1", "aggiorna.ps1",
-        "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "LEGGIMI.txt"
+        "ters-industry-server.exe", "ters-industry-client.exe", "ters-industry-technician.exe", "ters-industry-ca-tool.exe",
+        "ters-industry-servizio.exe", "ters-industry-rete.exe", "ters-industry-aiuto.exe", "ters-industry-aiuto-winlogon.exe",
+        "configura-chiavetta.ps1", "aggiorna.ps1", "pin-prova.ps1",
+        "AVVIA-SERVER.bat", "PREPARA-CHIAVETTE.bat", "AGGIORNA.bat", "installa-server.ps1", "LEGGIMI.txt",
+        "installa-servizio-cliente.ps1", "INSTALLA-SERVIZIO.bat", "TOGLI-SERVIZIO.bat"
     )) {
         $da = Join-Path $sorgente $nome
         if (-not (Test-Path $da)) { throw "nel pacchetto nuovo manca $nome" }
         CopiaFile $da (Join-Path $installazione $nome)
     }
     $modelli = Join-Path $sorgente "modelli-traduzione"
-    if (-not (Test-Path (Join-Path $modelli "PACCHETTO.sha256"))) {
-        throw "nel pacchetto nuovo manca modelli-traduzione"
-    }
     $destModelli = Join-Path $installazione "modelli-traduzione"
-    if (Test-Path $destModelli) { Remove-Item -Recurse -Force $destModelli }
-    Copy-Item $modelli $destModelli -Recurse -Force
-    foreach ($nome in "ca", "dati", "server.der", "server.key", "irss-server.cfg") {
+    if (Test-Path (Join-Path $modelli "PACCHETTO.sha256")) {
+        if (Test-Path $destModelli) { Remove-Item -Recurse -Force $destModelli }
+        Copy-Item $modelli $destModelli -Recurse -Force
+    } else {
+        Scrivi "Modelli di traduzione assenti: la chat resta nella lingua originale."
+    }
+    foreach ($nome in "ca", "dati", "server.der", "server.key", "ters-industry-server.cfg") {
         $p = Join-Path $installazione $nome
         if (Test-Path $p) { Scrivi "Lascio $nome com'era." }
     }
 }
 
-foreach ($nome in "irss-server.exe", "irss-ui-client.exe", "irss-ui-tech.exe", "irss-ca-tool.exe", "AGGIORNA.bat", "aggiorna.ps1") {
+foreach ($nome in "ters-industry-server.exe", "ters-industry-client.exe", "ters-industry-technician.exe", "ters-industry-ca-tool.exe", "ters-industry-servizio.exe", "ters-industry-rete.exe", "ters-industry-aiuto.exe", "ters-industry-aiuto-winlogon.exe", "AGGIORNA.bat", "aggiorna.ps1", "pin-prova.ps1", "installa-servizio-cliente.ps1", "INSTALLA-SERVIZIO.bat", "TOGLI-SERVIZIO.bat") {
     if (-not (Test-Path (Join-Path $Nuovo $nome))) { throw "manca $nome nella cartella del pacchetto nuovo: $Nuovo" }
 }
 
@@ -309,7 +332,7 @@ if ($Prova) {
     exit 0
 }
 
-Write-Host "IRSS - aggiorna PC e chiavette (solo sviluppo)"
+Write-Host "TERS Industry - aggiorna PC e chiavette (solo sviluppo)"
 Write-Host "Non formatta. Le chiavi gia' scritte sulle chiavette restano."
 Write-Host ""
 Write-Host "Cartella del pacchetto nuovo: $Nuovo"
@@ -330,12 +353,12 @@ if (-not (Test-Path $Installazione)) { throw "cartella del PC non trovata: $Inst
 $Installazione = [System.IO.Path]::GetFullPath($Installazione)
 $Registro = Join-Path $Installazione "registro-aggiornamento.log"
 
-Scrivi "== IRSS: aggiornamento PC e chiavette"
+Scrivi "== TERS Industry: aggiornamento PC e chiavette"
 Scrivi "Pacchetto nuovo: $Nuovo"
 Scrivi "Cartella del PC: $Installazione"
 Write-Host ""
 Write-Host "Chiudo server, cliente e tecnico se sono aperti."
-Write-Host "Poi aggiorno il PC e le chiavette IRSS gia' inserite."
+Write-Host "Poi aggiorno il PC e le chiavette TERS Industry gia' inserite."
 $ok = Read-Host "Invio per continuare, altro per annullare"
 if (-not [string]::IsNullOrWhiteSpace($ok)) {
     Scrivi "Annullato: nessuna modifica."
@@ -351,6 +374,10 @@ $viste = @{}
 foreach ($x in @(ElencoChiavette)) {
     if ($x.GB -gt $MaxGB) { continue }
     $radice = "{0}:\" -f $x.Lettera
+    if (ChiavettaNomeVecchio $radice) {
+        Scrivi ("Salto {0}: chiavetta con il nome vecchio. Non la converto e non cancello nulla. Preparala di nuovo con PREPARA-CHIAVETTE.bat." -f $x.Lettera)
+        continue
+    }
     $ruolo = RuoloChiavetta $radice
     if (-not $ruolo) { continue }
     if ($ruolo -eq "ambigua") {
@@ -365,7 +392,7 @@ foreach ($x in @(ElencoChiavette)) {
 
 Write-Host ""
 if ($trovate -eq 0) {
-    Write-Host "Nessuna chiavetta IRSS inserita. Il PC e' aggiornato."
+    Write-Host "Nessuna chiavetta TERS Industry inserita. Il PC e' aggiornato."
     Write-Host "Inserisci le chiavette e riavvia AGGIORNA.bat per aggiornarle."
 } else {
     if (-not $viste.ContainsKey("tecnico")) { Write-Host "Chiavetta del tecnico non trovata. Inseriscila e riavvia AGGIORNA.bat." }
@@ -373,5 +400,5 @@ if ($trovate -eq 0) {
     Write-Host "Chiavette aggiornate: $trovate. Le chiavi non sono state toccate."
 }
 Write-Host ""
-Write-Host "Poi: AVVIA-SERVER.bat sul PC, IRSS\AVVIA-TECNICO.bat e IRSS\AVVIA-CLIENTE.bat."
+Write-Host "Poi: AVVIA-SERVER.bat sul PC, TERS Industry\AVVIA-TECNICO.bat e TERS Industry\AVVIA-CLIENTE.bat."
 Write-Host "Registro: $Registro"

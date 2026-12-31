@@ -1,3 +1,5 @@
+> Nota 0C: documento storico. Dove compare **IRSS** è il nome in uso al momento dei fatti. Il prodotto si chiama TERS Industry.
+
 # Registro librerie
 
 Nessuna di queste librerie è stata aggiunta al prodotto. Restano riferimenti. IRSS usa egui 0.38.

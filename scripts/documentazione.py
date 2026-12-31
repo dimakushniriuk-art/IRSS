@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Aggiorna e controlla la documentazione delle funzioni IRSS.
+"""Aggiorna e controlla la documentazione delle funzioni TERS Industry.
 
   python scripts/documentazione.py --aggiorna
   python scripts/documentazione.py --controlla
@@ -58,7 +58,7 @@ def impronta(sorgenti: list[str]) -> str:
             visti.add(p)
             h.update(p.relative_to(RADICE).as_posix().encode())
             h.update(b"\0")
-            h.update(p.read_bytes())
+            h.update(p.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n"))
             h.update(b"\0")
     return h.hexdigest()
 
@@ -294,7 +294,7 @@ def controlla(base: str | None) -> int:
 
 
 def main() -> int:
-    p = argparse.ArgumentParser(description="Documentazione delle funzioni IRSS")
+    p = argparse.ArgumentParser(description="Documentazione delle funzioni TERS Industry")
     p.add_argument("--aggiorna", action="store_true")
     p.add_argument("--controlla", action="store_true")
     p.add_argument("--base", help="ramo o commit di confronto, per esempio origin/main")

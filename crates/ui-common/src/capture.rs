@@ -1,10 +1,10 @@
 //! Invio dello schermo dalla macchina, regolato dal flusso della sessione.
 
-use irss_screen::{Encoder, FrameSource, MonitorInfo, ScreenCtrl};
-use irss_transport::{Flow, Outgoing};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
+use ters_industry_screen::{Encoder, FrameSource, MonitorInfo, ScreenCtrl};
+use ters_industry_transport::{Flow, Outgoing};
 use tokio::sync::mpsc;
 
 /// Immagini al secondo massime.
@@ -20,6 +20,8 @@ pub struct ScreenCtl<'a> {
     pub select: &'a Receiver<u32>,
     /// Falso: si tiene il collegamento ma non si invia lo schermo.
     pub video: &'a AtomicBool,
+    /// Diventa vero dopo il primo fotogramma inviato. Assente se non serve.
+    pub frame_ready: Option<&'a AtomicBool>,
 }
 
 /// Cattura e invia lo schermo finché `stop` o la sessione si chiude.
@@ -42,17 +44,31 @@ pub fn send_screen(
         reset,
         select,
         video,
+        frame_ready,
     } = *ctl;
     announce(source, out, &mut on_monitor);
     let interval = Duration::from_millis(1000 / u64::from(MAX_FPS));
     let mut last = Instant::now() - interval;
     let mut warned = false;
     let mut last_mon = Some(source.current());
+    let mut last_list = source.monitors();
     while !stop.load(Ordering::Relaxed) && !flow.is_closed() {
         while let Ok(id) = select.try_recv() {
             if source.select(id).is_ok() {
                 reset.store(true, Ordering::Relaxed);
             }
+        }
+        let list = source.monitors();
+        if list != last_list {
+            if !list.iter().any(|m| m.id == source.current())
+                && let Some(first) = list.first()
+            {
+                let _ = source.select(first.id);
+                reset.store(true, Ordering::Relaxed);
+            }
+            announce(source, out, &mut on_monitor);
+            last_list = list;
+            last_mon = Some(source.current());
         }
         let wait = interval.saturating_sub(last.elapsed());
         if !wait.is_zero() {
@@ -69,6 +85,9 @@ pub fn send_screen(
         last = Instant::now();
         if reset.swap(false, Ordering::Relaxed) {
             enc.reset();
+            if let Some(ready) = frame_ready {
+                ready.store(false, Ordering::Relaxed);
+            }
         }
         enc.set_bitrate(flow.bitrate());
         let cur = source.current();
@@ -86,6 +105,9 @@ pub fn send_screen(
                     }
                     if out.blocking_send(Outgoing::Screen(m)).is_err() {
                         return;
+                    }
+                    if let Some(ready) = frame_ready {
+                        ready.store(true, Ordering::Relaxed);
                     }
                 }
             }

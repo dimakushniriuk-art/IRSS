@@ -2,26 +2,24 @@
 //!
 //! La finestra e il comando `collega` usano lo stesso flusso.
 
-use crate::rete::{Channel, MachineIdentity, Net, Started};
-use irss_core_crypto::{Signer, hex, random_bytes, sha256};
-use irss_hwkey_client::sim::SimUsbKey;
-use irss_hwkey_client::{HardwareKey, HwKey, InstallIdentity};
-use irss_proto::{
+use crate::rete::{Channel, LiveCrl, MachineIdentity, Net, Started};
+use std::collections::HashSet;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+use ters_industry_core_crypto::{Signer, hex, random_bytes, sha256};
+use ters_industry_hwkey_client::sim::SimUsbKey;
+use ters_industry_hwkey_client::{HardwareKey, HwKey, InstallIdentity};
+use ters_industry_proto::{
     ApiRequest, ApiResponse, CertKind, Certificate, CodePart, CodePolicy, ConnectClaim,
     ConnectRole, ConsentGrant, PendingConnectView, SecretCode,
 };
-use irss_transport::client_api::{call, login, server_now};
-use irss_transport::{
+use ters_industry_transport::client_api::{call, login_as, server_now};
+use ters_industry_transport::{
     CloseReason, PeerIdentity, RelayClient, Role, establish_on_relay, run_session,
 };
-use std::path::Path;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 use tokio::sync::mpsc;
-
-/// Attesa massima della ripresa dopo una caduta di rete.
-pub const RESUME_SECS: u64 = 120;
 
 /// Identità aperta senza PIN, con installazione.
 pub struct OpenCustomer {
@@ -33,24 +31,93 @@ pub struct OpenCustomer {
 
 /// Apre la chiave simulata senza PIN e verifica il certificato.
 pub fn open_customer(usb: &Path, net: &Net) -> Result<OpenCustomer, String> {
+    let id = open_identity(usb, net)?;
+    let install = InstallIdentity::di_questo_pc(usb).map_err(|e| e.to_string())?;
+    Ok(OpenCustomer {
+        id: Arc::new(id),
+        install,
+    })
+}
+
+/// Apre la chiave della macchina o la master dello stesso cliente.
+pub fn open_identity(usb: &Path, net: &Net) -> Result<MachineIdentity, String> {
     let key = SimUsbKey::open_without_pin(usb).map_err(|e| e.to_string())?;
-    irss_hwkey_client::presence_check(&key).map_err(|e| e.to_string())?;
-    let cert = Certificate::from_bytes(
-        &std::fs::read(key.cert_path())
-            .map_err(|_| "the machine certificate is missing from the key")?,
-    )
-    .map_err(|e| e.to_string())?;
+    ters_industry_hwkey_client::presence_check(&key).map_err(|e| e.to_string())?;
+    let master_path = key.master_cert_path();
+    let machine_path = key.cert_path();
+    let (cert, kind) = if master_path.is_file() {
+        (
+            Certificate::from_bytes(
+                &std::fs::read(&master_path)
+                    .map_err(|_| "the master certificate is missing from the key")?,
+            )
+            .map_err(|e| e.to_string())?,
+            CertKind::Master,
+        )
+    } else {
+        (
+            Certificate::from_bytes(
+                &std::fs::read(&machine_path)
+                    .map_err(|_| "the machine certificate is missing from the key")?,
+            )
+            .map_err(|e| e.to_string())?,
+            CertKind::Machine,
+        )
+    };
     let body = cert
-        .verify(&net.anchor, CertKind::Machine, &net.crl, server_now(0))
-        .map_err(|e| format!("the machine certificate is not valid: {e}"))?;
+        .verify_con_prossima(
+            &net.anchor,
+            net.next_anchor.as_ref(),
+            kind,
+            &net.crl.snapshot(),
+            server_now(0),
+        )
+        .map_err(|e| format!("the certificate is not valid: {e}"))?;
+    ters_industry_hwkey_client::duty_ok(
+        body.kind,
+        ters_industry_hwkey_client::KeyDuty::MachineOpen,
+    )?;
     if body.public_key != Signer::public_key(&key).to_sec1() {
         return Err("the certificate on the key does not match the key".into());
     }
-    let install = InstallIdentity::load_or_create(&InstallIdentity::sim_dir(usb))
+    let (machine, customer) = if kind == CertKind::Machine {
+        let path = crate::rete::machine_id_path();
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        std::fs::write(&path, cert.to_bytes().map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
+        (body.subject.clone(), body.organization.clone())
+    } else {
+        let local = Certificate::from_bytes(
+            &std::fs::read(crate::rete::machine_id_path()).map_err(|_| {
+                "this PC does not know its machine yet. Insert the machine key once.".to_string()
+            })?,
+        )
         .map_err(|e| e.to_string())?;
-    Ok(OpenCustomer {
-        id: Arc::new(MachineIdentity { key, cert, body }),
-        install,
+        let local_body = local
+            .verify_con_prossima(
+                &net.anchor,
+                net.next_anchor.as_ref(),
+                CertKind::Machine,
+                &net.crl.snapshot(),
+                server_now(0),
+            )
+            .map_err(|e| format!("the machine certificate of this PC is not valid: {e}"))?;
+        if local_body.organization != body.organization {
+            return Err(
+                "TERS Industry: this master key belongs to another customer. / TERS Industry: questa chiave master è di un altro cliente."
+                    .into(),
+            );
+        }
+        (local_body.subject, local_body.organization)
+    };
+    Ok(MachineIdentity {
+        key,
+        cert,
+        body,
+        machine,
+        customer,
     })
 }
 
@@ -73,30 +140,75 @@ pub enum WindowUpdate {
         technician: String,
         /// Organizzazione dal certificato.
         org: String,
+        /// Azienda dal certificato, vuota se non verificata.
+        company: String,
+        /// Clienti che il tecnico può assistere.
+        customers: Vec<String>,
         /// Scadenza della risposta.
         answer_by: u64,
         /// Differenza di orologio.
         offset: i64,
+        /// Richiesta a cui rispondere.
+        request: [u8; 16],
+        /// Permessi chiesti dal tecnico per questo cliente.
+        requested: ters_industry_proto::Profile,
     },
     /// Richiesta chiusa senza sessione.
     Closed(String),
+    /// Apertura in corso, dopo le scelte inviate.
+    Opening {
+        /// Richiesta in apertura.
+        request: [u8; 16],
+        /// Invio, verifica o canale pronto.
+        step: OpeningStep,
+    },
     /// Chiave tolta.
     KeyRemoved,
+}
+
+/// Passo dell'apertura, dopo il consenso.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpeningStep {
+    /// Le scelte partono verso il centralino.
+    Sending,
+    /// Consenso firmato: si apre il canale.
+    Verifying,
+    /// Canale verificato. La finestra passa alla sessione.
+    Ready,
 }
 
 /// Risposta del cliente nella finestra.
 #[derive(Debug, Clone, Copy)]
 pub enum WindowAnswer {
-    /// Consenti con questo consenso.
-    Accept(ConsentGrant),
-    /// Rifiuta.
-    Reject,
+    /// Consenti con questo consenso, per questa richiesta.
+    Accept {
+        /// Sessione a cui risponde.
+        request: [u8; 16],
+        /// Consenso.
+        grant: ConsentGrant,
+    },
+    /// Rifiuta questa richiesta.
+    Reject {
+        /// Sessione a cui risponde.
+        request: [u8; 16],
+    },
+}
+
+impl WindowAnswer {
+    /// Richiesta a cui è legata la risposta.
+    pub fn request(&self) -> [u8; 16] {
+        match self {
+            Self::Accept { request, .. } | Self::Reject { request } => *request,
+        }
+    }
 }
 
 /// Comandi della finestra.
 pub struct WindowControl {
     /// Risposte.
     pub answers: mpsc::Receiver<WindowAnswer>,
+    /// Rifiuto locale: vale anche se la coda è piena o la rete è ferma.
+    pub refuse: Arc<Mutex<Option<[u8; 16]>>>,
     /// Codice nuovo chiesto dal cliente.
     pub new_code: Arc<AtomicBool>,
     /// Finestra chiusa.
@@ -136,7 +248,18 @@ pub async fn wait_and_link(
         .api()
         .await
         .map_err(|e| format!("broker unreachable ({e})"))?;
-    let (token, _, offset) = login(&mut api, &open.id.cert, &open.id.key, server_now(0)).await?;
+    let (token, _, offset) = login_customer(&mut api, open).await?;
+    let mut detto = false;
+    while let Some(codice) = pc_ok(&mut api, token, open).await? {
+        if stop.load(Ordering::Relaxed) || !open.id.present() {
+            return Err("customer key removed".into());
+        }
+        if !detto {
+            println!("{PC_DA_APPROVARE}{codice}");
+            detto = true;
+        }
+        tokio::time::sleep(Duration::from_secs(3)).await;
+    }
     let first = register(&mut api, token, open).await?;
     on_code(first.as_normalized());
     println!("Support code: {}", first.grouped());
@@ -154,7 +277,8 @@ pub async fn wait_and_link(
             _ => return Err("unexpected answer from the broker".into()),
         }
     };
-    let tech_cert = verify_technician(net, open, &pending, offset)?;
+    let tech_cert = verify_technician(net, open, &pending, offset, first.as_normalized())?;
+    chiudi_verifica(&pending);
     println!("{} wants to connect to this machine.", tech_cert.subject);
     if !auto {
         println!("Type yes to allow, anything else to refuse.");
@@ -174,17 +298,24 @@ pub async fn wait_and_link(
             return Err("The customer did not authorize the connection.".into());
         }
     }
+    println!("Macchina autenticata: {}", open.id.machine);
+    println!(
+        "Consenso locale: decisione al banco, senza nominativo dell'operatore. / Local consent: decision at the machine, without an operator name."
+    );
     consent(&mut api, token, open, &pending, true, grant, false).await?;
     let io = client
         .open(pending.session_id, Role::Machine.code(), token)
         .await
         .map_err(|e| e.to_string())?;
+    let crl_now = net.crl.snapshot();
     let me = PeerIdentity {
         anchor: &net.anchor,
-        crl: &net.crl,
+        next_anchor: net.next_anchor.as_ref(),
+        crl: &crl_now,
         my_cert: &open.id.cert,
         signer: &open.id.key,
         expect_subject: &tech_cert.subject,
+        expect_org: None,
     };
     let channel = establish_on_relay(
         io,
@@ -219,6 +350,7 @@ pub async fn wait_for_window(
     send: Box<dyn Fn(WindowUpdate) + Send + Sync>,
 ) -> Result<Started, String> {
     let send = &*send;
+    let mut refused: Option<[u8; 16]> = None;
     loop {
         if ctl.stop.load(Ordering::Relaxed) {
             return Err("stopped".into());
@@ -248,17 +380,37 @@ pub async fn wait_for_window(
                 continue;
             }
         };
-        let (token, _, offset) =
-            match login(&mut api, &open.id.cert, &open.id.key, server_now(0)).await {
-                Ok(v) => v,
-                Err(_) => {
-                    send(WindowUpdate::Offline(
-                        "Server not reachable. Check the network or contact IT.".into(),
-                    ));
-                    tokio::time::sleep(Duration::from_secs(2)).await;
-                    continue;
+        let (token, _, offset) = match login_customer(&mut api, &open).await {
+            Ok(v) => v,
+            Err(_) => {
+                send(WindowUpdate::Offline(
+                    "Server not reachable. Check the network or contact IT.".into(),
+                ));
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                continue;
+            }
+        };
+        // Si aspetta l'IT sullo stesso collegamento, senza entrare ogni volta.
+        let approvato = loop {
+            match pc_ok(&mut api, token, &open).await {
+                Ok(None) => break Ok(()),
+                Ok(Some(codice)) => {
+                    send(WindowUpdate::Offline(format!("{PC_DA_APPROVARE}{codice}")));
+                    tokio::time::sleep(Duration::from_secs(3)).await;
                 }
-            };
+                Err(e) => break Err(e),
+            }
+            if ctl.stop.load(Ordering::Relaxed) || !open.id.present() {
+                break Err(String::new());
+            }
+        };
+        if let Err(e) = approvato {
+            if !e.is_empty() {
+                send(WindowUpdate::Offline(e));
+                tokio::time::sleep(Duration::from_secs(2)).await;
+            }
+            continue;
+        }
         send(WindowUpdate::Online);
         let mut first = match register(&mut api, token, &open).await {
             Ok(c) => c,
@@ -277,7 +429,7 @@ pub async fn wait_for_window(
         let mut born = std::time::Instant::now();
         send(WindowUpdate::Code {
             shown: first.grouped(),
-            left: irss_proto::connect::CODE_TTL_SECS,
+            left: ters_industry_proto::connect::CODE_TTL_SECS,
         });
         loop {
             if ctl.stop.load(Ordering::Relaxed) {
@@ -289,7 +441,8 @@ pub async fn wait_for_window(
                 send(WindowUpdate::KeyRemoved);
                 return Err("customer key removed".into());
             }
-            let left = irss_proto::connect::CODE_TTL_SECS.saturating_sub(born.elapsed().as_secs());
+            let left = ters_industry_proto::connect::CODE_TTL_SECS
+                .saturating_sub(born.elapsed().as_secs());
             if left == 0 || ctl.new_code.swap(false, Ordering::Relaxed) {
                 let _ = revoke(&mut api, token, &open, &first).await;
                 if left == 0 {
@@ -313,7 +466,7 @@ pub async fn wait_for_window(
                 born = std::time::Instant::now();
                 send(WindowUpdate::Code {
                     shown: first.grouped(),
-                    left: irss_proto::connect::CODE_TTL_SECS,
+                    left: ters_industry_proto::connect::CODE_TTL_SECS,
                 });
                 continue;
             }
@@ -323,25 +476,65 @@ pub async fn wait_for_window(
             });
             match call(&mut api, &ApiRequest::PendingConnect { token }).await {
                 Ok(ApiResponse::PendingConnect(Some(view))) => {
-                    let tech_cert = match verify_technician(&net, &open, &view, offset) {
+                    let tech_cert = match verify_technician(
+                        &net,
+                        &open,
+                        &view,
+                        offset,
+                        first.as_normalized(),
+                    ) {
                         Ok(b) => b,
                         Err(_) => {
                             send(WindowUpdate::Closed("identity rejected".into()));
                             continue;
                         }
                     };
+                    if refused == Some(view.session_id) {
+                        chiudi_verifica(&view);
+                        let _ = consent(
+                            &mut api,
+                            token,
+                            &open,
+                            &view,
+                            false,
+                            ConsentGrant::VIEW_ONLY,
+                            false,
+                        )
+                        .await;
+                        send(WindowUpdate::Closed("You refused the connection.".into()));
+                        continue;
+                    }
                     send(WindowUpdate::Request {
                         technician: tech_cert.subject.clone(),
                         org: tech_cert.organization.clone(),
+                        company: tech_cert.company.clone(),
+                        customers: tech_cert.customers.clone(),
                         answer_by: view.answer_by,
                         offset,
+                        request: view.session_id,
+                        requested: view.requested,
                     });
+                    let mut withdrawn = false;
+                    let mut timed_out = false;
                     let answer = loop {
                         if server_now(offset) > view.answer_by {
+                            timed_out = true;
                             break None;
                         }
+                        if refuse_of(&ctl, view.session_id) {
+                            break Some(WindowAnswer::Reject {
+                                request: view.session_id,
+                            });
+                        }
                         tokio::select! {
-                            a = ctl.answers.recv() => break a,
+                            a = ctl.answers.recv() => {
+                                if refuse_of(&ctl, view.session_id) {
+                                    break Some(WindowAnswer::Reject {
+                                        request: view.session_id,
+                                    });
+                                }
+                                break a;
+                            }
                             () = tokio::time::sleep(Duration::from_millis(250)) => {
                                 if ctl.stop.load(Ordering::Relaxed) {
                                     return Err("stopped".into());
@@ -350,18 +543,51 @@ pub async fn wait_for_window(
                                     send(WindowUpdate::KeyRemoved);
                                     return Err("customer key removed".into());
                                 }
+                                match call(&mut api, &ApiRequest::PendingConnect { token }).await {
+                                    Ok(ApiResponse::PendingConnect(Some(now)))
+                                        if now.session_id == view.session_id => {}
+                                    Ok(ApiResponse::PendingConnect(_)) => {
+                                        if server_now(offset) > view.answer_by {
+                                            timed_out = true;
+                                        } else {
+                                            withdrawn = true;
+                                            send(WindowUpdate::Closed(
+                                                "The request is no longer open.".into(),
+                                            ));
+                                        }
+                                        break None;
+                                    }
+                                    Err(_) if refuse_of(&ctl, view.session_id) => {
+                                        refused = Some(view.session_id);
+                                        break Some(WindowAnswer::Reject {
+                                            request: view.session_id,
+                                        });
+                                    }
+                                    _ => {}
+                                }
                             }
                         }
                     };
                     let Some(answer) = answer else {
-                        send(WindowUpdate::Closed(
-                            "No answer within 2 minutes: the request was refused.".into(),
-                        ));
+                        chiudi_verifica(&view);
+                        if timed_out || !withdrawn {
+                            send(WindowUpdate::Closed(
+                                "Time expired. The request closed.".into(),
+                            ));
+                        }
                         break;
                     };
+                    if answer.request() != view.session_id {
+                        send(WindowUpdate::Closed(
+                            "That answer belonged to another request.".into(),
+                        ));
+                        continue;
+                    }
                     match answer {
-                        WindowAnswer::Reject => {
-                            let _ = consent(
+                        WindowAnswer::Reject { .. } => {
+                            chiudi_verifica(&view);
+                            refused = Some(view.session_id);
+                            let sent = consent(
                                 &mut api,
                                 token,
                                 &open,
@@ -370,37 +596,116 @@ pub async fn wait_for_window(
                                 ConsentGrant::VIEW_ONLY,
                                 false,
                             )
-                            .await;
+                            .await
+                            .is_ok();
+                            if sent {
+                                refused = None;
+                            }
                             send(WindowUpdate::Closed("You refused the connection.".into()));
-                            break;
+                            if sent {
+                                break;
+                            }
+                            continue;
                         }
-                        WindowAnswer::Accept(grant) => {
+                        WindowAnswer::Accept { grant, .. } => {
+                            let grant = riduci_al_chiesto(grant, view.requested);
+                            chiudi_verifica(&view);
+                            if refuse_of(&ctl, view.session_id) {
+                                refused = Some(view.session_id);
+                                let sent = consent(
+                                    &mut api,
+                                    token,
+                                    &open,
+                                    &view,
+                                    false,
+                                    ConsentGrant::VIEW_ONLY,
+                                    false,
+                                )
+                                .await
+                                .is_ok();
+                                if sent {
+                                    refused = None;
+                                }
+                                send(WindowUpdate::Closed("You refused the connection.".into()));
+                                if sent {
+                                    break;
+                                }
+                                continue;
+                            }
+                            send(WindowUpdate::Opening {
+                                request: view.session_id,
+                                step: OpeningStep::Sending,
+                            });
                             consent(&mut api, token, &open, &view, true, grant, false).await?;
+                            if refuse_of(&ctl, view.session_id) {
+                                chiudi_sessione(&mut api, token, view.session_id).await;
+                                send(WindowUpdate::Closed("You refused the connection.".into()));
+                                break;
+                            }
+                            send(WindowUpdate::Opening {
+                                request: view.session_id,
+                                step: OpeningStep::Verifying,
+                            });
                             let io = client
                                 .open(view.session_id, Role::Machine.code(), token)
                                 .await
                                 .map_err(|e| e.to_string())?;
+                            let crl_now = net.crl.snapshot();
                             let me = PeerIdentity {
                                 anchor: &net.anchor,
-                                crl: &net.crl,
+                                next_anchor: net.next_anchor.as_ref(),
+                                crl: &crl_now,
                                 my_cert: &open.id.cert,
                                 signer: &open.id.key,
                                 expect_subject: &tech_cert.subject,
+                                expect_org: None,
                             };
-                            let channel = establish_on_relay(
+                            let opened = establish_on_relay(
                                 io,
                                 Role::Machine,
                                 view.session_id,
                                 &me,
                                 server_now(offset),
-                            )
-                            .await
-                            .map_err(|e| e.to_string())?;
+                            );
+                            tokio::pin!(opened);
+                            let mut interrupted = false;
+                            let channel = loop {
+                                tokio::select! {
+                                    ready = &mut opened => {
+                                        break Some(ready.map_err(|e| e.to_string())?);
+                                    }
+                                    () = tokio::time::sleep(Duration::from_millis(40)) => {
+                                        if refuse_pending(&ctl, view.session_id) {
+                                            interrupted = true;
+                                            break None;
+                                        }
+                                    }
+                                }
+                            };
+                            if interrupted {
+                                let _ = refuse_of(&ctl, view.session_id);
+                                chiudi_sessione(&mut api, token, view.session_id).await;
+                                send(WindowUpdate::Closed("You refused the connection.".into()));
+                                break;
+                            }
+                            let Some(channel) = channel else {
+                                break;
+                            };
+                            if refuse_of(&ctl, view.session_id) {
+                                chiudi_sessione(&mut api, token, view.session_id).await;
+                                send(WindowUpdate::Closed("You refused the connection.".into()));
+                                break;
+                            }
+                            send(WindowUpdate::Opening {
+                                request: view.session_id,
+                                step: OpeningStep::Ready,
+                            });
                             return Ok(Started {
                                 technician: channel.peer.subject.clone(),
                                 technician_org: channel.peer.organization.clone(),
-                                channel,
-                                client,
+                                channel: channel.into(),
+                                client: Some(client),
+                                servizio: None,
                                 profile: grant.profile(),
                                 session_id: view.session_id,
                                 token,
@@ -421,6 +726,34 @@ pub async fn wait_for_window(
             }
         }
     }
+}
+
+fn refuse_of(ctl: &WindowControl, id: [u8; 16]) -> bool {
+    let Ok(mut slot) = ctl.refuse.lock() else {
+        return false;
+    };
+    if *slot == Some(id) {
+        *slot = None;
+        true
+    } else {
+        false
+    }
+}
+
+fn refuse_pending(ctl: &WindowControl, id: [u8; 16]) -> bool {
+    ctl.refuse
+        .lock()
+        .map(|slot| *slot == Some(id))
+        .unwrap_or(false)
+}
+
+/// Chiude sul centralino una sessione già consentita, prima che il desktop si apra.
+async fn chiudi_sessione(
+    api: &mut ters_industry_transport::ApiClient,
+    token: [u8; 16],
+    session_id: [u8; 16],
+) {
+    let _ = call(api, &ApiRequest::SessionClosed { token, session_id }).await;
 }
 
 /// Tiene il canale finché la chiave resta inserita. Una caduta di rete
@@ -445,7 +778,7 @@ pub async fn hold(net: &Net, open: &OpenCustomer, linked: Linked) -> Result<(), 
             presence,
             &mut out_rx,
             ev_tx,
-            irss_transport::Flow::default(),
+            ters_industry_transport::Flow::default(),
         )
         .await;
         drop(out_tx);
@@ -497,14 +830,16 @@ pub async fn cli(args: &[String]) -> Result<(), String> {
         server: req("--server")?,
         cert_server: std::fs::read(req("--cert-server")?).map_err(|e| e.to_string())?,
         proxy: opt("--proxy"),
-        anchor: irss_proto::TrustAnchor::from_bytes(
+        anchor: ters_industry_proto::radice_da_bytes(
             &std::fs::read(req("--radice")?).map_err(|e| e.to_string())?,
-        )
-        .map_err(|e| e.to_string())?,
-        crl: irss_proto::RevocationList::from_bytes(
-            &std::fs::read(req("--revoche")?).map_err(|e| e.to_string())?,
-        )
-        .map_err(|e| e.to_string())?,
+        )?,
+        next_anchor: crate::rete::radice_prossima(Path::new(&req("--radice")?))?,
+        crl: LiveCrl::new(
+            ters_industry_proto::RevocationList::from_bytes(
+                &std::fs::read(req("--revoche")?).map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?,
+        ),
     };
     let usb = std::path::PathBuf::from(req("--usb")?);
     let open = open_customer(&usb, &net)?;
@@ -512,8 +847,11 @@ pub async fn cli(args: &[String]) -> Result<(), String> {
         eprintln!("WARNING: simulated key, for development only.");
     }
     let grant = match opt("--consenti").as_deref() {
-        Some("completo") | None => ConsentGrant::COMPLETE,
-        Some("parziale") => ConsentGrant {
+        Some("completo") | None if crate::servizio::completo_ammesso() => ConsentGrant::COMPLETE,
+        Some("completo") | None if crate::servizio::percorso_servizio() => {
+            return Err("complete consent is only the high Allow window".into());
+        }
+        Some("completo") | None | Some("parziale") => ConsentGrant {
             complete: false,
             mouse: args.iter().any(|a| a == "--mouse"),
             keyboard: args.iter().any(|a| a == "--tastiera"),
@@ -540,12 +878,15 @@ async fn resume(net: &Net, open: &OpenCustomer, linked: &Resume<'_>) -> Result<C
                 .open(linked.session_id, Role::Machine.code(), linked.token)
                 .await
                 .map_err(|e| e.to_string())?;
+            let crl_now = net.crl.snapshot();
             let me = PeerIdentity {
                 anchor: &net.anchor,
-                crl: &net.crl,
+                next_anchor: net.next_anchor.as_ref(),
+                crl: &crl_now,
                 my_cert: &open.id.cert,
                 signer: &open.id.key,
                 expect_subject: linked.technician,
+                expect_org: None,
             };
             establish_on_relay(
                 io,
@@ -560,15 +901,47 @@ async fn resume(net: &Net, open: &OpenCustomer, linked: &Resume<'_>) -> Result<C
         if let Ok(Ok(ch)) = tokio::time::timeout(Duration::from_secs(15), attempt).await {
             return Ok(ch);
         }
-        if start.elapsed() > Duration::from_secs(RESUME_SECS) {
+        if start.elapsed() > Duration::from_secs(crate::session::resume_secs()) {
             return Err("reconnect failed".into());
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
 }
 
+async fn login_customer(
+    api: &mut ters_industry_transport::ApiClient,
+    open: &OpenCustomer,
+) -> Result<([u8; 16], String, i64), String> {
+    let machine = (open.id.body.kind == CertKind::Master).then_some(open.id.machine.as_str());
+    login_as(api, &open.id.cert, &open.id.key, machine, server_now(0)).await
+}
+
+/// Avviso per la finestra, seguito dal codice di questo PC.
+pub const PC_DA_APPROVARE: &str = "This PC is waiting for IT approval. PC code: ";
+
+/// Niente se il PC è approvato, altrimenti il codice da dire all'IT.
+async fn pc_ok(
+    api: &mut ters_industry_transport::ApiClient,
+    token: [u8; 16],
+    open: &OpenCustomer,
+) -> Result<Option<String>, String> {
+    let ok = ters_industry_transport::client_api::pc_approvato(
+        api,
+        token,
+        ConnectRole::Customer,
+        open.id.key.serial(),
+        &open.install.id,
+        &open.install,
+    )
+    .await?;
+    Ok(
+        (!ok)
+            .then(|| ters_industry_proto::connect::codice_pc(&open.install.public_key().to_sec1())),
+    )
+}
+
 async fn register(
-    api: &mut irss_transport::ApiClient,
+    api: &mut ters_industry_transport::ApiClient,
     token: [u8; 16],
     open: &OpenCustomer,
 ) -> Result<CodePart, String> {
@@ -609,7 +982,7 @@ async fn register(
 }
 
 async fn revoke(
-    api: &mut irss_transport::ApiClient,
+    api: &mut ters_industry_transport::ApiClient,
     token: [u8; 16],
     open: &OpenCustomer,
     first: &CodePart,
@@ -640,27 +1013,62 @@ async fn revoke(
     Ok(())
 }
 
+fn nonces_visti() -> &'static Mutex<HashSet<[u8; 32]>> {
+    static N: OnceLock<Mutex<HashSet<[u8; 32]>>> = OnceLock::new();
+    N.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+fn sessioni_viste() -> &'static Mutex<HashSet<[u8; 16]>> {
+    static S: OnceLock<Mutex<HashSet<[u8; 16]>>> = OnceLock::new();
+    S.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
 fn verify_technician(
     net: &Net,
     open: &OpenCustomer,
     pending: &PendingConnectView,
     offset: i64,
-) -> Result<irss_proto::CertBody, String> {
+    codice_locale: &str,
+) -> Result<ters_industry_proto::CertBody, String> {
+    if pending.first.0 != codice_locale {
+        return Err("identity rejected".into());
+    }
+    if sessioni_viste()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .contains(&pending.session_id)
+    {
+        return Err("identity rejected".into());
+    }
+    if nonces_visti()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .contains(&pending.nonce)
+    {
+        return Err("identity rejected".into());
+    }
     let cert = Certificate::from_bytes(&pending.cert).map_err(|e| e.to_string())?;
     let body = cert
-        .verify(
+        .verify_con_prossima(
             &net.anchor,
+            net.next_anchor.as_ref(),
             CertKind::Technician,
-            &net.crl,
+            &net.crl.snapshot(),
             server_now(offset),
         )
         .map_err(|_| "identity rejected".to_string())?;
     if body.subject != pending.technician {
         return Err("identity rejected".into());
     }
-    let first = SecretCode(pending.first.0.clone());
+    let first = SecretCode(codice_locale.to_string());
     let second = SecretCode(pending.second.0.clone());
-    let fields = irss_server_fields(&first, &second, &pending.cert, &pending.ephemeral);
+    let fields = ters_industry_server_fields(
+        &first,
+        &second,
+        &pending.cert,
+        &pending.ephemeral,
+        pending.requested,
+    );
     let claim = claim(
         "ConnectRequest",
         ConnectRole::Technician,
@@ -670,8 +1078,8 @@ fn verify_technician(
         pending.nonce,
         fields,
     );
-    let public =
-        irss_core_crypto::PublicKey::from_sec1(&body.public_key).map_err(|e| e.to_string())?;
+    let public = ters_industry_core_crypto::PublicKey::from_sec1(&body.public_key)
+        .map_err(|e| e.to_string())?;
     claim
         .verify(&public, &pending.hw_sig)
         .map_err(|_| "identity rejected".to_string())?;
@@ -679,8 +1087,20 @@ fn verify_technician(
     Ok(body)
 }
 
+/// Segna sessione e nonce quando la richiesta è chiusa: non si riusano.
+fn chiudi_verifica(pending: &PendingConnectView) {
+    nonces_visti()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(pending.nonce);
+    sessioni_viste()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(pending.session_id);
+}
+
 async fn consent(
-    api: &mut irss_transport::ApiClient,
+    api: &mut ters_industry_transport::ApiClient,
     token: [u8; 16],
     open: &OpenCustomer,
     pending: &PendingConnectView,
@@ -733,7 +1153,7 @@ async fn consent(
 }
 
 async fn challenge(
-    api: &mut irss_transport::ApiClient,
+    api: &mut ters_industry_transport::ApiClient,
     token: [u8; 16],
 ) -> Result<[u8; 32], String> {
     match call(api, &ApiRequest::ConnectChallenge { token }).await? {
@@ -743,6 +1163,10 @@ async fn challenge(
 }
 
 fn sign_claim(open: &OpenCustomer, claim: &ConnectClaim) -> Result<(Vec<u8>, Vec<u8>), String> {
+    ters_industry_hwkey_client::duty_ok(
+        open.id.body.kind,
+        ters_industry_hwkey_client::KeyDuty::MachineConsent,
+    )?;
     let bytes = claim.encode();
     let hw = open
         .id
@@ -791,8 +1215,8 @@ pub async fn watch_invites(
     p: InviteLink,
     shared: Arc<std::sync::Mutex<crate::window::ClientShared>>,
 ) {
-    p.hub.set_shared_input(true);
     let mut api = None;
+    let mut muove = None;
     let mut current: Option<(CodePart, std::time::Instant)> = None;
     loop {
         tokio::time::sleep(Duration::from_millis(250)).await;
@@ -807,6 +1231,11 @@ pub async fn watch_invites(
         {
             s.actor = Some(actor);
         }
+        let ora = p.hub.chi_muove();
+        if ora != muove {
+            muove = ora;
+            p.hub.annuncia_chi_muove(ora);
+        }
         if api.is_none() {
             api = p.client.api().await.ok();
         }
@@ -814,7 +1243,7 @@ pub async fn watch_invites(
             continue;
         };
         let expired = current.as_ref().is_some_and(|(_, born)| {
-            born.elapsed().as_secs() >= irss_proto::connect::CODE_TTL_SECS
+            born.elapsed().as_secs() >= ters_industry_proto::connect::CODE_TTL_SECS
         });
         if current.is_none() || expired {
             if let Some((old, _)) = current.take() {
@@ -838,17 +1267,22 @@ pub async fn watch_invites(
         .await
         {
             Ok(ApiResponse::PendingConnect(Some(view))) => {
-                if verify_technician(&p.net, &p.open, &view, p.offset).is_err() {
+                let codice = current
+                    .as_ref()
+                    .map(|(c, _)| c.as_normalized().to_string())
+                    .unwrap_or_default();
+                if verify_technician(&p.net, &p.open, &view, p.offset, &codice).is_err() {
                     api = Some(open_api);
                     continue;
                 }
+                chiudi_verifica(&view);
                 if consent(&mut open_api, p.token, &p.open, &view, true, p.grant, true)
                     .await
                     .is_ok()
                 {
                     p.hub.accept(view.session_id, &view.technician);
                     if let Ok(mut s) = shared.lock() {
-                        s.log.push(irss_ui_common::Line::System(format!(
+                        s.log.push(ters_industry_ui_common::Line::System(format!(
                             "{} connected",
                             view.technician
                         )));
@@ -890,16 +1324,41 @@ fn claim(
     }
 }
 
-fn irss_server_fields(
+/// Il cliente non concede più di quanto il tecnico ha chiesto.
+pub(crate) fn riduci_al_chiesto(
+    grant: ConsentGrant,
+    requested: ters_industry_proto::Profile,
+) -> ConsentGrant {
+    let mouse = grant.complete || grant.mouse;
+    let keyboard = grant.complete || grant.keyboard;
+    let files = grant.complete || grant.files;
+    let mouse = mouse && requested.control;
+    let keyboard = keyboard && requested.control;
+    let files = files && requested.files;
+    if mouse && keyboard && files {
+        ConsentGrant::COMPLETE
+    } else {
+        ConsentGrant {
+            complete: false,
+            mouse,
+            keyboard,
+            files,
+        }
+    }
+}
+
+fn ters_industry_server_fields(
     first: &SecretCode,
     second: &SecretCode,
     cert: &[u8],
     ephemeral: &[u8; 32],
+    requested: ters_industry_proto::Profile,
 ) -> Vec<String> {
     vec![
         first.0.clone(),
         second.0.clone(),
         hex(&sha256(cert)),
         hex(ephemeral),
+        requested.claim_field(),
     ]
 }

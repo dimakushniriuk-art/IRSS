@@ -1,4 +1,4 @@
-//! IRSS - modulo `phone`: video e audio dal cellulare del cliente.
+//! TERS Industry - modulo `phone`: video e audio dal cellulare del cliente.
 //!
 //! Il cliente scansiona un QR (mostrato dal programma del PC della macchina)
 //! e apre una pagina web: il telefono invia la fotocamera e l'audio al
@@ -26,6 +26,16 @@ pub use invito::Invito;
 
 /// Pagina web per il telefono (HTML con JavaScript incluso, nessuna risorsa esterna).
 pub const PAGINA: &str = include_str!("../web/telefono.html");
+
+#[cfg(test)]
+mod pagina_tests {
+    #[test]
+    fn codice_vecchio_e_spiegato() {
+        assert!(super::PAGINA.contains("e_codice"));
+        assert!(super::PAGINA.contains("r.status === 404"));
+        assert!(super::PAGINA.contains("usato, è scaduto o è stato revocato"));
+    }
+}
 
 /// Errori del modulo.
 #[derive(Debug, thiserror::Error)]

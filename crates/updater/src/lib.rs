@@ -1,4 +1,4 @@
-//! IRSS - aggiornamenti firmati.
+//! TERS Industry - aggiornamenti firmati.
 //!
 //! - Ogni aggiornamento ha un **manifesto** firmato con la chiave offline degli
 //!   aggiornamenti (diversa dalla chiave della CA): prodotto, componente,
@@ -10,11 +10,13 @@
 //! - I file vengono verificati, copiati in `versioni/<versione>/` e solo alla
 //!   fine si cambia la versione attiva (`attiva.txt`, sostituzione atomica).
 //!   La versione precedente resta su disco: nulla si perde se qualcosa fallisce.
+//! - Se un programma è aperto (`in-esecuzione` con un processo ancora vivo),
+//!   l'aggiornamento si rifiuta: non si mescolano due versioni.
 #![forbid(unsafe_code)]
 
-use irss_core_crypto::{Domain, PublicKey, Signer, sha256};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use ters_industry_core_crypto::{Domain, PublicKey, Signer, sha256};
 
 pub mod fetch;
 
@@ -105,7 +107,7 @@ pub struct FileEntry {
 pub struct Manifest {
     /// Formato.
     pub v: u8,
-    /// Sempre `IRSS`.
+    /// Sempre `TERS Industry`.
     pub product: String,
     /// `tecnico`, `cliente` o `centralino`.
     pub component: String,
@@ -178,7 +180,7 @@ impl Manifest {
         }
         let m = Manifest {
             v: 1,
-            product: "IRSS".into(),
+            product: "TERS Industry".into(),
             component: component.into(),
             channel: channel.into(),
             version,
@@ -312,7 +314,12 @@ impl Install {
         now: u64,
     ) -> Result<Manifest, UpdateError> {
         let m = Manifest::open(manifest_bytes, &policy.key)?;
-        if m.product != "IRSS" {
+        if programma_aperto(&self.root) {
+            return Err(UpdateError::Mismatch(
+                "programma aperto: chiuderlo prima di aggiornare",
+            ));
+        }
+        if m.product != "TERS Industry" {
             return Err(UpdateError::Mismatch("prodotto"));
         }
         if m.component != policy.component {
@@ -348,12 +355,57 @@ impl Install {
                 f.sync_all().map_err(io)?;
             }
         }
-        std::fs::write(dir.join("manifesto.irss"), manifest_bytes).map_err(io)?;
+        std::fs::write(dir.join("manifesto.ters-industry"), manifest_bytes).map_err(io)?;
         // Prima l'attiva: vale già come massima vista. Al contrario, fermandosi a
         // metà, la versione nuova non sarebbe attiva né più installabile.
         write_atomic(&self.root.join("attiva.txt"), &m.version.to_string())?;
         write_atomic(&self.root.join("massima-vista.txt"), &m.version.to_string())?;
         Ok(m)
+    }
+}
+
+fn programma_aperto(root: &Path) -> bool {
+    if lock_vivo(&root.join("in-esecuzione")) {
+        return true;
+    }
+    let Ok(rd) = std::fs::read_dir(root.join("versioni")) else {
+        return false;
+    };
+    rd.flatten()
+        .any(|e| lock_vivo(&e.path().join("in-esecuzione")))
+}
+
+fn lock_vivo(path: &Path) -> bool {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return false;
+    };
+    let Ok(pid) = text.trim().parse::<u32>() else {
+        return path.is_file();
+    };
+    pid_vivo(pid)
+}
+
+fn pid_vivo(pid: u32) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        Path::new(&format!("/proc/{pid}")).exists()
+    }
+    #[cfg(windows)]
+    {
+        // Percorso pieno: Windows cercherebbe prima accanto al programma, dove
+        // un file con lo stesso nome partirebbe al posto di quello vero.
+        let radice = std::env::var_os("SystemRoot")
+            .map_or_else(|| std::path::PathBuf::from(r"C:\Windows"), Into::into);
+        std::process::Command::new(radice.join("System32").join("tasklist.exe"))
+            .args(["/FI", &format!("PID eq {pid}"), "/NH"])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).contains(&pid.to_string()))
+            .unwrap_or(true)
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    {
+        let _ = pid;
+        true
     }
 }
 

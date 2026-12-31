@@ -1,4 +1,4 @@
-﻿# IRSS - programma una chiavetta USB come chiave SIMULATA del cliente o del tecnico.
+﻿# TERS Industry - programma una chiavetta USB come chiave SIMULATA del cliente o del tecnico.
 # SOLO SVILUPPO: sulla chiavetta la chiave privata è un file copiabile (non è una YubiKey).
 #
 # Si avvia con programma-chiavetta-cliente.bat o programma-chiavetta-tecnico.bat.
@@ -9,7 +9,7 @@
 #   4. chiede se è la chiave del CLIENTE o del TECNICO;
 #   5. crea la chiave sulla chiavetta e il certificato firmato dalla CA di sviluppo;
 #   6. controlla il risultato e scrive tutto nel registro.
-# La CA di sviluppo e il registro stanno in %USERPROFILE%\IRSS-prova (la stessa
+# La CA di sviluppo e il registro stanno in %USERPROFILE%\TERS-Industry-prova (la stessa
 # cartella usata da prova-windows.ps1).
 #
 # Prove senza formattare nulla:
@@ -24,11 +24,9 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $B = $PSScriptRoot
-$D = Join-Path $env:USERPROFILE "IRSS-prova"
+$D = Join-Path $env:USERPROFILE "TERS-Industry-prova"
 New-Item -ItemType Directory -Force $D | Out-Null
 $Registro = Join-Path $D "registro-chiavette.log"
-$PinCliente = "123456"
-$PinTecnico = "222222"
 # Dimensione massima accettata: evita di toccare dischi esterni grandi (backup).
 $MaxGB = 256
 
@@ -93,29 +91,25 @@ function Chiedi-Ruolo([string]$predefinito) {
 function Programma([string]$radice, [string]$ruolo) {
     if (-not (Test-Path (Join-Path $D "ca\radice.anchor"))) {
         Scrivi "Creo la CA di sviluppo in $D\ca"
-        Esegui "irss-ca-tool.exe" @("init", "--ca", (Join-Path $D "ca"), "--dev") | Out-Null
+        Esegui "ters-industry-ca-tool.exe" @("init", "--ca", (Join-Path $D "ca"), "--dev") | Out-Null
     }
     $ca = Join-Path $D "ca"
     if ($ruolo -eq "cliente") {
-        Esegui "irss-ca-tool.exe" @("prepara-chiavetta", "--usb", $radice, "--seriale", "SIM-0001", "--pin", $PinCliente) | Out-Null
-        Esegui "irss-ca-tool.exe" @("emetti-macchina", "--ca", $ca, "--usb", $radice, "--pin", $PinCliente, "--macchina", "MAC-0001", "--cliente", "Cliente Prova") | Out-Null
-        # Controllo: la chiavetta genera un codice di assistenza firmato.
-        $qr = Esegui "irss-ui-client.exe" @("qr", "--usb", $radice, "--pin", $PinCliente)
-        if ($qr -notmatch "IRSS1-") { throw "controllo non riuscito: nessun codice generato" }
-        Scrivi "Chiave del CLIENTE pronta (macchina MAC-0001). Controllo: codice di assistenza generato."
-        Write-Host "PIN della chiave del cliente: $PinCliente"
+        Esegui "ters-industry-ca-tool.exe" @("prepara-chiavetta", "--usb", $radice, "--seriale", "SIM-0001") | Out-Null
+        Esegui "ters-industry-ca-tool.exe" @("emetti-macchina", "--ca", $ca, "--usb", $radice, "--macchina", "MAC-0001", "--cliente", "Cliente Prova") | Out-Null
+        if (-not (Test-Path (Join-Path $radice "TERS-INDUSTRY-SIM\machine.cert"))) { throw "controllo non riuscito: certificato della macchina mancante" }
+        Scrivi "Chiave del CLIENTE pronta (macchina MAC-0001). Controllo: certificato presente."
     } else {
-        Esegui "irss-ca-tool.exe" @("prepara-chiavetta", "--usb", $radice, "--seriale", "SIM-T1", "--pin", $PinTecnico) | Out-Null
-        Esegui "irss-ca-tool.exe" @("emetti-tecnico", "--ca", $ca, "--usb", $radice, "--pin", $PinTecnico, "--nome", "Mario Rossi", "--ruolo", "Tecnico IRSS", "--clienti", "Cliente Prova") | Out-Null
-        if (-not (Test-Path (Join-Path $radice "IRSS-SIM\technician.cert"))) { throw "controllo non riuscito: certificato del tecnico mancante" }
+        Esegui "ters-industry-ca-tool.exe" @("prepara-chiavetta", "--usb", $radice, "--seriale", "SIM-T1") | Out-Null
+        Esegui "ters-industry-ca-tool.exe" @("emetti-tecnico", "--ca", $ca, "--usb", $radice, "--nome", "Mario Rossi", "--ruolo", "Tecnico TERS Industry", "--clienti", "Cliente Prova") | Out-Null
+        if (-not (Test-Path (Join-Path $radice "TERS-INDUSTRY-SIM\technician.cert"))) { throw "controllo non riuscito: certificato del tecnico mancante" }
         Scrivi "Chiave del TECNICO pronta (Mario Rossi). Controllo: certificato presente."
-        Write-Host "PIN della chiave del tecnico: $PinTecnico"
     }
     # Elenco di revoca aggiornato per le prove.
-    Esegui "irss-ca-tool.exe" @("revoca", "--ca", $ca) | Out-Null
+    Esegui "ters-industry-ca-tool.exe" @("revoca", "--ca", $ca) | Out-Null
 }
 
-foreach ($exe in "irss-ca-tool.exe", "irss-ui-client.exe") {
+foreach ($exe in "ters-industry-ca-tool.exe", "ters-industry-client.exe") {
     if (-not (Test-Path (Join-Path $B $exe))) { throw "manca $exe nella cartella $B" }
 }
 
@@ -136,7 +130,7 @@ if ($CartellaProva) {
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) { throw "serve l'amministratore per formattare: avvia il file .bat (lo chiede da solo)" }
 
-Scrivi "== IRSS: programmazione di una chiavetta USB (chiave simulata, solo sviluppo)"
+Scrivi "== TERS Industry: programmazione di una chiavetta USB (chiave simulata, solo sviluppo)"
 while ($true) {
     $c = Chiavette
     if ($c.Count -eq 0) {
@@ -162,7 +156,7 @@ while ($true) {
     if (-not (Stesso-Disco $scelta)) { Scrivi "Annullato: la lettera non e' piu' la stessa chiavetta USB."; continue }
 
     $ruolo = Chiedi-Ruolo $Ruolo
-    $etichetta = if ($ruolo -eq "cliente") { "IRSSCLIENTE" } else { "IRSSTECNICO" }
+    $etichetta = if ($ruolo -eq "cliente") { "TERSCLNT" } else { "TERSTECH" }
     Scrivi ("Formatto {0}: ({1} GB, disco {2}, '{3}') come exFAT '{4}'" -f $scelta.Lettera, $scelta.GB, $scelta.Disco, $scelta.Modello, $etichetta)
     Format-Volume -DriveLetter $scelta.Lettera -FileSystem exFAT -NewFileSystemLabel $etichetta -Force -Confirm:$false | Out-Null
     Scrivi "Formattazione completata."

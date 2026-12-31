@@ -7,10 +7,10 @@
 //! Una firma periodica (`registro.firme`) copre numero di eventi e ultimo hash:
 //! se qualcuno taglia la coda, l'ultima firma non torna più.
 
-use irss_core_crypto::{Domain, PublicKey, Signer, SoftKey, hex, sha256};
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::Path;
+use ters_industry_core_crypto::{Domain, PublicKey, Signer, SoftKey, hex, sha256};
 
 /// Intervallo predefinito tra due firme della catena (secondi).
 pub const SEAL_EVERY: u64 = 15 * 60;
@@ -39,7 +39,22 @@ pub struct AuditLog {
     last: [u8; 32],
 }
 
+/// Fin dove è scritto il registro: byte e impronta dell'ultima riga.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Punto {
+    len: u64,
+    last: [u8; 32],
+}
+
 impl AuditLog {
+    /// Fin dove è scritto adesso.
+    pub fn punto(&self) -> Punto {
+        Punto {
+            len: self.len,
+            last: self.last,
+        }
+    }
+
     /// Registro solo in memoria.
     pub fn memory() -> Self {
         AuditLog {
@@ -145,13 +160,17 @@ fn seal_message(count: usize, last: &[u8; 32], at: u64) -> Vec<u8> {
 
 /// Legge tutte le righe dopo aver verificato la catena.
 pub fn entries(path: &Path) -> Result<Vec<AuditEntry>, String> {
+    entries_fino(path, u64::MAX)
+}
+
+fn entries_fino(path: &Path, len: u64) -> Result<Vec<AuditEntry>, String> {
     if !path.exists() {
         return Ok(Vec::new());
     }
     let f = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut prev = GENESIS;
     let mut out = Vec::new();
-    for (i, line) in BufReader::new(f).lines().enumerate() {
+    for (i, line) in BufReader::new(f.take(len)).lines().enumerate() {
         let line = line.map_err(|e| e.to_string())?;
         let parts: Vec<&str> = line.split('\t').collect();
         let [at, what, p, h] = parts[..] else {
@@ -181,13 +200,15 @@ pub fn entries(path: &Path) -> Result<Vec<AuditEntry>, String> {
 }
 
 /// Firma lo stato attuale della catena e lo aggiunge a `registro.firme`.
-pub fn seal(
-    log_path: &Path,
-    seals_path: &Path,
-    key: &dyn Signer,
-    at: u64,
-) -> Result<AuditSeal, String> {
-    let rows = entries(log_path)?;
+///
+/// `punto` dice fin dove leggere: il server può continuare a scrivere mentre si
+/// firma. L'ultima riga letta deve essere quella che il server ricorda.
+pub fn seal(dir: &Path, punto: &Punto, key: &dyn Signer, at: u64) -> Result<AuditSeal, String> {
+    let seals_path = &dir.join("registro.firme");
+    let rows = entries_fino(&dir.join("registro.log"), punto.len)?;
+    if rows.last().map_or(GENESIS, |e| e.hash) != punto.last {
+        return Err("il registro su disco non è quello scritto dal server".into());
+    }
     let last = rows.last().map(|e| e.hash).unwrap_or(GENESIS);
     let seal = AuditSeal {
         at,
@@ -323,7 +344,7 @@ pub fn export(log_path: &Path, seals_path: &Path, out: &Path) -> Result<(), Stri
         Vec::new()
     };
     let mut body = Vec::new();
-    body.extend_from_slice(b"IRSS-REGISTRO-EXPORT\n");
+    body.extend_from_slice(b"TERS-INDUSTRY-REGISTRO-EXPORT\n");
     body.extend_from_slice(
         format!("eventi {}\n", log.iter().filter(|b| **b == b'\n').count()).as_bytes(),
     );
@@ -339,7 +360,8 @@ pub fn export(log_path: &Path, seals_path: &Path, out: &Path) -> Result<(), Stri
 
 /// Carica la chiave privata delle firme (file di sviluppo).
 pub fn load_seal_key(path: &Path) -> Result<SoftKey, String> {
-    irss_core_crypto::restrict_secret_file(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    ters_industry_core_crypto::restrict_secret_file(path)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
     let secret = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     SoftKey::from_secret(&secret).map_err(|e| e.to_string())
 }
@@ -356,7 +378,8 @@ pub fn ensure_dev_seal_key(dir: &Path) -> Result<(std::path::PathBuf, std::path:
     let pub_path = dir.join("firme-registro.pub");
     if !key_path.exists() {
         let key = SoftKey::generate().map_err(|e| e.to_string())?;
-        irss_core_crypto::write_secret_file(&key_path, &key.secret()).map_err(|e| e.to_string())?;
+        ters_industry_core_crypto::write_secret_file(&key_path, &key.secret())
+            .map_err(|e| e.to_string())?;
         std::fs::write(&pub_path, key.public_key().to_sec1()).map_err(|e| e.to_string())?;
     } else if !pub_path.exists() {
         let key = load_seal_key(&key_path)?;
@@ -402,8 +425,8 @@ mod tests {
 
     fn tmp() -> std::path::PathBuf {
         let d = std::env::temp_dir().join(format!(
-            "irss-audit-{}",
-            hex(&irss_core_crypto::random_nonce().unwrap())
+            "ters-industry-audit-{}",
+            hex(&ters_industry_core_crypto::random_nonce().unwrap())
         ));
         std::fs::create_dir_all(&d).unwrap();
         d.join("registro.log")
@@ -465,9 +488,10 @@ mod tests {
         a.append(1, "uno").unwrap();
         a.append(2, "due").unwrap();
         a.append(3, "tre").unwrap();
+        let punto = a.punto();
         drop(a);
         let key = SoftKey::generate().unwrap();
-        seal(&p, &seals, &key, 10).unwrap();
+        seal(dir, &punto, &key, 10).unwrap();
         verify_with_seals(&p, &seals, Some(&key.public_key())).unwrap();
         let text = std::fs::read_to_string(&p).unwrap();
         let kept: Vec<&str> = text.lines().take(2).collect();

@@ -1,4 +1,4 @@
-//! IRSS - parti comuni delle finestre di cliente e tecnico: caratteri di
+//! TERS Industry - parti comuni delle finestre di cliente e tecnico: caratteri di
 //! sistema e chat della sessione (colonna a destra, con immagini e file).
 #![forbid(unsafe_code)]
 
@@ -9,7 +9,9 @@ use std::sync::Arc;
 pub mod art;
 mod capture;
 mod files_panel;
+pub mod lingua;
 mod link;
+pub mod marchio;
 pub mod party;
 mod record;
 pub mod report;
@@ -17,11 +19,13 @@ pub mod testi;
 pub mod theme;
 pub use capture::{MAX_FPS, ScreenCtl, send_screen};
 pub use files_panel::FilesPanel;
-pub use link::{ChatLink, FilesUi, LinkConfig, Show, parse_console, session_files_dir};
+pub use link::{ChatLink, FileEsito, FilesUi, LinkConfig, Show, parse_console, session_files_dir};
 pub use record::{Recorder, save_log};
 
 /// Famiglia del carattere grassetto di sistema (titoli, pulsanti principali).
 pub const BOLD: &str = "grassetto";
+
+pub use ters_industry_proto::{marca_in_esecuzione, segui_versione_attiva};
 
 /// Caratteri normali di sistema, nell'ordine in cui si cercano.
 pub(crate) const REGULAR: &[&str] = &[
@@ -173,8 +177,12 @@ pub enum ChatAction {
     PhoneState(bool),
     /// Il cliente stacca il cellulare.
     PhoneStop,
+    /// Il cliente revoca il QR del cellulare ancora non usato.
+    PhoneRevoke,
     /// Chi usa questo capo sceglie la propria lingua (anche a sessione aperta).
     Lang(String),
+    /// Il cliente revoca i file per il resto della sessione.
+    RevokeFiles,
 }
 
 /// Eventi del cellulare del cliente nella chat.
@@ -188,10 +196,12 @@ pub enum PhoneLine {
     State(bool),
     /// The customer disconnected the phone.
     Stop,
+    /// The customer revoked the unused phone code.
+    Revoke,
 }
 
 /// Lingue della chat, con il nome nella lingua stessa (stesso ordine di
-/// `irss_chat::CHAT_LANGUAGES`).
+/// `ters_industry_chat::CHAT_LANGUAGES`).
 pub const LANG_CHOICES: [(&str, &str); 15] = [
     ("en", "English"),
     ("it", "Italiano"),
@@ -318,6 +328,7 @@ impl Line {
             Line::Phone(PhoneLine::State(true)) => "[phone] Phone connected.".into(),
             Line::Phone(PhoneLine::State(false)) => "[phone] Phone disconnected.".into(),
             Line::Phone(PhoneLine::Stop) => "[phone] The customer disconnected the phone.".into(),
+            Line::Phone(PhoneLine::Revoke) => "[phone] The customer revoked the phone code.".into(),
             Line::Lang { mine: true, code } => {
                 format!("[chat] Chat language: {}", lang_native(code))
             }
@@ -328,7 +339,7 @@ impl Line {
     }
 }
 
-/// Cartelle in cui può trovarsi una chiavetta IRSS (unità rimovibili):
+/// Cartelle in cui può trovarsi una chiavetta TERS Industry (unità rimovibili):
 /// D:\\ ... Z:\\ su Windows, `/media`, `/run/media`, `/mnt`, `/Volumes` altrove.
 pub fn removable_roots() -> Vec<PathBuf> {
     let mut out = Vec::new();
@@ -400,6 +411,14 @@ fn load_image_max(path: &Path, max_w: u32, max_h: u32) -> Option<egui::ColorImag
     ))
 }
 
+fn open_receive_folder(path: &Path) {
+    #[cfg(windows)]
+    let cmd = "explorer";
+    #[cfg(not(windows))]
+    let cmd = "xdg-open";
+    let _ = std::process::Command::new(cmd).arg(path).spawn();
+}
+
 /// Codifica un'immagine incollata (Ctrl+V) in PNG in una cartella temporanea.
 /// Il nome è unico anche tra sessioni e programmi aperti insieme: l'invio legge
 /// il file più tardi, e un nome ripetuto manderebbe a un cliente l'immagine di
@@ -408,7 +427,7 @@ pub fn save_pasted_image(img: &egui::ColorImage) -> Option<PathBuf> {
     static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
     let n = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let dir = std::env::temp_dir()
-        .join("irss-incollate")
+        .join("ters-industry-incollate")
         .join(std::process::id().to_string());
     let [w, h] = img.resolution();
     let mut rgba = Vec::with_capacity(w * h * 4);
@@ -452,6 +471,8 @@ pub struct PhoneStatus {
     pub asks: u32,
     /// The customer disconnected the phone (lato tecnico).
     pub stops: u32,
+    /// The customer revoked the unused phone code (lato tecnico).
+    pub revokes: u32,
 }
 
 impl std::fmt::Debug for ChatLog {
@@ -496,6 +517,12 @@ impl ChatLog {
                         st.stops += 1;
                         st.connected = false;
                         st.url = None;
+                    }
+                    PhoneLine::Revoke => {
+                        st.revokes += 1;
+                        st.connected = false;
+                        st.url = None;
+                        st.waiting = false;
                     }
                 }
             }
@@ -567,6 +594,13 @@ impl ChatLog {
         self.phone.url = None;
     }
 
+    /// Toglie il QR dalla finestra dopo la revoca.
+    pub fn revoke_phone_code(&mut self) {
+        self.phone.url = None;
+        self.phone.waiting = false;
+        self.phone.revokes += 1;
+    }
+
     /// Lingua comunicata dall'altro capo (l'ultima, se l'ha cambiata).
     pub fn peer_lang(&self) -> Option<&str> {
         self.peer_lang.as_deref()
@@ -631,6 +665,19 @@ pub struct ChatWindow {
     files: FilesUi,
     /// Gestore file.
     panel: FilesPanel,
+    /// Scelta file in corso: la finestra resta viva.
+    pick: Option<std::sync::mpsc::Receiver<PickEsito>>,
+}
+
+enum PickEsito {
+    Files(Vec<PathBuf>),
+    Dest(PathBuf),
+}
+
+enum PickKind {
+    Files,
+    Folder,
+    Dest,
 }
 
 /// Immagine aperta a grandezza piena (clic sull'anteprima).
@@ -667,6 +714,7 @@ impl ChatWindow {
                 ..FilesUi::default()
             },
             panel: FilesPanel::default(),
+            pick: None,
         }
     }
 
@@ -675,10 +723,34 @@ impl ChatWindow {
         self.files = files;
     }
 
-    /// Lingua iniziale della chat. I testi della finestra restano in inglese
-    /// (scelta di Dima): la lingua vale solo per i messaggi della chat.
+    /// Svuota la casella se contiene ancora il testo appena partito.
+    pub fn clear_sent(&mut self, text: &str) {
+        if self.input.trim() == text.trim() {
+            self.input.clear();
+        }
+    }
+
+    /// Rimette nella casella un testo che non è partito.
+    pub fn restore_text(&mut self, text: String) {
+        if self.input.trim().is_empty() {
+            self.input = text;
+        } else {
+            self.input = format!("{text} {}", self.input);
+        }
+    }
+
+    /// Lingua dei pulsanti e degli avvisi, se diversa da quella della chat.
+    pub fn lingua_finestra(&mut self, lang: &str) {
+        self.tx = testi::ui(lang);
+    }
+
+    /// Lingua iniziale della chat. Se la finestra è in italiano o inglese,
+    /// anche i comandi della chat seguono quella lingua.
     pub fn with_lang(mut self, lang: &str) -> Self {
         self.lang = lang.into();
+        if self.role == Role::Customer && (lang == "it" || lang == "en") {
+            self.tx = testi::ui(lang);
+        }
         self
     }
 
@@ -718,17 +790,17 @@ impl ChatWindow {
         let mut actions = self.common(ui.ctx(), enabled);
         self.seen = log.unread;
         ui.horizontal(|ui| {
-            ui.label(crate::bold("Chat", 16.0));
+            ui.label(crate::bold(self.tx.chat, 16.0));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
                     .add(
-                        egui::Button::new(crate::bold("Hide", 13.0))
+                        egui::Button::new(crate::bold(self.tx.nascondi_chat, 13.0))
                             .fill(theme::PANEL())
                             .stroke(egui::Stroke::new(1.0, theme::LINE()))
                             .corner_radius(egui::CornerRadius::same(255))
                             .min_size(egui::vec2(64.0, 32.0)),
                     )
-                    .on_hover_text("Hide chat")
+                    .on_hover_text(self.tx.nascondi_chat_aiuto)
                     .clicked()
                 {
                     self.open = false;
@@ -748,9 +820,9 @@ impl ChatWindow {
         ui.vertical_centered(|ui| {
             ui.add_space(8.0);
             let tip = if unread > 0 {
-                format!("Open chat ({})", unread.min(99))
+                format!("{} ({})", self.tx.apri_chat, unread.min(99))
             } else {
-                "Open chat".into()
+                self.tx.apri_chat.into()
             };
             if crate::art::icon_button(
                 ui,
@@ -767,7 +839,7 @@ impl ChatWindow {
                 ui.label(
                     egui::RichText::new(unread.min(99).to_string())
                         .small()
-                        .color(theme::ACCENT()),
+                        .color(theme::ACCENT_TEXT()),
                 );
             }
         });
@@ -848,13 +920,53 @@ impl ChatWindow {
                 actions.push(ChatAction::File(p));
             }
         }
+        if let Some(rx) = &self.pick {
+            match rx.try_recv() {
+                Ok(PickEsito::Files(paths)) => {
+                    self.pick = None;
+                    for p in paths {
+                        actions.push(ChatAction::File(p));
+                    }
+                }
+                Ok(PickEsito::Dest(p)) => {
+                    self.pick = None;
+                    actions.push(ChatAction::SetDest(p));
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    ctx.request_repaint();
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.pick = None;
+                }
+            }
+        }
         self.zoom_window(ctx);
         actions
     }
 
+    fn avvia_scelta(&mut self, kind: PickKind) {
+        if self.pick.is_some() {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.pick = Some(rx);
+        std::thread::spawn(move || {
+            let esito = match kind {
+                PickKind::Files => rfd::FileDialog::new().pick_files().map(PickEsito::Files),
+                PickKind::Folder => rfd::FileDialog::new()
+                    .pick_folder()
+                    .map(|p| PickEsito::Files(vec![p])),
+                PickKind::Dest => rfd::FileDialog::new().pick_folder().map(PickEsito::Dest),
+            };
+            if let Some(esito) = esito {
+                let _ = tx.send(esito);
+            }
+        });
+    }
+
     /// Gestore file, anche a chat chiusa.
     pub fn file_actions(&mut self, ctx: &egui::Context) -> Vec<ChatAction> {
-        self.panel.show(ctx, &self.files)
+        self.panel.show(ctx, &self.files, self.tx)
     }
 
     /// Finestra con l'immagine a grandezza piena: si sposta, si ridimensiona,
@@ -880,7 +992,7 @@ impl ChatWindow {
             .unwrap_or("immagine")
             .to_string();
         let mut open = true;
-        egui::Window::new(format!("Image: {name}"))
+        egui::Window::new(crate::testi::f1(tx.immagine_titolo, &name))
             .open(&mut open)
             .collapsible(true)
             .resizable(true)
@@ -1002,6 +1114,7 @@ impl ChatWindow {
                         .min_size(egui::vec2(0.0, 34.0))
                         .hint_text(hint),
                 );
+                theme::focus_ring(ui, &r);
                 if std::mem::take(&mut self.focus_input) {
                     r.request_focus();
                 }
@@ -1017,11 +1130,12 @@ impl ChatWindow {
             ui.add_enabled_ui(self.files.allowed, |ui| {
                 ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 36.0), rtl, |ui| {
                     let send = ui.button(self.tx.invia_file).clicked();
-                    ui.add(
+                    let path = ui.add(
                         egui::TextEdit::singleline(&mut self.file_path)
                             .desired_width(ui.available_width().max(80.0))
                             .hint_text(self.tx.percorso_file),
                     );
+                    theme::focus_ring(ui, &path);
                     if send && !self.file_path.trim().is_empty() {
                         let p = std::mem::take(&mut self.file_path);
                         actions.push(ChatAction::File(PathBuf::from(p.trim().trim_matches('"'))));
@@ -1033,45 +1147,40 @@ impl ChatWindow {
                         art::Icon::File,
                         theme::BG_DEEP(),
                         theme::TEXT(),
-                        "Choose file",
+                        self.tx.scegli_file,
                     )
                     .clicked()
-                        && let Some(paths) = rfd::FileDialog::new().pick_files()
                     {
-                        for p in paths {
-                            actions.push(ChatAction::File(p));
-                        }
+                        self.avvia_scelta(PickKind::Files);
                     }
                     if art::icon_button(
                         ui,
                         art::Icon::Folder,
                         theme::BG_DEEP(),
                         theme::TEXT(),
-                        "Choose folder",
+                        self.tx.scegli_cartella,
                     )
                     .clicked()
-                        && let Some(p) = rfd::FileDialog::new().pick_folder()
                     {
-                        actions.push(ChatAction::File(p));
+                        self.avvia_scelta(PickKind::Folder);
                     }
                     if art::icon_button(
                         ui,
                         art::Icon::Upload,
                         theme::BG_DEEP(),
                         theme::TEXT(),
-                        "Receive folder",
+                        self.tx.cartella_ricevuti,
                     )
                     .clicked()
-                        && let Some(p) = rfd::FileDialog::new().pick_folder()
                     {
-                        actions.push(ChatAction::SetDest(p));
+                        self.avvia_scelta(PickKind::Dest);
                     }
                     if art::icon_button(
                         ui,
                         art::Icon::Clip,
                         theme::BG_DEEP(),
                         theme::TEXT(),
-                        "Files",
+                        self.tx.file_gestore,
                     )
                     .clicked()
                     {
@@ -1080,10 +1189,17 @@ impl ChatWindow {
                 });
                 if !self.files.dest.as_os_str().is_empty() {
                     ui.label(
-                        RichText::new(format!("Receive folder: {}", self.files.dest.display()))
-                            .small()
-                            .weak(),
+                        RichText::new(format!(
+                            "{}: {}",
+                            self.tx.cartella_ricevuti,
+                            self.files.dest.display()
+                        ))
+                        .small()
+                        .weak(),
                     );
+                    if ui.button(self.tx.apri_cartella).clicked() {
+                        open_receive_folder(&self.files.dest);
+                    }
                 }
                 self.queue_ui(ui, actions);
             });
@@ -1097,23 +1213,37 @@ impl ChatWindow {
 
     fn queue_ui(&self, ui: &mut egui::Ui, actions: &mut Vec<ChatAction>) {
         if let Some(name) = &self.files.incoming {
-            ui.label(format!("Receiving {name}: {}%", self.files.incoming_pct));
+            ui.label(crate::testi::f2(
+                self.tx.in_ricezione,
+                name,
+                self.files.incoming_pct,
+            ));
+        }
+        if let Some(last) = self.files.esiti.last()
+            && last.stato == crate::link::StatoFile::Completato
+        {
+            ui.label(format!("{}: {}", self.tx.file_completato, last.name));
         }
         if self.files.queue.is_empty() {
             return;
         }
         let total = self.files.queue.len();
         let done_pct: u64 = self.files.queue.iter().map(|q| q.percent).sum::<u64>() / total as u64;
-        ui.label(format!("Sending {total} file(s), {done_pct}%"));
+        ui.label(crate::testi::f2(self.tx.in_invio_n, total, done_pct));
         for q in &self.files.queue {
+            let stato = if q.active {
+                self.tx.in_invio
+            } else {
+                self.tx.in_coda
+            };
             let mark = if q.active { "▸" } else { "·" };
-            ui.label(format!("{mark} {}  {}%", q.name, q.percent));
+            ui.label(format!("{mark} {}  {}% · {stato}", q.name, q.percent));
         }
         ui.horizontal(|ui| {
-            if ui.button("Cancel current").clicked() {
+            if ui.button(self.tx.annulla_corrente).clicked() {
                 actions.push(ChatAction::CancelCurrent);
             }
-            if ui.button("Cancel all").clicked() {
+            if ui.button(self.tx.annulla_tutti).clicked() {
                 actions.push(ChatAction::CancelAll);
             }
         });
@@ -1151,9 +1281,12 @@ impl ChatWindow {
                 && let Some(p) = log.peer_lang()
             {
                 ui.label(
-                    RichText::new(format!("customer: {}", lang_native(p)))
-                        .small()
-                        .color(theme::MUTED()),
+                    RichText::new(testi::f1(
+                        lingua::come(self.tx.lang, "customer: {}"),
+                        lang_native(p),
+                    ))
+                    .small()
+                    .color(theme::MUTED()),
                 );
             }
         });
@@ -1219,18 +1352,22 @@ fn entry_ui(
             ui.label(t);
         }),
         Line::Guest { name, text } => bubble(ui, false, |ui| {
-            ui.label(RichText::new(name).small().color(theme::ACCENT()));
+            ui.label(RichText::new(name).small().color(theme::ACCENT_TEXT()));
             ui.label(text);
         }),
         Line::System(t) => {
+            let shown = testi::riga_sistema(tx, t);
             ui.vertical_centered(|ui| {
-                ui.label(RichText::new(t).small().italics().color(theme::MUTED()));
+                ui.label(RichText::new(shown).small().italics().color(theme::MUTED()));
             });
         }
         Line::Lang { code, .. } => {
             let t = match role {
                 Role::Customer => testi::f1(tx.lingua_ora, lang_native(code)),
-                Role::Technician => format!("You now write in {}.", lang_native(code)),
+                Role::Technician => testi::f1(
+                    lingua::come(tx.lang, "You now write in {}."),
+                    lang_native(code),
+                ),
             };
             ui.vertical_centered(|ui| {
                 ui.label(RichText::new(t).small().italics().color(theme::MUTED()));
@@ -1238,7 +1375,8 @@ fn entry_ui(
         }
         Line::Note(t) => {
             ui.add_space(-4.0);
-            ui.label(RichText::new(t).small().italics().color(theme::MUTED()));
+            let shown = testi::riga_sistema(tx, t);
+            ui.label(RichText::new(shown).small().italics().color(theme::MUTED()));
         }
         Line::Critical {
             id,
@@ -1282,12 +1420,12 @@ fn entry_ui(
                             } else {
                                 art::Icon::Alert
                             },
-                            egui::Color32::WHITE,
+                            theme::on_fill(fill_c),
                         );
                         ui.label(theme::kicker(
                             &format!("{kind} no. {id}"),
                             if e.confirmed {
-                                theme::OK()
+                                theme::OK_TEXT()
                             } else {
                                 theme::DANGER_TEXT()
                             },
@@ -1295,14 +1433,17 @@ fn entry_ui(
                     });
                     ui.label(bold(text.clone(), 14.5));
                     if e.confirmed {
-                        ui.label(RichText::new(tx.confermata).color(theme::OK()));
+                        ui.label(RichText::new(tx.confermata).color(theme::OK_TEXT()));
                     } else if *mine {
                         ui.horizontal(|ui| {
                             theme::dot(ui, theme::ACCENT(), 4.0);
                             ui.label(
-                                RichText::new("Waiting for the customer's confirmation")
-                                    .small()
-                                    .color(theme::ACCENT()),
+                                RichText::new(lingua::come(
+                                    tx.lang,
+                                    "Waiting for the customer's confirmation",
+                                ))
+                                .small()
+                                .color(theme::ACCENT_TEXT()),
                             );
                         });
                     } else if role == Role::Customer
@@ -1316,18 +1457,26 @@ fn entry_ui(
                 });
         }
         Line::Confirmed(id) => {
-            ui.label(RichText::new(testi::f1(tx.istruzione_confermata, id)).color(theme::OK()));
+            ui.label(
+                RichText::new(testi::f1(tx.istruzione_confermata, id)).color(theme::OK_TEXT()),
+            );
         }
         Line::Control(on) => {
             let (t, c) = match (role, *on) {
-                (Role::Customer, true) => (tx.ctl_on, theme::ACCENT()),
+                (Role::Customer, true) => (tx.ctl_on, theme::ACCENT_TEXT()),
                 (Role::Customer, false) => (tx.ctl_off, theme::MUTED()),
                 (Role::Technician, true) => (
-                    "Technician's mouse and keyboard enabled by the customer",
-                    theme::ACCENT(),
+                    lingua::come(
+                        tx.lang,
+                        "Technician's mouse and keyboard enabled by the customer",
+                    ),
+                    theme::ACCENT_TEXT(),
                 ),
                 (Role::Technician, false) => (
-                    "Technician's mouse and keyboard blocked by the customer",
+                    lingua::come(
+                        tx.lang,
+                        "Technician's mouse and keyboard blocked by the customer",
+                    ),
                     theme::MUTED(),
                 ),
             };
@@ -1338,10 +1487,17 @@ fn entry_ui(
         Line::ControlRequest => {
             let t = match role {
                 Role::Customer => testi::f1(tx.ctl_chiede, peer),
-                Role::Technician => "You asked the customer for mouse and keyboard".into(),
+                Role::Technician => {
+                    lingua::come(tx.lang, "You asked the customer for mouse and keyboard").into()
+                }
             };
             ui.vertical_centered(|ui| {
-                ui.label(RichText::new(t).small().strong().color(theme::ACCENT()));
+                ui.label(
+                    RichText::new(t)
+                        .small()
+                        .strong()
+                        .color(theme::ACCENT_TEXT()),
+                );
             });
         }
         Line::Phone(p) => {
@@ -1350,10 +1506,22 @@ fn entry_ui(
                 (Role::Customer, PhoneLine::Ask) => tx.tel_chiesto,
                 (Role::Customer, PhoneLine::State(true)) => tx.tel_collegato,
                 (Role::Customer, PhoneLine::State(false) | PhoneLine::Stop) => tx.tel_staccato,
-                (Role::Technician, PhoneLine::Ask) => "The customer wants to connect the phone",
-                (Role::Technician, PhoneLine::State(true)) => "Customer's phone connected",
-                (Role::Technician, PhoneLine::State(false)) => "Customer's phone disconnected",
-                (Role::Technician, PhoneLine::Stop) => "The customer disconnected the phone",
+                (Role::Customer, PhoneLine::Revoke) => tx.tel_revocato,
+                (Role::Technician, PhoneLine::Ask) => {
+                    lingua::come(tx.lang, "The customer wants to connect the phone")
+                }
+                (Role::Technician, PhoneLine::State(true)) => {
+                    lingua::come(tx.lang, "Customer's phone connected")
+                }
+                (Role::Technician, PhoneLine::State(false)) => {
+                    lingua::come(tx.lang, "Customer's phone disconnected")
+                }
+                (Role::Technician, PhoneLine::Stop) => {
+                    lingua::come(tx.lang, "The customer disconnected the phone")
+                }
+                (Role::Technician, PhoneLine::Revoke) => {
+                    lingua::come(tx.lang, "The customer revoked the phone code")
+                }
             };
             ui.vertical_centered(|ui| {
                 ui.label(RichText::new(t).small().strong().color(theme::INFO()));
@@ -1395,11 +1563,14 @@ fn entry_ui(
                     let r = ui
                         .add(
                             egui::Image::new((t.id(), t.resolution_vec2()))
-                                .sense(egui::Sense::click()),
+                                .sense(egui::Sense::click().union(egui::Sense::FOCUSABLE)),
                         )
                         .on_hover_cursor(egui::CursorIcon::ZoomIn)
-                        .on_hover_text("Click to open at full size");
-                    if r.clicked() {
+                        .on_hover_text(tx.apri_immagine);
+                    theme::focus_ring(ui, &r);
+                    if r.clicked()
+                        || (r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
+                    {
                         *zoom = Some(p.clone());
                     }
                 }
@@ -1445,8 +1616,8 @@ mod tests {
         assert_eq!(lang_native("de"), "Deutsch");
         assert_eq!(lang_native("xx"), "xx");
         let codes: Vec<&str> = LANG_CHOICES.iter().map(|(c, _)| *c).collect();
-        assert_eq!(codes, irss_chat::CHAT_LANGUAGES);
-        assert_eq!(codes, irss_translate::LANGS);
+        assert_eq!(codes, ters_industry_chat::CHAT_LANGUAGES);
+        assert_eq!(codes, ters_industry_translate::LANGS);
     }
 
     #[test]

@@ -2,13 +2,13 @@
 
 Il centralino tiene fino a 100 sessioni aperte. Il relay ha una prova di carico con 100 coppie. Ogni sessione ha un tetto di banda di 50 MB/s per senso.
 
-Il tecnico può seguire più macchine in schede. Ogni scheda mostra cliente, macchina, permessi, comando o sola visione, file, telefono.
+Il tecnico può seguire più macchine in schede. Ogni scheda mostra cliente e macchina. Se due schede hanno lo stesso cliente e la stessa macchina, la scheda aggiunge un suffisso. Mostra anche i messaggi non letti, il controllo, la chiamata e REC. Sotto i 900 px, o da quattro schede, l’elenco è verticale. Tab e Invio aprono una scheda. Durante l’attesa di un altro cliente le schede già aperte restano raggiungibili. Se il consenso arriva mentre si lavora su un’altra macchina, la nuova sessione compare come Ready e si apre solo con un clic.
 
-Quando si passa a un'altra scheda il microfono del telefono si spegne. Chiudere la finestra con altre sessioni aperte chiede conferma («Other sessions are still open») e le termina.
+Quando si passa a un'altra scheda il microfono del telefono si spegne. La scheda nascosta continua a mostrare REC e il tempo della sessione. Se quella sessione si chiude, compare un solo avviso e la scheda visibile non cambia. Se la registrazione era accesa, l’avviso dice che il file è salvato e il tempo della scheda chiusa si ferma. **Blocca console** nasconde i dati dei clienti; le sessioni restano aperte. Chiudere la finestra con altre sessioni aperte chiede conferma («Other sessions are still open») e le termina.
 
 La cronologia sul PC del tecnico (`Recent sessions`) è solo memoria locale: per ricollegarsi serve sempre un codice nuovo del cliente.
 
-Revoca o blocco chiudono subito le sessioni di quel soggetto.
+Revoca o blocco chiudono subito le sessioni di quel soggetto. Durata e inattività non chiudono la sessione. Togliere la chiave del tecnico chiude le sue schede; le sessioni degli altri tecnici restano.
 
 ## Schermate
 
@@ -28,6 +28,14 @@ Cronologia nel programma del tecnico:
 
 ![Cronologia tecnico](cronologia-tecnico.png)
 
+Due schede, ciascuna con cliente e macchina:
+
+![Schede cliente e macchina](schede-cliente-macchina.png)
+
+Una scheda nascosta si chiude: un solo avviso, la registrazione è salvata, l’altra sessione resta aperta:
+
+![Scheda chiusa e avviso](scheda-chiusa-avviso.png)
+
 Indicatori della sessione (vedere, comando, file, schermo, chat a destra, Termina):
 
 ![Indicatori sessione](indicatori-sessione.png)
@@ -38,26 +46,24 @@ Indicatori della sessione (vedere, comando, file, schermo, chat a destra, Termin
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `08acf6a97c7e6acfd5aa30d64ccbfe324617f64172d891bb21c7bb58db2b6395`
+- Impronta dei sorgenti: `951eb0d46dc9e0b7f47dd6740f76ff711c88fa03037a14f987c644561f7bc925`
 - Sorgenti: `crates/server`, `crates/transport`, `crates/ui-tech`
-- Programmi: `irss-server`, `irss-ui-tech`
+- Programmi: `ters-industry-server`, `ters-industry-technician`
 
-### Comandi di `irss-server`
+### Comandi di `ters-industry-server`
 
 ```
-irss-server: centralino (fase 0)
+ters-industry-server: centralino (fase 0)
 
 Comandi:
   (nessuno) | finestra [--config FILE]
       apre la finestra del centralino e lo accende. Senza --config legge
-      irss-server.cfg accanto al programma; se manca, usa ca/, dati/ e
+      ters-industry-server.cfg accanto al programma; se manca, usa ca/, dati/ e
       server.der nella cartella del programma e ascolta su 127.0.0.1:4433.
-      Se manca la CA e c'e' irss-ca-tool, crea la CA di sviluppo.
+      Il server non crea la CA: servono radice e revoche già firmate.
       La finestra accende anche la pagina HTTPS del telefono (porta 8443)
       e il relay media (UDP 3478), con un certificato di prova.
-  verifica-qr --radice FILE --cert FILE --revoche FILE CODICE
-      verifica un codice di assistenza (testo IRSS1-... o base45)
-  avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR
+  avvia --ascolta IP:PORTA --cert-server FILE --radice FILE --revoche FILE --dati DIR [--profilo laboratorio|produzione]
       avvia centralino + relay (QUIC e TCP sulla stessa porta). Il certificato e la
       chiave restano gli stessi ai riavvii (chiave: FILE.key, oppure --chiave-server).
       --nome DOMINIO aggiunge il nome al certificato (solo alla prima creazione).
@@ -69,45 +75,48 @@ Comandi:
         --media IP:PORTA [--media-pubblico IP:PORTA]               porta UDP per video e audio
         --web-indirizzo https://dominio   indirizzo pubblico della pagina (per il QR)
       Senza --web-cert la pagina va in HTTP solo su un indirizzo locale (prove).
-      Console (facoltativa, solo HTTPS):
-        --console IP:PORTA --console-cert FILE.pem --console-chiave FILE.pem
       Firma periodica del registro: --chiave-firme FILE (se manca, DIR/firme-registro.key).
+      Nessuna console web: il server si gestisce solo davanti al PC.
+  manutenzione --dati DIR [--fine]
+      ferma le nuove assistenze. --fine le riapre. Le sessioni aperte restano
+  servizio
+      parte come servizio Windows. La finestra resta per le dimostrazioni
+  query-servizio
+      dice se il servizio del server è installato
+  install-servizio
+      installa il servizio ad avvio automatico. I dati restano nella cartella
+  remove-servizio
+      toglie il servizio. Non cancella archivio, registro né certificati
   backup --dati DIR
       copia di sicurezza dell'archivio in DIR/backup
   ripristina --dati DIR [--da FILE]
       ripristina l'archivio dall'ultima copia o da FILE (centralino spento)
   blocca --dati DIR --radice FILE --revoche FILE --soggetto NOME [--motivo TESTO]
-      blocca una macchina o un tecnico (centralino spento; se è acceso, dalla console)
+      blocca una macchina o un tecnico (centralino spento)
   sblocca --dati DIR --radice FILE --revoche FILE --soggetto NOME
-      toglie il blocco (centralino spento; se è acceso, dalla console)
+      toglie il blocco (centralino spento)
   verifica-registro --dati DIR
       controlla catena di hash e firme periodiche
+  verifica-log-giornaliero --dati DIR
+      controlla il log giornaliero e dice la prima riga alterata
   esporta-registro --dati DIR --uscita FILE
       copia registro e firme per un controllo; il registro non si modifica
-  firma-console --usb DIR --pin P --sfida HEX
-      firma la sfida della console con la chiave dell'amministratore (feature sim-usb)
-  prova-sessione --ca DIR --usb-cliente DIR --pin-cliente P --usb-tecnico DIR --pin-tecnico P [--profilo vista|controllo|completo]
-      simula in un solo processo login del tecnico, richiesta e finestra «Accetta» (feature sim-usb)
+  firma-console --usb DIR --sfida HEX
+      firma una sfida con la chiave dell'amministratore (feature sim-usb)
+  prova-sessione
+      rifiutato: il vecchio codice di assistenza non si usa più
 ```
 
-### Comandi di `irss-ui-tech`
+### Comandi di `ters-industry-technician`
 
 ```
-irss-ui-tech: technician program (phase 0)
+ters-industry-technician: technician program (phase 0)
 
 Commands:
   (none) | finestra [--config FILE]
       full window: insert the key, enter the customer's short code, connect
       after the customer allows access. Without a valid key no window appears.
-      Settings in irss-tecnico.cfg next to the program (see docs/interfaccia-tecnico.md).
-  assisti --server IP:PORT --cert-server FILE --usb DIR --pin P --radice FILE --revoche FILE --codice CODE [--profilo vista|controllo|completo] [--senza-finestra] [--cartella-file DIR] [--lingua CODE] [--modelli DIR] [--chiave-registri FILE]
-      like the window, but all from the command line (automatic tests).
-      --senza-finestra: chat and files only in the terminal. Received files and file
-      log in --cartella-file (default: IRSS-ricevuti in the user's folder).
-      --lingua: technician's chat language (default it). --modelli: folder of the OPUS-MT
-      translation models (default: modelli-traduzione next to the program).
-      --chiave-registri: public log key; at the end of the session the log is signed,
-      encrypted and delivered to the broker (without it: readable copy only on this PC)
+      Settings in ters-industry-tecnico.cfg next to the program (see docs/interfaccia-tecnico.md).
   collega --server IP:PORT --cert-server FILE --usb DIR --radice FILE --revoche FILE --codice CODE
       new connection with the customer's one-time code and simulated keys, no PIN.
       Looks up the code, sends the signed request, waits for consent and opens

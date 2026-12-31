@@ -1,6 +1,6 @@
-//! IRSS - nucleo crittografico.
+//! TERS Industry - nucleo crittografico.
 //!
-//! Tutte le firme IRSS sono ECDSA P-256 su SHA-256 calcolato sopra
+//! Tutte le firme TERS Industry sono ECDSA P-256 su SHA-256 calcolato sopra
 //! `dominio || 0x00 || messaggio`. Il dominio impedisce di riusare una firma
 //! in un contesto diverso (per esempio una firma di QR come certificato).
 //! La firma usa l'hash già calcolato (prehash), come fanno le chiavi PIV.
@@ -62,32 +62,35 @@ pub enum Domain {
     UpdateManifest,
     /// Chiusura di un registro di sessione (chiave di chi l'ha scritto).
     SessionLog,
-    /// Login dell'amministratore sulla console del centralino.
-    AdminLogin,
     /// Firma periodica della catena del registro eventi.
     AuditSeal,
     /// Manifesto del pacchetto modelli di traduzione.
     ModelPackage,
     /// Firma di presenza o di approvazione sul nuovo collegamento.
     Connect,
+    /// Biglietto di ripresa dopo un riavvio.
+    ResumeTicket,
+    /// Prova che la chiave madre è inserita sul PC del server.
+    MotherPresence,
 }
 
 impl Domain {
     fn label(self) -> &'static [u8] {
         match self {
-            Domain::Certificate => b"IRSS/v1/certificate",
-            Domain::RevocationList => b"IRSS/v1/revocation-list",
-            Domain::QrToken => b"IRSS/v1/qr-token",
-            Domain::PresenceChallenge => b"IRSS/v1/presence-challenge",
-            Domain::TechLogin => b"IRSS/v1/tech-login",
-            Domain::SessionDecision => b"IRSS/v1/session-decision",
-            Domain::ChannelBinding => b"IRSS/v1/channel-binding",
-            Domain::UpdateManifest => b"IRSS/v1/update-manifest",
-            Domain::SessionLog => b"IRSS/v1/session-log",
-            Domain::ModelPackage => b"IRSS/v1/model-package",
-            Domain::AdminLogin => b"IRSS/v1/admin-login",
-            Domain::AuditSeal => b"IRSS/v1/audit-seal",
-            Domain::Connect => b"IRSS/v1/connect",
+            Domain::Certificate => b"TERS-INDUSTRY/v2/certificate",
+            Domain::RevocationList => b"TERS-INDUSTRY/v2/revocation-list",
+            Domain::QrToken => b"TERS-INDUSTRY/v2/qr-token",
+            Domain::PresenceChallenge => b"TERS-INDUSTRY/v2/presence-challenge",
+            Domain::TechLogin => b"TERS-INDUSTRY/v2/tech-login",
+            Domain::SessionDecision => b"TERS-INDUSTRY/v2/session-decision",
+            Domain::ChannelBinding => b"TERS-INDUSTRY/v2/channel-binding",
+            Domain::UpdateManifest => b"TERS-INDUSTRY/v2/update-manifest",
+            Domain::SessionLog => b"TERS-INDUSTRY/v2/session-log",
+            Domain::ModelPackage => b"TERS-INDUSTRY/v2/model-package",
+            Domain::AuditSeal => b"TERS-INDUSTRY/v2/audit-seal",
+            Domain::Connect => b"TERS-INDUSTRY/v2/connect",
+            Domain::ResumeTicket => b"TERS-INDUSTRY/v2/resume-ticket",
+            Domain::MotherPresence => b"TERS-INDUSTRY/v2/mother-presence",
         }
     }
 }
@@ -282,7 +285,7 @@ mod tests {
     #[test]
     fn chiave_privata_solo_proprietario() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("irss-secret-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("ters-industry-secret-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("prova.key");

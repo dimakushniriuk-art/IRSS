@@ -2,10 +2,10 @@
 //! file ostili. Ogni prova descrive l'attacco che deve fallire.
 #![allow(clippy::unwrap_used, clippy::panic, missing_docs)]
 
-use irss_core_crypto::{Signer, SoftKey};
-use irss_proto::*;
 use proptest::prelude::*;
 use std::time::{Duration, Instant};
+use ters_industry_core_crypto::{Signer, SoftKey};
+use ters_industry_proto::*;
 
 const NOW: u64 = 1_800_000_000;
 const DAY: u64 = 86_400;
@@ -27,7 +27,9 @@ fn corpo(kind: CertKind, key: &SoftKey) -> CertBody {
         kind,
         serial: [7; 16],
         subject: "MAC-0001".into(),
+        person_id: "prs-mac-0001".into(),
         organization: "Cliente Srl".into(),
+        company: String::new(),
         customers: vec![],
         key_serial: "SIM-1".into(),
         public_key: key.public_key().to_sec1(),
@@ -68,15 +70,14 @@ fn certificato_alterato_mai_accettato_con_contenuto_diverso() {
 
 #[test]
 fn qr_alterato_mai_accettato() {
-    let ca = SoftKey::generate().unwrap();
-    let anchor = TrustAnchor::new(Env::Dev, &ca.public_key());
     let cliente = SoftKey::generate().unwrap();
-    let cert = Certificate::issue(corpo(CertKind::Machine, &cliente), &ca).unwrap();
-    let crl = RevocationList::issue(Env::Dev, vec![], NOW - 60, NOW + DAY, &ca).unwrap();
     let qr = SignedQr::create("MAC-0001", NOW, 600, &cliente).unwrap();
     let text = qr.to_text().unwrap();
-    let mut accettati = 0;
-    for (i, _) in text.char_indices().skip("IRSS1-".len()) {
+    assert!(SignedQr::parse(&text).is_err(), "vecchio codice accettato");
+    for (i, _) in text
+        .char_indices()
+        .skip(ters_industry_proto::TEXT_PREFIX.len())
+    {
         for c in ['A', 'B', 'Z', '2', '7', 'Q'] {
             let mut t: Vec<char> = text.chars().collect();
             t[i] = c;
@@ -84,27 +85,20 @@ fn qr_alterato_mai_accettato() {
             if t == text {
                 continue;
             }
-            if let Ok(q) = SignedQr::parse(&t) {
-                let mut n = NonceStore::new();
-                if q.verify(&cert, &anchor, &crl, NOW + 30, QrPolicy::default(), &mut n)
-                    .is_ok()
-                {
-                    assert_eq!(q, qr, "QR alterato accettato");
-                    accettati += 1;
-                }
-            }
+            assert!(
+                SignedQr::parse(&t).is_err(),
+                "QR alterato o vecchio accettato"
+            );
         }
     }
-    // Solo forme equivalenti (stesso QR) possono passare.
-    assert!(accettati <= 6);
 }
 
 #[test]
 fn manifesto_aggiornamento_alterato_rifiutato() {
     let d = tempfile::tempdir().unwrap();
-    std::fs::write(d.path().join("irss-ui-tech.exe"), b"programma").unwrap();
+    std::fs::write(d.path().join("ters-industry-technician.exe"), b"programma").unwrap();
     let key = SoftKey::generate().unwrap();
-    let m = irss_updater::Manifest::for_dir(
+    let m = ters_industry_updater::Manifest::for_dir(
         d.path(),
         "tecnico",
         "dev",
@@ -117,13 +111,13 @@ fn manifesto_aggiornamento_alterato_rifiutato() {
     let bytes = m.sign(&key).unwrap();
     let pubk = key.public_key();
     for b in ogni_bit(&bytes) {
-        if let Ok(x) = irss_updater::Manifest::open(&b, &pubk) {
+        if let Ok(x) = ters_industry_updater::Manifest::open(&b, &pubk) {
             assert_eq!(x, m, "manifesto alterato accettato");
         }
     }
     // Firmato da un'altra chiave: rifiutato.
     let altra = SoftKey::generate().unwrap();
-    assert!(irss_updater::Manifest::open(&m.sign(&altra).unwrap(), &pubk).is_err());
+    assert!(ters_industry_updater::Manifest::open(&m.sign(&altra).unwrap(), &pubk).is_err());
 }
 
 #[test]
@@ -156,15 +150,18 @@ fn raffica_di_sfide_anonime_limitata() {
     let ca = SoftKey::generate().unwrap();
     let anchor = TrustAnchor::new(Env::Dev, &ca.public_key());
     let crl = RevocationList::issue(Env::Dev, vec![], NOW - 60, NOW + DAY, &ca).unwrap();
-    let mut b = irss_server::Broker::new(anchor, crl);
+    let mut b = ters_industry_server::Broker::new(anchor, crl);
     // La memoria resta limitata e chi arriva dopo la raffica ha la sua sfida.
-    for _ in 0..irss_server::MAX_OPEN_CHALLENGES + 500 {
+    for _ in 0..ters_industry_server::MAX_OPEN_CHALLENGES + 500 {
         b.login_challenge(NOW).unwrap();
     }
-    assert_eq!(b.open_challenges(), irss_server::MAX_OPEN_CHALLENGES);
+    assert_eq!(
+        b.open_challenges(),
+        ters_industry_server::MAX_OPEN_CHALLENGES
+    );
     // Scadute le sfide, il centralino risponde di nuovo.
     assert!(
-        b.login_challenge(NOW + irss_server::LOGIN_CHALLENGE_TTL + 1)
+        b.login_challenge(NOW + ters_industry_server::LOGIN_CHALLENGE_TTL + 1)
             .is_ok()
     );
 }
@@ -189,7 +186,8 @@ fn richiesta() -> impl Strategy<Value = ApiRequest> {
             .prop_map(|(cert, challenge, sig)| ApiRequest::Login {
                 cert,
                 challenge,
-                sig
+                sig,
+                machine: None,
             }),
         (tok, "[A-Z0-9-]{0,300}", profilo).prop_map(|(token, code, profile)| {
             ApiRequest::RequestSession {
@@ -231,12 +229,12 @@ proptest! {
         let anchor = TrustAnchor::new(Env::Dev, &ca.public_key());
         let crl = RevocationList::issue(Env::Dev, vec![], NOW - 60, NOW + DAY, &ca).unwrap();
         let dir = tempfile::tempdir().unwrap();
-        let mut b = irss_server::Broker::new(anchor, crl);
+        let mut b = ters_industry_server::Broker::new(anchor, crl);
         let mut ultima_sfida = None;
         for (i, r) in reqs.into_iter().enumerate() {
             // Login con la sfida vera ma con firma e certificato casuali.
             let r = match (r, ultima_sfida) {
-                (ApiRequest::Login { cert, sig, .. }, Some(c)) => ApiRequest::Login { cert, challenge: c, sig },
+                (ApiRequest::Login { cert, sig, machine, .. }, Some(c)) => ApiRequest::Login { cert, challenge: c, sig, machine },
                 (r, _) => r,
             };
             match b.handle_api(r, NOW + i as u64) {
@@ -274,7 +272,7 @@ proptest! {
         use sha2::{Digest, Sha256};
         let root = tempfile::tempdir().unwrap();
         let dir = root.path().join("ricevuti");
-        let mut r = irss_files::Receiver::new(&dir).unwrap();
+        let mut r = ters_industry_files::Receiver::new(&dir).unwrap();
         let mut corrente: Option<Vec<u8>> = None;
         for (tipo, nome, size, flag, idx) in ops {
             match tipo {
@@ -287,7 +285,7 @@ proptest! {
                 }
                 1 => {
                     if let Some(data) = &corrente {
-                        let c = irss_files::CHUNK as usize;
+                        let c = ters_industry_files::CHUNK as usize;
                         let s = (idx as usize * c).min(data.len());
                         let e = (s + c).min(data.len());
                         // A volte dati compressi (veri o falsi).
@@ -330,12 +328,12 @@ proptest! {
 
 #[test]
 fn raffica_di_comandi_tagliata() {
-    let mut g = irss_input::InputGate::new(session::Profile::FULL);
+    let mut g = ters_industry_input::InputGate::new(session::Profile::FULL);
     let t = Instant::now();
     let passati = (0..5000)
         .filter(|i| {
             g.check(
-                irss_input::InputEvent::MouseMove {
+                ters_industry_input::InputEvent::MouseMove {
                     x: (*i % 1000) as u16,
                     y: 1,
                 },
@@ -344,15 +342,15 @@ fn raffica_di_comandi_tagliata() {
             .is_ok()
         })
         .count();
-    assert_eq!(passati as u32, irss_input::MAX_EVENTS_PER_SECOND);
+    assert_eq!(passati as u32, ters_industry_input::MAX_EVENTS_PER_SECOND);
 }
 
 #[test]
 fn solo_visione_nessun_comando() {
-    let mut g = irss_input::InputGate::new(session::Profile::VIEW_ONLY);
+    let mut g = ters_industry_input::InputGate::new(session::Profile::VIEW_ONLY);
     let t = Instant::now();
-    let ev = irss_input::InputEvent::Button {
-        button: irss_input::Button::Left,
+    let ev = ters_industry_input::InputEvent::Button {
+        button: ters_industry_input::Button::Left,
         down: true,
     };
     assert!(g.check(ev, t).is_err());
@@ -360,7 +358,7 @@ fn solo_visione_nessun_comando() {
 
 #[test]
 fn istruzioni_critiche_non_si_accavallano() {
-    use irss_chat::{Chat, ChatError, Side};
+    use ters_industry_chat::{Chat, ChatError, Side};
     let mut t = Chat::new(Side::Technician, "it");
     let mut m = Chat::new(Side::Machine, "it");
     let (id, w) = t.compose("Togli tensione al quadro", true).unwrap();

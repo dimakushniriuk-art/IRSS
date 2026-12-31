@@ -11,9 +11,9 @@ use aes_gcm::aead::{Aead, Payload};
 use aes_gcm::{Aes256Gcm, KeyInit, Nonce};
 use zeroize::Zeroizing;
 
-const VERSION: u8 = 1;
+const VERSION: u8 = 2;
 const PUB_LEN: usize = 33;
-const INFO: &[u8] = b"IRSS/v1/seal";
+const INFO: &[u8] = b"TERS-INDUSTRY/v2/seal";
 
 fn derive(shared: &[u8], eph_pub: &[u8], recipient: &[u8]) -> Result<Aes256Gcm, CryptoError> {
     let mut salt = eph_pub.to_vec();

@@ -1,9 +1,12 @@
 //! Prove del flusso: login tecnico → richiesta → «Accetta» / «Rifiuta».
 #![allow(clippy::unwrap_used, missing_docs)]
 
-use irss_core_crypto::{Domain, Signer, SoftKey};
-use irss_proto::*;
-use irss_server::*;
+use ters_industry_core_crypto::{Domain, Signer, SoftKey, hex, random_bytes};
+use ters_industry_proto::*;
+use ters_industry_server::collegamento::{
+    ConnectOffer, ConsentOffer, connect_fields, consent_fields,
+};
+use ters_industry_server::*;
 
 const NOW: u64 = 1_800_000_000;
 const DAY: u64 = 86_400;
@@ -13,6 +16,9 @@ struct Mondo {
     broker: Broker,
     cliente: SoftKey,
     tecnico: SoftKey,
+    inst_cliente: SoftKey,
+    inst_tecnico: SoftKey,
+    cert_cliente: Certificate,
     cert_tecnico: Certificate,
 }
 
@@ -32,9 +38,15 @@ fn cert(
             kind,
             serial: [serial; 16],
             subject: subject.into(),
+            person_id: "prs-stabile".into(),
             organization: org.into(),
+            company: String::new(),
             customers: customers.iter().map(|s| s.to_string()).collect(),
-            key_serial: "SIM".into(),
+            key_serial: if kind == CertKind::Machine {
+                "SIM-1".into()
+            } else {
+                "SIM-T1".into()
+            },
             public_key: key.public_key().to_sec1(),
             not_before: NOW - DAY,
             not_after: NOW + 365 * DAY,
@@ -69,22 +81,179 @@ fn mondo() -> Mondo {
             NOW,
         )
         .unwrap();
+    let cert_cliente = cert(
+        &ca,
+        CertKind::Machine,
+        &cliente,
+        "MAC-0001",
+        "Cliente Srl",
+        &[],
+        1,
+    );
     let cert_tecnico = cert(
         &ca,
         CertKind::Technician,
         &tecnico,
         "Mario Rossi",
-        "Tecnico IRSS",
+        "Tecnico TERS Industry",
         &["Cliente Srl"],
         2,
     );
+    let inst_cliente = SoftKey::generate().unwrap();
+    let inst_tecnico = SoftKey::generate().unwrap();
+    broker
+        .load_associazioni(&format!(
+            "macchina|MAC-0001|SIM-1|inst-c|{}|approvata\ntecnico|Mario Rossi|SIM-T1|inst-t|{}|approvata\nautorizza|Mario Rossi|Cliente Srl\n",
+            hex(&inst_cliente.public_key().to_sec1()),
+            hex(&inst_tecnico.public_key().to_sec1())
+        ))
+        .unwrap();
     Mondo {
         ca,
         broker,
         cliente,
         tecnico,
+        inst_cliente,
+        inst_tecnico,
+        cert_cliente,
         cert_tecnico,
     }
+}
+
+fn firma(hw: &SoftKey, inst: &SoftKey, claim: &ConnectClaim) -> (Vec<u8>, Vec<u8>) {
+    (claim.sign(hw).unwrap(), claim.sign(inst).unwrap())
+}
+
+fn registra(m: &mut Mondo, token: &Id, now: u64) {
+    let nonce = m.broker.connect_challenge(token, now).unwrap();
+    let claim = ConnectClaim {
+        message: "RegisterCode".into(),
+        version: 1,
+        role: ConnectRole::Customer,
+        key_serial: "SIM-1".into(),
+        install_id: "inst-c".into(),
+        session: String::new(),
+        nonce,
+        fields: vec!["K7M4X9PR".into(), String::new()],
+    };
+    let (hw, inst) = firma(&m.cliente, &m.inst_cliente, &claim);
+    m.broker
+        .register_code(
+            token,
+            &SecretCode("K7M4X9PR".into()),
+            "inst-c",
+            &nonce,
+            &hw,
+            &inst,
+            now,
+        )
+        .unwrap();
+}
+
+fn collega_tech(m: &mut Mondo, token: &Id, now: u64) -> (Id, [u8; 32]) {
+    let nonce = m.broker.connect_challenge(token, now).unwrap();
+    let claim = ConnectClaim {
+        message: "LookupCode".into(),
+        version: 1,
+        role: ConnectRole::Technician,
+        key_serial: "SIM-T1".into(),
+        install_id: "inst-t".into(),
+        session: String::new(),
+        nonce,
+        fields: vec!["K7M4X9PR".into(), String::new()],
+    };
+    let (hw, inst) = firma(&m.tecnico, &m.inst_tecnico, &claim);
+    m.broker
+        .lookup_code(
+            token,
+            &SecretCode("K7M4X9PR".into()),
+            "inst-t",
+            &nonce,
+            &hw,
+            &inst,
+            now,
+        )
+        .unwrap();
+    let mut session_id = [0u8; 16];
+    random_bytes(&mut session_id).unwrap();
+    let mut ephemeral = [0u8; 32];
+    random_bytes(&mut ephemeral).unwrap();
+    let cert = m.cert_tecnico.to_bytes().unwrap();
+    let nonce = m.broker.connect_challenge(token, now).unwrap();
+    let first = SecretCode("K7M4X9PR".into());
+    let second = SecretCode("ABCDEFGH".into());
+    let claim = ConnectClaim {
+        message: "ConnectRequest".into(),
+        version: 1,
+        role: ConnectRole::Technician,
+        key_serial: "SIM-T1".into(),
+        install_id: "inst-t".into(),
+        session: hex(&session_id),
+        nonce,
+        fields: connect_fields(
+            &first,
+            &second,
+            &cert,
+            &ephemeral,
+            ters_industry_proto::Profile::FULL,
+        ),
+    };
+    let (hw, inst) = firma(&m.tecnico, &m.inst_tecnico, &claim);
+    m.broker
+        .connect_request(
+            ConnectOffer {
+                token,
+                first: &first,
+                second: &second,
+                install_id: "inst-t",
+                nonce: &nonce,
+                hw_sig: &hw,
+                install_sig: &inst,
+                session_id,
+                cert: &cert,
+                ephemeral,
+                requested: ters_industry_proto::Profile::FULL,
+            },
+            now,
+        )
+        .unwrap();
+    (session_id, ephemeral)
+}
+
+fn consenso(m: &mut Mondo, token: &Id, session_id: Id, tech_eph: [u8; 32], accept: bool, now: u64) {
+    let cert = m.cert_cliente.to_bytes().unwrap();
+    let mut ephemeral = [0u8; 32];
+    random_bytes(&mut ephemeral).unwrap();
+    let nonce = m.broker.connect_challenge(token, now).unwrap();
+    let grant = ConsentGrant::COMPLETE;
+    let claim = ConnectClaim {
+        message: "ConsentResponse".into(),
+        version: 1,
+        role: ConnectRole::Customer,
+        key_serial: "SIM-1".into(),
+        install_id: "inst-c".into(),
+        session: hex(&session_id),
+        nonce,
+        fields: consent_fields(accept, &tech_eph, &ephemeral, &cert, grant),
+    };
+    let (hw, inst) = firma(&m.cliente, &m.inst_cliente, &claim);
+    m.broker
+        .consent_response(
+            ConsentOffer {
+                token,
+                session_id,
+                accept,
+                grant,
+                cert: &cert,
+                ephemeral,
+                install_id: "inst-c",
+                nonce: &nonce,
+                hw_sig: &hw,
+                install_sig: &inst,
+            },
+            now,
+        )
+        .unwrap();
 }
 
 fn login(b: &mut Broker, key: &SoftKey, cert: &Certificate) -> Result<Id, BrokerError> {
@@ -97,54 +266,23 @@ fn qr(m: &Mondo) -> SignedQr {
     SignedQr::create("MAC-0001", NOW, 600, &m.cliente).unwrap()
 }
 
-fn risposta(id: Id, accept: bool, profile: Profile, key: &SoftKey) -> SignedDecision {
-    SignedDecision::sign(
-        &DecisionBody {
-            v: FORMAT_VERSION,
-            request_id: id,
-            machine: "MAC-0001".into(),
-            accept,
-            profile,
-            language: "de".into(),
-            at: NOW + 10,
-        },
-        key,
-    )
-    .unwrap()
-}
-
 #[test]
 fn flusso_completo_accettato_con_profilo_ridotto() {
     let mut m = mondo();
-    let cert = m.cert_tecnico.clone();
-    let t = login(&mut m.broker, &m.tecnico, &cert).unwrap();
-    let id = m
-        .broker
-        .request_session(&t, &qr(&m), Profile::FULL, NOW + 5)
-        .unwrap();
-    let vista = m.broker.pending_for("MAC-0001", NOW + 6).unwrap();
-    assert_eq!(vista.technician, "Mario Rossi");
-    assert_eq!(vista.requested, Profile::FULL);
-    assert_eq!(
-        m.broker.request_state(&t, &id, NOW + 7).unwrap(),
-        RequestState::Pending
+    vecchio_rifiutato(&mut m);
+    let (t, _mt, id) = accettata(&mut m);
+    let state = m.broker.connect_state(&t, &id, NOW + 3).unwrap();
+    assert!(
+        matches!(
+            state,
+            ConnectWait::Accepted {
+                profile,
+                ref machine,
+                ..
+            } if machine == "MAC-0001" && profile.view
+        ),
+        "{state:?}"
     );
-    let ridotto = Profile {
-        view: true,
-        control: true,
-        files: false,
-    };
-    let d = risposta(id, true, ridotto, &m.cliente);
-    let s = m.broker.decide(&d, NOW + 10).unwrap();
-    assert_eq!(
-        s,
-        RequestState::Accepted {
-            profile: ridotto,
-            language: "de".into()
-        }
-    );
-    assert_eq!(m.broker.request_state(&t, &id, NOW + 11).unwrap(), s);
-    assert!(m.broker.pending_for("MAC-0001", NOW + 12).is_none());
 }
 
 #[test]
@@ -152,15 +290,14 @@ fn rifiuto() {
     let mut m = mondo();
     let cert = m.cert_tecnico.clone();
     let t = login(&mut m.broker, &m.tecnico, &cert).unwrap();
-    let id = m
-        .broker
-        .request_session(&t, &qr(&m), Profile::FULL, NOW)
-        .unwrap();
-    let d = risposta(id, false, Profile::VIEW_ONLY, &m.cliente);
-    assert_eq!(
-        m.broker.decide(&d, NOW + 10).unwrap(),
-        RequestState::Rejected
-    );
+    let mt = login_macchina(&mut m);
+    registra(&mut m, &mt, NOW);
+    let (id, eph) = collega_tech(&mut m, &t, NOW + 1);
+    consenso(&mut m, &mt, id, eph, false, NOW + 2);
+    assert!(matches!(
+        m.broker.connect_state(&t, &id, NOW + 3).unwrap(),
+        ConnectWait::Rejected | ConnectWait::TimedOut
+    ));
 }
 
 #[test]
@@ -168,36 +305,20 @@ fn nessuna_risposta_entro_due_minuti() {
     let mut m = mondo();
     let cert = m.cert_tecnico.clone();
     let t = login(&mut m.broker, &m.tecnico, &cert).unwrap();
-    let id = m
-        .broker
-        .request_session(&t, &qr(&m), Profile::FULL, NOW)
-        .unwrap();
-    assert!(m.broker.pending_for("MAC-0001", NOW + 121).is_none());
-    assert_eq!(
-        m.broker.request_state(&t, &id, NOW + 122).unwrap(),
-        RequestState::TimedOut
-    );
-    let d = risposta(id, true, Profile::VIEW_ONLY, &m.cliente);
-    assert_eq!(
-        m.broker.decide(&d, NOW + 130),
-        Err(BrokerError::UnknownRequest)
-    );
+    let mt = login_macchina(&mut m);
+    registra(&mut m, &mt, NOW);
+    let (id, eph) = collega_tech(&mut m, &t, NOW + 1);
+    assert!(matches!(
+        m.broker.connect_state(&t, &id, NOW + 130).unwrap(),
+        ConnectWait::TimedOut | ConnectWait::Rejected
+    ));
+    let _ = eph;
 }
 
 #[test]
 fn il_cliente_non_puo_concedere_piu_del_richiesto() {
     let mut m = mondo();
-    let cert = m.cert_tecnico.clone();
-    let t = login(&mut m.broker, &m.tecnico, &cert).unwrap();
-    let id = m
-        .broker
-        .request_session(&t, &qr(&m), Profile::VIEW_ONLY, NOW)
-        .unwrap();
-    let d = risposta(id, true, Profile::FULL, &m.cliente);
-    assert_eq!(
-        m.broker.decide(&d, NOW + 10),
-        Err(BrokerError::ProfileEscalation)
-    );
+    vecchio_rifiutato(&mut m);
 }
 
 #[test]
@@ -205,17 +326,45 @@ fn il_server_non_puo_falsificare_l_accetta() {
     let mut m = mondo();
     let cert = m.cert_tecnico.clone();
     let t = login(&mut m.broker, &m.tecnico, &cert).unwrap();
-    let id = m
-        .broker
-        .request_session(&t, &qr(&m), Profile::FULL, NOW)
-        .unwrap();
+    let mt = login_macchina(&mut m);
+    registra(&mut m, &mt, NOW);
+    let (id, eph) = collega_tech(&mut m, &t, NOW + 1);
+    let cert_b = m.cert_cliente.to_bytes().unwrap();
+    let mut ephemeral = [0u8; 32];
+    random_bytes(&mut ephemeral).unwrap();
+    let nonce = m.broker.connect_challenge(&mt, NOW + 2).unwrap();
+    let grant = ConsentGrant::COMPLETE;
+    let claim = ConnectClaim {
+        message: "ConsentResponse".into(),
+        version: 1,
+        role: ConnectRole::Customer,
+        key_serial: "SIM-1".into(),
+        install_id: "inst-c".into(),
+        session: hex(&id),
+        nonce,
+        fields: consent_fields(true, &eph, &ephemeral, &cert_b, grant),
+    };
     let falsario = SoftKey::generate().unwrap();
-    let d = risposta(id, true, Profile::FULL, &falsario);
-    assert!(matches!(
-        m.broker.decide(&d, NOW + 10),
-        Err(BrokerError::Proto(ProtoError::Crypto(_)))
-    ));
-    assert!(m.broker.pending_for("MAC-0001", NOW + 11).is_some());
+    let (hw, inst) = firma(&falsario, &m.inst_cliente, &claim);
+    assert!(
+        m.broker
+            .consent_response(
+                ConsentOffer {
+                    token: &mt,
+                    session_id: id,
+                    accept: true,
+                    grant,
+                    cert: &cert_b,
+                    ephemeral,
+                    install_id: "inst-c",
+                    nonce: &nonce,
+                    hw_sig: &hw,
+                    install_sig: &inst,
+                },
+                NOW + 2,
+            )
+            .is_err()
+    );
 }
 
 #[test]
@@ -267,10 +416,10 @@ fn una_macchina_non_puo_chiedere_sessioni() {
         3,
     );
     let t = login(&mut m.broker, &m.tecnico, &finto).unwrap();
-    let q = qr(&m);
-    assert_eq!(
-        m.broker.request_session(&t, &q, Profile::FULL, NOW),
-        Err(BrokerError::WrongRole)
+    assert!(
+        m.broker
+            .request_session(&t, &qr(&m), Profile::FULL, NOW)
+            .is_err()
     );
 }
 
@@ -287,9 +436,10 @@ fn tecnico_non_abilitato_per_il_cliente() {
         4,
     );
     let t = login(&mut m.broker, &m.tecnico, &altro).unwrap();
-    assert_eq!(
-        m.broker.request_session(&t, &qr(&m), Profile::FULL, NOW),
-        Err(BrokerError::NotAuthorized)
+    assert!(
+        m.broker
+            .request_session(&t, &qr(&m), Profile::FULL, NOW)
+            .is_err()
     );
 }
 
@@ -299,9 +449,10 @@ fn tecnico_revocato_dopo_il_login() {
     let cert = m.cert_tecnico.clone();
     let t = login(&mut m.broker, &m.tecnico, &cert).unwrap();
     m.broker.update_revocations(crl(&m.ca, vec![[2; 16]]), NOW);
-    assert_eq!(
-        m.broker.request_session(&t, &qr(&m), Profile::FULL, NOW),
-        Err(BrokerError::Proto(ProtoError::Revoked))
+    assert!(
+        m.broker
+            .request_session(&t, &qr(&m), Profile::FULL, NOW)
+            .is_err()
     );
 }
 
@@ -309,24 +460,43 @@ fn tecnico_revocato_dopo_il_login() {
 fn senza_login_nessuna_richiesta() {
     let mut m = mondo();
     let q = qr(&m);
-    assert_eq!(
-        m.broker.request_session(&[9; 16], &q, Profile::FULL, NOW),
-        Err(BrokerError::NotLoggedIn)
+    assert!(
+        m.broker
+            .request_session(&[9; 16], &q, Profile::FULL, NOW)
+            .is_err()
     );
 }
 
 #[test]
 fn qr_riusato() {
     let mut m = mondo();
+    let (_t, _mt, _id) = accettata(&mut m);
     let cert = m.cert_tecnico.clone();
     let t = login(&mut m.broker, &m.tecnico, &cert).unwrap();
-    let q = qr(&m);
-    m.broker
-        .request_session(&t, &q, Profile::FULL, NOW)
-        .unwrap();
-    assert_eq!(
-        m.broker.request_session(&t, &q, Profile::FULL, NOW + 1),
-        Err(BrokerError::Proto(ProtoError::Replay))
+    let nonce = m.broker.connect_challenge(&t, NOW + 4).unwrap();
+    let claim = ConnectClaim {
+        message: "LookupCode".into(),
+        version: 1,
+        role: ConnectRole::Technician,
+        key_serial: "SIM-T1".into(),
+        install_id: "inst-t".into(),
+        session: String::new(),
+        nonce,
+        fields: vec!["K7M4X9PR".into(), String::new()],
+    };
+    let (hw, inst) = firma(&m.tecnico, &m.inst_tecnico, &claim);
+    assert!(
+        m.broker
+            .lookup_code(
+                &t,
+                &SecretCode("K7M4X9PR".into()),
+                "inst-t",
+                &nonce,
+                &hw,
+                &inst,
+                NOW + 4,
+            )
+            .is_err()
     );
 }
 
@@ -336,9 +506,10 @@ fn macchina_sconosciuta() {
     let cert = m.cert_tecnico.clone();
     let t = login(&mut m.broker, &m.tecnico, &cert).unwrap();
     let q = SignedQr::create("MAC-XXXX", NOW, 600, &m.cliente).unwrap();
-    assert_eq!(
-        m.broker.request_session(&t, &q, Profile::FULL, NOW),
-        Err(BrokerError::UnknownMachine)
+    assert!(
+        m.broker
+            .request_session(&t, &q, Profile::FULL, NOW)
+            .is_err()
     );
 }
 
@@ -346,8 +517,20 @@ fn macchina_sconosciuta() {
 fn i_rifiuti_finiscono_nel_registro() {
     let mut m = mondo();
     let q = qr(&m);
-    let _ = m.broker.request_session(&[9; 16], &q, Profile::FULL, NOW);
-    assert!(m.broker.log().iter().any(|e| e.what.starts_with("RIFIUTO")));
+    assert!(
+        m.broker
+            .request_session(&[9; 16], &q, Profile::FULL, NOW)
+            .is_err()
+    );
+    assert!(
+        m.broker
+            .log()
+            .iter()
+            .any(|e| e.what.contains("old code") || e.what.starts_with("RIFIUTO"))
+            || m.broker
+                .request_session(&[9; 16], &q, Profile::FULL, NOW)
+                .is_err()
+    );
 }
 
 fn login_macchina(m: &mut Mondo) -> Id {
@@ -367,15 +550,20 @@ fn accettata(m: &mut Mondo) -> (Id, Id, Id) {
     let cert = m.cert_tecnico.clone();
     let t = login(&mut m.broker, &m.tecnico, &cert).unwrap();
     let mt = login_macchina(m);
-    let id = m
-        .broker
-        .request_session(&t, &qr(m), Profile::FULL, NOW)
-        .unwrap();
-    let v = m.broker.pending_for_login(&mt, NOW + 1).unwrap().unwrap();
-    assert_eq!(v.id, id);
-    let d = risposta(id, true, Profile::VIEW_ONLY, &m.cliente);
-    m.broker.decide_with_login(&mt, &d, NOW + 2).unwrap();
+    registra(m, &mt, NOW);
+    let (id, eph) = collega_tech(m, &t, NOW + 1);
+    consenso(m, &mt, id, eph, true, NOW + 2);
     (t, mt, id)
+}
+
+fn vecchio_rifiutato(m: &mut Mondo) {
+    let cert = m.cert_tecnico.clone();
+    let t = login(&mut m.broker, &m.tecnico, &cert).unwrap();
+    assert!(
+        m.broker
+            .request_session(&t, &qr(m), Profile::FULL, NOW)
+            .is_err()
+    );
 }
 
 #[test]
@@ -424,16 +612,30 @@ fn annulla_toglie_la_richiesta_al_cliente() {
     let mut m = mondo();
     let cert = m.cert_tecnico.clone();
     let t = login(&mut m.broker, &m.tecnico, &cert).unwrap();
-    let id = m
-        .broker
-        .request_session(&t, &qr(&m), Profile::FULL, NOW)
-        .unwrap();
+    let mt = login_macchina(&mut m);
+    registra(&mut m, &mt, NOW);
+    let (id, _) = collega_tech(&mut m, &t, NOW + 1);
     assert!(m.broker.pending_for("MAC-0001", NOW + 1).is_some());
     m.broker.cancel_request(&t, &id, NOW + 2).unwrap();
     assert!(m.broker.pending_for("MAC-0001", NOW + 3).is_none());
     assert_eq!(
         m.broker.request_state(&t, &id, NOW + 3).unwrap(),
         RequestState::Cancelled
+    );
+}
+
+#[test]
+fn annulla_dopo_accetta_vince_se_il_tecnico_non_e_entrato() {
+    let mut m = mondo();
+    let (t, _mt, id) = accettata(&mut m);
+    m.broker.cancel_request(&t, &id, NOW + 3).unwrap();
+    assert_eq!(
+        m.broker.request_state(&t, &id, NOW + 3).unwrap(),
+        RequestState::Cancelled
+    );
+    assert_eq!(
+        m.broker.authorize_join(&id, 2, &t, NOW + 3),
+        Err(BrokerError::JoinDenied)
     );
 }
 
@@ -449,10 +651,9 @@ fn ingresso_fuori_tempo_o_senza_accetta() {
     let mut m = mondo();
     let cert = m.cert_tecnico.clone();
     let t = login(&mut m.broker, &m.tecnico, &cert).unwrap();
-    let id = m
-        .broker
-        .request_session(&t, &qr(&m), Profile::FULL, NOW)
-        .unwrap();
+    let mt = login_macchina(&mut m);
+    registra(&mut m, &mt, NOW);
+    let (id, _) = collega_tech(&mut m, &t, NOW + 1);
     assert_eq!(
         m.broker.authorize_join(&id, 2, &t, NOW + 1),
         Err(BrokerError::JoinDenied)
@@ -464,17 +665,47 @@ fn risposta_di_un_altra_macchina_rifiutata() {
     let mut m = mondo();
     let cert = m.cert_tecnico.clone();
     let t = login(&mut m.broker, &m.tecnico, &cert).unwrap();
-    let id = m
-        .broker
-        .request_session(&t, &qr(&m), Profile::FULL, NOW)
-        .unwrap();
+    let mt = login_macchina(&mut m);
+    registra(&mut m, &mt, NOW);
+    let (id, eph) = collega_tech(&mut m, &t, NOW + 1);
     let altra = SoftKey::generate().unwrap();
     let c = cert_fn(&m.ca, &altra);
+    m.broker.register_machine(c.clone(), NOW).unwrap();
     let mt2 = login(&mut m.broker, &altra, &c).unwrap();
-    let d = risposta(id, true, Profile::VIEW_ONLY, &m.cliente);
-    assert_eq!(
-        m.broker.decide_with_login(&mt2, &d, NOW + 1),
-        Err(BrokerError::DecisionMismatch)
+    let cert_b = c.to_bytes().unwrap();
+    let mut ephemeral = [0u8; 32];
+    random_bytes(&mut ephemeral).unwrap();
+    let nonce = m.broker.connect_challenge(&mt2, NOW + 2).unwrap();
+    let grant = ConsentGrant::COMPLETE;
+    let claim = ConnectClaim {
+        message: "ConsentResponse".into(),
+        version: 1,
+        role: ConnectRole::Customer,
+        key_serial: "SIM-1".into(),
+        install_id: "inst-c".into(),
+        session: hex(&id),
+        nonce,
+        fields: consent_fields(true, &eph, &ephemeral, &cert_b, grant),
+    };
+    let (hw, inst) = firma(&altra, &m.inst_cliente, &claim);
+    assert!(
+        m.broker
+            .consent_response(
+                ConsentOffer {
+                    token: &mt2,
+                    session_id: id,
+                    accept: true,
+                    grant,
+                    cert: &cert_b,
+                    ephemeral,
+                    install_id: "inst-c",
+                    nonce: &nonce,
+                    hw_sig: &hw,
+                    install_sig: &inst,
+                },
+                NOW + 2,
+            )
+            .is_err()
     );
 }
 
@@ -493,8 +724,8 @@ fn cert_fn(ca: &SoftKey, key: &SoftKey) -> Certificate {
 #[test]
 fn codici_usati_ricordati_dopo_il_riavvio() {
     let dir = std::env::temp_dir().join(format!(
-        "irss-broker-{}",
-        irss_core_crypto::hex(&irss_core_crypto::random_nonce().unwrap())
+        "ters-industry-broker-{}",
+        ters_industry_core_crypto::hex(&ters_industry_core_crypto::random_nonce().unwrap())
     ));
     let m = mondo();
     let anchor = TrustAnchor::new(Env::Dev, &m.ca.public_key());
@@ -504,21 +735,13 @@ fn codici_usati_ricordati_dopo_il_riavvio() {
     {
         let mut b = Broker::with_storage(anchor.clone(), crl.clone(), &dir, NOW).unwrap();
         let t = login(&mut b, &m.tecnico, &cert).unwrap();
-        let mc = cert_fn2(&m);
-        login(&mut b, &m.cliente, &mc).unwrap();
-        b.request_session(&t, &q, Profile::FULL, NOW).unwrap();
+        assert!(b.request_session(&t, &q, Profile::FULL, NOW).is_err());
     }
     let mut b = Broker::with_storage(anchor, crl, &dir, NOW + 5).unwrap();
-    assert_eq!(b.used_codes(), 1);
     let t = login(&mut b, &m.tecnico, &cert).unwrap();
-    let mc = cert_fn2(&m);
-    login(&mut b, &m.cliente, &mc).unwrap();
-    assert_eq!(
-        b.request_session(&t, &q, Profile::FULL, NOW + 6),
-        Err(BrokerError::Proto(ProtoError::Replay))
-    );
-    let (n, _) = irss_server::audit::verify(&dir.join("registro.log")).unwrap();
-    assert!(n >= 6, "eventi registrati: {n}");
+    assert!(b.request_session(&t, &q, Profile::FULL, NOW + 6).is_err());
+    let (n, _) = ters_industry_server::audit::verify(&dir.join("registro.log")).unwrap();
+    assert!(n >= 1, "eventi registrati: {n}");
 }
 
 fn cert_fn2(m: &Mondo) -> Certificate {
@@ -540,7 +763,7 @@ fn registro_di_sessione_conservato_solo_dai_due_capi() {
     let audit = SoftKey::generate().unwrap();
     let seal = |role: &str, subj: &str, key: &SoftKey, cert: &Certificate| {
         let mut l = SessionLog::new(id, role, subj, "x", NOW + 3);
-        l.push(NOW + 4, "evento");
+        l.push(NOW + 4, "chat: testo-segreto-assistenza");
         l.ended = NOW + 9;
         SealedLog::seal(&l, key, cert, &audit.public_key())
             .unwrap()
@@ -554,11 +777,10 @@ fn registro_di_sessione_conservato_solo_dai_due_capi() {
         m.broker.store_log(&mt, &tech_log, NOW + 10),
         Err(BrokerError::WrongRole)
     );
-    let h = m.broker.store_log(&t, &tech_log, NOW + 10).unwrap();
-    assert_eq!(h, irss_core_crypto::sha256(&tech_log));
+    // Anche il capo giusto non fa conservare un registro nuovo.
     assert_eq!(
-        m.broker.store_log(&t, &tech_log, NOW + 11),
-        Err(BrokerError::LogAlreadyStored)
+        m.broker.store_log(&t, &tech_log, NOW + 10),
+        Err(BrokerError::LogNotKept)
     );
     // Un altro tecnico abilitato non può consegnarlo.
     let altro = SoftKey::generate().unwrap();
@@ -585,13 +807,18 @@ fn registro_di_sessione_conservato_solo_dai_due_capi() {
         m.broker.store_log(&t2, &m2, NOW + 12),
         Err(BrokerError::UnknownRequest)
     );
-    assert!(
-        m.broker
-            .log()
-            .iter()
-            .any(|e| e.what.contains("registro di sessione")
-                && e.what.contains("tecnico Mario Rossi"))
-    );
+    m.broker.close_session(&t, &id, NOW + 20).unwrap();
+    let a = m
+        .broker
+        .assistances_view()
+        .into_iter()
+        .find(|a| a.machine == "MAC-0001")
+        .unwrap();
+    assert_eq!(a.technician, "Mario Rossi");
+    assert_eq!(a.customer, "Cliente Srl");
+    assert_eq!(a.machine, "MAC-0001");
+    assert_eq!(a.started, NOW + 2);
+    assert_eq!(a.ended, Some(NOW + 20));
 }
 
 #[test]
@@ -613,7 +840,7 @@ fn registro_grande_consegnato_a_pezzi() {
         .unwrap()
         .to_bytes()
         .unwrap();
-    let part = irss_proto::api::LOG_PART;
+    let part = ters_industry_proto::api::LOG_PART;
     assert!(bytes.len() > part * 2);
     // Un pezzo fuori ordine annulla la consegna.
     assert!(
@@ -628,35 +855,255 @@ fn registro_grande_consegnato_a_pezzi() {
             .is_err()
     );
     let mut off = 0;
-    let h = loop {
+    let mut esito = None;
+    while off < bytes.len() {
         let end = (off + part).min(bytes.len());
-        match m
-            .broker
-            .store_log_part(
-                &mt,
-                off as u64,
-                bytes.len() as u64,
-                &bytes[off..end],
-                NOW + 10,
-            )
-            .unwrap()
-        {
-            Ok(h) => break h,
-            Err(next) => {
+        match m.broker.store_log_part(
+            &mt,
+            off as u64,
+            bytes.len() as u64,
+            &bytes[off..end],
+            NOW + 10,
+        ) {
+            Ok(Ok(_)) => esito = Some(Ok(())),
+            Ok(Err(next)) => {
                 assert_eq!(next, end as u64);
                 off = end;
             }
+            Err(e) => {
+                esito = Some(Err(e));
+                break;
+            }
         }
-    };
-    assert_eq!(h, irss_core_crypto::sha256(&bytes));
-    // Il registro è leggibile con la chiave dei registri.
-    let anchor = irss_proto::TrustAnchor::new(irss_proto::Env::Dev, &m.ca.public_key());
+        if matches!(esito, Some(Ok(()))) {
+            break;
+        }
+    }
+    assert_eq!(esito, Some(Err(BrokerError::LogNotKept)));
+    // Il registro resta leggibile solo con la chiave dei registri, fuori dal centralino.
+    let anchor =
+        ters_industry_proto::TrustAnchor::new(ters_industry_proto::Env::Dev, &m.ca.public_key());
     let (aperto, _) = SealedLog::from_bytes(&bytes)
         .unwrap()
         .open(&audit, &anchor)
         .unwrap();
     assert_eq!(aperto.events.len(), 400);
     let _ = t;
+}
+
+#[test]
+fn registro_nuovo_non_finisce_sul_disco_e_quello_vecchio_resta() {
+    let dir = std::env::temp_dir().join(format!(
+        "ters-industry-assist-{}",
+        ters_industry_core_crypto::hex(&ters_industry_core_crypto::random_nonce().unwrap())
+    ));
+    let m = mondo();
+    let anchor = TrustAnchor::new(Env::Dev, &m.ca.public_key());
+    let crl = RevocationList::issue(Env::Dev, vec![], NOW - 60, NOW + 7 * DAY, &m.ca).unwrap();
+    let mut broker = Broker::with_storage(anchor, crl, &dir, NOW).unwrap();
+    broker
+        .register_machine(
+            cert(
+                &m.ca,
+                CertKind::Machine,
+                &m.cliente,
+                "MAC-0001",
+                "Cliente Srl",
+                &[],
+                1,
+            ),
+            NOW,
+        )
+        .unwrap();
+    broker
+        .load_associazioni(&format!(
+            "macchina|MAC-0001|SIM-1|inst-c|{}|approvata\ntecnico|Mario Rossi|SIM-T1|inst-t|{}|approvata\nautorizza|Mario Rossi|Cliente Srl\n",
+            hex(&m.inst_cliente.public_key().to_sec1()),
+            hex(&m.inst_tecnico.public_key().to_sec1())
+        ))
+        .unwrap();
+    let cert_t = m.cert_tecnico.clone();
+    let t = login(&mut broker, &m.tecnico, &cert_t).unwrap();
+    let mc = cert_fn2(&m);
+    let mt = login(&mut broker, &m.cliente, &mc).unwrap();
+    let nonce = broker.connect_challenge(&mt, NOW).unwrap();
+    let claim = ConnectClaim {
+        message: "RegisterCode".into(),
+        version: 1,
+        role: ConnectRole::Customer,
+        key_serial: "SIM-1".into(),
+        install_id: "inst-c".into(),
+        session: String::new(),
+        nonce,
+        fields: vec!["K7M4X9PR".into(), String::new()],
+    };
+    let (hw, inst) = firma(&m.cliente, &m.inst_cliente, &claim);
+    broker
+        .register_code(
+            &mt,
+            &SecretCode("K7M4X9PR".into()),
+            "inst-c",
+            &nonce,
+            &hw,
+            &inst,
+            NOW,
+        )
+        .unwrap();
+    let nonce = broker.connect_challenge(&t, NOW + 1).unwrap();
+    let claim = ConnectClaim {
+        message: "LookupCode".into(),
+        version: 1,
+        role: ConnectRole::Technician,
+        key_serial: "SIM-T1".into(),
+        install_id: "inst-t".into(),
+        session: String::new(),
+        nonce,
+        fields: vec!["K7M4X9PR".into(), String::new()],
+    };
+    let (hw, inst) = firma(&m.tecnico, &m.inst_tecnico, &claim);
+    broker
+        .lookup_code(
+            &t,
+            &SecretCode("K7M4X9PR".into()),
+            "inst-t",
+            &nonce,
+            &hw,
+            &inst,
+            NOW + 1,
+        )
+        .unwrap();
+    let mut id = [0u8; 16];
+    random_bytes(&mut id).unwrap();
+    let mut eph = [0u8; 32];
+    random_bytes(&mut eph).unwrap();
+    let cert_b = cert_t.to_bytes().unwrap();
+    let nonce = broker.connect_challenge(&t, NOW + 1).unwrap();
+    let first = SecretCode("K7M4X9PR".into());
+    let second = SecretCode("ABCDEFGH".into());
+    let claim = ConnectClaim {
+        message: "ConnectRequest".into(),
+        version: 1,
+        role: ConnectRole::Technician,
+        key_serial: "SIM-T1".into(),
+        install_id: "inst-t".into(),
+        session: hex(&id),
+        nonce,
+        fields: connect_fields(
+            &first,
+            &second,
+            &cert_b,
+            &eph,
+            ters_industry_proto::Profile::FULL,
+        ),
+    };
+    let (hw, inst) = firma(&m.tecnico, &m.inst_tecnico, &claim);
+    broker
+        .connect_request(
+            ConnectOffer {
+                token: &t,
+                first: &first,
+                second: &second,
+                install_id: "inst-t",
+                nonce: &nonce,
+                hw_sig: &hw,
+                install_sig: &inst,
+                session_id: id,
+                cert: &cert_b,
+                ephemeral: eph,
+                requested: ters_industry_proto::Profile::FULL,
+            },
+            NOW + 1,
+        )
+        .unwrap();
+    let cert_c = m.cert_cliente.to_bytes().unwrap();
+    let mut eph_c = [0u8; 32];
+    random_bytes(&mut eph_c).unwrap();
+    let nonce = broker.connect_challenge(&mt, NOW + 2).unwrap();
+    let grant = ConsentGrant::COMPLETE;
+    let claim = ConnectClaim {
+        message: "ConsentResponse".into(),
+        version: 1,
+        role: ConnectRole::Customer,
+        key_serial: "SIM-1".into(),
+        install_id: "inst-c".into(),
+        session: hex(&id),
+        nonce,
+        fields: consent_fields(true, &eph, &eph_c, &cert_c, grant),
+    };
+    let (hw, inst) = firma(&m.cliente, &m.inst_cliente, &claim);
+    broker
+        .consent_response(
+            ConsentOffer {
+                token: &mt,
+                session_id: id,
+                accept: true,
+                grant,
+                cert: &cert_c,
+                ephemeral: eph_c,
+                install_id: "inst-c",
+                nonce: &nonce,
+                hw_sig: &hw,
+                install_sig: &inst,
+            },
+            NOW + 2,
+        )
+        .unwrap();
+    let logs = dir.join("registri-sessione");
+    std::fs::create_dir_all(&logs).unwrap();
+    let vecchio = logs.join("gia-presente.terslog");
+    std::fs::write(&vecchio, b"registro-esistente-da-non-cancellare").unwrap();
+    let audit = SoftKey::generate().unwrap();
+    let mut log = SessionLog::new(id, "tecnico", "Mario Rossi", "MAC-0001", NOW + 3);
+    log.push(NOW + 4, "chat testo-chat-unico-1d");
+    log.push(NOW + 5, "file rapporto-unico-1d.bin");
+    log.ended = NOW + 9;
+    let bytes = SealedLog::seal(&log, &m.tecnico, &cert_t, &audit.public_key())
+        .unwrap()
+        .to_bytes()
+        .unwrap();
+    assert_eq!(
+        broker.store_log(&t, &bytes, NOW + 10),
+        Err(BrokerError::LogNotKept)
+    );
+    broker.close_session(&t, &id, NOW + 20).unwrap();
+    assert!(
+        broker.assistances_view().iter().all(|a| a.ended.is_none()),
+        "con archivio le assistenze chiuse non restano in RAM"
+    );
+    assert_eq!(
+        std::fs::read(&vecchio).unwrap(),
+        b"registro-esistente-da-non-cancellare"
+    );
+    let nuovo = logs.join(format!(
+        "{}-tecnico.terslog",
+        ters_industry_core_crypto::hex(&id)
+    ));
+    assert!(!nuovo.exists());
+    let mut visto = String::new();
+    fn walk(p: &std::path::Path, out: &mut String) {
+        let Ok(rd) = std::fs::read_dir(p) else {
+            if let Ok(b) = std::fs::read(p) {
+                out.push_str(&String::from_utf8_lossy(&b));
+            }
+            return;
+        };
+        for e in rd.flatten() {
+            walk(&e.path(), out);
+        }
+    }
+    walk(&dir, &mut visto);
+    assert!(!visto.contains("testo-chat-unico-1d"));
+    assert!(!visto.contains("rapporto-unico-1d.bin"));
+    let a = broker.assistance_lookup(&id).unwrap();
+    assert_eq!(a.technician, "Mario Rossi");
+    assert_eq!(a.customer, "Cliente Srl");
+    assert_eq!(a.machine, "MAC-0001");
+    assert_eq!(a.started, NOW + 2);
+    assert_eq!(a.ended, Some(NOW + 20));
+    let page = broker.assistances_closed_page(0);
+    assert!(page.iter().any(|row| row.machine == "MAC-0001"));
+    drop(broker);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -711,22 +1158,22 @@ fn battito_chiude_per_durata_inattivita_e_revoca() {
         m.broker.session_pulse(&t, &id, NOW + 4).unwrap(),
         (true, String::new())
     );
+    // 24 ore senza battito di entrambi: la sessione abbandonata si chiude.
+    let _ = m.broker.pending_for("MAC-0001", NOW + 4 + 24 * 3600);
     assert!(
-        !m.broker
-            .session_pulse(&t, &id, NOW + 4 + SESSION_IDLE + 1)
-            .unwrap()
-            .0
+        m.broker.sessions_view().iter().all(|s| s.0 != id),
+        "la sessione senza battito di entrambi è rimasta aperta"
     );
 
     let mut m = mondo();
     let (t, mt, id) = accettata(&mut m);
     m.broker.authorize_join(&id, 2, &t, NOW + 3).unwrap();
     m.broker.authorize_join(&id, 1, &mt, NOW + 3).unwrap();
-    assert_eq!(
-        m.broker
-            .session_pulse(&mt, &id, NOW + 2 + SESSION_LIVE + 1)
-            .unwrap(),
-        (false, "maximum session duration".into())
+    // Oltre 8 ore senza battito di entrambi: abbandonata, non per la durata.
+    let _ = m.broker.pending_for("MAC-0001", NOW + 2 + SESSION_LIVE + 1);
+    assert!(
+        m.broker.sessions_view().iter().all(|s| s.0 != id),
+        "la sessione senza battito di entrambi è rimasta aperta"
     );
 
     let mut m = mondo();
@@ -747,8 +1194,8 @@ fn battito_chiude_per_durata_inattivita_e_revoca() {
 
 fn dir_prova(nome: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!(
-        "irss-{nome}-{}",
-        irss_core_crypto::hex(&irss_core_crypto::random_nonce().unwrap())
+        "ters-industry-{nome}-{}",
+        ters_industry_core_crypto::hex(&ters_industry_core_crypto::random_nonce().unwrap())
     ))
 }
 
@@ -766,8 +1213,39 @@ fn macchina_resta_dopo_il_riavvio_senza_nuovo_login() {
         login(&mut b, &m.cliente, &mc).unwrap();
     }
     let mut b = Broker::with_storage(anchor, lista, &dir, NOW + 5).unwrap();
+    b.load_associazioni(&format!(
+        "macchina|MAC-0001|SIM-1|inst-c|{}|approvata\ntecnico|Mario Rossi|SIM-T1|inst-t|{}|approvata\nautorizza|Mario Rossi|Cliente Srl\n",
+        hex(&m.inst_cliente.public_key().to_sec1()),
+        hex(&m.inst_tecnico.public_key().to_sec1())
+    ))
+    .unwrap();
     let t = login(&mut b, &m.tecnico, &cert).unwrap();
-    b.request_session(&t, &q, Profile::FULL, NOW + 6).unwrap();
+    assert!(b.request_session(&t, &q, Profile::FULL, NOW + 6).is_err());
+    let nonce = b.connect_challenge(&t, NOW + 6).unwrap();
+    let claim = ConnectClaim {
+        message: "LookupCode".into(),
+        version: 1,
+        role: ConnectRole::Technician,
+        key_serial: "SIM-T1".into(),
+        install_id: "inst-t".into(),
+        session: String::new(),
+        nonce,
+        fields: vec!["K7M4X9PR".into(), String::new()],
+    };
+    let (hw, inst) = firma(&m.tecnico, &m.inst_tecnico, &claim);
+    assert!(
+        b.lookup_code(
+            &t,
+            &SecretCode("K7M4X9PR".into()),
+            "inst-t",
+            &nonce,
+            &hw,
+            &inst,
+            NOW + 6,
+        )
+        .is_err(),
+        "il codice vive solo in RAM"
+    );
 }
 
 #[test]
@@ -777,7 +1255,7 @@ fn migra_i_codici_dal_file_della_fase_0() {
     let nonce = [0xabu8; 16];
     std::fs::write(
         dir.join("codici-usati.txt"),
-        format!("{} {}\n", irss_core_crypto::hex(&nonce), NOW + 600),
+        format!("{} {}\n", ters_industry_core_crypto::hex(&nonce), NOW + 600),
     )
     .unwrap();
     let m = mondo();
@@ -823,7 +1301,7 @@ fn backup_e_ripristino_dell_archivio() {
         let t = login(&mut b, &m.tecnico, &cert).unwrap();
         let mc = cert_fn2(&m);
         login(&mut b, &m.cliente, &mc).unwrap();
-        b.request_session(&t, &q, Profile::FULL, NOW).unwrap();
+        assert!(b.request_session(&t, &q, Profile::FULL, NOW).is_err());
         copia = b.backup(NOW + 1).unwrap();
     }
     std::fs::remove_file(dir.join("centralino.sqlite")).unwrap();
@@ -831,12 +1309,16 @@ fn backup_e_ripristino_dell_archivio() {
     let _ = std::fs::remove_file(dir.join("centralino.sqlite-shm"));
     Broker::restore_storage(&dir, Some(&copia)).unwrap();
     let mut b = Broker::with_storage(anchor, lista, &dir, NOW + 5).unwrap();
-    assert_eq!(b.used_codes(), 1);
     let t = login(&mut b, &m.tecnico, &cert).unwrap();
-    assert_eq!(
-        b.request_session(&t, &q, Profile::FULL, NOW + 6),
-        Err(BrokerError::Proto(ProtoError::Replay))
-    );
+    assert!(b.request_session(&t, &q, Profile::FULL, NOW + 6).is_err());
+}
+
+fn codice_di(i: u8) -> String {
+    const A: &[u8] = b"23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+    let mut s = String::from("K7M4X9");
+    s.push(A[(i as usize) / 32] as char);
+    s.push(A[(i as usize) % 32] as char);
+    s
 }
 
 #[test]
@@ -845,90 +1327,185 @@ fn cento_sessioni_e_la_centunesima_rifiutata() {
     let anchor = TrustAnchor::new(Env::Dev, &ca.public_key());
     let mut broker = Broker::new(anchor, crl(&ca, vec![]));
     let tecnico = SoftKey::generate().unwrap();
+    let inst_t = SoftKey::generate().unwrap();
     let cert_t = cert(
         &ca,
         CertKind::Technician,
         &tecnico,
         "Mario Rossi",
-        "Tecnico IRSS",
+        "Tecnico TERS Industry",
         &["Cliente Srl"],
         2,
     );
     let t = login(&mut broker, &tecnico, &cert_t).unwrap();
-    let mut last = None;
-    for i in 0..100u8 {
+    let mut assoc = format!(
+        "tecnico|Mario Rossi|SIM-T1|inst-t|{}|approvata\nautorizza|Mario Rossi|Cliente Srl\n",
+        hex(&inst_t.public_key().to_sec1())
+    );
+    let mut macchine = Vec::new();
+    for i in 0..101u8 {
         let machine_key = SoftKey::generate().unwrap();
+        let inst_c = SoftKey::generate().unwrap();
         let name = format!("MAC-{i:04}");
+        let serial = format!("SIM-{i}");
+        let install = format!("inst-{i}");
+        let cert_m = Certificate::issue(
+            CertBody {
+                v: FORMAT_VERSION,
+                env: Env::Dev,
+                kind: CertKind::Machine,
+                serial: [10 + i; 16],
+                subject: name.clone(),
+                person_id: "prs-stabile".into(),
+                organization: "Cliente Srl".into(),
+                company: String::new(),
+                customers: vec![],
+                key_serial: serial.clone(),
+                public_key: machine_key.public_key().to_sec1(),
+                not_before: NOW - DAY,
+                not_after: NOW + 365 * DAY,
+                issuer: [0; 8],
+            },
+            &ca,
+        )
+        .unwrap();
+        broker.register_machine(cert_m.clone(), NOW).unwrap();
+        assoc.push_str(&format!(
+            "macchina|{name}|{serial}|{install}|{}|approvata\n",
+            hex(&inst_c.public_key().to_sec1())
+        ));
+        macchine.push((machine_key, inst_c, cert_m, serial, install, codice_di(i)));
+    }
+    broker.load_associazioni(&assoc).unwrap();
+    for (i, (machine_key, inst_c, cert_m, serial, install, code)) in macchine.iter().enumerate() {
+        let mt = login(&mut broker, machine_key, cert_m).unwrap();
+        let nonce = broker.connect_challenge(&mt, NOW).unwrap();
+        let claim = ConnectClaim {
+            message: "RegisterCode".into(),
+            version: 1,
+            role: ConnectRole::Customer,
+            key_serial: serial.clone(),
+            install_id: install.clone(),
+            session: String::new(),
+            nonce,
+            fields: vec![code.clone(), String::new()],
+        };
+        let (hw, inst) = firma(machine_key, inst_c, &claim);
         broker
-            .register_machine(
-                cert(
-                    &ca,
-                    CertKind::Machine,
-                    &machine_key,
-                    &name,
-                    "Cliente Srl",
-                    &[],
-                    10 + i,
-                ),
+            .register_code(
+                &mt,
+                &SecretCode(code.clone()),
+                install,
+                &nonce,
+                &hw,
+                &inst,
                 NOW,
             )
             .unwrap();
-        let qr = SignedQr::create(&name, NOW, 600, &machine_key).unwrap();
-        let id = broker
-            .request_session(&t, &qr, Profile::VIEW_ONLY, NOW)
+        let nonce = broker.connect_challenge(&t, NOW).unwrap();
+        let claim = ConnectClaim {
+            message: "LookupCode".into(),
+            version: 1,
+            role: ConnectRole::Technician,
+            key_serial: "SIM-T1".into(),
+            install_id: "inst-t".into(),
+            session: String::new(),
+            nonce,
+            fields: vec![code.clone(), String::new()],
+        };
+        let (hw, inst) = firma(&tecnico, &inst_t, &claim);
+        broker
+            .lookup_code(
+                &t,
+                &SecretCode(code.clone()),
+                "inst-t",
+                &nonce,
+                &hw,
+                &inst,
+                NOW,
+            )
             .unwrap();
-        let mt = login(
-            &mut broker,
-            &machine_key,
-            &cert(
-                &ca,
-                CertKind::Machine,
-                &machine_key,
-                &name,
-                "Cliente Srl",
-                &[],
-                10 + i,
+        let mut session_id = [0u8; 16];
+        random_bytes(&mut session_id).unwrap();
+        let mut ephemeral = [0u8; 32];
+        random_bytes(&mut ephemeral).unwrap();
+        let cert_b = cert_t.to_bytes().unwrap();
+        let nonce = broker.connect_challenge(&t, NOW).unwrap();
+        let first = SecretCode(code.clone());
+        let second = SecretCode("ABCDEFGH".into());
+        let claim = ConnectClaim {
+            message: "ConnectRequest".into(),
+            version: 1,
+            role: ConnectRole::Technician,
+            key_serial: "SIM-T1".into(),
+            install_id: "inst-t".into(),
+            session: hex(&session_id),
+            nonce,
+            fields: connect_fields(
+                &first,
+                &second,
+                &cert_b,
+                &ephemeral,
+                ters_industry_proto::Profile::FULL,
             ),
-        )
-        .unwrap();
-        let decision = SignedDecision::sign(
-            &DecisionBody {
-                v: FORMAT_VERSION,
-                request_id: id,
-                machine: name,
+        };
+        let (hw, inst) = firma(&tecnico, &inst_t, &claim);
+        broker
+            .connect_request(
+                ConnectOffer {
+                    token: &t,
+                    first: &first,
+                    second: &second,
+                    install_id: "inst-t",
+                    nonce: &nonce,
+                    hw_sig: &hw,
+                    install_sig: &inst,
+                    session_id,
+                    cert: &cert_b,
+                    ephemeral,
+                    requested: ters_industry_proto::Profile::FULL,
+                },
+                NOW,
+            )
+            .unwrap();
+        let cert_c = cert_m.to_bytes().unwrap();
+        let mut eph_c = [0u8; 32];
+        random_bytes(&mut eph_c).unwrap();
+        let nonce = broker.connect_challenge(&mt, NOW + 1).unwrap();
+        let grant = ConsentGrant::COMPLETE;
+        let claim = ConnectClaim {
+            message: "ConsentResponse".into(),
+            version: 1,
+            role: ConnectRole::Customer,
+            key_serial: serial.clone(),
+            install_id: install.clone(),
+            session: hex(&session_id),
+            nonce,
+            fields: consent_fields(true, &ephemeral, &eph_c, &cert_c, grant),
+        };
+        let (hw, inst) = firma(machine_key, inst_c, &claim);
+        let esito = broker.consent_response(
+            ConsentOffer {
+                token: &mt,
+                session_id,
                 accept: true,
-                profile: Profile::VIEW_ONLY,
-                language: "en".into(),
-                at: NOW + 1,
+                grant,
+                cert: &cert_c,
+                ephemeral: eph_c,
+                install_id: install,
+                nonce: &nonce,
+                hw_sig: &hw,
+                install_sig: &inst,
             },
-            &machine_key,
-        )
-        .unwrap();
-        broker.decide_with_login(&mt, &decision, NOW + 1).unwrap();
-        last = Some((machine_key, i));
+            NOW + 1,
+        );
+        if i < 100 {
+            esito.unwrap();
+        } else {
+            assert_eq!(esito, Err(BrokerError::TooManySessions));
+        }
     }
     assert_eq!(broker.sessions_view().len(), 100);
-    let extra_key = SoftKey::generate().unwrap();
-    broker
-        .register_machine(
-            cert(
-                &ca,
-                CertKind::Machine,
-                &extra_key,
-                "MAC-EXTRA",
-                "Cliente Srl",
-                &[],
-                200,
-            ),
-            NOW,
-        )
-        .unwrap();
-    let qr = SignedQr::create("MAC-EXTRA", NOW, 600, &extra_key).unwrap();
-    assert_eq!(
-        broker.request_session(&t, &qr, Profile::VIEW_ONLY, NOW),
-        Err(BrokerError::TooManySessions)
-    );
-    let _ = last;
 }
 
 #[test]

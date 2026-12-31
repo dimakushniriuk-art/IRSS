@@ -5,8 +5,8 @@
 
 use crate::ProtoError;
 use crate::cert::{CertKind, Certificate, RevocationList, TrustAnchor};
-use irss_core_crypto::{Domain, PublicKey, Signer, random_bytes};
 use std::collections::HashMap;
+use ters_industry_core_crypto::{Domain, PublicKey, Signer, random_bytes};
 use zeroize::{Zeroize, Zeroizing};
 
 /// Alfabeto senza 0, 1, I e O.
@@ -478,6 +478,22 @@ impl CodeBook {
     }
 }
 
+/// Nome del messaggio con cui un PC chiede di essere approvato.
+pub const ASK_INSTALL: &str = "AskInstall";
+
+/// Codice del PC, uguale sul PC e nella finestra del server: l'IT li confronta.
+pub fn codice_pc(install_key: &[u8]) -> String {
+    let h = ters_industry_core_crypto::sha256(install_key);
+    h.iter()
+        .take(6)
+        .map(|b| format!("{b:02X}"))
+        .collect::<Vec<_>>()
+        .chunks(2)
+        .map(<[String]>::concat)
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
 /// Messaggio firmato per il collegamento. Codifica deterministica: campi in ordine fisso.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConnectClaim {
@@ -545,7 +561,7 @@ fn push_str(out: &mut Vec<u8>, s: &str) {
 /// Consenso del cliente: completo, oppure parziale.
 ///
 /// Il video è sempre concesso e non è una scelta. Mouse e tastiera restano
-/// distinti nella firma; la sessione attuale li usa ancora insieme.
+/// distinti: la macchina lascia passare solo il dispositivo concesso.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ConsentGrant {
     /// Accesso completo: mouse, tastiera e file.
@@ -584,6 +600,30 @@ impl ConsentGrant {
                 view: true,
                 control: self.mouse || self.keyboard,
                 files: self.files,
+            }
+        }
+    }
+
+    /// Mouse e tastiera concessi. Il consenso completo li include entrambi.
+    pub fn devices(self) -> (bool, bool) {
+        if self.complete {
+            (true, true)
+        } else {
+            (self.mouse, self.keyboard)
+        }
+    }
+
+    /// Consenso ricavato dal profilo del vecchio collegamento, dove mouse e
+    /// tastiera viaggiano ancora insieme.
+    pub fn from_profile(profile: crate::session::Profile) -> Self {
+        if profile.control && profile.files {
+            Self::COMPLETE
+        } else {
+            Self {
+                complete: false,
+                mouse: profile.control,
+                keyboard: profile.control,
+                files: profile.files,
             }
         }
     }
@@ -635,8 +675,14 @@ pub fn local_challenge_ok(check: LocalCheck<'_>) -> Result<(), ConnectError> {
         signature,
         public,
     } = check;
+    let peeked = cert.peek().map_err(|_| ConnectError::Identity)?;
+    let kind = if role == ConnectRole::Customer && peeked.kind.opens_machine() {
+        peeked.kind
+    } else {
+        role.cert_kind()
+    };
     let body = cert
-        .verify(anchor, role.cert_kind(), crl, now)
+        .verify(anchor, kind, crl, now)
         .map_err(|_| ConnectError::Identity)?;
     let expected = Certificate::subject_key(&body).map_err(|_| ConnectError::Identity)?;
     if expected != *public {
@@ -654,7 +700,7 @@ mod tests {
     use super::*;
     use crate::FORMAT_VERSION;
     use crate::cert::{CertBody, Env};
-    use irss_core_crypto::SoftKey;
+    use ters_industry_core_crypto::SoftKey;
 
     const NOW: u64 = 1_800_000_000;
     const DAY: u64 = 86_400;
@@ -742,7 +788,9 @@ mod tests {
             kind: CertKind::Machine,
             serial: [7; 16],
             subject: "MAC-0001".into(),
+            person_id: "prs-mac-0001".into(),
             organization: "Cliente Srl".into(),
+            company: String::new(),
             customers: vec![],
             key_serial: "SIM-1".into(),
             public_key: cliente.public_key().to_sec1(),

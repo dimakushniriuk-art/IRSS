@@ -1,3 +1,5 @@
+> Nota 0C: documento storico. Dove compare **IRSS** è il nome in uso al momento dei fatti. Il prodotto si chiama TERS Industry.
+
 # TERS Industry: video e audio dal cellulare del cliente
 
 Richiesta di Dima (22/12/2026): durante una sessione il cliente mostra la macchina al tecnico con la fotocamera del telefono e i due parlano. Niente app da installare.
@@ -51,7 +53,7 @@ Il centralino quindi non può fingersi né il telefono (non conosce il segreto) 
 ## Come avviarlo
 
 ```
-irss-server avvia ... --web 0.0.0.0:443 --web-cert fullchain.pem --web-chiave privkey.pem \
+ters-industry-server avvia ... --web 0.0.0.0:443 --web-cert fullchain.pem --web-chiave privkey.pem \
                       --media 0.0.0.0:3478 [--media-pubblico IP:3478] \
                       --web-indirizzo https://assistenza.dominio
 ```
@@ -61,7 +63,7 @@ irss-server avvia ... --web 0.0.0.0:443 --web-cert fullchain.pem --web-chiave pr
 Uso nella sessione:
 
 - **Cliente**: nella finestra della sessione, scheda «Mostra la macchina con il cellulare» → «Collega il cellulare». Compare il QR (con il nome della pagina sotto); a telefono collegato, «Stacca il cellulare». I pulsanti sono fermi mentre il tecnico usa mouse e tastiera.
-- **Tecnico**: pulsante con il telefono nella barra: il QR compare sul PC del cliente. Serve il centralino con `--web` e `--media`; la finestra del server e `IRSS-server.bat` da soli non li accendono. Se è il cliente a chiederlo, il tecnico risponde da solo. Finestra «Cellulare del cliente» spostabile e ridimensionabile, microfono acceso/spento, «Stacca». Meglio la cuffia: il PC del tecnico non cancella l'eco.
+- **Tecnico**: pulsante con il telefono nella barra: il QR compare sul PC del cliente. Serve il centralino con `--web` e `--media`; la finestra del server e `TERS-Industry-server.bat` da soli non li accendono. Se è il cliente a chiederlo, il tecnico risponde da solo. Finestra «Cellulare del cliente» spostabile e ridimensionabile, microfono acceso/spento, «Stacca». Meglio la cuffia: il PC del tecnico non cancella l'eco.
 - Fine sessione, «Termina» o chiave tolta chiudono anche il telefono.
 
 Senza `--web-cert` la pagina va in HTTP solo su un indirizzo locale (prove). Prova completa senza telefono: `scripts/prova-telefono.sh` (centralino vero, tecnico in rete, Chromium con fotocamera finta).

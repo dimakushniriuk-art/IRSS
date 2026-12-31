@@ -1,14 +1,14 @@
 //! Token del QR: firmato dalla chiave del cliente, monouso, valido pochi minuti.
 
 use crate::cert::{CertKind, Certificate, RevocationList, TrustAnchor};
-use crate::signed::{Signed, from_cbor, to_cbor};
+use crate::signed::{Signed, to_cbor};
 use crate::{FORMAT_VERSION, NonceStore, ProtoError, base45};
 use data_encoding::BASE32_NOPAD;
-use irss_core_crypto::{Domain, NONCE_LEN, Signer, random_nonce};
 use serde::{Deserialize, Serialize};
+use ters_industry_core_crypto::{Domain, NONCE_LEN, Signer, random_nonce};
 
-/// Prefisso della forma testuale, per riconoscere un codice IRSS a colpo d'occhio.
-pub const TEXT_PREFIX: &str = "IRSS1-";
+/// Prefisso della forma testuale, per riconoscere un codice TERS Industry a colpo d'occhio.
+pub const TEXT_PREFIX: &str = "OLD1-";
 
 /// Contenuto del QR. Serializzato come array CBOR `[v, m, n, iat, exp]`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,18 +103,9 @@ impl SignedQr {
         Ok(base45::encode(&to_cbor(&self.0)?))
     }
 
-    /// Legge la forma testuale o la forma QR.
-    pub fn parse(input: &str) -> Result<Self, ProtoError> {
-        let s = input.trim();
-        let bytes = if let Some(rest) = s.strip_prefix(TEXT_PREFIX) {
-            let clean: String = rest.chars().filter(|c| !c.is_whitespace()).collect();
-            BASE32_NOPAD
-                .decode(clean.to_ascii_uppercase().as_bytes())
-                .map_err(|e| ProtoError::Decode(e.to_string()))?
-        } else {
-            base45::decode(s).ok_or_else(|| ProtoError::Decode("invalid base45".into()))?
-        };
-        Ok(SignedQr(from_cbor(&bytes)?))
+    /// Il vecchio codice di assistenza non si legge più.
+    pub fn parse(_input: &str) -> Result<Self, ProtoError> {
+        Err(ProtoError::Decode("old code refused".into()))
     }
 
     /// ID macchina dichiarato nel QR, **non verificato**: serve solo a cercare

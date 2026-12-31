@@ -1,14 +1,14 @@
 //! Registro di una sessione scritto da ciascun capo (tecnico e cliente).
 //!
 //! Il registro è **firmato** dalla chiave di chi lo scrive e **cifrato** per la
-//! chiave dei registri di IRSS: il centralino lo riceve e lo conserva, ma non
+//! chiave dei registri di TERS Industry: il centralino lo riceve e lo conserva, ma non
 //! può leggerlo né cambiarlo senza che si scopra. Solo chi ha la chiave privata
 //! dei registri (offline) può aprirlo, e verifica chi l'ha firmato.
 
 use crate::signed::{Signed, from_cbor, to_cbor};
 use crate::{CertKind, Certificate, ProtoError, TrustAnchor};
-use irss_core_crypto::{Domain, PublicKey, Signer, SoftKey, open_sealed, seal_to};
 use serde::{Deserialize, Serialize};
+use ters_industry_core_crypto::{Domain, PublicKey, Signer, SoftKey, open_sealed, seal_to};
 
 /// Massimo numero di eventi.
 pub const MAX_EVENTS: usize = 100_000;
@@ -114,7 +114,7 @@ pub struct SealedLog {
 struct Inner(Signed, #[serde(with = "serde_bytes")] Vec<u8>);
 
 fn aad(session: &[u8; 16], role: &str) -> Vec<u8> {
-    let mut a = b"IRSS/v1/session-log/".to_vec();
+    let mut a = b"TERS-INDUSTRY/v2/session-log/".to_vec();
     a.extend_from_slice(session);
     a.extend_from_slice(role.as_bytes());
     a
@@ -156,11 +156,11 @@ impl SealedLog {
         let Inner(signed, cert) = from_cbor(&plain)?;
         let cert = Certificate::from_bytes(&cert)?.verify_issued(anchor)?;
         let expected = if self.role == "tecnico" {
-            CertKind::Technician
+            cert.kind == CertKind::Technician
         } else {
-            CertKind::Machine
+            cert.kind.opens_machine()
         };
-        if cert.kind != expected {
+        if !expected {
             return Err(ProtoError::WrongKind);
         }
         let log: SessionLog = signed.open(Domain::SessionLog, &Certificate::subject_key(&cert)?)?;

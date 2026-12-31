@@ -1,8 +1,8 @@
 # Postazione CA
 
-La postazione CA è separata dal centralino. Qui si firmano certificati e revoche; sul centralino si caricano solo file già firmati. La chiave della CA non deve stare sul server.
+La postazione CA è separata dal centralino. Qui si firmano certificati e revoche; sul centralino si caricano solo file già firmati. La chiave della CA non deve stare sul server. Per aggiungere una chiave serve la chiave madre. La revoca non la chiede. Un eventuale PIN vale solo su questa postazione; oggi i comandi non chiedono PIN.
 
-Comando: `irss-ca-tool postazione --ca DIR --dev`.
+Comando: `ters-industry-ca-tool postazione --ca DIR --dev`.
 
 Si rinnova solo un certificato emesso da questa CA e non revocato. Se l'elenco dei revocati non si legge, il comando si ferma.
 
@@ -18,7 +18,7 @@ Menu della postazione di sviluppo:
 
 ![Menu postazione](menu-postazione.png)
 
-Comandi di `irss-ca-tool`, compreso `postazione`:
+Comandi di `ters-industry-ca-tool`, compreso `postazione`:
 
 ![Comandi CA](comandi-ca-tool.png)
 
@@ -28,29 +28,45 @@ Comandi di `irss-ca-tool`, compreso `postazione`:
 Questa sezione la scrive `python scripts/documentazione.py --aggiorna`.
 Il testo sopra e le schermate si rivedono a mano quando cambia il comportamento.
 
-- Impronta dei sorgenti: `ee29e1d5164d656579f7128ee29ed1ecfeeb334f564b8a9d4363fa8b756edbea`
+- Impronta dei sorgenti: `d5de0616ce646197ec888d49f873865b481f0ea3f2b4634eb144ae11e5084e49`
 - Sorgenti: `crates/ca-tool`
-- Programmi: `irss-ca-tool`
+- Programmi: `ters-industry-ca-tool`
 
-### Comandi di `irss-ca-tool`
+### Comandi di `ters-industry-ca-tool`
 
 ```
-irss-ca-tool: CA IRSS di sviluppo
+ters-industry-ca-tool: CA TERS Industry di sviluppo
 
 Comandi:
   init --ca DIR --dev                     crea la CA di sviluppo
-  prepara-chiavetta --usb DIR --seriale S --pin P
+  prepara-chiavetta --usb DIR --seriale S
                                           crea una chiave simulata sulla chiavetta (feature sim-usb)
-  emetti-macchina --ca DIR --usb DIR --pin P --macchina ID --cliente NOME [--giorni N]
+  emetti-macchina --ca DIR --usb DIR --macchina ID --cliente NOME [--giorni N]
                                           firma il certificato della macchina e lo scrive sulla chiavetta
-  emetti-tecnico --ca DIR --usb DIR --pin P --nome NOME --ruolo RUOLO --clienti "A,B" [--giorni N]
+  emetti-master --ca DIR --usb DIR --nome NOME --cliente NOME [--giorni N]
+                                          firma il certificato master del cliente e lo scrive sulla chiavetta
+  emetti-tecnico --ca DIR --usb DIR --nome NOME --ruolo RUOLO --clienti "A,B" [--azienda NOME] [--giorni N]
                                           firma il certificato del tecnico (chiave simulata al posto di FIDO2)
-  emetti-amministratore --ca DIR --usb DIR --pin P --nome NOME [--giorni N]
+  inventario --ca DIR                     elenca titolare, tipo, dispositivo, certificato e stato
+  inventario-servizio --ca DIR            elenca le chiavi di servizio, senza segreti
+  anteprima --ca DIR --usb DIR            mostra i dati prima di firmare; serve --conferma per emettere
+  catalogo-cliente --ca DIR --id ID --nome NOME
+                                          aggiunge un cliente con identificativo stabile
+  catalogo-rinomina --ca DIR --id ID --nome NOME
+                                          cambia il nome, l'identificativo resta
+  scadenza-elenco --ca DIR                mostra quando scade l'elenco di revoca
+  incidente --ca DIR --id ID --seriali HEX,HEX
+                                          scrive la ricevuta dell'incidente, senza segreti
+  radice-prossima --ca DIR --file FILE    prepara la radice successiva, senza togliere quella attuale
+  emetti-amministratore --ca DIR --usb DIR --nome NOME [--giorni N]
                                           firma il certificato dell'amministratore della console
-  rinnova --ca DIR --usb DIR --pin P [--giorni N]
-                                          riemette il certificato della stessa chiave
-  riserva --ca DIR --usb DIR --pin P --usb-riserva DIR --pin-riserva P [--giorni N]
+  rinnova --ca DIR --usb DIR --conferma-diritti [--giorni N] [--clienti LISTA]
+                                          riemette il certificato della stessa chiave, con i diritti confermati
+  riserva --ca DIR --usb DIR --usb-riserva DIR [--giorni N]
                                           emette un secondo certificato per lo stesso soggetto, su un'altra chiave
+  smarrita --ca DIR --seriale HEX --usb DIR [--giorni N]
+                                          revoca la chiave persa e ne emette una nuova senza la chiave originale
+  ritira --ca DIR --persona ID            revoca tutte le chiavi e i certificati di quella persona
   postazione --ca DIR --dev [--elenco]    menu della postazione CA (separata dal centralino)
   revoca --ca DIR [--seriale HEX]         aggiunge un seriale revocato (opzionale) e riemette l'elenco di revoca
   chiave-firme-registro --dir DIR --dev   crea la chiave (di sviluppo) che firma la catena del registro
@@ -62,7 +78,7 @@ Comandi:
   firma-modelli --dir DIR --pacchetto DIR  firma PACCHETTO.sha256 dei modelli (stessa chiave degli aggiornamenti)
   chiave-registri --dir DIR --dev         crea la chiave (di sviluppo) che apre i registri di sessione;
                                           la chiave pubblica (registri.pub) va ai programmi
-  leggi-registro --dir DIR --radice FILE --file REGISTRO.irsslog
+  leggi-registro --dir DIR --radice FILE --file REGISTRO.terslog
                                           apre un registro di sessione e ne verifica la firma
 ```
 

@@ -1,0 +1,17 @@
+---
+description: TERS Industry — fonte unica nel repository, stesse regole di CLAUDE.md e AGENTS.md
+alwaysApply: true
+---
+
+# TERS Industry
+
+- Seguire `AGENTS.md` e `CLAUDE.md` (devono restare identici).
+- Prima di tutto leggere `docs/stato.md`, `docs/piano.md` e `docs/avanzamento.md`.
+- La memoria del progetto è il repository GitHub, ramo `main`. Le chat di Cursor e di Claude Code non si vedono: ogni scelta e ogni avanzamento vanno scritti in `docs/` e pushati.
+- Prima di lavorare: `git fetch origin`. Se Dima ha chiesto di restare sul ramo della richiesta, restare lì. A fine blocco: commit, push senza force, pull request. Non unire e non chiudere finché Dima non lo dice.
+- Dettaglio: `docs/lavoro-condiviso.md`.
+- Prodotto: solo **TERS Industry**. Documenti e messaggi in italiano.
+- `unsafe` solo in `crates/sessione-nt`, ogni blocco con commento `SAFETY`. Gli altri crate restano `forbid`. Solo licenze permissive; `sim-usb` mai in rilascio; niente codice GPL/AGPL.
+- Dopo una modifica prova solo ciò che hai toccato. A fine blocco: formato, clippy e test dei crate cambiati e di quelli che li usano direttamente. Push solo a fine blocco. Prove pesanti a mano, per gruppo. Servizi Windows installati solo con il gruppo `servizi` su GitHub.
+- Se cambia una funzione, aggiornare `documentazione/` (`python scripts/documentazione.py --aggiorna` e revisione di testo e schermate).
+- Interfaccia: `docs/design-os/README.md`. Stile approvato invariato senza richiesta di Dima.

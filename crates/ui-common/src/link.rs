@@ -5,17 +5,17 @@
 use crate::report::{ReportContext, ReportData};
 use crate::testi::{self, Testi, f1};
 use crate::{ChatAction, Line, PhoneLine, is_image};
-use irss_chat::{
-    Chat, ChatEvent, ChatWire, GUEST_IDS, ReportText, Side, Translated, has_safety_texts,
-    safety_text,
-};
-use irss_files::{DirEntry, FileWorker, Notice, QueueItem, WorkerConfig};
-use irss_translate::{Quality, Translation, Translator, lang_name};
-use irss_transport::Outgoing;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
+use ters_industry_chat::{
+    Chat, ChatEvent, ChatWire, GUEST_IDS, ReportText, Side, Translated, has_safety_texts,
+    safety_text,
+};
+use ters_industry_files::{DirEntry, FileWorker, Notice, QueueItem, WorkerConfig};
+use ters_industry_translate::{Quality, Translation, Translator, lang_name};
+use ters_industry_transport::Outgoing;
 use tokio::sync::mpsc;
 
 fn now() -> i64 {
@@ -29,7 +29,7 @@ pub type Show = Arc<dyn Fn(Line) + Send + Sync>;
 pub struct LinkConfig {
     /// Capo (tecnico o cliente).
     pub side: Side,
-    /// Lingua di chi usa questo capo (una di `irss_chat::CHAT_LANGUAGES`).
+    /// Lingua di chi usa questo capo (una di `ters_industry_chat::CHAT_LANGUAGES`).
     pub lang: String,
     /// File concessi dal cliente.
     pub files_allowed: bool,
@@ -38,11 +38,48 @@ pub struct LinkConfig {
     /// Traduttore (solo sul PC del tecnico).
     pub translator: Option<Translator>,
     /// Flusso della sessione: i file aspettano che la rete abbia spazio.
-    pub flow: Option<irss_transport::Flow>,
+    pub flow: Option<ters_industry_transport::Flow>,
     /// Dati per il rapporto PDF di fine sessione (`None`: nessun rapporto).
     pub report: Option<ReportContext>,
     /// Stato dei file condiviso con la finestra (`None`: stato interno).
     pub files_ui: Option<Arc<Mutex<FilesUi>>>,
+}
+
+/// Esito di un file, per ritrovarlo dopo l'intervento.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileEsito {
+    /// Nome.
+    pub name: String,
+    /// Dove sta, se il file è arrivato o partito da un percorso noto.
+    pub path: PathBuf,
+    /// Vero se partito da questo PC.
+    pub outgoing: bool,
+    /// Come è finito.
+    pub stato: StatoFile,
+    /// File da rimandare, se era in uscita e non è arrivato.
+    pub riprova: Option<PathBuf>,
+}
+
+/// Come è finito un trasferimento.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatoFile {
+    /// Arrivato e verificato.
+    Completato,
+    /// Interrotto: la parte arrivata resta e il file riprende da lì.
+    Parziale,
+    /// Non passato.
+    Rifiutato,
+}
+
+impl StatoFile {
+    /// Testo nella lingua della finestra.
+    pub fn testo(self, tx: &Testi) -> &'static str {
+        match self {
+            StatoFile::Completato => tx.file_completato,
+            StatoFile::Parziale => tx.file_parziale,
+            StatoFile::Rifiutato => tx.file_rifiutato,
+        }
+    }
 }
 
 /// Stato dei file mostrato nella finestra.
@@ -66,6 +103,8 @@ pub struct FilesUi {
     pub listed: Vec<DirEntry>,
     /// Errore dell'ultimo elenco.
     pub list_error: Option<String>,
+    /// File completati, parziali e rifiutati.
+    pub esiti: Vec<FileEsito>,
 }
 
 impl Default for FilesUi {
@@ -80,6 +119,7 @@ impl Default for FilesUi {
             listed_path: String::new(),
             listed: Vec::new(),
             list_error: None,
+            esiti: Vec::new(),
         }
     }
 }
@@ -93,7 +133,7 @@ fn saved_files_path() -> PathBuf {
     let home = std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
         .unwrap_or_else(|| ".".into());
-    PathBuf::from(home).join("IRSS-cartella-file")
+    PathBuf::from(home).join("TERS-Industry-cartella-file")
 }
 
 fn saved_files_dir() -> Option<PathBuf> {
@@ -166,7 +206,7 @@ fn signed_copy(author: &str, ev: &ChatEvent, lang: &str) -> Option<Outgoing> {
     };
     let text = format!("[{author}{mark}] {text}")
         .chars()
-        .take(irss_chat::MAX_TEXT)
+        .take(ters_industry_chat::MAX_TEXT)
         .collect();
     let w = ChatWire::Message {
         id: 0,
@@ -245,7 +285,7 @@ impl ChatLink {
                     })
                 },
                 Box::new(move |n| {
-                    apply_notice(&files_ui, &n);
+                    apply_notice(&files_ui, &n, &sent_paths);
                     for l in notice_lines(n, &sent_paths) {
                         show(l);
                     }
@@ -267,7 +307,7 @@ impl ChatLink {
                 show: show.clone(),
             };
             let h = std::thread::Builder::new()
-                .name("irss-traduzione".into())
+                .name("ters-industry-traduzione".into())
                 .spawn(move || worker.run(rx))
                 .ok();
             (h.as_ref().map(|_| tx), h)
@@ -325,7 +365,7 @@ impl ChatLink {
                 ChatWire::Report { .. }
                 | ChatWire::PhoneInvite { .. }
                 | ChatWire::PhoneState { .. },
-            ) => Err(irss_chat::ChatError::NotAllowed(
+            ) => Err(ters_industry_chat::ChatError::NotAllowed(
                 "from an invited technician",
             )),
             Ok(w) => c.chat.receive(w),
@@ -348,7 +388,7 @@ impl ChatLink {
         }
         drop(g);
         match ev {
-            Ok(ChatEvent::Hello { .. }) | Err(irss_chat::ChatError::Repeated) => {}
+            Ok(ChatEvent::Hello { .. }) | Err(ters_industry_chat::ChatError::Repeated) => {}
             Ok(ChatEvent::ControlRequest) => {
                 (self.show)(Line::System(format!("{name} asks for mouse and keyboard")));
                 (self.show)(Line::ControlRequest);
@@ -457,6 +497,10 @@ impl ChatLink {
                 {
                     m.insert(name.to_owned(), p.clone());
                 }
+                // Un nuovo invio dello stesso file sostituisce quello non riuscito.
+                if let Ok(mut u) = self.files_ui.lock() {
+                    u.esiti.retain(|e| e.riprova.as_ref() != Some(&p));
+                }
                 (self.show)(Line::System(format!("Sending: {}", p.display())));
                 self.files.send_file(p);
                 return None;
@@ -527,6 +571,9 @@ impl ChatLink {
                 .phone_state(on)
                 .map(|w| (Line::Phone(PhoneLine::State(on)), w)),
             ChatAction::PhoneStop => chat.phone_stop().map(|w| (Line::Phone(PhoneLine::Stop), w)),
+            ChatAction::PhoneRevoke => chat
+                .phone_revoke()
+                .map(|w| (Line::Phone(PhoneLine::Revoke), w)),
             ChatAction::Lang(code) => chat.set_lang(&code).map(|w| {
                 (
                     Line::Lang {
@@ -536,6 +583,11 @@ impl ChatLink {
                     w,
                 )
             }),
+            ChatAction::RevokeFiles => {
+                self.set_files_allowed(false);
+                (self.show)(Line::System("File transfer revoked on this PC.".into()));
+                return None;
+            }
         };
         drop(chat);
         match r {
@@ -578,12 +630,12 @@ impl ChatLink {
         let r = ChatWire::from_bytes(bytes).and_then(|w| {
             self.chat
                 .lock()
-                .map_err(|_| irss_chat::ChatError::Invalid)?
+                .map_err(|_| ters_industry_chat::ChatError::Invalid)?
                 .receive(w)
         });
         let copy = r.as_ref().ok().and_then(|ev| self.host_copy(author, ev));
         match r {
-            Err(irss_chat::ChatError::Repeated) => {}
+            Err(ters_industry_chat::ChatError::Repeated) => {}
             Ok(ChatEvent::Report {
                 text,
                 lang,
@@ -694,7 +746,7 @@ impl ChatLink {
         };
         let show = self.show.clone();
         let spawned = std::thread::Builder::new()
-            .name("irss-rapporto".into())
+            .name("ters-industry-rapporto".into())
             .spawn(move || {
                 let line = match crate::report::save(&data) {
                     Ok(p) => f1(tx.rapporto_salvato, p.display()),
@@ -807,6 +859,7 @@ fn event_lines(ev: ChatEvent, local: Option<Received>, tx: &Testi) -> Vec<Line> 
         ChatEvent::PhoneInvite { url } => vec![Line::Phone(PhoneLine::Invite(url))],
         ChatEvent::PhoneState { connected } => vec![Line::Phone(PhoneLine::State(connected))],
         ChatEvent::PhoneStop => vec![Line::Phone(PhoneLine::Stop)],
+        ChatEvent::PhoneRevoke => vec![Line::Phone(PhoneLine::Revoke)],
         ChatEvent::Hello { .. } | ChatEvent::Report { .. } => vec![],
     }
 }
@@ -918,7 +971,7 @@ impl TrWorker {
                     }
                 };
                 let t = (|| {
-                    Ok::<_, irss_translate::TranslateError>(ReportText {
+                    Ok::<_, ters_industry_translate::TranslateError>(ReportText {
                         problem: one(&text.problem)?,
                         cause: one(&text.cause)?,
                         solution: one(&text.solution)?,
@@ -987,7 +1040,7 @@ impl TrWorker {
 
 /// Dimensione, durata, velocità e impronta di un file arrivato o inviato:
 /// compare sotto il file nella chat e finisce nel registro di sessione.
-fn file_note(r: &irss_files::FileRecord) -> Line {
+fn file_note(r: &ters_industry_files::FileRecord) -> Line {
     let speed = if r.millis > 0 {
         let mbs = r.size as f64 / 1e6 / (r.millis as f64 / 1000.0);
         format!(" in {:.1} s ({mbs:.1} MB/s)", r.millis as f64 / 1000.0)
@@ -1040,14 +1093,16 @@ fn notice_lines(n: Notice, sent: &Mutex<HashMap<String, PathBuf>>) -> Vec<Line> 
                 .unwrap_or_else(|| PathBuf::from(&r.name));
             return vec![Line::FileOut(p), file_note(&r)];
         }
-        Notice::Failed { name, reason } => Line::System(format!("File failed: {name}: {reason}")),
+        Notice::Failed { name, reason, .. } => {
+            Line::System(format!("File failed: {name}: {reason}"))
+        }
         Notice::Dest(p) => Line::System(format!("Receive folder: {}", p.display())),
         Notice::ListFailed { reason } => Line::System(format!("Remote folder: {reason}")),
         Notice::Queue(_) | Notice::Listed { .. } => return Vec::new(),
     }]
 }
 
-fn apply_notice(ui: &Mutex<FilesUi>, n: &Notice) {
+fn apply_notice(ui: &Mutex<FilesUi>, n: &Notice, sent: &Mutex<HashMap<String, PathBuf>>) {
     let Ok(mut u) = ui.lock() else {
         return;
     };
@@ -1072,13 +1127,51 @@ fn apply_notice(ui: &Mutex<FilesUi>, n: &Notice) {
                 u.incoming_pct = *percent;
             }
         }
-        Notice::Received { .. } => {
+        Notice::Received { path, record } => {
             u.incoming = None;
             u.incoming_pct = 0;
+            u.esiti.push(FileEsito {
+                name: record.name.clone(),
+                path: path.clone(),
+                outgoing: false,
+                stato: StatoFile::Completato,
+                riprova: None,
+            });
         }
-        Notice::Sent(_) => {}
-        Notice::Failed { .. } => {
-            u.incoming = None;
+        Notice::Sent(record) => {
+            u.esiti.push(FileEsito {
+                name: record.name.clone(),
+                path: sent
+                    .lock()
+                    .ok()
+                    .and_then(|m| m.get(&record.name).cloned())
+                    .unwrap_or_else(|| PathBuf::from(&record.name)),
+                outgoing: true,
+                stato: StatoFile::Completato,
+                riprova: None,
+            });
+        }
+        Notice::Failed {
+            name,
+            source,
+            partial,
+            ..
+        } => {
+            if source.is_none() {
+                u.incoming = None;
+            }
+            let path = source.clone().unwrap_or_else(|| u.dest.join(name));
+            u.esiti.push(FileEsito {
+                name: name.clone(),
+                path,
+                outgoing: source.is_some(),
+                stato: if *partial {
+                    StatoFile::Parziale
+                } else {
+                    StatoFile::Rifiutato
+                },
+                riprova: source.clone(),
+            });
         }
         Notice::Queue(q) => u.queue = q.clone(),
         Notice::Listed { path, entries } => {
@@ -1136,7 +1229,7 @@ pub fn parse_console(line: &str) -> Result<Option<ChatAction>, String> {
         } else {
             Err(format!(
                 "usage: /lingua {}",
-                irss_chat::CHAT_LANGUAGES.join("|")
+                ters_industry_chat::CHAT_LANGUAGES.join("|")
             ))
         };
     }
@@ -1156,9 +1249,9 @@ pub fn parse_console(line: &str) -> Result<Option<ChatAction>, String> {
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
-    use irss_translate::{Engine, Glossary, ModelStore, TranslateError};
     use std::path::Path;
     use std::time::Duration;
+    use ters_industry_translate::{Engine, Glossary, ModelStore, TranslateError};
 
     /// Motore finto: sostituisce parole note, il resto resta uguale.
     struct Fake(&'static [(&'static str, &'static str)]);
@@ -1180,7 +1273,7 @@ mod tests {
         for f in [
             "config.json",
             "model.safetensors",
-            "vocab.irss.json",
+            "vocab.ters-industry.json",
             "ATTRIBUZIONE.txt",
         ] {
             std::fs::write(dir.join(f), f).unwrap();
@@ -1235,7 +1328,7 @@ mod tests {
         for p in ["it-de", "de-it", "it-fr", "fr-it"] {
             fake_model(models.path(), p);
         }
-        let tr = irss_translate::Translator::with_loader(
+        let tr = ters_industry_translate::Translator::with_loader(
             ModelStore::open(models.path()),
             Glossary::default(),
             Box::new(|dir| {
@@ -1382,7 +1475,7 @@ mod tests {
         let models = tempfile::tempdir().unwrap();
         fake_model(models.path(), "it-de");
         fake_model(models.path(), "de-it");
-        let tr = irss_translate::Translator::with_loader(
+        let tr = ters_industry_translate::Translator::with_loader(
             ModelStore::open(models.path()),
             Glossary::default(),
             Box::new(|dir| {

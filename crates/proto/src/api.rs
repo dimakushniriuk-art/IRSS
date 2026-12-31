@@ -26,6 +26,9 @@ pub enum ApiRequest {
         /// Firma della sfida.
         #[serde(with = "serde_bytes")]
         sig: Vec<u8>,
+        /// Macchina da aprire. Obbligatoria per la chiave master.
+        #[serde(default)]
+        machine: Option<String>,
     },
     /// Il tecnico presenta il codice del cliente.
     RequestSession {
@@ -111,7 +114,7 @@ pub enum ApiRequest {
     JoinInvite {
         /// Token di login del tecnico invitato.
         token: [u8; 16],
-        /// Codice `IRSSJ-…`.
+        /// Codice del vecchio invito.
         invite: String,
     },
     /// Elenco dei partecipanti della stanza.
@@ -209,6 +212,8 @@ pub enum ApiRequest {
         cert: Vec<u8>,
         /// Dati effimeri del tecnico per il nuovo canale.
         ephemeral: [u8; 32],
+        /// Permessi chiesti per questo cliente. Il valore predefinito è solo visione.
+        requested: crate::Profile,
     },
     /// La macchina chiede se c'è una richiesta del nuovo collegamento.
     PendingConnect {
@@ -248,6 +253,13 @@ pub enum ApiRequest {
         /// Sessione.
         session_id: [u8; 16],
     },
+    /// Il tecnico annulla la richiesta prima della risposta del cliente.
+    ConnectCancel {
+        /// Token di login del tecnico.
+        token: [u8; 16],
+        /// Sessione.
+        session_id: [u8; 16],
+    },
     /// Il cliente consente: il codice si brucia.
     ConsumeCode {
         /// Token di login della macchina.
@@ -265,6 +277,21 @@ pub enum ApiRequest {
         /// Firma della chiave hardware.
         #[serde(with = "serde_bytes")]
         hw_sig: Vec<u8>,
+        /// Firma della chiave di installazione.
+        #[serde(with = "serde_bytes")]
+        install_sig: Vec<u8>,
+    },
+    /// Questo PC chiede di essere approvato per la chiave appena entrata.
+    AskInstall {
+        /// Token di login.
+        token: [u8; 16],
+        /// Identificativo dell'installazione.
+        install_id: String,
+        /// Chiave pubblica dell'installazione, SEC1.
+        #[serde(with = "serde_bytes")]
+        install_key: Vec<u8>,
+        /// Numero casuale del server.
+        nonce: [u8; 32],
         /// Firma della chiave di installazione.
         #[serde(with = "serde_bytes")]
         install_sig: Vec<u8>,
@@ -423,6 +450,10 @@ pub enum ApiResponse {
         customer: String,
         /// Macchina.
         machine: String,
+        /// Scadenza del codice (secondi Unix, ora del server).
+        expires: u64,
+        /// Vero se la macchina ha già una sessione aperta: è l'invito di un collega.
+        colleague: bool,
     },
     /// Richiesta di collegamento inoltrata, con sessione.
     ConnectOffered {
@@ -433,6 +464,11 @@ pub enum ApiResponse {
     PendingConnect(Option<PendingConnectView>),
     /// Esito del consenso, visto dal tecnico.
     ConnectWait(ConnectWait),
+    /// Risposta a `AskInstall`.
+    Install {
+        /// Vero se questo PC è approvato per la chiave. Falso: decide l'IT.
+        approved: bool,
+    },
 }
 
 /// Richiesta del nuovo collegamento vista dal cliente.
@@ -465,6 +501,8 @@ pub struct PendingConnectView {
     pub technician_org: String,
     /// Entro quando rispondere.
     pub answer_by: u64,
+    /// Permessi chiesti dal tecnico, firmati nella richiesta.
+    pub requested: crate::Profile,
 }
 
 /// Stato della richiesta di collegamento, visto dal tecnico.
