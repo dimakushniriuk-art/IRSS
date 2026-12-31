@@ -385,53 +385,6 @@ pub fn accessibile(ui: &egui::Ui, resp: &egui::Response, nome: &str) {
     theme::focus_ring(ui, resp);
 }
 
-/// Pulsante con sola icona (barra della sessione); `tip` spiega cosa fa.
-pub fn icon_button(
-    ui: &mut egui::Ui,
-    icon: Icon,
-    fill: Color32,
-    color: Color32,
-    tip: &str,
-) -> egui::Response {
-    let size = 40.0;
-    let (rect, resp) = ui.allocate_exact_size(
-        Vec2::splat(size),
-        egui::Sense::click().union(egui::Sense::FOCUSABLE),
-    );
-    let fill = if resp.hovered() {
-        fill.gamma_multiply(0.85)
-    } else {
-        fill
-    };
-    ui.painter().rect_filled(rect, CornerRadius::same(20), fill);
-    let stroke = if resp.has_focus() {
-        Stroke::new(2.0, theme::focus())
-    } else {
-        Stroke::new(1.0, theme::LINE())
-    };
-    ui.painter().rect_stroke(
-        rect,
-        CornerRadius::same(20),
-        stroke,
-        egui::StrokeKind::Inside,
-    );
-    paint_icon(ui.painter(), rect.shrink(10.0), icon, color);
-    accessibile(ui, &resp, tip);
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(tip)
-}
-
-/// Cerchio verde con il segno di spunta.
-pub fn check_badge(p: &Painter, c: Pos2, r: f32) {
-    p.circle_filled(c, r, theme::OK_BRIGHT());
-    paint_icon(
-        p,
-        Rect::from_center_size(c, Vec2::splat(r * 1.3)),
-        Icon::Check,
-        theme::on_fill(theme::OK_BRIGHT()),
-    );
-}
-
 /// Disegno del tecnico con le cuffie, dentro un cerchio di fondo.
 pub fn person(p: &Painter, c: Pos2, r: f32, ground: Color32) {
     p.circle_filled(c, r, ground);
@@ -459,21 +412,6 @@ pub fn person(p: &Painter, c: Pos2, r: f32, ground: Color32) {
         CornerRadius::same((r * 0.07) as u8),
         theme::ACCENT(),
     );
-}
-
-/// Disegno del centralino (lucchetto), dentro un cerchio di fondo.
-pub fn vault(p: &Painter, c: Pos2, r: f32, ground: Color32) {
-    p.circle_filled(c, r, ground);
-    let body = Rect::from_center_size(c + vec2(0.0, r * 0.18), vec2(r * 0.95, r * 0.7));
-    let arc: Vec<Pos2> = (0..=16)
-        .map(|i| {
-            let a = std::f32::consts::PI * (1.0 + i as f32 / 16.0);
-            pos2(c.x + r * 0.3 * a.cos(), body.top() + r * 0.3 * a.sin())
-        })
-        .collect();
-    p.add(Shape::line(arc, Stroke::new(r * 0.12, theme::NAVY())));
-    p.rect_filled(body, CornerRadius::same((r * 0.16) as u8), theme::NAVY());
-    p.circle_filled(body.center(), r * 0.1, Color32::WHITE);
 }
 
 /// Disegno della macchina del cliente (fabbrica con pannello), dentro un
@@ -532,26 +470,6 @@ pub fn machine(p: &Painter, c: Pos2, r: f32, ground: Color32) {
     );
 }
 
-/// Linea tratteggiata tra due punti (collegamento in attesa).
-pub fn dashed(p: &Painter, a: Pos2, b: Pos2, color: Color32, width: f32, phase: f32) {
-    let d = b - a;
-    let len = d.length();
-    if len < 1.0 {
-        return;
-    }
-    let dir = d / len;
-    let (dash, gap) = (width * 0.8, width * 3.2);
-    let mut t = -phase.rem_euclid(dash + gap);
-    while t < len {
-        let s = t.max(0.0);
-        let e = (t + dash).min(len);
-        if e > s {
-            p.line_segment([a + dir * s, a + dir * e], Stroke::new(width, color));
-        }
-        t += dash + gap;
-    }
-}
-
 /// Anello di avanzamento: `frac` da 0 a 1, con il testo al centro.
 pub fn ring(p: &Painter, c: Pos2, r: f32, width: f32, frac: f32, color: Color32, track: Color32) {
     p.circle_stroke(c, r, Stroke::new(width, track));
@@ -571,22 +489,5 @@ pub fn ring(p: &Painter, c: Pos2, r: f32, width: f32, frac: f32, color: Color32,
     for end in [0.0, frac] {
         let a = -std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU * end;
         p.circle_filled(c + r * vec2(a.cos(), a.sin()), width / 2.0, color);
-    }
-}
-
-/// Tacche del segnale (0-4 accese).
-pub fn signal(p: &Painter, rect: Rect, on: usize, color: Color32, off: Color32) {
-    let w = rect.width() / 4.0;
-    for i in 0..4 {
-        let h = rect.height() * (0.3 + 0.7 * i as f32 / 3.0);
-        let bar = Rect::from_min_max(
-            pos2(rect.left() + w * i as f32 + w * 0.15, rect.bottom() - h),
-            pos2(rect.left() + w * (i + 1) as f32 - w * 0.15, rect.bottom()),
-        );
-        p.rect_filled(
-            bar,
-            CornerRadius::same((w * 0.25) as u8),
-            if i < on { color } else { off },
-        );
     }
 }

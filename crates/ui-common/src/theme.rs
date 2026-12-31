@@ -21,11 +21,6 @@ pub fn set_dark(ctx: &egui::Context, dark: bool) {
     apply(ctx);
 }
 
-/// Inverte chiaro e scuro.
-pub fn toggle(ctx: &egui::Context) {
-    set_dark(ctx, !is_dark());
-}
-
 fn pair(light: Color32, dark: Color32) -> Color32 {
     if is_dark() { dark } else { light }
 }
@@ -61,10 +56,6 @@ pub fn hi() -> Color32 {
 /// Linee e bordi decorativi.
 pub fn line() -> Color32 {
     pair(rgb(0xDF, 0xE3, 0xEA), rgb(0x26, 0x2B, 0x35))
-}
-/// Contorno dei controlli.
-pub fn outline() -> Color32 {
-    pair(rgb(0x85, 0x8D, 0x9B), rgb(0x7B, 0x84, 0x94))
 }
 /// Testo e azione primaria.
 pub fn text() -> Color32 {
@@ -172,17 +163,9 @@ pub fn accent_soft() -> Color32 {
 pub fn ok() -> Color32 {
     pair(rgb(0x08, 0x76, 0x4E), rgb(0x46, 0xD3, 0x9A))
 }
-/// Verde di stato (punto).
-pub fn ok_bright() -> Color32 {
-    ok()
-}
 /// Fondo conferma.
 pub fn ok_soft() -> Color32 {
     pair(rgb(0xDC, 0xF5, 0xEA), rgb(0x12, 0x3C, 0x2E))
-}
-/// Menta di stato.
-pub fn mint() -> Color32 {
-    ok_soft()
 }
 /// Errore e arresto.
 pub fn danger_color() -> Color32 {
@@ -220,10 +203,6 @@ pub fn focus_ring(ui: &egui::Ui, resp: &egui::Response) {
 pub fn info() -> Color32 {
     text()
 }
-/// Fondo tenue informazioni.
-pub fn info_soft() -> Color32 {
-    soft()
-}
 /// File.
 pub fn files() -> Color32 {
     pair(text(), text())
@@ -232,17 +211,9 @@ pub fn files() -> Color32 {
 pub fn screen() -> Color32 {
     rgb(0x14, 0x1C, 0x25)
 }
-/// Testo sul video.
-pub fn on_video() -> Color32 {
-    rgb(0xEF, 0xF8, 0xFF)
-}
 /// Avatar.
 pub fn avatar() -> Color32 {
     rgb(0x3B, 0x46, 0x52)
-}
-/// Avviso (alias storico).
-pub fn amber() -> Color32 {
-    warning()
 }
 /// Fumetto dei propri messaggi.
 pub fn mine() -> Color32 {
@@ -268,20 +239,10 @@ pub fn shadow() -> egui::Shadow {
 pub fn BG() -> Color32 {
     bg()
 }
-/// Superficie secondaria.
-#[allow(non_snake_case)]
-pub fn BG_DEEP() -> Color32 {
-    bg_deep()
-}
 /// Schede.
 #[allow(non_snake_case)]
 pub fn PANEL() -> Color32 {
     panel()
-}
-/// Menu laterale.
-#[allow(non_snake_case)]
-pub fn SIDE() -> Color32 {
-    side()
 }
 /// Bordi.
 #[allow(non_snake_case)]
@@ -318,25 +279,10 @@ pub fn ACCENT_TEXT() -> Color32 {
 pub fn OK_TEXT() -> Color32 {
     ok_text()
 }
-/// Testo sull'azione principale.
-#[allow(non_snake_case)]
-pub fn ON_ACCENT() -> Color32 {
-    on_accent()
-}
-/// Fondo tenue.
-#[allow(non_snake_case)]
-pub fn ACCENT_SOFT() -> Color32 {
-    accent_soft()
-}
 /// Conferma.
 #[allow(non_snake_case)]
 pub fn OK() -> Color32 {
     ok()
-}
-/// Verde di stato.
-#[allow(non_snake_case)]
-pub fn OK_BRIGHT() -> Color32 {
-    ok_bright()
 }
 /// Fondo conferma.
 #[allow(non_snake_case)]
@@ -363,42 +309,11 @@ pub fn DANGER_SOFT() -> Color32 {
 pub fn INFO() -> Color32 {
     info()
 }
-/// Fondo informazioni.
-#[allow(non_snake_case)]
-pub fn INFO_SOFT() -> Color32 {
-    info_soft()
-}
-/// File.
-#[allow(non_snake_case)]
-pub fn FILES() -> Color32 {
-    files()
-}
 /// Superficie video.
 #[allow(non_snake_case)]
 pub fn SCREEN() -> Color32 {
     screen()
 }
-/// Avviso.
-#[allow(non_snake_case)]
-pub fn AMBER() -> Color32 {
-    amber()
-}
-/// Fumetto proprio.
-#[allow(non_snake_case)]
-pub fn MINE() -> Color32 {
-    mine()
-}
-/// Fumetto dell'altro capo.
-#[allow(non_snake_case)]
-pub fn THEIRS() -> Color32 {
-    theirs()
-}
-/// Ombra.
-#[allow(non_snake_case)]
-pub fn SHADOW() -> egui::Shadow {
-    shadow()
-}
-
 /// Applica lo stile TERS.
 pub fn apply(ctx: &egui::Context) {
     let mut v = if is_dark() {
@@ -506,30 +421,11 @@ pub fn kicker(label: &str, color: Color32) -> egui::RichText {
     crate::bold(label.to_string(), 12.0).color(color)
 }
 
-/// Scheda con fondo e angoli arrotondati.
-pub fn card(fill: Color32, stroke: Color32) -> egui::Frame {
-    egui::Frame::new()
-        .fill(fill)
-        .stroke(Stroke::new(1.0, stroke))
-        .corner_radius(CornerRadius::same(20))
-        .inner_margin(egui::Margin::same(20))
-}
-
 /// Pallino colorato in linea con il testo.
 pub fn dot(ui: &mut egui::Ui, color: Color32, radius: f32) {
     let (rect, _) =
         ui.allocate_exact_size(egui::vec2(radius * 2.0, radius * 2.0), egui::Sense::hover());
     ui.painter().circle_filled(rect.center(), radius, color);
-}
-
-/// Scheda con bordo TERS. L'ombra resta solo per superfici sollevate.
-pub fn sheet(radius: u8, margin: i8) -> egui::Frame {
-    egui::Frame::new()
-        .fill(panel())
-        .stroke(Stroke::new(1.0, line()))
-        .corner_radius(CornerRadius::same(radius.max(16)))
-        .shadow(shadow())
-        .inner_margin(egui::Margin::same(margin))
 }
 
 /// Larghezza da usare: mai oltre lo spazio disponibile.
@@ -563,18 +459,6 @@ pub fn page(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
         });
 }
 
-/// Come [`page`], con scorrimento anche in orizzontale se serve.
-pub fn page_both(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
-    egui::ScrollArea::both()
-        .id_salt("pagina-both")
-        .auto_shrink([false, false])
-        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            add(ui);
-        });
-}
-
 /// Corpo di un dialogo: alto quanto il contenuto, scorrevole se non ci sta.
 pub fn modal_body(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     let max_h = ui.available_height().max(120.0);
@@ -587,11 +471,6 @@ pub fn modal_body(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
             ui.set_width(ui.available_width());
             add(ui);
         });
-}
-
-/// Finestra stretta: le colonne si impilano.
-pub fn stacked(ui: &egui::Ui, breakpoint: f32) -> bool {
-    ui.available_width() < breakpoint
 }
 
 #[cfg(test)]
